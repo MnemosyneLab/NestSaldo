@@ -389,7 +389,7 @@ final class OverviewUITests: XCTestCase {
         name.typeText("Catalog Savings")
 
         app.buttons["catalog-account-entity"].click()
-        let entitySearch = app.textFields["catalog-account-entity-search"]
+        let entitySearch = app.searchFields["catalog-account-entity-search"]
         XCTAssertTrue(entitySearch.waitForExistence(timeout: 5))
         entitySearch.typeText("Bank B")
         entitySearch.typeKey(.tab, modifierFlags: [])

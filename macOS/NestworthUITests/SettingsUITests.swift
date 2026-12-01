@@ -128,7 +128,7 @@ final class SettingsUITests: XCTestCase {
         try pick("appearance", "appearanceDark", app)
         try pick("language", "languageJapanese", app)
         app.buttons["settings-timezone"].click()
-        let search = app.textFields["settings-timezone-search"]
+        let search = app.searchFields["settings-timezone-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.typeText("Asia/T")
         let taipei = app.buttons["settings-timezone-row-Asia/Taipei"]
@@ -137,6 +137,14 @@ final class SettingsUITests: XCTestCase {
         app.buttons["settings-timezone-choose"].click()
         let timezone = app.buttons["settings-timezone"]
         XCTAssertTrue((timezone.value as? String)?.contains("Asia/Taipei") == true)
+        timezone.click()
+        search.typeText("Asia/T")
+        let matches = TimeZone.knownTimeZoneIdentifiers.filter { $0.hasPrefix("Asia/T") }.sorted()
+        let taipeiIndex = try XCTUnwrap(matches.firstIndex(of: "Asia/Taipei"))
+        let nextZone = try XCTUnwrap(matches.dropFirst(taipeiIndex + 1).first)
+        search.typeKey(.downArrow, modifierFlags: [])
+        search.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue((timezone.value as? String)?.contains(nextZone) == true)
         timezone.click()
         search.typeText("Asia/Tokyo")
         search.typeKey(.return, modifierFlags: [])
