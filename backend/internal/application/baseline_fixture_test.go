@@ -34,5 +34,17 @@ func (s *Service) completeBaselineFixture(ctx context.Context, input OnboardingI
 	if err := storage.ForPath(s.repository.Path()).CreateOnboarding(ctx, household, members); err != nil {
 		return err
 	}
-	return s.ensureDefaultDirectory(ctx, household)
+	institutionName, groupName := defaultDirectoryNames(s.UILanguage())
+	institution, err := domain.NewInstitution(household.ID, institutionName, domain.InstitutionOther, s.clock())
+	if err != nil {
+		return err
+	}
+	if err := s.repository.CreateInstitution(ctx, institution); err != nil {
+		return err
+	}
+	group, err := domain.NewGroup(household.ID, groupName, s.clock())
+	if err != nil {
+		return err
+	}
+	return s.repository.CreateGroup(ctx, group)
 }

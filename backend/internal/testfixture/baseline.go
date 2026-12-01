@@ -20,8 +20,14 @@ func Repository(db *sqlite.DB) *sqlite.Repository { return repos.New(db) }
 
 type BaselineRepository struct{ *sqlite.Repository }
 
-func (r *BaselineRepository) InitializeLedger(ctx context.Context, household domain.Household, members []domain.Member, _ domain.HistoryOrigin) error {
-	return storage.ForPath(r.Path()).CreateOnboarding(ctx, household, members)
+func (r *BaselineRepository) InitializeLedger(ctx context.Context, household domain.Household, members []domain.Member, _ domain.HistoryOrigin, institution domain.Institution, group domain.Group) error {
+	if err := storage.ForPath(r.Path()).CreateOnboarding(ctx, household, members); err != nil {
+		return err
+	}
+	if err := r.CreateInstitution(ctx, institution); err != nil {
+		return err
+	}
+	return r.CreateGroup(ctx, group)
 }
 
 type registration struct {

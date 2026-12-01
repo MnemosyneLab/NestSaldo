@@ -100,13 +100,16 @@ type DB struct {
 	reviewVerifiedSchemaVersion int
 }
 
-func Open(path string) (*DB, error) { return openDatabase(path, "sqlite") }
+func Open(path string) (*DB, error) { return openDatabase(path, "sqlite", false) }
 
-func openDatabase(path, driverName string) (*DB, error) {
+// OpenExisting verifies and opens a native database without creating the file.
+func OpenExisting(path string) (*DB, error) { return openDatabase(path, "sqlite", true) }
+
+func openDatabase(path, driverName string, requireExisting bool) (*DB, error) {
 	if strings.TrimSpace(path) == "" {
 		return nil, &BootstrapError{Status: StatusUnavailable, Err: errors.New("database path is empty")}
 	}
-	if path != ":memory:" {
+	if path != ":memory:" && !requireExisting {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return nil, &BootstrapError{Status: StatusUnavailable, Err: err}
 		}
@@ -114,6 +117,9 @@ func openDatabase(path, driverName string) (*DB, error) {
 	existed, err := databaseExists(path)
 	if err != nil {
 		return nil, &BootstrapError{Status: StatusUnavailable, Supported: CurrentSchemaVersion, Err: err}
+	}
+	if requireExisting && !existed {
+		return nil, &BootstrapError{Status: StatusUnavailable, Supported: CurrentSchemaVersion, Path: path, Err: os.ErrNotExist}
 	}
 	// Check the file header without opening SQLite so rejected files cannot
 	// acquire WAL/SHM sidecars or run recovery.

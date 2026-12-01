@@ -14,6 +14,7 @@ import (
 type Repository struct {
 	database        *DB
 	reviewOptimized bool
+	requireEmpty    bool
 }
 
 func NewRepository(database *DB) *Repository {
@@ -110,7 +111,11 @@ func listGroupsQuery(ctx context.Context, query queryer, includeArchived bool) (
 	return listArchivedOrdered(ctx, query, `SELECT id, household_id, name, icon_key, color, description, sort_order, created_at, updated_at, archived_at FROM account_groups`, includeArchived, scanGroup)
 }
 func (r *Repository) Household(ctx context.Context) (*domain.Household, error) {
-	row := r.database.SQL.QueryRowContext(ctx, `SELECT id, name, base_currency, created_at, updated_at FROM households WHERE singleton_key = 1`)
+	return readHousehold(ctx, r.database.SQL)
+}
+
+func readHousehold(ctx context.Context, query queryer) (*domain.Household, error) {
+	row := query.QueryRowContext(ctx, `SELECT id, name, base_currency, created_at, updated_at FROM households WHERE singleton_key = 1`)
 	return scanHousehold(row)
 }
 
@@ -175,9 +180,12 @@ func (r *Repository) SetMemberArchive(ctx context.Context, householdID domain.Ho
 // CreateMember; see the comment there.
 func (r *Repository) CreateInstitution(ctx context.Context, institution domain.Institution) error {
 	return r.database.WithTx(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO institutions(id, household_id, name, icon_key, institution_type, country_code, website, note, sort_order, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM institutions WHERE household_id = ?), ?, ?)`, institution.ID.String(), institution.HouseholdID.String(), institution.Name, nullableString(institution.IconKey), string(institution.InstitutionType), nullableString(institution.CountryCode), nullableString(institution.Website), nullableString(institution.Note), institution.HouseholdID.String(), formatTimestamp(institution.CreatedAt), formatTimestamp(institution.UpdatedAt))
-		return err
+		return insertInstitution(ctx, tx, institution)
 	})
+}
+func insertInstitution(ctx context.Context, tx *sql.Tx, institution domain.Institution) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO institutions(id, household_id, name, icon_key, institution_type, country_code, website, note, sort_order, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM institutions WHERE household_id = ?), ?, ?)`, institution.ID.String(), institution.HouseholdID.String(), institution.Name, nullableString(institution.IconKey), string(institution.InstitutionType), nullableString(institution.CountryCode), nullableString(institution.Website), nullableString(institution.Note), institution.HouseholdID.String(), formatTimestamp(institution.CreatedAt), formatTimestamp(institution.UpdatedAt))
+	return err
 }
 func (r *Repository) UpdateInstitution(ctx context.Context, institution domain.Institution) error {
 	result, err := r.database.SQL.ExecContext(ctx, `UPDATE institutions SET name = ?, icon_key = ?, institution_type = ?, country_code = ?, website = ?, note = ?, updated_at = ?, archived_at = ? WHERE id = ? AND household_id = ?`, institution.Name, nullableString(institution.IconKey), string(institution.InstitutionType), nullableString(institution.CountryCode), nullableString(institution.Website), nullableString(institution.Note), formatTimestamp(institution.UpdatedAt), nullableTime(institution.ArchivedAt), institution.ID.String(), institution.HouseholdID.String())
@@ -204,9 +212,12 @@ func (r *Repository) SetInstitutionArchive(ctx context.Context, householdID doma
 // see the comment there.
 func (r *Repository) CreateGroup(ctx context.Context, group domain.Group) error {
 	return r.database.WithTx(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO account_groups(id, household_id, name, icon_key, color, description, sort_order, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM account_groups WHERE household_id = ?), ?, ?)`, group.ID.String(), group.HouseholdID.String(), group.Name, nullableString(group.IconKey), nullableString(group.Color), nullableString(group.Description), group.HouseholdID.String(), formatTimestamp(group.CreatedAt), formatTimestamp(group.UpdatedAt))
-		return err
+		return insertGroup(ctx, tx, group)
 	})
+}
+func insertGroup(ctx context.Context, tx *sql.Tx, group domain.Group) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO account_groups(id, household_id, name, icon_key, color, description, sort_order, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM account_groups WHERE household_id = ?), ?, ?)`, group.ID.String(), group.HouseholdID.String(), group.Name, nullableString(group.IconKey), nullableString(group.Color), nullableString(group.Description), group.HouseholdID.String(), formatTimestamp(group.CreatedAt), formatTimestamp(group.UpdatedAt))
+	return err
 }
 func (r *Repository) UpdateGroup(ctx context.Context, group domain.Group) error {
 	result, err := r.database.SQL.ExecContext(ctx, `UPDATE account_groups SET name = ?, icon_key = ?, color = ?, description = ?, updated_at = ?, archived_at = ? WHERE id = ? AND household_id = ?`, group.Name, nullableString(group.IconKey), nullableString(group.Color), nullableString(group.Description), formatTimestamp(group.UpdatedAt), nullableTime(group.ArchivedAt), group.ID.String(), group.HouseholdID.String())

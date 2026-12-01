@@ -24,6 +24,18 @@ func OpenReadOnlyForVerify(path string) (*DB, error) {
 // OpenReadOnlyForVerifyContext uses the same nondestructive verifier while
 // allowing a caller to cancel verification.
 func OpenReadOnlyForVerifyContext(ctx context.Context, path string) (*DB, error) {
+	db, err := openReadOnlyNative(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := db.Verify(ctx); err != nil {
+		_ = db.Close()
+		return nil, &domain.Error{Code: domain.ErrBackupIntegrityFailed, Message: "database failed integrity verification"}
+	}
+	return db, nil
+}
+
+func openReadOnlyNative(path string) (*DB, error) {
 	if strings.TrimSpace(path) == "" {
 		return nil, &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "database path is empty"}
 	}
@@ -58,12 +70,7 @@ func OpenReadOnlyForVerifyContext(ctx context.Context, path string) (*DB, error)
 	database.SetMaxOpenConns(1)
 	database.SetMaxIdleConns(1)
 	database.SetConnMaxLifetime(0)
-	db := &DB{SQL: database, Path: path, Status: StatusReady}
-	if err := verifySchema(ctx, database); err != nil {
-		_ = database.Close()
-		return nil, &domain.Error{Code: domain.ErrBackupIntegrityFailed, Message: "database failed integrity verification"}
-	}
-	return db, nil
+	return &DB{SQL: database, Path: path, Status: StatusReady}, nil
 }
 
 // CheckpointWAL runs a truncating checkpoint on an open writable database.
