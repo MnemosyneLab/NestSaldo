@@ -80,11 +80,12 @@ func TestReconciliationCompletedCoverageIsDerivedAndReadOnly(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				frozen, err := repos.New(db).ReconciliationSession(ctx, v.HouseholdID, v.ID)
+				repository := repos.New(db)
+				frozen, err := repository.ReconciliationSession(ctx, v.HouseholdID, v.ID)
 				if err != nil {
 					t.Fatal(err)
 				}
-				before, err := s.ExportJSONBytes(ctx)
+				before, err := repository.ReconciliationRevisions(ctx)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -105,9 +106,13 @@ func TestReconciliationCompletedCoverageIsDerivedAndReadOnly(t *testing.T) {
 						t.Fatalf("account lost historical coverage context: %+v %v", last, err)
 					}
 				}
-				after, err := s.ExportJSONBytes(ctx)
-				if err != nil || string(before) != string(after) {
-					t.Fatalf("coverage reads changed database: %v", err)
+				after, err := repository.ReconciliationRevisions(ctx)
+				if err != nil || !reflect.DeepEqual(before, after) {
+					t.Fatalf("coverage reads changed financial revisions: %v", err)
+				}
+				stored, err := repository.ReconciliationSession(ctx, v.HouseholdID, v.ID)
+				if err != nil || !reflect.DeepEqual(frozen, stored) {
+					t.Fatalf("coverage reads changed the persisted session: %v", err)
 				}
 				next := recAction(t, s, ReconciliationAction{Action: "start", AccountIDs: []string{aid.String()}})
 				var target *domain.ReconciliationItem

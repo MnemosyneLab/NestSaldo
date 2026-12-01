@@ -1,13 +1,11 @@
 package data
 
 import (
-	"context"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apitest"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/native"
 )
@@ -44,94 +42,24 @@ func TestLastBackupStatusMissing(t *testing.T) {
 	}
 }
 
-func TestExportJSONCancelAndReplaceDeclined(t *testing.T) {
-	app := apitest.NewService(t)
-	service := NewService(app, nil, memoryDialogs{}, nil)
-	result, err := service.ExportJSON()
-	if err != nil || !result.Cancelled {
-		t.Fatalf("cancel = %+v, %v", result, err)
-	}
-	path := filepath.Join(t.TempDir(), "existing.json")
-	if err := os.WriteFile(path, []byte("keep me"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	service.dialogs = memoryDialogs{save: path}
-	result, err = service.ExportJSON()
-	if err != nil || !result.Cancelled {
-		t.Fatalf("decline = %+v, %v", result, err)
-	}
-	data, _ := os.ReadFile(path)
-	if string(data) != "keep me" {
-		t.Fatal("declined export replaced the existing file")
-	}
-}
-
-func TestExportJSONWritesStructuredFile(t *testing.T) {
-	app := apitest.NewService(t)
-	if err := app.CompleteOnboarding(context.Background(), application.OnboardingInput{HouseholdName: "Export", BaseCurrency: "USD", MemberNames: []string{"Owner"}}); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(t.TempDir(), "export")
-	service := NewService(app, nil, memoryDialogs{save: path}, nil)
-	result, err := service.ExportJSON()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.Cancelled || result.FileName != "export.nestworthui.json" {
-		t.Fatalf("result = %+v", result)
-	}
-	path += ".nestworthui.json"
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc struct {
-		Format        string `json:"format"`
-		FormatVersion int    `json:"formatVersion"`
-	}
-	if err := jsoncodec.Unmarshal(data, &doc); err != nil {
-		t.Fatal(err)
-	}
-	if doc.Format != "com.mnemosynelab.nestworth.export" || doc.FormatVersion != 1 {
-		t.Fatalf("document = %+v", doc)
-	}
-	info, _ := os.Stat(path)
-	if info.Mode().Perm() != 0600 {
-		t.Fatalf("permissions = %v", info.Mode())
-	}
-}
-
-func TestSaveSelectionPreservesRequiredSuffixAndNormalizesMissingSuffix(t *testing.T) {
+func TestCreateBackupNormalizesFileSuffix(t *testing.T) {
 	app := apitest.NewService(t)
 	if err := app.CompleteOnboarding(t.Context(), application.OnboardingInput{HouseholdName: "Synthetic save names", BaseCurrency: "USD", MemberNames: []string{"Owner"}}); err != nil {
 		t.Fatal(err)
 	}
 	for _, test := range []struct {
 		name, expected string
-		backup         bool
 	}{
-		{"Nestworth Backup 2026-11-30 15-23.nestworthui-backup", "Nestworth Backup 2026-11-30 15-23.nestworthui-backup", true},
-		{"Synthetic backup", "Synthetic backup.nestworthui-backup", true},
-		{"Synthetic.NESTWORTHUI-BACKUP", "Synthetic.NESTWORTHUI-BACKUP", true},
-		{"Nestworth.nestworthui.json", "Nestworth.nestworthui.json", false},
-		{"Synthetic export", "Synthetic export.nestworthui.json", false},
-		{"Synthetic.JSON", "Synthetic.JSON", false},
+		{"Nestworth Backup 2026-11-30 15-23.nestworthui-backup", "Nestworth Backup 2026-11-30 15-23.nestworthui-backup"},
+		{"Synthetic backup", "Synthetic backup.nestworthui-backup"},
+		{"Synthetic.NESTWORTHUI-BACKUP", "Synthetic.NESTWORTHUI-BACKUP"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			dir := t.TempDir()
 			service := NewService(app, nil, memoryDialogs{save: filepath.Join(dir, test.name)}, nil)
-			var fileName string
-			var cancelled bool
-			var err error
-			if test.backup {
-				result, createErr := service.CreateBackup()
-				fileName, cancelled, err = result.FileName, result.Cancelled, createErr
-			} else {
-				result, exportErr := service.ExportJSON()
-				fileName, cancelled, err = result.FileName, result.Cancelled, exportErr
-			}
-			if err != nil || cancelled || fileName != test.expected {
-				t.Fatalf("save = %q, cancelled %v, error %v", fileName, cancelled, err)
+			result, err := service.CreateBackup()
+			if err != nil || result.Cancelled || result.FileName != test.expected {
+				t.Fatalf("backup = %+v, error %v", result, err)
 			}
 			files, err := os.ReadDir(dir)
 			if err != nil || len(files) != 1 || files[0].Name() != test.expected {

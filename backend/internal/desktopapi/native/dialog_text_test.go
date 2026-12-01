@@ -9,7 +9,7 @@ import (
 )
 
 func TestSharedDialogLabelsCoverEffectiveLanguages(t *testing.T) {
-	keys := []string{BackupTitle, ExportTitle, RestoreTitle, BackupFilter, ExportFilter, DialogSave, DialogOpen, DialogReplaceTitle, DialogReplaceMessage, DialogReplace, DialogCancel}
+	keys := []string{BackupTitle, RestoreTitle, BackupFilter, DialogSave, DialogOpen, DialogReplaceTitle, DialogReplaceMessage, DialogReplace, DialogCancel}
 	for _, language := range []settings.Language{settings.LanguageEnglish, settings.LanguageZhCN, settings.LanguageZhTW, settings.LanguageJa} {
 		for _, key := range keys {
 			if text := DialogText(key, language); text == key || strings.TrimSpace(text) == "" {

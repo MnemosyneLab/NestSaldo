@@ -6,6 +6,7 @@
 
 - Repository layout for the native macOS app, C bridge and Go backend.
 - Independent Go backend snapshot with backend tests and synthetic fixtures.
+- Nestworth Skill for the native app’s local MCP tools.
 
 ### Changed
 
@@ -18,3 +19,4 @@
 - Built-in assistant, mobile interface, automatic cloud replication, and
   provider discovery of instrument candidates.
 - Historical database upgrades and imported process documentation.
+- Whole-ledger JSON data export.

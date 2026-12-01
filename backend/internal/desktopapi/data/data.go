@@ -115,44 +115,6 @@ func (s *Service) CreateBackup() (BackupResultDTO, error) {
 	}, nil
 }
 
-type ExportResultDTO struct {
-	Cancelled bool   `json:"cancelled"`
-	FileName  string `json:"fileName,omitempty"`
-}
-
-func (s *Service) ExportJSON() (ExportResultDTO, error) {
-	if s.app == nil {
-		return ExportResultDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrUnavailable, Message: "database is not available"})
-	}
-	path, err := s.dialogs.SaveFile(native.ExportTitle, "Nestworth.nestworthui.json", native.ExportFilter, "*.json")
-	if err != nil {
-		return ExportResultDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrUnavailable, Message: "the export location could not be selected"})
-	}
-	if path == "" {
-		return ExportResultDTO{Cancelled: true}, nil
-	}
-	if !strings.HasSuffix(strings.ToLower(path), ".json") {
-		path += ".nestworthui.json"
-	}
-	if _, err := os.Stat(path); err == nil {
-		replace, err := s.dialogs.ConfirmReplace(filepath.Base(path))
-		if err != nil {
-			return ExportResultDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrUnavailable, Message: "the existing export could not be confirmed"})
-		}
-		if !replace {
-			return ExportResultDTO{Cancelled: true}, nil
-		}
-	}
-	data, err := s.app.ExportJSONBytes(context.Background())
-	if err != nil {
-		return ExportResultDTO{}, apierror.Wrap(err)
-	}
-	if err := s.app.WriteExportFile(path, data); err != nil {
-		return ExportResultDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrUnavailable, Message: "the JSON file could not be written"})
-	}
-	return ExportResultDTO{FileName: filepath.Base(path)}, nil
-}
-
 // RebuildDerivedData preserves input facts and atomically replaces calculations.
 func (s *Service) RebuildDerivedData(ctx context.Context) (application.DerivedDataRebuildResult, error) {
 	if s.app == nil {

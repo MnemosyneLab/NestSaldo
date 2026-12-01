@@ -21,7 +21,7 @@ func (r *Repository) CertifiedReviewEnabled() bool {
 	return r.reviewOptimized
 }
 
-// The private key never leaves this DB handle or enters backup/export. A
+// The private key never leaves this DB handle or enters backup. A
 // restart/another handle cannot bless arbitrary preexisting projection data.
 type reviewCertificateKey struct {
 	once         sync.Once

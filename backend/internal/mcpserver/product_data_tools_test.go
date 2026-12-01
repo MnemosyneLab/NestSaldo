@@ -227,14 +227,6 @@ func TestProductHTTPTermsPreviewCommitReceiptAndReservations(t *testing.T) {
 		t.Fatal(err)
 	}
 	verified.Close()
-	// Private receipts are excluded from JSON export; contract/policy facts remain included.
-	raw, err := fx.app.ExportJSONBytes(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(raw), "product.terms-mutation.") || strings.Contains(string(raw), "mcp.plan.") {
-		t.Fatal("private recovery metadata exported")
-	}
 }
 
 func TestProductHTTPValuationFrozenObservationImmutableReceiptAndHistory(t *testing.T) {

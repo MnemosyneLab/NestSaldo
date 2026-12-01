@@ -3,8 +3,9 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -13,28 +14,46 @@ import (
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apitest"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func toolRequestFixtures(t *testing.T) map[string]map[string]json.RawMessage {
+// Read the shipped examples so workflow tests exercise the same arguments as clients.
+func skillRequests(t *testing.T) map[string]map[string]json.RawMessage {
 	t.Helper()
-	data, err := os.ReadFile("testdata/tool-requests.json")
+	root := filepath.Join("..", "..", "..", "skills", "nestworth", "references")
+	files, err := filepath.Glob(filepath.Join(root, "*.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var requests map[string]map[string]json.RawMessage
-	if err := jsoncodec.Unmarshal(data, &requests); err != nil {
-		t.Fatal(err)
+	examples := regexp.MustCompile("(?s)<!-- example: ([a-z0-9-]+) -->\\s*```json\n(.*?)\n```")
+	requests := make(map[string]map[string]json.RawMessage)
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		group := strings.TrimSuffix(filepath.Base(file), ".md")
+		for _, match := range examples.FindAllSubmatch(data, -1) {
+			if requests[group] == nil {
+				requests[group] = make(map[string]json.RawMessage)
+			}
+			name := string(match[1])
+			if _, exists := requests[group][name]; exists {
+				t.Fatalf("duplicate skill example %s/%s", group, name)
+			}
+			requests[group][name] = match[2]
+		}
 	}
 	return requests
 }
 
 func skillExample(t *testing.T, group, name string, values map[string]string) map[string]any {
 	t.Helper()
-	raw := string(toolRequestFixtures(t)[group][name])
+	raw := string(skillRequests(t)[group][name])
 	if raw == "" {
-		t.Fatalf("missing tool request fixture %s/%s", group, name)
+		t.Fatalf("missing skill example %s/%s", group, name)
 	}
 	for key, value := range values {
 		encoded, _ := jsoncodec.Marshal(value)

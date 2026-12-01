@@ -10,6 +10,7 @@ this repository.
 | [bridge/](bridge/) | C ABI headers and interoperability layer |
 | [backend/](backend/) | Independent copy of the NestworthGo backend with its tests and fixtures |
 | [docs/](docs/) | Architecture and repository conventions |
+| [skills/nestworth/](skills/nestworth/) | Nestworth Skill for the local MCP server |
 
 The initialization establishes the layout and imports the Go baseline.
 The native app target and C ABI are reserved for later implementation.

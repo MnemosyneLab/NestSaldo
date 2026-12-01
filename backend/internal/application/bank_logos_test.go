@@ -9,7 +9,7 @@ import (
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture/repos"
 )
 
-func TestBankIconsSurviveEditsExportAndSnapshotReopen(t *testing.T) {
+func TestBankIconsSurviveEditsAndSnapshotReopen(t *testing.T) {
 	t.Parallel()
 	s, ctx, b, _ := newOnboardedService(t, "bank-icons", []string{"Owner"})
 	institution, err := s.CreateInstitution(ctx, "Test bank", domain.InstitutionBank)
@@ -80,16 +80,6 @@ func TestBankIconsSurviveEditsExportAndSnapshotReopen(t *testing.T) {
 		t.Fatal("unknown logo accepted")
 	}
 	assertIcons(s)
-	exported := decodeExport(t, s)
-	if len(exported.Facts.Directory["accounts"]) != len(ids) {
-		t.Fatal("missing exported accounts")
-	}
-	// Version 2 intentionally excludes UI icons; keep that export contract.
-	for _, a := range exported.Facts.Directory["accounts"] {
-		if _, ok := a["iconKey"]; ok {
-			t.Fatal("JSON business export leaked a UI icon")
-		}
-	}
 	// Use the same verified SQLite snapshot format consumed by backup restore.
 	path := filepath.Join(t.TempDir(), "icons.db")
 	if err := s.SnapshotTo(ctx, path); err != nil {

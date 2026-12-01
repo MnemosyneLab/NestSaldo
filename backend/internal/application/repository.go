@@ -17,7 +17,6 @@ type Repository interface {
 	HistoryRepository
 	SnapshotRepository
 	DatabaseAdminRepository
-	ExportRepository
 	LiquidityRepository
 	ProductRepository
 }
@@ -169,11 +168,6 @@ type DatabaseAdminRepository interface {
 	Close() error
 	Path() string
 	PreviewCounts(context.Context) (accounts, holdings, activities int, err error)
-}
-
-// ExportRepository captures export facts and calculation inputs in one read transaction.
-type ExportRepository interface {
-	ReadExportSnapshot(context.Context) (domain.ExportSnapshot, error)
 }
 
 type LiquidityRepository interface {

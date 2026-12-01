@@ -858,20 +858,6 @@ func TestReconciliationNotesReferenceBasisAndFrozenLaterChanges(t *testing.T) {
 	if next.Accounts[0].PriorSuccessfulAt == "" {
 		t.Fatal("per-account baseline missing")
 	}
-	exported, err := s.ExportJSONBytes(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, key := range []string{"closingNote", "accountFinancialRevisions", "reconciliationFinancialChanges"} {
-		if !strings.Contains(string(exported), key) {
-			t.Fatalf("export missing %s", key)
-		}
-	}
-	for _, key := range []string{"reconciliation.desktop.", "reconciliation_receipts", "mcp.plan."} {
-		if strings.Contains(string(exported), key) {
-			t.Fatalf("private recovery material exported: %s", key)
-		}
-	}
 }
 
 func TestReconciliationConcreteHoldingAndAtomicCompanion(t *testing.T) {

@@ -14,7 +14,7 @@ type reconciliationPlanRepository interface {
 	ReconciliationReceiptByID(context.Context, string, string) (*domain.ReconciliationSession, error)
 }
 
-// Desktop recovery material is private configuration, never business export data.
+// Desktop recovery material is stored as private configuration.
 // Callers must retain the returned identity and may only retry that reviewed plan.
 func (s *Service) SaveReconciliationPlan(ctx context.Context, family, id string, raw []byte) error {
 	if _, err := uuid.Parse(id); err != nil || !jsoncodec.Valid(raw) {

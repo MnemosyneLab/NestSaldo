@@ -2,7 +2,6 @@ package history_test
 
 import (
 	"context"
-	"os"
 	"slices"
 	"testing"
 	"time"
@@ -592,8 +591,6 @@ func TestRecordChangeMutationIDIsIdempotent(t *testing.T) {
 	}
 }
 
-// Export the real isolated SQLite DTO for the frontend integration test when
-// requested. Normal runs still verify the stored historical absolute target.
 func TestValueCorrectionDTOIntegration(t *testing.T) {
 	fx := newFixture(t)
 	ctx := context.Background()
@@ -615,14 +612,5 @@ func TestValueCorrectionDTOIntegration(t *testing.T) {
 	}
 	if len(dto.Resulting) != 1 || dto.Resulting[0].Amount != "1200" {
 		t.Fatalf("DTO: %+v", dto)
-	}
-	if path := os.Getenv("NESTWORTH_TEST_DTO_PATH"); path != "" {
-		data, err := jsoncodec.Marshal(dto)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err = os.WriteFile(path, data, 0600); err != nil {
-			t.Fatal(err)
-		}
 	}
 }

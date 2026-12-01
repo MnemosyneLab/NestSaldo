@@ -9,7 +9,7 @@ import (
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
-func TestAgentQuoteBatchReplayCorrectionRetractionAndExport(t *testing.T) {
+func TestAgentQuoteBatchReplayCorrectionAndRetraction(t *testing.T) {
 	_, repository, household, _, instrument := seedPortfolioRepository(t)
 	ctx := context.Background()
 	now := time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC)
@@ -115,10 +115,6 @@ func TestAgentQuoteBatchReplayCorrectionRetractionAndExport(t *testing.T) {
 	audit, err := repository.ListAgentQuoteRecords(ctx, household.ID)
 	if err != nil || len(audit) != 4 || audit[0].InstrumentQuote == nil || audit[0].InstrumentQuote.UnitPrice.Canonical() != "100.125" || audit[3].Operation != domain.AgentQuoteRetract {
 		t.Fatalf("audit: %+v %v", audit, err)
-	}
-	export, err := repository.ReadExportSnapshot(ctx)
-	if err != nil || len(export.Facts.MarketData["agentQuoteBatches"]) != 3 || len(export.Facts.MarketData["agentQuoteRecords"]) != 4 {
-		t.Fatalf("agent quote export: %+v %v", export.Facts.MarketData, err)
 	}
 }
 

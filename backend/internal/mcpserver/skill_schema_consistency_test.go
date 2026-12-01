@@ -57,7 +57,7 @@ var skillSchemaExamples = map[string]map[string][]string{
 	},
 }
 
-func TestToolRequestsMatchRegisteredSchemas(t *testing.T) {
+func TestSkillExamplesMatchRegisteredSchemas(t *testing.T) {
 	s, _, _ := fixture(t)
 	registry := s.toolRegistry(ReadWrite)
 	placeholder := regexp.MustCompile(`\$\{([^}]+)\}`)
@@ -79,7 +79,7 @@ func TestToolRequestsMatchRegisteredSchemas(t *testing.T) {
 		}
 	}
 	checked := 0
-	for reference, requests := range toolRequestFixtures(t) {
+	for reference, requests := range skillRequests(t) {
 		for name, raw := range requests {
 			key := reference + "/" + name
 			tool := ""

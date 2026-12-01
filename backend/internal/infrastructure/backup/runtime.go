@@ -2,7 +2,6 @@ package backup
 
 import (
 	"context"
-	"os"
 	"time"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
@@ -19,10 +18,6 @@ func (Runtime) FileExt() string { return FileExt }
 func (Runtime) MaxPackageBytes() int64 { return MaxMemberBytes }
 
 func (Runtime) DefaultFileName(now time.Time) string { return DefaultBackupFileName(now) }
-
-func (Runtime) WriteAtomic(path string, data []byte, perm os.FileMode) error {
-	return WriteAtomicFile(path, data, perm)
-}
 
 func (Runtime) WritePackage(path string, pkg application.BackupPackage) error {
 	return WritePackage(path, toPackage(pkg))

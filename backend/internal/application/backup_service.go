@@ -95,14 +95,6 @@ func (s *Service) LastBackupStatus() (BackupStatus, bool, error) {
 	return status, true, nil
 }
 
-func (s *Service) WriteExportFile(path string, data []byte) error {
-	runtime, err := s.requireBackup()
-	if err != nil {
-		return err
-	}
-	return runtime.WriteAtomic(path, data, 0o600)
-}
-
 func (s *Service) DefaultBackupFileName() string {
 	runtime := s.backupRuntime()
 	if runtime == nil {

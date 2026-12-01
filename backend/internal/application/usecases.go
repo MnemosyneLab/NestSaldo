@@ -87,13 +87,11 @@ type HistoryService interface {
 	FixChange(ctx context.Context, activityID domain.ActivityID, replacementCommand any) (domain.ChangePreview, error)
 }
 
-// DataExportService is the backup and JSON export orchestration use case.
-type DataExportService interface {
+// BackupService creates local backups and reports the most recent backup.
+type BackupService interface {
 	CreateBackup(ctx context.Context, destPath string, settingsJSON []byte) (BackupCreateResult, error)
 	DefaultBackupFileName() string
 	LastBackupStatus() (BackupStatus, bool, error)
-	ExportJSONBytes(ctx context.Context) ([]byte, error)
-	WriteExportFile(path string, data []byte) error
 }
 
 // RecoveryService is the Restore inspect/confirm use case. It is implemented
@@ -119,12 +117,12 @@ type LiquidityService interface {
 }
 
 var (
-	_ DirectoryService  = (*Service)(nil)
-	_ LedgerService     = (*Service)(nil)
-	_ ValuationUseCase  = (*Service)(nil)
-	_ AnalysisUseCase   = (*Service)(nil)
-	_ HistoryService    = (*Service)(nil)
-	_ DataExportService = (*Service)(nil)
-	_ LiquidityService  = (*Service)(nil)
-	_ RecoveryService   = (*Recovery)(nil)
+	_ DirectoryService = (*Service)(nil)
+	_ LedgerService    = (*Service)(nil)
+	_ ValuationUseCase = (*Service)(nil)
+	_ AnalysisUseCase  = (*Service)(nil)
+	_ HistoryService   = (*Service)(nil)
+	_ BackupService    = (*Service)(nil)
+	_ LiquidityService = (*Service)(nil)
+	_ RecoveryService  = (*Recovery)(nil)
 )

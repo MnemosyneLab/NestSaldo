@@ -826,35 +826,6 @@ func moneyOrEmpty(value *domain.Money) string {
 	return value.CanonicalAmount()
 }
 
-func TestJSONExportIncludesLiquidityFacts(t *testing.T) {
-	t.Parallel()
-	service, ctx := newProductTestService(t, time.Date(2026, 9, 20, 4, 0, 0, 0, time.UTC))
-	account := seedHoldingsCash(t, service, ctx, "150000")
-	maturity := "2026-12-20"
-	openCmd := ProductCommand{Kind: domain.ProductOpOpen, Open: &OpenProductCommand{
-		AccountID: account.String(), Currency: "USD", Principal: "100000", EffectiveAt: "2026-09-20T04:00:00Z",
-		Terms:  ProductTermsInput{Kind: "term_deposit", Name: "Deposit D1", StartOn: "2026-09-20", MaturityOn: &maturity, InterestMode: "none"},
-		Policy: depositPolicy(),
-	}}
-	preview, err := service.PreviewProductOperation(ctx, openCmd)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := service.RecordProductOperation(ctx, openCmd, domain.NewProductOperationID().String(), preview.ReviewedStateHash); err != nil {
-		t.Fatal(err)
-	}
-	doc := decodeExport(t, service)
-	if doc.FormatVersion != ExportFormatVersion {
-		t.Fatalf("formatVersion = %d", doc.FormatVersion)
-	}
-	if len(doc.Facts.Liquidity["contracts"]) != 1 || len(doc.Facts.Liquidity["operations"]) != 1 {
-		t.Fatalf("liquidity facts = %+v", doc.Facts.Liquidity)
-	}
-	if _, ok := doc.Facts.Liquidity["policies"]; !ok {
-		t.Fatal("policies dataset missing")
-	}
-}
-
 func TestRestrictedAccountCashIsUnknownUntilReviewed(t *testing.T) {
 	t.Parallel()
 	service, ctx := newProductTestService(t, time.Date(2026, 9, 20, 4, 0, 0, 0, time.UTC))
@@ -1048,16 +1019,21 @@ func TestLiquiditySnapshotRoundTripPreservesFacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.RecordProductOperation(ctx, openCmd, domain.NewProductOperationID().String(), preview.ReviewedStateHash); err != nil {
+	operationID := domain.NewProductOperationID()
+	if _, err := service.RecordProductOperation(ctx, openCmd, operationID.String(), preview.ReviewedStateHash); err != nil {
 		t.Fatal(err)
 	}
 	usd, _ := domain.ParseCurrency("USD")
-	if _, err := service.SaveLiquidityReservation(ctx, SaveReservationInput{
+	reservation, err := service.SaveLiquidityReservation(ctx, SaveReservationInput{
 		Source: domain.AccountCashSourceRef(account, usd), Label: "Bills", Amount: "2000",
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	original := decodeExport(t, service)
+	original, err := service.repository.ReadLiquiditySnapshot(ctx)
+	if err != nil || len(original.Contracts) != 1 {
+		t.Fatalf("original contracts = %+v, %v", original.Contracts, err)
+	}
 	path := filepath.Join(t.TempDir(), "liquidity-backup.sqlite")
 	if err := service.SnapshotTo(ctx, path); err != nil {
 		t.Fatal(err)
@@ -1067,14 +1043,19 @@ func TestLiquiditySnapshotRoundTripPreservesFacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = restoredDB.Close() })
-	restored := NewService(repos.New(restoredDB))
-	restored.setClock(func() time.Time { return time.Date(2026, 9, 20, 4, 0, 0, 0, time.UTC) })
-	copyDoc := decodeExport(t, restored)
-	if len(copyDoc.Facts.Liquidity["contracts"]) != 1 || len(copyDoc.Facts.Liquidity["operations"]) != 1 || len(copyDoc.Facts.Liquidity["reservations"]) != 1 {
-		t.Fatalf("restored liquidity facts = %+v", copyDoc.Facts.Liquidity)
+	restoredRepo := repos.New(restoredDB)
+	snapshot, err := restoredRepo.ReadLiquiditySnapshot(ctx)
+	if err != nil || len(snapshot.Contracts) != 1 || len(snapshot.Reservations) != 1 ||
+		snapshot.Reservations[0].ID != reservation.ID || snapshot.Reservations[0].Amount.CanonicalAmount() != "2000" {
+		t.Fatalf("restored contracts and reservations = %+v, %+v, %v", snapshot.Contracts, snapshot.Reservations, err)
 	}
-	if original.Facts.Liquidity["contracts"][0]["id"] != copyDoc.Facts.Liquidity["contracts"][0]["id"] {
-		t.Fatalf("contract id drifted: %v vs %v", original.Facts.Liquidity["contracts"][0]["id"], copyDoc.Facts.Liquidity["contracts"][0]["id"])
+	contract := snapshot.Contracts[0]
+	if contract.ID != original.Contracts[0].ID {
+		t.Fatalf("contract id drifted: %v vs %v", original.Contracts[0].ID, contract.ID)
+	}
+	operations, err := restoredRepo.ListProductOperations(ctx, contract.HouseholdID, contract.ID, 10, "")
+	if err != nil || len(operations) != 1 || operations[0].ID != operationID {
+		t.Fatalf("restored operations = %+v, %v", operations, err)
 	}
 }
 

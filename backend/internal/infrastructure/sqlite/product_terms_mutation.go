@@ -115,7 +115,7 @@ func productFactTime(value time.Time) time.Time {
 }
 
 // Startup and read-only backup validation treat this private namespace as
-// typed recovery evidence. JSON export intentionally excludes configuration.
+// typed recovery evidence kept in private configuration.
 func verifyProductTermsMutations(ctx context.Context, query schemaQuery) error {
 	rows, err := query.QueryContext(ctx, `SELECT key,value FROM app_configuration WHERE substr(key,1,?)=?`, len(productTermsMutationPrefix), productTermsMutationPrefix)
 	if err != nil {
