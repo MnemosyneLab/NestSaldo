@@ -276,3 +276,16 @@
 
 "catalog.state.refreshing" = "Refreshing sample data…";
 "catalog.state.finishRefresh" = "Complete Refresh";
+
+"catalog.example.waterfall" = "Asset change waterfall";
+"catalog.example.waterfall.detail" = "Trace the opening balance through cash flows and market changes to the closing balance.";
+"catalog.waterfall.title" = "Change in assets";
+"catalog.waterfall.opening" = "Opening balance";
+"catalog.waterfall.closing" = "Closing balance";
+"catalog.waterfall.income" = "Income";
+"catalog.waterfall.spending" = "Spending";
+"catalog.waterfall.cashSubtotal" = "Cash flow subtotal";
+"catalog.waterfall.dividendInterest" = "Dividends and interest";
+"catalog.waterfall.priceChange" = "Price change";
+"catalog.waterfall.marketSubtotal" = "Investment subtotal";
+"catalog.waterfall.gaps" = "Dotted lines mark gaps where a value or its starting balance is unavailable.";

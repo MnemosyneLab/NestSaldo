@@ -37,6 +37,7 @@ private enum FinancialChartChecks {
         precondition(MoneyText.percentage("-0.000", strings: strings) == "0.000%")
         precondition(MoneyText.direction(of: "-0.00000000001") == -1)
 
+        AssetWaterfallChecks.run()
         checkCrowdedComposition(strings)
 
         if let fixturePath = CommandLine.arguments.dropFirst().first {

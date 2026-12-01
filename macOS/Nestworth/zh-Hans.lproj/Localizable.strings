@@ -276,3 +276,16 @@
 
 "catalog.state.refreshing" = "正在刷新样例数据…";
 "catalog.state.finishRefresh" = "完成刷新";
+
+"catalog.example.waterfall" = "资产变动瀑布图";
+"catalog.example.waterfall.detail" = "从期初余额出发，查看现金流和市场变动如何影响期末余额。";
+"catalog.waterfall.title" = "资产变动";
+"catalog.waterfall.opening" = "期初余额";
+"catalog.waterfall.closing" = "期末余额";
+"catalog.waterfall.income" = "收入";
+"catalog.waterfall.spending" = "支出";
+"catalog.waterfall.cashSubtotal" = "现金流小计";
+"catalog.waterfall.dividendInterest" = "股息与利息";
+"catalog.waterfall.priceChange" = "价格变动";
+"catalog.waterfall.marketSubtotal" = "投资变动小计";
+"catalog.waterfall.gaps" = "虚线表示该项金额或其起始余额缺失。";

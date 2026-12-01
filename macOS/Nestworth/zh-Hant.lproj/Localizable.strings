@@ -276,3 +276,16 @@
 
 "catalog.state.refreshing" = "正在重新整理範例資料…";
 "catalog.state.finishRefresh" = "完成重新整理";
+
+"catalog.example.waterfall" = "資產變動瀑布圖";
+"catalog.example.waterfall.detail" = "從期初餘額出發，查看現金流和市場變動如何影響期末餘額。";
+"catalog.waterfall.title" = "資產變動";
+"catalog.waterfall.opening" = "期初餘額";
+"catalog.waterfall.closing" = "期末餘額";
+"catalog.waterfall.income" = "收入";
+"catalog.waterfall.spending" = "支出";
+"catalog.waterfall.cashSubtotal" = "現金流小計";
+"catalog.waterfall.dividendInterest" = "股息與利息";
+"catalog.waterfall.priceChange" = "價格變動";
+"catalog.waterfall.marketSubtotal" = "投資變動小計";
+"catalog.waterfall.gaps" = "虛線表示該項金額或其起始餘額缺失。";
