@@ -11,6 +11,9 @@ extern "C" {
  * objects. Archive accepts 0 or 1 and succeeds with an empty response.
  * Successful reads and writes follow the nw_release buffer contract. */
 int32_t nw_accounts_list(uint64_t session, nw_text request, nw_buffer *response);
+/* Groups and rows describe one valuation snapshot. Send a filter and optional
+ * visibleIds in the request, or pass {} for all active accounts. */
+int32_t nw_accounts_grouped(uint64_t session, nw_text request, nw_buffer *response);
 int32_t nw_account_detail(uint64_t session, nw_text id, nw_buffer *response);
 int32_t nw_account_options(uint64_t session, nw_buffer *response);
 int32_t nw_account_create(uint64_t session, nw_text request, nw_buffer *response);

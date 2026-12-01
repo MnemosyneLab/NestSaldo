@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apierror"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/catalog"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/wire"
@@ -26,6 +27,10 @@ func (s *Service) ListRows(ctx context.Context, request AccountFilterRequest) ([
 	if err != nil {
 		return nil, apierror.Wrap(err)
 	}
+	return fromAccountViews(views), nil
+}
+
+func fromAccountViews(views []application.AccountView) []ListRowDTO {
 	rows := make([]ListRowDTO, 0, len(views))
 	for _, view := range views {
 		row := ListRowDTO{AccountRecordDTO: wire.FromAccountRecord(view.Record)}
@@ -36,7 +41,7 @@ func (s *Service) ListRows(ctx context.Context, request AccountFilterRequest) ([
 		}
 		rows = append(rows, row)
 	}
-	return rows, nil
+	return rows
 }
 
 type DetailDTO struct {

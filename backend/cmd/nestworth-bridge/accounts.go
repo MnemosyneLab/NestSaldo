@@ -53,6 +53,19 @@ func nw_accounts_list(handle C.uint64_t, payload C.nw_text, out *C.nw_buffer) C.
 	})
 }
 
+//export nw_accounts_grouped
+func nw_accounts_grouped(handle C.uint64_t, payload C.nw_text, out *C.nw_buffer) C.int32_t {
+	return respond(out, func() (any, error) {
+		return withManagement(handle, func(s *managementSession) (any, error) {
+			var request account.GroupedListRequest
+			if err := readJSONRequest(payload, &request); err != nil {
+				return nil, err
+			}
+			return account.NewService(s.app).GroupedRows(context.Background(), request)
+		})
+	})
+}
+
 //export nw_account_detail
 func nw_account_detail(handle C.uint64_t, id C.nw_text, out *C.nw_buffer) C.int32_t {
 	return respond(out, func() (any, error) {

@@ -4,11 +4,13 @@ import (
 	"context"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/shopspring/decimal"
 )
 
 type AccountView struct {
 	Record    domain.AccountRecord
 	Valuation *domain.AccountValuation
+	baseExact decimal.Decimal
 }
 
 type AccountDetail struct {
@@ -19,29 +21,41 @@ type AccountDetail struct {
 // ListAccountViews reads account records and their current values from the same
 // snapshot. Archived records remain selectable without a current valuation.
 func (s *Service) ListAccountViews(ctx context.Context, filter domain.AccountFilter) ([]AccountView, error) {
+	views, _, err := s.readAccountViews(ctx, filter)
+	return views, err
+}
+
+func (s *Service) readAccountViews(ctx context.Context, filter domain.AccountFilter) ([]AccountView, domain.CurrencyCode, error) {
 	snapshot, err := s.repository.ReadPortfolioSnapshot(ctx, filter)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	valuations, _, err := s.valuation.ValueAccounts(snapshot)
+	if snapshot.Household == nil {
+		return []AccountView{}, "", nil
+	}
+	valuations, _, err := s.valuation.evaluate(snapshot)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	byID := make(map[domain.AccountID]*domain.AccountValuation, len(valuations))
+	byID := make(map[domain.AccountID]*valuedAccount, len(valuations))
 	for i := range valuations {
 		valuation := &valuations[i]
-		display, err := s.valuation.projectAccountDisplayValue(snapshot, *valuation)
+		display, err := s.valuation.projectAccountDisplayValue(snapshot, valuation.model)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
-		valuation.DisplayValue = &display
-		byID[valuation.Account.ID] = valuation
+		valuation.model.DisplayValue = &display
+		byID[valuation.model.Account.ID] = valuation
 	}
 	views := make([]AccountView, 0, len(snapshot.Accounts))
 	for _, record := range snapshot.Accounts {
-		views = append(views, AccountView{Record: record, Valuation: byID[record.Account.ID]})
+		view := AccountView{Record: record}
+		if valuation := byID[record.Account.ID]; valuation != nil {
+			view.Valuation, view.baseExact = &valuation.model, valuation.baseExact
+		}
+		views = append(views, view)
 	}
-	return views, nil
+	return views, snapshot.Household.BaseCurrency, nil
 }
 
 // ReadAccountDetail scopes portfolio inputs to the selected account ID. Native
