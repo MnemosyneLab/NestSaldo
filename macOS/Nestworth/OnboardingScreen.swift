@@ -202,7 +202,7 @@ struct OnboardingScreen: View {
                         .accessibilityIdentifier("onboarding-options")
                 }
             }
-            .disabled(busy)
+            .allowsHitTesting(!busy)
 
             inlineIssue(at: nil)
             HStack {
@@ -221,14 +221,6 @@ struct OnboardingScreen: View {
             }
             .controlSize(.large)
             .disabled(busy)
-        }
-        .onChange(of: busy) { _, inProgress in
-            guard !inProgress, let issueField else { return }
-            // Restore field focus only after the form controls are enabled again.
-            Task { @MainActor in
-                await Task.yield()
-                focus = issueField
-            }
         }
         .defaultFocus($focus, preferredField, priority: .userInitiated)
         .task {
@@ -331,11 +323,14 @@ struct OnboardingScreen: View {
         let submitted = [members[0]] + members.dropFirst().filter {
             !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
+        let submittedName = household
+        let submittedCurrency = currency ?? ""
+        let submittedStart = startDate.map(setup.calendar.label)
         Task {
             defer { busy = false }
             do {
-                try await OnboardingClient.create(paths, household: household, currency: currency ?? "",
-                                                  members: submitted.map(\.name), startDate: startDate.map(setup.calendar.label))
+                try await OnboardingClient.create(paths, household: submittedName, currency: submittedCurrency,
+                                                  members: submitted.map(\.name), startDate: submittedStart)
                 await reopen()
             } catch LedgerFailure.backend("conflict") {
                 await reopen()
@@ -374,7 +369,12 @@ struct OnboardingScreen: View {
             case nil: issue = strings.text(.onboardingCreateError)
             }
         }
-        if let issueField { preferredField = issueField }
+        if let issueField {
+            preferredField = issueField
+            // Keep the native field enabled during validation so focus can stay
+            // on the field while the action buttons are disabled.
+            focus = issueField
+        }
     }
 
     private func chooseBackup() {
