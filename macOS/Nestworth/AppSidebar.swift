@@ -10,25 +10,30 @@ struct AppSidebar: View {
     @AppStorage("sidebarCollapsed") private var sidebarCollapsed = false
     @State private var selection: SidebarPage = .overview
     @State private var narrowExpanded = false
+    @Environment(\.accessibilityShowBorders) private var showControlBorders
 
     var body: some View {
         GeometryReader { window in
             let narrow = window.size.width < 680
             let collapsed = narrow ? !narrowExpanded : sidebarCollapsed
             let sidebarWidth: CGFloat = collapsed ? 64 : 224
-            let overlaysDetail = narrow && !collapsed
-
             HStack(spacing: 0) {
                 Color.clear.frame(width: narrow ? 64 : sidebarWidth)
                 detail.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .overlay(alignment: .leading) {
                 sidebar(collapsed: collapsed)
-                    .frame(width: sidebarWidth)
-                    .overlay(alignment: .trailing) {
-                        Color(nsColor: .separatorColor).frame(width: 1)
+                    .background {
+                        Color.clear
+                            .glassEffect(.regular, in: UnevenRoundedRectangle(
+                                bottomTrailingRadius: 16, topTrailingRadius: 16
+                            ))
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
                     }
-                    .shadow(color: overlaysDetail ? .black.opacity(0.18) : .clear, radius: 8, x: 3)
+                    .padding(.trailing, 6)
+                    .padding(.vertical, 4)
+                    .frame(width: sidebarWidth)
             }
             .toolbar {
                 ToolbarItem(placement: .navigation) {
@@ -64,7 +69,6 @@ struct AppSidebar: View {
 
                         Spacer(minLength: 6)
 
-                        Divider()
                         group(.manage, pages: [.directory, .maintenance, .componentPreview, .settings], collapsed: collapsed)
                     }
                     .padding(.horizontal, 12)
@@ -75,11 +79,8 @@ struct AppSidebar: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel(strings.text(.navigation))
 
-            Divider()
             preferences(collapsed: collapsed)
         }
-        .background(.bar)
-        .background(Color(nsColor: .windowBackgroundColor))
     }
 
     @ViewBuilder
@@ -134,25 +135,36 @@ struct AppSidebar: View {
         VStack(spacing: 2) {
             ForEach(pages, id: \.self) { page in
                 let title = strings.text(page.title)
+                let selected = selection == page
+                let rowShape = RoundedRectangle(cornerRadius: 8)
                 Button {
                     selection = page
                     narrowExpanded = false
                 } label: {
-                    Label(title, systemImage: page.symbol)
+                    Label {
+                        Text(title)
+                    } icon: {
+                        Image(systemName: page.symbol)
+                            .foregroundStyle(selected ? Color.accentColor : Color(nsColor: .secondaryLabelColor))
+                    }
                         .labelStyle(SidebarLabelStyle(collapsed: collapsed))
-                        .font(.callout.weight(selection == page ? .semibold : .regular))
+                        .font(.callout.weight(selected ? .semibold : .regular))
                         .padding(.horizontal, collapsed ? 0 : 9)
                         .frame(maxWidth: .infinity, minHeight: 31, alignment: collapsed ? .center : .leading)
                         .contentShape(Rectangle())
-                        .background(
-                            selection == page ? Color.accentColor.opacity(0.17) : .clear,
-                            in: RoundedRectangle(cornerRadius: 7)
-                        )
+                        .background(selected ? Color.accentColor.opacity(0.17) : .clear, in: rowShape)
+                        .overlay {
+                            if showControlBorders {
+                                rowShape.strokeBorder(selected ? Color.accentColor : Color.secondary)
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
+                            }
+                        }
                 }
                 .buttonStyle(.plain)
                 .help(title)
                 .accessibilityLabel(title)
-                .accessibilityAddTraits(selection == page ? [.isSelected] : [])
+                .accessibilityAddTraits(selected ? [.isSelected] : [])
                 .accessibilityIdentifier("sidebar-\(page.rawValue)")
             }
         }

@@ -30,4 +30,14 @@ final class OverviewTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(trend.dateDomain).lowerBound, NetWorthTrend.date("2026-11-27"))
         XCTAssertEqual(try XCTUnwrap(trend.dateDomain).upperBound, NetWorthTrend.date("2026-11-29"))
     }
+
+    func testTrendAxisDatesUseCivilDaysAndFitTheRequestedCount() throws {
+        let start = try XCTUnwrap(NetWorthTrend.date("2026-11-19"))
+        let end = try XCTUnwrap(NetWorthTrend.date("2026-12-01"))
+        let compact = NetWorthTrend.axisDates(in: start...end, maximumCount: 3)
+        XCTAssertEqual(compact, [start, try XCTUnwrap(NetWorthTrend.date("2026-11-25")), end])
+
+        let nextDay = try XCTUnwrap(NetWorthTrend.date("2026-11-20"))
+        XCTAssertEqual(NetWorthTrend.axisDates(in: start...nextDay, maximumCount: 5), [start, nextDay])
+    }
 }

@@ -129,10 +129,14 @@ final class OverviewUITests: XCTestCase {
 
         let toggle = app.buttons["sidebar-toggle"]
         let overview = app.buttons["sidebar-overview"]
+        let trend = app.descendants(matching: .any).matching(identifier: "net-worth-chart").firstMatch
         XCTAssertEqual(toggle.label, "Expand Sidebar")
         XCTAssertLessThan(overview.frame.width, 64)
+        let chartWidth = trend.frame.width
+        XCTAssertGreaterThan(chartWidth, 0)
         toggle.click()
         XCTAssertGreaterThan(overview.frame.width, 160)
+        XCTAssertEqual(trend.frame.width, chartWidth, accuracy: 1)
         overview.click()
         XCTAssertLessThan(overview.frame.width, 64)
         label(app, "net-worth", contains: "CN¥115")

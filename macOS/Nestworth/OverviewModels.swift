@@ -200,13 +200,26 @@ struct NetWorthTrend: Decodable, Sendable {
     let points: [Point]
 
     static let civilTimeZone = TimeZone(secondsFromGMT: 0)!
+    static let civilCalendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = civilTimeZone
+        return calendar
+    }()
 
     static func date(_ label: String) -> Date? {
         let components = label.split(separator: "-").compactMap { Int($0) }
         guard components.count == 3 else { return nil }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = civilTimeZone
-        return calendar.date(from: DateComponents(year: components[0], month: components[1], day: components[2]))
+        return civilCalendar.date(from: DateComponents(year: components[0], month: components[1], day: components[2]))
+    }
+
+    static func axisDates(in domain: ClosedRange<Date>, maximumCount: Int) -> [Date] {
+        let dayCount = civilCalendar.dateComponents([.day], from: domain.lowerBound, to: domain.upperBound).day ?? 0
+        let intervalCount = min(dayCount, maximumCount - 1)
+        guard intervalCount > 0 else { return [domain.lowerBound] }
+        return (0...intervalCount).compactMap { interval in
+            let offset = dayCount * interval / intervalCount
+            return civilCalendar.date(byAdding: .day, value: offset, to: domain.lowerBound)
+        }
     }
 
     var samples: [Sample] {

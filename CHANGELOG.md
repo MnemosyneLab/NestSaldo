@@ -15,6 +15,8 @@
 - Start the native lineage at v2.0.0-dev.1 with isolated application storage
   and a baseline SQLite schema.
 - Keep local backups and market-price retrieval for configured instruments.
+- Adopt a Liquid Glass navigation sidebar and improve trend date labels
+  in compact macOS windows.
 
 ### Removed
 

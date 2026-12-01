@@ -40,7 +40,9 @@ struct OverviewScreen: View {
 
     var body: some View {
         ZStack {
-            Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
+            Color(nsColor: .windowBackgroundColor)
+                .mix(with: .black, by: 0.035)
+                .ignoresSafeArea()
             switch model.state {
             case .unconfigured:
                 ContentUnavailableView {
@@ -110,6 +112,7 @@ struct OverviewScreen: View {
             .frame(maxWidth: 1300)
             .frame(maxWidth: .infinity)
         }
+        .scrollEdgeEffectStyle(.hard, for: .top)
     }
 
     private func summary(_ overview: Overview) -> some View {
@@ -218,31 +221,9 @@ struct OverviewScreen: View {
                 Spacer()
                 Text(strings.text(.trendWindow)).font(.caption).foregroundStyle(.secondary)
             }
-            if let trend = page.trend, let dates = trend.dateDomain, !trend.samples.isEmpty {
-                let samples = trend.samples
-                Chart {
-                    ForEach(samples) { sample in
-                        LineMark(x: .value(strings.text(.chartDate), sample.date), y: .value(strings.text(.netWorth), sample.amount),
-                                 series: .value(strings.text(.chartSegment), sample.segment))
-                            .lineStyle(StrokeStyle(lineWidth: 2.25, lineCap: .round))
-                            .foregroundStyle(accent)
-                            .symbol(.circle)
-                            .symbolSize(20)
-                    }
-                }
-                .environment(\.timeZone, NetWorthTrend.civilTimeZone)
-                .chartXScale(domain: dates)
-                .chartYScale(domain: .automatic(includesZero: false))
-                .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) }
-                .chartYAxis {
-                    AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) {
-                        AxisGridLine()
-                        AxisValueLabel()
-                    }
-                }
-                .frame(height: 190)
-                .accessibilityLabel(strings.text(.trendCurrency, page.overview.currency))
-                .accessibilityIdentifier("net-worth-chart")
+            let samples = page.trend?.samples ?? []
+            if let trend = page.trend, let dates = trend.dateDomain, !samples.isEmpty {
+                trendChart(samples, dates: dates, currency: page.overview.currency)
                 let caption = samples.count < trend.points.count
                     ? strings.text(.trendGaps)
                     : strings.text(.trendDaily, page.overview.currency)
@@ -260,6 +241,48 @@ struct OverviewScreen: View {
             }
         }
         .modifier(OverviewPanel())
+    }
+
+    private func trendChart(_ samples: [NetWorthTrend.Sample], dates: ClosedRange<Date>, currency: String) -> some View {
+        GeometryReader { geometry in
+            let compact = geometry.size.width < 380
+            let dateFormat = Date.FormatStyle(locale: strings.locale, calendar: NetWorthTrend.civilCalendar,
+                                              timeZone: NetWorthTrend.civilTimeZone)
+                .month(compact ? .twoDigits : .abbreviated).day()
+            let ticks = NetWorthTrend.axisDates(in: dates, maximumCount: compact ? 3 : 5)
+            Chart(samples) { sample in
+                LineMark(x: .value(strings.text(.chartDate), sample.date), y: .value(strings.text(.netWorth), sample.amount),
+                         series: .value(strings.text(.chartSegment), sample.segment))
+                    .lineStyle(StrokeStyle(lineWidth: 2.25, lineCap: .round))
+                    .foregroundStyle(accent)
+                    .symbol(.circle)
+                    .symbolSize(20)
+            }
+            .environment(\.timeZone, NetWorthTrend.civilTimeZone)
+            .chartXScale(domain: dates)
+            .chartYScale(domain: .automatic(includesZero: false))
+            .chartXAxis {
+                AxisMarks(values: ticks) { tick in
+                    let anchor: UnitPoint = switch tick.index {
+                    case 0: .topLeading
+                    case ticks.count - 1: .topTrailing
+                    default: .top
+                    }
+                    AxisGridLine()
+                    AxisValueLabel(format: dateFormat, centered: false, anchor: anchor,
+                                   collisionResolution: .greedy(minimumSpacing: 8))
+                }
+            }
+            .chartYAxis {
+                AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) {
+                    AxisGridLine()
+                    AxisValueLabel()
+                }
+            }
+            .accessibilityLabel(strings.text(.trendCurrency, currency))
+            .accessibilityIdentifier("net-worth-chart")
+        }
+        .frame(height: 190)
     }
 
     private func composition(_ overview: Overview) -> some View {
@@ -336,18 +359,24 @@ struct OverviewScreen: View {
 
 private struct OverviewPanel: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
+        let panel = RoundedRectangle(cornerRadius: 15)
+        let fill = colorScheme == .dark
+            ? Color(nsColor: .controlBackgroundColor).mix(with: .white, by: 0.035)
+            : Color(nsColor: .textBackgroundColor)
         content
             .padding(19)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(nsColor: colorScheme == .dark ? .controlBackgroundColor : .textBackgroundColor),
-                        in: RoundedRectangle(cornerRadius: 15))
+            .background(fill, in: panel)
             .accessibilityElement(children: .contain)
             .overlay {
-                RoundedRectangle(cornerRadius: 15).strokeBorder(.primary.opacity(0.075))
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                if contrast == .increased {
+                    panel.strokeBorder(.secondary)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             }
     }
 }
