@@ -8,15 +8,18 @@ private struct CheckFailure: Error, CustomStringConvertible {
 @main
 enum ExternalMCPBridgeChecks {
     static func main() async throws {
-        guard CommandLine.arguments.count == 3 else { throw CheckFailure("Expected fresh synthetic fixture directory and phase") }
-        let directory = URL(filePath: CommandLine.arguments[1]).standardizedFileURL
-        let database = directory.appending(path: "ledger.sqlite3").path()
-        let settings = directory.appending(path: "preferences.json").path()
-        guard FileManager.default.fileExists(atPath: settings) else { throw CheckFailure("Missing synthetic preferences") }
+        guard CommandLine.arguments.count == 2, let paths = LedgerPaths(environment: ProcessInfo.processInfo.environment) else {
+            throw CheckFailure("Run scripts/test-native-external-mcp with a fresh synthetic ledger")
+        }
+        let database = URL(filePath: paths.database).standardizedFileURL
+        let preferences = URL(filePath: paths.settings).standardizedFileURL
+        guard database.lastPathComponent == "ledger.sqlite3",
+              preferences == database.deletingLastPathComponent().appending(path: "preferences.json"),
+              FileManager.default.fileExists(atPath: preferences.path()) else { throw CheckFailure("Missing synthetic preferences") }
         let validation = Process()
         validation.executableURL = URL(filePath: "/usr/bin/sqlite3")
         // The test owns this fixture, and each prior phase has exited and checkpointed its WAL.
-        let readOnlyURI = URL(filePath: database).appending(queryItems: [URLQueryItem(name: "immutable", value: "1")])
+        let readOnlyURI = database.appending(queryItems: [URLQueryItem(name: "immutable", value: "1")])
         validation.arguments = ["-readonly", readOnlyURI.absoluteString, """
             SELECT count(*) FROM households WHERE name='Synthetic native overview QA'
             AND EXISTS(SELECT 1 FROM app_configuration WHERE key='qa.native_overview');
@@ -25,12 +28,11 @@ enum ExternalMCPBridgeChecks {
         validation.standardOutput = output
         try validation.run()
         validation.waitUntilExit()
-        guard validation.terminationStatus == 0, output.fileHandleForReading.readDataToEndOfFile() == Data("1\n".utf8),
-              let paths = LedgerPaths(environment: ["NESTWORTHUI_DATABASE_PATH": database, "NESTWORTHUI_SETTINGS_PATH": settings])
+        guard validation.terminationStatus == 0, output.fileHandleForReading.readDataToEndOfFile() == Data("1\n".utf8)
         else { throw CheckFailure("Missing synthetic fixture marker") }
 
         defer { ManagementConnection.shared.close() }
-        switch CommandLine.arguments[2] {
+        switch CommandLine.arguments[1] {
         case "enable":
             let initial = try await ExternalMCPClient.status(paths)
             try require(!initial.running && initial.mode == .readOnly, "new fixture must start with MCP off")

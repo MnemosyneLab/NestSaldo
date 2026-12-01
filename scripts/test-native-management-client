@@ -1,0 +1,58 @@
+#!/bin/bash
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd -P)"
+kind="${1:?expected directory, local-data, preferences or external-mcp}"
+app="$root/macOS/Nestworth"
+scenarios=(complete empty)
+case "$kind" in
+    directory)
+        source=DirectoryBridgeChecks
+        clients=("$app/DirectoryClient.swift")
+        cases=(mutate reopen empty) ;;
+    local-data)
+        source=LocalDataBridgeChecks
+        clients=("$app/DirectoryClient.swift" "$app/PreferencesClient.swift" "$app/LocalDataClient.swift")
+        cases=(mutate reopen empty) ;;
+    preferences)
+        source=PreferencesBridgeChecks
+        clients=("$app/DirectoryClient.swift" "$app/PreferencesClient.swift")
+        cases=(mutate reopen removed empty) ;;
+    external-mcp)
+        source=ExternalMCPBridgeChecks
+        clients=("$app/ExternalMCPClient.swift")
+        scenarios=(complete)
+        cases=(enable change disable off) ;;
+    *) exit 2 ;;
+esac
+build="$root/.build/native-$kind-bridge"
+mkdir -p "$root/.local/native-$kind" "$build"
+run="$(mktemp -d "$root/.local/native-$kind/run.XXXXXX")"
+echo "$kind bridge check evidence: $run"
+
+run_checks() {
+    export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+    export GOCACHE="${GOCACHE:-$root/.build/go-cache}" GOMODCACHE="${GOMODCACHE:-$root/.build/go-mod}"
+    export GOWORK=off
+    for scenario in "${scenarios[@]}"; do
+        (cd "$root/backend" && "${GO_EXECUTABLE:-go}" run -mod=readonly ./cmd/native-overview-qa-seed \
+            -dir "$run/$scenario" -scenario "$scenario") > "$run/$scenario.json"
+    done
+    "$root/scripts/build-native-bridge" "$build"
+    xcrun swiftc -swift-version 6 -parse-as-library -sdk "$SDKROOT" -module-cache-path "$build/modules" \
+        -import-objc-header "$root/bridge/include/NestworthBridge.h" \
+        "$app/Localization.swift" "$app/OverviewModels.swift" "$app/Components/Foundation/ProductPresentation.swift" \
+        "$app/Components/Inputs/InputModels.swift" "$app/Components/Charts/FinancialChartData.swift" \
+        "$app/Components/DataDisplay/FinancialText.swift" "$app/BridgeClient.swift" "${clients[@]}" \
+        "$root/macOS/Checks/$source.swift" "$build/libnestworth.a" \
+        -framework Security -framework CoreFoundation -o "$build/checks"
+
+    for check in "${cases[@]}"; do
+        scenario=complete
+        if [[ "$check" == empty ]]; then scenario=empty; fi
+        NESTWORTHUI_DATABASE_PATH="$run/$scenario/ledger.sqlite3" \
+        NESTWORTHUI_SETTINGS_PATH="$run/$scenario/preferences.json" "$build/checks" "$check"
+    done
+}
+
+run_checks 2>&1 | tee "$run/$kind-bridge.log"
