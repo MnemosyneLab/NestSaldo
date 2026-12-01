@@ -12,7 +12,7 @@ import (
 )
 
 func TestWarmDesktopAnalysisPreservesGuardedPreview(t *testing.T) {
-	for _, reader := range []string{"asset_change", "return_calendar"} {
+	for _, reader := range []string{"asset_change", "return_calendar", "native_return_calendar"} {
 		t.Run(reader, func(t *testing.T) {
 			db, err := sqlite.Open(t.TempDir() + "/synthetic.db")
 			if err != nil {
@@ -55,10 +55,13 @@ func TestWarmDesktopAnalysisPreservesGuardedPreview(t *testing.T) {
 			}
 			service := NewService(app)
 			request := AnalysisQueryRequest{From: "2026-08-10", To: "2026-08-11"}
-			if reader == "asset_change" {
+			switch reader {
+			case "asset_change":
 				_, err = service.AssetChange(t.Context(), request)
-			} else {
+			case "return_calendar":
 				_, err = service.ReturnCalendar(t.Context(), request, "2026-08", "day")
+			case "native_return_calendar":
+				_, err = service.NativeReturnCalendar(t.Context(), NativeReturnCalendarRequest{Query: request, Cursor: "2026-08", Granularity: "day"})
 			}
 			if err != nil {
 				t.Fatal(err)

@@ -35,12 +35,14 @@ type ReturnDayResult struct {
 	// AmountStatus distinguishes a complete known amount from a partial
 	// component sum. A partial day can still have a useful amount even when
 	// its Dietz rate is unavailable.
-	AmountStatus string
-	ReturnRate   *decimal.Decimal
-	Composition  []ReturnComponentAmount
-	Contributors []ReturnContributor
-	Coverage     domain.RateCoverage
-	Issues       []ReturnIssue
+	AmountStatus      string
+	ReturnRate        *decimal.Decimal
+	RateMissingReason string
+	ValuationMissing  bool
+	Composition       []ReturnComponentAmount
+	Contributors      []ReturnContributor
+	Coverage          domain.RateCoverage
+	Issues            []ReturnIssue
 }
 
 const (
@@ -109,9 +111,10 @@ const (
 )
 
 type ReturnTrendPoint struct {
-	ValuationMissing bool
-	Date             domain.LocalDate
-	Amount           *domain.SignedMoney
+	ValuationMissing  bool
+	RateMissingReason string
+	Date              domain.LocalDate
+	Amount            *domain.SignedMoney
 	// Rate is the daily Modified Dietz rate. Value is intentionally empty for
 	// linked_rate; the period-linked rate lives on ReturnTrendResult.Rate.
 	Rate     *decimal.Decimal
@@ -222,6 +225,12 @@ func (s *Service) ReturnCalendar(ctx context.Context, query domain.AnalysisQuery
 }
 
 func (s *Service) ReturnDay(ctx context.Context, query domain.AnalysisQuery, date domain.LocalDate) (ReturnDayResult, error) {
+	if parsed, err := time.Parse(time.DateOnly, date); err != nil || parsed.Format(time.DateOnly) != date {
+		return ReturnDayResult{}, &domain.Error{Code: domain.ErrValidation, Field: "date", Message: "return day must use YYYY-MM-DD"}
+	}
+	if date < query.From || date > query.To {
+		return ReturnDayResult{}, &domain.Error{Code: domain.ErrNotFound, Field: "date", Message: "return day was not found"}
+	}
 	result, forced, err := s.analyzeReturnProjection(ctx, query)
 	if err != nil {
 		return ReturnDayResult{}, err
@@ -764,6 +773,7 @@ func projectReturnDays(result domain.PeriodAnalysisResult, forced string) []Retu
 			}
 		}
 		cell := ReturnDayResult{Valuation: result.Query.Valuation, Currency: currency, AnalysisAvailability: dailyAvailability(daily, forced), Date: daily.Date, ReturnAmount: daily.Amount, AmountStatus: amountStatus, ReturnRate: daily.Rate, Coverage: coverage, BeginningInvestedValue: beginningValue, EndingInvestedValue: endingValue, Contributors: returnContributorsFromAmounts(contributorsByDate[daily.Date], currency, coverage)}
+		cell.RateMissingReason, cell.ValuationMissing = returnDayRateMissingReason(daily), daily.ValuationMissing
 		keys := make([]string, 0, len(components))
 		for component := range components {
 			keys = append(keys, string(component))
@@ -800,9 +810,27 @@ func projectReturnTrend(result domain.PeriodAnalysisResult, forced string, displ
 		case ReturnTrendPeriodReturnAmount:
 			value = daily.Amount
 		}
-		points = append(points, ReturnTrendPoint{Date: daily.Date, Amount: daily.Amount, Rate: daily.Rate, Value: value, Coverage: dailyCoverage(daily), AnalysisAvailability: dailyAvailability(daily, forced), ValuationMissing: daily.ValuationMissing})
+		points = append(points, ReturnTrendPoint{Date: daily.Date, Amount: daily.Amount, Rate: daily.Rate, Value: value, Coverage: dailyCoverage(daily),
+			AnalysisAvailability: dailyAvailability(daily, forced), ValuationMissing: daily.ValuationMissing, RateMissingReason: returnDayRateMissingReason(daily)})
 	}
 	return ReturnTrendResult{AnalysisAvailability: returnAvailability(result, forced), Display: display, Points: points, Sources: returnSources(result), Amount: result.ReturnAmount, Rate: result.ReturnRate, Coverage: result.Coverage, ReturnDayCoverage: returnDayCoverage(result.DailyReturns)}, nil
+}
+
+func returnDayRateMissingReason(daily domain.DailyReturn) string {
+	switch {
+	case daily.Rate != nil:
+		return ""
+	case daily.ValuationMissing:
+		return "valuation_missing"
+	case daily.Amount == nil:
+		return "no_return_data"
+	case daily.Status != domain.CompletenessOK:
+		return "incomplete_day"
+	case daily.InvestedCapital != nil && !daily.InvestedCapital.Amount().IsPositive():
+		return "nonpositive_capital"
+	default:
+		return "capital_unavailable"
+	}
 }
 
 func topReturnContributors(result domain.PeriodAnalysisResult, forced string) ([]ReturnContributor, error) {
