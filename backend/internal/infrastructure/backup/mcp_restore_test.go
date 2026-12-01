@@ -41,8 +41,8 @@ func TestRestoreRequiresFreshMCPAuthorization(t *testing.T) {
 				sourceGrant = nil
 			}
 			originalGrant := &mcpserver.Config{Mode: mcpserver.ReadOnly, InstanceID: "00000000-0000-4000-8000-000000000002"}
-			sourceBytes := seedRestoreAuthorization(t, source, sourceGrant, "source")
-			targetBytes := seedRestoreAuthorization(t, target, originalGrant, "target")
+			sourceBytes := seedRestoreAuthorization(t, source, sourceGrant, "create_group")
+			targetBytes := seedRestoreAuthorization(t, target, originalGrant, "create_member")
 			presentation := []byte("{}")
 			pkg := Package{Manifest: NewManifest(time.Now(), sourceBytes, presentation, sqlite.EntityCounts{}), Database: sourceBytes, Settings: presentation}
 			archive := filepath.Join(sourceDir, "archive"+FileExt)
@@ -99,7 +99,7 @@ func TestRestoreRequiresFreshMCPAuthorization(t *testing.T) {
 	}
 }
 
-func seedRestoreAuthorization(t *testing.T, path string, grant *mcpserver.Config, label string) []byte {
+func seedRestoreAuthorization(t *testing.T, path string, grant *mcpserver.Config, tool string) []byte {
 	t.Helper()
 	db, err := sqlite.Open(path)
 	if err != nil {
@@ -115,7 +115,13 @@ func seedRestoreAuthorization(t *testing.T, path string, grant *mcpserver.Config
 			t.Fatal(err)
 		}
 	}
-	if err := repo.SaveConfiguration("mcp.operation.synthetic", []byte(label)); err != nil {
+	const operationID = "00000000-0000-4000-8000-000000000003"
+	receipt, err := jsoncodec.Marshal(mcpserver.Operation{ID: operationID, Tool: tool, Status: "succeeded",
+		Hash: strings.Repeat("b", 64), CreatedAt: "2026-10-01T12:00:00Z"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SaveConfiguration("mcp.operation."+operationID, receipt); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Close(); err != nil {
@@ -135,14 +141,14 @@ func verifyRestoredAuthorization(t *testing.T, target string) {
 	if _, found, err := repo.LoadConfiguration(settings.MCPConnectionKey); err != nil || found {
 		t.Fatal("restored ledger retained archived connection authorization")
 	}
-	raw, found, err := repo.LoadConfiguration("mcp.operation.synthetic")
-	if err != nil || !found || string(raw) != "source" {
-		t.Fatal("MCP operation history lost")
-	}
 	server := mcpserver.New(application.NewService(sqlite.NewRepository(db)), filepath.Dir(target), nil, repo)
 	defer server.Close()
 	if err := server.Resume(); err != nil {
 		t.Fatal("MCP startup failed")
+	}
+	receipts, err := server.RecentOperations()
+	if err != nil || len(receipts) != 1 || receipts[0].Tool != "create_group" || receipts[0].Status != "succeeded" {
+		t.Fatal("restored operation summary does not match the source")
 	}
 	state := server.Status()
 	if state.Running || state.Endpoint != "" || state.InstanceID != "" || state.Error != "" {

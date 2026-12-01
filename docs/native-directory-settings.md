@@ -6,7 +6,7 @@ Directory opens from Manage. Members, institutions and groups each have their ow
 
 Settings opens from Manage. Group related controls under General, Market Data, External MCP, Local Data, Diagnostics and About. Keep the current group visible at narrow widths using native pickers and grouped forms. Appearance and language apply to the window and its sidebar. Formatting options should show their effect with an example and use the same saved preferences elsewhere. Credentials show configuration status and use a secure entry for replacement. Local restore presents a verified preview before confirmation. Reset, destructive credential actions and enabling write access explain the consequence before execution. Use system colors, keyboard focus and default/cancel actions, with localized feedback beside the operation.
 
-The comparison and acceptance record below will distinguish service checks, actual window interactions and outstanding items. Original screenshots and synthetic data stay in the ignored local run directory.
+The tables below map the source features to their native entry points and acceptance cases. Original window captures and synthetic ledgers stay in the local QA directory.
 
 ## Directory comparison and acceptance plan
 
@@ -43,3 +43,28 @@ Reference the Wails and Gio implementations at NestworthGo `ec64bce2` and the na
 | Market/FX maintenance, data-health scans and vendor search | Data Maintenance is a separate route in both products. The Settings market panel configures routing, cache and credentials. | Keep the maintenance boundary; omit provider search as specified for the native app. | Check Settings offers the retained preferences and derived rebuild without introducing maintenance workflows. |
 
 Wails references include `frontend/src/features/settings/{SettingsPage,AgentSection,DataManagementSection,ContinuousBackupSection}.tsx`, `frontend/src/features/backup/RestoreBackupButton.tsx` and `frontend/src/features/about/AboutPage.tsx`. Gio references include `experiments/gio/internal/desktop/settings{,_sections,_mcp,_backup,_data,_cloud}.go`. The native services are under `backend/internal/desktopapi/{settings,agent,data,recovery}`, with persistence and shutdown behavior in `backend/internal/{settings,application,mcpserver}`.
+
+## Reference implementations
+
+- The original directory views cover names, icons and archival. The native list and detail use the same durable object IDs. [Wails Directory](https://github.com/MnemosyneLab/NestworthGo/blob/ec64bce292a4d181bb2253a1a955943239008df5/frontend/src/features/directory/DirectoryPage.tsx) · [Gio object view](https://github.com/MnemosyneLab/NestworthGo/blob/ec64bce292a4d181bb2253a1a955943239008df5/experiments/gio/internal/desktop/directory_object.go) · [Native Directory](../macOS/Nestworth/DirectoryScreen.swift)
+- The settings adapters preserve the Go validation and storage contracts. [Wails Settings](https://github.com/MnemosyneLab/NestworthGo/blob/ec64bce292a4d181bb2253a1a955943239008df5/frontend/src/features/settings/SettingsPage.tsx) · [Gio Settings](https://github.com/MnemosyneLab/NestworthGo/blob/ec64bce292a4d181bb2253a1a955943239008df5/experiments/gio/internal/desktop/settings.go) · [Native Settings](../macOS/Nestworth/NativeSettingsScreen.swift)
+- Restore verification, archival references and MCP permission changes are tested with real synthetic SQLite files. [Directory checks](../macOS/Checks/DirectoryBridgeChecks.swift) · [Preference checks](../macOS/Checks/PreferencesBridgeChecks.swift) · [Restore checks](../macOS/Checks/LocalDataBridgeChecks.swift) · [MCP checks](../macOS/Checks/ExternalMCPBridgeChecks.swift)
+
+### Restoring a ledger and reconnecting external clients
+
+The source product stores provider configuration, API keys, the MCP connection and its activity receipts in the business database. The native backup preserves that archive format for native ledgers. Applying an older backup can therefore bring back a CoinGecko key removed after the backup was created. The restore preview explains this before confirmation. [Original backup behavior](https://github.com/MnemosyneLab/NestworthGo/blob/ec64bce292a4d181bb2253a1a955943239008df5/docs/design/backup-restore-and-json-export.md)
+
+The native client restores the activity history and clears the external MCP grant from the installed database before starting the app. Otherwise a previously revoked client could regain access when an older database is restored. The user can enable MCP again and obtain fresh connection credentials in Settings. In a native window test, restoring an older verified archive with an enabled connection caused the app to quit. After reopening, MCP was off, the process had no TCP listener and the source archive checksum still matched.
+
+## Verification on Apple silicon
+
+| Surface | Observed result on isolated fixtures |
+| --- | --- |
+| Directory in the QA app | Created and renamed each category, changed icons, exercised the active-owner guard and archived/restored a member. Bank B listed the linked account Savings. All three edited names and icons survived reopening the app. |
+| General, Market Data, Diagnostics and About in the QA app | Saved each of the four languages, checked narrow light and dark windows, rejected overlapping separators, discarded a draft, and reset defaults while keeping the separately stored provider key. A reopened window used the saved appearance, date format and three-hour quote TTL. Diagnostics exposed the real isolated log path. About matched the signed QA bundle. |
+| Searchable time zone | Selected Taipei using the native result button, moved to Tashkent with Down and confirmed with Return. Up and Escape preserved the last confirmed value. An empty search could not commit. A unique Tokyo result saved and the long Japanese time-zone hint wrapped in the 480-point window. |
+| External MCP | The native panel started the loopback service, revealed and hid its configuration, confirmed a switch to read/write, then disabled it. A separate authenticated client read and wrote a synthetic record, observed a receipt, rejected a revoked token, resumed across processes and verified shutdown. |
+| Local data | The window rebuilt 12 snapshot days with zero incomplete days. A default filename and a manually entered filename with the full extension both produced verified archives with a single suffix. The bridge rejected incompatible archives, stale confirmations and changed overwrite destinations. A fresh bridge process read exact CNY 115 and the selected preference classes after a real restore. Through the window, restoring only formats restored the archived ledger and ISO date display while preserving the current Japanese dark appearance. |
+| Release and language resources | Xcode 27.2 on macOS 27.2.1 built the arm64 Release app and the Debug test targets. Each compiled language bundle contains 640 keys with matching interpolation contracts. The packaged resources passed exact-decimal display, civil-date and timestamp checks in all four languages. |
+
+Run the independent bridge clients with the commands in [the development guide](development.md). The XCUITest runner timed out while enabling UI automation on this Mac before its first test ran. The window cases above were exercised separately through the running application. The accessibility interface activated the native result button. Independent physical-pointer targeting of that separate popover could not be verified through the available window driver.
