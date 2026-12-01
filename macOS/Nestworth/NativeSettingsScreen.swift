@@ -160,38 +160,44 @@ struct NativeSettingsScreen: View {
                 }
             }
             SectionPanel {
-                Form {
-                    LabeledContent(strings.preference("timezone")) {
-                        EntitySearchPicker(title: strings.preference("timezone"), options: zones,
-                                           selection: Binding(get: { zoneName }, set: { binding("timezone", \.timezone).wrappedValue = $0 ?? "system" }),
-                                           strings: strings, accessibilityID: "settings-timezone",
-                                           searchPrompt: strings.preference("searchTimezones"),
-                                           resultsLabel: strings.preference("timezoneResults"),
-                                           emptySelectionTitle: strings.preference("chooseTimezone"))
+                VStack(alignment: .leading, spacing: 8) {
+                    Form {
+                        LabeledContent(strings.preference("timezone")) {
+                            EntitySearchPicker(title: strings.preference("timezone"), options: zones,
+                                               selection: Binding(get: { zoneName }, set: { binding("timezone", \.timezone).wrappedValue = $0 ?? "system" }),
+                                               strings: strings, accessibilityID: "settings-timezone",
+                                               searchPrompt: strings.preference("searchTimezones"),
+                                               resultsLabel: strings.preference("timezoneResults"),
+                                               emptySelectionTitle: strings.preference("chooseTimezone"))
+                        }
+                        picker("dateFormat", \.dateFormat, ["iso", "day-first", "month-first", "localized"]) { strings.preference("date." + $0) }
+                        picker("timeFormat", \.timeFormat, ["24h", "12h"]) { strings.preference("time." + $0) }
                     }
                     if let origin = snapshot?.historyTimezone, !origin.isEmpty && origin != resolvedZone {
                         Text(strings.preference("historyZone", origin, resolvedZone)).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    picker("dateFormat", \.dateFormat, ["iso", "day-first", "month-first", "localized"]) { strings.preference("date." + $0) }
-                    picker("timeFormat", \.timeFormat, ["24h", "12h"]) { strings.preference("time." + $0) }
                 }
             }
             SectionPanel {
-                Form {
-                    picker("decimalSeparator", \.decimalSeparator, [".", ","]) { strings.preference(Self.separatorKey($0)) }
-                    picker("groupingSeparator", \.groupingSeparator, [",", ".", "space", "'", "none"]) { strings.preference(Self.separatorKey($0)) }
+                VStack(alignment: .leading, spacing: 8) {
+                    Form {
+                        picker("decimalSeparator", \.decimalSeparator, [".", ","]) { strings.preference(Self.separatorKey($0)) }
+                        picker("groupingSeparator", \.groupingSeparator, [",", ".", "space", "'", "none"]) { strings.preference(Self.separatorKey($0)) }
+                        LabeledContent(strings.preference("baseCurrency"), value: snapshot?.baseCurrency ?? strings.text(.notAvailableMark))
+                        LabeledContent(strings.preference("preview")) {
+                            let format = strings.withFormat(decimal: decimal, grouping: grouping, date: value("dateFormat", \.dateFormat),
+                                                           time: value("timeFormat", \.timeFormat), timezone: zoneName)
+                            VStack(alignment: .trailing) {
+                                Text(MoneyText.format("12345.67", currency: snapshot?.baseCurrency ?? "CNY", strings: format))
+                                Text(format.timestamp(Date())).font(.caption).foregroundStyle(.secondary)
+                            }.monospacedDigit().accessibilityIdentifier("settings-format-preview")
+                        }
+                    }
                     if separatorConflict {
                         Label(strings.preference("separatorConflict"), systemImage: "exclamationmark.circle").foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("settings-separator-error")
-                    }
-                    LabeledContent(strings.preference("baseCurrency"), value: snapshot?.baseCurrency ?? strings.text(.notAvailableMark))
-                    LabeledContent(strings.preference("preview")) {
-                        let format = strings.withFormat(decimal: decimal, grouping: grouping, date: value("dateFormat", \.dateFormat),
-                                                       time: value("timeFormat", \.timeFormat), timezone: zoneName)
-                        VStack(alignment: .trailing) {
-                            Text(MoneyText.format("12345.67", currency: snapshot?.baseCurrency ?? "CNY", strings: format))
-                            Text(format.timestamp(Date())).font(.caption).foregroundStyle(.secondary)
-                        }.monospacedDigit().accessibilityIdentifier("settings-format-preview")
                     }
                 }
             }
