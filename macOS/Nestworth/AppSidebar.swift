@@ -201,7 +201,7 @@ struct AppSidebar: View {
             ForEach(pages, id: \.self) { page in
                 let title = strings.text(page.title)
                 let selected = selection == page
-                let rowShape = RoundedRectangle(cornerRadius: 8)
+                let rowShape = Capsule()
                 Button {
                     selection = page
                     dismissOverlay()
@@ -217,13 +217,17 @@ struct AppSidebar: View {
                         .padding(.horizontal, collapsed ? 0 : 9)
                         .frame(maxWidth: .infinity, minHeight: 31, alignment: collapsed ? .center : .leading)
                         .background {
-                            if selected {
+                            if selected && reduceTransparency {
                                 rowShape.fill(Color(nsColor: .controlBackgroundColor))
                                 if colorScheme == .dark {
                                     rowShape.fill(.white.opacity(0.12))
                                 }
                             }
                         }
+                        .glassEffect(
+                            selected && !reduceTransparency ? .regular.tint(.accentColor.opacity(0.14)).interactive() : .identity,
+                            in: rowShape
+                        )
                         .contentShape(rowShape)
                         .overlay {
                             if showControlBorders {
