@@ -289,3 +289,13 @@
 "catalog.waterfall.priceChange" = "価格変動";
 "catalog.waterfall.marketSubtotal" = "投資変動の小計";
 "catalog.waterfall.gaps" = "値または起点の残高が不明な箇所を点線で示します。";
+
+"catalog.example.calendar" = "リターンカレンダー";
+"catalog.example.calendar.detail" = "日または月を選ぶと、損益と収益率の算出状況を確認できます。";
+"catalog.calendar.amount" = "損益額";
+"catalog.calendar.rate" = "収益率";
+"catalog.calendar.month" = "月";
+"catalog.calendar.year" = "年";
+"catalog.calendar.coverage" = "収益率を算出できた日数 %1$@ / %2$@ 日";
+"catalog.calendar.openMonth" = "日別に表示";
+"catalog.calendar.noObservation" = "記録なし";

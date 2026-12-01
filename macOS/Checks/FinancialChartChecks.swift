@@ -38,6 +38,7 @@ private enum FinancialChartChecks {
         precondition(MoneyText.direction(of: "-0.00000000001") == -1)
 
         AssetWaterfallChecks.run()
+        ReturnCalendarChecks.run()
         checkCrowdedComposition(strings)
 
         if let fixturePath = CommandLine.arguments.dropFirst().first {

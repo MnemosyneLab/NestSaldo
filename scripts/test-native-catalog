@@ -18,6 +18,7 @@ swift=(xcrun swiftc -parse-as-library -sdk "$sdk" -module-cache-path "$temp/modu
     "$app/Components/Foundation/ProductPresentation.swift" "$app/Components/DataDisplay/FinancialText.swift" \
     "$app/Components/Inputs/InputModels.swift" "$app/Components/Charts/FinancialChartData.swift" \
     "$app/Components/Charts/AssetWaterfallData.swift" "$checks/AssetWaterfallChecks.swift" \
+    "$app/Components/Charts/ReturnCalendarData.swift" "$app/Previews/ReturnCalendarSample.swift" "$checks/ReturnCalendarChecks.swift" \
     "$checks/FinancialChartChecks.swift" -o "$temp/financial"
 if [[ -n "$qa_run" ]]; then
     "$temp/financial" "$qa_run"

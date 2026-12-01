@@ -289,3 +289,13 @@
 "catalog.waterfall.priceChange" = "价格变动";
 "catalog.waterfall.marketSubtotal" = "投资变动小计";
 "catalog.waterfall.gaps" = "虚线表示该项金额或其起始余额缺失。";
+
+"catalog.example.calendar" = "收益日历";
+"catalog.example.calendar.detail" = "选择日期或月份，查看收益和收益率覆盖情况。";
+"catalog.calendar.amount" = "收益金额";
+"catalog.calendar.rate" = "收益率";
+"catalog.calendar.month" = "月";
+"catalog.calendar.year" = "年";
+"catalog.calendar.coverage" = "收益率覆盖 %1$@ / %2$@ 天";
+"catalog.calendar.openMonth" = "查看每日收益";
+"catalog.calendar.noObservation" = "无观测记录";

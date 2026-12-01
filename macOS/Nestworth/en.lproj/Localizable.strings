@@ -289,3 +289,13 @@
 "catalog.waterfall.priceChange" = "Price change";
 "catalog.waterfall.marketSubtotal" = "Investment subtotal";
 "catalog.waterfall.gaps" = "Dotted lines mark gaps where a value or its starting balance is unavailable.";
+
+"catalog.example.calendar" = "Return calendar";
+"catalog.example.calendar.detail" = "Select a day or month to inspect its return and rate coverage.";
+"catalog.calendar.amount" = "Return amount";
+"catalog.calendar.rate" = "Return rate";
+"catalog.calendar.month" = "Month";
+"catalog.calendar.year" = "Year";
+"catalog.calendar.coverage" = "Rate available on %1$@ of %2$@ days";
+"catalog.calendar.openMonth" = "View days";
+"catalog.calendar.noObservation" = "No observation";
