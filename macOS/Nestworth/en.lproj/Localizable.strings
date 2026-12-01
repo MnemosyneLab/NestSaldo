@@ -240,6 +240,7 @@
 "catalog.accountSaving" = "Saving sample…";
 "catalog.accountRetry" = "Retry";
 "catalog.accountConfirm" = "Confirm";
+"catalog.ledger.closeDetail" = "Close Activity Details";
 "catalog.ledger.search" = "Search entries";
 "catalog.ledger.sample" = "Sample";
 "catalog.ledger.rows" = "%1$@ rows";
@@ -685,6 +686,13 @@
 
 "catalog.account.new" = "New Account";
 "catalog.account.search" = "Search accounts";
+"catalog.account.groupByInstitution" = "Group by Institution";
+"catalog.account.noInstitution" = "No Institution";
+"catalog.account.coverage" = "%@ of %@ fully valued";
+"catalog.account.outsideSelection" = "Selected account is outside the results";
+"catalog.account.outsideSelection.detail" = "Clear the search or change the filters to see it again.";
+"catalog.account.directOutside" = "Opened directly · outside the current results";
+"catalog.account.lastRecordedAt" = "Last recorded %@";
 "catalog.account.filters" = "Filters";
 "catalog.account.showArchived" = "Show archived accounts";
 "catalog.account.clearFilters" = "Clear Filters";
@@ -724,7 +732,7 @@
 "catalog.account.opened" = "Opening date";
 "catalog.account.closed" = "Closing date";
 "catalog.account.excluded" = "Excluded from net worth";
-"catalog.account.value" = "Account Value";
+"catalog.account.value" = "Current Balance";
 "catalog.account.amountOwed" = "Amount Owed";
 "catalog.account.nativeValue" = "Account currency";
 "catalog.account.convertedValue" = "Household currency";
@@ -901,6 +909,7 @@
 "catalog.ledger.entry.targetCashBalance" = "Target cash balance";
 "catalog.ledger.entry.insufficientFunds" = "The selected account does not have enough funds.";
 
+"catalog.investment.missingCount" = "Missing valuations: %@";
 "catalog.investment.other" = "Other";
 "catalog.investment.add" = "Add";
 "catalog.investment.search" = "Search holdings";

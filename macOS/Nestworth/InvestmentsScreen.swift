@@ -141,6 +141,7 @@ struct InvestmentsScreen: View {
                     ProductStateView(title: strings.investment(page.holdings.isEmpty ? "empty" : "noMatches"), symbol: "chart.pie",
                                      detail: strings.investment(page.holdings.isEmpty ? "empty.detail" : "noMatches.detail"),
                                      titleID: "investments-empty") {}
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if compact {
                     compactRows
                 } else {
@@ -156,7 +157,7 @@ struct InvestmentsScreen: View {
             }
         }
         .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 #if DEBUG
         .task { await QAWindowCapture.captureIfRequested(suffix: "investments") }
 #endif
@@ -284,7 +285,7 @@ struct InvestmentsScreen: View {
             Text(strings.investment("summaryCounts", strings.count(summary.instrumentCount), strings.count(summary.positionCount)))
                 .font(.caption).foregroundStyle(.secondary)
             if !summary.missingInputs.isEmpty {
-                Text(strings.text(.missingValues, strings.count(summary.missingInputs.count)))
+                Text(strings.investment("missingCount", strings.count(summary.missingInputs.count)))
                     .font(.caption).foregroundStyle(.secondary)
                     .accessibilityIdentifier("investments-missing")
             }
@@ -298,17 +299,17 @@ struct InvestmentsScreen: View {
     private var holdingsTable: some View {
         Table(filtered, selection: tableSelection) {
             TableColumn(strings.investment("instrument")) { row in instrumentCell(row) }
-                .width(min: 141, ideal: 200)
+                .width(min: 141, ideal: 180)
             TableColumn(strings.investment("quantity")) { row in numberCell(row.amounts.quantity) }
-                .width(min: 62, ideal: 80)
+                .width(min: 62, ideal: 72)
             TableColumn(strings.investment("cost")) { row in moneyCell(row.amounts.totalCost) }
-                .width(min: 88, ideal: 105)
+                .width(min: 88, ideal: 96)
             TableColumn(strings.investment("marketValue")) { row in moneyCell(row.amounts.currentValue) }
-                .width(min: 94, ideal: 118)
+                .width(min: 94, ideal: 108)
             TableColumn(strings.investment("gain")) { row in moneyCell(row.amounts.unrealizedGain) }
-                .width(min: 88, ideal: 113)
+                .width(min: 88, ideal: 103)
             TableColumn(strings.investment("weight")) { row in numberCell(weight(row)) }
-                .width(min: 64, ideal: 80)
+                .width(min: 64, ideal: 72)
         }
         .accessibilityIdentifier("investments-table")
     }

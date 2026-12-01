@@ -253,7 +253,7 @@ struct AppSidebar: View {
     }
 
     private func openAccount(_ id: String) {
-        accountsNavigation.open(id)
+        accountsNavigation.open(id, directly: true)
         selection = .accounts
         dismissOverlay()
     }

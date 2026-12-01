@@ -15,6 +15,7 @@ usage: native-accounts-qa prepare [LABEL [EXTRA_FIXTURE ...]]
 Cases: empty, complete, reopen, partial, zh-Hans, zh-Hant, ja.
 Extra fixtures: activity-page, activity-funding, investment-trades.
 Use reopen for a second launch of the same complete ledger.
+Use activity-funding-narrow to reopen the activity-funding fixture in a narrow window.
 USAGE
     exit 2
 }
@@ -32,6 +33,7 @@ case_config() {
         partial) scenario=partial; appearance=dark; window=narrow ;;
         activity-page) scenario=activity-page; appearance=dark ;;
         activity-funding) scenario=activity-funding ;;
+        activity-funding-narrow) seed=activity-funding; scenario=activity-funding; window=narrow ;;
         investment-trades) scenario=investment-trades ;;
         zh-Hans) locale=zh-CN; appearance=dark; window=narrow ;;
         zh-Hant) locale=zh-TW; window=narrow ;;

@@ -240,6 +240,7 @@
 "catalog.accountSaving" = "サンプルを保存中…";
 "catalog.accountRetry" = "再試行";
 "catalog.accountConfirm" = "確定";
+"catalog.ledger.closeDetail" = "取引の詳細を閉じる";
 "catalog.ledger.search" = "取引を検索";
 "catalog.ledger.sample" = "サンプル";
 "catalog.ledger.rows" = "%1$@ 件";
@@ -685,6 +686,13 @@
 
 "catalog.account.new" = "口座を作成";
 "catalog.account.search" = "口座を検索";
+"catalog.account.groupByInstitution" = "金融機関別にグループ化";
+"catalog.account.noInstitution" = "金融機関なし";
+"catalog.account.coverage" = "%@ / %@ 口座の評価が完了";
+"catalog.account.outsideSelection" = "選択した口座は検索結果にありません";
+"catalog.account.outsideSelection.detail" = "検索をクリアするか、フィルタを変更してください。";
+"catalog.account.directOutside" = "直接表示 · 現在の検索結果外";
+"catalog.account.lastRecordedAt" = "最終記録 %@";
 "catalog.account.filters" = "絞り込み";
 "catalog.account.showArchived" = "アーカイブ済みの口座を表示";
 "catalog.account.clearFilters" = "絞り込みを解除";
@@ -724,7 +732,7 @@
 "catalog.account.opened" = "開設日";
 "catalog.account.closed" = "閉鎖日";
 "catalog.account.excluded" = "純資産の集計対象外";
-"catalog.account.value" = "口座の評価額";
+"catalog.account.value" = "現在残高";
 "catalog.account.amountOwed" = "債務残高";
 "catalog.account.nativeValue" = "口座通貨での金額";
 "catalog.account.convertedValue" = "基準通貨での金額";
@@ -901,6 +909,7 @@
 "catalog.ledger.entry.targetCashBalance" = "照合後の現金残高";
 "catalog.ledger.entry.insufficientFunds" = "選択した口座の残高が不足しています。";
 
+"catalog.investment.missingCount" = "評価額の欠落：%@ 件";
 "catalog.investment.other" = "その他";
 "catalog.investment.add" = "追加";
 "catalog.investment.search" = "保有資産を検索";

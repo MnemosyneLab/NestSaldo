@@ -240,6 +240,7 @@
 "catalog.accountSaving" = "正在儲存範例…";
 "catalog.accountRetry" = "重試";
 "catalog.accountConfirm" = "確認";
+"catalog.ledger.closeDetail" = "關閉流水詳情";
 "catalog.ledger.search" = "搜尋帳務";
 "catalog.ledger.sample" = "範例";
 "catalog.ledger.rows" = "%1$@ 筆";
@@ -685,6 +686,13 @@
 
 "catalog.account.new" = "建立帳戶";
 "catalog.account.search" = "搜尋帳戶";
+"catalog.account.groupByInstitution" = "按機構分組";
+"catalog.account.noInstitution" = "無所屬機構";
+"catalog.account.coverage" = "%@ / %@ 帳戶估值完整";
+"catalog.account.outsideSelection" = "所選帳戶不在目前結果中";
+"catalog.account.outsideSelection.detail" = "清除搜尋或調整篩選後可再次查看。";
+"catalog.account.directOutside" = "直接開啟 · 不在目前結果中";
+"catalog.account.lastRecordedAt" = "上次記錄於 %@";
 "catalog.account.filters" = "篩選條件";
 "catalog.account.showArchived" = "顯示已封存帳戶";
 "catalog.account.clearFilters" = "清除篩選";
@@ -724,7 +732,7 @@
 "catalog.account.opened" = "開戶日期";
 "catalog.account.closed" = "關閉日期";
 "catalog.account.excluded" = "不計入淨值";
-"catalog.account.value" = "帳戶價值";
+"catalog.account.value" = "目前餘額";
 "catalog.account.amountOwed" = "待償金額";
 "catalog.account.nativeValue" = "帳戶幣別金額";
 "catalog.account.convertedValue" = "本位幣換算";
@@ -901,6 +909,7 @@
 "catalog.ledger.entry.targetCashBalance" = "目標現金餘額";
 "catalog.ledger.entry.insufficientFunds" = "所選帳戶資金不足。";
 
+"catalog.investment.missingCount" = "估值缺口：%@ 項";
 "catalog.investment.other" = "其他";
 "catalog.investment.add" = "加入";
 "catalog.investment.search" = "搜尋持倉";

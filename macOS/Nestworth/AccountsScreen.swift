@@ -25,9 +25,12 @@ final class AccountsNavigation: ObservableObject {
     @Published var firstVisibleID: String?
     @Published var query = ""
     @Published var filter = LedgerAccountFilter()
+    @Published var groupByInstitution = true
+    @Published var openedDirectly = false
 
-    func open(_ id: String) {
+    func open(_ id: String, directly: Bool = false) {
         selectedID = id
+        openedDirectly = directly
         showCompactDetail = true
     }
 }
@@ -44,6 +47,11 @@ struct AccountsScreen: View {
         let revision: Int
     }
 
+    private struct GroupQuery: Equatable {
+        let list: Query
+        let visibleIDs: [String]
+    }
+
     private struct DetailQuery: Equatable {
         let id: String?
         let revision: Int
@@ -55,7 +63,10 @@ struct AccountsScreen: View {
     }
 
     @State private var options: AccountFormContext?
-    @State private var rows: [LedgerAccountRow] = []
+    @State private var list: LedgerAccountList?
+    @State private var matchedList: LedgerAccountList?
+    @State private var matchedQuery: GroupQuery?
+    @State private var groupingFailed = false
     @State private var loadedFilter: LedgerAccountFilter?
     @State private var detail: LedgerAccountDetail?
     @State private var listFailed = false
@@ -69,6 +80,23 @@ struct AccountsScreen: View {
 
     private var listQuery: Query { Query(filter: navigation.filter, revision: revision) }
     private var detailQuery: DetailQuery { DetailQuery(id: navigation.selectedID, revision: revision) }
+    private var rows: [LedgerAccountRow] { list?.rows ?? [] }
+    private var outsideSelection: Bool {
+        guard loadedFilter == navigation.filter, let id = navigation.selectedID else { return false }
+        return !visibleRows.contains { $0.id == id }
+    }
+
+    private var groupQuery: GroupQuery? {
+        guard navigation.groupByInstitution, loadedFilter == navigation.filter, !searchTerms.isEmpty,
+              !visibleRows.isEmpty else { return nil }
+        return GroupQuery(list: listQuery, visibleIDs: visibleRows.map(\.id))
+    }
+
+    private var displayedList: LedgerAccountList? {
+        guard let groupQuery else { return list }
+        return groupQuery == matchedQuery ? matchedList : nil
+    }
+
     private var selection: LedgerAccountDetail? {
         detail?.record.account.id == navigation.selectedID ? detail : nil
     }
@@ -93,6 +121,11 @@ struct AccountsScreen: View {
                 }
                 .task(id: listQuery) { await readList(paths, query: listQuery) }
                 .task(id: detailQuery) { await readDetail(paths, query: detailQuery) }
+                .task(id: groupQuery) {
+                    if let groupQuery { await readSearchGroups(paths, query: groupQuery) }
+                }
+                .onChange(of: navigation.query) { navigation.openedDirectly = false }
+                .onChange(of: navigation.filter) { navigation.openedDirectly = false }
                 .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in
                     revision += 1
                 }
@@ -100,8 +133,7 @@ struct AccountsScreen: View {
                     if let options {
                         AccountEditor(paths: paths, options: options, record: request.record, strings: strings) {
                             editor = nil
-                            if $0.account.archived { navigation.filter.includeArchived = true }
-                            navigation.open($0.account.id)
+                            navigation.open($0.account.id, directly: true)
                             revision += 1
                         }
                     }
@@ -125,8 +157,10 @@ struct AccountsScreen: View {
         }
     }
 
+    private var searchTerms: [Substring] { navigation.query.split(whereSeparator: \.isWhitespace) }
+
     private var visibleRows: [LedgerAccountRow] {
-        let terms = navigation.query.split(whereSeparator: \.isWhitespace)
+        let terms = searchTerms
         guard !terms.isEmpty else { return rows }
         return rows.filter { row in
             let owners = row.ownership.compactMap { ownerName($0.memberId) }
@@ -166,12 +200,15 @@ struct AccountsScreen: View {
                 .accessibilityIdentifier("accounts-filters")
                 .popover(isPresented: $filtersOpen) { filterPane }
             }
-            if listFailed {
+            Toggle(strings.account("groupByInstitution"), isOn: $navigation.groupByInstitution)
+                .toggleStyle(.checkbox)
+                .accessibilityIdentifier("accounts-group-by-institution")
+            if listFailed || (groupQuery != nil && groupingFailed) {
                 ProductStateView(title: strings.account("listError"), symbol: "exclamationmark.triangle",
                                  detail: strings.account("retryDetail"), titleID: "accounts-error") {
                     Button(strings.text(.retry)) { revision += 1 }
                 }
-            } else if loadedFilter != navigation.filter {
+            } else if loadedFilter != navigation.filter || displayedList == nil {
                 ProgressView(strings.account("loading")).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if visibleRows.isEmpty {
                 ProductStateView(
@@ -182,9 +219,19 @@ struct AccountsScreen: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 3) {
-                        ForEach(visibleRows) { row in
-                            accountRow(row)
-                                .id(row.id)
+                        if navigation.groupByInstitution, let displayedList {
+                            let byID = Dictionary(uniqueKeysWithValues: displayedList.rows.map { ($0.id, $0) })
+                            ForEach(displayedList.groups) { group in
+                                groupHeading(group)
+                                    .padding(.top, 7)
+                                ForEach(group.accountIds.compactMap { byID[$0] }) { row in
+                                    accountRow(row).id(row.id)
+                                }
+                            }
+                        } else {
+                            ForEach(visibleRows) { row in
+                                accountRow(row).id(row.id)
+                            }
                         }
                     }
                     .scrollTargetLayout()
@@ -201,6 +248,32 @@ struct AccountsScreen: View {
 #endif
     }
 
+    private func groupHeading(_ group: LedgerAccountGroup) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            let name = group.institutionName ?? strings.account("noInstitution")
+            Text(name).font(.caption.weight(.semibold)).lineLimit(1).help(name)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 4)
+            if group.activeCount > 0 {
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text((group.total ?? group.knownSubtotal)?.display(strings) ?? strings.text(.unavailable))
+                        .font(.caption.weight(.semibold)).monospacedDigit()
+                    if group.missingCount > 0 {
+                        Text(strings.account("coverage", strings.count(group.activeCount - group.missingCount),
+                                             strings.count(group.activeCount)))
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            } else {
+                Text(strings.account("archived")).font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 9).padding(.vertical, 6)
+        .background(.quaternary.opacity(0.35), in: .rect(cornerRadius: 7))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("account-institution-" + group.id)
+    }
+
     private func accountRow(_ row: LedgerAccountRow) -> some View {
         let selected = row.id == navigation.selectedID
         return Button {
@@ -210,7 +283,9 @@ struct AccountsScreen: View {
                 EntityIcon(artwork: artwork(row.account))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(row.account.name).font(.callout.weight(.medium))
-                    Text(row.institutionName ?? strings.account("type." + row.account.accountType))
+                        .lineLimit(1).help(row.account.name)
+                    let type = strings.account("type." + row.account.accountType)
+                    Text(navigation.groupByInstitution ? type : (row.institutionName ?? type))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -220,14 +295,20 @@ struct AccountsScreen: View {
                     if row.account.archived {
                         Text(strings.account("archived")).font(.caption).foregroundStyle(.secondary)
                     } else {
-                        Text(row.displayValue?.value?.display(strings) ?? strings.text(.notAvailableMark))
-                            .monospacedDigit().lineLimit(1)
-                        if row.displayValue?.complete == false || !row.complete {
-                            Text(strings.text(row.displayValue?.value == nil ? .unavailable : .partial))
+                        let native = row.displayValue?.value
+                        let headline = native ?? row.baseValue
+                        Text(headline?.display(strings) ?? strings.text(.notAvailableMark))
+                            .monospacedDigit()
+                        if let base = row.baseValue, let native, base.currency != native.currency {
+                            Text(base.display(strings)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                        if !row.complete {
+                            Text(strings.text(headline == nil ? .unavailable : .partial))
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
                     }
                 }
+                .layoutPriority(1)
             }
             .padding(.horizontal, 9).padding(.vertical, 7)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -292,9 +373,19 @@ struct AccountsScreen: View {
                 .padding(.horizontal, 18).padding(.vertical, 10)
                 Divider()
             }
-            if let selection {
+            if outsideSelection && !navigation.openedDirectly {
+                ProductStateView(title: strings.account("outsideSelection"), symbol: "line.3.horizontal.decrease.circle",
+                                 detail: strings.account("outsideSelection.detail"),
+                                 titleID: "accounts-detail-outside") {}
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let selection {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
+                        if outsideSelection {
+                            StatusBadge(label: strings.account("directOutside"), symbol: "arrow.turn.down.right",
+                                        tone: .neutral)
+                                .accessibilityIdentifier("account-direct-outside")
+                        }
                         accountDetail(selection)
                     }
                     .padding(20)
@@ -405,13 +496,19 @@ struct AccountsScreen: View {
             VStack(alignment: .leading, spacing: 10) {
                 let valuation = detail.valuation
                 let last = detail.record.latestValue
+                let native = valuation?.displayValue?.value
+                let mainAmount = valuation == nil ? last?.amount : native
                 let header = detail.record.account.liability ? "amountOwed" : "value"
                 Text(strings.account(header)).font(.headline)
+                Text(mainAmount?.display(strings) ?? strings.text(.unavailable))
+                    .font(.system(.title, design: .default, weight: .semibold)).monospacedDigit()
+                    .accessibilityIdentifier("account-native-value")
+                if valuation?.displayValue?.complete == false, mainAmount != nil {
+                    Text(strings.text(.knownAmount)).font(.caption).foregroundStyle(.secondary)
+                }
                 if let valuation {
-                    amountRow(strings.account("nativeValue"), amount: valuation.displayValue?.value,
-                              partial: valuation.displayValue?.complete == false, id: "account-native-value")
-                    if options?.baseCurrency != detail.record.account.defaultCurrency || !valuation.complete {
-                        amountRow(strings.account("convertedValue"), amount: valuation.baseValue,
+                    if let base = valuation.baseValue, base.currency != native?.currency || valuation.displayValue?.complete != valuation.complete {
+                        amountRow(strings.account("convertedValue"), amount: base,
                                   partial: !valuation.complete, id: "account-converted-value")
                     }
                     ForEach(Array(valuation.missingInputs.enumerated()), id: \.offset) { _, input in
@@ -420,12 +517,12 @@ struct AccountsScreen: View {
                     }
                 }
                 if let last {
-                    amountRow(strings.account("recordedValue"), amount: last.amount, id: "account-recorded-value")
-                    Text(strings.accountDate(last.effectiveAt))
+                    if mainAmount != nil && mainAmount != last.amount {
+                        amountRow(strings.account("recordedValue"), amount: last.amount, id: "account-recorded-value")
+                    }
+                    Text(strings.account("lastRecordedAt", strings.accountDate(last.effectiveAt)))
                         .font(.caption).foregroundStyle(.secondary)
                         .accessibilityIdentifier("account-value-date")
-                } else if valuation == nil {
-                    Text(strings.text(.unavailable)).foregroundStyle(.secondary)
                 }
             }
         }
@@ -465,16 +562,30 @@ struct AccountsScreen: View {
     private func readList(_ paths: LedgerPaths, query: Query) async {
         listFailed = false
         do {
-            let result = try await AccountClient.list(paths, filter: query.filter)
+            let result = try await AccountClient.grouped(paths, filter: query.filter)
             let updatedOptions = options == nil || query.revision > 0 ? try await AccountClient.options(paths) : options
             guard !Task.isCancelled else { return }
             options = updatedOptions
-            rows = result
+            list = result
             loadedFilter = query.filter
-            if navigation.selectedID == nil { navigation.selectedID = result.first?.id }
+            if navigation.selectedID == nil { navigation.selectedID = result.rows.first?.id }
         } catch {
             guard !Task.isCancelled else { return }
             listFailed = true
+        }
+    }
+
+    private func readSearchGroups(_ paths: LedgerPaths, query: GroupQuery) async {
+        groupingFailed = false
+        do {
+            try await Task.sleep(for: .milliseconds(150))
+            let result = try await AccountClient.grouped(paths, filter: query.list.filter, visibleIDs: query.visibleIDs)
+            guard !Task.isCancelled, groupQuery == query else { return }
+            matchedList = result
+            matchedQuery = query
+        } catch {
+            guard !Task.isCancelled, groupQuery == query else { return }
+            groupingFailed = true
         }
     }
 

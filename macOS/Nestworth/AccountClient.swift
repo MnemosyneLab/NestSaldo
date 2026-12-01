@@ -46,6 +46,20 @@ struct LedgerAccountRow: Decodable, Identifiable, Sendable {
     var id: String { account.id }
 }
 
+struct LedgerAccountGroup: Decodable, Identifiable, Sendable {
+    let institutionId, institutionName: String?
+    let accountIds: [String]
+    let activeCount, archivedCount, missingCount: Int
+    let total, knownSubtotal: Money?
+
+    var id: String { institutionId ?? "unassigned" }
+}
+
+struct LedgerAccountList: Decodable, Sendable {
+    let rows: [LedgerAccountRow]
+    let groups: [LedgerAccountGroup]
+}
+
 struct LedgerAccountValuation: Decodable, Sendable {
     let displayValue: AccountCurrencyValue?
     let baseValue: Money?
@@ -106,6 +120,20 @@ enum AccountClient {
         return try await BridgeClient.withManagement(paths: paths) { session in
             try BridgeClient.withText(payload) { input in
                 try BridgeClient.read { nw_accounts_list(session, input, $0) }
+            }
+        }
+    }
+
+    private struct GroupedRequest: Encodable {
+        let filter: LedgerAccountFilter
+        let visibleIds: [String]?
+    }
+
+    static func grouped(_ paths: LedgerPaths, filter: LedgerAccountFilter, visibleIDs: [String]? = nil) async throws -> LedgerAccountList {
+        let payload = try json(GroupedRequest(filter: filter, visibleIds: visibleIDs))
+        return try await BridgeClient.withManagement(paths: paths) { session in
+            try BridgeClient.withText(payload) { input in
+                try BridgeClient.read { nw_accounts_grouped(session, input, $0) }
             }
         }
     }
