@@ -27,6 +27,9 @@ struct NestworthApp: App {
             AppSidebar(language: preference(session: $qaLanguage, stored: $language),
                        appearance: preference(session: $qaAppearance, stored: $appearance),
                        paths: paths, strings: strings)
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                    ManagementConnection.shared.close()
+                }
                 .environment(\.locale, strings.locale)
                 .preferredColorScheme((qaAppearance ?? appearance).colorScheme)
                 .frame(minWidth: 400, minHeight: 460)

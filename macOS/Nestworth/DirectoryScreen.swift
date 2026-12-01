@@ -1,0 +1,336 @@
+import SwiftUI
+
+private struct DirectoryScope: Equatable {
+    let kind: DirectoryKind
+    let includeArchived: Bool
+    let revision: Int
+}
+
+private struct DirectoryForm: Identifiable {
+    let id = UUID()
+    let existing: DirectoryEntry?
+}
+
+struct DirectoryScreen: View {
+    let paths: LedgerPaths?
+    let strings: AppLocalization
+    @State private var kind: DirectoryKind = .member
+    @State private var queries: [DirectoryKind: String] = [:]
+    @State private var archiveFilters: [DirectoryKind: Bool] = [:]
+    @State private var selection: [DirectoryKind: String] = [:]
+    @State private var reading: DirectoryScope?
+    @State private var data: DirectoryPageData?
+    @State private var readError = false
+    @State private var revision = 0
+    @State private var detailID: String?
+    @State private var form: DirectoryForm?
+    @State private var archiveTarget: DirectoryEntry?
+    @State private var mutating = false
+    @State private var actionError: Error?
+    @State private var notice: String?
+    @State private var noticeName = ""
+
+    private var scope: DirectoryScope {
+        DirectoryScope(kind: kind, includeArchived: archiveFilters[kind] ?? false, revision: revision)
+    }
+    private var currentData: DirectoryPageData? { reading == scope ? data : nil }
+    private var query: Binding<String> {
+        Binding(get: { queries[kind] ?? "" }, set: { queries[kind] = $0 })
+    }
+    private var includeArchived: Binding<Bool> {
+        Binding(get: { archiveFilters[kind] ?? false }, set: { archiveFilters[kind] = $0 })
+    }
+    private var selected: Binding<String?> {
+        Binding(get: { selection[kind] }, set: { selection[kind] = $0 })
+    }
+
+    var body: some View {
+        Group {
+            if let paths {
+                VStack(alignment: .leading, spacing: 14) {
+                    PageHeader(title: strings.text(.directory), subtitle: strings.directory("description")) {}
+                    Picker(strings.text(.directory), selection: $kind) {
+                        ForEach(DirectoryKind.allCases, id: \.self) { item in
+                            Text(strings.directory("kind." + item.rawValue)).tag(item)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("directory-kind")
+                    .disabled(mutating)
+                    feedback
+                    if let data = currentData {
+                        if let detailID, let entry = data.entries.first(where: { $0.id == detailID }) {
+                            detail(entry: entry, paths: paths)
+                        } else {
+                            list(data, paths: paths)
+                        }
+                    } else if readError && reading == scope {
+                        ProductStateView(title: strings.directory("loadError"), symbol: "exclamationmark.triangle",
+                                         detail: strings.directory("retryHint"), titleID: "directory-load-error") {
+                            Button(strings.text(.retry)) { revision += 1 }
+                        }
+                    } else {
+                        ProgressView(strings.text(.ledgerLoading)).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+                .padding(20)
+                .frame(maxWidth: 1050)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .task(id: scope) { await load(paths: paths, scope: scope) }
+                .onChange(of: kind) {
+                    detailID = nil
+                    notice = nil
+                    actionError = nil
+                }
+                .sheet(item: $form) { form in
+                    if let data = currentData {
+                        DirectoryEditor(paths: paths, kind: kind, existing: form.existing, data: data, strings: strings) { entry in
+                            selection[kind] = entry.id
+                            updated(form.existing == nil ? "created" : "saved", name: entry.name)
+                        }
+                    }
+                }
+                .alert(strings.directory("archiveTitle"), isPresented: Binding(
+                    get: { archiveTarget != nil }, set: { if !$0 { archiveTarget = nil } }
+                ), presenting: archiveTarget) { entry in
+                    Button(strings.directory("cancel"), role: .cancel) {}
+                    Button(strings.directory("archive"), role: .destructive) { changeArchive(entry, paths: paths) }
+                        .accessibilityIdentifier("directory-confirm-archive")
+                } message: { entry in
+                    Text(strings.directory("archivePrompt", entry.name))
+                }
+            } else {
+                ProductStateView(title: strings.text(.ledgerUnconfigured), symbol: "folder",
+                                 detail: strings.text(.ledgerUnconfiguredDetail), titleID: "directory-unconfigured") {}
+            }
+        }
+    }
+
+    @ViewBuilder private var feedback: some View {
+        if let actionError {
+            Label(directoryFailureText(actionError, strings: strings, fallback: "updateError"),
+                  systemImage: "exclamationmark.circle")
+                .foregroundStyle(.red)
+                .accessibilityIdentifier("directory-action-error")
+        } else if let notice {
+            StatusBadge(label: strings.directory(notice, noticeName), symbol: "checkmark.circle", tone: .success)
+                .font(.callout)
+                .accessibilityIdentifier("directory-notice")
+        }
+    }
+
+    private func list(_ data: DirectoryPageData, paths: LedgerPaths) -> some View {
+        let filter = (queries[kind] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let rows = data.entries.filter { filter.isEmpty || $0.name.range(
+            of: filter, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: strings.locale
+        ) != nil }
+        let active = rows.first { $0.id == selected.wrappedValue }
+        return VStack(alignment: .leading, spacing: 10) {
+            ViewThatFits(in: .horizontal) {
+                HStack { search.frame(minWidth: 175); archiveFilter; addButton.fixedSize() }
+                VStack(alignment: .leading, spacing: 8) {
+                    search
+                    HStack { archiveFilter; Spacer(); addButton }
+                }
+            }
+            .disabled(mutating)
+            if rows.isEmpty {
+                ProductStateView(title: strings.directory(filter.isEmpty ? "empty" : "noMatches"), symbol: "person.2",
+                                 detail: filter.isEmpty ? strings.directory("empty." + kind.rawValue) : strings.directory("searchHint")) {
+                    if !filter.isEmpty {
+                        Button(strings.directory("clearSearch")) { queries[kind] = "" }
+                    } else if !includeArchived.wrappedValue {
+                        Button(strings.directory("showArchived")) { archiveFilters[kind] = true }
+                    }
+                }
+                .frame(maxHeight: .infinity)
+            } else {
+                List(rows, selection: selected) { entry in
+                    HStack(spacing: 9) {
+                        EntityIcon(artwork: DirectoryIcons.artwork(entry.iconKey))
+                        Text(entry.name).lineLimit(2)
+                        Spacer()
+                        if let type = entry.institutionType {
+                            Text(strings.directory("type." + type)).foregroundStyle(.secondary).font(.callout)
+                        }
+                        if entry.archived { archivedBadge }
+                    }
+                    .contentShape(Rectangle())
+                    .padding(.vertical, 3)
+                    .tag(entry.id)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("directory-row-" + entry.id)
+                }
+                .listStyle(.inset(alternatesRowBackgrounds: true))
+                .contextMenu(forSelectionType: String.self) { ids in
+                    if let entry = rows.first(where: { ids.contains($0.id) }) {
+                        actions(entry, paths: paths, showDetails: true)
+                    }
+                } primaryAction: { ids in
+                    if let id = ids.first { detailID = id }
+                }
+                .accessibilityIdentifier("directory-list")
+                HStack {
+                    Button(strings.directory("details")) { detailID = active?.id }
+                        .accessibilityIdentifier("directory-details")
+                    Button(strings.directory("edit")) { if let active { form = DirectoryForm(existing: active) } }
+                        .accessibilityIdentifier("directory-edit")
+                    Button(strings.directory(active?.archived == true ? "restore" : "archive")) {
+                        if let active { archiveOrRestore(active, paths: paths) }
+                    }
+                    .accessibilityIdentifier("directory-archive-restore")
+                }
+                .disabled(active == nil || mutating)
+            }
+        }
+    }
+
+    private var search: some View {
+        TextField(strings.directory("search"), text: query)
+            .textFieldStyle(.roundedBorder)
+            .accessibilityIdentifier("directory-search")
+    }
+    private var archiveFilter: some View {
+        Toggle(strings.directory("showArchived"), isOn: includeArchived)
+            .accessibilityIdentifier("directory-show-archived")
+    }
+    private var addButton: some View {
+        Button { form = DirectoryForm(existing: nil) } label: {
+            Label(strings.directory("add." + kind.rawValue), systemImage: "plus")
+        }
+        .buttonStyle(.borderedProminent)
+        .accessibilityIdentifier("directory-add")
+    }
+    private var archivedBadge: some View {
+        StatusBadge(label: strings.directory("archived"), symbol: "archivebox", tone: .neutral).font(.caption)
+    }
+
+    private func detail(entry: DirectoryEntry, paths: LedgerPaths) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Button {
+                    detailID = nil
+                } label: {
+                    Label(strings.directory("back." + kind.rawValue), systemImage: "chevron.backward")
+                }
+                .accessibilityIdentifier("directory-back")
+                SectionPanel {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            EntityIcon(artwork: DirectoryIcons.artwork(entry.iconKey))
+                            Text(entry.name).font(.title3.weight(.semibold))
+                        }
+                        if let type = entry.institutionType {
+                            LabeledContent(strings.directory("institutionType"), value: strings.directory("type." + type))
+                        }
+                        if entry.archived { archivedBadge } else {
+                            StatusBadge(label: strings.directory("active"), symbol: "checkmark.circle", tone: .success)
+                        }
+                        HStack { actions(entry, paths: paths, showDetails: false) }
+                            .disabled(mutating)
+                    }
+                }
+                if kind == .institution {
+                    DirectoryInstitutionAccounts(paths: paths, id: entry.id, strings: strings)
+                        .id(entry.id)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func actions(_ entry: DirectoryEntry, paths: LedgerPaths, showDetails: Bool) -> some View {
+        if showDetails {
+            Button(strings.directory("details")) { detailID = entry.id }
+        }
+        Button(strings.directory("edit")) { form = DirectoryForm(existing: entry) }
+            .accessibilityIdentifier("directory-detail-edit")
+        Button(strings.directory(entry.archived ? "restore" : "archive")) { archiveOrRestore(entry, paths: paths) }
+            .accessibilityIdentifier("directory-detail-archive-restore")
+    }
+
+    private func archiveOrRestore(_ entry: DirectoryEntry, paths: LedgerPaths) {
+        guard !mutating else { return }
+        if entry.archived { changeArchive(entry, paths: paths) }
+        else { archiveTarget = entry }
+    }
+
+    private func changeArchive(_ entry: DirectoryEntry, paths: LedgerPaths) {
+        guard !mutating else { return }
+        mutating = true
+        notice = nil
+        actionError = nil
+        Task { @MainActor in
+            defer { mutating = false }
+            do {
+                _ = try await DirectoryClient.setArchived(paths: paths, kind: kind, id: entry.id, archived: !entry.archived)
+                if !entry.archived && !includeArchived.wrappedValue { detailID = nil }
+                updated(entry.archived ? "restoredNotice" : "archivedNotice", name: entry.name)
+            } catch {
+                actionError = error
+            }
+        }
+    }
+
+    private func updated(_ message: String, name: String) {
+        actionError = nil
+        notice = message
+        noticeName = name
+        revision += 1
+    }
+
+    private func load(paths: LedgerPaths, scope request: DirectoryScope) async {
+        reading = request
+        data = nil
+        readError = false
+        do {
+            let result = try await DirectoryClient.list(paths: paths, kind: request.kind, includeArchived: request.includeArchived)
+            guard !Task.isCancelled, scope == request else { return }
+            data = result
+            if let id = detailID, !result.entries.contains(where: { $0.id == id }) { detailID = nil }
+        } catch {
+            guard !Task.isCancelled, scope == request else { return }
+            readError = true
+        }
+    }
+}
+
+private struct DirectoryInstitutionAccounts: View {
+    let paths: LedgerPaths
+    let id: String
+    let strings: AppLocalization
+    @State private var accounts: [DirectoryAccount]?
+    @State private var failed = false
+    @State private var revision = 0
+
+    var body: some View {
+        SectionPanel {
+            VStack(alignment: .leading, spacing: 9) {
+                Text(strings.directory("institutionAccounts")).font(.headline)
+                if let accounts {
+                    if accounts.isEmpty {
+                        Text(strings.directory("noAccounts")).foregroundStyle(.secondary)
+                    } else {
+                        ForEach(accounts) { account in
+                            HStack {
+                                Text(account.name)
+                                if account.archived {
+                                    Text(strings.directory("archived")).foregroundStyle(.secondary).font(.caption)
+                                }
+                            }
+                        }
+                    }
+                } else if failed {
+                    Text(strings.directory("accountsError")).foregroundStyle(.secondary)
+                    Button(strings.text(.retry)) { revision += 1 }
+                } else { ProgressView(strings.text(.ledgerLoading)).controlSize(.small) }
+            }
+        }
+        .task(id: revision) {
+            failed = false
+            do {
+                let result = try await DirectoryClient.accounts(paths: paths, institutionID: id)
+                if !Task.isCancelled { accounts = result }
+            } catch { if !Task.isCancelled { failed = true } }
+        }
+    }
+}

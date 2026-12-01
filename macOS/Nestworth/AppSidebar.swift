@@ -153,6 +153,8 @@ struct AppSidebar: View {
         switch selection {
         case .overview:
             OverviewScreen(paths: paths, strings: strings)
+        case .directory:
+            DirectoryScreen(paths: paths, strings: strings)
         case .componentPreview:
             ComponentPreviewScreen(strings: strings)
         default:
