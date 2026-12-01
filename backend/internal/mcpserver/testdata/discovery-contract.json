@@ -44,8 +44,7 @@
     "list_reconciliation_sessions": "c0f4a2132438ce01920ce70b54995df786e1b6e762061d4bf847737009ba47b7",
     "preview_data_repair": "b8d0c3cf9933bb9cee22961811cf21cb33edaaf669383a236c8e750398004949",
     "preview_investment_review_rule": "506fd021eea646efa0670995790b67d0cdc8a56448b41756f407f36b37da69ab",
-    "scan_data_health": "2f16f9c7ad26239eaea5c6246dbc92fbc0665abcbbac21f89142ab7587ec7457",
-    "search_market_instruments": "9fee9aba23cefe2c7cccef75ce9c1adaa61389f4935472e17801dd24706491c3"
+    "scan_data_health": "2f16f9c7ad26239eaea5c6246dbc92fbc0665abcbbac21f89142ab7587ec7457"
   },
   "read_write": {
     "acknowledge_investment_review_alert": "3f7c98e80256872d5a5d9ac80028a7e288ce2f05f0ac7dc97526ee9a9414b0e7",
@@ -116,7 +115,6 @@
     "preview_save_liquidity_policy": "c7b6cfaab41abe1b981d8267cef7fa338828771fdfcf445bebf979ff7c91bfb8",
     "refresh_investment_reviews": "86041b33a248d2cacbceb4e3ecceebc2e7eccc3021640596ca2eba0bb9d76cc9",
     "scan_data_health": "2f16f9c7ad26239eaea5c6246dbc92fbc0665abcbbac21f89142ab7587ec7457",
-    "search_market_instruments": "9fee9aba23cefe2c7cccef75ce9c1adaa61389f4935472e17801dd24706491c3",
     "set_fx_source": "d4bbf14113c612a3c30df0db7135107c00ce35554a623cb6622a335c7dee0793",
     "set_investment_review_suppression": "18a2e33f3d7b134d564600ab434f8f91170d71c01af1e7e1bbcb49d4a40531cc",
     "start_data_repair": "8e4cd47e5beff336305c7d6eed027540ac6ead523e286df8f80d551947fd913b",

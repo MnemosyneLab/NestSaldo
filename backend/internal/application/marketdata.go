@@ -26,39 +26,12 @@ func InstrumentProviderKeys() []string {
 }
 
 // MarketDataCapabilities describes the deliberately small provider surface.
-// Search and history must be declared explicitly; adapters cannot imply them.
 type MarketDataCapabilities struct {
 	LatestInstrument       bool
 	LatestFX               bool
-	InstrumentSearch       bool
 	DailyHistory           bool
 	InstrumentDailyHistory bool
 	FXDailyHistory         bool
-}
-
-func (c MarketDataCapabilities) SupportsInstrumentSearch() bool {
-	return c.InstrumentSearch
-}
-
-// InstrumentSearchHit is a provider-normalized candidate for creating an
-// Instrument. Yahoo-specific quoteType and exchange codes are mapped before
-// this type crosses the application boundary.
-type InstrumentSearchHit struct {
-	ProviderKey    string
-	ProviderSymbol string
-	Name           string
-	Symbol         string
-	Type           string
-	MarketCode     string
-	CountryCode    string
-	QuoteCurrency  string
-	Exchange       string
-}
-
-// InstrumentSearchProvider is an optional search capability. It is not part of
-// MarketDataProvider so latest-only fakes and adapters stay source compatible.
-type InstrumentSearchProvider interface {
-	SearchInstruments(ctx context.Context, query, instrumentType string, limit int) ([]InstrumentSearchHit, error)
 }
 
 // InstrumentMarketIdentity is the provider-neutral identity needed for a
@@ -191,47 +164,6 @@ func (r *MarketDataRegistry) Default() (MarketDataProvider, error) {
 	return r.Resolve(r.defaultKey)
 }
 
-const instrumentSearchQueryMaxRunes = 80
-const instrumentSearchLimit = 8
-
-// SearchInstruments routes stocks/ETFs to Yahoo and cryptocurrencies to CoinGecko.
-func (s *Service) SearchInstruments(ctx context.Context, query, instrumentType string) ([]InstrumentSearchHit, error) {
-	query = strings.TrimSpace(query)
-	if query == "" {
-		return nil, &domain.Error{Code: domain.ErrValidation, Field: "query", Message: "search query is required"}
-	}
-	if len([]rune(query)) > instrumentSearchQueryMaxRunes {
-		return nil, &domain.Error{Code: domain.ErrValidation, Field: "query", Message: "search query is too long"}
-	}
-	parsedType, err := domain.ParseInstrumentType(instrumentType)
-	if err != nil {
-		return nil, err
-	}
-	if parsedType != domain.InstrumentStock && parsedType != domain.InstrumentETF && parsedType != domain.InstrumentCrypto {
-		return nil, &domain.Error{Code: domain.ErrValidation, Field: "type", Message: "search is only available for stocks, ETFs and cryptocurrencies"}
-	}
-	registry := s.MarketDataRegistry()
-	if registry == nil {
-		return nil, &domain.Error{Code: domain.ErrUnavailable, Field: "provider", Message: "provider is not configured"}
-	}
-	key := YahooFinanceProviderKey
-	if parsedType == domain.InstrumentCrypto {
-		key = CoinGeckoProviderKey
-	}
-	provider, err := registry.Resolve(key)
-	if err != nil {
-		return nil, err
-	}
-	if !provider.Capabilities().SupportsInstrumentSearch() {
-		return nil, &domain.Error{Code: domain.ErrUnavailable, Field: "provider", Message: "provider does not support instrument search"}
-	}
-	searcher, ok := provider.(InstrumentSearchProvider)
-	if !ok {
-		return nil, &domain.Error{Code: domain.ErrUnavailable, Field: "provider", Message: "provider does not support instrument search"}
-	}
-	return searcher.SearchInstruments(ctx, query, string(parsedType), instrumentSearchLimit)
-}
-
 // Providers returns a deterministic copy for settings and capability-aware
 // UI surfaces. It exposes no provider-specific response or network detail.
 func (r *MarketDataRegistry) Providers() []MarketDataProvider {
@@ -243,23 +175,4 @@ func (r *MarketDataRegistry) Providers() []MarketDataProvider {
 		return strings.ToLower(providers[i].Key()) < strings.ToLower(providers[j].Key())
 	})
 	return providers
-}
-
-// CoinGeckoQuoteCurrencies returns only locally supported fiat currencies.
-func (s *Service) CoinGeckoQuoteCurrencies(ctx context.Context) ([]string, error) {
-	registry := s.MarketDataRegistry()
-	if registry == nil {
-		return nil, &domain.Error{Code: domain.ErrUnavailable, Message: "provider is not configured"}
-	}
-	provider, err := registry.Resolve(CoinGeckoProviderKey)
-	if err != nil {
-		return nil, err
-	}
-	catalog, ok := provider.(interface {
-		SupportedQuoteCurrencies(context.Context) ([]string, error)
-	})
-	if !ok {
-		return nil, &domain.Error{Code: domain.ErrUnavailable, Message: "currency catalog is unavailable"}
-	}
-	return catalog.SupportedQuoteCurrencies(ctx)
 }

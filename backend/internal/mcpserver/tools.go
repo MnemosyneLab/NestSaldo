@@ -14,7 +14,6 @@ import (
 	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/history"
 	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/household"
 	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/instrument"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/marketdata"
 	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/wire"
 )
 
@@ -57,10 +56,6 @@ type UpdateAccountInput struct {
 type UpdateInstrumentInput struct {
 	ID      string            `json:"id"`
 	Changes InstrumentChanges `json:"changes"`
-}
-type SearchInput struct {
-	Query          string `json:"query"`
-	InstrumentType string `json:"instrumentType"`
 }
 type HoldingListInput struct {
 	Limit           int    `json:"limit,omitempty"`
@@ -279,14 +274,6 @@ func (s *Service) buildToolSet(mode string, external bool) *toolSet {
 
 	readTool(server, "get_overview", "Current household assets, liabilities and net worth with nullable complete totals, known subtotals, valuation quality and missing-input count. Account filters change totals. Request sections for missing inputs, breakdowns, activities or labels; page selected sections with get_read_page. Use analyze_period for returns or income and expense", func(ctx context.Context, in OverviewReadInput) (any, error) {
 		return s.pagedOverview(ctx, generation, in)
-	})
-	open := true
-	registerTool(server, &agentcapability.Definition{Name: "search_market_instruments", Description: "Search the configured external market-data provider for stock, ETF or crypto instrument candidates. No account or holdings data is sent; query text is sent to the provider. This does not create an instrument.", Effect: agentcapability.Read, Annotations: &agentcapability.Annotations{ReadOnlyHint: true, OpenWorldHint: &open}}, func(ctx context.Context, in SearchInput) (Response, error) {
-		v, err := marketdata.SearchInstruments(ctx, s.app, in.Query, in.InstrumentType)
-		if err != nil {
-			return Response{}, safeError(err)
-		}
-		return Response{Data: v}, nil
 	})
 	s.historyTools(server)
 	s.reconciliationSessionTools(server, mode)

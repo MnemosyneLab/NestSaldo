@@ -31,7 +31,7 @@ func (d Definition) ToolGroup() ToolGroup {
 		"list_investment_review_daily_evidence", "list_investment_review_episode_events", "list_investment_review_episode_history",
 		"list_investment_review_rules", "list_investment_review_suppressions":
 		return InvestmentsTools
-	case "get_market_data", "list_agent_market_data", "compare_market_data_import", "search_market_instruments":
+	case "get_market_data", "list_agent_market_data", "compare_market_data_import":
 		return MarketDataTools
 	case "get_reconciliation_item", "get_reconciliation_session", "get_reconciliation_session_page", "list_reconciliation_sessions":
 		return ReconciliationTools

@@ -12,10 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/shopspring/decimal"
 	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
 	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
 	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
+	"github.com/shopspring/decimal"
 )
 
 var coinGeckoIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)
@@ -42,7 +42,7 @@ func NewCoinGeckoProvider(key func() (string, error), transport http.RoundTrippe
 }
 func (p *CoinGeckoProvider) Key() string { return domain.CoinGeckoProviderKey }
 func (p *CoinGeckoProvider) Capabilities() application.MarketDataCapabilities {
-	return application.MarketDataCapabilities{LatestInstrument: true, InstrumentDailyHistory: true, InstrumentSearch: true}
+	return application.MarketDataCapabilities{LatestInstrument: true, InstrumentDailyHistory: true}
 }
 func (p *CoinGeckoProvider) LocalConfigStatus(context.Context) (string, string) {
 	if p.apiKey == nil {
@@ -69,7 +69,7 @@ func (p *CoinGeckoProvider) fetch(ctx context.Context, path string, params url.V
 		return nil, providerError(domain.ErrProviderAuthentication, "CoinGecko API key is required")
 	}
 	u := &url.URL{Scheme: "https", Host: "api.coingecko.com", Path: "/api/v3" + path, RawQuery: params.Encode()}
-	// Serialize cache misses and pace requests across search, latest and history.
+	// Serialize cache misses and pace requests across latest and historical prices.
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	cacheKey := fmt.Sprintf("%x:%s", sha256.Sum256([]byte(key)), u.String())
@@ -99,35 +99,6 @@ func (p *CoinGeckoProvider) fetch(ctx context.Context, path string, params url.V
 	}
 	p.cache[cacheKey] = coinGeckoCachedResponse{body: body, expires: p.now().Add(ttl)}
 	return body, nil
-}
-func (p *CoinGeckoProvider) SearchInstruments(ctx context.Context, query, instrumentType string, limit int) ([]application.InstrumentSearchHit, error) {
-	if instrumentType != "crypto" {
-		return nil, unsupportedProviderSymbol()
-	}
-	body, err := p.fetch(ctx, "/search", url.Values{"query": {strings.TrimSpace(query)}}, 5*time.Minute)
-	if err != nil {
-		return nil, err
-	}
-	var response struct {
-		Coins []struct{ ID, Name, Symbol string } `json:"coins"`
-	}
-	if jsoncodec.Unmarshal(body, &response) != nil || response.Coins == nil {
-		return nil, malformedProvider()
-	}
-	if limit <= 0 || limit > 50 {
-		limit = 8
-	}
-	hits := make([]application.InstrumentSearchHit, 0)
-	for _, coin := range response.Coins {
-		if !coinGeckoIDPattern.MatchString(coin.ID) || coin.Name == "" || coin.Symbol == "" {
-			continue
-		}
-		hits = append(hits, application.InstrumentSearchHit{ProviderKey: p.Key(), ProviderSymbol: coin.ID, Name: coin.Name, Symbol: strings.ToUpper(coin.Symbol), Type: "crypto", MarketCode: "CRYPTO", QuoteCurrency: "USD", Exchange: "CoinGecko"})
-		if len(hits) == limit {
-			break
-		}
-	}
-	return hits, nil
 }
 func coinGeckoIdentity(identity application.InstrumentMarketIdentity) (string, error) {
 	id := strings.ToLower(strings.TrimSpace(identity.ProviderSymbol))
@@ -314,24 +285,6 @@ func (p *CoinGeckoProvider) LatestInstruments(ctx context.Context, identities []
 		}
 	}
 	return results
-}
-
-func (p *CoinGeckoProvider) SupportedQuoteCurrencies(ctx context.Context) ([]string, error) {
-	body, err := p.fetch(ctx, "/simple/supported_vs_currencies", url.Values{}, 24*time.Hour)
-	if err != nil {
-		return nil, err
-	}
-	var values []string
-	if jsoncodec.Unmarshal(body, &values) != nil || len(values) == 0 {
-		return nil, malformedProvider()
-	}
-	result := []string{}
-	for _, value := range values {
-		if currency, err := domain.ParseSupportedCurrency(strings.ToUpper(value)); err == nil {
-			result = append(result, currency.String())
-		}
-	}
-	return result, nil
 }
 
 func classifyCoinGeckoResponse(response *http.Response) error {

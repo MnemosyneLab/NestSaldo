@@ -49,13 +49,6 @@ func TestCoinGeckoBatchPreservesMissingPrices(t *testing.T) {
 		t.Fatal("batch cache missed")
 	}
 }
-func TestCoinGeckoSearchUsesIDs(t *testing.T) {
-	p := cgFixture(t, `{"coins":[{"id":"bitcoin","name":"Bitcoin","symbol":"btc"},{"id":"bitcoin-other","name":"Other","symbol":"btc"}]}`, nil)
-	hits, err := p.SearchInstruments(context.Background(), "BTC", "crypto", 8)
-	if err != nil || len(hits) != 2 || hits[0].ProviderSymbol != "bitcoin" || hits[1].ProviderSymbol != "bitcoin-other" {
-		t.Fatalf("hits=%+v err=%v", hits, err)
-	}
-}
 func TestCoinGeckoDailyReferenceDoesNotInventCloseOrMissingDay(t *testing.T) {
 	stamp := time.Date(2026, 9, 16, 0, 0, 0, 0, time.UTC)
 	p := cgFixture(t, fmt.Sprintf(`{"prices":[[%d,60000.1],[%d,61000]]}`, stamp.UnixMilli(), stamp.Add(12*time.Hour).UnixMilli()), func(r *http.Request) {
@@ -111,14 +104,6 @@ func TestCoinGeckoRateLimitStopsRemainingBatchCurrencies(t *testing.T) {
 		assertProviderCode(t, result.Err, domain.ErrProviderRateLimit)
 	}
 }
-func TestCoinGeckoSupportedCurrenciesExcludeTokens(t *testing.T) {
-	p := cgFixture(t, `["usd","cny","sgd","btc","eth"]`, nil)
-	values, err := p.SupportedQuoteCurrencies(context.Background())
-	if err != nil || strings.Join(values, ",") != "USD,CNY,SGD" {
-		t.Fatalf("currencies=%v err=%v", values, err)
-	}
-}
-
 func TestCoinGeckoPriceHalfEvenAndAvailability(t *testing.T) {
 	for _, tc := range []struct {
 		value, want string

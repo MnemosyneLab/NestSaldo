@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
 	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
 	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
 	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/marketdata"
 	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/wailstest"
+	"github.com/google/uuid"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func dataHealthFixture(t *testing.T, startHistory bool) (*Service, *application.Service) {
@@ -163,9 +163,6 @@ func TestDataRepairDurableRetryAndExactJobStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := connect(t, s)
-	// MCP search previously constructed a second event-owning Wails service.
-	// Neither search nor the new health reads may replace the desktop listener.
-	call(t, c, "search_market_instruments", SearchInput{Query: "", InstrumentType: "stock"}, true)
 	call(t, c, "scan_data_health", Empty{}, false)
 	call(t, c, "preview_data_repair", Empty{}, false)
 	operationID := uuid.NewString()
