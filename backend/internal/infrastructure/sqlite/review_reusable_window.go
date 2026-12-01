@@ -1,0 +1,147 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"slices"
+	"strconv"
+
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+)
+
+// Key-first window reads remain supported for non-certified C2 callers.
+const reviewWindowBaselineSQL = `WITH ranked_keys AS (
+			SELECT d.instrument_id,d.on_date,
+			ROW_NUMBER() OVER (PARTITION BY d.instrument_id ORDER BY d.on_date DESC) AS slot_rank
+			FROM investment_review_daily_inputs d
+			WHERE d.household_id=? AND d.input_policy=? AND d.timezone_version=?
+		), latest_date AS (
+			SELECT k.instrument_id,MAX(k.on_date) AS latest_on
+			FROM ranked_keys k
+			GROUP BY k.instrument_id
+		), latest_streak AS (
+			SELECT s.instrument_id,s.latest_closed_on,MAX(s.consecutive_count) AS consecutive_count
+			FROM investment_review_evaluation_state s
+			WHERE s.rule_id=?
+			GROUP BY s.instrument_id,s.latest_closed_on
+		)
+		SELECT d.instrument_id,d.on_date,d.input_fingerprint,d.evidence_json,d.coverage_json,r.evidence_json,r.input_fingerprint,COALESCE(s.consecutive_count,0)
+		FROM ranked_keys k
+		JOIN investment_review_daily_inputs d ON d.household_id=? AND d.input_policy=? AND d.timezone_version=? AND d.instrument_id=k.instrument_id AND d.on_date=k.on_date
+		LEFT JOIN investment_review_daily_results r ON r.rule_id=? AND r.condition_version=? AND r.instrument_id=k.instrument_id AND r.timezone_version=? AND r.on_date=k.on_date
+		LEFT JOIN latest_date ld ON ld.instrument_id=d.instrument_id
+		LEFT JOIN latest_streak s ON s.instrument_id=k.instrument_id AND s.latest_closed_on=ld.latest_on
+		WHERE k.slot_rank<=? ORDER BY k.instrument_id,k.on_date`
+
+func reviewWindowWidth(rule domain.ReviewRule) int {
+	switch rule.Spec.TriggerPolicy.Kind {
+	case "consecutive":
+		return rule.Spec.TriggerPolicy.Count
+	case "rolling":
+		return rule.Spec.TriggerPolicy.WindowDays
+	default:
+		return 1
+	}
+}
+
+func (r *Repository) loadReusableReviewWindow(ctx context.Context, tx queryer, capture *domain.ReviewProjectionCapture) error {
+	evidence := make(map[domain.ReviewDailyEvidenceKey]domain.ReviewReusableDailyEvidence)
+	capture.ReusableDailyEvidence = evidence
+	if capture.TemporalFullRecompute || capture.Control.ProjectionStatus != "complete" || capture.Control.PublishedFingerprint != capture.HistoricalFingerprint {
+		return nil
+	}
+	for _, rule := range capture.Rules {
+		if rule.Evaluator != domain.ReviewEvaluator {
+			continue
+		}
+		policy := "rule:" + string(rule.ID) + "/v:" + strconv.Itoa(rule.CurrentConditionVersion)
+		tz := rule.Spec.Schedule.Timezone + "/" + rule.Spec.Schedule.CutoffVersion
+		rows, err := tx.QueryContext(ctx, reviewWindowBaselineSQL, capture.HouseholdID.String(), policy, tz, string(rule.ID), capture.HouseholdID.String(), policy, tz, string(rule.ID), rule.CurrentConditionVersion, tz, reviewWindowWidth(rule))
+		if err != nil {
+			return err
+		}
+		if err := scanReusableReviewWindow(rows, rule, tz, evidence); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func scanReusableReviewWindow(rows *sql.Rows, rule domain.ReviewRule, timezoneVersion string, evidence map[domain.ReviewDailyEvidenceKey]domain.ReviewReusableDailyEvidence) error {
+	for rows.Next() {
+		var instrumentID, on, inputFingerprint, inputJSON, coverageJSON string
+		var resultJSON, resultFingerprint sql.NullString
+		var priorConsecutiveCount int
+		if err := rows.Scan(&instrumentID, &on, &inputFingerprint, &inputJSON, &coverageJSON, &resultJSON, &resultFingerprint, &priorConsecutiveCount); err != nil {
+			rows.Close()
+			return err
+		}
+		id, err := domain.ParseInstrumentID(instrumentID)
+		if err != nil {
+			rows.Close()
+			return err
+		}
+		var item domain.ReviewReusableDailyEvidence
+		if err := decodeReviewInput([]byte(inputJSON), &item.Input); err != nil {
+			rows.Close()
+			return err
+		}
+		if err := jsoncodec.Unmarshal([]byte(coverageJSON), &item.CoverageMissing); err != nil {
+			rows.Close()
+			return err
+		}
+		if item.Input.On != on || item.Input.InstrumentID != id {
+			rows.Close()
+			return fmt.Errorf("invalid cached investment review input for %s on %s", instrumentID, on)
+		}
+		item.InputFingerprint = inputFingerprint
+		item.PriorConsecutiveCount = priorConsecutiveCount
+		if resultJSON.Valid && resultFingerprint.Valid && resultFingerprint.String == inputFingerprint {
+			if err := jsoncodec.Unmarshal([]byte(resultJSON.String), &item.Result); err != nil {
+				rows.Close()
+				return err
+			}
+			item.HasResult = item.Result.On == on
+		}
+		key := domain.ReviewDailyEvidenceKey{RuleID: rule.ID, ConditionVersion: rule.CurrentConditionVersion, InstrumentID: id, TimezoneVersion: timezoneVersion, On: on}
+		evidence[key] = item
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	return rows.Close()
+}
+
+// Match the publication candidate universe, including previously evaluated and
+// closed positions. A current-positive-holdings-only query loses lifecycle data.
+func reviewWindowInstruments(capture domain.ReviewProjectionCapture, rule domain.ReviewRule) []domain.InstrumentID {
+	ids := map[domain.InstrumentID]bool{}
+	if rule.ArchivedAt == nil {
+		if rule.Spec.Target.Kind == "instruments" {
+			for _, id := range rule.Spec.Target.InstrumentIDs {
+				ids[id] = true
+			}
+		} else {
+			for _, holding := range capture.Historical.History.Portfolio.Holdings {
+				ids[holding.InstrumentID] = true
+			}
+		}
+	}
+	for _, id := range capture.EvaluatedInstruments[rule.ID] {
+		ids[id] = true
+	}
+	for _, episode := range capture.OpenEpisodes {
+		if episode.RuleID == rule.ID {
+			ids[episode.InstrumentID] = true
+		}
+	}
+	result := make([]domain.InstrumentID, 0, len(ids))
+	for id := range ids {
+		result = append(result, id)
+	}
+	slices.Sort(result)
+	return result
+}

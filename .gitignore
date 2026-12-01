@@ -1,62 +1,64 @@
-# Xcode
-#
-# gitignore contributors: remember to update Global/Xcode.gitignore, Objective-C.gitignore & Swift.gitignore
+# macOS and IDE user state
+.DS_Store
+.AppleDouble
+**/xcuserdata/
+*.xcuserstate
+.idea/
+.openidea/
 
-## User settings
-xcuserdata/
-
-## Obj-C/Swift specific
-*.hmap
-
-## App packaging
-*.ipa
-*.dSYM.zip
-*.dSYM
-
-## Playgrounds
-timeline.xctimeline
-playground.xcworkspace
-
-# Swift Package Manager
-#
-# Add this line if you want to avoid checking in source code from Swift Package Manager dependencies.
-# Packages/
-# Package.pins
-# Package.resolved
-# *.xcodeproj
-#
-# Xcode automatically generates this directory with a .xcworkspacedata file and xcuserdata
-# hence it is not needed unless you have added a package configuration file to your project
-# .swiftpm
-
+# SwiftPM, Xcode and native packaging
 .build/
+DerivedData/
+/build/
+/macOS/build/
+/dist/
+*.app/
+*.xcarchive/
+*.xcframework/
+*.dSYM/
+*.dSYM.zip
+*.dmg
+*.pkg
 
-# CocoaPods
-#
-# We recommend against adding the Pods directory to your .gitignore. However
-# you should judge for yourself, the pros and cons are mentioned at:
-# https://guides.cocoapods.org/using/using-cocoapods.html#should-i-check-the-pods-directory-into-source-control
-#
-# Pods/
-#
-# Add this line if you want to avoid checking in source code from the Xcode workspace
-# *.xcworkspace
+# Go and C build outputs
+/backend/bin/
+/backend/nestworth-bridge
+/backend/cmd/nestworth-bridge/nestworth-bridge
+*.o
+*.a
+*.dylib
+*.test
+coverage.out
+go.work
+go.work.sum
 
-# Carthage
-#
-# Add this line if you want to avoid checking in source code from Carthage dependencies.
-# Carthage/Checkouts
+# Local development data and signing material
+/.local/
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.mobileprovision
+*.provisionprofile
 
-Carthage/Build/
-
-# fastlane
-#
-# It is recommended to not store the screenshots in the git repo.
-# Instead, use fastlane to re-generate the screenshots whenever they are needed.
-# For more information about the recommended setup visit:
-# https://docs.fastlane.tools/best-practices/source-control/#source-control
-
-fastlane/report.xml
-fastlane/Preview.html
-fastlane/screenshots/**/*.png
-fastlane/test_output
+# Nestworth runtime data, SQLite sidecars and recovery artifacts
+*.db
+*.sqlite
+*.sqlite3
+*.db-*
+*.sqlite-*
+*.sqlite3-*
+*.nestworth-backup
+*.nestworthui-backup
+*.pre-restore-*
+*.failed-restore-*
+*.restore-staging
+*.restore-staging-*
+.nestworth-v*-recovery-*/
+.nestworth-restore-journal.json
+.nestworth-backup-status.json
+.nestworthui-restore-journal.json
+.nestworthui-backup-status.json
+nestworth.log
+nestworth.log.*
