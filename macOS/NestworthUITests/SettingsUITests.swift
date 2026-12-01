@@ -130,11 +130,17 @@ final class SettingsUITests: XCTestCase {
         app.buttons["settings-timezone"].click()
         let search = app.textFields["settings-timezone-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
-        search.typeText("Asia/Tokyo")
-        let zone = app.buttons["Asia/Tokyo"]
-        XCTAssertTrue(zone.waitForExistence(timeout: 5))
-        zone.click()
+        search.typeText("Asia/T")
+        let taipei = app.buttons["settings-timezone-row-Asia/Taipei"]
+        XCTAssertTrue(taipei.waitForExistence(timeout: 5))
+        taipei.click()
         app.buttons["settings-timezone-choose"].click()
+        let timezone = app.buttons["settings-timezone"]
+        XCTAssertTrue((timezone.value as? String)?.contains("Asia/Taipei") == true)
+        timezone.click()
+        search.typeText("Asia/Tokyo")
+        search.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue((timezone.value as? String)?.contains("Asia/Tokyo") == true)
         try save(app)
         let sidebar = app.buttons["sidebar-settings"]
         XCTAssertEqual(sidebar.label, try localized("settings", language: "ja"))

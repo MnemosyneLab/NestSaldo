@@ -118,6 +118,7 @@ struct EntitySearchPicker: View {
                     Spacer()
                     Button(strings.catalog("catalog.inputChoose")) { _ = chooseHighlighted() }
                         .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
                         .disabled(highlighted == nil)
                         .accessibilityIdentifier(accessibilityID + "-choose")
                 }
@@ -128,18 +129,36 @@ struct EntitySearchPicker: View {
             .onChange(of: query) { _, _ in
                 highlightedID = EntitySearchOption.highlight(in: results, keeping: highlightedID)
             }
+            .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { key in
+                guard key.modifiers.isEmpty else { return .ignored }
+                highlightedID = EntitySearchOption.movingHighlight(in: results, from: highlightedID,
+                                                                  forward: key.key == .downArrow)
+                return .handled
+            }
             .onExitCommand { presented = false }
         }
     }
 
     private var resultList: some View {
-        List(results, selection: $highlightedID) { option in
-            resultButton(option).tag(option.id)
+        ScrollViewReader { scroll in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(results) { option in
+                        resultButton(option).id(option.id)
+                    }
+                }
+                .padding(3)
+            }
+            .focusable()
+            .onChange(of: highlightedID, initial: true) { _, id in
+                if let id { scroll.scrollTo(id) }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(resultsLabel ?? title)
+            .accessibilityIdentifier(accessibilityID + "-list")
         }
-        .listStyle(.bordered(alternatesRowBackgrounds: true))
-        .onKeyPress(.return) { chooseHighlighted() ? .handled : .ignored }
-        .accessibilityLabel(resultsLabel ?? title)
-        .accessibilityIdentifier(accessibilityID + "-list")
+        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 5))
+        .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.quaternary).allowsHitTesting(false) }
     }
 
     private func resultButton(_ option: EntitySearchOption) -> some View {
@@ -148,7 +167,7 @@ struct EntitySearchPicker: View {
         return Button { highlightedID = option.id } label: {
             resultLabel(option, highlighted: isHighlighted)
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(.plain)
         .disabled(option.disabledReason != nil)
         .accessibilityLabel(option.title)
         .accessibilityValue(spokenDetail)
@@ -170,7 +189,10 @@ struct EntitySearchPicker: View {
                 Image(systemName: "checkmark").accessibilityHidden(true)
             }
         }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(highlighted ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 4))
         .contentShape(Rectangle())
     }
 

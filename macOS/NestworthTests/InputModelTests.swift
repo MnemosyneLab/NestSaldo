@@ -66,6 +66,12 @@ final class InputModelTests: XCTestCase {
         XCTAssertEqual(EntitySearchOption.highlight(in: [tokyo, osaka], keeping: osaka.id), osaka.id)
         XCTAssertNil(EntitySearchOption.highlight(in: [tokyo, osaka], keeping: "system"))
         XCTAssertNil(EntitySearchOption.highlight(in: [archived], keeping: archived.id))
+        let matches = [tokyo, archived, osaka]
+        XCTAssertEqual(EntitySearchOption.movingHighlight(in: matches, from: nil, forward: true), tokyo.id)
+        XCTAssertEqual(EntitySearchOption.movingHighlight(in: matches, from: tokyo.id, forward: true), osaka.id)
+        XCTAssertEqual(EntitySearchOption.movingHighlight(in: matches, from: osaka.id, forward: true), osaka.id)
+        XCTAssertEqual(EntitySearchOption.movingHighlight(in: matches, from: osaka.id, forward: false), tokyo.id)
+        XCTAssertNil(EntitySearchOption.movingHighlight(in: [archived], from: nil, forward: true))
     }
 
     func testEntitySearchRefinesDuplicateNamesWithoutUsingNamesAsIDs() {
