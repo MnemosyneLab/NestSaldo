@@ -41,7 +41,7 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 	}
 	switch scenario {
 	case "complete", "partial", "empty", "accounts-empty", "activity-page", "activity-funding", "investment-trades",
-		"maintenance-manual", "maintenance-blocked", "maintenance-snapshot":
+		"maintenance-manual", "maintenance-blocked", "maintenance-snapshot", "wealth-boundary":
 	default:
 		return Evidence{}, fmt.Errorf("unknown native QA scenario %q", scenario)
 	}
@@ -64,6 +64,11 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 
 	app := testfixture.NewService(&testfixture.BaselineRepository{Repository: testfixture.Repository(db)})
 	switch scenario {
+	case "wealth-boundary":
+		app = testfixture.NewService(testfixture.Repository(db))
+		if err := populateWealthBoundary(ctx, app, now); err != nil {
+			return Evidence{}, err
+		}
 	case "accounts-empty":
 		native := testfixture.NewService(testfixture.Repository(db))
 		testfixture.SetClock(native, func() time.Time { return now })
