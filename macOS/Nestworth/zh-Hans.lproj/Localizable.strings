@@ -1232,7 +1232,7 @@
 "catalog.history.removeComparison" = "取消比较";
 "catalog.history.swapDays" = "交换比较日期";
 "catalog.history.firstDay" = "历史起点";
-"catalog.history.monthEnd" = "上月末";
+"catalog.history.monthEnd" = "默认日期";
 "catalog.history.latestDay" = "最近已结束日";
 "catalog.history.done" = "完成";
 "catalog.history.currentTitle" = "今日估值 · %@";
@@ -1337,3 +1337,5 @@
 "catalog.history.rangeLimit" = "最多选择 %@ 个已结束日期。";
 "catalog.history.roleAsset" = "资产账户";
 "catalog.history.roleLiability" = "负债账户";
+"catalog.history.recordedBalance" = "已记录余额";
+"catalog.history.currencyCash" = "%@ 现金";

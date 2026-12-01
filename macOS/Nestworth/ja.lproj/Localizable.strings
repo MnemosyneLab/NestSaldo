@@ -1231,7 +1231,7 @@
 "catalog.history.removeComparison" = "比較を解除";
 "catalog.history.swapDays" = "比較日を入れ替え";
 "catalog.history.firstDay" = "履歴の開始日";
-"catalog.history.monthEnd" = "先月末";
+"catalog.history.monthEnd" = "既定の日";
 "catalog.history.latestDay" = "直近の確定日";
 "catalog.history.done" = "完了";
 "catalog.history.currentTitle" = "今日の推定評価額 · %@";
@@ -1336,3 +1336,5 @@
 "catalog.history.rangeLimit" = "締め済みの日を最大%@日選択できます。";
 "catalog.history.roleAsset" = "資産口座";
 "catalog.history.roleLiability" = "負債口座";
+"catalog.history.recordedBalance" = "記録残高";
+"catalog.history.currencyCash" = "%@ の現金";

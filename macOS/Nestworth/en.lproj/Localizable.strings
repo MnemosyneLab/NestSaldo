@@ -1232,7 +1232,7 @@
 "catalog.history.removeComparison" = "Remove comparison";
 "catalog.history.swapDays" = "Swap comparison dates";
 "catalog.history.firstDay" = "First day";
-"catalog.history.monthEnd" = "Previous month end";
+"catalog.history.monthEnd" = "Default day";
 "catalog.history.latestDay" = "Latest closed day";
 "catalog.history.done" = "Done";
 "catalog.history.currentTitle" = "Today’s estimate · %@";
@@ -1337,3 +1337,5 @@
 "catalog.history.rangeLimit" = "Choose up to %@ closed days.";
 "catalog.history.roleAsset" = "Asset account";
 "catalog.history.roleLiability" = "Liability account";
+"catalog.history.recordedBalance" = "Recorded balance";
+"catalog.history.currencyCash" = "%@ cash";

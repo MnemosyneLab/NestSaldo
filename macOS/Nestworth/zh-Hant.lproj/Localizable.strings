@@ -1232,7 +1232,7 @@
 "catalog.history.removeComparison" = "取消比較";
 "catalog.history.swapDays" = "交換比較日期";
 "catalog.history.firstDay" = "歷史起點";
-"catalog.history.monthEnd" = "上月末";
+"catalog.history.monthEnd" = "預設日期";
 "catalog.history.latestDay" = "最近已結束日";
 "catalog.history.done" = "完成";
 "catalog.history.currentTitle" = "今日估值 · %@";
@@ -1337,3 +1337,5 @@
 "catalog.history.rangeLimit" = "最多選擇 %@ 個已結束日期。";
 "catalog.history.roleAsset" = "資產帳戶";
 "catalog.history.roleLiability" = "負債帳戶";
+"catalog.history.recordedBalance" = "已記錄餘額";
+"catalog.history.currencyCash" = "%@ 現金";
