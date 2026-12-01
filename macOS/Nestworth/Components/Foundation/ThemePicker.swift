@@ -1,5 +1,11 @@
 import SwiftUI
 
+private extension AppTheme {
+    func title(_ strings: AppLocalization) -> String {
+        strings.preference("accent." + rawValue)
+    }
+}
+
 struct ThemePicker: View {
     @Binding var selection: String
     let strings: AppLocalization

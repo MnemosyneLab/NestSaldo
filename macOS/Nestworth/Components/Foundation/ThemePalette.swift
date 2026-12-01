@@ -16,10 +16,6 @@ enum AppTheme: String, CaseIterable, Identifiable {
         self = saved.flatMap(Self.init(rawValue:)) ?? .system
     }
 
-    func title(_ strings: AppLocalization) -> String {
-        strings.preference("accent." + rawValue)
-    }
-
     var legacyTint: Color? {
         switch self {
         case .mint: .mint
@@ -67,7 +63,7 @@ struct ThemePalette {
     }
 
     var series: Color { accent }
-    var chartText: Color { Color(nsColor: increasedContrast ? .labelColor : .secondaryLabelColor) }
+    var chartText: Color { Color(nsColor: .labelColor) }
     var chartGrid: Color { increasedContrast ? chartText.opacity(0.48) : Color(nsColor: .separatorColor) }
     var chartNeutral: Color { increasedContrast ? chartText : chartText.opacity(0.72) }
 
