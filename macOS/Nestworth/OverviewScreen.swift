@@ -246,10 +246,19 @@ struct OverviewScreen: View {
                     Text(copy("carriedFrom", strings.civilDate(date)))
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                HStack(alignment: .top, spacing: 12) {
-                    metric(.assets, valuation.assets, id: "assets")
-                    metric(.liabilities, valuation.liabilities, id: "liabilities")
-                    ValuationQualityView(quality: valuation.netWorth.quality, complete: overview.complete, strings: strings)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 12) {
+                        metric(.assets, valuation.assets, id: "assets").frame(minWidth: 110)
+                        metric(.liabilities, valuation.liabilities, id: "liabilities").frame(minWidth: 110)
+                        completeness(overview).frame(minWidth: 140)
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .top, spacing: 12) {
+                            metric(.assets, valuation.assets, id: "assets")
+                            metric(.liabilities, valuation.liabilities, id: "liabilities")
+                        }
+                        completeness(overview)
+                    }
                 }
                 Divider()
                 ViewThatFits(in: .horizontal) {
@@ -275,6 +284,10 @@ struct OverviewScreen: View {
 
     private func metric(_ title: AppText, _ value: Valuation, id: String, prominent: Bool = false) -> some View {
         MetricCard(title: strings.text(title), value: value, id: id, prominent: prominent, strings: strings)
+    }
+
+    private func completeness(_ overview: Overview) -> some View {
+        ValuationQualityView(quality: overview.displayValuation.netWorth.quality, complete: overview.complete, strings: strings)
     }
 
     private func periodChange(_ trend: NetWorthTrend?) -> some View {
