@@ -69,6 +69,13 @@ func (a *displayAccumulator) add(c domain.ValuationComponent, missing []domain.M
 			date = e.QuotedAt.Format("2006-01-02")
 		}
 		if date != "" {
+			if current {
+				dates := &a.quality.PriceReferenceDates
+				if n == 1 {
+					dates = &a.quality.FXReferenceDates
+				}
+				addReferenceDate(dates, date)
+			}
 			if a.quality.OldestMarketDate == nil || date < *a.quality.OldestMarketDate {
 				d := date
 				a.quality.OldestMarketDate = &d
@@ -163,6 +170,18 @@ func (a displayAccumulator) amount(currency domain.CurrencyCode, signed bool) (d
 	}
 	return out, nil
 }
+func addReferenceDate(dates *domain.ReferenceDates, date string) {
+	if date == "" {
+		return
+	}
+	if dates.Oldest == "" || date < dates.Oldest {
+		dates.Oldest = date
+	}
+	if dates.Newest == "" || date > dates.Newest {
+		dates.Newest = date
+	}
+}
+
 func earlierMarketDate(a, b *string) *string {
 	if b != nil && (a == nil || *b < *a) {
 		return b
@@ -197,6 +216,10 @@ func householdDisplay(assets, liabilities displayAccumulator, currency domain.Cu
 	if l.Quality.NewestMarketDate != nil && (n.quality.NewestMarketDate == nil || *l.Quality.NewestMarketDate > *n.quality.NewestMarketDate) {
 		n.quality.NewestMarketDate = l.Quality.NewestMarketDate
 	}
+	addReferenceDate(&n.quality.PriceReferenceDates, l.Quality.PriceReferenceDates.Oldest)
+	addReferenceDate(&n.quality.PriceReferenceDates, l.Quality.PriceReferenceDates.Newest)
+	addReferenceDate(&n.quality.FXReferenceDates, l.Quality.FXReferenceDates.Oldest)
+	addReferenceDate(&n.quality.FXReferenceDates, l.Quality.FXReferenceDates.Newest)
 	net, err := n.amount(currency, true)
 	return domain.HouseholdDisplayValuation{Assets: a, Liabilities: l, NetWorth: net}, err
 }

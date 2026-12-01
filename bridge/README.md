@@ -1,10 +1,51 @@
-# C bridge
+# Native C bridge
 
-`include/` is reserved for the public C headers imported by Swift. Keep cgo
-entry points inside the Go module, under `backend/cmd/nestworth-bridge/`,
-so they can call the backend's internal packages.
+The public interface is [NestworthBridge.h](include/NestworthBridge.h). The
+implementation is in [backend/cmd/nestworth-bridge](../backend/cmd/nestworth-bridge/).
 
-The first ABI implementation should document how calls are versioned, how
-inputs and outputs are represented, how ownership and errors cross the
-boundary, and which calls can run concurrently. Keep generated cgo headers
-and compiled libraries in the build output directory.
+## ABI version 1
+
+- Check `NW_ABI_VERSION` against `nw_abi_version()` when diagnosing a build
+  mismatch. `nw_open` also validates the caller's expected version.
+- Inputs are length-delimited UTF-8. The caller supplies readable storage for
+  the duration of each call. No trailing NUL is required. Pass absolute
+  paths to an existing native v2 database and a current preferences file.
+- Initialize each `nw_buffer` to zero before passing it as an output. On
+  `NW_OK`, reads return UTF-8 JSON encoded from the desktop portfolio DTOs.
+  Open and close succeed with an empty response. On `NW_ERROR`, decode the
+  bytes as a `WireError` object with `code`, `message`, and optional `field`
+  and `maxLength`. `NW_NO_RESPONSE` means the output could not be written,
+  for example because the buffer was missing or already held a response.
+- Go allocates returned bytes in C memory. The caller owns them until
+  `nw_release` and must release successful and failed responses. Releasing a
+  zeroed buffer or releasing the same buffer again is safe. Do not copy
+  owning buffers or access their bytes after release. Buffers outlive
+  their session and may be released after it closes.
+- Successful open returns a nonzero opaque session ID. The first close
+  removes it from the registry and waits for any active read on that session
+  before closing SQLite. Further closes are no-ops. Calls racing with close
+  either finish or return `session_closed`. Reads on one session are
+  serialized. Independent sessions can read concurrently. Use a separate
+  response buffer for each concurrent call.
+- Go opens SQLite in read-only mode and reads the settings file without
+  attaching it to the ledger or persisting changes. Trend reads use
+  published closed-day snapshots and leave dirty or unpublished days as
+  gaps. No network server or market refresh starts when opening a session.
+- Amounts are canonical decimal strings. Parse them as strings for display,
+  and use floating-point conversions only for geometry. Dates are civil
+  labels. The valuation read date and the reference date ranges for market
+  prices and FX are separate fields.
+
+## Build and verify
+
+From the repository root, run:
+
+```sh
+scripts/build-native-bridge "$PWD/.build/native-bridge" arm64
+```
+
+The script writes `libnestworth.a` and retains each architecture's
+cgo-generated header under the output directory. The Xcode target runs the
+same script in DerivedData. Swift imports the checked-in public header.
+The native [QA workflow](../docs/development.md#native-overview-qa) includes
+the C client tests and the Swift and macOS UI tests.

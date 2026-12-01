@@ -1,0 +1,193 @@
+// Package qaoverview builds isolated synthetic ledgers for native overview QA.
+package qaoverview
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/account"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/portfolio"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
+)
+
+const (
+	DatabaseName  = "ledger.sqlite3"
+	SettingsName  = "preferences.json"
+	HouseholdName = "Synthetic native overview QA"
+)
+
+type Evidence struct {
+	Scenario string                     `json:"scenario"`
+	Database string                     `json:"database"`
+	Settings string                     `json:"settings"`
+	Overview portfolio.OverviewDTO      `json:"overview"`
+	Trend    portfolio.NetWorthTrendDTO `json:"trend"`
+}
+
+// Seed creates a fresh directory. It never opens or overwrites existing data.
+func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evidence, error) {
+	if !filepath.IsAbs(directory) {
+		return Evidence{}, fmt.Errorf("an absolute path to a new QA directory is required")
+	}
+	switch scenario {
+	case "complete", "partial", "empty":
+	default:
+		return Evidence{}, fmt.Errorf("scenario must be complete, partial or empty")
+	}
+	if err := os.Mkdir(directory, 0700); err != nil {
+		return Evidence{}, err
+	}
+	result := Evidence{Scenario: scenario, Database: filepath.Join(directory, DatabaseName), Settings: filepath.Join(directory, SettingsName)}
+	db, err := sqlite.Open(result.Database)
+	if err != nil {
+		return Evidence{}, err
+	}
+	defer db.Close()
+	prefs, err := settings.PresentationJSON(settings.Default())
+	if err != nil {
+		return Evidence{}, err
+	}
+	if err := os.WriteFile(result.Settings, prefs, 0600); err != nil {
+		return Evidence{}, err
+	}
+
+	app := testfixture.NewService(&testfixture.BaselineRepository{Repository: testfixture.Repository(db)})
+	if scenario != "empty" {
+		if err := populate(ctx, app, scenario, now); err != nil {
+			return Evidence{}, err
+		}
+	}
+	testfixture.SetClock(app, func() time.Time { return now })
+	service := portfolio.NewService(app)
+	result.Overview, err = service.Overview(ctx, account.AccountFilterRequest{})
+	if err != nil {
+		return Evidence{}, err
+	}
+	result.Trend, err = service.NetWorthTrend(application.WithReadOnlyTrend(ctx), "30d")
+	if err != nil {
+		return Evidence{}, err
+	}
+	marker, err := jsoncodec.Marshal(scenario)
+	if err != nil {
+		return Evidence{}, err
+	}
+	if err := sqlite.NewConfigurationRepository(db).SaveConfiguration("qa.native_overview", marker); err != nil {
+		return Evidence{}, err
+	}
+	if err := db.CheckpointWAL(ctx); err != nil {
+		return Evidence{}, err
+	}
+	// A finished fixture can be opened by the QA app from a read-only folder.
+	var journal string
+	if err := db.SQL.QueryRowContext(ctx, "PRAGMA journal_mode=DELETE").Scan(&journal); err != nil {
+		return Evidence{}, err
+	}
+	if journal != "delete" {
+		return Evidence{}, fmt.Errorf("could not seal synthetic QA ledger")
+	}
+	return result, nil
+}
+
+func populate(ctx context.Context, app *application.Service, scenario string, now time.Time) error {
+	day := now.UTC().Truncate(24 * time.Hour)
+	opening := day.AddDate(0, 0, -12).Add(12 * time.Hour)
+	testfixture.SetClock(app, func() time.Time { return opening })
+	if err := app.CompleteOnboarding(ctx, application.OnboardingInput{HouseholdName: HouseholdName, BaseCurrency: "CNY", MemberNames: []string{"Synthetic owner"}}); err != nil {
+		return err
+	}
+	initial, err := app.Bootstrap(ctx)
+	if err != nil {
+		return err
+	}
+	broker, err := app.CreateInstitution(ctx, "Broker A", domain.InstitutionBrokerage)
+	if err != nil {
+		return err
+	}
+	bank, err := app.CreateInstitution(ctx, "Bank B", domain.InstitutionBank)
+	if err != nil {
+		return err
+	}
+	addAccount := func(name, typ, role, mode, currency, institution, amount string) (domain.AccountID, error) {
+		row, err := testfixture.CreateAccount(app, ctx, application.AccountInput{
+			Name: name, AccountType: typ, BalanceSheetRole: role, TrackingMode: mode,
+			DefaultCurrency: currency, InstitutionID: institution, InitialAmount: amount,
+			OwnerIDs: []domain.MemberID{initial.Members[0].ID}, IncludeInNetWorth: true,
+		})
+		return row.Account.ID, err
+	}
+	mixed, err := addAccount("Savings", "brokerage", "asset", "holdings", "CNY", broker.ID.String(), "")
+	if err != nil {
+		return err
+	}
+	if _, err := addAccount("Savings", "bank_account", "asset", "balance", "CNY", bank.ID.String(), "20"); err != nil {
+		return err
+	}
+	if _, err := addAccount("Zero balance", "bank_account", "asset", "balance", "CNY", "", "0"); err != nil {
+		return err
+	}
+	if _, err := addAccount("Credit card", "credit_card", "liability", "balance", "USD", "", "1"); err != nil {
+		return err
+	}
+	if _, err := testfixture.AppendAccountCashValue(app, ctx, mixed, "40", "CNY", opening.Format(time.RFC3339)); err != nil {
+		return err
+	}
+	addStock := func(name string) (domain.InstrumentID, domain.HoldingID, error) {
+		stock, err := testfixture.CreateInstrument(app, ctx, application.InstrumentInput{Name: name, Type: "stock", QuoteCurrency: "CNY", QuoteSource: "manual"})
+		if err != nil {
+			return "", "", err
+		}
+		holding, err := testfixture.CreateHolding(app, ctx, application.HoldingInput{AccountID: mixed.String(), InstrumentID: stock.ID.String(), Quantity: "1", UnitCost: "1"})
+		return stock.ID, holding.ID, err
+	}
+	first, firstHolding, err := addStock("Synthetic Equity A")
+	if err != nil {
+		return err
+	}
+	second, secondHolding, err := addStock("Synthetic Equity B")
+	if err != nil {
+		return err
+	}
+	if _, err := app.SetFXPreference(ctx, "USD", "CNY", "manual"); err != nil {
+		return err
+	}
+	if _, err := testfixture.CaptureSyntheticOriginWithCosts(app, ctx, "UTC", map[domain.HoldingID]string{firstHolding: "1", secondHolding: "1"}); err != nil {
+		return err
+	}
+	testfixture.SetClock(app, func() time.Time { return now })
+	if _, err := app.AppendManualFXQuote(ctx, "USD", "CNY", "5", opening.Format(time.RFC3339)); err != nil {
+		return err
+	}
+	if _, err := app.AppendManualFXQuote(ctx, "USD", "CNY", "5", day.AddDate(0, 0, -2).Add(10*time.Hour).Format(time.RFC3339)); err != nil {
+		return err
+	}
+	// Provide observed closes across the visible range, with a final 20 + 40 stock value.
+	for offset, price := range []string{"12", "13", "12", "15", "15", "14", "17", "16", "18", "17", "19", "20"} {
+		date := opening.AddDate(0, 0, offset).Format(time.DateOnly)
+		if _, err := app.AppendManualInstrumentQuote(ctx, first, price, date, false); err != nil {
+			return err
+		}
+		if _, err := app.AppendManualInstrumentQuote(ctx, second, "40", date, false); err != nil {
+			return err
+		}
+	}
+	if scenario == "partial" {
+		testfixture.SetClock(app, func() time.Time { return day.AddDate(0, 0, -1).Add(9 * time.Hour) })
+		if _, _, err := addStock("Synthetic equity without a quote"); err != nil {
+			return err
+		}
+		if _, err := addAccount("Foreign cash", "bank_account", "asset", "balance", "EUR", bank.ID.String(), "20"); err != nil {
+			return err
+		}
+	}
+	testfixture.SetClock(app, func() time.Time { return now })
+	_, err = app.RebuildDerivedData(ctx)
+	return err
+}

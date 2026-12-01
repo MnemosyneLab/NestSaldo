@@ -7,6 +7,8 @@
 - Repository layout for the native macOS app, C bridge and Go backend.
 - Independent Go backend snapshot with backend tests and synthetic fixtures.
 - Nestworth Skill for the native app’s local MCP tools.
+- Native macOS QA app with a read-only ledger overview, net worth trend,
+  and asset composition through a statically linked Go bridge.
 
 ### Changed
 

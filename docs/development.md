@@ -1,29 +1,71 @@
 # Local development
 
-The macOS source directory is intended for SwiftUI and AppKit development in
-Xcode. See [backend/go.mod](../backend/go.mod) for the Go version and
-[architecture](architecture.md) for the boundaries between layers. The native
-Xcode target and C bridge build are pending.
+Install Go as pinned in [backend/go.mod](../backend/go.mod) and select Xcode
+27.2 or a compatible full Xcode installation. The native target has a macOS
+15 deployment minimum. Native acceptance currently covers Apple silicon on
+macOS 27.2.1. Use `GO_EXECUTABLE` to point the Xcode build phase to Go when it
+is installed outside the standard Homebrew or Go paths.
 
-## Workspace data
+## Native overview QA
 
-Keep local development and QA files under `.local/` at the repository root.
-For a workflow that opens a ledger or settings, set
-`NESTWORTHUI_DATABASE_PATH` and `NESTWORTHUI_SETTINGS_PATH` to explicit paths in a
-dedicated synthetic run directory before launching. Use separate files for
-each run that needs isolation. The native data directory on macOS is
-`~/Library/Application Support/com.mnemosynelab.nestworth/`. The default
-files are `ledger.sqlite3` and `preferences.json`.
+Run the following from the repository root. Start each run with a fresh,
+isolated directory. The seed command refuses to open an existing directory.
 
-## Go checks
+```sh
+export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+mkdir -p .local/native-overview
+qa_run="$(mktemp -d "$PWD/.local/native-overview/run.XXXXXX")"
 
-Run affected packages first. Run broader checks when the change affects shared
-backend behavior. Run these commands from the repository root.
+for scenario in complete partial empty; do
+  (cd backend && GOWORK=off go run -mod=readonly ./cmd/native-overview-qa-seed \
+    -dir "$qa_run/$scenario" -scenario "$scenario") > "$qa_run/$scenario.json"
+done
+
+xcodebuild -project macOS/Nestworth.xcodeproj -scheme 'Nestworth QA' \
+  -destination 'platform=macOS,arch=arm64' \
+  -derivedDataPath "$PWD/.build/native-overview" build
+
+scripts/launch-native-overview-qa \
+  "$PWD/.build/native-overview/Build/Products/Debug/Nestworth QA.app" \
+  "$qa_run/complete" light normal
+```
+
+The launcher checks the QA bundle ID and the synthetic fixture marker. It
+sets `NESTWORTHUI_DATABASE_PATH` and `NESTWORTHUI_SETTINGS_PATH` to the
+verified files. Pass `dark narrow` for the compact dark window, or use
+`"$qa_run/partial"` for the incomplete ledger. A QA app started without
+both paths shows its unconfigured state.
+
+The seed emits the Go desktop DTOs used as the verification reference.
+On the partial ledger, assets are known to total CNY 120, liabilities
+are CNY 5, and the known net worth is CNY 115. There are two missing
+asset values and one true zero. The 60/40/20 rows represent stocks and cash,
+and the two Savings accounts retain different IDs. The seed publishes
+closed-day snapshots for charts, including verified days before the
+partial ledger's recent gaps.
+
+## Validation
+
+With the same fresh fixture paths, run:
 
 ```sh
 (cd backend && GOWORK=off go test -mod=readonly ./...)
 (cd backend && GOWORK=off go vet -mod=readonly ./...)
+scripts/test-native-bridge "$qa_run"
+
+scripts/test-native-overview "$qa_run" "$PWD/.build/native-overview"
 ```
 
-Format changed Go files with `gofmt`. Record which checks ran and which need
-a later native verification pass in the pull request.
+The C test compares actual ABI reads with the decoded Go DTOs and checks that
+the database and preferences bytes remain unchanged. It also exercises
+invalid arguments, response ownership and concurrent session shutdown.
+The macOS tests compare accessible amounts, coverage, dates, and account
+identity with Go, exercise empty/error/retry states, and verify the three original PNGs in
+`"$qa_run/screenshots"`. The Debug QA app captures its own visible window at
+backing resolution. The test launcher supplies the isolated file paths through Launch Services
+and the UI tests attach to the running QA bundle. A logged-in graphical macOS
+session is needed. The app in this scheme is intended for QA and has no UI for writes,
+onboarding, historical snapshot maintenance or market refresh.
+
+Keep QA files under `.local/` and generated build output under `.build/`.
+Format changed Go files with `gofmt`.

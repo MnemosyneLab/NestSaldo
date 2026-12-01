@@ -1,8 +1,10 @@
 # Native macOS application
 
-`Nestworth/` is reserved for the macOS application sources. Use SwiftUI for
-views, navigation and state. Use AppKit for macOS integrations that need direct
-access to native APIs, such as window coordination.
+Open `Nestworth.xcodeproj` and select the shared **Nestworth QA** scheme.
+It builds an ad hoc signed macOS app named **Nestworth QA**
+(`com.mnemosynelab.nestworth.qa`). SwiftUI owns the read-only overview
+and Swift Charts renders the net worth trend. The Swift bridge calls the
+statically linked Go backend off the main thread.
 
-The application will call the Go backend through the [C bridge](../bridge/).
-Future native development should use synthetic data in an isolated location.
+See the [native overview QA workflow](../docs/development.md#native-overview-qa)
+for the build, isolated seed, launch and test commands.

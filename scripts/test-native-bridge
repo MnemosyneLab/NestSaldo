@@ -1,0 +1,50 @@
+#!/bin/bash
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+run="${1:?usage: test-native-bridge SEED_RUN_DIR [BUILD_OUTPUT_DIR]}"
+arch="$(uname -m)"
+build="${2:-$root/.build/native-bridge-test}"
+"$root/scripts/build-native-bridge" "$build" "$arch"
+xcrun --sdk macosx clang -arch "$arch" -Wall -Wextra -Werror \
+    -I "$root/bridge/include" "$root/bridge/tests/bridge.c" "$build/libnestworth.a" \
+    -framework CoreFoundation -framework Security -o "$build/bridge-test"
+
+python3 - "$run" "$build/bridge-test" <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+run, command = map(Path, sys.argv[1:])
+for scenario in ("complete", "partial", "empty"):
+    expected = json.loads((run / (scenario + ".json")).read_text())
+    paths = [run / scenario / name for name in ("ledger.sqlite3", "preferences.json")]
+    assert paths == [Path(expected["database"]), Path(expected["settings"])]
+    before = [hashlib.sha256(path.read_bytes()).hexdigest() for path in paths]
+    lines = subprocess.check_output([command, *paths], text=True).splitlines()
+    actual, trend = map(json.loads, lines)
+    assert actual == expected["overview"], scenario + " overview differs from native Go DTO"
+    assert trend == expected["trend"], scenario + " trend differs from native Go DTO"
+    assert before == [hashlib.sha256(path.read_bytes()).hexdigest() for path in paths]
+    if scenario == "empty":
+        assert actual["accountCount"] == 0 and trend["points"] == []
+    else:
+        assert (actual["assets"], actual["liabilities"], actual["netWorth"]) == ("120", "5", "115")
+        composition = actual["assetComposition"]
+        assert [path["amount"] for path in composition["paths"]] == ["60", "40", "20"]
+        assert len({path["accountId"] for path in composition["paths"]}) == 2
+        assert all(path["accountName"] == "Savings" for path in composition["paths"])
+        assert composition["zeroCount"] == 1
+        assert actual["fxReferenceDates"]["newest"] < actual["priceReferenceDates"]["newest"] < actual["valuationReadDate"]
+        if scenario == "partial":
+            assert not actual["complete"] and composition["missingCount"] == 2
+            assert len(actual["missingInputs"]) == 2 and trend["points"][-1]["status"] == "incomplete"
+            assert "netWorth" not in trend["points"][-1]
+            assert actual["displayValuation"]["netWorth"]["total"] is None
+        else:
+            assert actual["complete"] and composition["missingCount"] == 0
+            assert all(point["complete"] for point in trend["points"])
+    print(f"{scenario}: bridge DTOs match Go, ledger and preferences unchanged")
+PY
