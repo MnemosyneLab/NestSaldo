@@ -1,10 +1,10 @@
 # Local development
 
 Install Go as pinned in [backend/go.mod](../backend/go.mod) and select Xcode
-27.2 or a compatible full Xcode installation. The native target has a macOS
-15 deployment minimum. Native acceptance currently covers Apple silicon on
-macOS 27.2.1. Use `GO_EXECUTABLE` to point the Xcode build phase to Go when it
-is installed outside the standard Homebrew or Go paths.
+27.2 or a compatible full Xcode installation. The native App and Go archive
+target Apple silicon (arm64) and macOS 27.0 or later. Native acceptance
+currently covers macOS 27.2.1. Use `GO_EXECUTABLE` to point the Xcode build
+phase to Go when it is installed outside the standard Homebrew or Go paths.
 
 ## Native overview QA
 

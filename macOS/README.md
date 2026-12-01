@@ -1,7 +1,8 @@
 # Native macOS application
 
 Open `Nestworth.xcodeproj` and select the shared **Nestworth QA** scheme.
-It builds an ad hoc signed macOS app named **Nestworth QA**
+It builds an ad hoc signed app for Apple silicon with macOS 27.0 or later
+named **Nestworth QA**
 (`com.mnemosynelab.nestworth.qa`). The app opens the Overview page alongside
 the SwiftUI sidebar. Use the QA launcher to populate that page from an
 explicit synthetic ledger. A direct launch shows the ledger setup message.

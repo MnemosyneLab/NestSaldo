@@ -3,10 +3,10 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 run="${1:?usage: test-native-bridge SEED_RUN_DIR [BUILD_OUTPUT_DIR]}"
-arch="$(uname -m)"
 build="${2:-$root/.build/native-bridge-test}"
-"$root/scripts/build-native-bridge" "$build" "$arch"
-xcrun --sdk macosx clang -arch "$arch" -Wall -Wextra -Werror \
+export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-27.0}"
+"$root/scripts/build-native-bridge" "$build"
+xcrun --sdk macosx clang -arch arm64 -Wall -Wextra -Werror \
     -I "$root/bridge/include" "$root/bridge/tests/bridge.c" "$build/libnestworth.a" \
     -framework CoreFoundation -framework Security -o "$build/bridge-test"
 

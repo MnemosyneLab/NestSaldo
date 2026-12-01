@@ -41,11 +41,12 @@ implementation is in [backend/cmd/nestworth-bridge](../backend/cmd/nestworth-bri
 From the repository root, run:
 
 ```sh
-scripts/build-native-bridge "$PWD/.build/native-bridge" arm64
+scripts/build-native-bridge "$PWD/.build/native-bridge"
 ```
 
-The script writes `libnestworth.a` and retains each architecture's
-cgo-generated header under the output directory. The Xcode target runs the
-same script in DerivedData. Swift imports the checked-in public header.
+The script targets Apple silicon and defaults to macOS 27.0. It writes
+`libnestworth.a` and the cgo-generated `libnestworth.h` to the output directory.
+The Xcode target runs the same script in DerivedData with its deployment
+target. Swift imports the checked-in public header.
 The native [QA workflow](../docs/development.md#native-overview-qa) includes
 the C client tests and the Swift and macOS UI tests.

@@ -178,7 +178,7 @@
 			name = "Build Go archive";
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/bash;
-			shellScript = "\"${SRCROOT}/../scripts/build-native-bridge\" \"${DERIVED_FILE_DIR}/NestworthGo\" ${ARCHS}";
+			shellScript = "\"${SRCROOT}/../scripts/build-native-bridge\" \"${DERIVED_FILE_DIR}/NestworthGo\" \"${ARCHS}\"";
 		};
 		339E581E6CF375E4392FBE8D /* Nestworth Debug */ = {
 			isa = XCBuildConfiguration;
@@ -429,7 +429,8 @@
 			name = Debug;
 			buildSettings ={
 				SDKROOT = macosx;
-				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				ARCHS = arm64;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
 				SWIFT_VERSION = 6.0;
 				ONLY_ACTIVE_ARCH = YES;
 				CODE_SIGN_STYLE = Manual;
@@ -448,7 +449,8 @@
 			name = Release;
 			buildSettings ={
 				SDKROOT = macosx;
-				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				ARCHS = arm64;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
 				SWIFT_VERSION = 6.0;
 				ONLY_ACTIVE_ARCH = YES;
 				CODE_SIGN_STYLE = Manual;

@@ -9,7 +9,7 @@ mkdir -p "$derived" "$qa_run/results" "$qa_run/screenshots"
 derived="$(cd "$derived" && pwd -P)"
 app="$derived/Build/Products/Debug/Nestworth QA.app"
 xcode=(xcodebuild -project "$root/macOS/Nestworth.xcodeproj" -scheme 'Nestworth QA'
-       -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath "$derived"
+       -destination 'platform=macOS,arch=arm64' -derivedDataPath "$derived"
        -parallel-testing-enabled NO)
 
 "${xcode[@]}" build-for-testing
