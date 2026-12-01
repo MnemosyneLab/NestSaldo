@@ -415,7 +415,7 @@ struct OverviewScreen: View {
                     Label(strings.text(.wealthHistory), systemImage: "calendar")
                 }
                 .accessibilityIdentifier("overview-open-wealth-history")
-                if let range = trendRange(trend), let gaps = trend?.historicalCoverage?.missingDays, gaps > 0 {
+                if let range = closedTrendRange(trend), let gaps = trend?.historicalCoverage?.missingDays, gaps > 0 {
                     Button(copy("periodGaps")) { openMaintenance(nil, range) }
                         .accessibilityIdentifier("overview-period-gaps")
                 }
@@ -455,7 +455,8 @@ struct OverviewScreen: View {
                 LedgerDateRangePicker(title: copy("trendRange"), selection: selection, dates: dates,
                                       referenceDay: max, strings: strings, accessibilityID: "overview-range",
                                       allowedDays: min...max, shortcuts: shortcuts(overview, dates: dates),
-                                      selectedShortcut: $navigation.shortcut)
+                                      selectedShortcut: Binding(get: { navigation.range == nil ? "1m" : navigation.shortcut },
+                                                                set: { navigation.shortcut = $0 }))
             }
         }
     }
@@ -546,6 +547,13 @@ struct OverviewScreen: View {
     private func trendRange(_ trend: NetWorthTrend?) -> WealthHistoryRange? {
         guard let from = trend?.startDate, let to = trend?.endDate else { return nil }
         return WealthHistoryRange(from: from, to: to)
+    }
+
+    private func closedTrendRange(_ trend: NetWorthTrend?) -> WealthHistoryRange? {
+        guard let points = trend?.points,
+              let first = points.first(where: { $0.current != true }),
+              let last = points.last(where: { $0.current != true }) else { return nil }
+        return WealthHistoryRange(from: first.localDate, to: last.localDate)
     }
 
     private func coverageLabel(_ trend: NetWorthTrend?) -> String? {
