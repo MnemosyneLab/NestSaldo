@@ -145,6 +145,7 @@ struct LedgerCatalogDemo: View {
             Text(text("detailTitle"))
                 .font(.title2.bold())
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("catalog-ledger-detail")
 
             Form {
                 Section {
@@ -171,7 +172,6 @@ struct LedgerCatalogDemo: View {
         }
         .padding(16)
         .frame(minWidth: 310, idealWidth: 420, minHeight: 330)
-        .accessibilityIdentifier("catalog-ledger-detail")
     }
 
     private func openDetail(_ ids: Set<LedgerCatalogRow.ID>) {
