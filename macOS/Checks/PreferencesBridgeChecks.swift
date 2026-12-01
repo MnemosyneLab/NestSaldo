@@ -8,10 +8,15 @@ private struct CheckFailure: Error, CustomStringConvertible {
 @main
 enum PreferencesBridgeChecks {
     static func main() async throws {
-        guard let paths = LedgerPaths(environment: ProcessInfo.processInfo.environment), CommandLine.arguments.count == 2
-        else { throw CheckFailure("Run scripts/test-native-preferences") }
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["NESTWORTHUI_DATABASE_PATH"] != nil, environment["NESTWORTHUI_SETTINGS_PATH"] != nil,
+              let paths = LedgerPaths(environment: environment), CommandLine.arguments.count == 2
+        else { throw CheckFailure("Use the native preference checks with isolated fixtures") }
         defer { ManagementConnection.shared.close() }
         switch CommandLine.arguments[1] {
+        case "themes": try await themes(paths)
+        case "themes-reopen": try await reopenTheme(paths)
+        case "themes-reopen-legacy": try await reopenLegacyTheme(paths)
         case "mutate": try await mutate(paths)
         case "reopen": try await reopen(paths)
         case "removed":
@@ -30,6 +35,57 @@ enum PreferencesBridgeChecks {
 
     private static func check(_ value: Bool, _ description: String) throws {
         if !value { throw CheckFailure(description) }
+    }
+
+    private static func themes(_ paths: LedgerPaths) async throws {
+        let initial = try await PreferencesClient.load(paths: paths)
+        var expected = initial.preferences
+        try check(expected.appearance == "system" && expected.accent == "indigo", "Unexpected defaults")
+        for accent in ["mint", "sky", "peach", "system", "indigo", "lavender", "warm_copper", "glacier_blue"] {
+            let saved = try await PreferencesClient.save(paths: paths, changes: ["accent": accent])
+            expected.accent = accent
+            try check(saved.preferences == expected, "Accent changed another preference or did not round-trip: \(accent)")
+        }
+        for appearance in ["light", "system", "dark"] {
+            let saved = try await PreferencesClient.save(paths: paths, changes: ["appearance": appearance])
+            expected.appearance = appearance
+            try check(saved.preferences == expected, "Appearance changed another preference: \(appearance)")
+        }
+
+        let settings = URL(filePath: paths.settings)
+        let bytesBeforeInvalid = try Data(contentsOf: settings)
+        do {
+            _ = try await PreferencesClient.save(paths: paths, changes: ["accent": "unknown_palette"])
+            throw CheckFailure("An invalid accent was accepted")
+        } catch LedgerFailure.backend("validation") {
+        } catch let failure as LedgerFieldFailure where failure.code == "validation" {
+        }
+        let afterInvalid = try await PreferencesClient.load(paths: paths)
+        let bytesAfterInvalid = try Data(contentsOf: settings)
+        try check(afterInvalid.preferences == expected && bytesAfterInvalid == bytesBeforeInvalid,
+                  "An invalid accent modified settings")
+        print("Eight valid accent IDs, three independent appearance values, and atomic rejection passed.")
+    }
+
+    private static func reopenTheme(_ paths: LedgerPaths) async throws {
+        let loaded = try await PreferencesClient.load(paths: paths)
+        try check(loaded.preferences.accent == "glacier_blue" && loaded.preferences.appearance == "dark",
+                  "Glacier Blue or Dark was lost on reopen")
+        let saved = try await PreferencesClient.save(paths: paths, changes: ["accent": "sky"])
+        var expected = loaded.preferences
+        expected.accent = "sky"
+        try check(saved.preferences == expected, "Saving the legacy sky accent changed an unrelated setting")
+        print("Fresh process: Glacier Blue and Dark persisted. Saved exact legacy sky accent.")
+    }
+
+    private static func reopenLegacyTheme(_ paths: LedgerPaths) async throws {
+        let loaded = try await PreferencesClient.load(paths: paths)
+        try check(loaded.preferences.accent == "sky" && loaded.preferences.appearance == "dark",
+                  "Reopening rewrote the legacy accent")
+        let reset = try await PreferencesClient.reset(paths: paths)
+        try check(reset.preferences.accent == "indigo" && reset.preferences.appearance == "system",
+                  "Reset should restore Indigo and System")
+        print("Fresh process: legacy sky unchanged. Reset restored Indigo and System.")
     }
 
     private static func mutate(_ paths: LedgerPaths) async throws {

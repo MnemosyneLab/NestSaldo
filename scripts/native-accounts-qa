@@ -16,6 +16,9 @@ Cases: empty, complete, reopen, partial, zh-Hans, zh-Hant, ja.
 Extra fixtures: activity-page, activity-funding, investment-trades,
 maintenance-manual, maintenance-blocked, maintenance-snapshot, wealth-boundary, asset-changes, asset-changes-balanced.
 Use reopen for a second launch of the same complete ledger.
+For theme QA, prepare with theme-legacy-light, theme-legacy-dark and theme-legacy-system.
+Run theme-system-light or theme-system-dark to inject an inherited appearance for
+the saved System choice. Run theme-contrast-light or theme-contrast-dark for increased contrast.
 Use activity-funding-narrow, maintenance-manual-reopen, wealth-boundary-narrow, asset-changes-narrow or return-analysis-narrow to reopen the matching ledger in a narrow window.
 USAGE
     exit 2
@@ -27,6 +30,8 @@ case_config() {
     appearance=light
     window=normal
     scenario=complete
+    system_appearance="${NESTWORTHUI_QA_SYSTEM_APPEARANCE:-}"
+    contrast="${NESTWORTHUI_QA_CONTRAST:-}"
     case "$1" in
         empty) scenario=accounts-empty ;;
         complete) ;;
@@ -46,6 +51,11 @@ case_config() {
         asset-changes-balanced) scenario=asset-changes-balanced ;;
         asset-changes-narrow) seed=asset-changes; scenario=asset-changes; appearance=dark; window=narrow ;;
         return-analysis-narrow) seed=asset-changes-balanced; scenario=asset-changes-balanced; appearance=dark; window=narrow ;;
+        theme-legacy-light|theme-legacy-dark|theme-legacy-system) appearance=saved ;;
+        theme-system-light) seed=theme-legacy-system; appearance=saved; system_appearance=light ;;
+        theme-system-dark) seed=theme-legacy-system; appearance=saved; system_appearance=dark; window=narrow ;;
+        theme-contrast-light) seed=theme-legacy-light; contrast=increased ;;
+        theme-contrast-dark) seed=theme-legacy-dark; appearance=dark; contrast=increased; window=narrow ;;
         zh-Hans) locale=zh-CN; appearance=dark; window=narrow ;;
         zh-Hant) locale=zh-TW; window=narrow ;;
         ja) locale=ja; appearance=dark ;;
@@ -173,11 +183,28 @@ with closing(sqlite3.connect(database.as_uri() + read_only, uri=True)) as db, db
 PY
 }
 
+legacy_theme_preferences() {
+    python3 -I - "$run/$seed/preferences.json" "$1" "$2" <<'PYTHON'
+import json
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+assert path.is_file() and not path.is_symlink()
+baseline = json.loads(path.read_text())
+assert baseline["schema_version"] == 2
+baseline.update(appearance=sys.argv[2], accent=sys.argv[3])
+path.write_text(json.dumps(baseline, indent=2) + "\n")
+PYTHON
+}
+
 case "${1:-}" in
     prepare)
         for extra in "${@:3}"; do
             case "$extra" in
                 activity-page|activity-funding|investment-trades|maintenance-manual|maintenance-blocked|maintenance-snapshot|wealth-boundary|asset-changes|asset-changes-balanced)
+                    cases+=("$extra") ;;
+                theme-legacy-light|theme-legacy-dark|theme-legacy-system)
                     cases+=("$extra") ;;
                 *) usage ;;
             esac
@@ -193,6 +220,14 @@ case "${1:-}" in
         for item in "${cases[@]}"; do
             case_config "$item"
             "$run/seed" -dir "$run/$seed" -scenario "$scenario" > "$run/results/$item-go.json"
+            case "$item" in
+                theme-legacy-light) legacy_theme_preferences light sky ;;
+                theme-legacy-dark) legacy_theme_preferences dark mint ;;
+                theme-legacy-system) legacy_theme_preferences system peach ;;
+            esac
+            case "$item" in
+                theme-legacy-*) cp "$run/$seed/preferences.json" "$run/results/$item-preferences-before.json" ;;
+            esac
             readback > "$run/results/$item-before.json"
         done
         rm "$run/seed"
@@ -234,7 +269,11 @@ case "${1:-}" in
             [[ ! -L "$run/$seed" ]]
             # Revalidate the scenario as well as the bundle and paths checked by the shared launcher.
             readback > /dev/null
+            appearance_log="${NESTWORTHUI_QA_APPEARANCE_LOG:-}"
+            case "$item" in theme-*) appearance_log="$run/results/$item-appearance.log" ;; esac
             NESTWORTHUI_QA_LANGUAGE="$locale" NESTWORTHUI_QA_CAPTURE_PATH="$run/screenshots/$item.png" \
+                NESTWORTHUI_QA_SYSTEM_APPEARANCE="$system_appearance" NESTWORTHUI_QA_APPEARANCE_LOG="$appearance_log" \
+                NESTWORTHUI_QA_CONTRAST="$contrast" \
                 "$root/scripts/launch-native-overview-qa" "$app" "$run/$seed" "$appearance" "$window" \
                 | tee -a "$run/results/process.log"
             printf 'CASE READY %s. Record pass, fail, or skip when finished.\n' "$item"
