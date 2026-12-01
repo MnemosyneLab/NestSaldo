@@ -317,6 +317,7 @@ struct OverviewScreen: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(ProductTone.warning.color(in: scheme))
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("missing-inputs")
             ForEach(Array(overview.missingInputs.prefix(3).enumerated()), id: \.offset) { index, input in
                 let target = marketTarget(input)
                 Button {
@@ -341,7 +342,6 @@ struct OverviewScreen: View {
                 .font(.caption)
                 .accessibilityIdentifier("overview-all-gaps")
         }
-        .accessibilityIdentifier("missing-inputs")
     }
 
     private func marketTarget(_ input: MissingInput) -> MarketTarget? {
@@ -366,7 +366,7 @@ struct OverviewScreen: View {
         }
         return ChartPanel(title: strings.text(.trend), subtitle: coverageLabel(trend), rows: rows, strings: strings,
                           suppliedSelection: $navigation.selectedDay, suppliedDisclosure: $navigation.trendTable,
-                          amountHeading: strings.text(.netWorth), formatsMoney: true,
+                          itemHeading: strings.text(.chartDate), amountHeading: strings.text(.netWorth), formatsMoney: true,
                           dataColumns: trendColumns(rows, pointRecords)) { selection in
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {
@@ -403,7 +403,7 @@ struct OverviewScreen: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if let id = selection.wrappedValue, let point = pointRecords[id] {
-                    pointDetails(point)
+                    pointDetails(point, timezone: trend?.valuationTimezone)
                 }
             }
             HStack {
@@ -503,7 +503,7 @@ struct OverviewScreen: View {
         ]
     }
 
-    private func pointDetails(_ point: NetWorthTrend.Point) -> some View {
+    private func pointDetails(_ point: NetWorthTrend.Point, timezone: String?) -> some View {
         let state: String = switch (point.current == true, point.status) {
         case (true, _): copy("todayEstimate")
         case (false, "complete") where point.verifiedAmount != nil: copy("closedSnapshot")
@@ -514,6 +514,7 @@ struct OverviewScreen: View {
             Label(state, systemImage: point.current == true ? "clock" : "calendar")
                 .font(.caption.weight(.medium))
                 .accessibilityIdentifier("overview-trend-selected-status")
+                .help(point.cutoffAt.flatMap { cutoff in timezone.map { strings.historyTime(cutoff, timezone: $0) } } ?? state)
             HStack(spacing: 14) {
                 amountDetail(.assets, point.displayValuation.assets)
                 amountDetail(.liabilities, point.displayValuation.liabilities)
@@ -679,6 +680,7 @@ struct OverviewScreen: View {
                                 if let qualifier { Text(strings.text(qualifier)).font(.caption).foregroundStyle(.secondary) }
                             }
                         }
+                        .accessibilityElement(children: .combine)
                     }
                     Divider()
                     Text(dateLabel(value.upcoming.windowStartOn, value.upcoming.windowEndOn))

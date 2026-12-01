@@ -75,18 +75,20 @@ struct OverviewAllocation: View {
                     diagram
                     coverage
                     if !overview.assetComposition.paths.isEmpty {
-                        DisclosureGroup(strings.catalog("catalog.overview.accountPaths"), isExpanded: $tableExpanded) {
+                        DisclosureGroup(isExpanded: $tableExpanded) {
                             pathTable
+                        } label: {
+                            Text(strings.catalog("catalog.overview.accountPaths"))
+                                .accessibilityIdentifier("overview-allocation-paths")
                         }
-                        .accessibilityIdentifier("overview-allocation-paths")
                     }
                 }
                 .padding(.top, 12)
             } label: {
                 Text(strings.catalog("catalog.overview.allocationTitle"))
-                    .font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    .font(.title3.weight(.semibold))
+                    .accessibilityIdentifier("overview-allocation-toggle")
             }
-            .accessibilityIdentifier("overview-allocation-toggle")
         }
     }
 

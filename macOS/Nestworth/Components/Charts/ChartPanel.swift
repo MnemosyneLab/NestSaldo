@@ -13,6 +13,7 @@ struct ChartPanel<Plot: View>: View {
     let strings: AppLocalization
     var suppliedSelection: Binding<String?>? = nil
     var suppliedDisclosure: Binding<Bool>? = nil
+    var itemHeading: String? = nil
     var amountHeading: String? = nil
     var formatsMoney = false
     var dataColumns: [ChartDataColumn] = []
@@ -83,7 +84,7 @@ struct ChartPanel<Plot: View>: View {
 
     private var dataTable: some View {
         Table(rows, selection: selection) {
-            TableColumn(strings.catalog("catalog.charts.item")) { row in
+            TableColumn(itemHeading ?? strings.catalog("catalog.charts.item")) { row in
                 Text(row.label)
                     .accessibilityIdentifier("chart-row-" + row.id)
             }.width(min: 80, ideal: 100)
@@ -103,7 +104,7 @@ struct ChartPanel<Plot: View>: View {
             }.width(min: 75, ideal: 90)
         }
         .frame(height: min(240, CGFloat(rows.count * 26 + 32)))
-        .onGeometryChange(for: Bool.self) { $0.size.width >= 590 } action: { wideTable = $0 }
+        .onGeometryChange(for: Bool.self) { !dataColumns.isEmpty && $0.size.width >= 590 } action: { wideTable = $0 }
         .accessibilityIdentifier("chart-data-table")
     }
 

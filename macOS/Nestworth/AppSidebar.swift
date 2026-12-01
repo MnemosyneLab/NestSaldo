@@ -343,11 +343,9 @@ struct AppSidebar: View {
     }
 
     private func openOverviewLedger(_ id: String?, _ day: String?, _ timezone: String?) {
-        if let day, let zone = timezone.flatMap(TimeZone.init(identifier:)) {
-            let dates = LedgerCalendar(timeZone: zone)
-            if let date = dates.day(day) {
-                ledgerNavigation.openHistory(account: nil, instrument: nil, range: dates.singleDay(date), activityID: id)
-            }
+        if let day, let dates = timezone.flatMap(TimeZone.init(identifier:)).map(LedgerCalendar.init(timeZone:)),
+           let date = dates.day(day) {
+            ledgerNavigation.openHistory(account: nil, instrument: nil, range: dates.singleDay(date), activityID: id)
         } else {
             ledgerNavigation.showAll()
         }

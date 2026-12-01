@@ -99,6 +99,7 @@ final class WealthHistoryNavigation: ObservableObject {
 
     func openFromOverview(_ day: String, range: WealthHistoryRange?) {
         pendingChanges = nil
+        pendingOverview = nil
         canReturnToChanges = false
         if let context, day == "current" || context.closedDays?.contains(day) == true {
             applyOverview(day, range: range, context: context)

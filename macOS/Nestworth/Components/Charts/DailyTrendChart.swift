@@ -28,18 +28,20 @@ struct DailyTrendChart: View {
                 ForEach(points) { point in
                     if let value = point.row.coordinate {
                         if point.row.state == .verified {
-                            LineMark(x: .value(strings.text(.chartDate), point.date), y: .value(valueTitle, value),
+                            let mark = LineMark(x: .value(strings.text(.chartDate), point.date), y: .value(valueTitle, value),
                                      series: .value(strings.text(.chartSegment), point.segment))
                                 .lineStyle(StrokeStyle(lineWidth: 2.25, lineCap: .round))
                                 .foregroundStyle(palette.series)
                                 .symbol(.circle)
                                 .symbolSize(20)
+                            accessible(mark, point)
                         } else {
-                            PointMark(x: .value(strings.text(.chartDate), point.date), y: .value(valueTitle, value))
+                            let mark = PointMark(x: .value(strings.text(.chartDate), point.date), y: .value(valueTitle, value))
                                 .symbol(.diamond)
                                 .symbolSize(60)
                                 .foregroundStyle(ProductTone.warning.color(in: colorScheme))
                                 .accessibilityLabel(strings.text(.provisional))
+                            accessible(mark, point)
                         }
                     }
                 }
@@ -91,6 +93,15 @@ struct DailyTrendChart: View {
         .frame(height: 205)
     }
 
+    @ChartContentBuilder
+    private func accessible(_ mark: some ChartContent, _ point: DailyChartPoint) -> some ChartContent {
+        if formatsAxis {
+            mark.accessibilityLabel(strings.text(.joinedDetails, strings.civilDate(point.id), strings.text(point.row.state.label)))
+                .accessibilityValue(point.row.amount?.display(strings) ?? strings.text(.notAvailableMark))
+        } else {
+            mark
+        }
+    }
 }
 
 struct TrendQualityLegend: View {
