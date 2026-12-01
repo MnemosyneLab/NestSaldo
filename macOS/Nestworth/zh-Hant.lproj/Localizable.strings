@@ -276,3 +276,47 @@
 
 "catalog.state.refreshing" = "正在重新整理範例資料…";
 "catalog.state.finishRefresh" = "完成重新整理";
+
+"catalog.example.waterfall" = "資產變動瀑布圖";
+"catalog.example.waterfall.detail" = "從期初餘額出發，查看現金流和市場變動如何影響期末餘額。";
+"catalog.waterfall.title" = "資產變動";
+"catalog.waterfall.opening" = "期初餘額";
+"catalog.waterfall.closing" = "期末餘額";
+"catalog.waterfall.income" = "收入";
+"catalog.waterfall.spending" = "支出";
+"catalog.waterfall.cashSubtotal" = "現金流小計";
+"catalog.waterfall.dividendInterest" = "股息與利息";
+"catalog.waterfall.priceChange" = "價格變動";
+"catalog.waterfall.marketSubtotal" = "投資變動小計";
+"catalog.waterfall.gaps" = "虛線表示該項金額或其起始餘額缺失。";
+
+"catalog.example.calendar" = "收益日曆";
+"catalog.example.calendar.detail" = "選擇日期或月份，查看收益和報酬率涵蓋情形。";
+"catalog.calendar.amount" = "收益金額";
+"catalog.calendar.rate" = "報酬率";
+"catalog.calendar.month" = "月";
+"catalog.calendar.year" = "年";
+"catalog.calendar.coverage" = "報酬率涵蓋 %1$@ / %2$@ 天";
+"catalog.calendar.openMonth" = "查看每日收益";
+"catalog.calendar.noObservation" = "無觀測記錄";
+
+"catalog.example.sankey" = "資產桑基圖";
+"catalog.example.sankey.detail" = "按資產類別、機構及帳戶查看資產分佈。選取流帶可查看精確金額。";
+"catalog.sankey.allocation" = "按帳戶查看資產配置";
+"catalog.sankey.class" = "資產類別";
+"catalog.sankey.complete" = "完整配置";
+"catalog.sankey.crowded" = "多帳戶";
+"catalog.sankey.mixed" = "混合餘額與估值涵蓋狀態";
+"catalog.sankey.mixedSummary" = "流帶顯示正餘額。資料表另列一筆 %1$@ 餘額、一筆零餘額及一筆缺少的估值。";
+"catalog.sankey.total" = "總資產";
+"catalog.sankey.positive" = "正資產合計";
+"catalog.sankey.empty" = "沒有可繪製的正資產配置。";
+"catalog.sankey.savings" = "儲蓄";
+"catalog.sankey.reserve" = "備用金";
+"catalog.sankey.brokerage" = "證券帳戶";
+"catalog.sankey.pension" = "退休帳戶";
+"catalog.sankey.treasury" = "國債";
+"catalog.sankey.income" = "收益帳戶";
+"catalog.sankey.overdraft" = "透支帳戶";
+"catalog.sankey.unused" = "未用儲蓄帳戶";
+"catalog.sankey.unpriced" = "待估值持倉";

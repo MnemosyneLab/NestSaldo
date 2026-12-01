@@ -276,3 +276,47 @@
 
 "catalog.state.refreshing" = "Refreshing sample data…";
 "catalog.state.finishRefresh" = "Complete Refresh";
+
+"catalog.example.waterfall" = "Asset change waterfall";
+"catalog.example.waterfall.detail" = "Trace the opening balance through cash flows and market changes to the closing balance.";
+"catalog.waterfall.title" = "Change in assets";
+"catalog.waterfall.opening" = "Opening balance";
+"catalog.waterfall.closing" = "Closing balance";
+"catalog.waterfall.income" = "Income";
+"catalog.waterfall.spending" = "Spending";
+"catalog.waterfall.cashSubtotal" = "Cash flow subtotal";
+"catalog.waterfall.dividendInterest" = "Dividends and interest";
+"catalog.waterfall.priceChange" = "Price change";
+"catalog.waterfall.marketSubtotal" = "Investment subtotal";
+"catalog.waterfall.gaps" = "Dotted lines mark gaps where a value or its starting balance is unavailable.";
+
+"catalog.example.calendar" = "Return calendar";
+"catalog.example.calendar.detail" = "Select a day or month to inspect its return and rate coverage.";
+"catalog.calendar.amount" = "Return amount";
+"catalog.calendar.rate" = "Return rate";
+"catalog.calendar.month" = "Month";
+"catalog.calendar.year" = "Year";
+"catalog.calendar.coverage" = "Rate available on %1$@ of %2$@ days";
+"catalog.calendar.openMonth" = "View days";
+"catalog.calendar.noObservation" = "No observation";
+
+"catalog.example.sankey" = "Asset Sankey";
+"catalog.example.sankey.detail" = "Trace assets by class, institution and account. Select a flow to inspect its exact amount.";
+"catalog.sankey.allocation" = "Allocation by account";
+"catalog.sankey.class" = "Asset class";
+"catalog.sankey.complete" = "Complete allocation";
+"catalog.sankey.crowded" = "Many accounts";
+"catalog.sankey.mixed" = "Mixed balances and coverage";
+"catalog.sankey.mixedSummary" = "Ribbons show positive balances. The data table also includes a %1$@ balance, a zero balance and one missing valuation.";
+"catalog.sankey.total" = "Total assets";
+"catalog.sankey.positive" = "Positive assets";
+"catalog.sankey.empty" = "No positive allocations to draw.";
+"catalog.sankey.savings" = "Savings";
+"catalog.sankey.reserve" = "Reserve";
+"catalog.sankey.brokerage" = "Brokerage";
+"catalog.sankey.pension" = "Retirement";
+"catalog.sankey.treasury" = "Treasury";
+"catalog.sankey.income" = "Income";
+"catalog.sankey.overdraft" = "Overdraft";
+"catalog.sankey.unused" = "Unused savings";
+"catalog.sankey.unpriced" = "Unvalued holdings";

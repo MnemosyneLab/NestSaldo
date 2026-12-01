@@ -4,8 +4,13 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 process="$root/scripts/native-overview-qa-process.swift"
 if [[ -z "${NESTWORTHUI_QA_RUN_OWNER:-}" ]]; then exec "$process" lock "$0" "$@"; fi
-qa_run="${1:?usage: test-native-overview SEED_RUN_DIR [DERIVED_DATA_DIR]}"
+qa_run="${1:?usage: test-native-overview SEED_RUN_DIR [DERIVED_DATA_DIR [all|charts|waterfall|calendar|sankey [LOCALE]]]}"
 qa_run="$(cd "$qa_run" && pwd -P)"
+scope="${3:-all}"
+chart_locale="${4:-all}"
+case "$scope" in all|charts|waterfall|calendar|sankey) ;; *) echo "Unknown test scope: $scope" >&2; exit 2 ;; esac
+case "$chart_locale" in all|en|zh-Hans|zh-Hant|ja) ;; *) echo "Unknown chart locale: $chart_locale" >&2; exit 2 ;; esac
+
 derived="${2:-$root/.build/native-overview}"
 mkdir -p "$derived" "$qa_run/results" "$qa_run/screenshots"
 derived="$(cd "$derived" && pwd -P)"
@@ -33,7 +38,9 @@ trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
-"${xcode[@]}" -only-testing:NestworthTests -resultBundlePath "$qa_run/results/unit.xcresult" test-without-building &
+unit_scope=NestworthTests
+if [[ "$scope" != all ]]; then unit_scope=NestworthTests/LocalizationTests; fi
+"${xcode[@]}" "-only-testing:$unit_scope" -resultBundlePath "$qa_run/results/unit.xcresult" test-without-building &
 runner_pid=$!
 wait "$runner_pid"
 runner_pid=""
@@ -53,7 +60,10 @@ wait_for_line() {
 
 ui_test() {
     local name="$1" scenario="$2" appearance="$3" window="$4" capture="${5:-}"
-    local log="$qa_run/results/$name.log" retry_db="" capture_path=""
+    local language="${6:-en}" locale="${7:-}" result="$name"
+    if [[ -n "$locale" ]]; then result="$name-$locale"; fi
+    export TEST_RUNNER_NATIVE_CHART_LOCALE="$locale"
+    local log="$qa_run/results/$result.log" retry_db="" capture_path=""
     if [[ -n "$capture" ]]; then capture_path="$qa_run/screenshots/$capture.png"; fi
     export TEST_RUNNER_NATIVE_OVERVIEW_QA_CAPTURE="$capture_path"
     if [[ "$scenario" == retry ]]; then
@@ -62,7 +72,7 @@ ui_test() {
     fi
     "$process" idle "$app"
     "${xcode[@]}" "-only-testing:NestworthUITests/OverviewUITests/$name" \
-        -resultBundlePath "$qa_run/results/$name.xcresult" test-without-building > "$log" 2>&1 &
+        -resultBundlePath "$qa_run/results/$result.xcresult" test-without-building > "$log" 2>&1 &
     runner_pid=$!
     local pid=$runner_pid
     if wait_for_line "$pid" "$log" 'NESTWORTH_QA_LAUNCH_READY'; then
@@ -81,7 +91,7 @@ ui_test() {
                 --env "NESTWORTHUI_SETTINGS_PATH=" \
                 --env "NESTWORTHUI_QA_LANGUAGE=en"
         else
-            NESTWORTHUI_QA_LANGUAGE=en NESTWORTHUI_QA_CAPTURE_PATH="$capture_path" \
+            NESTWORTHUI_QA_LANGUAGE="$language" NESTWORTHUI_QA_CAPTURE_PATH="$capture_path" \
                 "$root/scripts/launch-native-overview-qa" "$app" "$qa_run/$scenario" "$appearance" "$window"
         fi
     fi
@@ -93,14 +103,34 @@ ui_test() {
     return "$status"
 }
 
-ui_test testCompleteLightMatchesGoReadback complete light normal 01-overview-light
-ui_test testNarrowDark complete dark narrow 02-overview-narrow-dark
-ui_test testPartialDisplaysKnownAmountsAndTrendGap partial light normal 03-overview-partial-light
-ui_test testEmptyLedger empty light normal
-ui_test testMissingLedgerThenRetryReadsRealFixture retry light normal
-ui_test testSidebarCollapseKeepsNavigationAndLedger complete light normal
-ui_test testUnconfiguredLaunchUsesOverviewRoute unconfigured system normal
-ui_test testComponentPreviewWorksWithoutLedger unconfigured system normal
-ui_test testSidebarResizeClearsOverlayAndKeepsNavigationScrollable complete dark narrow
-ui_test testAccountCatalogReviewsExactInputAndRetriesWithoutLedger unconfigured system normal
-ui_test testLedgerCatalogRetainsFiltersAndSelectionAtBothSampleSizes unconfigured system normal
+if [[ "$scope" == all ]]; then
+    ui_test testCompleteLightMatchesGoReadback complete light normal 01-overview-light
+    ui_test testNarrowDark complete dark narrow 02-overview-narrow-dark
+    ui_test testPartialDisplaysKnownAmountsAndTrendGap partial light normal 03-overview-partial-light
+    ui_test testEmptyLedger empty light normal
+    ui_test testMissingLedgerThenRetryReadsRealFixture retry light normal
+    ui_test testSidebarCollapseKeepsNavigationAndLedger complete light normal
+    ui_test testUnconfiguredLaunchUsesOverviewRoute unconfigured system normal
+    ui_test testComponentPreviewWorksWithoutLedger unconfigured system normal
+    ui_test testSidebarResizeClearsOverlayAndKeepsNavigationScrollable complete dark narrow
+    ui_test testAccountCatalogReviewsExactInputAndRetriesWithoutLedger unconfigured system normal
+    ui_test testLedgerCatalogRetainsFiltersAndSelectionAtBothSampleSizes unconfigured system normal
+fi
+
+chart_tests() {
+    local language="$1" locale="$2" appearance="$3" window="$4"
+    if [[ "$chart_locale" != all && "$chart_locale" != "$locale" ]]; then return; fi
+    if [[ "$scope" == all || "$scope" == charts || "$scope" == waterfall ]]; then
+        ui_test testWaterfallChartSelection complete "$appearance" "$window" "" "$language" "$locale"
+    fi
+    if [[ "$scope" == all || "$scope" == charts || "$scope" == calendar ]]; then
+        ui_test testReturnCalendarSelection complete "$appearance" "$window" "" "$language" "$locale"
+    fi
+    if [[ "$scope" == all || "$scope" == charts || "$scope" == sankey ]]; then
+        ui_test testAssetSankeySelection complete "$appearance" "$window" "" "$language" "$locale"
+    fi
+}
+chart_tests en en light normal
+chart_tests zh-CN zh-Hans dark narrow
+chart_tests zh-TW zh-Hant light narrow
+chart_tests ja ja dark normal

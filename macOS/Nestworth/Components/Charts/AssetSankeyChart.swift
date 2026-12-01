@@ -1,0 +1,131 @@
+import SwiftUI
+
+struct AssetSankeyChart: View {
+    let data: AssetSankeyData
+    let strings: AppLocalization
+    @Binding var selection: String?
+    @State private var viewportWidth: CGFloat = AssetSankeyLayout.width
+
+    @State private var position = ScrollPosition()
+    @State private var visibleRect = CGRect.zero
+
+    private var headers: [String] {
+        [strings.text(.assets), strings.catalog("catalog.sankey.class"),
+         strings.catalog("catalog.ledger.institution"), strings.text(.genericAccount)]
+    }
+
+    var body: some View {
+        let width = max(AssetSankeyLayout.width, viewportWidth - 12)
+        let layout = AssetSankeyLayout(data: data, width: width)
+        if layout.marks.isEmpty {
+            Text(strings.catalog("catalog.sankey.empty")).foregroundStyle(.secondary)
+        } else {
+            ScrollView([.horizontal, .vertical]) {
+                ZStack(alignment: .topLeading) {
+                    Canvas { context, _ in
+                        for ribbon in layout.ribbons {
+                            let path = ribbon.path
+                            let selected = selection == ribbon.id
+                            let tint = color(ribbon.branch)
+                            context.fill(path, with: .color(tint.opacity(selected ? 0.55 : 0.20)))
+                            if selected {
+                                context.stroke(path, with: .color(tint), lineWidth: 1.5)
+                            }
+                        }
+                        for mark in layout.marks {
+                            context.fill(Path(mark.rect), with: .color(color(mark.branch)))
+                        }
+                    }
+                    .accessibilityHidden(true)
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .gesture(SpatialTapGesture().onEnded { tap in
+                            if let ribbon = layout.ribbons.first(where: { $0.path.contains(tap.location) }) {
+                                selection = ribbon.id
+                            }
+                        })
+                        .accessibilityHidden(true)
+                    HStack(spacing: 0) {
+                        ForEach(Array(headers.enumerated()), id: \.offset) { _, header in
+                            Text(header).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                .frame(width: width / 4, alignment: .leading)
+                        }
+                    }
+                    .padding(.leading, 4)
+                    ForEach(layout.marks) { mark in
+                        nodeLabel(mark, columnWidth: width / 4)
+                    }
+                }
+                .frame(width: width, height: layout.height)
+                .padding(.trailing, 4)
+            }
+            .frame(height: min(layout.height + 12, 330))
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: CGRect.self) { $0.visibleRect } action: { _, rect in
+                visibleRect = rect
+            }
+            .onChange(of: selection) {
+                guard let mark = layout.marks.first(where: { $0.id == selection }),
+                      let point = mark.revealPoint(in: visibleRect, columnWidth: width / 4) else { return }
+                position.scrollTo(point: point)
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewportWidth = $0 }
+            .accessibilityIdentifier("catalog-sankey-chart")
+        }
+    }
+
+    private func nodeLabel(_ mark: AssetSankeyLayout.Mark, columnWidth: CGFloat) -> some View {
+        let label = data.labels[mark.id] ?? mark.node.label
+        let exact = data.rowsByID[mark.id]
+        let selected = selection == mark.id
+        let amount = exact?.amount.map { $0.amount + " " + $0.currency } ?? strings.text(.unavailable)
+        let spokenValue = amount + " · " + strings.text(mark.node.state.label)
+        return Button {
+            selection = mark.id
+        } label: {
+            HStack(spacing: 3) {
+                if mark.node.state == .knownSubtotal { Image(systemName: "circle.lefthalf.filled") }
+                Text(verbatim: label).lineLimit(1)
+            }
+                .font(.caption.weight(selected ? .bold : .medium))
+                .padding(.horizontal, 4)
+                .padding(.vertical, 2)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 3))
+                .overlay {
+                    if selected { RoundedRectangle(cornerRadius: 3).strokeBorder(.primary, lineWidth: 1) }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(exact?.label ?? label)
+        .accessibilityValue(spokenValue)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("sankey-node-" + mark.id)
+        .help((exact?.label ?? label) + " · " + spokenValue)
+        .frame(width: columnWidth - 15, alignment: .leading)
+        .position(x: mark.rect.maxX + (columnWidth - 15) / 2 + 2, y: mark.rect.midY)
+    }
+
+    private func color(_ branch: String) -> Color {
+        switch branch {
+        case "cash": .teal
+        case "stock": .indigo
+        case "bond": .orange
+        default: .blue
+        }
+    }
+}
+
+private extension AssetSankeyLayout.Ribbon {
+    var path: Path {
+        let middle = (start.x + end.x) / 2
+        let lowerStart = CGPoint(x: start.x, y: start.y + height)
+        let lowerEnd = CGPoint(x: end.x, y: end.y + height)
+        var path = Path()
+        path.move(to: start)
+        path.addCurve(to: end, control1: CGPoint(x: middle, y: start.y), control2: CGPoint(x: middle, y: end.y))
+        path.addLine(to: lowerEnd)
+        path.addCurve(to: lowerStart, control1: CGPoint(x: middle, y: lowerEnd.y), control2: CGPoint(x: middle, y: lowerStart.y))
+        path.closeSubpath()
+        return path
+    }
+}

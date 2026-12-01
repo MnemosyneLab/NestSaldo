@@ -1,13 +1,14 @@
 import Foundation
 
 enum ChartValueState: Equatable {
-    case verified, provisional, knownSubtotal, missing
+    case verified, provisional, knownSubtotal, partial, missing
 
     var label: AppText {
         switch self {
         case .verified: .complete
         case .provisional: .provisional
         case .knownSubtotal: .knownAmount
+        case .partial: .partial
         case .missing: .unavailable
         }
     }

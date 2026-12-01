@@ -476,6 +476,110 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    private func chartExample(_ example: String, check: (XCUIApplication, Bundle, String) throws -> Void) throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        let env = ProcessInfo.processInfo.environment
+        let locale = try XCTUnwrap(env["NATIVE_CHART_LOCALE"])
+        let appPath = try XCTUnwrap(env["NATIVE_OVERVIEW_QA_APP"])
+        let bundle = try XCTUnwrap(Bundle(path: appPath))
+        let resource = try XCTUnwrap(bundle.url(forResource: locale, withExtension: "lproj"))
+        let localized = try XCTUnwrap(Bundle(url: resource))
+        app.buttons["sidebar-componentPreview"].click()
+
+        let picker = app.popUpButtons["catalog-picker"]
+        if picker.exists {
+            picker.click()
+            let title = localized.localizedString(forKey: "catalog.example." + example, value: nil, table: nil)
+            app.menuItems[title].firstMatch.click()
+        } else {
+            app.descendants(matching: .any).matching(identifier: "catalog-" + example).firstMatch.click()
+        }
+        try check(app, localized, locale)
+    }
+
+    @MainActor
+    private func capture(_ app: XCUIApplication, _ example: String, _ locale: String) throws {
+        let file = try directory().appending(path: "screenshots").appending(path: "\(example)-\(locale).png")
+        try app.windows.firstMatch.screenshot().pngRepresentation.write(to: file, options: .atomic)
+    }
+
+    @MainActor
+    func testWaterfallChartSelection() throws {
+        try chartExample("waterfall") { app, _, locale in
+            app.buttons["waterfall-step-spending"].click()
+            label(app, "chart-selected-value", contains: "-250.0625 CNY")
+            try capture(app, "waterfall", locale)
+        }
+    }
+
+    @MainActor
+    func testReturnCalendarSelection() throws {
+        try chartExample("calendar") { app, localized, locale in
+            let selection = app.descendants(matching: .any).matching(identifier: "chart-selected-value")
+            @MainActor func assertDay(_ day: String, amount: String, stateKey: String) {
+                let state = localized.localizedString(forKey: stateKey, value: nil, table: nil)
+                let expected = "\(day) · \(amount) · \(state)"
+                let match = selection.matching(NSPredicate(format: "label == %@ OR value == %@", expected, expected))
+                XCTAssertTrue(match.firstMatch.waitForExistence(timeout: 5), expected)
+            }
+            app.buttons["calendar-cell-2026-11-03"].click()
+            assertDay("2026-11-03", amount: "0 CNY", stateKey: "complete")
+            app.buttons["calendar-cell-2026-11-05"].click()
+            let missing = localized.localizedString(forKey: "notAvailableMark", value: nil, table: nil)
+            assertDay("2026-11-05", amount: missing, stateKey: "unavailable")
+            app.buttons["calendar-cell-2026-11-01"].click()
+            label(app, "chart-selected-value", contains: "12.3457 CNY")
+            let metric = app.popUpButtons["calendar-metric"]
+            metric.click()
+            let rate = localized.localizedString(forKey: "catalog.calendar.rate", value: nil, table: nil)
+            app.menuItems[rate].firstMatch.click()
+            label(app, "chart-selected-value", contains: "1.234567891%")
+            try capture(app, "calendar", locale)
+            if locale == "en" || locale == "zh-Hant" {
+                let year = localized.localizedString(forKey: "catalog.calendar.year", value: nil, table: nil)
+                app.radioButtons[year].click()
+                app.buttons["calendar-cell-2026-11"].click()
+                label(app, "chart-selected-value", contains: "2.540045157427354013718582819755859137%")
+                app.buttons["calendar-open-month"].click()
+                XCTAssertTrue(app.buttons["calendar-cell-2026-11-01"].exists)
+            }
+        }
+    }
+
+    @MainActor
+    func testAssetSankeySelection() throws {
+        try chartExample("sankey") { app, _, locale in
+            let node = app.buttons["sankey-node-cash/north/1042"]
+            if !node.isHittable {
+                let chart = app.descendants(matching: .any).matching(identifier: "catalog-sankey-chart").firstMatch
+                chart.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
+                    .scroll(byDeltaX: -400, deltaY: 0)
+            }
+            node.click()
+            label(app, "chart-selected-value", contains: "40500.1375 CNY")
+            try capture(app, "sankey", locale)
+            let page = app.scrollViews.containing(.any, identifier: "catalog-sankey-sample").firstMatch
+            // The page gutter is outside the graph and the table's nested scroll views.
+            let gutter = page.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 8, dy: 0))
+            let toggle = app.disclosureTriangles["chart-data-toggle"]
+            if !toggle.isHittable { gutter.scroll(byDeltaX: 0, deltaY: -650) }
+            guard toggle.wait(for: \.isHittable, toEqual: true, timeout: 5) else {
+                return XCTFail("Data table disclosure is outside the visible page")
+            }
+            toggle.click()
+            let edge = app.staticTexts["chart-row-cash/harbor/4820"]
+            if !edge.isHittable { gutter.scroll(byDeltaX: 0, deltaY: -650) }
+            guard edge.wait(for: \.isHittable, toEqual: true, timeout: 5) else {
+                return XCTFail("Harbor Bank account 4820 is outside the visible table")
+            }
+            edge.click()
+            label(app, "chart-selected-value", contains: "17000 CNY")
+            label(app, "chart-selected-value", contains: "4820")
+        }
+    }
+
+    @MainActor
     func testMissingLedgerThenRetryReadsRealFixture() async throws {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["NATIVE_OVERVIEW_RETRY_DATABASE"])
         let app = try runningApp()

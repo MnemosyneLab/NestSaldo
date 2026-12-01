@@ -276,3 +276,47 @@
 
 "catalog.state.refreshing" = "サンプルデータを更新中…";
 "catalog.state.finishRefresh" = "更新を完了";
+
+"catalog.example.waterfall" = "資産増減のウォーターフォール";
+"catalog.example.waterfall.detail" = "期首残高から期末残高まで、資金の流れと市場変動の内訳を確認します。";
+"catalog.waterfall.title" = "資産の増減";
+"catalog.waterfall.opening" = "期首残高";
+"catalog.waterfall.closing" = "期末残高";
+"catalog.waterfall.income" = "収入";
+"catalog.waterfall.spending" = "支出";
+"catalog.waterfall.cashSubtotal" = "資金収支の小計";
+"catalog.waterfall.dividendInterest" = "配当・利息";
+"catalog.waterfall.priceChange" = "価格変動";
+"catalog.waterfall.marketSubtotal" = "投資変動の小計";
+"catalog.waterfall.gaps" = "値または起点の残高が不明な箇所を点線で示します。";
+
+"catalog.example.calendar" = "リターンカレンダー";
+"catalog.example.calendar.detail" = "日または月を選ぶと、損益と収益率の算出状況を確認できます。";
+"catalog.calendar.amount" = "損益額";
+"catalog.calendar.rate" = "収益率";
+"catalog.calendar.month" = "月";
+"catalog.calendar.year" = "年";
+"catalog.calendar.coverage" = "収益率を算出できた日数 %1$@ / %2$@ 日";
+"catalog.calendar.openMonth" = "日別に表示";
+"catalog.calendar.noObservation" = "記録なし";
+
+"catalog.example.sankey" = "資産のサンキー図";
+"catalog.example.sankey.detail" = "資産の内訳を分類・金融機関・口座の順に表示します。フローを選ぶと正確な金額を確認できます。";
+"catalog.sankey.allocation" = "口座別の資産配分";
+"catalog.sankey.class" = "資産クラス";
+"catalog.sankey.complete" = "全資産の評価額あり";
+"catalog.sankey.crowded" = "多数の口座";
+"catalog.sankey.mixed" = "残高・評価状況の混在";
+"catalog.sankey.mixedSummary" = "帯は正の残高を示します。表には残高 %1$@、残高ゼロ、評価額不明の口座も各1件含まれます。";
+"catalog.sankey.total" = "総資産";
+"catalog.sankey.positive" = "正の資産合計";
+"catalog.sankey.empty" = "表示できる正の配分はありません。";
+"catalog.sankey.savings" = "貯蓄";
+"catalog.sankey.reserve" = "予備資金";
+"catalog.sankey.brokerage" = "証券口座";
+"catalog.sankey.pension" = "年金口座";
+"catalog.sankey.treasury" = "国債";
+"catalog.sankey.income" = "インカム口座";
+"catalog.sankey.overdraft" = "当座貸越";
+"catalog.sankey.unused" = "未使用の預金口座";
+"catalog.sankey.unpriced" = "未評価の保有資産";
