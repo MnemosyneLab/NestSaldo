@@ -29,6 +29,8 @@ struct DirectoryScreen: View {
     @State private var actionError: Error?
     @State private var notice: String?
     @State private var noticeName = ""
+    @State private var pendingExternalRefresh = false
+    private var editing: Bool { form != nil || archiveTarget != nil || mutating }
 
     private var scope: DirectoryScope {
         DirectoryScope(kind: kind, includeArchived: archiveFilters[kind] ?? false, revision: revision)
@@ -77,6 +79,15 @@ struct DirectoryScreen: View {
                 .frame(maxWidth: 1050)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .task(id: scope) { await load(paths: paths, scope: scope) }
+                .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in
+                    if editing { pendingExternalRefresh = true } else { revision += 1 }
+                }
+                .onChange(of: editing) {
+                    if !editing && pendingExternalRefresh {
+                        pendingExternalRefresh = false
+                        revision += 1
+                    }
+                }
                 .onChange(of: kind) {
                     detailID = nil
                     notice = nil
@@ -275,6 +286,7 @@ struct DirectoryScreen: View {
         actionError = nil
         notice = message
         noticeName = name
+        pendingExternalRefresh = false
         revision += 1
     }
 

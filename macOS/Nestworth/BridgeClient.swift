@@ -54,28 +54,14 @@ enum BridgeClient {
     }
 
     static func load(paths: LedgerPaths) async throws -> OverviewPage {
-        try await Task.detached(priority: .userInitiated) {
-            try readPage(paths: paths)
-        }.value
+        // The window's ledger session owns the active FX route and quote TTL.
+        // Read the portfolio with that configuration, including after a preference change.
+        try await withManagement(paths: paths) { handle in
+            try readPage(handle: handle)
+        }
     }
 
-    private static func readPage(paths: LedgerPaths) throws -> OverviewPage {
-        var handle: UInt64 = 0
-        var response = nw_buffer()
-        defer { nw_release(&response) }
-        let status = withText(paths.database) { database in
-            withText(paths.settings) { settings in
-                nw_open(UInt32(NW_ABI_VERSION), database, settings, &handle, &response)
-            }
-        }
-        try check(status, response)
-        guard handle != 0 else { throw LedgerFailure.invalidResponse }
-        defer {
-            var result = nw_buffer()
-            _ = nw_close(handle, &result)
-            nw_release(&result)
-        }
-
+    private static func readPage(handle: UInt64) throws -> OverviewPage {
         let overview: Overview = try read { nw_overview(handle, $0) }
         guard overview.accountCount > 0 else { return OverviewPage(overview: overview, trend: nil) }
         let trend: NetWorthTrend = try withText("30d") { range in

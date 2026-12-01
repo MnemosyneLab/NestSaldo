@@ -66,6 +66,7 @@ struct OverviewScreen: View {
             }
         }
         .task { model.load(paths) }
+        .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in model.load(paths) }
         .onDisappear { model.cancel() }
     }
 
@@ -134,7 +135,7 @@ struct OverviewScreen: View {
 
     @ViewBuilder
     private func dates(_ overview: Overview) -> some View {
-        date(strings.text(.valuationDate), overview.valuationReadDate ?? strings.text(.notAvailableMark), id: "valuation-date")
+        date(strings.text(.valuationDate), overview.valuationReadDate.map(strings.civilDate) ?? strings.text(.notAvailableMark), id: "valuation-date")
         date(strings.text(.priceDate), overview.priceReferenceDates?.label(strings) ?? strings.text(.notAvailableMark), id: "price-date")
         date(strings.text(.fxDate), overview.fxReferenceDates?.label(strings) ?? strings.text(.notAvailableMark), id: "fx-date")
     }

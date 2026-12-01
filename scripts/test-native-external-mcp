@@ -1,0 +1,30 @@
+#!/bin/bash
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd -P)"
+build="$root/.build/mcp-bridge-checks"
+mkdir -p "$root/.local/native-external-mcp" "$build"
+run="$(mktemp -d "$root/.local/native-external-mcp/run.XXXXXX")"
+echo "External MCP check evidence: $run"
+
+run_checks() {
+    export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+    export GOCACHE="${GOCACHE:-$root/.build/go-cache}" GOMODCACHE="${GOMODCACHE:-$root/.build/go-mod}"
+    export GOWORK=off
+    (cd "$root/backend" && "${GO_EXECUTABLE:-go}" run -mod=readonly ./cmd/native-overview-qa-seed \
+        -dir "$run/complete" -scenario complete) > "$run/complete.json"
+    "$root/scripts/build-native-bridge" "$build"
+    app="$root/macOS/Nestworth"
+    xcrun swiftc -swift-version 6 -parse-as-library -sdk "$SDKROOT" -module-cache-path "$build/modules" \
+        -import-objc-header "$root/bridge/include/NestworthBridge.h" \
+        "$app/Localization.swift" "$app/OverviewModels.swift" "$app/Components/Foundation/ProductPresentation.swift" \
+        "$app/Components/Inputs/InputModels.swift" "$app/Components/Charts/FinancialChartData.swift" \
+        "$app/Components/DataDisplay/FinancialText.swift" "$app/BridgeClient.swift" "$app/ExternalMCPClient.swift" \
+        "$root/macOS/Checks/ExternalMCPBridgeChecks.swift" "$build/libnestworth.a" \
+        -framework Security -framework CoreFoundation -o "$build/check"
+    for phase in enable change disable off; do
+        "$build/check" "$run/complete" "$phase"
+    done
+}
+
+run_checks 2>&1 | tee "$run/external-mcp.log"

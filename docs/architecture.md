@@ -1,9 +1,12 @@
 # Architecture
 
-The native overview follows SwiftUI and AppKit → Swift bridge client → C ABI →
-Go portfolio services → SQLite. The native QA app uses a statically linked
-Go archive and opens the ledger read-only. The standalone MCP server is a
-separate adapter.
+The macOS window calls typed Swift clients backed by a statically linked Go archive.
+A management session holds the native ledger's instance lock, reconciles pending
+restores and attaches the Go settings store to that ledger. Directory edits,
+portfolio reads, backup, recovery and the optional loopback MCP listener share
+the application service and its write coordinator. Startup resumes a previously
+enabled listener. Closing the app drains writes and closes it. The C ABI also
+offers an independent read-only handle for portfolio inspection.
 
 ## Responsibilities
 

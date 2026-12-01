@@ -226,7 +226,7 @@ final class OverviewUITests: XCTestCase {
         XCTAssertEqual(appearance.frame.midY, appearanceY, accuracy: 1)
         settings.click()
         XCTAssertEqual(toggle.label, "Expand Sidebar")
-        label(app, "page-placeholder", contains: "Settings is not implemented yet.")
+        XCTAssertTrue(app.descendants(matching: .any)["settings-sections"].waitForExistence(timeout: 6))
     }
 
     @MainActor
@@ -317,7 +317,7 @@ final class OverviewUITests: XCTestCase {
         defer { app.terminate() }
         label(app, "overview-unconfigured", contains: "No ledger selected")
         app.buttons["sidebar-settings"].click()
-        label(app, "page-placeholder", contains: "Settings is not implemented yet.")
+        label(app, "settings-unconfigured", contains: "No ledger selected")
         app.buttons["sidebar-overview"].click()
         label(app, "overview-unconfigured", contains: "No ledger selected")
     }

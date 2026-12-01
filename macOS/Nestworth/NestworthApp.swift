@@ -7,8 +7,8 @@ import AppKit
 struct NestworthApp: App {
     @AppStorage("language") private var language: AppLanguage = .system
     @AppStorage("appearance") private var appearance: AppAppearance = .system
-    @State private var qaLanguage: AppLanguage?
-    @State private var qaAppearance: AppAppearance?
+    @StateObject private var preferences: WindowPreferences
+    @State private var settingsRequest = 0
     private let paths: LedgerPaths?
     private let narrow: Bool
 
@@ -16,38 +16,75 @@ struct NestworthApp: App {
         let environment = ProcessInfo.processInfo.environment
         paths = LedgerPaths(environment: environment)
         narrow = environment["NESTWORTHUI_QA_WINDOW"] == "narrow"
-        _qaLanguage = State(initialValue: environment["NESTWORTHUI_QA_LANGUAGE"].flatMap(AppLanguage.init(rawValue:)))
-        _qaAppearance = State(initialValue: environment["NESTWORTHUI_QA_APPEARANCE"].flatMap(AppAppearance.init(rawValue:)))
+        _preferences = StateObject(wrappedValue: WindowPreferences(environment: environment))
     }
 
     var body: some Scene {
-        let strings = AppLocalization(AppLanguage.resolve(qaLanguage ?? language,
-            systemLocale: Locale.preferredLanguages.first ?? Locale.current.identifier))
+        let saved = preferences.saved
+        let languageChoice = preferences.languageOverride ?? saved.flatMap { AppLanguage(rawValue: $0.language) } ?? language
+        let appearanceChoice = preferences.appearanceOverride ?? saved.flatMap { AppAppearance(rawValue: $0.appearance) } ?? appearance
+        let basic = AppLocalization(AppLanguage.resolve(languageChoice, systemLocale: Locale.preferredLanguages.first ?? Locale.current.identifier))
+        let strings = saved.map { basic.withFormat(decimal: $0.decimalSeparator, grouping: $0.groupingSeparator,
+            date: $0.dateFormat, time: $0.timeFormat, timezone: $0.timezone) } ?? basic
         Window(strings.text(.qaName), id: "main") {
-            AppSidebar(language: preference(session: $qaLanguage, stored: $language),
-                       appearance: preference(session: $qaAppearance, stored: $appearance),
-                       paths: paths, strings: strings)
+            Group {
+                if let paths, saved == nil {
+                    if let failure = preferences.failure {
+                        ProductStateView(title: strings.text(failure.title), symbol: "exclamationmark.triangle",
+                                         detail: strings.text(failure.detail), titleID: "overview-error-title") {
+                            Button(strings.text(.retry)) { Task { await preferences.load(paths) } }
+                                .accessibilityIdentifier("overview-retry")
+                        }
+                    } else {
+                        ProgressView(strings.text(.ledgerLoading))
+                    }
+                } else {
+                    AppSidebar(language: Binding(get: { languageChoice }, set: { value in
+                        if let paths { preferences.shortcut(paths: paths, field: "language", value: value.rawValue) }
+                        else if preferences.languageOverride != nil { preferences.languageOverride = value }
+                        else { language = value }
+                    }), appearance: Binding(get: { appearanceChoice }, set: { value in
+                        if let paths { preferences.shortcut(paths: paths, field: "appearance", value: value.rawValue) }
+                        else if preferences.appearanceOverride != nil { preferences.appearanceOverride = value }
+                        else { appearance = value }
+                    }), paths: paths, strings: strings, settingsRequest: settingsRequest)
+                }
+            }
+                .environmentObject(preferences)
+                .task { if let paths { await preferences.load(paths) } }
+                .alert(strings.text(.preferencesError), isPresented: Binding(get: {
+                    saved != nil && preferences.failure != nil
+                }, set: { if !$0 { preferences.failure = nil } })) {
+                    Button(strings.text(.previewDismiss)) { preferences.failure = nil }
+                }
+                .tint(accent(saved?.accent))
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                     ManagementConnection.shared.close()
                 }
                 .environment(\.locale, strings.locale)
-                .preferredColorScheme((qaAppearance ?? appearance).colorScheme)
+                .preferredColorScheme(appearanceChoice.colorScheme)
                 .frame(minWidth: 400, minHeight: 460)
         }
         .defaultSize(width: narrow ? 480 : 1050, height: narrow ? 1070 : 790)
+        .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button(strings.text(.settings) + "…") { settingsRequest += 1 }
+                    .keyboardShortcut(",", modifiers: .command)
+                    .disabled(preferences.interactionBusy)
+            }
+        }
         .defaultLaunchBehavior(.presented)
         .restorationBehavior(.disabled)
     }
 
-    private func preference<Value>(session: Binding<Value?>, stored: Binding<Value>) -> Binding<Value> {
-        Binding {
-            session.wrappedValue ?? stored.wrappedValue
-        } set: { value in
-            if session.wrappedValue != nil {
-                session.wrappedValue = value
-            } else {
-                stored.wrappedValue = value
-            }
+    private func accent(_ value: String?) -> Color? {
+        switch value {
+        case "indigo": .indigo
+        case "lavender": .purple
+        case "mint": .mint
+        case "sky": .blue
+        case "peach": .orange
+        default: nil
         }
     }
 }

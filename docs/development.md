@@ -93,8 +93,7 @@ and verify the three original PNGs in
 `"$qa_run/screenshots"`. The Debug QA app captures its own visible window at
 backing resolution. The test launcher supplies the isolated file paths through Launch Services
 and the UI tests attach to the running QA bundle. A logged-in graphical macOS
-session is needed. The app in this scheme is intended for QA and has no UI for writes,
-onboarding, historical snapshot maintenance or market refresh.
+session is needed. The QA app now supports directory writes, preference changes and local maintenance on the isolated ledger.
 
 Keep QA files under `.local/` and generated build output under `.build/`.
 Format changed Go files with `gofmt`.
@@ -142,7 +141,25 @@ For a targeted run, replace `charts` with `waterfall`, `calendar` or `sankey`.
 An optional fourth argument selects `en`, `zh-Hans`, `zh-Hant` or `ja`.
 Original window captures are written to the run’s `screenshots/` directory.
 
-Investment Assets, Market Data Maintenance and Backup Restore will use an
+Investment Assets and Market Data Maintenance will use an
 import review when their file inputs and validation results are available.
 Transactions and Tasks & Checks will use the evidence and review components
 when those routes expose detail, confirmation and retry.
+
+## Native Directory and Settings QA
+
+The [capability comparison](native-directory-settings.md) covers the two pages.
+Use a freshly seeded complete ledger for each UI suite. Directory and Settings
+each have a write case and a separate process that verifies the saved state.
+
+```sh
+scripts/test-native-overview "$qa_run" "$PWD/.build/native-overview" directory
+scripts/test-native-overview "$qa_run" "$PWD/.build/native-overview" settings
+```
+
+Use `NESTWORTHUI_QA_ONLY_CASE` to repeat one UI method and retain earlier logs
+and result bundles. The `saved` appearance argument to the QA launcher uses the
+persisted appearance when verifying a restart. Set `NESTWORTHUI_QA_LANGUAGE`
+only when the scenario calls for a language override. Keep screenshots of
+credentials outside the evidence set. Standalone checks generate their own
+synthetic ledgers and do not launch a window.
