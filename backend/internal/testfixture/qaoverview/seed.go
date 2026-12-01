@@ -38,7 +38,7 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 		return Evidence{}, fmt.Errorf("an absolute path to a new QA directory is required")
 	}
 	switch scenario {
-	case "complete", "partial", "empty", "accounts-empty", "activity-page", "activity-funding":
+	case "complete", "partial", "empty", "accounts-empty", "activity-page", "activity-funding", "investment-trades":
 	default:
 		return Evidence{}, fmt.Errorf("unknown native QA scenario %q", scenario)
 	}
@@ -69,7 +69,7 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 		}); err != nil {
 			return Evidence{}, err
 		}
-	case "complete", "partial", "activity-page", "activity-funding":
+	case "complete", "partial", "activity-page", "activity-funding", "investment-trades":
 		if err := populate(ctx, app, scenario, now); err != nil {
 			return Evidence{}, err
 		}
@@ -148,6 +148,11 @@ func populate(ctx context.Context, app *application.Service, scenario string, no
 	}
 	if scenario == "activity-funding" {
 		if _, err := addAccount("QA USD Cash", "bank_account", "asset", "balance", "USD", bank.ID.String(), "0"); err != nil {
+			return err
+		}
+	}
+	if scenario == "investment-trades" {
+		if _, err := addAccount("Synthetic reserve brokerage", "brokerage", "asset", "holdings", "CNY", broker.ID.String(), ""); err != nil {
 			return err
 		}
 	}

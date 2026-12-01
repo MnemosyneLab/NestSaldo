@@ -8,11 +8,12 @@ cases=(empty complete partial zh-Hans zh-Hant ja)
 
 usage() {
     cat >&2 <<'USAGE'
-usage: native-accounts-qa prepare [LABEL [activity-page] [activity-funding]]
+usage: native-accounts-qa prepare [LABEL [EXTRA_FIXTURE ...]]
        native-accounts-qa run APP_PATH RUN_DIR CASE [CASE ...]
        native-accounts-qa readback RUN_DIR CASE LABEL
 
-Cases: empty, complete, reopen, partial, zh-Hans, zh-Hant, ja, activity-page, activity-funding.
+Cases: empty, complete, reopen, partial, zh-Hans, zh-Hant, ja.
+Extra fixtures: activity-page, activity-funding, investment-trades.
 Use reopen for a second launch of the same complete ledger.
 USAGE
     exit 2
@@ -31,6 +32,7 @@ case_config() {
         partial) scenario=partial; appearance=dark; window=narrow ;;
         activity-page) scenario=activity-page; appearance=dark ;;
         activity-funding) scenario=activity-funding ;;
+        investment-trades) scenario=investment-trades ;;
         zh-Hans) locale=zh-CN; appearance=dark; window=narrow ;;
         zh-Hant) locale=zh-TW; window=narrow ;;
         ja) locale=ja; appearance=dark ;;
@@ -97,6 +99,19 @@ with closing(sqlite3.connect(database.as_uri() + read_only, uri=True)) as db, db
             SELECT account_id, amount, currency, effective_at, activity_effect_id
             FROM account_cash_values ORDER BY account_id, currency, effective_at, created_at, id
             """),
+        "holdings": rows("""
+            SELECT h.id, h.account_id, h.instrument_id, i.name, h.quantity, h.archived_at
+            FROM holdings h JOIN instruments i ON i.id = h.instrument_id
+            ORDER BY h.account_id, h.instrument_id, h.id
+            """),
+        "holding_quantities": rows("""
+            SELECT holding_id, quantity, effective_at, activity_effect_id
+            FROM holding_quantity_values ORDER BY holding_id, effective_at, created_at, id
+            """),
+        "instrument_quotes": rows("""
+            SELECT instrument_id, unit_price, currency, quoted_at, effective_date, source_kind
+            FROM instrument_quotes ORDER BY instrument_id, quoted_at, id
+            """),
         "activities": rows("""
             SELECT id, kind, reason, effective_at, effective_local_date, note, reverses_activity_id,
                    correction_group_id, transaction_fx_rate
@@ -104,7 +119,8 @@ with closing(sqlite3.connect(database.as_uri() + read_only, uri=True)) as db, db
             """),
         "activity_effects": rows("""
             SELECT e.id, e.account_id, e.activity_id, a.kind, a.reason, a.effective_local_date, e.direction,
-                   e.amount, e.currency, e.role, e.target, e.classification
+                   e.amount, e.currency, e.role, e.target, e.classification,
+                   e.holding_id, e.instrument_id, e.quantity, e.cost_unit_price
             FROM activity_effects e JOIN activities a ON a.id = e.activity_id
             ORDER BY a.effective_at, e.activity_id, e.sequence
             """),
@@ -129,7 +145,7 @@ case "${1:-}" in
     prepare)
         for extra in "${@:3}"; do
             case "$extra" in
-                activity-page|activity-funding) cases+=("$extra") ;;
+                activity-page|activity-funding|investment-trades) cases+=("$extra") ;;
                 *) usage ;;
             esac
         done

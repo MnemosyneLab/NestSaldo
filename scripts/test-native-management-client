@@ -2,9 +2,10 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
-kind="${1:?expected accounts, activity, directory, local-data, preferences or external-mcp}"
+kind="${1:?expected accounts, activity, investments, directory, local-data, preferences or external-mcp}"
 app="$root/macOS/Nestworth"
 scenarios=(complete empty)
+mutation_scenario=complete
 case "$kind" in
     accounts)
         source=AccountBridgeChecks
@@ -16,6 +17,12 @@ case "$kind" in
         clients=("$app/LedgerClient.swift" "$app/AccountClient.swift" "$app/DirectoryClient.swift")
         scenarios=(complete accounts-empty)
         cases=(mutate reopen accounts-empty) ;;
+    investments)
+        source=InvestmentBridgeChecks
+        clients=("$app/InvestmentClient.swift" "$app/LedgerClient.swift" "$app/AccountClient.swift" "$app/DirectoryClient.swift")
+        scenarios=(complete partial investment-trades accounts-empty)
+        mutation_scenario=investment-trades
+        cases=(complete partial mutate reopen accounts-empty) ;;
     directory)
         source=DirectoryBridgeChecks
         clients=("$app/DirectoryClient.swift")
@@ -58,9 +65,9 @@ run_checks() {
         -framework Security -framework CoreFoundation -o "$build/checks"
 
     for check in "${cases[@]}"; do
-        scenario=complete
+        scenario="$mutation_scenario"
         case "$check" in
-            empty|partial|accounts-empty) scenario="$check" ;;
+            complete|empty|partial|accounts-empty) scenario="$check" ;;
         esac
         NESTWORTHUI_DATABASE_PATH="$run/$scenario/ledger.sqlite3" \
         NESTWORTHUI_SETTINGS_PATH="$run/$scenario/preferences.json" "$build/checks" "$check"

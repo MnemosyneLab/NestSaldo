@@ -257,6 +257,48 @@ The bridge check also covers stale preview rejection, fresh preview retry,
 duplicate confirmation and keyset paging with the same filter. Record
 observed UI coverage separately from the bridge log.
 
+## Native Investment Assets QA
+
+The focused bridge check uses the production Swift clients and Go activity
+plans with separate complete, partial, empty, and trading ledgers:
+
+```sh
+scripts/test-native-investments
+```
+
+For real-window evidence, build the fixed Nestworth QA bundle. Prepare a fresh
+run and select the cases required for this change:
+
+```sh
+qa_run="$(scripts/native-accounts-qa prepare investments investment-trades)"
+scripts/native-accounts-qa run \
+  "$PWD/.build/native-accounts/Build/Products/Debug/Nestworth QA.app" \
+  "$qa_run" complete partial investment-trades empty zh-Hans zh-Hant ja
+```
+
+Complete has CNY 60 of known instrument value, CNY 40 brokerage cash and
+two priced positions. Use Partial to verify the known subtotal and the
+unpriced position. The priced instruments have twelve manual observations
+each. Open a holding by instrument ID from its account and verify the links
+between the instrument, account and related ledger activity. Check the
+compact list and detail navigation as well as the wide table.
+
+Investment Trades adds an empty Synthetic reserve brokerage to the complete
+ledger. For Synthetic Equity A in Savings at Broker A, review a buy of
+0.5 units for CNY 12.3456 plus CNY 0.6543 fee. Cancel once and compare the
+readbacks. Confirm the buy, then sell 0.25 for CNY 6.4321 with a CNY 0.4321
+fee and record a CNY 1.2345 dividend. This leaves CNY 34.2346 cash and
+1.25 units in Savings. Import 0.75 units of the same instrument in the
+reserve account at original unit cost CNY 7.5001, transfer 0.25 units from
+Savings to the reserve, and add 0.125 units at CNY 8.125 cost there. The
+positions end with 1 unit in Savings and 1.125 in the reserve. The three
+position operations do not move cash.
+
+Run `scripts/native-accounts-qa readback` with distinct labels around preview
+and confirmation. It records holdings, quantity observations, quote source
+and timestamp, exact trade effects, cash values and activity receipts.
+Keep native screenshots and the bridge results with the run evidence.
+
 ## Native first-launch QA
 
 Generate a native backup from the isolated Local Data fixture, then use its

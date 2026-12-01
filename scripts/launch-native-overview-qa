@@ -36,7 +36,7 @@ with sqlite3.connect(db.as_uri() + read_only, uri=True) as conn:
     marker = conn.execute("SELECT value FROM app_configuration WHERE key = 'qa.native_overview'").fetchone()
     assert marker is not None
     scenario = json.loads(marker[0])
-    assert scenario in ("complete", "partial", "empty", "accounts-empty", "activity-page", "activity-funding")
+    assert scenario in ("complete", "partial", "empty", "accounts-empty", "activity-page", "activity-funding", "investment-trades")
     households = conn.execute("SELECT name FROM households").fetchall()
     assert households == ([] if scenario == "empty" else [("Synthetic native overview QA",)])
 assert json.loads(preferences.read_text())["schema_version"] == 2
@@ -47,4 +47,6 @@ PY
     --env "NESTWORTHUI_QA_APPEARANCE=$appearance" \
     --env "NESTWORTHUI_QA_LANGUAGE=${NESTWORTHUI_QA_LANGUAGE:-}" \
     --env "NESTWORTHUI_QA_WINDOW=$window" \
-    --env "NESTWORTHUI_QA_CAPTURE_PATH=${NESTWORTHUI_QA_CAPTURE_PATH:-}"
+    --env "NESTWORTHUI_QA_CAPTURE_PATH=${NESTWORTHUI_QA_CAPTURE_PATH:-}" \
+    --env "NESTWORTHUI_QA_SYSTEM_APPEARANCE=${NESTWORTHUI_QA_SYSTEM_APPEARANCE:-}" \
+    --env "NESTWORTHUI_QA_APPEARANCE_LOG=${NESTWORTHUI_QA_APPEARANCE_LOG:-}"

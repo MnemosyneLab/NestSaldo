@@ -38,6 +38,15 @@ final class LedgerNavigation: ObservableObject {
         if let kind { createRequest = CreateRequest(accountID: id, kind: kind) }
     }
 
+    func open(instrument id: String, activityID: String?) {
+        accountID = nil
+        instrumentID = id
+        activityKind = nil
+        range = nil
+        selection = activityID
+        showDetail = activityID != nil
+    }
+
     func select(_ id: String) {
         selection = id
         showDetail = true
@@ -49,6 +58,7 @@ struct LedgerScreen: View {
     let strings: AppLocalization
     @ObservedObject var navigation: LedgerNavigation
     let openAccount: (String) -> Void
+    let openInstrument: (String) -> Void
 
     private struct Query: Equatable {
         let filter: LedgerFilter
@@ -71,6 +81,11 @@ struct LedgerScreen: View {
         let id: String
     }
 
+    private struct InvestmentAmendment: Identifiable {
+        let id = UUID()
+        let correction: InvestmentCorrection
+    }
+
     @State private var options: LedgerFormContext?
     @State private var activities: [LedgerActivity] = []
     @State private var next: LedgerCursor?
@@ -84,6 +99,7 @@ struct LedgerScreen: View {
     @State private var detailRevision = 0
     @State private var editor: Editor?
     @State private var reversal: Reversal?
+    @State private var investmentAmendment: InvestmentAmendment?
     @State private var filtersOpen = false
 
     private var filter: LedgerFilter {
@@ -127,6 +143,15 @@ struct LedgerScreen: View {
                                           suggestedKind: request.suggestedKind, intent: request.intent, strings: strings) {
                             editor = nil
                             afterWrite($0)
+                        }
+                    }
+                }
+                .sheet(item: $investmentAmendment) { item in
+                    if let options {
+                        InvestmentEntryEditor(paths: paths, options: options, correction: item.correction,
+                                              strings: strings) { id in
+                            investmentAmendment = nil
+                            afterWrite(id)
                         }
                     }
                 }
@@ -347,7 +372,13 @@ struct LedgerScreen: View {
                 Menu {
                     if let draft = selection.fixDraft, selection.fixEligible {
                         Button(strings.ledger("entry.fix")) {
-                            editor = Editor(accountID: draft.accountId, suggestedKind: draft.kind, intent: .fix(original: activity, draft: draft))
+                            let correction = InvestmentCorrection(original: activity, draft: draft)
+                            if correction.operation != nil {
+                                investmentAmendment = InvestmentAmendment(correction: correction)
+                            } else {
+                                editor = Editor(accountID: draft.accountId, suggestedKind: draft.kind,
+                                                intent: .fix(original: activity, draft: draft))
+                            }
                         }
                         .accessibilityIdentifier("ledger-fix")
                     }
@@ -418,13 +449,16 @@ struct LedgerScreen: View {
     private func effectRow(_ effect: LedgerEffect) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             exactRow(strings.ledgerLabel("role", effect.role), effect.money?.display(strings) ?? effect.quantity ?? strings.text(.notAvailableMark))
-            if let id = effect.accountId, let name = options?.accountName(id) {
-                Button(name) { openAccount(id) }
+            let holder = effect.holdingId.flatMap { id in options?.holdings?.first(where: { $0.id == id }) }
+            if let id = effect.accountId ?? holder?.accountId, let name = options?.accountName(id) {
+                Button(options?.disambiguatedAccount(id, fallback: name) ?? name) { openAccount(id) }
                     .buttonStyle(.link)
                     .accessibilityIdentifier("ledger-account-" + id)
             }
             if let id = effect.instrumentId, let name = options?.instruments?.first(where: { $0.id == id })?.name {
-                Text(name).font(.caption).foregroundStyle(.secondary)
+                Button(name) { openInstrument(id) }
+                    .buttonStyle(.link)
+                    .accessibilityIdentifier("ledger-instrument-" + id)
             }
         }
     }
@@ -435,7 +469,10 @@ struct LedgerScreen: View {
 
     private func accountsLabel(_ activity: LedgerActivity) -> String {
         var visited: Set<String> = []
-        let ids = activity.effects.compactMap(\.accountId) + (activity.resulting?.compactMap(\.accountId) ?? [])
+        let linkedAccounts = activity.effects.compactMap { effect in
+            effect.accountId ?? options?.holdings?.first(where: { $0.id == effect.holdingId })?.accountId
+        }
+        let ids = linkedAccounts + (activity.resulting?.compactMap(\.accountId) ?? [])
         let names = ids.filter { visited.insert($0).inserted }.compactMap { options?.accountName($0) }
         if !names.isEmpty { return names.joined(separator: " · ") }
         if let id = activity.effects.compactMap(\.instrumentId).first,

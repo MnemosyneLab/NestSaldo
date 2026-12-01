@@ -67,12 +67,21 @@ struct LedgerFilter: Encodable, Equatable, Sendable {
 }
 
 struct LedgerFormContext: Decodable, Sendable {
-    struct Instrument: Decodable, Sendable {
+    struct Instrument: Decodable, Identifiable, Sendable {
         let id, name: String
+        let quoteCurrency, type, quantityUnit, managedProductId: String?
+        let archived: Bool?
+    }
+
+    struct Holding: Decodable, Identifiable, Sendable {
+        let id, accountId, instrumentId, quantity: String
+        let archivedAt, managedProductId: String?
     }
 
     let accounts: [LedgerAccountRecord]
     let instruments: [Instrument]?
+    let instrumentTypes: [String]?
+    let holdings: [Holding]?
     let currencies, activityKinds, commandKinds, moneyInReasons, moneyOutReasons, valueUpdateReasons: [String]
     let liabilityIncreaseReasons, liabilityDecreaseReasons: [String]?
     let baseCurrency, timezone, historyStartDate, today: String

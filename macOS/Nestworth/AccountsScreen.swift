@@ -37,6 +37,7 @@ struct AccountsScreen: View {
     let strings: AppLocalization
     @ObservedObject var navigation: AccountsNavigation
     let openLedger: (String, String?) -> Void
+    let openInvestments: (String) -> Void
 
     private struct Query: Equatable {
         let filter: LedgerAccountFilter
@@ -327,6 +328,10 @@ struct AccountsScreen: View {
             Menu {
                 Button(strings.text(.ledgerActivity)) { openLedger(account.id, nil) }
                     .accessibilityIdentifier("account-ledger")
+                if account.holdings && account.accountType != "cash_on_hand" {
+                    Button(strings.text(.investmentAssets)) { openInvestments(account.id) }
+                        .accessibilityIdentifier("account-investments")
+                }
                 if !account.archived {
                     Button(strings.ledger("entry.record")) { openLedger(account.id, suggestedActivity(for: account)) }
                         .accessibilityIdentifier("account-record-activity")

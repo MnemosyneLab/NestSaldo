@@ -13,6 +13,7 @@ struct AppSidebar: View {
     @State private var selection: SidebarPage = .overview
     @StateObject private var accountsNavigation = AccountsNavigation()
     @StateObject private var ledgerNavigation = LedgerNavigation()
+    @StateObject private var investmentNavigation = InvestmentNavigation()
     @State private var narrowExpanded = false
     @Namespace private var navigationSpace
     @State private var rowFrames: [SidebarPage: CGRect] = [:]
@@ -87,7 +88,7 @@ struct AppSidebar: View {
             }
             .onChange(of: narrow) { dismissOverlay() }
         }
-        .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory || selection == .accounts || selection == .transactions))
+        .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory || selection == .accounts || selection == .transactions || selection == .investments))
         .containerBackground(windowMaterial, for: .window)
         .onChange(of: settingsRequest) {
             selection = .settings
@@ -231,9 +232,12 @@ struct AppSidebar: View {
         case .overview:
             OverviewScreen(paths: paths, strings: strings, openAccount: openAccount)
         case .accounts:
-            AccountsScreen(paths: paths, strings: strings, navigation: accountsNavigation, openLedger: openLedger)
+            AccountsScreen(paths: paths, strings: strings, navigation: accountsNavigation, openLedger: openLedger, openInvestments: openInvestments)
         case .transactions:
-            LedgerScreen(paths: paths, strings: strings, navigation: ledgerNavigation, openAccount: openAccount)
+            LedgerScreen(paths: paths, strings: strings, navigation: ledgerNavigation, openAccount: openAccount, openInstrument: openInstrument)
+        case .investments:
+            InvestmentsScreen(paths: paths, strings: strings, navigation: investmentNavigation, openAccount: openAccount,
+                              openLedger: openInstrumentLedger)
         case .settings:
             NativeSettingsScreen(paths: paths, strings: strings)
         case .directory:
@@ -256,6 +260,24 @@ struct AppSidebar: View {
 
     private func openLedger(_ accountID: String, posting kind: String?) {
         ledgerNavigation.open(account: accountID, posting: kind)
+        selection = .transactions
+        dismissOverlay()
+    }
+
+    private func openInvestments(_ accountID: String) {
+        investmentNavigation.open(accountID: accountID)
+        selection = .investments
+        dismissOverlay()
+    }
+
+    private func openInstrument(_ id: String) {
+        investmentNavigation.open(instrumentID: id)
+        selection = .investments
+        dismissOverlay()
+    }
+
+    private func openInstrumentLedger(_ id: String, activityID: String?) {
+        ledgerNavigation.open(instrument: id, activityID: activityID)
         selection = .transactions
         dismissOverlay()
     }
