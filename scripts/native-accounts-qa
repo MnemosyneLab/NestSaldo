@@ -16,7 +16,7 @@ Cases: empty, complete, reopen, partial, zh-Hans, zh-Hant, ja.
 Extra fixtures: activity-page, activity-funding, investment-trades,
 maintenance-manual, maintenance-blocked, maintenance-snapshot, wealth-boundary, asset-changes, asset-changes-balanced.
 Use reopen for a second launch of the same complete ledger.
-Use activity-funding-narrow, maintenance-manual-reopen, wealth-boundary-narrow or asset-changes-narrow to reopen the matching ledger in a narrow window.
+Use activity-funding-narrow, maintenance-manual-reopen, wealth-boundary-narrow, asset-changes-narrow or return-analysis-narrow to reopen the matching ledger in a narrow window.
 USAGE
     exit 2
 }
@@ -45,6 +45,7 @@ case_config() {
         asset-changes) scenario=asset-changes ;;
         asset-changes-balanced) scenario=asset-changes-balanced ;;
         asset-changes-narrow) seed=asset-changes; scenario=asset-changes; appearance=dark; window=narrow ;;
+        return-analysis-narrow) seed=asset-changes-balanced; scenario=asset-changes-balanced; appearance=dark; window=narrow ;;
         zh-Hans) locale=zh-CN; appearance=dark; window=narrow ;;
         zh-Hant) locale=zh-TW; window=narrow ;;
         ja) locale=ja; appearance=dark ;;
