@@ -650,3 +650,6 @@
 "catalog.localData.replaceDetail" = "既存の「%1$@」を検証済みの新しいバックアップに置き換えます。";
 "catalog.localData.protected" = "使用中の帳簿・設定ファイルとは別の通常のファイルを選んでください。";
 "catalog.localData.concurrent" = "保存中に他のプログラムが保存先を変更しました。ファイルは保持されています。隠し一時ファイルを含むバックアップフォルダを確認してからやり直してください。";
+"catalog.preferences.searchTimezones" = "都市名またはタイムゾーンで検索";
+"catalog.preferences.timezoneResults" = "一致するタイムゾーン";
+"catalog.preferences.chooseTimezone" = "タイムゾーンを選択";

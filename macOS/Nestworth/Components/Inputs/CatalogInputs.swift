@@ -56,6 +56,9 @@ struct EntitySearchPicker: View {
     @Binding var selection: String?
     let strings: AppLocalization
     let accessibilityID: String
+    var searchPrompt: String? = nil
+    var resultsLabel: String? = nil
+    var emptySelectionTitle: String? = nil
 
     @State private var presented = false
     @State private var query = ""
@@ -76,7 +79,7 @@ struct EntitySearchPicker: View {
         } label: {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(selected?.title ?? strings.catalog("catalog.inputChooseEntity"))
+                    Text(selected?.title ?? emptySelectionTitle ?? strings.catalog("catalog.inputChooseEntity"))
                     if let selected {
                         Text(selected.detail)
                             .font(.caption)
@@ -93,33 +96,49 @@ struct EntitySearchPicker: View {
         .accessibilityValue(selected.map { "\($0.title), \($0.detail)" } ?? strings.catalog("catalog.inputNone"))
         .popover(isPresented: $presented, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
-                TextField(strings.catalog("catalog.inputSearchEntity"), text: $query)
+                TextField(searchPrompt ?? strings.catalog("catalog.inputSearchEntity"), text: $query)
                     .textFieldStyle(.roundedBorder)
                     .focused($searchFocused)
+                    .onSubmit { _ = chooseHighlighted() }
+                    .accessibilityLabel(searchPrompt ?? strings.catalog("catalog.inputSearchEntity"))
                     .accessibilityIdentifier(accessibilityID + "-search")
                 if results.isEmpty {
                     ContentUnavailableView.search(text: query)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List(results, selection: $highlightedID) { option in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(option.title)
-                            Text(option.detail)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            if let reason = option.disabledReason {
-                                Text(reason).font(.caption).foregroundStyle(.secondary)
+                        Button {
+                            highlightedID = option.id
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(option.title)
+                                    Text(option.detail).font(.caption).foregroundStyle(.secondary)
+                                    if let reason = option.disabledReason {
+                                        Text(reason).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                                Spacer()
+                                if option.id == highlightedID {
+                                    Image(systemName: "checkmark").accessibilityHidden(true)
+                                }
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.borderless)
                         .tag(option.id)
                         .disabled(option.disabledReason != nil)
-                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel(option.title)
+                        .accessibilityValue([option.detail, option.disabledReason].compactMap { $0 }.joined(separator: ", "))
+                        .accessibilityAddTraits(option.id == highlightedID ? .isSelected : [])
                         .accessibilityIdentifier(accessibilityID + "-row-" + option.id)
                     }
                     .listStyle(.bordered(alternatesRowBackgrounds: true))
                     .onKeyPress(.return) {
                         chooseHighlighted() ? .handled : .ignored
                     }
+                    .accessibilityLabel(resultsLabel ?? title)
                     .accessibilityIdentifier(accessibilityID + "-list")
                 }
                 HStack {
@@ -140,7 +159,7 @@ struct EntitySearchPicker: View {
             .frame(width: 300, height: 318)
             .onAppear { searchFocused = true }
             .onChange(of: query) { _, _ in
-                if !results.contains(where: { $0.id == highlightedID }) { highlightedID = nil }
+                highlightedID = EntitySearchOption.highlight(in: results, keeping: highlightedID)
             }
             .onExitCommand { presented = false }
         }

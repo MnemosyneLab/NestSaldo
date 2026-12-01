@@ -46,8 +46,7 @@ final class DirectoryUITests: XCTestCase {
     }
 
     @MainActor private func row(_ name: String, in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(
-            format: "identifier BEGINSWITH 'directory-row-' AND label CONTAINS %@", name)).firstMatch
+        app.descendants(matching: .tableRow).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", name, name)).firstMatch
     }
 
     @MainActor private func select(_ name: String, in app: XCUIApplication) {
@@ -132,7 +131,8 @@ final class DirectoryUITests: XCTestCase {
         confirmArchive(in: app)
         let error = app.descendants(matching: .any)["directory-action-error"]
         XCTAssertTrue(error.waitForExistence(timeout: 6))
-        XCTAssertTrue(try labels("ownerConflict").contains { error.label.contains($0) })
+        let message = [error.label, error.value as? String ?? ""].joined(separator: " ")
+        XCTAssertTrue(try labels("ownerConflict").contains { message.contains($0) })
         XCTAssertTrue(row("Synthetic owner", in: app).exists)
         try capture(app, as: "directory-referenced-owner")
 

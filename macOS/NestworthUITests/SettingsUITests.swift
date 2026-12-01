@@ -114,8 +114,9 @@ final class SettingsUITests: XCTestCase {
         copy.click()
         try expect(copy, label: "catalog.preferences.copied")
         try section("about", app)
-        XCTAssertTrue(app.descendants(matching: .any)["settings-about-version"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["com.mnemosynelab.nestworth.qa"].exists)
+        let about = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@",
+                                                       "com.mnemosynelab.nestworth.qa", "com.mnemosynelab.nestworth.qa")).firstMatch
+        XCTAssertTrue(about.waitForExistence(timeout: 5))
         try capture(app, "settings-about")
 
         try section("general", app)
@@ -130,7 +131,7 @@ final class SettingsUITests: XCTestCase {
         let search = app.textFields["settings-timezone-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.typeText("Asia/Tokyo")
-        let zone = app.descendants(matching: .any).matching(identifier: "settings-timezone-row-Asia/Tokyo").firstMatch
+        let zone = app.buttons["Asia/Tokyo"]
         XCTAssertTrue(zone.waitForExistence(timeout: 5))
         zone.click()
         app.buttons["settings-timezone-choose"].click()

@@ -164,7 +164,10 @@ struct NativeSettingsScreen: View {
                     LabeledContent(strings.preference("timezone")) {
                         EntitySearchPicker(title: strings.preference("timezone"), options: zones,
                                            selection: Binding(get: { zoneName }, set: { binding("timezone", \.timezone).wrappedValue = $0 ?? "system" }),
-                                           strings: strings, accessibilityID: "settings-timezone")
+                                           strings: strings, accessibilityID: "settings-timezone",
+                                           searchPrompt: strings.preference("searchTimezones"),
+                                           resultsLabel: strings.preference("timezoneResults"),
+                                           emptySelectionTitle: strings.preference("chooseTimezone"))
                     }
                     if let origin = snapshot?.historyTimezone, !origin.isEmpty && origin != resolvedZone {
                         Text(strings.preference("historyZone", origin, resolvedZone)).font(.caption).foregroundStyle(.secondary)

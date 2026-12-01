@@ -58,6 +58,16 @@ final class InputModelTests: XCTestCase {
         XCTAssertEqual(range.end.timeIntervalSince(range.start), 47 * 60 * 60)
     }
 
+    func testEntitySearchHighlightsOnlyAnAvailableUnambiguousChoice() {
+        let tokyo = EntitySearchOption(id: "Asia/Tokyo", title: "Asia/Tokyo", detail: "Japan Standard Time")
+        let osaka = EntitySearchOption(id: "other", title: "Example", detail: "Japan Standard Time")
+        let archived = EntitySearchOption(id: "archived", title: "Archived", detail: "", disabledReason: "Archived")
+        XCTAssertEqual(EntitySearchOption.highlight(in: [tokyo, archived], keeping: "system"), tokyo.id)
+        XCTAssertEqual(EntitySearchOption.highlight(in: [tokyo, osaka], keeping: osaka.id), osaka.id)
+        XCTAssertNil(EntitySearchOption.highlight(in: [tokyo, osaka], keeping: "system"))
+        XCTAssertNil(EntitySearchOption.highlight(in: [archived], keeping: archived.id))
+    }
+
     func testEntitySearchRefinesDuplicateNamesWithoutUsingNamesAsIDs() {
         let items = [
             EntitySearchOption(id: "broker-a", title: "Savings", detail: "Broker A · CNY"),

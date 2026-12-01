@@ -650,3 +650,6 @@
 "catalog.localData.replaceDetail" = "將以已驗證的新備份取代現有的「%1$@」。";
 "catalog.localData.protected" = "請選擇與目前帳本和偏好設定不同的一般備份檔案。";
 "catalog.localData.concurrent" = "儲存時其他程式更改了目標檔案。檔案已保留，請檢查備份資料夾與其中隱藏的暫存檔後重試。";
+"catalog.preferences.searchTimezones" = "依城市或時區搜尋";
+"catalog.preferences.timezoneResults" = "相符的時區";
+"catalog.preferences.chooseTimezone" = "選擇時區";

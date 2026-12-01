@@ -650,3 +650,6 @@
 "catalog.localData.replaceDetail" = "The existing “%1$@” will be replaced with the new verified backup.";
 "catalog.localData.protected" = "Choose a regular backup file separate from the open ledger and preferences.";
 "catalog.localData.concurrent" = "Another program changed the destination during saving. Files were preserved. Check the backup folder, including its hidden temporary files, before trying again.";
+"catalog.preferences.searchTimezones" = "Search by city or time zone";
+"catalog.preferences.timezoneResults" = "Matching time zones";
+"catalog.preferences.chooseTimezone" = "Choose a time zone";

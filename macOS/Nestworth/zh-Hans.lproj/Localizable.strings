@@ -650,3 +650,6 @@
 "catalog.localData.replaceDetail" = "将用已验证的新备份替换现有的“%1$@”。";
 "catalog.localData.protected" = "请选择与当前账本和偏好设置不同的常规备份文件。";
 "catalog.localData.concurrent" = "保存时其他程序更改了目标文件。文件已保留，请检查备份文件夹及其隐藏的临时文件后重试。";
+"catalog.preferences.searchTimezones" = "按城市或时区搜索";
+"catalog.preferences.timezoneResults" = "匹配的时区";
+"catalog.preferences.chooseTimezone" = "选择时区";

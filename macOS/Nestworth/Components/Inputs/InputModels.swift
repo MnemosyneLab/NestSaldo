@@ -109,6 +109,13 @@ struct EntitySearchOption: Identifiable, Equatable {
     let detail: String
     var disabledReason: String? = nil
 
+    // Filtering changes the pending highlight only. The picker commits a value on confirmation.
+    static func highlight(in results: [Self], keeping previous: String?) -> String? {
+        let enabled = results.filter { $0.disabledReason == nil }
+        if enabled.contains(where: { $0.id == previous }) { return previous }
+        return enabled.count == 1 ? enabled[0].id : nil
+    }
+
     static func matches(_ query: String, in options: [Self], locale: Locale) -> [Self] {
         let terms = query.split(whereSeparator: \.isWhitespace)
         guard !terms.isEmpty else { return options }
