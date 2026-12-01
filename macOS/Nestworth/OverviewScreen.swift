@@ -226,9 +226,8 @@ struct OverviewScreen: View {
                                  series: .value(strings.text(.chartSegment), sample.segment))
                             .lineStyle(StrokeStyle(lineWidth: 2.25, lineCap: .round))
                             .foregroundStyle(accent)
-                        PointMark(x: .value(strings.text(.chartDate), sample.date), y: .value(strings.text(.netWorth), sample.amount))
+                            .symbol(.circle)
                             .symbolSize(20)
-                            .foregroundStyle(accent)
                     }
                 }
                 .environment(\.timeZone, NetWorthTrend.civilTimeZone)

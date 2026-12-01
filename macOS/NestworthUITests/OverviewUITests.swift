@@ -30,7 +30,14 @@ final class OverviewUITests: XCTestCase {
             let fxReferenceDates: Dates
             let assetComposition: Composition
         }
+        struct Trend: Decodable {
+            struct Point: Decodable {
+                let complete: Bool
+            }
+            let points: [Point]
+        }
         let overview: Overview
+        let trend: Trend
     }
 
     private func directory() throws -> URL {
@@ -74,6 +81,14 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    private func assertTrendDays(_ app: XCUIApplication, match trend: Evidence.Trend,
+                                 file: StaticString = #filePath, line: UInt = #line) {
+        let chart = app.descendants(matching: .any).matching(identifier: "net-worth-chart").firstMatch
+        XCTAssertEqual(chart.children(matching: .other).count, trend.points.filter(\.complete).count,
+                       file: file, line: line)
+    }
+
+    @MainActor
     func testCompleteLightMatchesGoReadback() async throws {
         let evidence = try reference("complete")
         let app = try runningApp()
@@ -98,6 +113,7 @@ final class OverviewUITests: XCTestCase {
             label(app, id, contains: "CN¥" + path.amount)
         }
         label(app, "trend-caption", contains: "Daily values in CNY")
+        assertTrendDays(app, match: evidence.trend)
         XCTAssertGreaterThan(app.windows.firstMatch.frame.width, 800)
         try assertCapturedWindow()
     }
@@ -142,6 +158,7 @@ final class OverviewUITests: XCTestCase {
         label(app, "price-date", contains: result.priceReferenceDates.oldest)
         label(app, "fx-date", contains: result.fxReferenceDates.oldest)
         label(app, "trend-caption", contains: "Gaps")
+        assertTrendDays(app, match: evidence.trend)
         label(app, "composition-coverage", contains: "1 zero value · 2 missing asset values")
         try assertCapturedWindow()
     }
@@ -182,6 +199,8 @@ final class OverviewUITests: XCTestCase {
         XCTAssertTrue(settings.isHittable)
         XCTAssertTrue(appearance.isHittable)
         XCTAssertTrue(language.isHittable)
+        XCTAssertEqual(language.label, "Language")
+        XCTAssertEqual(language.value as? String, "English")
         XCTAssertLessThan(settings.frame.midY, language.frame.midY)
         XCTAssertLessThan(language.frame.midY, appearance.frame.midY)
 
@@ -194,6 +213,7 @@ final class OverviewUITests: XCTestCase {
         XCTAssertFalse(overviewAmount.exists)
         overview.click()
         label(app, "net-worth", contains: "CN¥115")
+        XCTAssertEqual(language.label, "Language")
 
         toggle.click()
         XCTAssertEqual(toggle.label, "Collapse Sidebar")
