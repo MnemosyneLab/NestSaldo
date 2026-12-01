@@ -1,0 +1,848 @@
+import Charts
+import SwiftUI
+
+enum MarketListKind: String, CaseIterable {
+    case instruments, fx
+}
+
+struct MaintenanceQuotes: View {
+    let catalog: MaintenanceCatalog?
+    let loading, failed: Bool
+    let paths: LedgerPaths
+    let strings: AppLocalization
+    @Binding var query: String
+    @Binding var kind: MarketListKind
+    @Binding var scrollID: String?
+    @Binding var selection: MarketTarget?
+    var manualPrefill: MaintenanceIssue? = nil
+    let onRefresh: () -> Void
+    let onReview: (MarketSyncRequest) -> Void
+    let onSaved: () -> Void
+
+    @State private var pendingReview: MarketSyncRequest?
+    @State private var newRateTarget: MarketTarget?
+    @State private var directSelection = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            controls
+            if let catalog {
+                if failed { failedState }
+                quoteList(catalog)
+            } else if failed {
+                Spacer()
+                failedState.frame(maxWidth: .infinity)
+                Spacer()
+            } else if loading {
+                ProgressView(strings.maintenance("market.loading")).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityIdentifier("maintenance-market-loading")
+            }
+        }
+        .sheet(item: $selection, onDismiss: completeReviewHandoff) { target in
+            if let catalog {
+                MarketQuoteInspector(paths: paths, catalog: catalog, target: target, strings: strings,
+                                     focus: directSelection ? nil : matchingFocus(target), startsManual: target == newRateTarget,
+                                     onSaved: onSaved) { request in
+                    pendingReview = request
+                    selection = nil
+                }
+            } else {
+                VStack(spacing: 12) {
+                    if failed { failedState }
+                    else { ProgressView(strings.maintenance("market.loading")) }
+                    Button(strings.catalog("catalog.cancel")) { selection = nil }
+                        .keyboardShortcut(.cancelAction)
+                }
+                .padding(20)
+                .frame(minWidth: 300)
+            }
+        }
+    }
+
+    private var controls: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { listKind; search; addRate }
+            VStack(alignment: .leading, spacing: 8) {
+                listKind
+                HStack(spacing: 8) { search; addRate }
+            }
+        }
+    }
+
+    private var listKind: some View {
+        Picker(strings.maintenance("market.quotes"), selection: $kind) {
+            Text(strings.maintenance("market.instruments")).tag(MarketListKind.instruments)
+            Text(strings.maintenance("market.fx")).tag(MarketListKind.fx)
+        }
+        .labelsHidden()
+        .accessibilityLabel(strings.maintenance("market.quotes"))
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("maintenance-market-kind")
+        .onChange(of: kind) { _, _ in scrollID = nil }
+    }
+
+    private var search: some View {
+        TextField(strings.maintenance("market.search"), text: $query)
+            .textFieldStyle(.roundedBorder)
+            .accessibilityIdentifier("maintenance-market-search")
+    }
+
+    @ViewBuilder private var addRate: some View {
+        if kind == .fx, let catalog, let other = catalog.currencies.first(where: { $0 != catalog.baseCurrency }) {
+            Button {
+                let target = MarketTarget.fx(catalog.baseCurrency, other)
+                newRateTarget = target
+                directSelection = true
+                selection = target
+            } label: {
+                Label(strings.maintenance("market.addFX"), systemImage: "plus")
+                    .fixedSize()
+            }
+            .accessibilityIdentifier("maintenance-add-fx")
+        }
+    }
+
+    private var failedState: some View {
+        HStack(spacing: 8) {
+            Label(strings.maintenance("market.failed"), systemImage: "exclamationmark.triangle")
+            Button(strings.text(.retry), action: onRefresh)
+                .accessibilityIdentifier("maintenance-market-retry")
+        }
+        .foregroundStyle(.secondary)
+        .accessibilityIdentifier("maintenance-market-error")
+    }
+
+    private func quoteList(_ catalog: MaintenanceCatalog) -> some View {
+        let instruments = catalog.instruments.filter { instrument in
+            matches([instrument.name, instrument.shortName, instrument.symbol, instrument.providerSymbol, instrument.quoteCurrency])
+        }
+        let pairs = catalog.fxPairs.filter { pair in
+            matches([pair.currencyA, pair.currencyB, pair.currencyA + "/" + pair.currencyB])
+        }
+        let empty = kind == .instruments ? instruments.isEmpty : pairs.isEmpty
+        return Group {
+            if empty {
+                ContentUnavailableView(
+                    strings.maintenance(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                        ? (kind == .instruments ? "market.noInstruments" : "market.noPairs")
+                                        : "market.noMatches"),
+                    systemImage: kind == .instruments ? "chart.line.uptrend.xyaxis" : "arrow.left.arrow.right"
+                )
+                .accessibilityIdentifier("maintenance-market-empty")
+            } else {
+                ScrollView(.vertical) {
+                    LazyVStack(spacing: 0) {
+                        if kind == .instruments {
+                            ForEach(instruments) { instrument in
+                                row(target: .instrument(instrument.id), title: MarketPresentation.instrumentName(instrument),
+                                    detail: [instrument.symbol, instrument.quoteCurrency].compactMap { $0 }.joined(separator: " · "),
+                                    quote: instrument.currentQuote, source: instrument.quoteSource,
+                                    state: instrument.archivedAt != nil ? strings.account("archived") :
+                                        instrument.managedProductId != nil ? strings.maintenance("market.managed") : nil)
+                                .id(MarketTarget.instrument(instrument.id).id)
+                            }
+                        } else {
+                            ForEach(pairs) { pair in
+                                row(target: pair.target, title: MarketPresentation.pairName(pair.target),
+                                    detail: nil, quote: pair.currentQuote, source: pair.sourceKind, state: nil)
+                                .id(pair.id)
+                            }
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollPosition(id: $scrollID)
+                .accessibilityIdentifier("maintenance-market-list")
+            }
+        }
+    }
+
+    private func row(target: MarketTarget, title: String, detail: String?, quote: MarketQuote?, source: String?,
+                     state: String?) -> some View {
+        let latest = quote.map { MarketPresentation.quoteValue($0, target: target, strings: strings) }
+            ?? strings.maintenance("market.noQuote")
+        let rule = MarketPresentation.configuredSource(source, strings: strings)
+        let quoteSource = quote.map { MarketPresentation.source($0.sourceKind, key: $0.sourceKey, strings: strings) }
+        return Button {
+            newRateTarget = nil
+            directSelection = true
+            selection = target
+        } label: {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) {
+                    rowTitle(title, detail: detail, state: state)
+                    Spacer(minLength: 12)
+                    rowLatest(latest, quote: quote, source: quoteSource ?? rule)
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    rowTitle(title, detail: detail, state: state)
+                    rowLatest(latest, quote: quote, source: quoteSource ?? rule).frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Color(nsColor: .separatorColor).opacity(0.55)).frame(height: 1)
+                    .accessibilityHidden(true)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel([title, detail, latest, rule, quoteSource == rule ? nil : quoteSource, state].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityIdentifier("maintenance-market-row-" + target.id)
+        .help(title)
+    }
+
+    private func rowTitle(_ title: String, detail: String?, state: String?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.body.weight(.semibold)).lineLimit(2)
+            if let detail, !detail.isEmpty { Text(detail).font(.callout).foregroundStyle(.secondary) }
+            if let state { Text(state).font(.caption).foregroundStyle(.secondary) }
+        }
+    }
+
+    private func rowLatest(_ latest: String, quote: MarketQuote?, source: String) -> some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            Text(latest).monospacedDigit().multilineTextAlignment(.trailing)
+                .foregroundStyle(quote == nil ? .secondary : .primary)
+            let date = quote.map { MarketPresentation.displayDate($0.effectiveDate, quotedAt: $0.quotedAt, strings: strings) }
+            Text([source, date, quote?.delayed == true ? strings.investment("delayed") : nil]
+                .compactMap { $0 }.joined(separator: " · "))
+                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+        }
+    }
+
+    private func matches(_ labels: [String?]) -> Bool {
+        let search = labels.compactMap { $0 }.joined(separator: " ")
+        return query.split(whereSeparator: \.isWhitespace).allSatisfy {
+            search.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive], locale: strings.locale) != nil
+        }
+    }
+
+    private func matchingFocus(_ target: MarketTarget) -> MaintenanceIssue? {
+        guard let issue = manualPrefill, let issueTarget = issue.marketTarget else { return nil }
+        if target == issueTarget { return issue }
+        if case let .fx(a, b) = target, case let .fx(c, d) = issueTarget, a == d && b == c { return issue }
+        return nil
+    }
+
+    private func completeReviewHandoff() {
+        newRateTarget = nil
+        directSelection = false
+        if let request = pendingReview {
+            pendingReview = nil
+            onReview(request)
+        }
+    }
+}
+
+private struct MarketQuoteInspector: View {
+    let paths: LedgerPaths
+    let catalog: MaintenanceCatalog
+    let strings: AppLocalization
+    let allowChoosingPair: Bool
+    let onSaved: () -> Void
+    let onReview: (MarketSyncRequest) -> Void
+
+    private enum Surface: Equatable { case history, manual, source }
+    private struct Query: Equatable {
+        let target: MarketTarget
+        let range, source: String
+        let revision: Int
+    }
+    private struct PlotPoint: Identifiable {
+        let id: Int
+        let date: Date
+        let value: Double
+    }
+
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var amountFocused: Bool
+    @FocusState private var symbolFocused: Bool
+    @State private var target: MarketTarget
+    @State private var surface: Surface
+    @State private var detail: MarketDetail?
+    @State private var detailFailed = false
+    @State private var revision = 0
+    @State private var preset = "30d"
+    @State private var customRange: LedgerDayRange?
+    @State private var sourceFilter = "all"
+    @State private var stagedManualDate: Date?
+    @State private var value = ""
+    @State private var quoteDate: Date?
+    @State private var delayed = false
+    @State private var manualBase = ""
+    @State private var manualQuote = ""
+    @State private var sourceKind = "manual"
+    @State private var providerKey = ""
+    @State private var providerSymbol = ""
+    @State private var sourceOverride: String?
+    @State private var working = false
+    @State private var draftError: String?
+    @State private var receipt: String?
+    @State private var partial = false
+
+    init(paths: LedgerPaths, catalog: MaintenanceCatalog, target: MarketTarget, strings: AppLocalization,
+         focus: MaintenanceIssue?, startsManual: Bool, onSaved: @escaping () -> Void,
+         onReview: @escaping (MarketSyncRequest) -> Void) {
+        self.paths = paths
+        self.catalog = catalog
+        self.strings = strings
+        self.allowChoosingPair = startsManual
+        self.onSaved = onSaved
+        self.onReview = onReview
+        _target = State(initialValue: target)
+
+        let date = focus?.rangeStart.flatMap { catalog.calendar?.day($0) }
+        let manualDate = date.flatMap { date in
+            catalog.calendar?.day(catalog.today).flatMap { date <= $0 ? date : nil }
+        }
+        _stagedManualDate = State(initialValue: manualDate)
+        if let calendar = catalog.calendar, let date,
+           let end = (focus?.rangeEnd ?? focus?.rangeStart).flatMap(calendar.day) {
+            _customRange = State(initialValue: calendar.range(start: date, end: end))
+        }
+        let instrument: MarketInstrument?
+        if case .instrument(let id) = target { instrument = catalog.instruments.first { $0.id == id } }
+        else { instrument = nil }
+        let canEdit = instrument.map { $0.archivedAt == nil && $0.managedProductId == nil && $0.quoteSource != "agent" } ?? target.isFX
+        let manual = (startsManual || focus?.action == "manual_entry") && canEdit
+        _surface = State(initialValue: manual ? .manual : .history)
+        if manual {
+            _quoteDate = State(initialValue: manualDate)
+            if case let .fx(base, quote) = target {
+                _manualBase = State(initialValue: base)
+                _manualQuote = State(initialValue: quote)
+            }
+        }
+    }
+
+    private var instrument: MarketInstrument? {
+        guard case .instrument(let id) = target else { return nil }
+        return catalog.instruments.first { $0.id == id }
+    }
+
+    private var pair: MarketFXPair? {
+        guard case let .fx(base, quote) = target else { return nil }
+        return catalog.fxPairs.first {
+            ($0.currencyA == base && $0.currencyB == quote) || ($0.currencyA == quote && $0.currencyB == base)
+        }
+    }
+
+    private var title: String {
+        instrument.map(MarketPresentation.instrumentName) ??
+            (target.isFX ? MarketPresentation.pairName(target) : strings.maintenance("market.unavailable"))
+    }
+
+    private var currentSource: String? { sourceOverride ?? instrument?.quoteSource ?? pair?.sourceKind }
+    private var catalogQuote: MarketQuote? {
+        if let instrument { return instrument.currentQuote }
+        return pair?.target == target ? pair?.currentQuote : nil
+    }
+    private var canManage: Bool {
+        if target.isFX { return true }
+        return instrument.map { $0.archivedAt == nil && $0.managedProductId == nil } ?? false
+    }
+    private var canWriteManual: Bool { canManage && (target.isFX || currentSource != "agent") }
+    private var marketSources: [String] { catalog.quoteSources ?? ["manual", "provider", "agent"] }
+    private var query: Query {
+        let range = customRange.flatMap { selected in catalog.calendar.map { $0.label(selected.start) + ":" + $0.label(selected.end) } }
+        return Query(target: target, range: range ?? preset, source: sourceFilter, revision: revision)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title)
+                .font(.title2.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("maintenance-market-title")
+            Divider()
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 13) {
+                    if let receipt {
+                        Label(receipt, systemImage: partial ? "exclamationmark.circle" : "checkmark.circle")
+                            .foregroundStyle(partial ? Color.orange : Color.secondary)
+                            .accessibilityIdentifier("maintenance-market-receipt")
+                    }
+                    switch surface {
+                    case .history: history
+                    case .manual: manualEditor
+                    case .source: sourceEditor
+                    }
+                    if let draftError {
+                        Label(draftError, systemImage: "exclamationmark.circle")
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("maintenance-market-form-error")
+                    }
+                }
+                .padding(.vertical, 3)
+                .padding(.trailing, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .disabled(working)
+            }
+            .frame(minHeight: 180, maxHeight: 480)
+            Divider()
+            footer
+        }
+        .padding(20)
+        .frame(minWidth: 390, idealWidth: 560, maxWidth: 660)
+        .interactiveDismissDisabled(working)
+        .task(id: query) { await load(query) }
+        .task(id: surface) {
+            if surface == .manual { amountFocused = true }
+        }
+    }
+
+    @ViewBuilder private var history: some View {
+        if let quote = detail?.instrumentQuote ?? detail?.fxQuote ?? catalogQuote {
+            widthAwareFact(strings.maintenance("market.latest"), MarketPresentation.quoteValue(quote, target: target, strings: strings))
+                .accessibilityIdentifier("maintenance-market-latest")
+            widthAwareFact(strings.maintenance("market.provenance"),
+                           MarketPresentation.source(quote.sourceKind, key: quote.sourceKey, strings: strings))
+            if let date = quote.effectiveDate, !date.isEmpty {
+                widthAwareFact(strings.maintenance("market.effectiveDate"), strings.civilDate(date))
+            }
+            widthAwareFact(strings.maintenance("market.observedAt"), strings.accountDate(quote.quotedAt))
+            if quote.delayed {
+                Label(strings.investment("delayed"), systemImage: "clock").font(.callout).foregroundStyle(.secondary)
+            }
+        } else {
+            Text(strings.maintenance("market.noQuote")).foregroundStyle(.secondary)
+                .accessibilityIdentifier("maintenance-market-no-quote")
+        }
+        if !canManage {
+            let key = instrument?.managedProductId != nil ? "market.managed" :
+                instrument?.archivedAt != nil ? "market.readOnly" : "market.unavailable"
+            Text(strings.maintenance(key)).foregroundStyle(.secondary)
+        }
+        Divider()
+        historyControls
+        historyResults
+    }
+
+    private var historyControls: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { periodControl; customPeriodControl }
+                VStack(alignment: .leading, spacing: 7) { periodControl; customPeriodControl }
+            }
+            HStack {
+                Picker(strings.maintenance("market.source"), selection: $sourceFilter) {
+                    Text(strings.maintenance("market.allSources")).tag("all")
+                    ForEach(marketSources, id: \.self) { source in
+                        Text(MarketPresentation.configuredSource(source, strings: strings)).tag(source)
+                    }
+                }
+                .accessibilityIdentifier("maintenance-market-history-source")
+                if case let .fx(base, quote) = target {
+                    Spacer()
+                    Button(strings.maintenance("market.swap")) {
+                        target = .fx(quote, base)
+                        detail = nil
+                    }
+                    .accessibilityIdentifier("maintenance-market-swap")
+                }
+            }
+        }
+    }
+
+    private var periodControl: some View {
+        Picker(strings.maintenance("market.range"), selection: Binding(
+            get: { customRange == nil ? preset : "custom" },
+            set: { next in if next != "custom" { preset = next; customRange = nil } }
+        )) {
+            ForEach(["30d", "ytd", "1y", "all"], id: \.self) { item in
+                if item == "ytd" { Text(strings.maintenance("market.yearToDate")).tag(item) }
+                else { Text(strings.investment("range." + item)).tag(item) }
+            }
+            if customRange != nil { Text(strings.maintenance("market.custom")).tag("custom") }
+        }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("maintenance-market-history-range")
+    }
+
+    @ViewBuilder private var customPeriodControl: some View {
+        if let calendar = catalog.calendar, let today = calendar.day(catalog.today) {
+            LedgerDateRangePicker(title: strings.maintenance("market.custom"), selection: $customRange, dates: calendar,
+                                  referenceDay: today, strings: strings, accessibilityID: "maintenance-market-custom-range")
+        }
+    }
+
+    @ViewBuilder private var historyResults: some View {
+        if detailFailed {
+            Label(strings.maintenance("market.failed"), systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("maintenance-market-history-error")
+            Button(strings.text(.retry)) { revision += 1 }
+        } else if let detail {
+            if detail.series.observations.isEmpty {
+                Text(strings.maintenance(detail.series.outsideRange ? "market.emptyRange" : "market.noHistory"))
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("maintenance-market-history-empty")
+                if detail.series.outsideRange {
+                    Button(strings.investment("range.all")) { preset = "all"; customRange = nil }
+                        .accessibilityIdentifier("maintenance-market-show-all")
+                }
+            } else {
+                plot(detail.series.points)
+                if let instrument, detail.series.observations.contains(where: { ($0.currency ?? instrument.quoteCurrency) != instrument.quoteCurrency }) {
+                    Text(strings.maintenance("market.otherCurrency")).font(.callout).foregroundStyle(.secondary)
+                }
+                observations(detail.series.observations)
+            }
+        } else {
+            ProgressView(strings.maintenance("market.loading"))
+                .accessibilityIdentifier("maintenance-market-history-loading")
+        }
+    }
+
+    @ViewBuilder private func plot(_ series: [MarketPoint]) -> some View {
+        let points = series.enumerated().compactMap { index, point -> PlotPoint? in
+            if let instrument, let currency = point.currency, currency != instrument.quoteCurrency { return nil }
+            guard let value = Double(point.value), value.isFinite,
+                  let day = point.effectiveDate.flatMap({ catalog.calendar?.day($0) }) ?? MarketPresentation.instant(point.quotedAt)
+            else { return nil }
+            return PlotPoint(id: index, date: day, value: value)
+        }
+        if points.count > 1 {
+            Chart(points) { point in
+                LineMark(x: .value(strings.text(.chartDate), point.date),
+                         y: .value(strings.maintenance("market.value"), point.value))
+            }
+            .chartYScale(domain: .automatic(includesZero: false))
+            .foregroundStyle(Color.accentColor)
+            .frame(height: 135)
+            .environment(\.timeZone, catalog.calendar?.calendar.timeZone ?? .gmt)
+            .accessibilityLabel(strings.maintenance("market.chart"))
+            .accessibilityIdentifier("maintenance-market-chart")
+        }
+    }
+
+    private func observations(_ observations: [MarketPoint]) -> some View {
+        LazyVStack(alignment: .leading, spacing: 9) {
+            Text(strings.maintenance("market.observations"))
+                .font(.headline).accessibilityAddTraits(.isHeader)
+            ForEach(Array(observations.reversed().enumerated()), id: \.offset) { index, point in
+                let date = MarketPresentation.displayDate(point.effectiveDate, quotedAt: point.quotedAt, strings: strings)
+                let label = MarketPresentation.source(point.sourceKind, key: point.sourceKey, strings: strings)
+                let units = point.currency ?? instrument?.quoteCurrency ?? target.quoteCurrency ?? ""
+                VStack(alignment: .leading, spacing: 5) {
+                    widthAwareFact(date, MarketPresentation.number(point.value, strings: strings) + (units.isEmpty ? "" : " " + units))
+                    Text([label, point.delayed ? strings.investment("delayed") : nil,
+                          point.effectiveDate == nil ? nil : strings.accountDate(point.quotedAt)]
+                        .compactMap { $0 }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("maintenance-market-observation-" + String(index))
+                Divider()
+            }
+        }
+        .accessibilityIdentifier("maintenance-market-observations")
+    }
+
+    private var manualEditor: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(strings.maintenance(target.isFX ? "market.addFX" : "market.addPrice")).font(.headline)
+            if target.isFX {
+                if allowChoosingPair {
+                    currencyPicker("market.base", value: $manualBase, id: "maintenance-market-manual-base")
+                    currencyPicker("market.counter", value: $manualQuote, id: "maintenance-market-manual-quote")
+                }
+                widthAwareFact(strings.maintenance("market.direction"), "1 " + manualBase + " = … " + manualQuote)
+                if manualBase == manualQuote {
+                    Text(strings.maintenance("market.distinctCurrencies")).foregroundStyle(.red)
+                }
+            }
+            let currency = target.isFX ? manualQuote : instrument?.quoteCurrency ?? ""
+            let rules = target.isFX
+                ? DecimalDraftRules(allowsNegative: false, integerDigits: 8, fractionDigits: 12)
+                : DecimalDraftRules(allowsNegative: false, integerDigits: 12, fractionDigits: 8)
+            ExactAmountField(title: strings.maintenance(target.isFX ? "market.rate" : "market.unitPrice"),
+                             draft: $value, currency: currency, rules: rules, displayFractionDigits: rules.fractionDigits,
+                             showError: false, focus: $amountFocused, strings: strings, accessibilityID: "maintenance-market-manual-value")
+            if let calendar = catalog.calendar, let today = calendar.day(catalog.today) {
+                Toggle(strings.maintenance("market.useDate"), isOn: Binding(
+                    get: { quoteDate != nil },
+                    set: { quoteDate = $0 ? today : nil }
+                ))
+                .accessibilityIdentifier("maintenance-market-manual-date-toggle")
+                if quoteDate != nil {
+                    DatePicker(strings.maintenance("market.effectiveDate"), selection: Binding(
+                        get: { quoteDate ?? today }, set: { quoteDate = $0 }
+                    ), in: ...today, displayedComponents: .date)
+                    .environment(\.calendar, calendar.calendar)
+                    .environment(\.timeZone, calendar.calendar.timeZone)
+                    .accessibilityIdentifier("maintenance-market-manual-date")
+                }
+                Text(catalog.timezone).font(.caption).foregroundStyle(.secondary)
+            }
+            if !target.isFX {
+                Toggle(strings.investment("delayed"), isOn: $delayed)
+                    .accessibilityIdentifier("maintenance-market-manual-delayed")
+            }
+            Text(strings.maintenance("market.manualSourceHelp")).font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    private func currencyPicker(_ key: String, value: Binding<String>, id: String) -> some View {
+        Picker(strings.maintenance(key), selection: value) {
+            ForEach(catalog.currencies, id: \.self) { code in Text(code).tag(code) }
+        }
+        .accessibilityIdentifier(id)
+    }
+
+    private var sourceEditor: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(strings.maintenance("market.changeSource")).font(.headline)
+            Picker(strings.maintenance("market.source"), selection: $sourceKind) {
+                ForEach(marketSources, id: \.self) { source in
+                    Text(MarketPresentation.configuredSource(source, strings: strings)).tag(source)
+                }
+            }
+            .accessibilityIdentifier("maintenance-market-source-kind")
+            if sourceKind == "provider" {
+                if target.isFX {
+                    widthAwareFact(strings.maintenance("market.provider"), MarketPresentation.provider(catalog.fxProvider) ?? catalog.fxProvider)
+                } else {
+                    let choices = catalog.instrumentProviders ?? ["yahoo_finance", "coingecko"]
+                    Picker(strings.maintenance("market.provider"), selection: $providerKey) {
+                        Text(strings.maintenance("market.chooseProvider")).tag("")
+                        ForEach(choices, id: \.self) { key in
+                            Text(MarketPresentation.provider(key) ?? key).tag(key)
+                        }
+                    }
+                    .accessibilityIdentifier("maintenance-market-source-provider")
+                    TextField(strings.maintenance("market.providerSymbol"), text: $providerSymbol)
+                        .textFieldStyle(.roundedBorder)
+                        .focused($symbolFocused)
+                        .accessibilityIdentifier("maintenance-market-source-symbol")
+                }
+            }
+        }
+    }
+
+    private func widthAwareFact(_ label: String, _ value: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            LabeledContent(label) { Text(value).monospacedDigit().textSelection(.enabled) }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(label).foregroundStyle(.secondary)
+                Text(value).monospacedDigit().textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack {
+            if working { ProgressView().controlSize(.small) }
+            if surface != .history {
+                Button(strings.catalog("catalog.cancel")) { closeDraft() }.keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("maintenance-market-editor-cancel")
+                Spacer()
+                Button(strings.directory("save")) {
+                    if surface == .manual { saveManual() } else { saveSource() }
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("maintenance-market-save")
+            } else {
+                Menu(strings.maintenance("market.actions")) {
+                    if canWriteManual {
+                        Button(strings.maintenance(target.isFX ? "market.addFX" : "market.addPrice"), action: startManual)
+                            .accessibilityIdentifier("maintenance-market-manual")
+                    }
+                    if canManage {
+                        Button(strings.maintenance("market.changeSource"), action: startSource)
+                            .accessibilityIdentifier("maintenance-market-source")
+                    }
+                    if canManage && currentSource == "provider" {
+                        Button(strings.maintenance("market.reviewTarget")) { onReview(target.request) }
+                            .accessibilityIdentifier("maintenance-market-review-target")
+                    }
+                }
+                .disabled(!canManage)
+                .accessibilityIdentifier("maintenance-market-actions")
+                Spacer()
+                Button(strings.maintenance("market.done")) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("maintenance-market-close")
+            }
+        }
+        .disabled(working)
+    }
+
+    private func load(_ query: Query) async {
+        detail = nil
+        detailFailed = false
+        do {
+            let value = try await MaintenanceClient.detail(paths, query.target, range: query.range, source: query.source)
+            guard !Task.isCancelled else { return }
+            detail = value
+        } catch {
+            if !Task.isCancelled { detailFailed = true }
+        }
+    }
+
+    private func startManual() {
+        value = ""
+        quoteDate = stagedManualDate
+        if case let .fx(base, quote) = target { manualBase = base; manualQuote = quote }
+        delayed = false
+        draftError = nil
+        surface = .manual
+    }
+
+    private func startSource() {
+        sourceKind = currentSource ?? "manual"
+        providerKey = instrument?.providerKey ?? ""
+        providerSymbol = instrument?.providerSymbol ?? instrument?.symbol ?? ""
+        draftError = nil
+        surface = .source
+    }
+
+    private func closeDraft() {
+        if allowChoosingPair { dismiss(); return }
+        draftError = nil
+        surface = .history
+    }
+
+    private func saveManual() {
+        guard !working && canWriteManual else { return }
+        let rules = target.isFX
+            ? DecimalDraftRules(allowsNegative: false, integerDigits: 8, fractionDigits: 12)
+            : DecimalDraftRules(allowsNegative: false, integerDigits: 12, fractionDigits: 8)
+        guard case .success(let canonical) = rules.parse(value, locale: strings.locale),
+              !target.isFX || MoneyText.direction(of: canonical) > 0 else {
+            draftError = strings.maintenance("market.invalidValue")
+            amountFocused = true
+            return
+        }
+        if target.isFX && (manualBase.isEmpty || manualQuote.isEmpty || manualBase == manualQuote) {
+            draftError = strings.maintenance("market.distinctCurrencies")
+            return
+        }
+        let destination: MarketTarget = target.isFX ? .fx(manualBase, manualQuote) : target
+        let timestamp = quoteDate.flatMap { catalog.calendar?.label($0) }
+            ?? Date.ISO8601FormatStyle(includingFractionalSeconds: true).format(Date())
+        working = true
+        draftError = nil
+        Task { @MainActor in
+            defer { working = false }
+            do {
+                let warning = try await MaintenanceClient.saveManual(paths, destination, value: canonical, quotedAt: timestamp, delayed: delayed)
+                if destination != target { target = destination; sourceOverride = nil }
+                finishWrite(warning)
+            } catch {
+                draftError = strings.maintenance("market.saveFailed")
+            }
+        }
+    }
+
+    private func saveSource() {
+        guard !working && canManage else { return }
+        let provider = sourceKind == "provider" && !target.isFX ? providerKey : nil
+        let symbol = provider == nil ? nil : providerSymbol.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let provider, provider.isEmpty || symbol == "" {
+            draftError = strings.maintenance("market.providerRequired")
+            symbolFocused = true
+            return
+        }
+        working = true
+        draftError = nil
+        Task { @MainActor in
+            defer { working = false }
+            do {
+                let warning = try await MaintenanceClient.setSource(paths, target, sourceKind: sourceKind,
+                                                                    providerKey: provider, providerSymbol: symbol)
+                sourceOverride = sourceKind
+                finishWrite(warning)
+            } catch {
+                draftError = strings.maintenance("market.saveFailed")
+            }
+        }
+    }
+
+    private func finishWrite(_ warning: String?) {
+        partial = warning != nil && warning != ""
+        receipt = strings.maintenance(partial ? "market.partialSaved" : "market.saved")
+        surface = .history
+        revision += 1
+        onSaved()
+    }
+}
+
+private extension MarketTarget {
+    var isFX: Bool { if case .fx = self { return true }; return false }
+    var quoteCurrency: String? { if case let .fx(_, quote) = self { return quote }; return nil }
+}
+
+private enum MarketPresentation {
+    static func instrumentName(_ instrument: MarketInstrument) -> String {
+        if let shortName = instrument.shortName, !shortName.isEmpty { return shortName }
+        return instrument.name
+    }
+
+    static func pairName(_ target: MarketTarget) -> String {
+        if case let .fx(base, quote) = target { return base + " / " + quote }
+        return ""
+    }
+
+    static func provider(_ raw: String?) -> String? {
+        switch raw {
+        case "yahoo_finance": "Yahoo Finance"
+        case "coingecko": "CoinGecko"
+        case "frankfurter": "Frankfurter"
+        case "ecb": "ECB"
+        default: nil
+        }
+    }
+
+    static func configuredSource(_ source: String?, strings: AppLocalization) -> String {
+        switch source {
+        case "manual", "provider", "agent":
+            strings.investmentLabel("quote", source ?? "")
+        default:
+            strings.maintenance("market.sourceMissing")
+        }
+    }
+
+    static func source(_ source: String, key: String?, strings: AppLocalization) -> String {
+        let label = configuredSource(source, strings: strings)
+        return provider(key).map { strings.text(.joinedDetails, label, $0) } ?? label
+    }
+
+    static func instant(_ value: String) -> Date? {
+        (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(value)) ??
+            (try? Date.ISO8601FormatStyle().parse(value))
+    }
+
+    static func displayDate(_ effectiveDate: String?, quotedAt: String, strings: AppLocalization) -> String {
+        if let effectiveDate, !effectiveDate.isEmpty { return strings.civilDate(effectiveDate) }
+        return strings.accountDate(quotedAt)
+    }
+
+    static func quoteValue(_ quote: MarketQuote, target: MarketTarget, strings: AppLocalization) -> String {
+        guard let value = quote.unitPrice ?? quote.rate ?? quote.value else { return strings.maintenance("market.noQuote") }
+        let digits = number(value, strings: strings)
+        if case let .fx(base, counter) = target {
+            return "1 " + (quote.baseCurrency ?? base) + " = " + digits + " " + (quote.quoteCurrency ?? counter)
+        }
+        return [digits, quote.currency].compactMap { $0 }.joined(separator: " ")
+    }
+
+    static func number(_ value: String, strings: AppLocalization) -> String {
+        let pieces = value.split(separator: ".", maxSplits: 1)
+        guard let whole = pieces.first else { return value }
+        var result = ""
+        for (index, digit) in whole.enumerated() {
+            if index > 0 && (whole.count - index) % 3 == 0 { result += strings.groupingSeparator }
+            result.append(digit)
+        }
+        if pieces.count > 1 { result += strings.decimalSeparator + String(pieces[1]) }
+        return result
+    }
+}
