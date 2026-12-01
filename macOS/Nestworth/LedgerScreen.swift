@@ -142,6 +142,7 @@ struct LedgerScreen: View {
                                 Divider()
                                 detailSurface(compact: false)
                                     .frame(width: Self.sideDetailWidth)
+                                    .accessibilityElement(children: .contain)
                                     .accessibilityIdentifier("ledger-detail-pane")
                             }
                         }
@@ -152,6 +153,7 @@ struct LedgerScreen: View {
                         if overlay {
                             detailSurface(compact: true)
                                 .background(Color(nsColor: .windowBackgroundColor))
+                                .accessibilityElement(children: .contain)
                                 .accessibilityIdentifier("ledger-detail-overlay")
                         }
                     }
@@ -333,7 +335,7 @@ struct LedgerScreen: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(Color(nsColor: .controlBackgroundColor))
-        .overlay(alignment: .bottom) { Divider() }
+        .overlay(alignment: .bottom) { recordSeparator }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("ledger-table-header")
@@ -375,7 +377,7 @@ struct LedgerScreen: View {
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(selected ? Color.accentColor.opacity(0.17) : .clear)
-            .overlay(alignment: .bottom) { Divider().opacity(0.6) }
+            .overlay(alignment: .bottom) { recordSeparator.opacity(0.6) }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -384,6 +386,11 @@ struct LedgerScreen: View {
         .accessibilityLabel(([date, kind, account] + amounts.map(\.spokenLabel)).joined(separator: ", "))
         .accessibilityIdentifier("ledger-row-" + activity.id)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var recordSeparator: some View {
+        Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1)
+            .accessibilityHidden(true)
     }
 
     private func compactActivityText(date: String, kind: String, account: String) -> some View {
