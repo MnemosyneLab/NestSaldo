@@ -36,6 +36,7 @@ struct AccountsScreen: View {
     let paths: LedgerPaths?
     let strings: AppLocalization
     @ObservedObject var navigation: AccountsNavigation
+    let openLedger: (String, String?) -> Void
 
     private struct Query: Equatable {
         let filter: LedgerAccountFilter
@@ -324,7 +325,13 @@ struct AccountsScreen: View {
         PageHeader(title: account.name, subtitle: [detail.record.institutionName,
                     strings.account("type." + account.accountType)].compactMap { $0 }.joined(separator: " · ")) {
             Menu {
+                Button(strings.text(.ledgerActivity)) { openLedger(account.id, nil) }
+                    .accessibilityIdentifier("account-ledger")
                 if !account.archived {
+                    Button(strings.ledger("entry.record")) { openLedger(account.id, suggestedActivity(for: account)) }
+                        .accessibilityIdentifier("account-record-activity")
+                    Divider()
+
                     Button(strings.account("edit")) { editor = Editor(record: detail.record) }
                         .accessibilityIdentifier("account-edit")
                 }
@@ -434,6 +441,15 @@ struct AccountsScreen: View {
 
     private func ownerName(_ id: String) -> String? {
         options?.members.first(where: { $0.id == id })?.name
+    }
+
+    private func suggestedActivity(for account: LedgerAccount) -> String {
+        if account.liability { return "debt_payment" }
+        switch account.trackingMode {
+        case "holdings": return "cash_balance"
+        case "manual_value": return "value_update"
+        default: return "money_added"
+        }
     }
 
     private func artwork(_ account: LedgerAccount) -> EntityIcon.Artwork {

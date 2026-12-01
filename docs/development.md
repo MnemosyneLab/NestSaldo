@@ -212,6 +212,51 @@ account ownership, archive observations, and activity effects. Collect native
 screenshots and UI traces in the run directory. Its process log records
 verified launch and teardown. The bridge log covers the Swift/C/Go contract.
 
+## Native Ledger Activity QA
+
+The bridge check runs the production Swift client against the linked Go
+archive. It uses a fresh synthetic ledger and a second process for
+persistence verification.
+
+```sh
+scripts/test-native-ledger-activity
+```
+
+For real-window checks, reuse the fixed QA bundle and the Accounts runner
+with a fresh run label:
+
+```sh
+qa_run="$(scripts/native-accounts-qa prepare activity activity-page activity-funding)"
+scripts/native-accounts-qa run \
+  "$PWD/.build/native-accounts/Build/Products/Debug/Nestworth QA.app" \
+  "$qa_run" empty complete reopen partial zh-Hans zh-Hant ja activity-page activity-funding
+```
+
+The `activity-page` ledger has 61 cash additions to Bank B on
+one civil day. Its newest item ends in `61`. Filter by that account, day and
+cash-addition type, select an entry, and load more to reach `01`. Check
+that the filters and selection persist.
+
+Complete has distinct Savings accounts at Bank B and Broker A, Zero
+balance, and a USD Credit card. Add CNY 12.3456 to Bank B and transfer CNY 2
+to Zero balance. Exercise Cancel and invalid input, reverse the transfer,
+and correct the original cash-in. In Reopen, verify the balances and links
+persist. Check date, account and type filters, selection, and Back in the
+compact detail.
+
+Run the cross-currency and repayment sequence in `activity-funding`. Send
+CNY 5 with a CNY 0.2501 source fee from Bank B to receive USD 1 in
+QA USD Cash. Review the effects before confirmation. Then pay the Credit
+card USD 0.5001 principal and USD 0.0101 fee from QA USD Cash. The remaining
+debt is USD 0.4999.
+
+Take readbacks with distinct labels before entering a preview, after
+cancelling, and after confirming, as in the Accounts workflow. Compare the
+activity, effect, correction group, mutation receipt and balance rows.
+The bridge check also covers stale preview rejection, fresh preview retry,
+duplicate confirmation and keyset paging with the same filter. Record
+observed UI coverage separately from the bridge log.
+
 ## Native first-launch QA
 
 Generate a native backup from the isolated Local Data fixture, then use its

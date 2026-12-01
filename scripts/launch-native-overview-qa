@@ -36,7 +36,7 @@ with sqlite3.connect(db.as_uri() + read_only, uri=True) as conn:
     marker = conn.execute("SELECT value FROM app_configuration WHERE key = 'qa.native_overview'").fetchone()
     assert marker is not None
     scenario = json.loads(marker[0])
-    assert scenario in ("complete", "partial", "empty", "accounts-empty")
+    assert scenario in ("complete", "partial", "empty", "accounts-empty", "activity-page", "activity-funding")
     households = conn.execute("SELECT name FROM households").fetchall()
     assert households == ([] if scenario == "empty" else [("Synthetic native overview QA",)])
 assert json.loads(preferences.read_text())["schema_version"] == 2

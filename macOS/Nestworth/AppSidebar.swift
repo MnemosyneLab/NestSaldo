@@ -12,6 +12,7 @@ struct AppSidebar: View {
     @AppStorage("sidebarCollapsed") private var sidebarCollapsed = false
     @State private var selection: SidebarPage = .overview
     @StateObject private var accountsNavigation = AccountsNavigation()
+    @StateObject private var ledgerNavigation = LedgerNavigation()
     @State private var narrowExpanded = false
     @Namespace private var navigationSpace
     @State private var rowFrames: [SidebarPage: CGRect] = [:]
@@ -86,7 +87,7 @@ struct AppSidebar: View {
             }
             .onChange(of: narrow) { dismissOverlay() }
         }
-        .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory || selection == .accounts))
+        .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory || selection == .accounts || selection == .transactions))
         .containerBackground(windowMaterial, for: .window)
         .onChange(of: settingsRequest) {
             selection = .settings
@@ -230,7 +231,9 @@ struct AppSidebar: View {
         case .overview:
             OverviewScreen(paths: paths, strings: strings, openAccount: openAccount)
         case .accounts:
-            AccountsScreen(paths: paths, strings: strings, navigation: accountsNavigation)
+            AccountsScreen(paths: paths, strings: strings, navigation: accountsNavigation, openLedger: openLedger)
+        case .transactions:
+            LedgerScreen(paths: paths, strings: strings, navigation: ledgerNavigation, openAccount: openAccount)
         case .settings:
             NativeSettingsScreen(paths: paths, strings: strings)
         case .directory:
@@ -248,6 +251,12 @@ struct AppSidebar: View {
     private func openAccount(_ id: String) {
         accountsNavigation.open(id)
         selection = .accounts
+        dismissOverlay()
+    }
+
+    private func openLedger(_ accountID: String, posting kind: String?) {
+        ledgerNavigation.open(account: accountID, posting: kind)
+        selection = .transactions
         dismissOverlay()
     }
 

@@ -8,11 +8,11 @@ cases=(empty complete partial zh-Hans zh-Hant ja)
 
 usage() {
     cat >&2 <<'USAGE'
-usage: native-accounts-qa prepare
+usage: native-accounts-qa prepare [LABEL [activity-page] [activity-funding]]
        native-accounts-qa run APP_PATH RUN_DIR CASE [CASE ...]
        native-accounts-qa readback RUN_DIR CASE LABEL
 
-Cases: empty, complete, reopen, partial, zh-Hans, zh-Hant, ja.
+Cases: empty, complete, reopen, partial, zh-Hans, zh-Hant, ja, activity-page, activity-funding.
 Use reopen for a second launch of the same complete ledger.
 USAGE
     exit 2
@@ -29,6 +29,8 @@ case_config() {
         complete) ;;
         reopen) seed=complete ;;
         partial) scenario=partial; appearance=dark; window=narrow ;;
+        activity-page) scenario=activity-page; appearance=dark ;;
+        activity-funding) scenario=activity-funding ;;
         zh-Hans) locale=zh-CN; appearance=dark; window=narrow ;;
         zh-Hant) locale=zh-TW; window=narrow ;;
         ja) locale=ja; appearance=dark ;;
@@ -95,11 +97,22 @@ with closing(sqlite3.connect(database.as_uri() + read_only, uri=True)) as db, db
             SELECT account_id, amount, currency, effective_at, activity_effect_id
             FROM account_cash_values ORDER BY account_id, currency, effective_at, created_at, id
             """),
+        "activities": rows("""
+            SELECT id, kind, reason, effective_at, effective_local_date, note, reverses_activity_id,
+                   correction_group_id, transaction_fx_rate
+            FROM activities ORDER BY effective_at, created_at, id
+            """),
         "activity_effects": rows("""
             SELECT e.id, e.account_id, e.activity_id, a.kind, a.reason, a.effective_local_date, e.direction,
-                   e.amount, e.currency
+                   e.amount, e.currency, e.role, e.target, e.classification
             FROM activity_effects e JOIN activities a ON a.id = e.activity_id
             ORDER BY a.effective_at, e.activity_id, e.sequence
+            """),
+        "correction_groups": rows("""
+            SELECT id, original_activity_id, replacement_activity_id FROM activity_correction_groups ORDER BY id
+            """),
+        "activity_receipts": rows("""
+            SELECT mutation_id, activity_id FROM activity_mutation_keys ORDER BY mutation_id
             """),
         "account_states": rows("""
             SELECT account_id, effective_at, archived_at, include_in_net_worth,
@@ -114,9 +127,16 @@ PY
 
 case "${1:-}" in
     prepare)
-        [[ "$#" == 1 ]] || usage
+        for extra in "${@:3}"; do
+            case "$extra" in
+                activity-page|activity-funding) cases+=("$extra") ;;
+                *) usage ;;
+            esac
+        done
+        label="${2:-}"
+        [[ -z "$label" || "$label" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || usage
         mkdir -p "$runs"
-        run="$(mktemp -d "$runs/run.XXXXXX")"
+        run="$(mktemp -d "$runs/run.${label:+$label.}XXXXXX")"
         mkdir -p "$run/results" "$run/screenshots" "$root/.build/native-accounts/go-cache"
         export SDKROOT="${SDKROOT:-$(xcrun --sdk macosx --show-sdk-path)}"
         export GOCACHE="${GOCACHE:-$root/.build/native-accounts/go-cache}"

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
-kind="${1:?expected accounts, directory, local-data, preferences or external-mcp}"
+kind="${1:?expected accounts, activity, directory, local-data, preferences or external-mcp}"
 app="$root/macOS/Nestworth"
 scenarios=(complete empty)
 case "$kind" in
@@ -11,6 +11,11 @@ case "$kind" in
         clients=("$app/AccountClient.swift" "$app/DirectoryClient.swift")
         scenarios=(complete partial accounts-empty)
         cases=(mutate reopen partial accounts-empty) ;;
+    activity)
+        source=LedgerActivityBridgeChecks
+        clients=("$app/LedgerClient.swift" "$app/AccountClient.swift" "$app/DirectoryClient.swift")
+        scenarios=(complete accounts-empty)
+        cases=(mutate reopen accounts-empty) ;;
     directory)
         source=DirectoryBridgeChecks
         clients=("$app/DirectoryClient.swift")
