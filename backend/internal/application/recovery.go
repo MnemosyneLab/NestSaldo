@@ -91,8 +91,7 @@ func NewRecovery(liveDBPath string, runtime BackupRuntime, app *Service) *Recove
 	}
 }
 
-// SetBeforeRestore connects app-owned replication shutdown to both local and
-// cloud restores. It runs after candidate validation and explicit confirmation.
+// SetBeforeRestore registers a hook after candidate validation and explicit confirmation.
 func (r *Recovery) SetBeforeRestore(fn func(context.Context) error) { r.beforeRestore = fn }
 
 func (r *Recovery) InspectBackup(ctx context.Context, sourcePath string) (RestorePreview, error) {

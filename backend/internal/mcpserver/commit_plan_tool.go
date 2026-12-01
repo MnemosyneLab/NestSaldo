@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/google/uuid"
 	"github.com/MnemosyneLab/NestworthUI/backend/internal/agentcapability"
 	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
 	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
+	"github.com/google/uuid"
 )
 
 // CommitPlanRequest is the commit_plan envelope. operationId is optional only
@@ -97,7 +97,7 @@ func (s *Service) commitPlanTool(server *toolSet) {
 		}
 		route, err := s.resolveCommitPlanRoute(ctx, operationID, in.Input.PlanID)
 		if err != nil {
-			return Response{}, capabilityError(err)
+			return Response{}, safeError(err)
 		}
 		value, err := s.executeWithRecovery(ctx, operationID, route.receiptTool, in.Input, route.recoverable, func(ctx context.Context) (any, error) { return route.run(s, ctx, in.Input) })
 		if err != nil {
@@ -121,10 +121,16 @@ func routeForCommitReceipt(prior Operation) (commitPlanRoute, error) {
 	return commitPlanRoute{}, fail("conflict", "operationId was already used with different arguments")
 }
 
+// An invalid preview identifier is rejected before any operation is admitted.
+type unsubmittedCommitPlan struct{ error }
+
+func (e unsubmittedCommitPlan) Unwrap() error     { return e.error }
+func (unsubmittedCommitPlan) NotDispatched() bool { return true }
+
 func (s *Service) resolveCommitPlanRoute(ctx context.Context, operationID, planID string) (commitPlanRoute, error) {
 	id, err := uuid.Parse(planID)
 	if err != nil {
-		return commitPlanRoute{}, unsubmittedCapability{fail("validation", "planId must be a UUID returned by a preview tool")}
+		return commitPlanRoute{}, unsubmittedCommitPlan{fail("validation", "planId must be a UUID returned by a preview tool")}
 	}
 	prior, receiptErr := s.GetOperation(operationID)
 	if receiptErr == nil && (prior.Status == "succeeded" || prior.Status == "failed") {
@@ -155,7 +161,7 @@ func (s *Service) resolveCommitPlanRoute(ctx context.Context, operationID, planI
 				}
 				return commitPlanRoute{}, fail("operation_outcome_unknown", "reviewed plan unavailable; inspect the original operation receipt and current data")
 			}
-			return commitPlanRoute{}, unsubmittedCapability{fail("validation", "planId does not reference a committable preview plan")}
+			return commitPlanRoute{}, unsubmittedCommitPlan{fail("validation", "planId does not reference a committable preview plan")}
 		}
 		return route, nil
 	}

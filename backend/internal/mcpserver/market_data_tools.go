@@ -122,9 +122,6 @@ func (s *Service) marketDataTools(server *toolSet, mode string) {
 	closed := false
 	registerTool(server, &agentcapability.Definition{Name: "import_market_data", Description: "Atomically append, correct or retract 1-100 Agent-supplied quotes (instrument latest, raw close or unit NAV; per-instrument closed-day facts with kind closed, date, optional timezone and provenance and no value or currency; FX latest or daily_reference) with source evidence. Identify the exact instrument first. Unit NAV is not cumulative NAV or annualized yield; a daily date is the source market/NAV/reference date, not the lookup date; latest needs the actual quotedAt. Corrections and withdrawals need an existing Agent quoteId. Providers are never contacted. Quotes commit before the snapshot rebuild, so check snapshotStatus and scan_data_health: a successful import does not mean complete data.", Effect: agentcapability.Write, Annotations: &agentcapability.Annotations{IdempotentHint: true, OpenWorldHint: &closed}}, func(ctx context.Context, in Mutation[application.AgentMarketDataInput]) (Response, error) {
 		value, err := s.executeWithRecovery(ctx, in.OperationID, "import_market_data", in.Input, true, func(ctx context.Context) (any, error) {
-			if s.builtinSessionID != "" {
-				return s.app.ImportBuiltinAgentMarketData(ctx, s.builtinSessionID, in.OperationID, in.Input)
-			}
 			return s.app.ImportAgentMarketData(ctx, in.OperationID, in.Input)
 		})
 		if err != nil {

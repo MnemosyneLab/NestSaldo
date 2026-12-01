@@ -11,9 +11,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
 	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/apierror"
+	"github.com/google/uuid"
 )
 
 type Operation struct {
@@ -131,14 +131,6 @@ func (s *Service) executeWithRecovery(ctx context.Context, id, tool string, inpu
 	s.operationMu.Lock()
 	defer s.operationMu.Unlock()
 	if err = ctx.Err(); err != nil {
-		if _, observing := ctx.Value(fullSubmissionKey{}).(*fullSubmissionObservation); observing {
-			if _, priorErr := s.GetOperation(id); priorErr != nil {
-				var wire *apierror.WireError
-				if errors.As(priorErr, &wire) && wire.Code == "not_found" {
-					observeCancelledBeforeNewOperation(ctx)
-				}
-			}
-		}
 		return nil, err
 	}
 	createdAt := time.Now().UTC().Format(time.RFC3339Nano)
@@ -150,7 +142,6 @@ func (s *Service) executeWithRecovery(ctx context.Context, id, tool string, inpu
 			return prior, nil
 		}
 		if prior.Status == "failed" && !(recoverable && prior.Error != nil && prior.Error.Code == "not_found") {
-			observeFailedReceipt(ctx, prior)
 			return nil, prior.Error
 		}
 		if !recoverable {
@@ -188,7 +179,6 @@ func (s *Service) executeWithRecovery(ctx context.Context, id, tool string, inpu
 		return nil, fail("operation_outcome_unknown", "Write outcome could not be saved; inspect current data before retrying")
 	}
 	if callErr != nil {
-		observeFailedReceipt(ctx, op)
 		return nil, op.Error
 	}
 	return op, nil

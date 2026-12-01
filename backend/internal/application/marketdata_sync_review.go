@@ -5,8 +5,8 @@ import (
 	"maps"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
+	"github.com/google/uuid"
 )
 
 const marketSyncReviewTTL = 15 * time.Minute
@@ -75,7 +75,7 @@ func (s *Service) ReviewMarketDataSync(ctx context.Context, request SyncRequest)
 		preview.ReviewID = uuid.NewString()
 		preview.ExpiresAt = preview.AsOf.Add(marketSyncReviewTTL)
 		review.preview, review.day = preview, day
-		review.version = s.MobileDataVersion()
+		review.version = s.WorkspaceVersion()
 		review.work.workspace, review.work.epoch = s.workspaceIdentity(), s.refreshEpoch.Load()
 		s.syncMu.Lock()
 		if s.syncReviews == nil {
@@ -113,7 +113,7 @@ func (s *Service) ConfirmMarketDataSync(ctx context.Context, request SyncRequest
 		day, _, err := domain.LocalCivilDate(now, review.work.zone)
 		if err != nil ||
 			now.Before(review.preview.AsOf) || !now.Before(review.preview.ExpiresAt) || day != review.day ||
-			review.version != s.MobileDataVersion() || review.work.workspace != s.workspaceIdentity() ||
+			review.version != s.WorkspaceVersion() || review.work.workspace != s.workspaceIdentity() ||
 			review.work.epoch != s.refreshEpoch.Load() || review.work.provider != s.reviewProviderSnapshotLocked() || review.quoteTTL != s.QuoteCacheTTL() {
 			return staleMarketSyncReview()
 		}

@@ -52,12 +52,6 @@ func TestAgentAccountReadDirectHoldingsAndFrozenDetail(t *testing.T) {
 		t.Fatal("GUI identity arrays leaked into summary")
 	}
 
-	// In-process and HTTP dispatch expose the same financial rows and fields.
-	local := newLocal(t, fx, ReadOnly)
-	localResult := localData(t, local, "get_account_valuations", args, false)
-	assertCompactRead(t, localResult)
-	productJSONEqual(t, localResult["sections"], initial["sections"])
-
 	// A source change must not affect the old capture's inline or later pages.
 	original := section["items"].([]any)[0].(map[string]any)
 	if _, err := fx.app.AppendManualInstrumentQuote(t.Context(), domain.InstrumentID(original["instrumentId"].(string)), "9.87654321", "2026-10-13T12:00:00Z", false); err != nil {

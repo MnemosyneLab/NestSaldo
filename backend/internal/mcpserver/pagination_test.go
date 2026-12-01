@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
+	"github.com/google/uuid"
 )
 
 func TestUnifiedPageFrozenScopeAndFinancialItem(t *testing.T) {
@@ -138,7 +138,7 @@ func TestUnifiedPageLiveQueryAuthentication(t *testing.T) {
 	}
 }
 
-func TestUnifiedRulesFinalEmptyAndInProcessParity(t *testing.T) {
+func TestUnifiedRulesFinalEmpty(t *testing.T) {
 	fx := newLedgerFixture(t)
 
 	external := ledgerSession(t, fx)
@@ -146,46 +146,38 @@ func TestUnifiedRulesFinalEmptyAndInProcessParity(t *testing.T) {
 	for range 3 {
 		call(t, external, "create_investment_review_rule", map[string]any{"operationId": uuid.NewString(), "input": ReviewV2RuleInput{RuleID: uuid.NewString(), MutationID: uuid.NewString(), Name: "Synthetic paging rule", Enabled: true, Severity: "notice", Spec: spec}}, false)
 	}
-	local := newLocal(t, fx, ReadOnly)
-	for _, adapter := range []string{"http", "local"} {
-		t.Run(adapter, func(t *testing.T) {
-			read := func(name string, args any) map[string]any {
-				if adapter == "local" {
-					return localData(t, local, name, args, false)
-				}
-				return call(t, external, name, args, false)["data"].(map[string]any)
+	read := func(name string, args any) map[string]any {
+		return call(t, external, name, args, false)["data"].(map[string]any)
+	}
+	page := read("list_investment_review_rules", map[string]any{"limit": 2})
+	seen := map[string]bool{}
+	calls := 0
+	for {
+		calls++
+		for _, row := range page["items"].([]any) {
+			id := row.(map[string]any)["id"].(string)
+			if seen[id] {
+				t.Fatal("duplicate rule")
 			}
-			page := read("list_investment_review_rules", map[string]any{"limit": 2})
-			seen := map[string]bool{}
-			calls := 0
-			for {
-				calls++
-				for _, row := range page["items"].([]any) {
-					id := row.(map[string]any)["id"].(string)
-					if seen[id] {
-						t.Fatal("duplicate rule")
-					}
-					seen[id] = true
-				}
-				info := page["page"].(map[string]any)
-				if info["consistency"] != "live" {
-					t.Fatal(info)
-				}
-				if info["hasMore"] == false {
-					if info["nextCursor"] != nil || len(page["items"].([]any)) != 0 {
-						t.Fatal("false completeness", page)
-					}
-					break
-				}
-				if calls > 4 {
-					t.Fatal("nonprogressing cursor")
-				}
-				page = read("get_read_page", map[string]any{"cursor": info["nextCursor"], "limit": 2})
+			seen[id] = true
+		}
+		info := page["page"].(map[string]any)
+		if info["consistency"] != "live" {
+			t.Fatal(info)
+		}
+		if info["hasMore"] == false {
+			if info["nextCursor"] != nil || len(page["items"].([]any)) != 0 {
+				t.Fatal("false completeness", page)
 			}
-			if len(seen) != 3 || calls != 3 {
-				t.Fatal("missing rules or final empty", len(seen), calls)
-			}
-		})
+			break
+		}
+		if calls > 4 {
+			t.Fatal("nonprogressing cursor")
+		}
+		page = read("get_read_page", map[string]any{"cursor": info["nextCursor"], "limit": 2})
+	}
+	if len(seen) != 3 || calls != 3 {
+		t.Fatal("missing rules or final empty", len(seen), calls)
 	}
 }
 

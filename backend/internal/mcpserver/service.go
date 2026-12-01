@@ -20,9 +20,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
 )
 
 const ChangedEvent = "agent.data.changed"
@@ -69,9 +69,6 @@ type Service struct {
 	endpoint                string
 	lastError               string
 	changed                 func()
-	// Only in-process hosts set this. The application uses a disjoint business
-	// receipt keyspace; external MCP retains its legacy UUID keys.
-	builtinSessionID string
 }
 
 // Directory isolates credentials and receipts for each settings/database pair.

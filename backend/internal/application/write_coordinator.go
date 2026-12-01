@@ -6,8 +6,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/google/uuid"
 	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
+	"github.com/google/uuid"
 )
 
 // ExclusiveKind names the operation that currently owns the exclusive write
@@ -108,20 +108,6 @@ func (c *WriteCoordinator) releasePreviewRead() {
 	c.writers--
 	c.cond.Broadcast()
 	c.mu.Unlock()
-}
-
-// Capture the version while releasing a mobile read, including any derived
-// maintenance. A cursor must neither certify a later write nor stale itself.
-func (c *WriteCoordinator) releaseSnapshotVersion(written bool) string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if written {
-		c.revision++
-	}
-	c.writers--
-	version := c.nonce + ":" + strconv.FormatUint(c.revision, 10)
-	c.cond.Broadcast()
-	return version
 }
 
 func (c *WriteCoordinator) previewToken() string {

@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/shopspring/decimal"
 	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
+	"github.com/shopspring/decimal"
 )
 
 type Service struct {
@@ -41,12 +41,6 @@ type Service struct {
 
 	syncMu                sync.Mutex
 	latestRun             *latestRefreshRun
-	latestSnapshot        *MobileMarketJob // Shared desktop/MCP/mobile latest work, guarded by syncMu.
-	mobileJobsMu          sync.Mutex
-	mobileJobs            map[string]*MobileMarketJob
-	mobileJobCurrent      string
-	mobileJobsWG          sync.WaitGroup
-	mobileMarketChanged   func()
 	syncJobs              map[string]*syncJobState
 	syncReviews           map[string]marketSyncReview
 	currentSyncID         string
@@ -1636,3 +1630,6 @@ func applyOptionalIcon(target **string, keys []string) error {
 	*target = &key
 	return nil
 }
+
+// WorkspaceVersion identifies the ledger state used by prepared changes.
+func (s *Service) WorkspaceVersion() string { return s.writes.previewToken() }

@@ -16,14 +16,11 @@ each run that needs isolation.
 ## Go checks
 
 Run affected packages first. Run broader checks when the change affects shared
-backend behavior. The backend and Eino provider are separate modules. Run these
-commands from the repository root for each module you need to check.
+backend behavior. Run these commands from the repository root.
 
 ```sh
 (cd backend && GOWORK=off go test -mod=readonly ./...)
 (cd backend && GOWORK=off go vet -mod=readonly ./...)
-(cd backend/providers/einoopenai && GOWORK=off go test -mod=readonly ./...)
-(cd backend/providers/einoopenai && GOWORK=off go vet -mod=readonly ./...)
 ```
 
 Format changed Go files with `gofmt`. Record which checks ran and which need
