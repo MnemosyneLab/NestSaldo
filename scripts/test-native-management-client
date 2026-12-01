@@ -60,7 +60,7 @@ case "$kind" in
         source=PreferencesBridgeChecks
         clients=("$app/PreferencesClient.swift")
         scenarios=(complete)
-        cases=(themes themes-reopen themes-reopen-legacy) ;;
+        cases=(themes themes-reopen themes-reopen-legacy themes-reopen-reset) ;;
     external-mcp)
         source=ExternalMCPBridgeChecks
         clients=("$app/ExternalMCPClient.swift")
@@ -108,6 +108,9 @@ run_checks() {
         (cd "$root/backend" && "${GO_EXECUTABLE:-go}" run -mod=readonly ./cmd/native-overview-qa-seed \
             -dir "$run/$scenario" -scenario "$scenario") > "$run/$scenario.json"
     done
+    if [[ "$kind" == themes ]]; then
+        mv "$run/complete/preferences.json" "$run/complete/seeded-preferences.json"
+    fi
     "$root/scripts/build-native-bridge" "$build"
     xcrun swiftc -swift-version 6 -parse-as-library -sdk "$SDKROOT" -module-cache-path "$build/modules" \
         -import-objc-header "$root/bridge/include/NestworthBridge.h" \

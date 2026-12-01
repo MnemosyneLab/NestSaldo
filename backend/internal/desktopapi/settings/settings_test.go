@@ -201,7 +201,7 @@ func TestResetRestoresDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Reset: %v", err)
 	}
-	if reset != want || reset.Appearance != appsettings.AppearanceSystem || reset.Accent != appsettings.AccentIndigo {
+	if reset != want || reset.Appearance != appsettings.AppearanceSystem || reset.Accent != appsettings.AccentSystem {
 		t.Fatalf("Reset() = %+v, want defaults", reset)
 	}
 	loaded, err := service.Load()

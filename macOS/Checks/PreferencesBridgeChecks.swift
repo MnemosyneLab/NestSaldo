@@ -17,6 +17,11 @@ enum PreferencesBridgeChecks {
         case "themes": try await themes(paths)
         case "themes-reopen": try await reopenTheme(paths)
         case "themes-reopen-legacy": try await reopenLegacyTheme(paths)
+        case "themes-reopen-reset":
+            let loaded = try await PreferencesClient.load(paths: paths)
+            try check(loaded.preferences.accent == "system" && loaded.preferences.appearance == "system",
+                      "System defaults were lost on reopen")
+            print("Fresh process: System Default and System appearance persisted after reset.")
         case "mutate": try await mutate(paths)
         case "reopen": try await reopen(paths)
         case "removed":
@@ -38,9 +43,15 @@ enum PreferencesBridgeChecks {
     }
 
     private static func themes(_ paths: LedgerPaths) async throws {
+        let settings = URL(filePath: paths.settings)
+        try check(!FileManager.default.fileExists(atPath: settings.path), "Expected a fresh settings path")
+        let startup = try await ManagementConnection.shared.startup(
+            paths: paths, timezone: TimeZone.current.identifier, reopening: false
+        )
+        try check(startup.state == .ready, "Expected an initialized synthetic ledger")
         let initial = try await PreferencesClient.load(paths: paths)
         var expected = initial.preferences
-        try check(expected.appearance == "system" && expected.accent == "indigo", "Unexpected defaults")
+        try check(expected.appearance == "system" && expected.accent == "system", "Unexpected defaults")
         for accent in ["mint", "sky", "peach", "system", "indigo", "lavender", "warm_copper", "glacier_blue"] {
             let saved = try await PreferencesClient.save(paths: paths, changes: ["accent": accent])
             expected.accent = accent
@@ -52,7 +63,6 @@ enum PreferencesBridgeChecks {
             try check(saved.preferences == expected, "Appearance changed another preference: \(appearance)")
         }
 
-        let settings = URL(filePath: paths.settings)
         let bytesBeforeInvalid = try Data(contentsOf: settings)
         do {
             _ = try await PreferencesClient.save(paths: paths, changes: ["accent": "unknown_palette"])
@@ -64,7 +74,7 @@ enum PreferencesBridgeChecks {
         let bytesAfterInvalid = try Data(contentsOf: settings)
         try check(afterInvalid.preferences == expected && bytesAfterInvalid == bytesBeforeInvalid,
                   "An invalid accent modified settings")
-        print("Eight valid accent IDs, three independent appearance values, and atomic rejection passed.")
+        print("Initial System defaults, eight valid accent IDs, three independent appearance values, and atomic rejection passed.")
     }
 
     private static func reopenTheme(_ paths: LedgerPaths) async throws {
@@ -83,9 +93,9 @@ enum PreferencesBridgeChecks {
         try check(loaded.preferences.accent == "sky" && loaded.preferences.appearance == "dark",
                   "Reopening rewrote the legacy accent")
         let reset = try await PreferencesClient.reset(paths: paths)
-        try check(reset.preferences.accent == "indigo" && reset.preferences.appearance == "system",
-                  "Reset should restore Indigo and System")
-        print("Fresh process: legacy sky unchanged. Reset restored Indigo and System.")
+        try check(reset.preferences.accent == "system" && reset.preferences.appearance == "system",
+                  "Reset should restore System Default and System appearance")
+        print("Fresh process: legacy sky unchanged. Reset restored System Default and System appearance.")
     }
 
     private static func mutate(_ paths: LedgerPaths) async throws {

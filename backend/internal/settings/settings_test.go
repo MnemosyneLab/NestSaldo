@@ -86,6 +86,43 @@ func TestAccentIdentifiersRemainStableInPresentationFile(t *testing.T) {
 	}
 }
 
+func TestStoreDefaultsOnlyUnspecifiedThemePreferences(t *testing.T) {
+	cases := []struct {
+		name       string
+		file       string
+		appearance Appearance
+		accent     Accent
+		status     LoadStatus
+	}{
+		{"missing file", "", AppearanceSystem, AccentSystem, LoadStatusMissing},
+		{"missing accent and appearance", `{"schema_version":2}`, AppearanceSystem, AccentSystem, LoadStatusClean},
+		{"saved appearance", `{"schema_version":2,"appearance":"dark"}`, AppearanceDark, AccentSystem, LoadStatusClean},
+		{"saved accent", `{"schema_version":2,"accent":"indigo"}`, AppearanceSystem, AccentIndigo, LoadStatusClean},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "preferences.json")
+			if tc.file != "" {
+				if err := os.WriteFile(path, []byte(tc.file), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, status, err := NewStore(path).LoadWithStatus()
+			if err != nil || status != tc.status || got.Accent != tc.accent || got.Appearance != tc.appearance {
+				t.Fatalf("got accent %q, appearance %q, status %v, error %v", got.Accent, got.Appearance, status, err)
+			}
+			saved, err := os.ReadFile(path)
+			if tc.file == "" {
+				if !os.IsNotExist(err) {
+					t.Fatalf("loading missing preferences created or changed the path: %v", err)
+				}
+			} else if err != nil || string(saved) != tc.file {
+				t.Fatalf("loading preferences changed the file: %v", err)
+			}
+		})
+	}
+}
+
 func TestDefaultUsesFrankfurterForFX(t *testing.T) {
 	if DefaultFXProvider != FXProviderFrankfurter {
 		t.Fatalf("DefaultFXProvider = %q, want %q", DefaultFXProvider, FXProviderFrankfurter)

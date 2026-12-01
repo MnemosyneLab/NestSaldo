@@ -14,7 +14,7 @@ General Settings offers System Default, Deep Indigo, Mist Violet, Warm Copper an
 | `warm_copper`, `glacier_blue` | New independent presets. |
 | `mint`, `sky`, `peach` | Saved legacy colors retain their IDs and native control tints. The active legacy color appears under Saved legacy color. |
 
-The initialized default and Reset continue to choose Indigo and System appearance. Theme options leave the separate appearance preference independent. The Go settings service retains the same JSON and bridge fields.
+New configurations and missing theme preferences use System Default and System appearance. Each missing value defaults independently of the other. Restore defaults explicitly returns both preferences to System. Existing saved theme IDs are read as stored, including Indigo and Lavender. The Go settings service retains the same JSON and bridge fields.
 
 ## Shared roles
 

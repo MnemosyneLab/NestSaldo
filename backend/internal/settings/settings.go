@@ -127,7 +127,7 @@ func Default() Settings {
 	return Settings{
 		SchemaVersion:     CurrentSchemaVersion,
 		Appearance:        AppearanceSystem,
-		Accent:            AccentIndigo,
+		Accent:            AccentSystem,
 		Language:          LanguageSystem,
 		Timezone:          TimezoneSystem,
 		WeekStart:         WeekStartMonday,
