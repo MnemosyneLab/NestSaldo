@@ -45,6 +45,7 @@ struct OnboardingScreen: View {
     @State private var busy = false
     @State private var issue: String?
     @State private var issueField: Field?
+    @State private var preferredField: Field = .household
     @State private var preview: LocalRestorePreview?
     @State private var terminalIssue: String?
     @FocusState private var focus: Field?
@@ -118,6 +119,7 @@ struct OnboardingScreen: View {
             VStack(spacing: 10) {
                 Button(strings.text(.onboardingCreate)) {
                     clearIssue()
+                    preferredField = .household
                     step = .create
                 }
                 .buttonStyle(.borderedProminent)
@@ -228,7 +230,7 @@ struct OnboardingScreen: View {
                 focus = issueField
             }
         }
-        .defaultFocus($focus, .household, priority: .userInitiated)
+        .defaultFocus($focus, preferredField, priority: .userInitiated)
         .task {
             await Task.yield()
             focus = .household
@@ -372,6 +374,7 @@ struct OnboardingScreen: View {
             case nil: issue = strings.text(.onboardingCreateError)
             }
         }
+        if let issueField { preferredField = issueField }
     }
 
     private func chooseBackup() {
