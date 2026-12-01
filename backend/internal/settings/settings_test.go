@@ -50,6 +50,42 @@ func TestStoreRoundTripUsesPrivateAtomicFile(t *testing.T) {
 	}
 }
 
+func TestAccentIdentifiersRemainStableInPresentationFile(t *testing.T) {
+	for _, raw := range []string{"indigo", "lavender", "mint", "sky", "peach", "system", "warm_copper", "glacier_blue"} {
+		t.Run(raw, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "settings.json")
+			value := Default()
+			value.Accent = Accent(raw)
+			value.Appearance = AppearanceDark
+			if err := NewStore(path).Save(value); err != nil {
+				t.Fatalf("save %q: %v", raw, err)
+			}
+			written, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var stored struct {
+				Accent     string `json:"accent"`
+				Appearance string `json:"appearance"`
+			}
+			if err := jsoncodec.Unmarshal(written, &stored); err != nil {
+				t.Fatal(err)
+			}
+			if stored.Accent != raw || stored.Appearance != "dark" {
+				t.Fatalf("stored values = %+v", stored)
+			}
+			got, status, err := NewStore(path).LoadWithStatus()
+			if err != nil || got.Accent != value.Accent || got.Appearance != AppearanceDark || status != LoadStatusClean {
+				t.Fatalf("reopened %q: %+v, status %v, error %v", raw, got, status, err)
+			}
+			reopened, err := os.ReadFile(path)
+			if err != nil || !bytes.Equal(reopened, written) {
+				t.Fatalf("preference read changed presentation file: %v", err)
+			}
+		})
+	}
+}
+
 func TestDefaultUsesFrankfurterForFX(t *testing.T) {
 	if DefaultFXProvider != FXProviderFrankfurter {
 		t.Fatalf("DefaultFXProvider = %q, want %q", DefaultFXProvider, FXProviderFrankfurter)

@@ -31,11 +31,14 @@ const (
 type Accent string
 
 const (
-	AccentIndigo   = Accent("indigo")
-	AccentLavender = Accent("lavender")
-	AccentMint     = Accent("mint")
-	AccentSky      = Accent("sky")
-	AccentPeach    = Accent("peach")
+	AccentIndigo      = Accent("indigo")
+	AccentLavender    = Accent("lavender")
+	AccentMint        = Accent("mint")
+	AccentSky         = Accent("sky")
+	AccentPeach       = Accent("peach")
+	AccentSystem      = Accent("system")
+	AccentWarmCopper  = Accent("warm_copper")
+	AccentGlacierBlue = Accent("glacier_blue")
 )
 
 type Language string
@@ -242,7 +245,10 @@ func AllLanguages() []Language {
 }
 
 func AllAccents() []Accent {
-	return []Accent{AccentIndigo, AccentLavender, AccentMint, AccentSky, AccentPeach}
+	return []Accent{
+		AccentIndigo, AccentLavender, AccentMint, AccentSky, AccentPeach,
+		AccentSystem, AccentWarmCopper, AccentGlacierBlue,
+	}
 }
 
 func validAccent(value Accent) bool {
