@@ -7,6 +7,9 @@ named **Nestworth QA**
 the SwiftUI sidebar. Use the QA launcher to populate that page from an
 explicit synthetic ledger. A direct launch shows the ledger setup message.
 
+From the repository root, run `scripts/macos-build package` to build
+`dist/Nestworth QA.app`. See the [local build and cleanup commands](../docs/development.md#package-a-local-release-app).
+
 See the [native overview QA workflow](../docs/development.md#native-overview-qa)
 for the build, isolated seed, launch and test commands.
 

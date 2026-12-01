@@ -6,6 +6,34 @@ target Apple silicon (arm64) and macOS 27.0 or later. Native acceptance
 currently covers macOS 27.2.1. Use `GO_EXECUTABLE` to point the Xcode build
 phase to Go when it is installed outside the standard Homebrew or Go paths.
 
+## Package a local Release app
+
+From the repository root, run:
+
+```sh
+scripts/macos-build package
+open "dist/Nestworth QA.app"
+```
+
+The command uses the shared Nestworth QA scheme in Release mode, verifies the
+bundle and its signature, and replaces `dist/Nestworth QA.app` after a
+successful build. The app uses the QA bundle ID and ad hoc signing. Each
+package run cleans up its temporary Xcode build directory and reuses the Go
+build and module caches in `.build/` by default.
+
+## Clean local build outputs
+
+```sh
+scripts/macos-build clean               # Preview
+scripts/macos-build clean --apply       # Remove build outputs and keep Go caches
+scripts/macos-build clean --all --apply # Also remove the repo-local Go caches
+```
+
+The cleanup scope is the repository's `.build/` directory. Package the app
+again after a full cleanup to regenerate the build caches. Finish any manual
+Xcode or test builds before running cleanup. Keep packaged apps in `dist/`
+and QA data in `.local/`.
+
 ## Native overview QA
 
 Run the following from the repository root. Start each run with a fresh,
