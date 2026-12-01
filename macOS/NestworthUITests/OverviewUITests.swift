@@ -263,6 +263,34 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testSidebarDragSelectsOnDropAndCancelsOutsideNavigation() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        let overview = app.buttons["sidebar-overview"]
+        let accounts = app.buttons["sidebar-accounts"]
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        let start = overview.coordinate(withNormalizedOffset: center)
+        XCTAssertTrue(overview.wait(for: \.isSelected, toEqual: true, timeout: 5))
+
+        NSLog("NESTWORTH_SIDEBAR_DRAG_BEGIN")
+        start.click(forDuration: 0.15, thenDragTo: accounts.coordinate(withNormalizedOffset: center),
+                    withVelocity: .slow, thenHoldForDuration: 1.0)
+        NSLog("NESTWORTH_SIDEBAR_DRAG_END")
+        XCTAssertTrue(accounts.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        label(app, "page-placeholder", contains: accounts.label)
+
+        // Starting on an unselected row must not activate it when the drop is cancelled.
+        let detail = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+        start.click(forDuration: 0.15, thenDragTo: detail)
+        XCTAssertTrue(accounts.isSelected)
+        label(app, "page-placeholder", contains: accounts.label)
+
+        overview.click()
+        XCTAssertTrue(overview.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCTAssertTrue(app.staticTexts["page-placeholder"].waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
     func testSidebarCollapseKeepsNavigationAndLedger() async throws {
         let app = try runningApp()
         defer { app.terminate() }

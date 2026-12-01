@@ -10,8 +10,13 @@ struct AppSidebar: View {
     @AppStorage("sidebarCollapsed") private var sidebarCollapsed = false
     @State private var selection: SidebarPage = .overview
     @State private var narrowExpanded = false
+    @Namespace private var navigationSpace
+    @State private var rowFrames: [SidebarPage: CGRect] = [:]
+    @State private var visibleNavigation = CGRect.zero
+    @GestureState private var drag: SidebarDrag?
     @Environment(\.accessibilityShowBorders) private var showControlBorders
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -41,17 +46,21 @@ struct AppSidebar: View {
                         .contentShape(Rectangle())
                         .onTapGesture(perform: dismissOverlay)
                         .accessibilityHidden(true)
+                        .transition(.identity)
                 }
             }
             .overlay(alignment: .leading) {
                 sidebar(collapsed: mode == .rail)
                     .frame(width: mode.sidebarWidth)
+                    .clipped()
                     .background {
                         if mode == .overlay {
                             overlayMaterial
                         }
                     }
             }
+            .animation(sidebarAnimation, value: sidebarCollapsed)
+            .animation(narrow ? sidebarAnimation : nil, value: narrowExpanded)
             .toolbarBackgroundVisibility(mode == .docked ? .hidden : .visible, for: .windowToolbar)
             .toolbar {
                 ToolbarItem(placement: .navigation) {
@@ -71,10 +80,14 @@ struct AppSidebar: View {
                     .accessibilityIdentifier("sidebar-toggle")
                 }
             }
-            .onChange(of: narrow) { _, _ in dismissOverlay() }
+            .onChange(of: narrow) { dismissOverlay() }
         }
         .containerBackground(windowMaterial, for: .window)
         .navigationTitle(strings.text(selection.title))
+    }
+
+    private var sidebarAnimation: Animation? {
+        reduceMotion ? nil : .smooth(duration: 0.24)
     }
 
     private var windowMaterial: AnyShapeStyle {
@@ -86,6 +99,12 @@ struct AppSidebar: View {
     private func contentSurface(docked: Bool) -> some View {
         let radius: CGFloat = 12
         return detail
+            .keyframeAnimator(initialValue: 1.0, trigger: selection) { content, opacity in
+                content.opacity(opacity)
+            } keyframes: { _ in
+                MoveKeyframe(reduceMotion ? 1.0 : 0.45)
+                CubicKeyframe(1.0, duration: reduceMotion ? 0 : 0.16)
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipShape(.rect(bottomLeadingRadius: radius))
             .background {
@@ -125,19 +144,31 @@ struct AppSidebar: View {
         VStack(spacing: 0) {
             GeometryReader { viewport in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        brand(collapsed: collapsed)
-                        rows([.overview, .accounts, .liquidity, .investments], collapsed: collapsed)
-                        group(.activity, pages: [.reviews, .transactions], collapsed: collapsed)
-                        group(.insights, pages: [.assetHistory, .returns, .assetChanges], collapsed: collapsed)
+                    ZStack(alignment: .topLeading) {
+                        VStack(alignment: .leading, spacing: 14) {
+                            brand(collapsed: collapsed)
+                            rows([.overview, .accounts, .liquidity, .investments], collapsed: collapsed)
+                            group(.activity, pages: [.reviews, .transactions], collapsed: collapsed)
+                            group(.insights, pages: [.assetHistory, .returns, .assetChanges], collapsed: collapsed)
 
-                        Spacer(minLength: 6)
+                            Spacer(minLength: 6)
 
-                        group(.manage, pages: [.directory, .maintenance, .componentPreview, .settings], collapsed: collapsed)
+                            group(.manage, pages: [.directory, .maintenance, .componentPreview, .settings], collapsed: collapsed)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 12)
+                        .frame(minHeight: viewport.size.height)
+
+                        if let frame = rowFrames[drag?.source ?? selection] {
+                            selectionGlass(in: frame)
+                                .layoutPriority(-1)
+                                .zIndex(drag != nil && !reduceTransparency ? 1 : -1)
+                        }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 12)
-                    .frame(minHeight: viewport.size.height)
+                    .coordinateSpace(.named(navigationSpace))
+                }
+                .onScrollGeometryChange(for: CGRect.self) { $0.visibleRect } action: { _, rect in
+                    visibleNavigation = rect
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(strings.text(.navigation))
@@ -146,6 +177,41 @@ struct AppSidebar: View {
 
             preferences(collapsed: collapsed)
         }
+    }
+
+    private func selectionGlass(in frame: CGRect) -> some View {
+        let lifted = drag != nil
+        let translation = drag?.translation ?? .zero
+        let glass: Glass = lifted ? .clear : .regular.tint(.accentColor.opacity(0.14))
+        let settle: Animation? = reduceMotion || lifted ? nil : .spring(duration: 0.24, bounce: 0.12)
+        return Capsule()
+            .fill(reduceTransparency ? Color(nsColor: .controlBackgroundColor) : .clear)
+            .overlay {
+                if reduceTransparency && colorScheme == .dark { Capsule().fill(.white.opacity(0.12)) }
+            }
+            .glassEffect(reduceTransparency ? .identity : glass.interactive(), in: .capsule)
+            .opacity(lifted && !reduceTransparency ? 0.62 : 1)
+            .frame(width: frame.width, height: frame.height)
+            .scaleEffect(x: lifted && !reduceMotion ? 1.025 : 1, y: lifted && !reduceMotion ? 1.14 : 1)
+            .offset(x: frame.minX + min(7, max(-7, translation.width * 0.16)),
+                    y: frame.minY + translation.height)
+            .animation(settle, value: lifted)
+            .animation(settle, value: selection)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private func slideSelection(from page: SidebarPage) -> some Gesture {
+        DragGesture(minimumDistance: 5, coordinateSpace: .named(navigationSpace))
+            .updating($drag) { value, state, _ in
+                state = SidebarDrag(source: page, translation: value.translation)
+            }
+            .onEnded { value in
+                guard visibleNavigation.contains(value.location),
+                      let target = rowFrames.first(where: { $0.value.contains(value.location) }) else { return }
+                selection = target.key
+                dismissOverlay()
+            }
     }
 
     @ViewBuilder
@@ -201,7 +267,7 @@ struct AppSidebar: View {
             ForEach(pages, id: \.self) { page in
                 let title = strings.text(page.title)
                 let selected = selection == page
-                let rowShape = RoundedRectangle(cornerRadius: 8)
+                let rowShape = Capsule()
                 Button {
                     selection = page
                     dismissOverlay()
@@ -216,14 +282,6 @@ struct AppSidebar: View {
                         .font(.callout.weight(selected ? .semibold : .regular))
                         .padding(.horizontal, collapsed ? 0 : 9)
                         .frame(maxWidth: .infinity, minHeight: 31, alignment: collapsed ? .center : .leading)
-                        .background {
-                            if selected {
-                                rowShape.fill(Color(nsColor: .controlBackgroundColor))
-                                if colorScheme == .dark {
-                                    rowShape.fill(.white.opacity(0.12))
-                                }
-                            }
-                        }
                         .contentShape(rowShape)
                         .overlay {
                             if showControlBorders {
@@ -234,6 +292,12 @@ struct AppSidebar: View {
                         }
                 }
                 .buttonStyle(.plain)
+                .onGeometryChange(for: CGRect.self) { [navigationSpace] proxy in
+                    proxy.frame(in: .named(navigationSpace))
+                } action: { frame in
+                    rowFrames[page] = frame
+                }
+                .highPriorityGesture(slideSelection(from: page))
                 .help(title)
                 .accessibilityLabel(title)
                 .accessibilityAddTraits(selected ? [.isSelected] : [])
@@ -293,6 +357,11 @@ struct AppSidebar: View {
     }
 }
 
+private struct SidebarDrag {
+    let source: SidebarPage
+    let translation: CGSize
+}
+
 private enum SidebarMode {
     case docked, rail, overlay
 
@@ -314,7 +383,11 @@ private struct SidebarLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 8) {
             configuration.icon.frame(width: 18)
-            if !collapsed { configuration.title }
+            if !collapsed {
+                configuration.title
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
         }
     }
 }
