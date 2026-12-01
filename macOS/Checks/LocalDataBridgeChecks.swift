@@ -42,7 +42,8 @@ enum LocalDataBridgeChecks {
         let unrelated = Data("Existing unrelated file".utf8)
         try unrelated.write(to: sentinel, options: .withoutOverwriting)
         let before = try await LocalDataClient.status(paths)
-        try check(!before.last.available && before.suggestedName.hasSuffix(".nestworthui-backup"), "Unexpected initial backup status")
+        try check(!before.last.available && !before.suggestedStem.hasSuffix(".nestworthui-backup") &&
+                  before.suggestedStem + ".nestworthui-backup" == before.suggestedName, "Save panel default must have one extension")
 
         _ = try await PreferencesClient.save(paths: paths, changes: ["appearance": "dark", "dateFormat": "day-first"])
         let created = try await LocalDataClient.backup(paths, destination: output, replace: false)

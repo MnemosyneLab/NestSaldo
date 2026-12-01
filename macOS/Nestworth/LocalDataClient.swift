@@ -10,6 +10,10 @@ struct LocalBackupStatus: Decodable, Sendable {
     }
     let last: Last
     let suggestedName: String
+
+    // The Go filename includes the archive extension. NSSavePanel supplies
+    // that extension itself when its allowed content type is configured.
+    var suggestedStem: String { (suggestedName as NSString).deletingPathExtension }
 }
 
 struct LocalBackupResult: Decodable, Sendable {

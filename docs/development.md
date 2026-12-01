@@ -158,8 +158,15 @@ scripts/test-native-overview "$qa_run" "$PWD/.build/native-overview" settings
 ```
 
 Use `NESTWORTHUI_QA_ONLY_CASE` to repeat one UI method and retain earlier logs
-and result bundles. The `saved` appearance argument to the QA launcher uses the
-persisted appearance when verifying a restart. Set `NESTWORTHUI_QA_LANGUAGE`
+and result bundles. The QA launcher uses the saved appearance by default. An explicit `system`,
+`light` or `dark` argument provides a per-launch override. Set `NESTWORTHUI_QA_LANGUAGE`
 only when the scenario calls for a language override. Keep screenshots of
 credentials outside the evidence set. Standalone checks generate their own
 synthetic ledgers and do not launch a window.
+
+```sh
+scripts/test-native-directory
+scripts/test-native-preferences
+scripts/test-native-local-data
+scripts/test-native-external-mcp
+```

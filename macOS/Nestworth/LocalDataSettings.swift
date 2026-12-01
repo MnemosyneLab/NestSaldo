@@ -142,9 +142,10 @@ struct SettingsLocalDataView: View {
             let panel = NSSavePanel()
             panel.title = strings.localData("backup")
             panel.prompt = strings.localData("save")
-            panel.nameFieldStringValue = state?.suggestedName ?? "Nestworth.nestworthui-backup"
             panel.allowedContentTypes = [fileType]
             panel.allowsOtherFileTypes = false
+            panel.isExtensionHidden = false
+            panel.nameFieldStringValue = state?.suggestedStem ?? "Nestworth"
             panel.canCreateDirectories = true
             guard panel.runModal() == .OK, let url = panel.url else { return }
             createBackup(url, replace: false)
