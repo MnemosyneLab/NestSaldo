@@ -24,6 +24,19 @@ struct AssetChangesContext: Decodable, Sendable {
 
         var id: String { key }
         var range: WealthHistoryRange { .init(from: from, to: to) }
+
+        var width: LedgerPeriodWidth? {
+            switch key {
+            case "1d": .days(1)
+            case "1w": .days(7)
+            case "1m": .months(1)
+            case "3m": .months(3)
+            case "6m": .months(6)
+            case "1y": .months(12)
+            case "all": .entireHistory
+            default: nil
+            }
+        }
     }
 
     let timezone, originDate, today, lastClosedDate, baseCurrency: String

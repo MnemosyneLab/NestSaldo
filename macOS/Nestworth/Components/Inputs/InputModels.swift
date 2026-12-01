@@ -50,6 +50,12 @@ struct LedgerDayRange: Equatable {
     }
 }
 
+enum LedgerPeriodWidth {
+    case days(Int)
+    case months(Int)
+    case entireHistory
+}
+
 struct LedgerCalendar: Sendable {
     let calendar: Calendar
 
@@ -94,7 +100,34 @@ struct LedgerCalendar: Sendable {
         return range(start: start, end: date)
     }
 
-    func adjacent(to range: LedgerDayRange, forward: Bool) -> LedgerDayRange? {
+    func adjacent(to range: LedgerDayRange, forward: Bool, width: LedgerPeriodWidth? = nil) -> LedgerDayRange? {
+        if let width {
+            switch width {
+            case .entireHistory:
+                return nil
+            case .days(let count):
+                if forward, let start = calendar.date(byAdding: .day, value: 1, to: range.end),
+                   let end = calendar.date(byAdding: .day, value: count - 1, to: start) {
+                    return self.range(start: start, end: end)
+                }
+                if !forward, let end = calendar.date(byAdding: .day, value: -1, to: range.start) {
+                    return ending(on: end, days: count)
+                }
+                return nil
+            case .months(let count):
+                if forward, let start = calendar.date(byAdding: .day, value: 1, to: range.end),
+                   let next = calendar.date(byAdding: .month, value: count, to: start),
+                   let end = calendar.date(byAdding: .day, value: -1, to: next) {
+                    return self.range(start: start, end: end)
+                }
+                if !forward, let start = calendar.date(byAdding: .month, value: -count, to: range.start),
+                   let end = calendar.date(byAdding: .day, value: -1, to: range.start) {
+                    return self.range(start: start, end: end)
+                }
+                return nil
+            }
+        }
+
         let days = (calendar.dateComponents([.day], from: range.start, to: range.end).day ?? 0) + 1
         let offset = forward ? days : -days
         guard let start = calendar.date(byAdding: .day, value: offset, to: range.start),

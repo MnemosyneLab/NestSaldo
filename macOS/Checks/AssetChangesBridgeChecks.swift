@@ -25,7 +25,9 @@ enum AssetChangesBridgeChecks {
         let context = try await AssetChangesClient.context(paths)
         switch CommandLine.arguments[1] {
         case "asset-changes": try await attributed(paths, context, balanced: false)
-        case "asset-changes-balanced": try await attributed(paths, context, balanced: true)
+        case "asset-changes-balanced":
+            try presetNavigation()
+            try await attributed(paths, context, balanced: true)
         case "partial": try await partial(paths, context)
         case "accounts-empty":
             try require(context.originDate == context.today && context.defaultRange == nil &&
@@ -37,6 +39,24 @@ enum AssetChangesBridgeChecks {
 
     private static func require(_ condition: Bool, _ message: String) throws {
         if !condition { throw AssetChangesCheckFailure(description: message) }
+    }
+
+    private static func presetNavigation() throws {
+        let calendar = LedgerCalendar(timeZone: .gmt)
+        guard let first = calendar.day("2028-02-01"), let end = calendar.day("2028-02-29"),
+              let month = calendar.range(start: first, end: end),
+              let previous = calendar.adjacent(to: month, forward: false, width: .months(1)),
+              let next = calendar.adjacent(to: month, forward: true, width: .months(1)) else {
+            throw AssetChangesCheckFailure(description: "Could not shift a leap-year calendar month.")
+        }
+        try require(calendar.label(previous.start) == "2028-01-01" &&
+                    calendar.label(previous.end) == "2028-01-31" &&
+                    calendar.label(next.start) == "2028-03-01" &&
+                    calendar.label(next.end) == "2028-03-31",
+                    "named month preset did not preserve calendar-month width")
+        try require(calendar.adjacent(to: month, forward: true, width: .entireHistory) == nil,
+                    "All History should not advance to another period.")
+        print("Range navigation: adjacent calendar months stay whole across leap February.")
     }
 
     private static func date(_ context: AssetChangesContext, offset: Int) throws -> String {

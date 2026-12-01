@@ -84,8 +84,11 @@ final class WealthHistoryNavigation: ObservableObject {
 
     func openFromChanges(_ day: String, range: WealthHistoryRange) {
         canReturnToChanges = true
-        if let context { applyChanges(day, range: range, context: context) }
-        else { pendingChanges = (day, range) }
+        if let context, context.closedDays?.contains(day) == true {
+            applyChanges(day, range: range, context: context)
+        } else {
+            pendingChanges = (day, range)
+        }
     }
 
     private func applyChanges(_ day: String, range: WealthHistoryRange, context: WealthHistoryContext) {

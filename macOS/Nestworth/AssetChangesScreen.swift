@@ -47,6 +47,7 @@ final class AssetChangesNavigation: ObservableObject {
     @Published var metric = "net_worth"
     @Published var granularity = "day"
     @Published var scrollID: String?
+    @Published var selectedShortcut: String?
     @Published var canReturnToHistory = false
 
     private var paths: LedgerPaths?
@@ -69,6 +70,7 @@ final class AssetChangesNavigation: ObservableObject {
         selectedCategory = nil
         selectedPeriod = nil
         scrollID = nil
+        selectedShortcut = nil
         canReturnToHistory = pendingHistory != nil
     }
 
@@ -79,6 +81,7 @@ final class AssetChangesNavigation: ObservableObject {
             applyHistory(pendingHistory.range, account: pendingHistory.account, context: context)
         } else if query.from.isEmpty || query.from < context.originDate || query.to > context.lastClosedDate {
             setRange(context.defaultRange)
+            selectedShortcut = nil
         }
     }
 
@@ -97,6 +100,7 @@ final class AssetChangesNavigation: ObservableObject {
 
     func reset() {
         query = AssetChangesQuery(from: context?.defaultFrom ?? "", to: context?.defaultTo ?? "")
+        selectedShortcut = nil
     }
 
     private func applyHistory(_ range: WealthHistoryRange, account: String?, context: AssetChangesContext) {
@@ -110,6 +114,7 @@ final class AssetChangesNavigation: ObservableObject {
             updated.scopeId = account
         }
         query = updated
+        selectedShortcut = nil
         mode = .drivers
     }
 }
@@ -307,12 +312,13 @@ struct AssetChangesScreen: View {
             }
             let shortcuts: [LedgerDateRangePicker.Shortcut] = (context.presets ?? []).compactMap { preset in
                 guard let range = context.localRange(preset.range) else { return nil }
-                return .init(title: strings.assetLabel("preset", preset.key, fallback: strings.assetPeriod(preset.range)),
-                             range: range)
+                return .init(id: preset.key, title: strings.assetLabel("preset", preset.key, fallback: strings.assetPeriod(preset.range)),
+                             range: range, width: preset.width)
             }
             LedgerDateRangePicker(title: strings.asset("period"), selection: range, dates: dates, referenceDay: last,
                                   strings: strings, accessibilityID: "asset-changes-range",
-                                  allowedDays: first...last, maximumDays: context.maxDays, shortcuts: shortcuts)
+                                  allowedDays: first...last, maximumDays: context.maxDays, shortcuts: shortcuts,
+                                  selectedShortcut: $navigation.selectedShortcut)
         }
     }
 
