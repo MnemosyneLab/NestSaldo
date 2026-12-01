@@ -31,6 +31,7 @@ struct AssetChangesInspector: View {
     let openLedger: (AssetChangeDayLink) -> Void
     let openWealthHistory: (String) -> Void
     let dismiss: () -> Void
+    var openReturns: (() -> Void)? = nil
 
     @State private var result: Result?
     @State private var failed = false
@@ -65,6 +66,12 @@ struct AssetChangesInspector: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
+            }
+            if let openReturns {
+                Divider()
+                Button(strings.performance("viewInvestmentReturns"), action: openReturns)
+                    .padding(16)
+                    .accessibilityIdentifier("asset-driver-to-returns")
             }
         }
         .frame(minWidth: 350, idealWidth: 535, maxWidth: 570, minHeight: 320, idealHeight: 530, maxHeight: 620)

@@ -49,8 +49,10 @@ final class AssetChangesNavigation: ObservableObject {
     @Published var scrollID: String?
     @Published var selectedShortcut: String?
     @Published var canReturnToHistory = false
+    @Published private(set) var canReturnToReturns = false
 
     private var paths: LedgerPaths?
+    private var pendingReturns: AssetChangesQuery?
     private var pendingHistory: (range: WealthHistoryRange, account: String?)?
 
     var readyQuery: AssetChangesQuery? {
@@ -72,14 +74,19 @@ final class AssetChangesNavigation: ObservableObject {
         scrollID = nil
         selectedShortcut = nil
         canReturnToHistory = pendingHistory != nil
+        canReturnToReturns = pendingReturns != nil
     }
 
     func setContext(_ context: AssetChangesContext) {
         self.context = context
-        if let pendingHistory {
+        if let pendingReturns {
+            self.pendingReturns = nil
+            applyReturns(pendingReturns)
+        } else if let pendingHistory {
             self.pendingHistory = nil
             applyHistory(pendingHistory.range, account: pendingHistory.account, context: context)
-        } else if query.from.isEmpty || query.from < context.originDate || query.to > context.lastClosedDate {
+        } else if query.from.isEmpty || (!canReturnToReturns &&
+                  (query.from < context.originDate || query.to > context.lastClosedDate)) {
             setRange(context.defaultRange)
             selectedShortcut = nil
         }
@@ -96,6 +103,20 @@ final class AssetChangesNavigation: ObservableObject {
         canReturnToHistory = true
         if let context { applyHistory(range, account: account, context: context) }
         else { pendingHistory = (range, account) }
+    }
+
+    func openFromReturns(_ exactQuery: AssetChangesQuery) {
+        canReturnToReturns = true
+        if context == nil { pendingReturns = exactQuery }
+        else { applyReturns(exactQuery) }
+    }
+
+    private func applyReturns(_ exactQuery: AssetChangesQuery) {
+        query = exactQuery
+        selectedShortcut = nil
+        selectedDriver = nil
+        mode = .drivers
+        scrollID = "asset-changes-heading"
     }
 
     func reset() {
@@ -127,6 +148,8 @@ struct AssetChangesScreen: View {
     let openWealthHistory: (String, WealthHistoryRange) -> Void
     let returnToHistory: () -> Void
     let openMaintenance: (WealthHistoryRange) -> Void
+    let openReturns: (ReturnAnalysisNavigation.Handoff) -> Void
+    let returnToReturns: () -> Void
 
     private struct Request: Equatable {
         let query: AssetChangesQuery?
@@ -258,6 +281,13 @@ struct AssetChangesScreen: View {
 
     private func heading(_ context: AssetChangesContext, query: AssetChangesQuery) -> some View {
         VStack(alignment: .leading, spacing: 5) {
+            if navigation.canReturnToReturns {
+                Button(action: returnToReturns) {
+                    Label(strings.performance("backToReturns"), systemImage: "chevron.left")
+                }
+                .buttonStyle(.link)
+                .accessibilityIdentifier("asset-changes-back-returns")
+            }
             if navigation.canReturnToHistory {
                 Button(action: returnToHistory) {
                     Label(strings.asset("backToHistory"), systemImage: "chevron.left")
@@ -405,6 +435,12 @@ struct AssetChangesScreen: View {
             Label(strings.asset("openClosingHistory"), systemImage: "calendar")
         }
         .accessibilityIdentifier("asset-changes-to-history")
+        Button {
+            openReturns(.init(query: query))
+        } label: {
+            Label(strings.performance("viewInvestmentReturns"), systemImage: "chart.xyaxis.line")
+        }
+        .accessibilityIdentifier("asset-changes-to-returns")
         if report.status != "ok" || report.residualIssueCount > 0 {
             Button(strings.asset("reviewData")) { openMaintenance(query.range) }
                 .accessibilityIdentifier("asset-changes-to-maintenance")
@@ -619,15 +655,27 @@ struct AssetChangesScreen: View {
         }
         let dismiss = { inspection = nil }
         let item: AssetChangesInspector.Item
+        var returnType: String?
         switch selection.detail {
         case .driver(let row):
+            switch row.bucket {
+            case "dividend_interest": returnType = "dividend_interest"
+            case "price_change", "fx_impact", "fx_conversion_spread", "fee": returnType = "total_return"
+            default: break
+            }
             item = .driver(key: row.bucket, title: driverName(row), amount: row.amount)
         case .category(let row, let type):
             item = .category(key: row.key, type: type, title: AssetChangesInspector.dimensionName(row, strings: strings, context: context),
                              amount: row.amount)
         }
+        let returns: (() -> Void)? = returnType.map { type in
+            {
+                afterSheet = { openReturns(.init(query: query, returnType: type)) }
+                inspection = nil
+            }
+        }
         return AssetChangesInspector(item: item, paths: paths, query: query, context: context, strings: strings,
-                                     openLedger: ledger, openWealthHistory: history, dismiss: dismiss)
+                                     openLedger: ledger, openWealthHistory: history, dismiss: dismiss, openReturns: returns)
     }
 
     private func failure(_ error: Error, title: String, retry: @escaping () -> Void) -> some View {
@@ -678,12 +726,13 @@ struct AssetChangesScreen: View {
     }
 }
 
-private struct AssetChangesFilters: View {
+struct AssetChangesFilters: View {
     @Binding var query: AssetChangesQuery
     let context: AssetChangesContext
     let strings: AppLocalization
     let reset: () -> Void
     let done: () -> Void
+    var cashTitle: String? = nil
 
     @State private var draft: AssetChangesQuery?
 
@@ -766,7 +815,7 @@ private struct AssetChangesFilters: View {
                 Text(strings.asset("nativeCurrency")).tag("native")
             }
             .accessibilityIdentifier("asset-changes-valuation")
-            Toggle(strings.asset("includeCash"), isOn: binding(\.includeCash))
+            Toggle(cashTitle ?? strings.asset("includeCash"), isOn: binding(\.includeCash))
                 .accessibilityIdentifier("asset-changes-include-cash")
         }
     }

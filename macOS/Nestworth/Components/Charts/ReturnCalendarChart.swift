@@ -6,7 +6,6 @@ struct ReturnCalendarChart: View {
     @State private var chosenMonth: String?
     @State private var yearView = false
     @State private var metric = ReturnCalendarValue.Metric.amount
-    @Environment(\.colorScheme) private var scheme
 
     private var month: ReturnCalendarYear.Month? {
         data.months.first { $0.id == chosenMonth } ?? data.months.last
@@ -48,9 +47,14 @@ struct ReturnCalendarChart: View {
                         Divider()
                     }
                     if yearView {
-                        yearGrid(selection)
+                        let months = Dictionary(uniqueKeysWithValues: data.months.map { ($0.id, $0.summary) })
+                        ReturnCalendarGrid(period: .year(data.year), values: months, metric: metric, strings: strings,
+                                           selected: selection.wrappedValue, canOpen: { months[$0] != nil },
+                                           onSelect: { selection.wrappedValue = $0 })
                     } else if let month {
-                        monthGrid(month, selection)
+                        ReturnCalendarGrid(period: .month(month.id), values: month.days, metric: metric, strings: strings,
+                                           selected: selection.wrappedValue, canOpen: { month.days[$0] != nil },
+                                           onSelect: { selection.wrappedValue = $0 })
                     }
                     if let entry = entries.first(where: { $0.id == selection.wrappedValue }) {
                         Divider()
@@ -89,10 +93,7 @@ struct ReturnCalendarChart: View {
     }
 
     private func monthLabel(_ id: String, includeYear: Bool = true) -> String {
-        guard let date = NetWorthTrend.date(id + "-01") else { return id }
-        var style = Date.FormatStyle().month(.wide).locale(strings.locale)
-        style.timeZone = NetWorthTrend.civilTimeZone
-        return date.formatted(includeYear ? style.year() : style)
+        ReturnCalendarGrid.monthLabel(id, strings: strings, includeYear: includeYear)
     }
 
     private func exact(_ value: ReturnCalendarValue, _ metric: ReturnCalendarValue.Metric) -> String {
@@ -131,54 +132,103 @@ struct ReturnCalendarChart: View {
         }
     }
 
-    private func yearGrid(_ selection: Binding<String?>) -> some View {
+}
+
+struct ReturnCalendarGrid: View {
+    enum Period {
+        case month(String)
+        case year(Int)
+    }
+
+    let period: Period
+    let values: [String: ReturnCalendarValue]
+    let metric: ReturnCalendarValue.Metric
+    let strings: AppLocalization
+    let selected: String?
+    var weekStart: String? = nil
+    var ledgerToday: String? = nil
+    var openDayTitle: String? = nil
+    var includesAdjacentDays = false
+    var range: WealthHistoryRange? = nil
+    let canOpen: (String) -> Bool
+    let onSelect: (String) -> Void
+
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        switch period {
+        case .month(let month): monthGrid(month)
+        case .year(let year): yearGrid(year)
+        }
+    }
+
+    static func monthLabel(_ id: String, strings: AppLocalization, includeYear: Bool = true) -> String {
+        guard let date = NetWorthTrend.date(id + "-01") else { return id }
+        var style = Date.FormatStyle().month(.wide).locale(strings.locale)
+        style.timeZone = NetWorthTrend.civilTimeZone
+        return date.formatted(includeYear ? style.year() : style)
+    }
+
+    private func yearGrid(_ year: Int) -> some View {
         LazyVGrid(columns: [.init(.adaptive(minimum: 98), spacing: 5)], spacing: 5) {
             ForEach(1...12, id: \.self) { index in
-                let id = String(format: "%04d-%02d", data.year, index)
-                cell(id, label: monthLabel(id, includeYear: false), value: data.months.first { $0.id == id }?.summary,
-                     selection: selection)
+                let id = String(format: "%04d-%02d", year, index)
+                cell(id, label: Self.monthLabel(id, strings: strings, includeYear: false), dimmed: false)
             }
         }
     }
 
-    private func monthGrid(_ month: ReturnCalendarYear.Month, _ selection: Binding<String?>) -> some View {
+    private func monthGrid(_ monthID: String) -> some View {
         var calendar = NetWorthTrend.civilCalendar
         calendar.locale = strings.locale
-        let first = calendar.firstWeekday
+        let first = weekStart.map { $0 == "sunday" ? 1 : 2 } ?? calendar.firstWeekday
         let weekdays = calendar.shortStandaloneWeekdaySymbols
         let columns = Array(repeating: GridItem(.flexible(minimum: 0), spacing: 4), count: 7)
+        let civil = LedgerCalendar(timeZone: NetWorthTrend.civilTimeZone)
+        let month = civil.day(monthID + "-01")
+        let days = month.flatMap { calendar.range(of: .day, in: .month, for: $0)?.count } ?? 0
+        let leading = month.map { (calendar.component(.weekday, from: $0) - first + 7) % 7 } ?? 0
+        let slots = includesAdjacentDays ? ((leading + days + 6) / 7) * 7 : leading + days
         return LazyVGrid(columns: columns, spacing: 4) {
             ForEach(0..<7, id: \.self) { offset in
                 Text(weekdays[(first - 1 + offset) % 7]).font(.caption.weight(.medium))
                     .foregroundStyle(.secondary).lineLimit(1)
             }
-            ForEach(0..<month.leadingSpaces(firstWeekday: first), id: \.self) { _ in
-                Color.clear.frame(height: 1).accessibilityHidden(true)
-            }
-            ForEach(month.dayIDs(), id: \.self) { id in
-                cell(id, label: String(Int(id.suffix(2)) ?? 0), value: month.days[id], selection: selection)
+            ForEach(0..<slots, id: \.self) { index in
+                if (includesAdjacentDays || index >= leading), let month,
+                   let date = calendar.date(byAdding: .day, value: index - leading, to: month) {
+                    let id = civil.label(date)
+                    cell(id, label: strings.count(calendar.component(.day, from: date)), dimmed: !id.hasPrefix(monthID))
+                } else {
+                    Color.clear.frame(height: 1).accessibilityHidden(true)
+                }
             }
         }
     }
 
-    private func cell(_ id: String, label: String, value: ReturnCalendarValue?, selection: Binding<String?>) -> some View {
+    private func cell(_ id: String, label: String, dimmed: Bool) -> some View {
+        let value = values[id]
         let row = value?.row(id: id, metric: metric)
         let digits = row?.percentage ?? row?.amount?.amount
         let sign = digits.map(MoneyText.direction)
         let tone: ProductTone = sign == 1 ? .success : sign == -1 ? .loss : .neutral
         let color = tone.color(in: scheme)
-        let compact = sign == 1 ? "↑" : sign == -1 ? "↓" : sign == 0 ? "0" : "—"
-        let shown = digits.map { (sign == 1 ? "+" : "") + $0 + (metric == .rate ? "%" : "") } ?? "—"
-        let selected = id == selection.wrappedValue
+        let open = id == ledgerToday
+        let compact = sign == 1 ? "↑" : sign == -1 ? "↓" : sign == 0 ? strings.count(0) : strings.text(.notAvailableMark)
+        let shown = digits.map { (sign == 1 ? "+" : "") + $0.replacingOccurrences(of: ".", with: strings.decimalSeparator)
+            + (metric == .rate ? "%" : "") } ?? strings.text(.notAvailableMark)
+        let isSelected = id == selected
+        let inRange = range.map { id >= $0.from && id <= $0.to } ?? false
         let shape = RoundedRectangle(cornerRadius: 6)
         return Button {
-            selection.wrappedValue = id
+            onSelect(id)
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 1) {
-                    Text(label).lineLimit(1)
+                    Text(label).lineLimit(1).foregroundStyle(dimmed ? Color.secondary : Color.primary)
                     Spacer(minLength: 0)
-                    if row?.state == .partial { Image(systemName: "circle.lefthalf.filled") }
+                    if open { Image(systemName: "clock").imageScale(.small) }
+                    else if row?.state == .partial { Image(systemName: "circle.lefthalf.filled") }
                 }
                 .font(.caption)
                 ViewThatFits(in: .horizontal) {
@@ -192,22 +242,33 @@ struct ReturnCalendarChart: View {
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(color.opacity(value == nil ? 0.04 : 0.12), in: shape)
-            .overlay { if selected { shape.strokeBorder(Color.accentColor, lineWidth: 2) } }
+            .overlay {
+                if isSelected || inRange {
+                    shape.strokeBorder(Color.accentColor.opacity(isSelected ? 1 : 0.32), lineWidth: isSelected ? 2 : 1)
+                }
+            }
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .disabled(value == nil)
+        .disabled(!canOpen(id))
         .accessibilityLabel(cellDescription(id, value: value))
         .help(cellDescription(id, value: value))
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("calendar-cell-" + id)
     }
 
     private func cellDescription(_ id: String, value: ReturnCalendarValue?) -> String {
-        guard let value else { return id + " · " + strings.catalog("catalog.calendar.noObservation") }
-        return [id, strings.text(.labeledValue, strings.catalog("catalog.calendar.amount"), exact(value, .amount)),
+        let date = id.count == 7 ? Self.monthLabel(id, strings: strings) : strings.civilDate(id)
+        guard let value else {
+            let status = id == ledgerToday ? openDayTitle : nil
+            return date + " · " + (status ?? strings.catalog("catalog.calendar.noObservation"))
+        }
+        let currency = value.amount.map { $0.amount + " " + $0.currency } ?? strings.text(.unavailable)
+        let rate = value.percentage.map { MoneyText.percentage($0, strings: strings) } ?? strings.text(.unavailable)
+        return [date, strings.text(.labeledValue, strings.catalog("catalog.calendar.amount"), currency),
                 strings.text(value.row(id: id, metric: .amount).state.label),
-                strings.text(.labeledValue, strings.catalog("catalog.calendar.rate"), exact(value, .rate)),
-                coverage(value)].joined(separator: " · ")
+                strings.text(.labeledValue, strings.catalog("catalog.calendar.rate"), rate),
+                strings.catalog("catalog.calendar.coverage", strings.count(value.ratedDays), strings.count(value.totalDays))]
+            .joined(separator: " · ")
     }
 }
