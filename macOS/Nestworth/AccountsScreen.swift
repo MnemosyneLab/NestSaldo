@@ -1,0 +1,483 @@
+import SwiftUI
+
+extension AppLocalization {
+    func account(_ key: String, _ arguments: String...) -> String {
+        let token = "catalog.account." + key
+        let template = catalog(token)
+        return arguments.isEmpty ? template : String(format: template, locale: locale, arguments: arguments)
+    }
+
+    func accountDate(_ value: String) -> String {
+        let timestamp = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(value)
+        let date = timestamp ?? (try? Date.ISO8601FormatStyle().parse(value))
+        return date.map(self.timestamp) ?? civilDate(value)
+    }
+}
+
+@MainActor
+final class AccountsNavigation: ObservableObject {
+    @Published var selectedID: String?
+    @Published var showCompactDetail = false
+    @Published var firstVisibleID: String?
+    @Published var query = ""
+    @Published var filter = LedgerAccountFilter()
+
+    func open(_ id: String) {
+        selectedID = id
+        showCompactDetail = true
+    }
+}
+
+struct AccountsScreen: View {
+    let paths: LedgerPaths?
+    let strings: AppLocalization
+    @ObservedObject var navigation: AccountsNavigation
+
+    private struct Query: Equatable {
+        let filter: LedgerAccountFilter
+        let revision: Int
+    }
+
+    private struct DetailQuery: Equatable {
+        let id: String?
+        let revision: Int
+    }
+
+    private struct Editor: Identifiable {
+        let id = UUID()
+        let record: LedgerAccountRecord?
+    }
+
+    @State private var options: AccountFormContext?
+    @State private var rows: [LedgerAccountRow] = []
+    @State private var loadedFilter: LedgerAccountFilter?
+    @State private var detail: LedgerAccountDetail?
+    @State private var listFailed = false
+    @State private var detailFailed = false
+    @State private var revision = 0
+    @State private var filtersOpen = false
+    @State private var editor: Editor?
+    @State private var archiveTarget: LedgerAccount?
+    @State private var archiving = false
+    @State private var archiveIssue: String?
+
+    private var listQuery: Query { Query(filter: navigation.filter, revision: revision) }
+    private var detailQuery: DetailQuery { DetailQuery(id: navigation.selectedID, revision: revision) }
+    private var selection: LedgerAccountDetail? {
+        detail?.record.account.id == navigation.selectedID ? detail : nil
+    }
+
+    var body: some View {
+        Group {
+            if let paths {
+                GeometryReader { geometry in
+                    let compact = geometry.size.width < 690
+                    if compact && navigation.showCompactDetail && navigation.selectedID != nil {
+                        detailPane(compact: true)
+                    } else {
+                        HStack(spacing: 0) {
+                            listPane
+                                .frame(width: compact ? nil : min(340, max(270, geometry.size.width * 0.35)))
+                            if !compact {
+                                Divider()
+                                detailPane(compact: false)
+                            }
+                        }
+                    }
+                }
+                .task(id: listQuery) { await readList(paths, query: listQuery) }
+                .task(id: detailQuery) { await readDetail(paths, query: detailQuery) }
+                .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in
+                    revision += 1
+                }
+                .sheet(item: $editor) { request in
+                    if let options {
+                        AccountEditor(paths: paths, options: options, record: request.record, strings: strings) {
+                            editor = nil
+                            if $0.account.archived { navigation.filter.includeArchived = true }
+                            navigation.open($0.account.id)
+                            revision += 1
+                        }
+                    }
+                }
+                .confirmationDialog(
+                    strings.account(archiveTarget?.archived == true ? "restore.title" : "archive.title"),
+                    isPresented: Binding(get: { archiveTarget != nil }, set: { if !$0 { archiveTarget = nil } }),
+                    titleVisibility: .visible, presenting: archiveTarget
+                ) { account in
+                    Button(strings.account(account.archived ? "restore" : "archive"),
+                           role: account.archived ? nil : .destructive) { changeArchive(account, paths: paths) }
+                        .accessibilityIdentifier("account-archive-confirm")
+                    Button(strings.catalog("catalog.cancel"), role: .cancel) { archiveTarget = nil }
+                } message: { account in
+                    Text(strings.account(account.archived ? "restore.message" : "archive.message", account.name))
+                }
+            } else {
+                ProductStateView(title: strings.text(.ledgerUnconfigured), symbol: "folder",
+                                 detail: strings.text(.ledgerUnconfiguredDetail)) {}
+            }
+        }
+    }
+
+    private var visibleRows: [LedgerAccountRow] {
+        let terms = navigation.query.split(whereSeparator: \.isWhitespace)
+        guard !terms.isEmpty else { return rows }
+        return rows.filter { row in
+            let owners = row.ownership.compactMap { ownerName($0.memberId) }
+            let words = [row.account.name, row.institutionName, row.groupName,
+                         strings.account("type." + row.account.accountType), row.account.defaultCurrency]
+                .compactMap { $0 } + owners
+            return terms.allSatisfy { term in
+                words.contains { $0.range(of: term, options: [.caseInsensitive, .diacriticInsensitive],
+                                          locale: strings.locale) != nil }
+            }
+        }
+    }
+
+    private var listPane: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button {
+                editor = Editor(record: nil)
+            } label: {
+                Label(strings.account("new"), systemImage: "plus")
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(options == nil)
+            .accessibilityIdentifier("accounts-new")
+
+            HStack {
+                TextField(strings.account("search"), text: $navigation.query)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("accounts-search")
+                Button {
+                    filtersOpen.toggle()
+                } label: {
+                    Label(strings.account("filters"), systemImage: navigation.filter == LedgerAccountFilter()
+                          ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+                        .labelStyle(.iconOnly)
+                }
+                .help(strings.account("filters"))
+                .accessibilityIdentifier("accounts-filters")
+                .popover(isPresented: $filtersOpen) { filterPane }
+            }
+            if listFailed {
+                ProductStateView(title: strings.account("listError"), symbol: "exclamationmark.triangle",
+                                 detail: strings.account("retryDetail"), titleID: "accounts-error") {
+                    Button(strings.text(.retry)) { revision += 1 }
+                }
+            } else if loadedFilter != navigation.filter {
+                ProgressView(strings.account("loading")).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if visibleRows.isEmpty {
+                ProductStateView(
+                    title: strings.account(rows.isEmpty && navigation.filter == LedgerAccountFilter() ? "empty" : "noMatches"),
+                    symbol: "tray", detail: strings.account(navigation.filter == LedgerAccountFilter() && rows.isEmpty ? "empty.detail" : "noMatches.detail"),
+                    titleID: "accounts-empty"
+                ) {}
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 3) {
+                        ForEach(visibleRows) { row in
+                            accountRow(row)
+                                .id(row.id)
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollPosition(id: $navigation.firstVisibleID)
+                .accessibilityIdentifier("accounts-list")
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(nsColor: .controlBackgroundColor))
+#if DEBUG
+        .task { await QAWindowCapture.captureIfRequested(suffix: "accounts") }
+#endif
+    }
+
+    private func accountRow(_ row: LedgerAccountRow) -> some View {
+        let selected = row.id == navigation.selectedID
+        return Button {
+            navigation.open(row.id)
+        } label: {
+            HStack(alignment: .center, spacing: 8) {
+                EntityIcon(artwork: artwork(row.account))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(row.account.name).font(.callout.weight(.medium))
+                    Text(row.institutionName ?? strings.account("type." + row.account.accountType))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                VStack(alignment: .trailing, spacing: 3) {
+                    if row.account.archived {
+                        Text(strings.account("archived")).font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text(row.displayValue?.value?.display(strings) ?? strings.text(.notAvailableMark))
+                            .monospacedDigit().lineLimit(1)
+                        if row.displayValue?.complete == false || !row.complete {
+                            Text(strings.text(row.displayValue?.value == nil ? .unavailable : .partial))
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 9).padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(selected ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("account-row-" + row.id)
+    }
+
+    private var filterPane: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Toggle(strings.account("showArchived"), isOn: $navigation.filter.includeArchived)
+                .accessibilityIdentifier("accounts-show-archived")
+            if let options {
+                filterEntity("member", entries: options.members, selection: $navigation.filter.memberId)
+                filterEntity("institution", entries: options.institutions, selection: $navigation.filter.institutionId)
+                filterEntity("group", entries: options.groups, selection: $navigation.filter.groupId)
+                Picker(strings.account("type"), selection: $navigation.filter.accountType) {
+                    Text(strings.account("all")).tag(nil as String?)
+                    ForEach(options.accountTypes, id: \.self) { type in
+                        Text(strings.account("type." + type)).tag(Optional(type))
+                    }
+                }
+                .accessibilityIdentifier("accounts-filter-type")
+                Picker(strings.account("ownership"), selection: $navigation.filter.ownershipScope) {
+                    Text(strings.account("all")).tag(nil as String?)
+                    Text(strings.account("sole")).tag(Optional("sole"))
+                    Text(strings.account("shared")).tag(Optional("shared"))
+                }
+                .accessibilityIdentifier("accounts-filter-ownership")
+            }
+            Button(strings.account("clearFilters")) { navigation.filter = LedgerAccountFilter() }
+                .disabled(navigation.filter == LedgerAccountFilter())
+        }
+        .padding(14)
+        .frame(width: 290)
+    }
+
+    private func filterEntity(_ key: String, entries: [DirectoryEntry], selection: Binding<String?>) -> some View {
+        LabeledContent(strings.account(key)) {
+            EntitySearchPicker(title: strings.account(key), options: entries.map {
+                EntitySearchOption(id: $0.id, title: $0.name, detail: $0.archived ? strings.account("archived") : "")
+            }, selection: selection, strings: strings, accessibilityID: "accounts-filter-" + key,
+               emptySelectionTitle: strings.account("all"))
+        }
+    }
+
+    private func detailPane(compact: Bool) -> some View {
+        VStack(spacing: 0) {
+            if compact {
+                HStack {
+                    Button {
+                        navigation.showCompactDetail = false
+                    } label: {
+                        Label(strings.text(.accounts), systemImage: "chevron.backward")
+                    }
+                    .accessibilityIdentifier("account-detail-back")
+                    Spacer()
+                }
+                .padding(.horizontal, 18).padding(.vertical, 10)
+                Divider()
+            }
+            if let selection {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        accountDetail(selection)
+                    }
+                    .padding(20)
+                    .frame(maxWidth: 780)
+                }
+                .accessibilityIdentifier("account-detail")
+#if DEBUG
+                .task(id: selection.record.account.id) {
+                    await QAWindowCapture.captureIfRequested(suffix: "account-detail")
+                }
+#endif
+            } else if detailFailed {
+                ProductStateView(title: strings.account("detailError"), symbol: "exclamationmark.triangle",
+                                 detail: strings.account("retryDetail"), titleID: "account-detail-error") {
+                    Button(strings.text(.retry)) { revision += 1 }
+                }
+            } else if navigation.selectedID != nil {
+                ProgressView(strings.account("loading")).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ProductStateView(title: strings.account("choose"), symbol: "wallet.bifold",
+                                 detail: strings.account("choose.detail")) {}
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder private func accountDetail(_ detail: LedgerAccountDetail) -> some View {
+        let account = detail.record.account
+        PageHeader(title: account.name, subtitle: [detail.record.institutionName,
+                    strings.account("type." + account.accountType)].compactMap { $0 }.joined(separator: " · ")) {
+            Menu {
+                if !account.archived {
+                    Button(strings.account("edit")) { editor = Editor(record: detail.record) }
+                        .accessibilityIdentifier("account-edit")
+                }
+                Button(strings.account(account.archived ? "restore" : "archive"),
+                       role: account.archived ? nil : .destructive) {
+                    archiveIssue = nil
+                    archiveTarget = account
+                }
+                .accessibilityIdentifier("account-archive")
+            } label: {
+                Label(strings.account("actions"), systemImage: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .disabled(archiving || options == nil)
+            .accessibilityIdentifier("account-actions")
+        }
+        .accessibilityIdentifier("account-detail-header")
+        if archiving { ProgressView(strings.account("saving")).controlSize(.small) }
+        if let archiveIssue {
+            StatusBadge(label: archiveIssue, symbol: "exclamationmark.circle", tone: .loss)
+                .accessibilityIdentifier("account-action-error")
+        }
+        if account.archived {
+            StatusBadge(label: strings.account("archived"), symbol: "archivebox", tone: .neutral)
+        }
+        valuePanel(detail)
+        if !detail.cashBalances.isEmpty {
+            SectionPanel {
+                VStack(alignment: .leading, spacing: 9) {
+                    Text(strings.account("cashBalances")).font(.headline)
+                    ForEach(detail.cashBalances, id: \.amount.currency) { balance in
+                        amountRow(balance.amount.currency, amount: balance.amount)
+                        Text(strings.accountDate(balance.effectiveAt)).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        SectionPanel {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(strings.account("details")).font(.headline)
+                LabeledContent(strings.account("tracking"), value: strings.account("tracking." + account.trackingMode))
+                LabeledContent(strings.account("currency"), value: account.defaultCurrency)
+                if let name = detail.record.groupName { LabeledContent(strings.account("group"), value: name) }
+                if let day = account.openedOn { LabeledContent(strings.account("opened"), value: strings.civilDate(day)) }
+                if let day = account.closedOn { LabeledContent(strings.account("closed"), value: strings.civilDate(day)) }
+                ForEach(detail.record.ownership) { share in
+                    if let name = ownerName(share.memberId) {
+                        let percent = Decimal(share.shareBps) / Decimal(100)
+                        let text = percent.formatted(.number.locale(strings.locale)) + "%"
+                        LabeledContent(name, value: text).monospacedDigit()
+                    }
+                }
+                if !account.includeInNetWorth { Text(strings.account("excluded")).foregroundStyle(.secondary) }
+                if let note = account.note, !note.isEmpty {
+                    Divider()
+                    Text(note).textSelection(.enabled)
+                }
+            }
+        }
+    }
+
+    private func valuePanel(_ detail: LedgerAccountDetail) -> some View {
+        SectionPanel {
+            VStack(alignment: .leading, spacing: 10) {
+                let valuation = detail.valuation
+                let last = detail.record.latestValue
+                let header = detail.record.account.liability ? "amountOwed" : "value"
+                Text(strings.account(header)).font(.headline)
+                if let valuation {
+                    amountRow(strings.account("nativeValue"), amount: valuation.displayValue?.value,
+                              partial: valuation.displayValue?.complete == false, id: "account-native-value")
+                    if options?.baseCurrency != detail.record.account.defaultCurrency || !valuation.complete {
+                        amountRow(strings.account("convertedValue"), amount: valuation.baseValue,
+                                  partial: !valuation.complete, id: "account-converted-value")
+                    }
+                    ForEach(Array(valuation.missingInputs.enumerated()), id: \.offset) { _, input in
+                        StatusBadge(label: input.description(strings), symbol: "exclamationmark.circle", tone: .warning)
+                            .font(.caption)
+                    }
+                }
+                if let last {
+                    amountRow(strings.account("recordedValue"), amount: last.amount, id: "account-recorded-value")
+                    Text(strings.accountDate(last.effectiveAt))
+                        .font(.caption).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("account-value-date")
+                } else if valuation == nil {
+                    Text(strings.text(.unavailable)).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func amountRow(_ title: String, amount: Money?, partial: Bool = false, id: String = "") -> some View {
+        LabeledContent(title) {
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(amount?.display(strings) ?? strings.text(.unavailable))
+                    .monospacedDigit()
+                    .accessibilityIdentifier(id)
+                if partial && amount != nil {
+                    Text(strings.text(.knownAmount)).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func ownerName(_ id: String) -> String? {
+        options?.members.first(where: { $0.id == id })?.name
+    }
+
+    private func artwork(_ account: LedgerAccount) -> EntityIcon.Artwork {
+        account.iconKey.isEmpty ? .symbol(account.liability ? "creditcard" : "wallet.bifold")
+            : DirectoryIcons.artwork(account.iconKey)
+    }
+
+    private func readList(_ paths: LedgerPaths, query: Query) async {
+        listFailed = false
+        do {
+            let result = try await AccountClient.list(paths, filter: query.filter)
+            let updatedOptions = options == nil || query.revision > 0 ? try await AccountClient.options(paths) : options
+            guard !Task.isCancelled else { return }
+            options = updatedOptions
+            rows = result
+            loadedFilter = query.filter
+            if navigation.selectedID == nil { navigation.selectedID = result.first?.id }
+        } catch {
+            guard !Task.isCancelled else { return }
+            listFailed = true
+        }
+    }
+
+    private func readDetail(_ paths: LedgerPaths, query: DetailQuery) async {
+        detailFailed = false
+        guard let id = query.id else { detail = nil; return }
+        do {
+            let result = try await AccountClient.detail(paths, id: id)
+            guard !Task.isCancelled, navigation.selectedID == id else { return }
+            detail = result
+        } catch {
+            guard !Task.isCancelled else { return }
+            detail = nil
+            detailFailed = true
+        }
+    }
+
+    private func changeArchive(_ account: LedgerAccount, paths: LedgerPaths) {
+        guard !archiving else { return }
+        archiving = true
+        archiveIssue = nil
+        Task {
+            defer { archiving = false }
+            do {
+                try await AccountClient.archive(paths, id: account.id, archived: !account.archived)
+                revision += 1
+            } catch {
+                archiveIssue = strings.account("archive.failed")
+            }
+        }
+    }
+}

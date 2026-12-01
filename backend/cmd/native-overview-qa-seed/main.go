@@ -14,7 +14,7 @@ import (
 
 func main() {
 	directory := flag.String("dir", "", "absolute path to a new isolated QA directory")
-	scenario := flag.String("scenario", "complete", "complete, partial, or empty")
+	scenario := flag.String("scenario", "complete", "complete, partial, empty, or accounts-empty")
 	flag.Parse()
 	evidence, err := qaoverview.Seed(context.Background(), *directory, *scenario, time.Now())
 	if err == nil {

@@ -38,9 +38,9 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 		return Evidence{}, fmt.Errorf("an absolute path to a new QA directory is required")
 	}
 	switch scenario {
-	case "complete", "partial", "empty":
+	case "complete", "partial", "empty", "accounts-empty":
 	default:
-		return Evidence{}, fmt.Errorf("scenario must be complete, partial or empty")
+		return Evidence{}, fmt.Errorf("scenario must be complete, partial, empty, or accounts-empty")
 	}
 	if err := os.Mkdir(directory, 0700); err != nil {
 		return Evidence{}, err
@@ -60,7 +60,16 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 	}
 
 	app := testfixture.NewService(&testfixture.BaselineRepository{Repository: testfixture.Repository(db)})
-	if scenario != "empty" {
+	switch scenario {
+	case "accounts-empty":
+		native := testfixture.NewService(testfixture.Repository(db))
+		testfixture.SetClock(native, func() time.Time { return now })
+		if err := native.CompleteOnboarding(ctx, application.OnboardingInput{
+			HouseholdName: HouseholdName, BaseCurrency: "CNY", MemberNames: []string{"Synthetic owner"}, Timezone: "UTC",
+		}); err != nil {
+			return Evidence{}, err
+		}
+	case "complete", "partial":
 		if err := populate(ctx, app, scenario, now); err != nil {
 			return Evidence{}, err
 		}

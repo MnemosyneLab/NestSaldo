@@ -172,7 +172,7 @@ final class OverviewUITests: XCTestCase {
         XCTAssertGreaterThan(accounts.frame.width, 160)
         accounts.click()
         assertRail()
-        label(app, "page-placeholder", contains: "Accounts is not implemented yet.")
+        XCTAssertTrue(app.scrollViews["accounts-list"].waitForExistence(timeout: 8))
         overview.click()
         label(app, "net-worth", contains: "CN¥115")
     }
@@ -277,17 +277,17 @@ final class OverviewUITests: XCTestCase {
                     withVelocity: .slow, thenHoldForDuration: 1.0)
         NSLog("NESTWORTH_SIDEBAR_DRAG_END")
         XCTAssertTrue(accounts.wait(for: \.isSelected, toEqual: true, timeout: 5))
-        label(app, "page-placeholder", contains: accounts.label)
+        XCTAssertTrue(app.scrollViews["accounts-list"].waitForExistence(timeout: 8))
 
         // Starting on an unselected row must not activate it when the drop is cancelled.
         let detail = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
         start.click(forDuration: 0.15, thenDragTo: detail)
         XCTAssertTrue(accounts.isSelected)
-        label(app, "page-placeholder", contains: accounts.label)
+        XCTAssertTrue(app.scrollViews["accounts-list"].waitForExistence(timeout: 8))
 
         overview.click()
         XCTAssertTrue(overview.wait(for: \.isSelected, toEqual: true, timeout: 5))
-        XCTAssertTrue(app.staticTexts["page-placeholder"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.scrollViews["accounts-list"].waitForNonExistence(timeout: 5))
     }
 
     @MainActor
@@ -328,7 +328,7 @@ final class OverviewUITests: XCTestCase {
         label(app, "net-worth", contains: "CN¥115")
 
         accounts.click()
-        label(app, "page-placeholder", contains: "Accounts is not implemented yet.")
+        XCTAssertTrue(app.scrollViews["accounts-list"].waitForExistence(timeout: 8))
         XCTAssertFalse(overviewAmount.exists)
         overview.click()
         label(app, "net-worth", contains: "CN¥115")

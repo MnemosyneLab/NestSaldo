@@ -171,6 +171,47 @@ scripts/test-native-local-data
 scripts/test-native-external-mcp
 ```
 
+## Native Accounts QA
+
+Use the Accounts bridge check to exercise the production Swift client against
+the Go archive without starting an app. In a separate terminal, prepare an
+interactive native run and start the fixed Debug QA bundle built from the
+commit under test:
+
+```sh
+scripts/test-native-accounts
+
+qa_run="$(scripts/native-accounts-qa prepare)"
+scripts/native-accounts-qa run \
+  "$PWD/.build/native-accounts/Build/Products/Debug/Nestworth QA.app" \
+  "$qa_run" empty complete reopen partial zh-Hans zh-Hant ja
+```
+
+For this bundle path, build the shared **Nestworth QA** scheme with
+`-derivedDataPath "$PWD/.build/native-accounts"`. The runner keeps the
+single-instance lock while you drive the app. Use the normal application
+routes and enter `pass`, `fail`, or `skip` at each case prompt to close the
+owned process. The next case begins after teardown. The `reopen` case uses
+the same ledger as `complete`. The other cases use independently seeded
+ledgers. **Empty** has a household and history origin with zero accounts.
+**Partial** opens in a dark compact window and provides a missing FX rate,
+a missing stock quote, and a true zero balance. The remaining compact and
+normal presets cover the four app languages.
+
+Before a write, after cancelling, and after confirmation, take readbacks from
+a second terminal with distinct evidence labels:
+
+```sh
+scripts/native-accounts-qa readback "$qa_run" complete archive-cancelled
+scripts/native-accounts-qa readback "$qa_run" complete archived
+scripts/native-accounts-qa readback "$qa_run" reopen reopened
+```
+
+The readbacks record native account IDs, civil dates, exact stored amounts,
+account ownership, archive observations, and activity effects. Collect native
+screenshots and UI traces in the run directory. Its process log records
+verified launch and teardown. The bridge log covers the Swift/C/Go contract.
+
 ## Native first-launch QA
 
 Generate a native backup from the isolated Local Data fixture, then use its

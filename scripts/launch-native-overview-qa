@@ -19,22 +19,24 @@ seed="$(cd "$seed" && pwd -P)"
 database="$seed/ledger.sqlite3"
 preferences="$seed/preferences.json"
 [[ -f "$database" && ! -L "$database" && -f "$preferences" && ! -L "$preferences" ]]
-# Validate fixture identity before forwarding its paths to the GUI. Read-only
-# and immutable is safe here because the seed CLI checkpoints and closes.
-python3 - "$database" "$preferences" <<'PY'
+# Validate fixture identity before forwarding its paths to the GUI.
+# Honor nonempty sidecars when reopening a previously used QA ledger.
+python3 -I - "$database" "$preferences" <<'PY'
 import json
 from pathlib import Path
 import sqlite3
 import sys
 
 db, preferences = map(Path, sys.argv[1:])
-with sqlite3.connect(db.as_uri() + "?mode=ro&immutable=1", uri=True) as conn:
+wal = Path(str(db) + "-wal")
+read_only = "?mode=ro" if wal.exists() and wal.stat().st_size else "?mode=ro&immutable=1"
+with sqlite3.connect(db.as_uri() + read_only, uri=True) as conn:
     assert conn.execute("PRAGMA application_id").fetchone()[0] == 0x4E575549
     assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
     marker = conn.execute("SELECT value FROM app_configuration WHERE key = 'qa.native_overview'").fetchone()
     assert marker is not None
     scenario = json.loads(marker[0])
-    assert scenario in ("complete", "partial", "empty")
+    assert scenario in ("complete", "partial", "empty", "accounts-empty")
     households = conn.execute("SELECT name FROM households").fetchall()
     assert households == ([] if scenario == "empty" else [("Synthetic native overview QA",)])
 assert json.loads(preferences.read_text())["schema_version"] == 2

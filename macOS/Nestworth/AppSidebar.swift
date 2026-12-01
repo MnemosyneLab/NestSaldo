@@ -11,6 +11,7 @@ struct AppSidebar: View {
 
     @AppStorage("sidebarCollapsed") private var sidebarCollapsed = false
     @State private var selection: SidebarPage = .overview
+    @StateObject private var accountsNavigation = AccountsNavigation()
     @State private var narrowExpanded = false
     @Namespace private var navigationSpace
     @State private var rowFrames: [SidebarPage: CGRect] = [:]
@@ -85,7 +86,7 @@ struct AppSidebar: View {
             }
             .onChange(of: narrow) { dismissOverlay() }
         }
-        .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory))
+        .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory || selection == .accounts))
         .containerBackground(windowMaterial, for: .window)
         .onChange(of: settingsRequest) {
             selection = .settings
@@ -227,11 +228,13 @@ struct AppSidebar: View {
     private var detail: some View {
         switch selection {
         case .overview:
-            OverviewScreen(paths: paths, strings: strings)
+            OverviewScreen(paths: paths, strings: strings, openAccount: openAccount)
+        case .accounts:
+            AccountsScreen(paths: paths, strings: strings, navigation: accountsNavigation)
         case .settings:
             NativeSettingsScreen(paths: paths, strings: strings)
         case .directory:
-            DirectoryScreen(paths: paths, strings: strings)
+            DirectoryScreen(paths: paths, strings: strings, openAccount: openAccount)
         case .componentPreview:
             ComponentPreviewScreen(strings: strings)
         default:
@@ -240,6 +243,12 @@ struct AppSidebar: View {
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("page-placeholder")
         }
+    }
+
+    private func openAccount(_ id: String) {
+        accountsNavigation.open(id)
+        selection = .accounts
+        dismissOverlay()
     }
 
     private func brand(collapsed: Bool) -> some View {
