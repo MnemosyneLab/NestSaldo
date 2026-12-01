@@ -273,3 +273,6 @@
 "catalog.charts.creditCard" = "信用卡";
 "catalog.charts.personalLoan" = "个人贷款";
 "catalog.charts.autoLoan" = "车贷";
+
+"catalog.state.refreshing" = "正在刷新样例数据…";
+"catalog.state.finishRefresh" = "完成刷新";

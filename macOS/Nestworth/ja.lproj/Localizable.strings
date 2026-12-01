@@ -273,3 +273,6 @@
 "catalog.charts.creditCard" = "クレジットカード";
 "catalog.charts.personalLoan" = "個人ローン";
 "catalog.charts.autoLoan" = "自動車ローン";
+
+"catalog.state.refreshing" = "サンプルデータを更新中…";
+"catalog.state.finishRefresh" = "更新を完了";

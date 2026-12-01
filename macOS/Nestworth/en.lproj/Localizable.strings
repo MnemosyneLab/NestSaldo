@@ -273,3 +273,6 @@
 "catalog.charts.creditCard" = "Credit card";
 "catalog.charts.personalLoan" = "Personal loan";
 "catalog.charts.autoLoan" = "Auto loan";
+
+"catalog.state.refreshing" = "Refreshing sample data…";
+"catalog.state.finishRefresh" = "Complete Refresh";

@@ -47,7 +47,10 @@ struct DailyTrendChart: View {
             .environment(\.timeZone, NetWorthTrend.civilTimeZone)
             .chartXScale(domain: dates)
             .chartYScale(domain: .automatic(includesZero: false))
-            .chartXSelection(value: selectedDate)
+            .onChartPlotTap { proxy, location in
+                guard let date = proxy.value(atX: location.x, as: Date.self) else { return }
+                selection = DailyChartPoint.nearestID(to: date, in: points)
+            }
             .chartXAxis {
                 AxisMarks(values: ticks) { tick in
                     let anchor: UnitPoint = switch tick.index {
@@ -72,13 +75,6 @@ struct DailyTrendChart: View {
         .frame(height: 205)
     }
 
-    private var selectedDate: Binding<Date?> {
-        Binding {
-            points.first(where: { $0.id == selection })?.date
-        } set: { date in
-            selection = date.flatMap { DailyChartPoint.nearestID(to: $0, in: points) }
-        }
-    }
 }
 
 struct TrendQualityLegend: View {

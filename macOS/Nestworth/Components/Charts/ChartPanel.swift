@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 
 struct ChartPanel<Plot: View>: View {
@@ -50,10 +51,13 @@ struct ChartPanel<Plot: View>: View {
     }
 
     private func selectionLabel(_ row: FinancialChartRow) -> some View {
-        Text(verbatim: "\(row.label) · \(amount(row)) · \(strings.text(row.state.label))")
+        let label = "\(row.label) · \(amount(row)) · \(strings.text(row.state.label))"
+        return Text(verbatim: label)
             .font(.callout)
             .monospacedDigit()
             .textSelection(.enabled)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
             .accessibilityIdentifier("chart-selected-value")
     }
 
@@ -68,13 +72,13 @@ struct ChartPanel<Plot: View>: View {
             TableColumn(strings.catalog("catalog.charts.item")) { row in
                 Text(row.label)
                     .accessibilityIdentifier("chart-row-" + row.id)
-            }.width(min: 80, ideal: 140)
+            }.width(min: 80, ideal: 100)
             TableColumn(strings.catalog("catalog.charts.value")) { row in
-                Text(amount(row)).monospacedDigit().textSelection(.enabled)
-            }.width(min: 75, ideal: 115)
+                Text(amount(row)).monospacedDigit()
+            }.width(min: 78, ideal: 108)
             TableColumn(strings.catalog("catalog.charts.quality")) { row in
                 Text(strings.text(row.state.label))
-            }.width(min: 85, ideal: 125)
+            }.width(min: 75, ideal: 90)
         }
         .frame(height: min(240, CGFloat(rows.count * 26 + 32)))
         .accessibilityIdentifier("chart-data-table")
@@ -84,5 +88,23 @@ struct ChartPanel<Plot: View>: View {
         if let percentage = row.percentage { return MoneyText.percentage(percentage, strings: strings) }
         if let amount = row.amount { return amount.amount + " " + amount.currency }
         return strings.text(.notAvailableMark)
+    }
+}
+
+extension View {
+    func onChartPlotTap(_ action: @escaping (ChartProxy, CGPoint) -> Void) -> some View {
+        chartOverlay { proxy in
+            GeometryReader { geometry in
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(SpatialTapGesture().onEnded { tap in
+                        guard let plot = proxy.plotFrame else { return }
+                        let bounds = geometry[plot]
+                        guard bounds.contains(tap.location) else { return }
+                        action(proxy, CGPoint(x: tap.location.x - bounds.minX, y: tap.location.y - bounds.minY))
+                    })
+                    .accessibilityHidden(true)
+            }
+        }
     }
 }

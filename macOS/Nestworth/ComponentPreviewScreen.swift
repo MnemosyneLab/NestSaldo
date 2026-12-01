@@ -165,7 +165,7 @@ struct ComponentPreviewScreen: View {
 
 private struct ProductStateExamples: View {
     private enum Example: String, CaseIterable {
-        case ready, disabled, loading, unconfigured, empty, noMatches, partial, failure, refreshed
+        case ready, disabled, loading, refreshing, unconfigured, empty, noMatches, partial, failure, refreshed
 
         var key: String { "catalog.state." + rawValue }
     }
@@ -190,6 +190,16 @@ private struct ProductStateExamples: View {
             case .loading:
                 ProgressView(strings.catalog(state.key)).controlSize(.large)
                 Button(strings.catalog("catalog.cancel")) { state = .ready }
+            case .refreshing:
+                VStack(spacing: 9) {
+                    ProgressView(strings.catalog(state.key))
+                    priorValue
+                    HStack {
+                        Button(strings.catalog("catalog.cancel")) { state = .ready }
+                        Button(strings.catalog("catalog.state.finishRefresh")) { state = .refreshed }
+                    }
+                }
+                .padding(.horizontal, 20)
             case .unconfigured, .empty, .noMatches, .failure:
                 ProductStateView(title: strings.catalog(state.key),
                                  symbol: state == .failure ? "exclamationmark.triangle" : "tray",
@@ -202,12 +212,20 @@ private struct ProductStateExamples: View {
                 }
             case .partial:
                 StatusBadge(label: strings.text(.partial), symbol: "exclamationmark.circle", tone: .warning)
+                priorValue.padding(.horizontal, 20)
                 Text(strings.catalog("catalog.state.partial.detail")).foregroundStyle(.secondary)
             case .refreshed:
                 StatusBadge(label: strings.catalog(state.key), symbol: "checkmark.circle.fill", tone: .success)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private var priorValue: some View {
+        LabeledContent(strings.text(.netWorth)) {
+            Text(Money(amount: "115", currency: "CNY").display(strings)).monospacedDigit()
+        }
+        .frame(maxWidth: 280)
     }
 }
 

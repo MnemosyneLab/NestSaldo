@@ -22,7 +22,9 @@ struct CategoryBarChart: View {
                 .chartYScale(domain: Array(categories.reversed()))
                 .chartXAxis { numberAxis }
                 .chartYAxis { categoryAxis(labels) }
-                .chartYSelection(value: $selection)
+                .onChartPlotTap { proxy, location in
+                    selection = proxy.value(atY: location.y, as: String.self)
+                }
                 .frame(height: CGFloat(max(180, rows.count * 27 + 32)))
                 .accessibilityIdentifier("catalog-category-bar-chart")
         case .vertical:
@@ -31,7 +33,9 @@ struct CategoryBarChart: View {
                 .chartYScale(domain: .automatic(includesZero: true))
                 .chartXAxis { categoryAxis(labels) }
                 .chartYAxis { numberAxis }
-                .chartXSelection(value: $selection)
+                .onChartPlotTap { proxy, location in
+                    selection = proxy.value(atX: location.x, as: String.self)
+                }
                 .frame(height: 205)
                 .accessibilityIdentifier("catalog-category-bar-chart")
         }
@@ -126,7 +130,6 @@ struct CategoryDonutChart: View {
     let side: CategoryDonutSide
     let strings: AppLocalization
     @Binding var selection: String?
-    @State private var selectedAngle: Double?
 
     private struct Slice: Identifiable {
         let row: FinancialChartRow
@@ -177,12 +180,13 @@ struct CategoryDonutChart: View {
                 .accessibilityValue(CategoryChartStyle.valueLabel(slice.row, strings: strings))
         }
         .frame(height: 200)
-        .chartAngleSelection(value: $selectedAngle)
-        .onChange(of: selectedAngle) { _, angle in
-            if let id = id(at: angle, in: slices) { selection = id }
-        }
-        .onChange(of: selection) { _, selectedID in
-            if id(at: selectedAngle, in: slices) != selectedID { selectedAngle = nil }
+        .onChartPlotTap { proxy, location in
+            let size = proxy.plotSize
+            let radius = min(size.width, size.height) / 2
+            let distance = hypot(location.x - size.width / 2, location.y - size.height / 2)
+            guard distance > radius * 0.6, distance < radius else { return }
+            let value = proxy.value(atAngle: proxy.angle(at: location), as: Double.self)
+            selection = id(at: value, in: slices)
         }
         .accessibilityIdentifier("catalog-category-donut-chart")
     }
