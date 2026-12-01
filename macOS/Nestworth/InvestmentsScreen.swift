@@ -1,0 +1,694 @@
+import SwiftUI
+
+extension AppLocalization {
+    func investment(_ key: String, _ arguments: String...) -> String {
+        let token = "catalog.investment." + key
+        let template = catalog(token)
+        return arguments.isEmpty ? template : String(format: template, locale: locale, arguments: arguments)
+    }
+
+    func investmentLabel(_ category: String, _ key: String) -> String {
+        let token = "catalog.investment." + category + "." + key
+        let value = catalog(token)
+        return value == token ? investment("other") : value
+    }
+}
+
+@MainActor
+final class InvestmentNavigation: ObservableObject {
+    @Published var selectedID: String?
+    @Published var accountID: String?
+    @Published var search = ""
+    @Published var includeClosed = false
+    @Published var showDetail = false
+    @Published var scrollID: String?
+
+    func open(instrumentID: String) {
+        selectedID = instrumentID
+        showDetail = true
+    }
+
+    func open(accountID: String) {
+        self.accountID = accountID
+        showDetail = false
+    }
+}
+
+struct InvestmentsScreen: View {
+    let paths: LedgerPaths?
+    let strings: AppLocalization
+    @ObservedObject var navigation: InvestmentNavigation
+    let openAccount: (String) -> Void
+    let openLedger: (String, String?) -> Void
+
+    private enum Sort: String, CaseIterable { case value, name, weight }
+    private enum DetailTab: String, CaseIterable { case holdings, prices, activity }
+
+    private struct Query: Equatable {
+        let accountID: String?
+        let includeClosed: Bool
+        let revision: Int
+    }
+
+    private struct DetailQuery: Equatable {
+        let id: String?
+        let range: String
+        let revision: Int
+    }
+
+    private struct Entry: Identifiable {
+        let id = UUID()
+        var instrumentID: String?
+        var accountID: String?
+        var holdingID: String?
+        var activity: InvestmentEntryOperation?
+    }
+
+    @State private var options: LedgerFormContext?
+    @State private var page: InvestmentPage?
+    @State private var chosen: InvestmentDetail?
+    @State private var activity: [LedgerActivity]?
+    @State private var listFailed = false
+    @State private var detailFailed = false
+    @State private var activityFailed = false
+    @State private var revision = 0
+    @State private var activityRevision = 0
+    @State private var sort = Sort.value
+    @State private var detailTab = DetailTab.holdings
+    @State private var range = "1y"
+    @State private var filtersOpen = false
+    @State private var addInstrument = false
+    @State private var entry: Entry?
+
+    private var query: Query { Query(accountID: navigation.accountID, includeClosed: navigation.includeClosed, revision: revision) }
+    private var detailQuery: DetailQuery { DetailQuery(id: navigation.selectedID, range: range, revision: revision) }
+    private var selection: InvestmentDetail? { chosen?.instrument.id == navigation.selectedID ? chosen : nil }
+
+    var body: some View {
+        Group {
+            if let paths {
+                GeometryReader { geometry in
+                    if navigation.showDetail, navigation.selectedID != nil {
+                        instrumentDetail
+                    } else {
+                        investments(paths, compact: geometry.size.width < 690)
+                    }
+                }
+                .task(id: query) { await load(paths, query: query) }
+                .task(id: detailQuery) { await loadDetail(paths, query: detailQuery) }
+                .task(id: [navigation.selectedID ?? "", detailTab.rawValue, String(activityRevision), String(revision)]) {
+                    if detailTab == .activity, let id = navigation.selectedID { await loadActivity(paths, instrumentID: id) }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in revision += 1 }
+                .sheet(item: $entry) { request in
+                    if let options {
+                        InvestmentEntryEditor(paths: paths, options: options, accountID: request.accountID,
+                                              instrumentID: request.instrumentID, holdingID: request.holdingID,
+                                              suggestedOperation: request.activity, strings: strings) { _ in
+                            entry = nil
+                            revision += 1
+                        }
+                    }
+                }
+                .sheet(isPresented: $addInstrument) {
+                    if let options {
+                        NewInstrumentSheet(paths: paths, options: options, strings: strings) { instrument in
+                            addInstrument = false
+                            showInstrument(instrument.id)
+                            revision += 1
+                        }
+                    }
+                }
+            } else {
+                ProductStateView(title: strings.text(.ledgerUnconfigured), symbol: "folder",
+                                 detail: strings.text(.ledgerUnconfiguredDetail)) {}
+            }
+        }
+    }
+
+    private func investments(_ paths: LedgerPaths, compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            controls
+            if let page {
+                summary(page.summary)
+                if listFailed {
+                    HStack {
+                        Text(strings.investment("failed")).foregroundStyle(.secondary)
+                        Button(strings.text(.retry)) { revision += 1 }
+                    }
+                }
+                if filtered.isEmpty {
+                    ProductStateView(title: strings.investment(page.holdings.isEmpty ? "empty" : "noMatches"), symbol: "chart.pie",
+                                     detail: strings.investment(page.holdings.isEmpty ? "empty.detail" : "noMatches.detail"),
+                                     titleID: "investments-empty") {}
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if compact {
+                    compactRows
+                } else {
+                    holdingsTable
+                }
+            } else if listFailed {
+                ProductStateView(title: strings.investment("failed"), symbol: "exclamationmark.triangle",
+                                 detail: strings.investment("failed.detail"), titleID: "investments-error") {
+                    Button(strings.text(.retry)) { revision += 1 }
+                }
+            } else {
+                ProgressView(strings.investment("loading")).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+#if DEBUG
+        .task { await QAWindowCapture.captureIfRequested(suffix: "investments") }
+#endif
+    }
+
+    private var controls: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack { recordButton; Spacer(); search; filterButton }
+            VStack(alignment: .leading, spacing: 9) {
+                HStack { recordButton; Spacer(); filterButton }
+                search
+            }
+        }
+    }
+
+    private var recordButton: some View {
+        Menu {
+            Button(strings.investment("entry.title")) { entry = Entry(accountID: navigation.accountID) }
+                .accessibilityIdentifier("investments-record")
+            Button(strings.investment("newInstrument")) { addInstrument = true }
+                .accessibilityIdentifier("investments-new-instrument")
+        } label: {
+            Label(strings.investment("add"), systemImage: "plus")
+        }
+        .menuStyle(.borderedButton)
+        .disabled(options == nil)
+        .accessibilityIdentifier("investments-add")
+    }
+
+    private var search: some View {
+        TextField(strings.investment("search"), text: $navigation.search)
+            .textFieldStyle(.roundedBorder)
+            .frame(maxWidth: 270)
+            .accessibilityIdentifier("investments-search")
+    }
+
+    private var filterButton: some View {
+        Button { filtersOpen.toggle() } label: {
+            Label(strings.account("filters"), systemImage: "line.3.horizontal.decrease")
+        }
+        .accessibilityIdentifier("investments-filters")
+        .popover(isPresented: $filtersOpen) {
+            VStack(alignment: .leading, spacing: 11) {
+                if let options {
+                    EntitySearchPicker(title: strings.ledger("account"), options: options.accounts.filter { $0.account.holdings }.map {
+                        EntitySearchOption(id: $0.account.id, title: $0.account.name,
+                                           detail: $0.institutionName ?? strings.account("type." + $0.account.accountType))
+                    }, selection: $navigation.accountID, strings: strings, accessibilityID: "investments-account-filter",
+                       emptySelectionTitle: strings.ledger("allAccounts"))
+                }
+                Toggle(strings.investment("showClosed"), isOn: $navigation.includeClosed)
+                    .accessibilityIdentifier("investments-show-closed")
+                Picker(strings.investment("sort"), selection: $sort) {
+                    ForEach(Sort.allCases, id: \.self) { item in
+                        Text(strings.investment("sort." + item.rawValue)).tag(item)
+                    }
+                }
+                .accessibilityIdentifier("investments-sort")
+            }
+            .padding(14)
+            .frame(width: 270)
+        }
+    }
+
+    private var filtered: [InvestmentRow] {
+        let terms = navigation.search.split(whereSeparator: \.isWhitespace)
+        let rows = (page?.holdings ?? []).filter { row in
+            terms.allSatisfy { term in
+                ([row.name, row.shortName ?? "", row.symbol] + row.holdings.map(\.accountName))
+                    .contains { $0.range(of: term, options: [.caseInsensitive, .diacriticInsensitive], locale: strings.locale) != nil }
+            }
+        }
+        return rows.sorted { first, second in
+            let a = sortValue(first)
+            let b = sortValue(second)
+            if a != b {
+                if let a, let b { return a > b }
+                return a != nil
+            }
+            let order = first.name.localizedStandardCompare(second.name)
+            return order == .orderedSame ? first.id < second.id : order == .orderedAscending
+        }
+    }
+
+    private func sortValue(_ row: InvestmentRow) -> Decimal? {
+        switch sort {
+        case .name: nil
+        case .value: row.baseValue.flatMap { Decimal(string: $0.amount, locale: Locale(identifier: "en_US_POSIX")) }
+        case .weight: row.weightBps.map { Decimal($0) }
+        }
+    }
+
+    private func summary(_ summary: InvestmentSummary) -> some View {
+        SectionPanel {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 18) {
+                    summaryAmount(summary)
+                    Spacer(minLength: 20)
+                    summaryCoverage(summary)
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    summaryAmount(summary)
+                    summaryCoverage(summary)
+                }
+            }
+        }
+        .accessibilityIdentifier("investments-summary")
+    }
+
+    private func summaryAmount(_ summary: InvestmentSummary) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(strings.investment("marketValue")).font(.subheadline).foregroundStyle(.secondary)
+            Text(summary.valuation.amount?.display(strings) ?? strings.text(.unavailable))
+                .font(.title2.weight(.semibold)).monospacedDigit()
+                .accessibilityIdentifier("investments-market-value")
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func summaryCoverage(_ summary: InvestmentSummary) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if let qualifier = summary.valuation.qualifier {
+                StatusBadge(label: strings.text(qualifier), symbol: "info.circle", tone: .warning)
+            }
+            Text(strings.investment("summaryCounts", strings.count(summary.instrumentCount), strings.count(summary.positionCount)))
+                .font(.caption).foregroundStyle(.secondary)
+            if !summary.missingInputs.isEmpty {
+                Text(strings.investment("missingCount", strings.count(summary.missingInputs.count)))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("investments-missing")
+            }
+        }
+    }
+
+    private var tableSelection: Binding<String?> {
+        Binding(get: { navigation.selectedID }, set: { if let id = $0 { showInstrument(id) } })
+    }
+
+    private var holdingsTable: some View {
+        Table(filtered, selection: tableSelection) {
+            TableColumn(strings.investment("instrument")) { row in instrumentCell(row) }
+                .width(min: 141, ideal: 180)
+            TableColumn(strings.investment("quantity")) { row in numberCell(row.amounts.quantity) }
+                .width(min: 62, ideal: 72)
+            TableColumn(strings.investment("cost")) { row in moneyCell(row.amounts.totalCost) }
+                .width(min: 88, ideal: 96)
+            TableColumn(strings.investment("marketValue")) { row in moneyCell(row.amounts.currentValue) }
+                .width(min: 94, ideal: 108)
+            TableColumn(strings.investment("gain")) { row in moneyCell(row.amounts.unrealizedGain) }
+                .width(min: 88, ideal: 103)
+            TableColumn(strings.investment("weight")) { row in numberCell(weight(row)) }
+                .width(min: 64, ideal: 72)
+        }
+        .accessibilityIdentifier("investments-table")
+    }
+
+    private var compactRows: some View {
+        ScrollView {
+            LazyVStack(spacing: 3) {
+                ForEach(filtered) { row in
+                    Button { showInstrument(row.id) } label: {
+                        HStack(spacing: 8) {
+                            instrumentCell(row)
+                            Spacer(minLength: 10)
+                            VStack(alignment: .trailing, spacing: 4) {
+                                Text(row.amounts.currentValue?.display(strings) ?? strings.text(.unavailable)).monospacedDigit()
+                                Text(row.amounts.quantity).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+                        }
+                        .padding(9)
+                        .frame(maxWidth: .infinity)
+                        .background(navigation.selectedID == row.id ? Color.accentColor.opacity(0.16) : .clear, in: .rect(cornerRadius: 8))
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("investment-row-" + row.id)
+                    .id(row.id)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollPosition(id: $navigation.scrollID)
+        .accessibilityIdentifier("investments-compact-list")
+    }
+
+    private func instrumentCell(_ row: InvestmentRow) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(row.name).font(.callout.weight(.medium)).lineLimit(1).help(row.name)
+            if row.archived || row.managedProductId != nil {
+                Text(strings.investment(row.archived ? "archived" : "managed")).font(.caption2).foregroundStyle(.secondary)
+            } else if !row.symbol.isEmpty || !row.quoteCurrency.isEmpty {
+                Text([row.symbol, row.quoteCurrency].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func numberCell(_ text: String) -> some View {
+        Text(text).monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing).help(text)
+    }
+
+    private func moneyCell(_ value: Money?) -> some View {
+        numberCell(value?.display(strings) ?? strings.text(.notAvailableMark))
+            .accessibilityLabel(value?.display(strings) ?? strings.text(.unavailable))
+    }
+
+    private func weight(_ row: InvestmentRow) -> String {
+        guard let basis = row.weightBps else { return strings.text(.notAvailableMark) }
+        return (Decimal(basis) / Decimal(100)).formatted(.number.locale(strings.locale)) + "%"
+    }
+
+    private var instrumentDetail: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { navigation.showDetail = false } label: {
+                Label(strings.text(.investmentAssets), systemImage: "chevron.backward")
+            }
+            .accessibilityIdentifier("investment-detail-back")
+            .padding(.horizontal, 18).padding(.vertical, 11)
+            Divider()
+            if let selection {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 15) {
+                        detailHeader(selection)
+                        Picker(strings.investment("detail"), selection: $detailTab) {
+                            ForEach(DetailTab.allCases, id: \.self) { tab in
+                                Text(strings.investment(tab.rawValue)).tag(tab)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .accessibilityIdentifier("investment-detail-tabs")
+                        switch detailTab {
+                        case .holdings: positions(selection)
+                        case .prices: prices(selection)
+                        case .activity: related(selection.instrument.id)
+                        }
+                    }
+                    .padding(18)
+                    .frame(maxWidth: 860)
+                }
+                .accessibilityIdentifier("investment-detail")
+#if DEBUG
+                .task(id: selection.instrument.id) { await QAWindowCapture.captureIfRequested(suffix: "investment-detail") }
+#endif
+            } else if detailFailed {
+                ProductStateView(title: strings.investment("failed"), symbol: "exclamationmark.triangle",
+                                 detail: strings.investment("failed.detail")) {
+                    Button(strings.text(.retry)) { revision += 1 }
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func detailHeader(_ detail: InvestmentDetail) -> some View {
+        let instrument = detail.instrument
+        let subtitle = [instrument.symbol, instrument.quoteCurrency].compactMap { $0 }.joined(separator: " · ")
+        return PageHeader(title: instrument.name, subtitle: subtitle) {
+            if instrument.archivedAt == nil && instrument.managedProductId == nil {
+                Button {
+                    entry = Entry(instrumentID: instrument.id, accountID: navigation.accountID)
+                } label: {
+                    Label(strings.investment("entry.title"), systemImage: "plus")
+                }
+                .buttonStyle(.bordered)
+                .disabled(options == nil)
+                .accessibilityIdentifier("investment-detail-record")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func positions(_ detail: InvestmentDetail) -> some View {
+        if let row = detail.position, !row.holdings.isEmpty {
+            SectionPanel {
+                VStack(alignment: .leading, spacing: 10) {
+                    LabeledContent(strings.investment("quantity")) { numberCell(row.amounts.quantity) }
+                    LabeledContent(strings.investment("cost")) { moneyCell(row.amounts.totalCost) }
+                    LabeledContent(strings.investment("marketValue")) { moneyCell(row.amounts.currentValue) }
+                    LabeledContent(strings.investment("gain")) { moneyCell(row.amounts.unrealizedGain) }
+                    if row.amounts.valueMissingReason != nil {
+                        StatusBadge(label: strings.investment(row.priceEvidence == nil ? "noQuote" : "valueUnavailable"),
+                                    symbol: "exclamationmark.circle", tone: .warning)
+                    }
+                    if row.amounts.costMissingReason != nil {
+                        StatusBadge(label: strings.investment("costUnavailable"), symbol: "info.circle", tone: .warning)
+                    }
+                    if let evidence = row.priceEvidence {
+                        let timestamp = evidence.effectiveDate.map(strings.civilDate) ?? evidence.quotedAt.map(strings.accountDate)
+                        if let timestamp {
+                            Text(strings.text(.priceDate, timestamp)).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            ForEach(row.holdings) { holding in
+                SectionPanel {
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack {
+                            Button(options?.disambiguatedAccount(holding.accountId, fallback: holding.accountName) ?? holding.accountName) {
+                                openAccount(holding.accountId)
+                            }
+                            .buttonStyle(.link)
+                            .accessibilityIdentifier("investment-account-" + holding.accountId)
+                            Spacer()
+                            if detail.instrument.managedProductId == nil && detail.instrument.archivedAt == nil,
+                               let active = options?.holdings?.first(where: { $0.id == holding.id }), active.archivedAt == nil {
+                                Menu {
+                                    positionAction(.buy, key: "kind.buy", row: row, holding: holding, isLedgerLabel: true)
+                                    positionAction(.sell, key: "kind.sell", row: row, holding: holding, isLedgerLabel: true)
+                                    positionAction(.dividend, key: "kind.cash_dividend", row: row, holding: holding, isLedgerLabel: true)
+                                    positionAction(.transfer, key: "kind.position_transfer", row: row, holding: holding, isLedgerLabel: true)
+                                    positionAction(.adjust, key: "entry.adjust", row: row, holding: holding)
+                                } label: {
+                                    Label(strings.investment("positionActions"), systemImage: "ellipsis.circle")
+                                }
+                                .menuStyle(.borderlessButton)
+                                .accessibilityIdentifier("investment-position-actions-" + holding.id)
+                            }
+                        }
+                        LabeledContent(strings.investment("quantity")) { numberCell(holding.amounts.quantity) }
+                        LabeledContent(strings.investment("marketValue")) { moneyCell(holding.amounts.currentValue) }
+                    }
+                }
+            }
+        } else {
+            Text(strings.investment("noPositions")).foregroundStyle(.secondary)
+                .accessibilityIdentifier("investment-no-positions")
+        }
+    }
+
+    private func positionAction(_ action: InvestmentEntryOperation, key: String, row: InvestmentRow,
+                                holding: HoldingMember, isLedgerLabel: Bool = false) -> some View {
+        Button(isLedgerLabel ? strings.ledger(key) : strings.investment(key)) {
+            entry = Entry(instrumentID: row.id, accountID: holding.accountId, holdingID: holding.id, activity: action)
+        }
+    }
+
+    @ViewBuilder
+    private func prices(_ detail: InvestmentDetail) -> some View {
+        SectionPanel {
+            VStack(alignment: .leading, spacing: 11) {
+                if let quote = detail.latestQuote {
+                    LabeledContent(strings.investment("latestQuote")) {
+                        Text(quote.unitPrice + " " + quote.currency).monospacedDigit()
+                    }
+                    LabeledContent(strings.investment("quotedOn"),
+                                   value: quote.effectiveDate.map(strings.civilDate) ?? strings.accountDate(quote.quotedAt))
+                    LabeledContent(strings.investment("quoteSource"), value: strings.investmentLabel("quote", quote.sourceKind))
+                    if quote.delayed {
+                        StatusBadge(label: strings.investment("delayed"), symbol: "clock", tone: .warning)
+                    }
+                } else {
+                    Text(strings.investment("noQuote")).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("investment-no-quote")
+                }
+            }
+        }
+        Picker(strings.investment("quoteRange"), selection: $range) {
+            Text(strings.investment("range.30d")).tag("30d")
+            Text(strings.investment("range.1y")).tag("1y")
+            Text(strings.investment("range.all")).tag("all")
+        }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("investment-range")
+        if detail.quoteSeries.points.isEmpty {
+            Text(strings.investment("noQuoteHistory")).foregroundStyle(.secondary)
+        } else {
+            SectionPanel {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(detail.quoteSeries.points.reversed().enumerated()), id: \.offset) { _, quote in
+                        LabeledContent(quote.effectiveDate.map(strings.civilDate) ?? strings.accountDate(quote.quotedAt)) {
+                            Text(quote.value + " " + (quote.currency ?? detail.instrument.quoteCurrency))
+                                .monospacedDigit()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func related(_ instrumentID: String) -> some View {
+        VStack(alignment: .leading, spacing: 11) {
+            Button(strings.investment("openLedger")) { openLedger(instrumentID, nil) }
+                .buttonStyle(.link)
+                .accessibilityIdentifier("investment-open-ledger")
+            if activityFailed {
+                Text(strings.investment("failed")).foregroundStyle(.secondary)
+                Button(strings.text(.retry)) { activityRevision += 1 }
+            } else if let activity {
+                if activity.isEmpty { Text(strings.investment("noActivity")).foregroundStyle(.secondary) }
+                ForEach(activity) { item in
+                    Button { openLedger(instrumentID, item.id) } label: {
+                        LabeledContent(strings.ledgerLabel("kind", item.kind), value: strings.civilDate(item.effectiveLocalDate))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("investment-activity-" + item.id)
+                }
+            } else {
+                ProgressView().controlSize(.small)
+            }
+        }
+    }
+
+    private func showInstrument(_ id: String) {
+        detailTab = .holdings
+        range = "1y"
+        activity = nil
+        navigation.open(instrumentID: id)
+    }
+
+    private func load(_ paths: LedgerPaths, query: Query) async {
+        listFailed = false
+        do {
+            let page = try await InvestmentClient.list(paths, accountID: query.accountID, includeClosed: query.includeClosed)
+            let options = options == nil || query.revision > 0 ? try await LedgerClient.options(paths) : options
+            guard !Task.isCancelled else { return }
+            self.options = options
+            self.page = page
+        } catch {
+            if !Task.isCancelled { listFailed = true }
+        }
+    }
+
+    private func loadDetail(_ paths: LedgerPaths, query: DetailQuery) async {
+        guard let id = query.id else { return }
+        detailFailed = false
+        do {
+            let detail = try await InvestmentClient.detail(paths, instrumentID: id, range: query.range)
+            guard !Task.isCancelled, navigation.selectedID == id else { return }
+            chosen = detail
+        } catch {
+            guard !Task.isCancelled else { return }
+            chosen = nil
+            detailFailed = true
+        }
+    }
+
+    private func loadActivity(_ paths: LedgerPaths, instrumentID: String) async {
+        activityFailed = false
+        do {
+            let page = try await LedgerClient.page(paths, filter: LedgerFilter(instrumentId: instrumentID, limit: 12))
+            guard !Task.isCancelled, instrumentID == navigation.selectedID else { return }
+            activity = page.activities
+        } catch {
+            if !Task.isCancelled { activityFailed = true }
+        }
+    }
+}
+
+private struct NewInstrumentSheet: View {
+    let paths: LedgerPaths
+    let options: LedgerFormContext
+    let strings: AppLocalization
+    let saved: (LedgerInstrument) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var symbol = ""
+    @State private var note = ""
+    @State private var type: String
+    @State private var currency: String?
+    @State private var working = false
+    @State private var failure: String?
+    @FocusState private var focused: Bool
+
+    init(paths: LedgerPaths, options: LedgerFormContext, strings: AppLocalization, saved: @escaping (LedgerInstrument) -> Void) {
+        self.paths = paths
+        self.options = options
+        self.strings = strings
+        self.saved = saved
+        _type = State(initialValue: options.instrumentTypes?.first ?? "")
+        _currency = State(initialValue: options.baseCurrency)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            Text(strings.investment("newInstrument")).font(.title2.weight(.semibold))
+            TextField(strings.investment("instrumentName"), text: $name)
+                .focused($focused)
+                .accessibilityIdentifier("investment-instrument-name")
+            Picker(strings.investment("instrumentType"), selection: $type) {
+                ForEach(options.instrumentTypes ?? [], id: \.self) { key in
+                    Text(strings.investmentLabel("type", key)).tag(key)
+                }
+            }
+            EntitySearchPicker(title: strings.ledger("entry.currency"), options: options.currencies.map {
+                EntitySearchOption(id: $0, title: strings.locale.localizedString(forCurrencyCode: $0) ?? $0, detail: $0)
+            }, selection: $currency, strings: strings, accessibilityID: "investment-instrument-currency")
+            TextField(strings.investment("symbol"), text: $symbol)
+            TextField(strings.ledger("entry.note"), text: $note)
+            if let failure {
+                StatusBadge(label: failure, symbol: "exclamationmark.circle", tone: .loss)
+            }
+            HStack {
+                Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Spacer()
+                if working { ProgressView().controlSize(.small) }
+                Button(strings.investment("newInstrument"), action: save).buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("investment-instrument-save")
+                    .disabled(currency == nil || type.isEmpty)
+            }
+            .disabled(working)
+        }
+        .padding(18)
+        .frame(width: 385)
+        .interactiveDismissDisabled(working)
+        .onSubmit(save)
+        .task {
+            try? await Task.sleep(for: .milliseconds(80))
+            if !Task.isCancelled { focused = true }
+        }
+    }
+
+    private func save() {
+        guard !working, let currency, !type.isEmpty else { return }
+        working = true
+        failure = nil
+        let input = InstrumentSetup(name: name, type: type, quoteCurrency: currency,
+                                    symbol: symbol.isEmpty ? nil : symbol, note: note.isEmpty ? nil : note)
+        Task {
+            defer { working = false }
+            do { saved(try await InvestmentClient.createInstrument(paths, input: input)) }
+            catch let error as LedgerFieldFailure where error.field == "name" {
+                failure = strings.investment("nameError")
+                focused = true
+            } catch {
+                failure = strings.investment("saveError")
+            }
+        }
+    }
+}

@@ -34,6 +34,7 @@ private final class OverviewModel: ObservableObject {
 struct OverviewScreen: View {
     let paths: LedgerPaths?
     let strings: AppLocalization
+    let openAccount: (String) -> Void
     @StateObject private var model = OverviewModel()
     @Environment(\.colorScheme) private var colorScheme
 
@@ -192,28 +193,38 @@ struct OverviewScreen: View {
                 }
                 ForEach(paths) { path in
                     let amount = MoneyText.format(path.amount, currency: overview.currency, strings: strings)
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(strings.text(path.classLabel)).font(.subheadline.weight(.medium))
-                            Spacer(minLength: 8)
-                            Text(amount).font(.subheadline.weight(.medium)).monospacedDigit()
-                        }
-                        let institution = path.institutionName.isEmpty ? strings.text(.unassignedInstitution) : path.institutionName
-                        Text(strings.text(.joinedDetails, institution, path.accountName))
-                            .font(.caption).foregroundStyle(.secondary)
-                        if largest > 0, let value = Double(path.amount), value.isFinite {
-                            GeometryReader { geometry in
-                                Capsule().fill(accent.opacity(0.14))
-                                    .overlay(alignment: .leading) {
-                                        Capsule().fill(accent.opacity(value < 0 ? 0.5 : 1))
-                                            .frame(width: geometry.size.width * abs(value) / largest)
-                                    }
+                    Button {
+                        openAccount(path.accountId)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(strings.text(path.classLabel)).font(.subheadline.weight(.medium))
+                                Spacer(minLength: 8)
+                                Text(amount).font(.subheadline.weight(.medium)).monospacedDigit()
                             }
-                            .frame(height: 4)
-                            .accessibilityHidden(true)
+                            let institution = path.institutionName.isEmpty ? strings.text(.unassignedInstitution) : path.institutionName
+                            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                Text(strings.text(.joinedDetails, institution, path.accountName))
+                                Image(systemName: "chevron.forward")
+                                    .font(.caption2)
+                                    .accessibilityHidden(true)
+                            }
+                            .font(.caption).foregroundStyle(.secondary)
+                            if largest > 0, let value = Double(path.amount), value.isFinite {
+                                GeometryReader { geometry in
+                                    Capsule().fill(accent.opacity(0.14))
+                                        .overlay(alignment: .leading) {
+                                            Capsule().fill(accent.opacity(value < 0 ? 0.5 : 1))
+                                                .frame(width: geometry.size.width * abs(value) / largest)
+                                        }
+                                }
+                                .frame(height: 4)
+                                .accessibilityHidden(true)
+                            }
                         }
+                        .accessibilityElement(children: .combine)
                     }
-                    .accessibilityElement(children: .combine)
+                    .buttonStyle(.plain)
                     .accessibilityIdentifier("composition-\(path.accountId)-\(path.assetClass)")
                 }
                 if composition.zeroCount > 0 || composition.missingCount > 0 {

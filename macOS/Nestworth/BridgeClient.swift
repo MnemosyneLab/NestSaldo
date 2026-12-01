@@ -124,7 +124,7 @@ enum BridgeClient {
         if status == NW_OK { return }
         if status == NW_ERROR, let bytes = response.data, response.length > 0,
            let error = try? JSONDecoder().decode(WireError.self, from: Data(bytes: bytes, count: response.length)) {
-            if let field = error.field, ["validation", "conflict", "not_found"].contains(error.code) {
+            if let field = error.field, ["validation", "conflict", "not_found", "invalid_change_time"].contains(error.code) {
                 throw LedgerFieldFailure(code: error.code, field: field, maxLength: error.maxLength)
             }
             throw LedgerFailure.backend(error.code)

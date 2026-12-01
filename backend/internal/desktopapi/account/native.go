@@ -1,0 +1,126 @@
+package account
+
+import (
+	"context"
+	"time"
+
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apierror"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/catalog"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/wire"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+)
+
+type ListRowDTO struct {
+	wire.AccountRecordDTO
+	DisplayValue *wire.AccountDisplayValueDTO `json:"displayValue,omitempty"`
+	BaseValue    *wire.MoneyView              `json:"baseValue,omitempty"`
+	Complete     bool                         `json:"complete"`
+}
+
+func (s *Service) ListRows(ctx context.Context, request AccountFilterRequest) ([]ListRowDTO, error) {
+	filter, err := request.ToDomain()
+	if err != nil {
+		return nil, apierror.Wrap(err)
+	}
+	views, err := s.app.ListAccountViews(ctx, filter)
+	if err != nil {
+		return nil, apierror.Wrap(err)
+	}
+	return fromAccountViews(views), nil
+}
+
+func fromAccountViews(views []application.AccountView) []ListRowDTO {
+	rows := make([]ListRowDTO, 0, len(views))
+	for _, view := range views {
+		row := ListRowDTO{AccountRecordDTO: wire.FromAccountRecord(view.Record)}
+		if valuation := view.Valuation; valuation != nil {
+			row.DisplayValue = wire.FromAccountDisplayValue(valuation.DisplayValue)
+			row.BaseValue = wire.FromMoneyView(valuation.BaseValue)
+			row.Complete = valuation.Complete
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+type DetailDTO struct {
+	Record       wire.AccountRecordDTO      `json:"record"`
+	Valuation    *wire.AccountValuationDTO  `json:"valuation,omitempty"`
+	CashBalances []wire.AccountCashValueDTO `json:"cashBalances"`
+}
+
+func (s *Service) Detail(ctx context.Context, rawID string) (DetailDTO, error) {
+	id, err := domain.ParseAccountID(rawID)
+	if err != nil {
+		return DetailDTO{}, apierror.Wrap(err)
+	}
+	detail, err := s.app.ReadAccountDetail(ctx, id)
+	if err != nil {
+		return DetailDTO{}, apierror.Wrap(err)
+	}
+	result := DetailDTO{
+		Record:       wire.FromAccountRecord(detail.Record),
+		CashBalances: wire.FromAccountCashValues(detail.CashBalances),
+	}
+	if detail.Valuation != nil {
+		valuation := wire.FromAccountValuation(*detail.Valuation)
+		result.Valuation = &valuation
+	}
+	return result, nil
+}
+
+type OptionsDTO struct {
+	AccountTypes        []string                        `json:"accountTypes"`
+	AccountCombinations []catalog.AccountCombinationDTO `json:"accountCombinations"`
+	Currencies          []string                        `json:"currencies"`
+	BaseCurrency        string                          `json:"baseCurrency"`
+	Timezone            string                          `json:"timezone"`
+	HistoryStartDate    string                          `json:"historyStartDate"`
+	Today               string                          `json:"today"`
+	Members             []wire.MemberDTO                `json:"members"`
+	Institutions        []wire.InstitutionDTO           `json:"institutions"`
+	Groups              []wire.GroupDTO                 `json:"groups"`
+	Icons               []string                        `json:"icons"`
+}
+
+func (s *Service) Options(ctx context.Context) (OptionsDTO, error) {
+	household, err := s.app.Household(ctx)
+	if err != nil {
+		return OptionsDTO{}, apierror.Wrap(err)
+	}
+	origin, err := s.app.HistoryOrigin(ctx)
+	if err != nil {
+		return OptionsDTO{}, apierror.Wrap(err)
+	}
+	if origin == nil {
+		return OptionsDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrMissingHistoryOrigin, Message: "ledger history origin is missing"})
+	}
+	location, err := time.LoadLocation(origin.Timezone)
+	if err != nil {
+		return OptionsDTO{}, apierror.Wrap(err)
+	}
+	// Include archived references so existing accounts continue to show the
+	// selected member, institution or group during edits. Writes still check
+	// that newly selected references are active.
+	members, err := s.app.ListMembers(ctx, true)
+	if err != nil {
+		return OptionsDTO{}, apierror.Wrap(err)
+	}
+	institutions, err := s.app.ListInstitutions(ctx, true)
+	if err != nil {
+		return OptionsDTO{}, apierror.Wrap(err)
+	}
+	groups, err := s.app.ListGroups(ctx, true)
+	if err != nil {
+		return OptionsDTO{}, apierror.Wrap(err)
+	}
+	choices := catalog.NewService().Catalog()
+	return OptionsDTO{
+		AccountTypes: choices.AccountTypes, AccountCombinations: choices.AccountCombinations, Currencies: choices.Currencies,
+		BaseCurrency: household.BaseCurrency.String(), Timezone: origin.Timezone,
+		HistoryStartDate: origin.StartedAt.In(location).Format(time.DateOnly), Today: time.Now().In(location).Format(time.DateOnly),
+		Members: wire.FromMembers(members), Institutions: wire.FromInstitutions(institutions), Groups: wire.FromGroups(groups),
+		Icons: domain.SupportedIconKeys(),
+	}, nil
+}

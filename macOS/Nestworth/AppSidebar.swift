@@ -11,6 +11,9 @@ struct AppSidebar: View {
 
     @AppStorage("sidebarCollapsed") private var sidebarCollapsed = false
     @State private var selection: SidebarPage = .overview
+    @StateObject private var accountsNavigation = AccountsNavigation()
+    @StateObject private var ledgerNavigation = LedgerNavigation()
+    @StateObject private var investmentNavigation = InvestmentNavigation()
     @State private var narrowExpanded = false
     @Namespace private var navigationSpace
     @State private var rowFrames: [SidebarPage: CGRect] = [:]
@@ -85,7 +88,7 @@ struct AppSidebar: View {
             }
             .onChange(of: narrow) { dismissOverlay() }
         }
-        .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory))
+        .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory || selection == .accounts || selection == .transactions || selection == .investments))
         .containerBackground(windowMaterial, for: .window)
         .onChange(of: settingsRequest) {
             selection = .settings
@@ -227,11 +230,18 @@ struct AppSidebar: View {
     private var detail: some View {
         switch selection {
         case .overview:
-            OverviewScreen(paths: paths, strings: strings)
+            OverviewScreen(paths: paths, strings: strings, openAccount: openAccount)
+        case .accounts:
+            AccountsScreen(paths: paths, strings: strings, navigation: accountsNavigation, openLedger: openLedger, openInvestments: openInvestments)
+        case .transactions:
+            LedgerScreen(paths: paths, strings: strings, navigation: ledgerNavigation, openAccount: openAccount, openInstrument: openInstrument)
+        case .investments:
+            InvestmentsScreen(paths: paths, strings: strings, navigation: investmentNavigation, openAccount: openAccount,
+                              openLedger: openInstrumentLedger)
         case .settings:
             NativeSettingsScreen(paths: paths, strings: strings)
         case .directory:
-            DirectoryScreen(paths: paths, strings: strings)
+            DirectoryScreen(paths: paths, strings: strings, openAccount: openAccount)
         case .componentPreview:
             ComponentPreviewScreen(strings: strings)
         default:
@@ -240,6 +250,36 @@ struct AppSidebar: View {
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("page-placeholder")
         }
+    }
+
+    private func openAccount(_ id: String) {
+        accountsNavigation.open(id, directly: true)
+        selection = .accounts
+        dismissOverlay()
+    }
+
+    private func openLedger(_ accountID: String, posting kind: String?) {
+        ledgerNavigation.open(account: accountID, posting: kind)
+        selection = .transactions
+        dismissOverlay()
+    }
+
+    private func openInvestments(_ accountID: String) {
+        investmentNavigation.open(accountID: accountID)
+        selection = .investments
+        dismissOverlay()
+    }
+
+    private func openInstrument(_ id: String) {
+        investmentNavigation.open(instrumentID: id)
+        selection = .investments
+        dismissOverlay()
+    }
+
+    private func openInstrumentLedger(_ id: String, activityID: String?) {
+        ledgerNavigation.open(instrument: id, activityID: activityID)
+        selection = .transactions
+        dismissOverlay()
     }
 
     private func brand(collapsed: Bool) -> some View {

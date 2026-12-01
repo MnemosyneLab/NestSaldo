@@ -54,3 +54,9 @@ func (s *Store[T]) Get(id string) (T, error) {
 	var zero T
 	return zero, &domain.Error{Code: domain.ErrStalePreview, Field: "planId", Message: "request a fresh preview"}
 }
+
+func (s *Store[T]) Delete(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.plans, id)
+}

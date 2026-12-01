@@ -17,6 +17,7 @@ import (
 type Service struct {
 	app         *application.Service
 	repeatPlans preview.Store[repeatPlan]
+	ledgerPlans preview.Store[ledgerPlan]
 }
 
 func NewService(app *application.Service) *Service {
@@ -243,7 +244,10 @@ func (r ActivityQueryRequest) toDomain() (domain.ActivityQuery, error) {
 		}
 		query.Kinds = append(query.Kinds, parsed)
 	}
-	if r.AfterID != "" {
+	if r.AfterID != "" || r.AfterEffectiveAt != "" || r.AfterCreatedAt != "" {
+		if r.AfterID == "" || r.AfterEffectiveAt == "" || r.AfterCreatedAt == "" {
+			return domain.ActivityQuery{}, &domain.Error{Code: domain.ErrValidation, Field: "cursor", Message: "the activity cursor is incomplete"}
+		}
 		id, err := domain.ParseActivityID(r.AfterID)
 		if err != nil {
 			return domain.ActivityQuery{}, err

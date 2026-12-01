@@ -1,0 +1,149 @@
+package account_test
+
+import (
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/account"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apierror"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apitest"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/household"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/wire"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+)
+
+func TestNativeAccountReadsPreserveOwnershipAndArchivedDetails(t *testing.T) {
+	ctx := t.Context()
+	app := apitest.NewService(t)
+	if err := household.NewService(app).CompleteOnboarding(ctx, household.CompleteOnboardingRequest{
+		HouseholdName: "Native accounting fixture", BaseCurrency: "USD", MemberNames: []string{"Ada", "Bea"},
+		HistoryStartDate: "2000-02-29", Timezone: "Pacific/Kiritimati",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	service := account.NewService(app)
+	options, err := service.Options(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if options.BaseCurrency != "USD" || options.HistoryStartDate != "2000-02-29" || options.Timezone != "Pacific/Kiritimati" ||
+		len(options.Members) != 2 || len(options.Institutions) == 0 || len(options.Groups) == 0 ||
+		!slices.Contains(options.Currencies, "JPY") || !slices.Contains(options.AccountTypes, "loan") ||
+		len(options.AccountCombinations) != len(domain.LegalAccountCombinations()) {
+		t.Fatalf("native options do not expose the available choices: %+v", options)
+	}
+	request := account.CreateAccountRequest{
+		Name: "Shared", AccountType: "loan", BalanceSheetRole: "liability", TrackingMode: "balance", DefaultCurrency: "USD",
+		InstitutionID: &options.Institutions[0].ID, GroupID: &options.Groups[0].ID,
+		OpenedOn: &options.HistoryStartDate, IncludeInNetWorth: true, InitialAmount: "99.0123",
+		OwnerIDs: []string{options.Members[0].ID, options.Members[1].ID}, OwnershipPercentages: []string{"80.01", "19.99"},
+	}
+	created, err := service.CreateAccount(ctx, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	activities, err := app.ListActivities(ctx, 10)
+	if err != nil || len(activities) != 1 || activities[0].EffectiveLocalDate != "2000-02-29" ||
+		wire.FormatTime(activities[0].EffectiveAt) != "2000-02-28T10:00:00.000Z" {
+		t.Fatalf("opening activity did not retain its ledger civil date: %+v, %v", activities, err)
+	}
+	filter := account.AccountFilterRequest{MemberID: &options.Members[1].ID, InstitutionID: request.InstitutionID, GroupID: request.GroupID}
+	rows, err := service.ListRows(ctx, filter)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("directory filter returned %+v, %v", rows, err)
+	}
+	row := rows[0]
+	if row.Account.ID != created.Account.ID || row.Account.BalanceSheetRole != "liability" ||
+		row.DisplayValue == nil || row.DisplayValue.Value == nil || row.DisplayValue.Value.Amount != "99.0123" ||
+		row.BaseValue == nil || row.BaseValue.Amount != "99.0123" || !row.Complete || row.InstitutionName == "" || row.GroupName == "" ||
+		!slices.Contains(row.Ownership, wire.OwnershipShareDTO{MemberID: options.Members[0].ID, ShareBPS: 8001}) {
+		t.Fatalf("unexpected active liability row: %+v", row)
+	}
+	if err := service.ArchiveAccount(ctx, created.Account.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = service.ListRows(ctx, filter)
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("active account filter returned archived row: %+v, %v", rows, err)
+	}
+	filter.IncludeArchived = true
+	rows, err = service.ListRows(ctx, filter)
+	if err != nil || len(rows) != 1 || rows[0].Account.ArchivedAt == nil || rows[0].DisplayValue != nil || rows[0].BaseValue != nil {
+		t.Fatalf("unexpected archived row: %+v, %v", rows, err)
+	}
+	detail, err := service.Detail(ctx, created.Account.ID)
+	if err != nil || detail.Valuation != nil || detail.Record.Account.ID != created.Account.ID || detail.Record.LatestValue == nil ||
+		detail.Record.LatestValue.Amount.Amount != "99.0123" || detail.Record.Account.OpenedOn == nil || *detail.Record.Account.OpenedOn != "2000-02-29" {
+		t.Fatalf("archived detail lost its exact balance or opening date: %+v, latest value %+v, %v", detail, detail.Record.LatestValue, err)
+	}
+	if err := service.ArchiveAccount(ctx, created.Account.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.UpdateAccount(ctx, created.Account.ID, account.UpdateAccountRequest{
+		Name: strPtr("Updated loan"), GroupIDSet: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	detail, err = service.Detail(ctx, created.Account.ID)
+	if err != nil || detail.Valuation == nil || detail.Record.Account.ArchivedAt != nil ||
+		detail.Record.Account.Name != "Updated loan" || detail.Record.Account.GroupID != nil ||
+		!slices.Equal(detail.Record.Ownership, row.Ownership) {
+		t.Fatalf("update or restore lost account state: %+v, %v", detail, err)
+	}
+	_, err = service.UpdateAccount(ctx, created.Account.ID, account.UpdateAccountRequest{Name: strPtr("")})
+	assertNativeAccountError(t, err, "validation", "name")
+	request.OpenedOn = strPtr(time.Now().AddDate(1, 0, 0).Format(time.DateOnly))
+	_, err = service.CreateAccount(ctx, request)
+	assertNativeAccountError(t, err, "validation", "openedOn")
+	request.OpenedOn = strPtr("2000-02-28")
+	_, err = service.CreateAccount(ctx, request)
+	assertNativeAccountError(t, err, "invalid_change_time", "openedOn")
+}
+
+func TestNativeAccountShowsCashSleevesAndPartialValuation(t *testing.T) {
+	ctx := t.Context()
+	app, members := onboardedApp(t)
+	service := account.NewService(app)
+	created, err := service.CreateAccount(ctx, account.CreateAccountRequest{
+		Name: "Travel cash", AccountType: "cash_on_hand", BalanceSheetRole: "asset", TrackingMode: "holdings",
+		DefaultCurrency: "USD", OwnerIDs: []string{members[0].ID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := domain.AccountID(created.Account.ID)
+	for currency, amount := range map[string]string{"EUR": "7.1234", "USD": "3.0123"} {
+		if _, err := app.AppendAccountCashValue(ctx, id, amount, currency, ""); err != nil {
+			t.Fatalf("add %s cash: %v", currency, err)
+		}
+	}
+	detail, err := service.Detail(ctx, id.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(detail.CashBalances) != 2 || detail.CashBalances[0].Amount != (wire.MoneyView{Currency: "EUR", Amount: "7.1234"}) ||
+		detail.CashBalances[1].Amount != (wire.MoneyView{Currency: "USD", Amount: "3.0123"}) || detail.CashBalances[0].EffectiveAt == "" ||
+		detail.Valuation == nil || detail.Valuation.Complete || detail.Valuation.BaseValue == nil ||
+		detail.Valuation.BaseValue.Amount != "3.0123" || detail.Valuation.DisplayValue.MissingCount != 1 {
+		t.Fatalf("missing FX erased a known native amount or was counted as zero: %+v", detail)
+	}
+	if err := service.ArchiveAccount(ctx, id.String(), true); err != nil {
+		t.Fatal(err)
+	}
+	archived, err := service.Detail(ctx, id.String())
+	if err != nil || archived.Valuation != nil || !slices.Equal(detail.CashBalances, archived.CashBalances) {
+		t.Fatalf("archived account lost its native cash facts: %+v, %v", archived, err)
+	}
+	_, err = service.Detail(ctx, domain.NewAccountID().String())
+	assertNativeAccountError(t, err, "not_found", "")
+}
+
+func assertNativeAccountError(t *testing.T, err error, code, field string) {
+	t.Helper()
+	var problem *apierror.WireError
+	if !errors.As(err, &problem) || problem.Code != code || problem.Field != field {
+		t.Fatalf("got %v, want %s for field %s", err, code, field)
+	}
+}

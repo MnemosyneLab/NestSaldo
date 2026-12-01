@@ -38,9 +38,9 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 		return Evidence{}, fmt.Errorf("an absolute path to a new QA directory is required")
 	}
 	switch scenario {
-	case "complete", "partial", "empty":
+	case "complete", "partial", "empty", "accounts-empty", "activity-page", "activity-funding", "investment-trades":
 	default:
-		return Evidence{}, fmt.Errorf("scenario must be complete, partial or empty")
+		return Evidence{}, fmt.Errorf("unknown native QA scenario %q", scenario)
 	}
 	if err := os.Mkdir(directory, 0700); err != nil {
 		return Evidence{}, err
@@ -60,7 +60,16 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 	}
 
 	app := testfixture.NewService(&testfixture.BaselineRepository{Repository: testfixture.Repository(db)})
-	if scenario != "empty" {
+	switch scenario {
+	case "accounts-empty":
+		native := testfixture.NewService(testfixture.Repository(db))
+		testfixture.SetClock(native, func() time.Time { return now })
+		if err := native.CompleteOnboarding(ctx, application.OnboardingInput{
+			HouseholdName: HouseholdName, BaseCurrency: "CNY", MemberNames: []string{"Synthetic owner"}, Timezone: "UTC",
+		}); err != nil {
+			return Evidence{}, err
+		}
+	case "complete", "partial", "activity-page", "activity-funding", "investment-trades":
 		if err := populate(ctx, app, scenario, now); err != nil {
 			return Evidence{}, err
 		}
@@ -127,7 +136,8 @@ func populate(ctx context.Context, app *application.Service, scenario string, no
 	if err != nil {
 		return err
 	}
-	if _, err := addAccount("Savings", "bank_account", "asset", "balance", "CNY", bank.ID.String(), "20"); err != nil {
+	bankAccount, err := addAccount("Savings", "bank_account", "asset", "balance", "CNY", bank.ID.String(), "20")
+	if err != nil {
 		return err
 	}
 	if _, err := addAccount("Zero balance", "bank_account", "asset", "balance", "CNY", "", "0"); err != nil {
@@ -135,6 +145,16 @@ func populate(ctx context.Context, app *application.Service, scenario string, no
 	}
 	if _, err := addAccount("Credit card", "credit_card", "liability", "balance", "USD", "", "1"); err != nil {
 		return err
+	}
+	if scenario == "activity-funding" {
+		if _, err := addAccount("QA USD Cash", "bank_account", "asset", "balance", "USD", bank.ID.String(), "0"); err != nil {
+			return err
+		}
+	}
+	if scenario == "investment-trades" {
+		if _, err := addAccount("Synthetic reserve brokerage", "brokerage", "asset", "holdings", "CNY", broker.ID.String(), ""); err != nil {
+			return err
+		}
 	}
 	if _, err := testfixture.AppendAccountCashValue(app, ctx, mixed, "40", "CNY", opening.Format(time.RFC3339)); err != nil {
 		return err
@@ -188,6 +208,23 @@ func populate(ctx context.Context, app *application.Service, scenario string, no
 		}
 	}
 	testfixture.SetClock(app, func() time.Time { return now })
+	if scenario == "activity-page" {
+		amount, err := domain.ParseMoney("0.01", "CNY")
+		if err != nil {
+			return err
+		}
+		at := day.AddDate(0, 0, -1).Add(14 * time.Hour)
+		// One extra activity beyond the 60-row native page exercises Load more.
+		for index := range 61 {
+			note := fmt.Sprintf("Synthetic paging deposit %02d", index+1)
+			if _, err := app.RecordChange(ctx, domain.MoneyAddedInput{
+				HouseholdID: initial.Household.ID, AccountID: bankAccount, Amount: amount, Reason: domain.ReasonContribution,
+				EffectiveAt: at.Add(time.Duration(index) * time.Second), Note: &note,
+			}); err != nil {
+				return err
+			}
+		}
+	}
 	_, err = app.RebuildDerivedData(ctx)
 	return err
 }

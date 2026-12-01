@@ -1,0 +1,227 @@
+#!/bin/bash
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd -P)"
+process="$root/scripts/native-overview-qa-process.swift"
+runs="$root/.local/native-accounts"
+cases=(empty complete partial zh-Hans zh-Hant ja)
+
+usage() {
+    cat >&2 <<'USAGE'
+usage: native-accounts-qa prepare [LABEL [EXTRA_FIXTURE ...]]
+       native-accounts-qa run APP_PATH RUN_DIR CASE [CASE ...]
+       native-accounts-qa readback RUN_DIR CASE LABEL
+
+Cases: empty, complete, reopen, partial, zh-Hans, zh-Hant, ja.
+Extra fixtures: activity-page, activity-funding, investment-trades.
+Use reopen for a second launch of the same complete ledger.
+Use activity-funding-narrow to reopen the activity-funding fixture in a narrow window.
+USAGE
+    exit 2
+}
+
+case_config() {
+    seed=$1
+    locale=en
+    appearance=light
+    window=normal
+    scenario=complete
+    case "$1" in
+        empty) scenario=accounts-empty ;;
+        complete) ;;
+        reopen) seed=complete ;;
+        partial) scenario=partial; appearance=dark; window=narrow ;;
+        activity-page) scenario=activity-page; appearance=dark ;;
+        activity-funding) scenario=activity-funding ;;
+        activity-funding-narrow) seed=activity-funding; scenario=activity-funding; window=narrow ;;
+        investment-trades) scenario=investment-trades ;;
+        zh-Hans) locale=zh-CN; appearance=dark; window=narrow ;;
+        zh-Hant) locale=zh-TW; window=narrow ;;
+        ja) locale=ja; appearance=dark ;;
+        *) usage ;;
+    esac
+}
+
+select_run() {
+    run="$(cd "$1" && pwd -P)"
+    [[ "$run" == "$runs"/run.* && "${run%/*}" == "$runs" && -d "$run/results" && -d "$run/screenshots" ]]
+}
+
+readback() {
+    python3 -I - "$run/$seed" "$scenario" <<'PY'
+import json
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+import sys
+
+directory = Path(sys.argv[1])
+database = directory / "ledger.sqlite3"
+assert directory.is_dir() and not directory.is_symlink()
+assert database.is_file() and not database.is_symlink()
+wal = database.with_name(database.name + "-wal")
+read_only = "?mode=ro" if wal.exists() and wal.stat().st_size else "?mode=ro&immutable=1"
+with closing(sqlite3.connect(database.as_uri() + read_only, uri=True)) as db, db:
+    db.row_factory = sqlite3.Row
+    assert db.execute("PRAGMA application_id").fetchone()[0] == 0x4E575549
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert db.execute("SELECT name FROM households").fetchone()[0] == "Synthetic native overview QA"
+    marker = db.execute("SELECT value FROM app_configuration WHERE key = 'qa.native_overview'").fetchone()
+    assert marker is not None and json.loads(marker[0]) == sys.argv[2]
+    assert db.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+    assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+
+    def rows(query):
+        return [dict(row) for row in db.execute(query)]
+
+    result = {
+        "scenario": json.loads(marker[0]),
+        "integrity": "ok",
+        "history": rows("SELECT timezone, started_at FROM history_origins"),
+        "members": rows("SELECT id, name, archived_at FROM members ORDER BY sort_order, id"),
+        "accounts": rows("""
+            SELECT a.id, a.name, i.name AS institution, g.name AS account_group, a.account_type, a.balance_sheet_role,
+                   a.tracking_mode, a.default_currency, a.opened_on, a.closed_on, a.archived_at, a.note,
+                   a.include_in_net_worth, a.include_in_portfolio, a.include_in_liquid_assets
+            FROM accounts a
+            LEFT JOIN institutions i ON i.id = a.institution_id
+            LEFT JOIN account_groups g ON g.id = a.group_id
+            ORDER BY a.name, a.id
+            """),
+        "owners": rows("""
+            SELECT o.account_id, m.id AS member_id, m.name, o.share_bps
+            FROM account_ownership o JOIN members m ON m.id = o.member_id
+            ORDER BY o.account_id, m.id
+            """),
+        "values": rows("""
+            SELECT account_id, value_kind, amount, currency, effective_at, activity_effect_id
+            FROM account_values ORDER BY account_id, effective_at, created_at, id
+            """),
+        "cash": rows("""
+            SELECT account_id, amount, currency, effective_at, activity_effect_id
+            FROM account_cash_values ORDER BY account_id, currency, effective_at, created_at, id
+            """),
+        "holdings": rows("""
+            SELECT h.id, h.account_id, h.instrument_id, i.name, h.quantity, h.archived_at
+            FROM holdings h JOIN instruments i ON i.id = h.instrument_id
+            ORDER BY h.account_id, h.instrument_id, h.id
+            """),
+        "holding_quantities": rows("""
+            SELECT holding_id, quantity, effective_at, activity_effect_id
+            FROM holding_quantity_values ORDER BY holding_id, effective_at, created_at, id
+            """),
+        "instrument_quotes": rows("""
+            SELECT instrument_id, unit_price, currency, quoted_at, effective_date, source_kind
+            FROM instrument_quotes ORDER BY instrument_id, quoted_at, id
+            """),
+        "activities": rows("""
+            SELECT id, kind, reason, effective_at, effective_local_date, note, reverses_activity_id,
+                   correction_group_id, transaction_fx_rate
+            FROM activities ORDER BY effective_at, created_at, id
+            """),
+        "activity_effects": rows("""
+            SELECT e.id, e.account_id, e.activity_id, a.kind, a.reason, a.effective_local_date, e.direction,
+                   e.amount, e.currency, e.role, e.target, e.classification,
+                   e.holding_id, e.instrument_id, e.quantity, e.cost_unit_price
+            FROM activity_effects e JOIN activities a ON a.id = e.activity_id
+            ORDER BY a.effective_at, e.activity_id, e.sequence
+            """),
+        "correction_groups": rows("""
+            SELECT id, original_activity_id, replacement_activity_id FROM activity_correction_groups ORDER BY id
+            """),
+        "activity_receipts": rows("""
+            SELECT mutation_id, activity_id FROM activity_mutation_keys ORDER BY mutation_id
+            """),
+        "account_states": rows("""
+            SELECT account_id, effective_at, archived_at, include_in_net_worth,
+                   include_in_portfolio, include_in_liquid_assets
+            FROM account_state_observations ORDER BY account_id, effective_at, created_at, id
+            """),
+    }
+    assert len(result["history"]) == 1
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+PY
+}
+
+case "${1:-}" in
+    prepare)
+        for extra in "${@:3}"; do
+            case "$extra" in
+                activity-page|activity-funding|investment-trades) cases+=("$extra") ;;
+                *) usage ;;
+            esac
+        done
+        label="${2:-}"
+        [[ -z "$label" || "$label" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || usage
+        mkdir -p "$runs"
+        run="$(mktemp -d "$runs/run.${label:+$label.}XXXXXX")"
+        mkdir -p "$run/results" "$run/screenshots" "$root/.build/native-accounts/go-cache"
+        export SDKROOT="${SDKROOT:-$(xcrun --sdk macosx --show-sdk-path)}"
+        export GOCACHE="${GOCACHE:-$root/.build/native-accounts/go-cache}"
+        (cd "$root/backend" && GOWORK=off "${GO_EXECUTABLE:-go}" build -mod=readonly -o "$run/seed" ./cmd/native-overview-qa-seed)
+        for item in "${cases[@]}"; do
+            case_config "$item"
+            "$run/seed" -dir "$run/$seed" -scenario "$scenario" > "$run/results/$item-go.json"
+            readback > "$run/results/$item-before.json"
+        done
+        rm "$run/seed"
+        printf '%s\n' "$run"
+        ;;
+    run)
+        [[ "$#" -ge 4 && -t 0 ]] || usage
+        app="$(cd "$(dirname "$2")" && pwd -P)/$(basename "$2")"
+        select_run "$3"
+        shift 3
+        for item in "$@"; do case_config "$item"; done
+        if [[ -z "${NESTWORTHUI_QA_RUN_OWNER:-}" ]]; then
+            exec "$process" lock "$root/scripts/native-accounts-qa" run "$app" "$run" "$@"
+        fi
+        /usr/bin/codesign --verify --strict "$app"
+        export TEST_RUNNER_NATIVE_OVERVIEW_QA_RUN="$run"
+        {
+            git -C "$root" rev-parse HEAD
+            git -C "$root" status --short
+            date '+%Y-%m-%d %H:%M:%S %Z (%z)'
+            sw_vers
+            uname -m
+            xcodebuild -version
+            shasum -a 256 "$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+        } >> "$run/results/environment.txt"
+        cleanup() { "$process" clean "$app" | tee -a "$run/results/process.log"; }
+        finish() {
+            status=$?
+            trap - EXIT INT TERM HUP
+            cleanup || status=1
+            exit "$status"
+        }
+        trap finish EXIT
+        trap 'exit 130' INT
+        trap 'exit 143' TERM HUP
+        for item in "$@"; do
+            case_config "$item"
+            "$process" idle "$app"
+            [[ ! -L "$run/$seed" ]]
+            # Revalidate the scenario as well as the bundle and paths checked by the shared launcher.
+            readback > /dev/null
+            NESTWORTHUI_QA_LANGUAGE="$locale" NESTWORTHUI_QA_CAPTURE_PATH="$run/screenshots/$item.png" \
+                "$root/scripts/launch-native-overview-qa" "$app" "$run/$seed" "$appearance" "$window" \
+                | tee -a "$run/results/process.log"
+            printf 'CASE READY %s. Record pass, fail, or skip when finished.\n' "$item"
+            IFS= read -r outcome
+            cleanup
+            case "$outcome" in pass|fail|skip) ;; *) usage ;; esac
+            printf 'CASE CLOSED %s %s\n' "$item" "$outcome" | tee -a "$run/results/process.log"
+            [[ "$outcome" != fail ]] || exit 1
+        done
+        ;;
+    readback)
+        [[ "$#" == 4 ]] || usage
+        select_run "$2"
+        case_config "$3"
+        label="$4"
+        [[ "$label" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || usage
+        (set -o noclobber; readback > "$run/results/$3-$label.json")
+        printf '%s\n' "$run/results/$3-$label.json"
+        ;;
+    *) usage ;;
+esac

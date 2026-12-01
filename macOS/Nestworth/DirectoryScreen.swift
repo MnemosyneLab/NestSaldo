@@ -14,6 +14,7 @@ private struct DirectoryForm: Identifiable {
 struct DirectoryScreen: View {
     let paths: LedgerPaths?
     let strings: AppLocalization
+    let openAccount: (String) -> Void
     @State private var kind: DirectoryKind = .member
     @State private var queries: [DirectoryKind: String] = [:]
     @State private var archiveFilters: [DirectoryKind: Bool] = [:]
@@ -245,7 +246,7 @@ struct DirectoryScreen: View {
                     }
                 }
                 if kind == .institution {
-                    DirectoryInstitutionAccounts(paths: paths, id: entry.id, strings: strings)
+                    DirectoryInstitutionAccounts(paths: paths, id: entry.id, strings: strings, openAccount: openAccount)
                         .id(entry.id)
                 }
             }
@@ -313,6 +314,7 @@ private struct DirectoryInstitutionAccounts: View {
     let paths: LedgerPaths
     let id: String
     let strings: AppLocalization
+    let openAccount: (String) -> Void
     @State private var accounts: [DirectoryAccount]?
     @State private var failed = false
     @State private var revision = 0
@@ -326,12 +328,24 @@ private struct DirectoryInstitutionAccounts: View {
                         Text(strings.directory("noAccounts")).foregroundStyle(.secondary)
                     } else {
                         ForEach(accounts) { account in
-                            HStack {
-                                Text(account.name)
-                                if account.archived {
-                                    Text(strings.directory("archived")).foregroundStyle(.secondary).font(.caption)
+                            Button {
+                                openAccount(account.id)
+                            } label: {
+                                HStack {
+                                    Text(account.name)
+                                    if account.archived {
+                                        Text(strings.directory("archived")).foregroundStyle(.secondary).font(.caption)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.forward")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityHidden(true)
                                 }
+                                .contentShape(.rect)
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("directory-account-" + account.id)
                         }
                     }
                 } else if failed {

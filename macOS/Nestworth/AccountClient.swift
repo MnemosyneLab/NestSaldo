@@ -1,0 +1,185 @@
+import Foundation
+
+struct LedgerAccount: Decodable, Identifiable, Sendable {
+    let id, name, accountType, balanceSheetRole, trackingMode, defaultCurrency, iconKey: String
+    let institutionId, groupId, note, openedOn, closedOn, archivedAt: String?
+    let includeInNetWorth: Bool
+
+    var archived: Bool { archivedAt != nil }
+    var liability: Bool { balanceSheetRole == "liability" }
+    var holdings: Bool { trackingMode == "holdings" }
+}
+
+struct AccountOwnership: Codable, Identifiable, Sendable {
+    let memberId: String
+    let shareBps: Int
+    var id: String { memberId }
+}
+
+struct AccountRecordedValue: Decodable, Sendable {
+    let amount: Money
+    let effectiveAt: String
+}
+
+struct LedgerAccountRecord: Decodable, Sendable {
+    let account: LedgerAccount
+    let ownership: [AccountOwnership]
+    let latestValue: AccountRecordedValue?
+    let institutionName, groupName: String?
+}
+
+struct AccountCurrencyValue: Decodable, Sendable {
+    let currency: String
+    let value: Money?
+    let complete: Bool
+    let valuedCount, missingCount: Int
+}
+
+struct LedgerAccountRow: Decodable, Identifiable, Sendable {
+    let account: LedgerAccount
+    let ownership: [AccountOwnership]
+    let institutionName, groupName: String?
+    let displayValue: AccountCurrencyValue?
+    let baseValue: Money?
+    let complete: Bool
+
+    var id: String { account.id }
+}
+
+struct LedgerAccountGroup: Decodable, Identifiable, Sendable {
+    let institutionId, institutionName: String?
+    let accountIds: [String]
+    let activeCount, archivedCount, missingCount: Int
+    let total, knownSubtotal: Money?
+
+    var id: String { institutionId ?? "unassigned" }
+}
+
+struct LedgerAccountList: Decodable, Sendable {
+    let rows: [LedgerAccountRow]
+    let groups: [LedgerAccountGroup]
+}
+
+struct LedgerAccountValuation: Decodable, Sendable {
+    let displayValue: AccountCurrencyValue?
+    let baseValue: Money?
+    let complete: Bool
+    let missingInputs: [MissingInput]
+}
+
+struct LedgerAccountDetail: Decodable, Sendable {
+    let record: LedgerAccountRecord
+    let valuation: LedgerAccountValuation?
+    let cashBalances: [AccountRecordedValue]
+}
+
+struct AccountCombination: Decodable, Hashable, Sendable {
+    let accountType, balanceSheetRole, trackingMode: String
+    let roleLocked, includeInNetWorth, includeInPortfolio, includeInLiquidAssets, wholeAccountWarning: Bool
+}
+
+struct AccountFormContext: Decodable, Sendable {
+    let accountTypes, currencies, icons: [String]
+    let accountCombinations: [AccountCombination]
+    let baseCurrency, timezone, historyStartDate, today: String
+    let members, institutions, groups: [DirectoryEntry]
+
+    var calendar: LedgerCalendar? { TimeZone(identifier: timezone).map(LedgerCalendar.init(timeZone:)) }
+}
+
+struct LedgerAccountFilter: Encodable, Equatable, Sendable {
+    var includeArchived = false
+    var memberId: String?
+    var institutionId: String?
+    var groupId: String?
+    var accountType: String?
+    var ownershipScope: String?
+}
+
+struct AccountCreateRequest: Encodable, Sendable {
+    let name, accountType, balanceSheetRole, trackingMode, defaultCurrency: String
+    let institutionId, groupId, note, openedOn, initialAmount: String?
+    let includeInNetWorth, includeInPortfolio, includeInLiquidAssets: Bool
+    let ownerIds: [String]
+    let ownershipPercentages: [String]?
+}
+
+struct AccountUpdateRequest: Encodable, Sendable {
+    let name, accountType: String
+    let institutionId, groupId, note: String?
+    let institutionIdSet, groupIdSet, noteSet: Bool
+    let includeInNetWorth: Bool
+    let ownerIds: [String]?
+    let ownershipPercentages: [String]?
+    let ownership: [AccountOwnership]?
+}
+
+enum AccountClient {
+    static func list(_ paths: LedgerPaths, filter: LedgerAccountFilter) async throws -> [LedgerAccountRow] {
+        let payload = try json(filter)
+        return try await BridgeClient.withManagement(paths: paths) { session in
+            try BridgeClient.withText(payload) { input in
+                try BridgeClient.read { nw_accounts_list(session, input, $0) }
+            }
+        }
+    }
+
+    private struct GroupedRequest: Encodable {
+        let filter: LedgerAccountFilter
+        let visibleIds: [String]?
+    }
+
+    static func grouped(_ paths: LedgerPaths, filter: LedgerAccountFilter, visibleIDs: [String]? = nil) async throws -> LedgerAccountList {
+        let payload = try json(GroupedRequest(filter: filter, visibleIds: visibleIDs))
+        return try await BridgeClient.withManagement(paths: paths) { session in
+            try BridgeClient.withText(payload) { input in
+                try BridgeClient.read { nw_accounts_grouped(session, input, $0) }
+            }
+        }
+    }
+
+    static func detail(_ paths: LedgerPaths, id: String) async throws -> LedgerAccountDetail {
+        try await BridgeClient.withManagement(paths: paths) { session in
+            try BridgeClient.withText(id) { key in try BridgeClient.read { nw_account_detail(session, key, $0) } }
+        }
+    }
+
+    static func options(_ paths: LedgerPaths) async throws -> AccountFormContext {
+        try await BridgeClient.withManagement(paths: paths) { session in
+            try BridgeClient.read { nw_account_options(session, $0) }
+        }
+    }
+
+    static func create(_ paths: LedgerPaths, input: AccountCreateRequest) async throws -> LedgerAccountRecord {
+        let payload = try json(input)
+        return try await BridgeClient.withManagement(paths: paths) { session in
+            try BridgeClient.withText(payload) { request in
+                try BridgeClient.read { nw_account_create(session, request, $0) }
+            }
+        }
+    }
+
+    static func update(_ paths: LedgerPaths, id: String, input: AccountUpdateRequest) async throws -> LedgerAccountRecord {
+        let payload = try json(input)
+        return try await BridgeClient.withManagement(paths: paths) { session in
+            try BridgeClient.withText(id) { key in
+                try BridgeClient.withText(payload) { request in
+                    try BridgeClient.read { nw_account_update(session, key, request, $0) }
+                }
+            }
+        }
+    }
+
+    static func archive(_ paths: LedgerPaths, id: String, archived: Bool) async throws {
+        try await BridgeClient.withManagement(paths: paths) { session in
+            var response = nw_buffer()
+            defer { nw_release(&response) }
+            let status = BridgeClient.withText(id) { nw_account_set_archived(session, $0, archived ? 1 : 0, &response) }
+            try BridgeClient.check(status, response)
+        }
+    }
+
+    private static func json(_ value: some Encodable) throws -> String {
+        try String(decoding: JSONEncoder().encode(value), as: UTF8.self)
+    }
+}

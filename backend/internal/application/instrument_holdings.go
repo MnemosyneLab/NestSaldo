@@ -17,10 +17,15 @@ func (g *GainService) InstrumentHoldings(ctx context.Context, accountIDs ...doma
 
 func (g *GainService) instrumentHoldings(ctx context.Context, accountIDs ...domain.AccountID) ([]domain.InstrumentHoldingsView, map[domain.HoldingID]*exactHoldingGain, error) {
 	inputs, err := g.repository.ReadGainSnapshot(ctx)
-	snapshot := inputs.Portfolio
 	if err != nil {
 		return nil, nil, err
 	}
+	return g.instrumentHoldingsFrom(ctx, inputs, nil, accountIDs...)
+}
+
+func (g *GainService) instrumentHoldingsFrom(ctx context.Context, inputs domain.GainSnapshot,
+	include func(domain.Holding) bool, accountIDs ...domain.AccountID) ([]domain.InstrumentHoldingsView, map[domain.HoldingID]*exactHoldingGain, error) {
+	snapshot := inputs.Portfolio
 	groups := []domain.InstrumentHoldingsView{}
 	if snapshot.Household == nil {
 		return groups, map[domain.HoldingID]*exactHoldingGain{}, nil
@@ -47,7 +52,7 @@ func (g *GainService) instrumentHoldings(ctx context.Context, accountIDs ...doma
 	exact := make(map[domain.HoldingID]*exactHoldingGain)
 	for _, holding := range snapshot.Holdings {
 		accountName, included := accounts[holding.AccountID]
-		if !included || holding.ArchivedAt != nil {
+		if !included || holding.ArchivedAt != nil || (include != nil && !include(holding)) {
 			continue
 		}
 		instrument, ok := instruments[holding.InstrumentID]
@@ -90,10 +95,11 @@ func (g *GainService) instrumentHoldings(ctx context.Context, accountIDs ...doma
 			}
 			return a.HoldingID.String() < b.HoldingID.String()
 		})
-		group.Amounts, err = aggregateHoldingAmounts(group.Holdings, group.QuoteCurrency, exact)
+		amounts, err := aggregateHoldingAmounts(group.Holdings, group.QuoteCurrency, exact)
 		if err != nil {
 			return nil, nil, err
 		}
+		group.Amounts = amounts
 	}
 	sort.Slice(groups, func(i, j int) bool {
 		if groups[i].Name != groups[j].Name {

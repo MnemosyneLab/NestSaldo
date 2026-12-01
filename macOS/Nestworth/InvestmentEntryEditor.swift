@@ -1,0 +1,935 @@
+import SwiftUI
+
+enum InvestmentEntryOperation: String, CaseIterable, Identifiable {
+    case buy, sell, dividend, existing, transfer, adjust
+
+    var id: Self { self }
+
+    var command: String {
+        switch self {
+        case .buy, .sell: "trade"
+        case .dividend: "cash_dividend"
+        case .existing: "position_import"
+        case .transfer: "position_transfer"
+        case .adjust: "position_adjustment"
+        }
+    }
+
+    var isTrade: Bool { self == .buy || self == .sell }
+    var choosesInstrument: Bool { self == .buy || self == .existing }
+    var movesCash: Bool { isTrade || self == .dividend }
+
+    func label(_ strings: AppLocalization) -> String {
+        switch self {
+        case .buy: strings.ledger("kind.buy")
+        case .sell: strings.ledger("kind.sell")
+        case .dividend: strings.ledger("kind.cash_dividend")
+        case .existing: strings.investment("entry.existing")
+        case .transfer: strings.ledger("kind.position_transfer")
+        case .adjust: strings.investment("entry.adjust")
+        }
+    }
+}
+
+struct InvestmentCorrection {
+    let original: LedgerActivity
+    let draft: LedgerChangeRequest
+
+    var operation: InvestmentEntryOperation? {
+        switch draft.kind {
+        case "trade":
+            guard let side = draft.side, side == "buy" || side == "sell" else { return nil }
+            return InvestmentEntryOperation(rawValue: side)
+        case "cash_dividend": return .dividend
+        case "position_transfer": return .transfer
+        case "position_adjustment": return .adjust
+        default: return nil
+        }
+    }
+}
+
+struct InvestmentEntryEditor: View {
+    let paths: LedgerPaths
+    let options: LedgerFormContext
+    let accountID: String?
+    let instrumentID: String?
+    let holdingID: String?
+    let correction: InvestmentCorrection?
+    let strings: AppLocalization
+    let didSave: (String) -> Void
+
+    private enum Field: Hashable {
+        case operation, account, instrument, holding, destination, direction, quantity, amount, currency, fee, cost, date, time, note
+    }
+
+    private enum Work: Equatable { case preview, confirm }
+
+    private struct Draft: Equatable {
+        var operation: InvestmentEntryOperation
+        var accountID, instrumentID, holdingID, destinationID, dividendCurrency: String?
+        var quantity = ""
+        var amount = ""
+        var fee = ""
+        var cost = ""
+        var adding = true
+        var date: Date
+        var clock: String
+        var exactTime: String?
+        var note = ""
+    }
+
+    private struct Issue: Equatable {
+        let field: Field?
+        let message: String
+    }
+
+    private static let quantityRules = DecimalDraftRules(allowsNegative: false, integerDigits: 18, fractionDigits: 8)
+    private static let amountRules = DecimalDraftRules(allowsNegative: false, integerDigits: 12, fractionDigits: 4)
+    private static let costRules = DecimalDraftRules(allowsNegative: false, integerDigits: 12, fractionDigits: 8)
+
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focus: Field?
+    @FocusState private var quantityFocused: Bool
+    @FocusState private var amountFocused: Bool
+    @FocusState private var feeFocused: Bool
+    @FocusState private var costFocused: Bool
+    @FocusState private var confirmFocused: Bool
+    @AccessibilityFocusState private var issueFocused: Bool
+    @State private var draft: Draft
+    @State private var work: Work?
+    @State private var plan: LedgerPlan?
+    @State private var issue: Issue?
+    @State private var uncertain = false
+
+    init(paths: LedgerPaths, options: LedgerFormContext, accountID: String? = nil, instrumentID: String? = nil,
+         holdingID: String? = nil, suggestedOperation: InvestmentEntryOperation? = nil,
+         correction: InvestmentCorrection? = nil, strings: AppLocalization, didSave: @escaping (String) -> Void) {
+        self.paths = paths
+        self.options = options
+        self.correction = correction
+        let source = correction?.draft
+        let contextHolding = source?.holdingId ?? source?.fromHoldingId ?? holdingID
+        let holding = options.holdings?.first { $0.id == contextHolding }
+        let contextAccount = source?.settlementAccountId ?? source?.accountId ?? accountID ?? holding?.accountId
+        let contextInstrument = source?.instrumentId ?? instrumentID ?? holding?.instrumentId
+        self.accountID = contextAccount
+        self.instrumentID = contextInstrument
+        self.holdingID = contextHolding
+        self.strings = strings
+        self.didSave = didSave
+
+        let now = Date()
+        let date = correction.flatMap { Self.instant($0.original.effectiveAt) } ?? now
+        let clock = options.calendar.map { Self.clock(date, calendar: $0) } ?? ""
+        var initial = Draft(operation: correction?.operation ?? suggestedOperation ?? .buy, accountID: contextAccount,
+                            instrumentID: contextInstrument, holdingID: contextHolding, date: date, clock: clock,
+                            exactTime: correction?.original.effectiveAt ?? Self.iso(now))
+        if let source {
+            initial.destinationID = options.holdings?.first { $0.id == source.toHoldingId }?.accountId
+            initial.dividendCurrency = source.currency
+            initial.quantity = Self.localizedInput(source.quantity, strings: strings)
+            initial.amount = Self.localizedInput(source.gross ?? source.amount, strings: strings)
+            initial.fee = Self.localizedInput(source.fee, strings: strings)
+            initial.cost = Self.localizedInput(source.unitCost, strings: strings)
+            initial.adding = source.added ?? false
+            initial.note = source.note ?? ""
+        }
+        _draft = State(initialValue: initial)
+    }
+
+    private var operations: [InvestmentEntryOperation] {
+        InvestmentEntryOperation.allCases.filter {
+            options.commandKinds.contains($0.command) && (correction == nil || $0 == correction?.operation)
+        }
+    }
+
+    private var retainedHoldingIDs: Set<String> {
+        guard let correction else { return [] }
+        return Set([correction.draft.holdingId, correction.draft.fromHoldingId, correction.draft.toHoldingId].compactMap { $0 })
+    }
+
+    private var eligibleAccounts: [LedgerAccountRecord] {
+        let originalHoldings = retainedHoldingIDs
+        let retained = Set((options.holdings ?? []).filter { originalHoldings.contains($0.id) }.map(\.accountId))
+        return options.accounts.filter { record in
+            let account = record.account
+            return (!account.archived || retained.contains(account.id)) &&
+                account.holdings && !account.liability && account.accountType != "cash_on_hand"
+        }
+    }
+
+    private var eligibleInstruments: [LedgerFormContext.Instrument] {
+        (options.instruments ?? []).filter { instrument in
+            let retained = correction != nil && instrument.id == instrumentID
+            guard instrument.archived == false || retained else { return false }
+            return instrument.managedProductId == nil &&
+                instrument.quoteCurrency.map(options.currencies.contains) == true
+        }
+    }
+
+    private var eligibleHoldings: [LedgerFormContext.Holding] {
+        let instrumentIDs = Set(eligibleInstruments.map(\.id))
+        let accountIDs = Set(eligibleAccounts.map(\.account.id))
+        let retained = retainedHoldingIDs
+        return (options.holdings ?? []).filter { holding in
+            (holding.archivedAt == nil || retained.contains(holding.id)) && holding.managedProductId == nil &&
+                accountIDs.contains(holding.accountId) && instrumentIDs.contains(holding.instrumentId)
+        }
+    }
+
+    private var instrumentOptions: [LedgerFormContext.Instrument] {
+        guard draft.operation == .existing || (correction != nil && draft.operation == .buy) else { return eligibleInstruments }
+        let existing = Set(eligibleHoldings.filter { $0.accountId == draft.accountID }.map(\.instrumentId))
+        return eligibleInstruments.filter { instrument in
+            draft.operation == .existing ? !existing.contains(instrument.id) : existing.contains(instrument.id)
+        }
+    }
+
+    private var holdingOptions: [LedgerFormContext.Holding] {
+        let removesQuantity = draft.operation == .sell || draft.operation == .transfer || (draft.operation == .adjust && !draft.adding)
+        guard correction == nil && removesQuantity else { return eligibleHoldings }
+        return eligibleHoldings.filter { MoneyText.direction(of: $0.quantity) > 0 }
+    }
+
+    private var selection: LedgerFormContext.Holding? {
+        holdingOptions.first { $0.id == draft.holdingID }
+    }
+
+    private var instrument: LedgerFormContext.Instrument? {
+        let id = draft.operation.choosesInstrument ? draft.instrumentID : selection?.instrumentId
+        return instrumentOptions.first { $0.id == id }
+    }
+
+    private var destinations: [LedgerAccountRecord] {
+        eligibleAccounts.filter { account in
+            guard account.account.id != selection?.accountId else { return false }
+            return correction == nil || destinationPosition(account.account.id) != nil
+        }
+    }
+
+    private func destinationPosition(_ accountID: String?) -> LedgerFormContext.Holding? {
+        guard let instrumentID = selection?.instrumentId, let accountID else { return nil }
+        let matches = eligibleHoldings.filter { $0.accountId == accountID && $0.instrumentId == instrumentID }
+        return matches.first { $0.id == correction?.draft.toHoldingId } ?? matches.first
+    }
+
+    private var currency: String {
+        if draft.operation == .dividend, let selected = draft.dividendCurrency { return selected }
+        return instrument?.quoteCurrency ?? options.baseCurrency
+    }
+
+    private var quantityUnit: String {
+        switch instrument?.quantityUnit {
+        case "g": strings.investment("entry.grams")
+        case "troy_oz": strings.investment("entry.troyOunces")
+        default: ""
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            Text(plan != nil ? strings.ledger("entry.previewTitle") :
+                correction == nil ? strings.investment("entry.title") : strings.ledger("entry.fix"))
+                .font(.title2.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            Divider()
+            ScrollViewReader { proxy in
+                ScrollView {
+                    Group {
+                        if let plan { review(plan.preview) } else { form }
+                    }
+                    .padding(.vertical, 3)
+                    .padding(.trailing, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 445)
+                .disabled(work != nil)
+                .onChange(of: issue) { _, issue in
+                    if let field = issue?.field { proxy.scrollTo(field, anchor: .center) }
+                }
+            }
+            issueLabel(for: nil)
+            Divider()
+            footer
+        }
+        .padding(20)
+        .frame(minWidth: 390, idealWidth: 505, maxWidth: 550)
+        .interactiveDismissDisabled(work != nil || uncertain)
+        .defaultFocus($focus, correction == nil ? .operation : draft.operation.choosesInstrument ? .account : .holding)
+        .onAppear { completeSelection() }
+        .onChange(of: draft) { _, _ in if work == nil { issue = nil } }
+        .onChange(of: work) { _, value in
+            guard value == nil else { return }
+            if plan != nil && issue == nil { confirmFocused = true }
+            if let issue { focusIssue(issue.field) }
+        }
+        .onDisappear {
+            if let plan, work == nil && !uncertain { discard(plan) }
+        }
+    }
+
+    private var form: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if operations.isEmpty || eligibleAccounts.isEmpty {
+                Text(strings.ledger("entry.noEligibleAccounts")).foregroundStyle(.secondary)
+            } else {
+                row(.operation) {
+                    if correction == nil {
+                        Picker(strings.ledger("entry.kind"), selection: Binding(get: { draft.operation }, set: changeOperation)) {
+                            ForEach(operations) { operation in Text(operation.label(strings)).tag(operation) }
+                        }
+                        .pickerStyle(.menu)
+                        .focused($focus, equals: .operation)
+                        .accessibilityIdentifier("investment-entry-operation")
+                    } else {
+                        LabeledContent(strings.ledger("entry.kind"), value: draft.operation.label(strings))
+                            .accessibilityIdentifier("investment-entry-operation")
+                    }
+                }
+                selectionFields
+                financialFields
+                Divider()
+                dateFields
+                row(.note) {
+                    let label = strings.ledger("entry.note")
+                    LabeledContent(label) {
+                        TextField(label, text: $draft.note, axis: .vertical)
+                            .labelsHidden()
+                            .lineLimit(1...3)
+                            .focused($focus, equals: .note)
+                            .accessibilityLabel(label)
+                            .accessibilityIdentifier("investment-entry-note")
+                    }
+                }
+            }
+        }
+    }
+
+    private var selectionFields: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            if draft.operation.choosesInstrument {
+                entity(draft.operation.isTrade ? strings.investment("entry.settlementAccount") : strings.ledger("entry.account"),
+                       options: accountOptions(eligibleAccounts), selection: Binding(
+                           get: { draft.accountID },
+                           set: { id in
+                               draft.accountID = id
+                               if !instrumentOptions.contains(where: { $0.id == draft.instrumentID }) {
+                                   chooseInstrument(nil)
+                               }
+                           }
+                       ), field: .account, id: "investment-entry-account")
+                entity(strings.investment("entry.instrument"),
+                       options: instrumentOptions.map {
+                           EntitySearchOption(id: $0.id, title: $0.name, detail: $0.quoteCurrency ?? "")
+                       }, selection: Binding(get: { draft.instrumentID }, set: chooseInstrument),
+                       field: .instrument, id: "investment-entry-instrument")
+                if instrumentOptions.isEmpty {
+                    Text(strings.investment("entry.noInstruments")).font(.callout).foregroundStyle(.secondary)
+                }
+            } else {
+                entity(strings.investment(draft.operation == .transfer ? "entry.fromHolding" : "entry.holding"),
+                       options: holdingOptions.compactMap(holdingOption), selection: Binding(
+                           get: { draft.holdingID },
+                           set: chooseHolding
+                       ), field: .holding, id: "investment-entry-holding")
+                if let selected = selection {
+                    if draft.operation == .sell || draft.operation == .dividend {
+                        LabeledContent(draft.operation == .sell ? strings.investment("entry.settlementAccount") : strings.ledger("entry.cashAccount"),
+                                       value: options.disambiguatedAccount(selected.accountId, fallback: strings.text(.notAvailableMark)))
+                            .accessibilityIdentifier("investment-entry-account")
+                    }
+                    if correction == nil {
+                        LabeledContent(strings.investment("entry.available")) {
+                            Text(exact(selected.quantity, suffix: quantityUnit)).monospacedDigit()
+                        }
+                        .accessibilityIdentifier("investment-entry-available-quantity")
+                    }
+                } else if holdingOptions.isEmpty {
+                    Text(strings.investment("entry.noHoldings")).font(.callout).foregroundStyle(.secondary)
+                }
+                if draft.operation == .transfer {
+                    entity(strings.ledger("entry.toAccount"), options: accountOptions(destinations),
+                           selection: $draft.destinationID, field: .destination, id: "investment-entry-destination")
+                }
+            }
+        }
+    }
+
+    private var financialFields: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            if draft.operation == .adjust {
+                row(.direction) {
+                    Picker(strings.investment("entry.direction"), selection: $draft.adding) {
+                        Text(strings.investment("entry.add")).tag(true)
+                        Text(strings.investment("entry.remove")).tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                    .focused($focus, equals: .direction)
+                    .accessibilityIdentifier("investment-entry-direction")
+                    .onChange(of: draft.adding) { _, adding in
+                        if !adding { draft.cost = "" }
+                        if let id = draft.holdingID, !holdingOptions.contains(where: { $0.id == id }) { chooseHolding(nil) }
+                    }
+                }
+            }
+            if draft.operation != .dividend {
+                number(strings.investment("entry.quantity"), draft: $draft.quantity, suffix: quantityUnit,
+                       rules: Self.quantityRules, scale: 8, focus: $quantityFocused, field: .quantity,
+                       id: "investment-entry-quantity")
+            }
+            if draft.operation == .dividend {
+                entity(strings.ledger("entry.currency"),
+                       options: options.currencies.map { code in
+                           EntitySearchOption(id: code, title: strings.locale.localizedString(forCurrencyCode: code) ?? code, detail: code)
+                       }, selection: Binding(
+                           get: { currency },
+                           set: { code in
+                               let previous = currency
+                               draft.dividendCurrency = code
+                               if previous != currency { draft.amount = "" }
+                           }
+                       ), field: .currency, id: "investment-entry-currency")
+                number(strings.ledger("entry.amount"), draft: $draft.amount, suffix: currency,
+                       rules: Self.amountRules, scale: moneyScale, focus: $amountFocused, field: .amount,
+                       id: "investment-entry-amount")
+            } else if draft.operation.isTrade {
+                number(strings.investment(draft.operation == .buy ? "entry.purchaseAmount" : "entry.saleProceeds"),
+                       draft: $draft.amount, suffix: currency, rules: Self.amountRules, scale: moneyScale,
+                       focus: $amountFocused, field: .amount, id: "investment-entry-amount")
+                number(strings.ledger("entry.fee"), draft: $draft.fee, suffix: currency,
+                       rules: Self.amountRules, scale: moneyScale, focus: $feeFocused, field: .fee,
+                       id: "investment-entry-fee")
+            }
+            if draft.operation == .existing || (draft.operation == .adjust && draft.adding) {
+                number(strings.investment(draft.operation == .existing ? "entry.unitCost" : "entry.adjustUnitCost"),
+                       draft: $draft.cost, suffix: currency, rules: Self.costRules, scale: 8,
+                       focus: $costFocused, field: .cost, id: "investment-entry-cost")
+            }
+            if !draft.operation.movesCash {
+                Text(strings.investment("entry.nonCash")).font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var moneyScale: Int { currency == "JPY" || currency == "KRW" ? 0 : 2 }
+
+    @ViewBuilder private var dateFields: some View {
+        if let correction, let calendar = options.calendar {
+            let date = Self.instant(correction.original.effectiveAt) ?? draft.date
+            LabeledContent(strings.ledger("entry.date"), value: timeLabel(date, calendar: calendar))
+                .accessibilityIdentifier("investment-entry-date")
+        } else if let calendar = options.calendar, let start = calendar.day(options.historyStartDate),
+           let today = calendar.day(options.today), start <= today {
+            VStack(alignment: .leading, spacing: 9) {
+                row(.date) {
+                    DatePicker(strings.ledger("entry.date"), selection: Binding(
+                        get: { calendar.calendar.startOfDay(for: draft.date) },
+                        set: { draft.date = $0; draft.exactTime = nil }
+                    ), in: start...today, displayedComponents: .date)
+                    .focused($focus, equals: .date)
+                    .accessibilityIdentifier("investment-entry-date")
+                }
+                row(.time) {
+                    let label = strings.ledger("entry.time")
+                    LabeledContent(label) {
+                        TextField("HH:mm:ss", text: Binding(
+                            get: { draft.clock }, set: { draft.clock = $0; draft.exactTime = nil }
+                        ))
+                        .labelsHidden()
+                        .font(.body.monospacedDigit())
+                        .frame(width: 110)
+                        .focused($focus, equals: .time)
+                        .accessibilityLabel(label)
+                        .accessibilityIdentifier("investment-entry-time")
+                    }
+                }
+                HStack {
+                    Button(strings.ledger("entry.clearDateTime")) {
+                        let now = Date()
+                        draft.date = now
+                        draft.clock = Self.clock(now, calendar: calendar)
+                        draft.exactTime = Self.iso(now)
+                    }
+                    .buttonStyle(.link)
+                    .accessibilityIdentifier("investment-entry-now")
+                    Spacer()
+                    Text(options.timezone).font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            .environment(\.calendar, calendar.calendar)
+            .environment(\.timeZone, calendar.calendar.timeZone)
+        }
+    }
+
+    private func accountOptions(_ records: [LedgerAccountRecord]) -> [EntitySearchOption] {
+        records.map {
+            EntitySearchOption(id: $0.account.id, title: $0.account.name,
+                               detail: [$0.institutionName, $0.account.defaultCurrency,
+                                        $0.account.archived ? strings.directory("archived") : nil].compactMap { $0 }.joined(separator: " · "))
+        }
+    }
+
+    private func holdingOption(_ holding: LedgerFormContext.Holding) -> EntitySearchOption? {
+        guard let instrument = instrumentOptions.first(where: { $0.id == holding.instrumentId }) else { return nil }
+        let account = options.disambiguatedAccount(holding.accountId, fallback: strings.text(.notAvailableMark))
+        return EntitySearchOption(id: holding.id, title: instrument.name, detail: account)
+    }
+
+    private func entity(_ title: String, options: [EntitySearchOption], selection: Binding<String?>,
+                        field: Field, id: String) -> some View {
+        row(field) {
+            LabeledContent(title) {
+                EntitySearchPicker(title: title, options: options, selection: selection, strings: strings,
+                                   accessibilityID: id)
+                    .focused($focus, equals: field)
+                    .disabled(options.isEmpty)
+            }
+        }
+    }
+
+    private func number(_ title: String, draft: Binding<String>, suffix: String, rules: DecimalDraftRules, scale: Int,
+                        focus: FocusState<Bool>.Binding, field: Field, id: String) -> some View {
+        row(field) {
+            ExactAmountField(title: title, draft: draft, currency: suffix, rules: rules, displayFractionDigits: scale,
+                             showError: false, focus: focus, strings: strings, accessibilityID: id)
+        }
+    }
+
+    private func row<Content: View>(_ field: Field, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            content()
+            issueLabel(for: field)
+        }
+        .id(field)
+    }
+
+    @ViewBuilder private func issueLabel(for field: Field?) -> some View {
+        if let issue, issue.field == field {
+            Label(issue.message, systemImage: "exclamationmark.circle")
+                .font(.callout)
+                .foregroundStyle(.red)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("investment-entry-error")
+                .accessibilityFocused($issueFocused)
+        }
+    }
+
+    private var footer: some View {
+        HStack {
+            Button(strings.catalog("catalog.cancel"), action: cancel)
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("investment-entry-cancel")
+                .disabled(work != nil || uncertain)
+            if plan != nil && !uncertain {
+                Button(strings.ledger("entry.edit"), action: back)
+                    .accessibilityIdentifier("investment-entry-back")
+                    .disabled(work != nil)
+            }
+            Spacer()
+            if work != nil { ProgressView().controlSize(.small) }
+            if plan == nil {
+                Button(strings.ledger("entry.preview"), action: preview)
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("investment-entry-preview")
+                    .disabled(work != nil || operations.isEmpty || eligibleAccounts.isEmpty)
+            } else {
+                Button(strings.ledger(uncertain ? "entry.retryConfirm" : "entry.confirm"), action: confirm)
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .focused($confirmFocused)
+                    .accessibilityIdentifier("investment-entry-confirm")
+                    .disabled(work != nil)
+            }
+        }
+    }
+
+    private func review(_ preview: LedgerPreview) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(draft.operation.label(strings)).font(.headline)
+            if let instrument { Text(instrument.name).font(.subheadline.weight(.semibold)) }
+            if let calendar = options.calendar, let date = Self.instant(preview.activity.effectiveAt) {
+                Text(timeLabel(date, calendar: calendar))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("investment-entry-review-time")
+            }
+            reviewFacts(preview)
+            ForEach(Array((preview.review ?? []).enumerated()), id: \.offset) { _, endpoint in
+                let account = options.disambiguatedAccount(endpoint.accountId, fallback: endpoint.accountName)
+                let endpointLabel = endpoint.target == "account_cash"
+                    ? strings.ledger("entry.cashAccount") : strings.investment("entry.holding")
+                let heading = account.isEmpty ? endpointLabel : strings.text(.joinedDetails, account, endpointLabel)
+                let suffix = endpoint.currency ?? quantityUnit
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(heading)
+                        .font(.subheadline.weight(.semibold))
+                    fact(strings.ledger("entry.before"), exact(endpoint.before, suffix: suffix))
+                    fact(strings.ledger("entry.delta"), exact(endpoint.delta, suffix: suffix))
+                    fact(strings.ledger("entry.after"), exact(endpoint.after, suffix: suffix))
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 7))
+            }
+            if let note = preview.activity.note { LabeledContent(strings.ledger("entry.note"), value: note) }
+        }
+        .accessibilityIdentifier("investment-entry-review")
+    }
+
+    @ViewBuilder private func reviewFacts(_ preview: LedgerPreview) -> some View {
+        if let quantity = preview.effects.compactMap(\.quantity).first {
+            fact(strings.investment("entry.quantity"), exact(quantity, suffix: quantityUnit), id: "investment-entry-review-quantity")
+        }
+        if draft.operation.isTrade, let gross = preview.effects.first(where: { $0.role == "principal" })?.money {
+            fact(strings.investment(draft.operation == .buy ? "entry.purchaseAmount" : "entry.saleProceeds"),
+                 exact(gross.amount, suffix: gross.currency), id: "investment-entry-review-gross")
+            if let fee = preview.effects.first(where: { $0.role == "fee" })?.money {
+                fact(strings.ledger("entry.reviewFee"), exact(fee.amount, suffix: fee.currency), id: "investment-entry-review-fee")
+            }
+            if correction == nil,
+               let delta = preview.review?.first(where: { $0.target == "account_cash" && $0.currency == gross.currency })?.delta {
+                let net = draft.operation == .buy && delta.hasPrefix("-") ? String(delta.dropFirst()) : delta
+                fact(draft.operation == .buy ? strings.ledger("entry.sentTotal") : strings.investment("entry.netProceeds"),
+                     exact(net, suffix: gross.currency), id: "investment-entry-review-net")
+            }
+        } else if draft.operation == .dividend, let amount = preview.effects.first?.money {
+            fact(strings.ledger("entry.amount"), exact(amount.amount, suffix: amount.currency), id: "investment-entry-review-gross")
+        } else {
+            Text(strings.investment("entry.nonCash")).font(.callout).foregroundStyle(.secondary)
+        }
+        if let price = preview.derivedUnitPrice {
+            fact(strings.investment(draft.operation.isTrade ? "entry.unitPrice" : "entry.unitCost"),
+                 exact(price, suffix: currency), id: "investment-entry-review-cost")
+        }
+    }
+
+    private func fact(_ title: String, _ value: String, id: String? = nil) -> some View {
+        LabeledContent(title) {
+            Text(value)
+                .monospacedDigit()
+                .multilineTextAlignment(.trailing)
+                .textSelection(.enabled)
+        }
+        .accessibilityIdentifier(id ?? "investment-entry-review-value")
+    }
+
+    private func exact(_ value: String, suffix: String) -> String {
+        let value = value.replacingOccurrences(of: ".", with: strings.locale.decimalSeparator ?? ".")
+            .replacingOccurrences(of: "-", with: "−")
+        return suffix.isEmpty ? value : value + " " + suffix
+    }
+
+    private func changeOperation(_ operation: InvestmentEntryOperation) {
+        guard operation != draft.operation else { return }
+        draft = Draft(operation: operation, accountID: accountID, instrumentID: instrumentID, holdingID: holdingID,
+                      date: draft.date, clock: draft.clock, exactTime: draft.exactTime, note: draft.note)
+        completeSelection()
+    }
+
+    private func chooseInstrument(_ id: String?) {
+        guard id != draft.instrumentID else { return }
+        draft.instrumentID = id
+        draft.quantity = ""
+        draft.amount = ""
+        draft.fee = ""
+        draft.cost = ""
+    }
+
+    private func chooseHolding(_ id: String?) {
+        guard id != draft.holdingID else { return }
+        draft.holdingID = id
+        draft.quantity = ""
+        draft.amount = ""
+        draft.fee = ""
+        draft.cost = ""
+        draft.dividendCurrency = nil
+        if !destinations.contains(where: { $0.account.id == draft.destinationID }) {
+            draft.destinationID = destinations.count == 1 ? destinations.first?.account.id : nil
+        }
+    }
+
+    private func completeSelection() {
+        guard correction == nil else { return }
+        if !operations.contains(draft.operation), let operation = operations.first { draft.operation = operation }
+        if !eligibleAccounts.contains(where: { $0.account.id == draft.accountID }) {
+            draft.accountID = eligibleAccounts.count == 1 ? eligibleAccounts.first?.account.id : nil
+        }
+        if draft.operation.choosesInstrument {
+            if !instrumentOptions.contains(where: { $0.id == draft.instrumentID }) {
+                draft.instrumentID = instrumentOptions.count == 1 ? instrumentOptions.first?.id : nil
+            }
+        } else if !holdingOptions.contains(where: { $0.id == draft.holdingID }) {
+            let matching = holdingOptions.filter {
+                (accountID == nil || $0.accountId == accountID) && (instrumentID == nil || $0.instrumentId == instrumentID)
+            }
+            draft.holdingID = matching.count == 1 ? matching.first?.id : nil
+        }
+        if draft.operation == .transfer && draft.destinationID == nil && destinations.count == 1 {
+            draft.destinationID = destinations.first?.account.id
+        }
+    }
+
+    private static func localizedInput(_ value: String?, strings: AppLocalization) -> String {
+        (value ?? "").replacingOccurrences(of: ".", with: strings.locale.decimalSeparator ?? ".")
+    }
+
+    private func timeLabel(_ date: Date, calendar: LedgerCalendar) -> String {
+        strings.text(.joinedDetails, strings.civilDate(calendar.label(date)) + " " + Self.clock(date, calendar: calendar),
+                     options.timezone)
+    }
+
+    private static func iso(_ date: Date) -> String {
+        Date.ISO8601FormatStyle(includingFractionalSeconds: true).format(date)
+    }
+
+    private static func instant(_ value: String) -> Date? {
+        (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(value)) ??
+            (try? Date.ISO8601FormatStyle().parse(value))
+    }
+
+    private static func clock(_ date: Date, calendar: LedgerCalendar) -> String {
+        let parts = calendar.calendar.dateComponents([.hour, .minute, .second], from: date)
+        return String(format: "%02d:%02d:%02d", parts.hour ?? 0, parts.minute ?? 0, parts.second ?? 0)
+    }
+
+    private func parse(_ raw: String, rules: DecimalDraftRules, allowZero: Bool = false,
+                       error: String, field: Field) -> String? {
+        guard case .success(let value) = rules.parse(raw, locale: strings.locale),
+              allowZero || MoneyText.direction(of: value) > 0 else {
+            show(error, at: field)
+            return nil
+        }
+        return value
+    }
+
+    private func makeCommand() -> LedgerChangeRequest? {
+        let operation = draft.operation
+        guard operations.contains(operation) else { return nil }
+        if operation.choosesInstrument && !eligibleAccounts.contains(where: { $0.account.id == draft.accountID }) {
+            show(strings.ledger("entry.requiredAccount"), at: .account)
+            return nil
+        }
+        if !operation.choosesInstrument && selection == nil {
+            show(strings.investment("entry.selectHolding"), at: .holding)
+            return nil
+        }
+        guard let instrument else {
+            show(strings.investment("entry.selectInstrument"), at: .instrument)
+            return nil
+        }
+        if operation == .transfer && !destinations.contains(where: { $0.account.id == draft.destinationID }) {
+            show(strings.ledger("entry.requiredAccount"), at: .destination)
+            return nil
+        }
+        var request = LedgerChangeRequest(kind: operation.command)
+        if operation != .dividend {
+            guard let quantity = parse(draft.quantity, rules: Self.quantityRules, error: strings.investment("entry.invalidQuantity"),
+                                       field: .quantity) else { return nil }
+            request.quantity = quantity
+        }
+        if operation.movesCash {
+            guard let amount = parse(draft.amount, rules: Self.amountRules, error: strings.ledger("entry.invalidAmount"),
+                                     field: .amount) else { return nil }
+            if operation.isTrade {
+                request.gross = amount
+                request.grossCurrency = currency
+                if !draft.fee.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    guard let fee = parse(draft.fee, rules: Self.amountRules, allowZero: true,
+                                          error: strings.ledger("entry.invalidAmount"), field: .fee) else { return nil }
+                    if MoneyText.direction(of: fee) > 0 { request.fee = fee; request.feeCurrency = currency }
+                }
+            } else {
+                request.amount = amount
+                request.currency = currency
+            }
+        }
+        if operation == .existing || (operation == .adjust && draft.adding && !draft.cost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+            guard let cost = parse(draft.cost, rules: Self.costRules, allowZero: true,
+                                   error: strings.investment("entry.costRequired"), field: .cost) else { return nil }
+            request.unitCost = cost
+        }
+        switch operation {
+        case .buy, .sell:
+            request.side = operation.rawValue
+            request.settlementAccountId = operation == .buy ? draft.accountID : selection?.accountId
+            request.instrumentId = instrument.id
+            if operation == .sell {
+                request.holdingId = selection?.id
+            } else if correction != nil {
+                let matches = eligibleHoldings.filter { $0.accountId == draft.accountID && $0.instrumentId == instrument.id }
+                guard let holding = matches.first(where: { $0.id == correction?.draft.holdingId }) ?? matches.first else {
+                    show(strings.investment("entry.selectHolding"), at: .instrument)
+                    return nil
+                }
+                request.holdingId = holding.id
+            }
+        case .dividend:
+            request.holdingId = selection?.id
+        case .existing:
+            request.accountId = draft.accountID
+            request.instrumentId = instrument.id
+            request.currency = instrument.quoteCurrency
+        case .transfer:
+            request.fromHoldingId = selection?.id
+            if correction != nil {
+                request.toHoldingId = destinationPosition(draft.destinationID)?.id
+            } else {
+                request.toAccountId = draft.destinationID
+            }
+        case .adjust:
+            request.holdingId = selection?.id
+            request.added = draft.adding
+        }
+        let note = draft.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !note.isEmpty { request.note = note }
+        if let exactTime = draft.exactTime {
+            request.effectiveAt = exactTime
+        } else if let calendar = options.calendar {
+            request.effectiveLocalDate = calendar.label(draft.date)
+            request.effectiveLocalTime = draft.clock.trimmingCharacters(in: .whitespacesAndNewlines)
+        } else {
+            show(strings.ledger("entry.invalidDateTime"), at: .date)
+            return nil
+        }
+        return request
+    }
+
+    private func preview() {
+        guard work == nil, plan == nil else { return }
+        issue = nil
+        guard let command = makeCommand() else { return }
+        work = .preview
+        Task { @MainActor in
+            defer { work = nil }
+            do {
+                plan = try await LedgerClient.preview(paths, operation: correction == nil ? "record" : "fix",
+                                                      activityID: correction?.original.id, command: command)
+            }
+            catch { showPreviewError(error) }
+        }
+    }
+
+    private func confirm() {
+        guard work == nil, let plan else { return }
+        work = .confirm
+        issue = nil
+        Task { @MainActor in
+            defer { work = nil }
+            do {
+                let receipt = try await LedgerClient.confirm(paths, planID: plan.planId)
+                self.plan = nil
+                didSave(receipt.activity.id)
+                dismiss()
+            } catch {
+                if !uncertain && code(error) == "stale_preview" {
+                    self.plan = nil
+                    discard(plan)
+                    show(strings.ledger("entry.stale"))
+                } else if !uncertain && error is LedgerFieldFailure {
+                    self.plan = nil
+                    discard(plan)
+                    showPreviewError(error)
+                } else {
+                    uncertain = true
+                    show(strings.ledger("entry.confirmError"))
+                }
+            }
+        }
+    }
+
+    private func code(_ error: Error) -> String? {
+        if let failure = error as? LedgerFieldFailure { return failure.code }
+        if case LedgerFailure.backend(let code) = error { return code }
+        return nil
+    }
+
+    private func showPreviewError(_ error: Error) {
+        switch code(error) {
+        case "insufficient_quantity":
+            show(strings.investment("entry.insufficientQuantity"), at: .quantity)
+            return
+        case "insufficient_balance":
+            show(strings.ledger("entry.insufficientFunds"), at: .amount)
+            return
+        case "cost_basis_required":
+            show(strings.investment("entry.costRequired"), at: .cost)
+            return
+        default: break
+        }
+        guard let failure = error as? LedgerFieldFailure else {
+            show(strings.ledger("entry.previewError"))
+            return
+        }
+        switch failure.field {
+        case "accountId", "settlementAccountId":
+            if draft.operation.choosesInstrument {
+                show(strings.ledger("entry.requiredAccount"), at: .account)
+            } else {
+                show(strings.investment("entry.selectHolding"), at: .holding)
+            }
+        case "toAccountId", "toHoldingId":
+            show(strings.ledger("entry.requiredAccount"), at: .destination)
+        case "holdingId", "fromHoldingId":
+            show(strings.investment("entry.selectHolding"), at: .holding)
+        case "instrumentId":
+            if draft.operation.choosesInstrument {
+                show(strings.investment("entry.selectInstrument"), at: .instrument)
+            } else {
+                show(strings.investment("entry.selectHolding"), at: .holding)
+            }
+        case "quantity":
+            show(strings.investment("entry.invalidQuantity"), at: .quantity)
+        case "amount", "gross":
+            show(strings.ledger("entry.invalidAmount"), at: .amount)
+        case "fee":
+            show(strings.ledger("entry.invalidAmount"), at: .fee)
+        case "unitCost", "unitPrice":
+            show(strings.investment("entry.costRequired"), at: .cost)
+        case "effectiveAt":
+            let missing = draft.exactTime == nil && draft.clock.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            show(strings.ledger("entry.invalidDateTime"), at: missing ? .time : .date)
+        case "date", "effectiveLocalDate":
+            show(strings.ledger("entry.invalidDateTime"), at: .date)
+        case "time", "effectiveLocalTime":
+            show(strings.ledger("entry.invalidDateTime"), at: .time)
+        case "note":
+            show(strings.ledger("entry.previewError"), at: .note)
+        default:
+            show(strings.ledger("entry.previewError"))
+        }
+    }
+
+    private func show(_ message: String, at field: Field? = nil) {
+        issue = Issue(field: field, message: message)
+        if work == nil { focusIssue(field) }
+    }
+
+    private func focusIssue(_ field: Field?) {
+        switch field {
+        case .quantity: quantityFocused = true
+        case .amount: amountFocused = true
+        case .fee: feeFocused = true
+        case .cost: costFocused = true
+        default: focus = field
+        }
+        issueFocused = true
+    }
+
+    private func discard(_ plan: LedgerPlan) {
+        Task { try? await LedgerClient.discard(paths, planID: plan.planId) }
+    }
+
+    private func back() {
+        guard work == nil, !uncertain, let plan else { return }
+        self.plan = nil
+        issue = nil
+        discard(plan)
+    }
+
+    private func cancel() {
+        guard work == nil, !uncertain else { return }
+        back()
+        dismiss()
+    }
+}

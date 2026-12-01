@@ -171,6 +171,134 @@ scripts/test-native-local-data
 scripts/test-native-external-mcp
 ```
 
+## Native Accounts QA
+
+Use the Accounts bridge check to exercise the production Swift client against
+the Go archive without starting an app. In a separate terminal, prepare an
+interactive native run and start the fixed Debug QA bundle built from the
+commit under test:
+
+```sh
+scripts/test-native-accounts
+
+qa_run="$(scripts/native-accounts-qa prepare)"
+scripts/native-accounts-qa run \
+  "$PWD/.build/native-accounts/Build/Products/Debug/Nestworth QA.app" \
+  "$qa_run" empty complete reopen partial zh-Hans zh-Hant ja
+```
+
+For this bundle path, build the shared **Nestworth QA** scheme with
+`-derivedDataPath "$PWD/.build/native-accounts"`. The runner keeps the
+single-instance lock while you drive the app. Use the normal application
+routes and enter `pass`, `fail`, or `skip` at each case prompt to close the
+owned process. The next case begins after teardown. The `reopen` case uses
+the same ledger as `complete`. The other cases use independently seeded
+ledgers. **Empty** has a household and history origin with zero accounts.
+**Partial** opens in a dark compact window and provides a missing FX rate,
+a missing stock quote, and a true zero balance. The remaining compact and
+normal presets cover the four app languages.
+
+Before a write, after cancelling, and after confirmation, take readbacks from
+a second terminal with distinct evidence labels:
+
+```sh
+scripts/native-accounts-qa readback "$qa_run" complete archive-cancelled
+scripts/native-accounts-qa readback "$qa_run" complete archived
+scripts/native-accounts-qa readback "$qa_run" reopen reopened
+```
+
+The readbacks record native account IDs, civil dates, exact stored amounts,
+account ownership, archive observations, and activity effects. Collect native
+screenshots and UI traces in the run directory. Its process log records
+verified launch and teardown. The bridge log covers the Swift/C/Go contract.
+
+## Native Ledger Activity QA
+
+The bridge check runs the production Swift client against the linked Go
+archive. It uses a fresh synthetic ledger and a second process for
+persistence verification.
+
+```sh
+scripts/test-native-ledger-activity
+```
+
+For real-window checks, reuse the fixed QA bundle and the Accounts runner
+with a fresh run label:
+
+```sh
+qa_run="$(scripts/native-accounts-qa prepare activity activity-page activity-funding)"
+scripts/native-accounts-qa run \
+  "$PWD/.build/native-accounts/Build/Products/Debug/Nestworth QA.app" \
+  "$qa_run" empty complete reopen partial zh-Hans zh-Hant ja activity-page activity-funding
+```
+
+The `activity-page` ledger has 61 cash additions to Bank B on
+one civil day. Its newest item ends in `61`. Filter by that account, day and
+cash-addition type, select an entry, and load more to reach `01`. Check
+that the filters and selection persist.
+
+Complete has distinct Savings accounts at Bank B and Broker A, Zero
+balance, and a USD Credit card. Add CNY 12.3456 to Bank B and transfer CNY 2
+to Zero balance. Exercise Cancel and invalid input, reverse the transfer,
+and correct the original cash-in. In Reopen, verify the balances and links
+persist. Check date, account and type filters, selection, and Back in the
+compact detail.
+
+Run the cross-currency and repayment sequence in `activity-funding`. Send
+CNY 5 with a CNY 0.2501 source fee from Bank B to receive USD 1 in
+QA USD Cash. Review the effects before confirmation. Then pay the Credit
+card USD 0.5001 principal and USD 0.0101 fee from QA USD Cash. The remaining
+debt is USD 0.4999.
+
+Take readbacks with distinct labels before entering a preview, after
+cancelling, and after confirming, as in the Accounts workflow. Compare the
+activity, effect, correction group, mutation receipt and balance rows.
+The bridge check also covers stale preview rejection, fresh preview retry,
+duplicate confirmation and keyset paging with the same filter. Record
+observed UI coverage separately from the bridge log.
+
+## Native Investment Assets QA
+
+The focused bridge check uses the production Swift clients and Go activity
+plans with separate complete, partial, empty, and trading ledgers:
+
+```sh
+scripts/test-native-investments
+```
+
+For real-window evidence, build the fixed Nestworth QA bundle. Prepare a fresh
+run and select the cases required for this change:
+
+```sh
+qa_run="$(scripts/native-accounts-qa prepare investments investment-trades)"
+scripts/native-accounts-qa run \
+  "$PWD/.build/native-accounts/Build/Products/Debug/Nestworth QA.app" \
+  "$qa_run" complete partial investment-trades empty zh-Hans zh-Hant ja
+```
+
+Complete has CNY 60 of known instrument value, CNY 40 brokerage cash and
+two priced positions. Use Partial to verify the known subtotal and the
+unpriced position. The priced instruments have twelve manual observations
+each. Open a holding by instrument ID from its account and verify the links
+between the instrument, account and related ledger activity. Check the
+compact list and detail navigation as well as the wide table.
+
+Investment Trades adds an empty Synthetic reserve brokerage to the complete
+ledger. For Synthetic Equity A in Savings at Broker A, review a buy of
+0.5 units for CNY 12.3456 plus CNY 0.6543 fee. Cancel once and compare the
+readbacks. Confirm the buy, then sell 0.25 for CNY 6.4321 with a CNY 0.4321
+fee and record a CNY 1.2345 dividend. This leaves CNY 34.2346 cash and
+1.25 units in Savings. Import 0.75 units of the same instrument in the
+reserve account at original unit cost CNY 7.5001, transfer 0.25 units from
+Savings to the reserve, and add 0.125 units at CNY 8.125 cost there. The
+positions end with 1 unit in Savings and 1.125 in the reserve. The three
+position operations do not move cash.
+
+Run `scripts/native-accounts-qa readback` with distinct labels around preview
+and confirmation. It records holdings, quantity observations, quote source
+and timestamp, exact trade effects, cash values and activity receipts.
+Keep native screenshots and the bridge results with the run evidence.
+
 ## Native first-launch QA
 
 Generate a native backup from the isolated Local Data fixture, then use its
