@@ -13,7 +13,10 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-const historicalSeriesTimeout = 10 * time.Second
+const (
+	historicalSeriesTimeout = 10 * time.Second
+	historicalSeriesMaxDays = 31
+)
 
 var historicalSeriesLimits = domain.HistoricalSeriesLimits{MaxLeaves: 1000, MaxFacts: 100000, MaxBytes: 32 << 20}
 
@@ -131,7 +134,7 @@ func indexHistoricalSeries(ctx context.Context, b *domain.HistoricalSnapshotBatc
 func (s *Service) HistoricalOverviewSeries(ctx context.Context, from, to string) (out HistoricalOverviewSeriesResult, err error) {
 	a, ea := time.Parse("2006-01-02", from)
 	b, eb := time.Parse("2006-01-02", to)
-	if ea != nil || eb != nil || a.Format("2006-01-02") != from || b.Format("2006-01-02") != to || b.Before(a) || b.Sub(a) > 30*24*time.Hour {
+	if ea != nil || eb != nil || a.Format("2006-01-02") != from || b.Format("2006-01-02") != to || b.Before(a) || b.Sub(a) > (historicalSeriesMaxDays-1)*24*time.Hour {
 		return out, &domain.Error{Code: domain.ErrInvalidChangeTime, Field: "range", Message: "select 1 to 31 forward closed civil dates"}
 	}
 	parentCtx := ctx
@@ -163,13 +166,16 @@ func (s *Service) HistoricalOverviewSeries(ctx context.Context, from, to string)
 	if err != nil {
 		return out, err
 	}
-	originDate := batch.Origin.StartedAt.In(location).Format("2006-01-02")
+	calendar, err := wealthHistoryCalendarInLocation(batch.Origin, now, location)
+	if err != nil {
+		return out, err
+	}
 	index, err := indexHistoricalSeries(ctx, &batch)
 	if err != nil {
 		return out, err
 	}
 	out = HistoricalOverviewSeriesResult{From: from, To: to, Work: work, Points: []HistoricalSeriesPoint{}}
-	out.Overview = HistoricalOverviewResult{Timezone: batch.Origin.Timezone, OriginDate: originDate, LastClosedDate: time.Date(now.In(location).Year(), now.In(location).Month(), now.In(location).Day(), 0, 0, 0, 0, time.UTC).AddDate(0, 0, -1).Format("2006-01-02"), CapturedAt: now.UTC().Format(time.RFC3339Nano), InputGeneration: batch.InputGeneration, ResolverPolicy: domain.MarketDataResolverPolicy}
+	out.Overview = HistoricalOverviewResult{Timezone: calendar.Timezone, OriginDate: calendar.OriginDate, LastClosedDate: calendar.LastClosedDate, CapturedAt: now.UTC().Format(time.RFC3339Nano), InputGeneration: batch.InputGeneration, ResolverPolicy: domain.MarketDataResolverPolicy}
 	var leftRows, rightRows []HistoricalOverviewRow
 	var previous seriesContinuity
 	previousAvailable := false

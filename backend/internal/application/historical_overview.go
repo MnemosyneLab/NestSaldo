@@ -163,21 +163,16 @@ func (s *Service) HistoricalOverview(ctx context.Context, date, compareTo string
 	if err != nil {
 		return HistoricalOverviewResult{}, &domain.Error{Code: domain.ErrHistoryTimezoneRequired, Message: "invalid history timezone"}
 	}
-	today := now.In(location)
-	// Date-label arithmetic must not normalize a missing local midnight.
-	civilToday := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, time.UTC)
-	todayDate := civilToday.Format("2006-01-02")
-	originDate := batch.Origin.StartedAt.In(location).Format("2006-01-02")
-	lastClosed := civilToday.AddDate(0, 0, -1).Format("2006-01-02")
+	calendar, err := wealthHistoryCalendarInLocation(batch.Origin, now, location)
+	if err != nil {
+		return HistoricalOverviewResult{}, err
+	}
 	if date == "" {
-		date = time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -1).Format("2006-01-02")
-		if date < originDate {
-			date = originDate
-		}
+		date = calendar.DefaultDate
 	}
 	cutoffFor := func(value string) (time.Time, error) {
 		parsed, parseErr := time.Parse("2006-01-02", value)
-		if parseErr != nil || parsed.Format("2006-01-02") != value || value < originDate || value >= todayDate {
+		if parseErr != nil || parsed.Format("2006-01-02") != value || value < calendar.OriginDate || value > calendar.LastClosedDate {
 			return time.Time{}, &domain.Error{Code: domain.ErrInvalidChangeTime, Field: "localDate", Message: "select a closed day on or after the history origin"}
 		}
 		return historicalOverviewDayCutoff(parsed, location)
@@ -186,7 +181,7 @@ func (s *Service) HistoricalOverview(ctx context.Context, date, compareTo string
 	if err != nil {
 		return HistoricalOverviewResult{}, err
 	}
-	result := HistoricalOverviewResult{Timezone: batch.Origin.Timezone, OriginDate: originDate, LastClosedDate: lastClosed, CapturedAt: now.UTC().Format(time.RFC3339Nano), InputGeneration: batch.InputGeneration, ResolverPolicy: domain.MarketDataResolverPolicy}
+	result := HistoricalOverviewResult{Timezone: calendar.Timezone, OriginDate: calendar.OriginDate, LastClosedDate: calendar.LastClosedDate, CapturedAt: now.UTC().Format(time.RFC3339Nano), InputGeneration: batch.InputGeneration, ResolverPolicy: domain.MarketDataResolverPolicy}
 	fxProvider, ttl := s.FXProviderKey(), s.QuoteCacheTTL()
 	left, leftRows, err := s.historicalOverviewSide(ctx, &batch, date, cutoff, false, fxProvider, ttl)
 	if err != nil {
