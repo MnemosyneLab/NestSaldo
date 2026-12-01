@@ -156,7 +156,9 @@ func registerSession(s *session, handle *C.uint64_t) (any, error) {
 
 func (s *session) close() error {
 	if s.management != nil {
+		defer managementOwner.Unlock()
 		defer s.management.unlock()
+		s.management.shutdown()
 		s.management = nil
 	}
 	err := s.db.Close()
@@ -172,6 +174,9 @@ func withSession(handle C.uint64_t, read func(*portfolio.Service) (any, error)) 
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if s.db != nil {
+			if s.management != nil && s.management.restartRequired {
+				return nil, failure("restart_required", "", "reopen the ledger after restore")
+			}
 			return read(s.portfolio)
 		}
 	}

@@ -1,0 +1,136 @@
+package main
+
+/*
+#include "NestworthLocalData.h"
+*/
+import "C"
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apierror"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/data"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/native"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/recovery"
+)
+
+type localBackupState struct {
+	Last          data.BackupStatusDTO `json:"last"`
+	SuggestedName string               `json:"suggestedName"`
+}
+
+// NSSavePanel has completed its picker and replacement confirmation. Supply
+// only that destination to the same data service that builds verified backups.
+type selectedBackupDestination struct {
+	native.NoopDialogs
+	path    string
+	replace bool
+}
+
+func (d selectedBackupDestination) SaveFile(_, _, _, _ string) (string, error) { return d.path, nil }
+func (d selectedBackupDestination) ConfirmReplace(_ string) (bool, error)      { return d.replace, nil }
+
+func localOperation(handle C.uint64_t, out *C.nw_buffer, operation func(*managementSession) (any, error)) C.int32_t {
+	return respond(out, func() (any, error) { return withManagement(handle, operation) })
+}
+
+//export nw_local_backup_status
+func nw_local_backup_status(handle C.uint64_t, out *C.nw_buffer) C.int32_t {
+	return localOperation(handle, out, func(m *managementSession) (any, error) {
+		last, err := data.NewService(m.app, m.store, nil, nil).LastBackupStatus()
+		return localBackupState{Last: last, SuggestedName: m.app.DefaultBackupFileName()}, err
+	})
+}
+
+//export nw_local_create_backup
+func nw_local_create_backup(handle C.uint64_t, selected C.nw_text, confirmedReplace C.uint8_t, out *C.nw_buffer) C.int32_t {
+	return localOperation(handle, out, func(m *managementSession) (any, error) {
+		path, err := pathArgument(selected, "path")
+		if err != nil {
+			return nil, err
+		}
+		// Appending the extension here could write to a different file than
+		// the one confirmed by the native panel.
+		if !strings.HasSuffix(strings.ToLower(path), application.BackupFileExt) || confirmedReplace > 1 {
+			return nil, failure("validation", "destination", "invalid backup destination or replacement flag")
+		}
+		destination := selectedBackupDestination{path: path, replace: confirmedReplace == 1}
+		return data.NewService(m.app, m.store, destination, nil).CreateBackup()
+	})
+}
+
+//export nw_local_inspect_backup
+func nw_local_inspect_backup(handle C.uint64_t, selected C.nw_text, out *C.nw_buffer) C.int32_t {
+	return localOperation(handle, out, func(m *managementSession) (any, error) {
+		path, err := pathArgument(selected, "path")
+		if err != nil {
+			return nil, err
+		}
+		preview, err := m.recovery.InspectBackup(context.Background(), path)
+		return recovery.PreviewDTO(preview), err
+	})
+}
+
+//export nw_local_discard_preview
+func nw_local_discard_preview(handle C.uint64_t, token C.nw_text, out *C.nw_buffer) C.int32_t {
+	return localOperation(handle, out, func(m *managementSession) (any, error) {
+		value, err := readText(token, 128, "token")
+		if err != nil {
+			return nil, err
+		}
+		m.recovery.DiscardPreview(value)
+		return nil, nil
+	})
+}
+
+type localRestoreResult struct {
+	RestartRequired bool   `json:"restartRequired"`
+	ErrorCode       string `json:"errorCode,omitempty"`
+}
+
+//export nw_local_confirm_restore
+func nw_local_confirm_restore(handle C.uint64_t, token, confirmation C.nw_text, acknowledged, chrome, format C.uint8_t, out *C.nw_buffer) C.int32_t {
+	return localOperation(handle, out, func(m *managementSession) (any, error) {
+		value, err := readText(token, 128, "token")
+		if err != nil {
+			return nil, err
+		}
+		text := ""
+		if confirmation.length != 0 {
+			text, err = readText(confirmation, 256, "confirmation")
+			if err != nil {
+				return nil, err
+			}
+		}
+		if acknowledged > 1 || chrome > 1 || format > 1 {
+			return nil, failure("validation", "confirmation", "expected boolean restore options")
+		}
+		result, err := m.recovery.ConfirmRestore(context.Background(), application.RestoreConfirmInput{
+			Token: value, Confirmation: text, Acknowledged: acknowledged == 1, RestoreChrome: chrome == 1, RestoreFormat: format == 1,
+		})
+		if !result.RestartRequired {
+			return localRestoreResult{}, err
+		}
+		m.restartRequired = true
+		reply := localRestoreResult{RestartRequired: true}
+		if err != nil {
+			var wire *apierror.WireError
+			if errors.As(apierror.Wrap(err), &wire) {
+				reply.ErrorCode = wire.Code
+			} else {
+				reply.ErrorCode = "internal"
+			}
+		}
+		return reply, nil
+	})
+}
+
+//export nw_local_rebuild
+func nw_local_rebuild(handle C.uint64_t, out *C.nw_buffer) C.int32_t {
+	return localOperation(handle, out, func(m *managementSession) (any, error) {
+		return data.NewService(m.app, m.store, nil, nil).RebuildDerivedData(context.Background())
+	})
+}

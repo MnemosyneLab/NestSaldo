@@ -8,46 +8,129 @@ package main
 import "C"
 
 import (
+	"log/slog"
 	"os"
+	"sync"
+	"sync/atomic"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/portfolio"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/diagnostics"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/appports"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/backup"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/marketdata"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/mcpserver"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
 )
 
+// The native process has one ledger, one logger and one MCP listener.
+var managementOwner sync.Mutex
+
 type managementSession struct {
-	app    *application.Service
-	store  *settings.Store
-	unlock func() error
+	revision        atomic.Uint64
+	app             *application.Service
+	store           *settings.Store
+	recovery        *application.Recovery
+	mcp             *mcpserver.Service
+	restartRequired bool
+	log             *diagnostics.Log
+	previousLogger  *slog.Logger
+	unlock          func() error
 }
 
 func openManagement(database, preferences string) (*session, error) {
+	if !managementOwner.TryLock() {
+		return nil, failure("ledger_in_use", "", "another ledger session is active")
+	}
+	started := false
+	defer func() {
+		if !started {
+			managementOwner.Unlock()
+		}
+	}()
+	store := settings.NewStore(preferences)
 	info, err := os.Stat(preferences)
 	if err != nil || !info.Mode().IsRegular() {
 		return nil, failure("preferences_unavailable", "settingsPath", "preferences file is unavailable")
 	}
-	store := settings.NewStore(preferences)
 	if _, state, err := store.LoadWithStatus(); err != nil || state != settings.LoadStatusClean {
 		return nil, failure("preferences_unavailable", "settingsPath", "preferences file is invalid")
-	}
-	info, err = os.Stat(database)
-	if err != nil || !info.Mode().IsRegular() {
-		return nil, failure("ledger_unavailable", "databasePath", "existing ledger required")
 	}
 	unlock, err := backup.AcquireInstanceLock(database)
 	if err != nil {
 		return nil, failure("ledger_in_use", "", "could not acquire the ledger lock")
 	}
+	defer func() {
+		if !started {
+			_ = unlock()
+		}
+	}()
+	if err := backup.ReconcileOnStartup(database, store); err != nil {
+		return nil, err
+	}
+	info, err = os.Stat(database)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, failure("ledger_unavailable", "databasePath", "existing ledger required")
+	}
 	db, err := sqlite.Open(database)
 	if err != nil {
-		_ = unlock()
 		return nil, failure("ledger_unavailable", "databasePath", "native ledger could not be opened")
 	}
-	app := application.NewService(sqlite.NewRepository(db))
-	management := &managementSession{app: app, store: store, unlock: unlock}
-	return &session{db: db, portfolio: portfolio.NewService(app), management: management}, nil
+	defer func() {
+		if !started {
+			_ = db.Close()
+		}
+	}()
+	config := sqlite.NewConfigurationRepository(db)
+	if err := store.Attach(config); err != nil {
+		return nil, failure("preferences_unavailable", "", "ledger preferences unavailable")
+	}
+	prefs, err := store.Load()
+	if err != nil {
+		return nil, err
+	}
+	providers := application.NewMarketDataRegistryWithDefault(application.FrankfurterProviderKey,
+		marketdata.NewFrankfurterProvider(nil), marketdata.NewYahooChartProvider(),
+		marketdata.NewCoinGeckoProvider(func() (string, error) {
+			p, err := store.Load()
+			return p.CoinGeckoAPIKey, err
+		}, nil))
+	repo := sqlite.NewRepository(db)
+	app := application.NewService(repo, providers)
+	appports.Wire(app)
+	appports.AttachSQLiteHistory(app, repo)
+	app.SetLiveDatabasePath(database)
+	if err := app.SetFXProvider(prefs.FXProvider); err != nil {
+		return nil, err
+	}
+	app.SetQuoteCacheTTL(prefs.QuoteCacheTTLDuration())
+	app.SetUILanguage(string(settings.ResolveLanguage(prefs.Language, os.Getenv("LANG"))))
+	log := diagnostics.New(store.LogPath())
+	if err := log.Configure(prefs.LogLevel); err != nil {
+		return nil, failure("preferences_unavailable", "", "could not configure diagnostics")
+	}
+	store.ConfigureLogging = log.Configure
+	m := &managementSession{app: app, store: store, log: log, previousLogger: slog.Default(), unlock: unlock}
+	slog.SetDefault(log.Logger())
+	m.mcp = mcpserver.New(app, mcpserver.Directory(preferences, database), func() { m.revision.Add(1) }, config)
+	m.recovery = application.NewRecovery(database, backup.NewRuntime(), app)
+	m.recovery.SetBeforeRestore(m.mcp.RevokeForRestore)
+	if err := m.mcp.Resume(); err != nil {
+		// Status retains the specific startup failure so Settings can repair it.
+		slog.Warn("external MCP could not resume")
+	}
+	started = true
+	return &session{db: db, portfolio: portfolio.NewService(app), management: m}, nil
+}
+
+func (m *managementSession) shutdown() {
+	m.app.QuiesceWritesForShutdown()
+	m.app.CancelMarketDataSyncAndWait()
+	m.mcp.Close()
+	m.recovery.Shutdown()
+	slog.SetDefault(m.previousLogger)
+	_ = m.log.Close()
 }
 
 //export nw_open_management
@@ -84,6 +167,9 @@ func withManagement(handle C.uint64_t, operation func(*managementSession) (any, 
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if s.management != nil {
+			if s.management.restartRequired {
+				return nil, failure("restart_required", "", "reopen the ledger after restore")
+			}
 			return operation(s.management)
 		}
 	}

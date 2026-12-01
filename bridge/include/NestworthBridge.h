@@ -35,6 +35,9 @@ int32_t nw_close(uint64_t session, nw_buffer *response);
 void nw_release(nw_buffer *buffer);
 
 #include "NestworthDirectory.h"
+#include "NestworthPreferences.h"
+#include "NestworthMCP.h"
+#include "NestworthLocalData.h"
 
 #ifdef __cplusplus
 }
