@@ -3,8 +3,8 @@
 package repos
 
 import (
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/testfixture/storage"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture/storage"
 )
 
 func New(db *sqlite.DB) *sqlite.Repository {

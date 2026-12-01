@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/agentcapability"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/agentcapability"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
 )
 
 // The SDK validates arguments before dispatch and may echo rejected values.

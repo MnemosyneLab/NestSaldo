@@ -3,7 +3,7 @@ package application
 import (
 	"context"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
 func (s *Service) rejectManagedHolding(ctx context.Context, holdingID domain.HoldingID) error {

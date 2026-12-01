@@ -2,27 +2,27 @@ package mcpserver
 
 import (
 	"context"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/testfixture"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/liquidity"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/liquidity"
 )
 
 func TestReviewV2FundedTradeHTTPPreviewAndRefresh(t *testing.T) {
 	testReviewV2FundedTradeHTTPPreviewAndRefresh(t, false)
 }
 
-func TestReviewNoChangeMCPWailsParity(t *testing.T) {
+func TestReviewNoChangeMCPDesktopParity(t *testing.T) {
 	testReviewV2FundedTradeHTTPPreviewAndRefresh(t, true)
 }
 
@@ -104,27 +104,27 @@ func testReviewV2FundedTradeHTTPPreviewAndRefresh(t *testing.T, candidate bool) 
 			t.Fatal(err)
 		}
 		request := ReviewV2PreviewInput{Spec: object, InstrumentID: instrumentID.String(), LatestClosedOn: "2026-09-04"}
-		wails, err := liquidity.NewService(f.app).PreviewReviewRuleV2(t.Context(), liquidity.PreviewReviewRuleV2Request{Spec: spec, InstrumentID: request.InstrumentID, LatestClosedOn: request.LatestClosedOn})
-		if err != nil || wails.Window.Truth != domain.ReviewTrue || len(wails.Days) == 0 {
-			t.Fatalf("%s known window: %+v %v", policy.Kind, wails, err)
+		desktop, err := liquidity.NewService(f.app).PreviewReviewRuleV2(t.Context(), liquidity.PreviewReviewRuleV2Request{Spec: spec, InstrumentID: request.InstrumentID, LatestClosedOn: request.LatestClosedOn})
+		if err != nil || desktop.Window.Truth != domain.ReviewTrue || len(desktop.Days) == 0 {
+			t.Fatalf("%s known window: %+v %v", policy.Kind, desktop, err)
 		}
-		latest := wails.Days[len(wails.Days)-1].Result
+		latest := desktop.Days[len(desktop.Days)-1].Result
 		if latest.Truth != domain.ReviewTrue || len(latest.Leaves) != 2 || latest.Leaves[0].Actual != "1000.0000" || latest.Leaves[1].Actual != "1005.0000" {
 			t.Fatalf("%s metrics: %+v", policy.Kind, latest)
 		}
 		mcpPreview := sectionEvidence(t, client, "preview_investment_review_rule", request)
-		if !reflect.DeepEqual(mcpPreview, jsonObject(t, wails)) {
-			t.Fatalf("%s MCP and Wails preview differ: MCP=%+v Wails=%+v", policy.Kind, mcpPreview, wails)
+		if !reflect.DeepEqual(mcpPreview, jsonObject(t, desktop)) {
+			t.Fatalf("%s MCP and Desktop preview differ: MCP=%+v Desktop=%+v", policy.Kind, mcpPreview, desktop)
 		}
 	}
 	call(t, client, "create_investment_review_rule", map[string]any{"operationId": uuid.NewString(), "input": ReviewV2RuleInput{RuleID: uuid.NewString(), MutationID: uuid.NewString(), Name: "Synthetic funded trade", Enabled: true, Severity: "notice", Spec: object}}, false)
 	refreshed := call(t, client, "refresh_investment_reviews", map[string]any{"operationId": uuid.NewString(), "input": map[string]any{}}, false)["data"].(map[string]any)["result"]
-	wailsRefresh, err := liquidity.NewService(f.app).ReconcileInvestmentReviewsV2(t.Context())
-	if err != nil || refreshed.(map[string]any)["sourceFingerprint"] != wailsRefresh.SourceFingerprint || refreshed.(map[string]any)["ruleInstrumentCount"] != float64(wailsRefresh.RuleInstrumentCount) || refreshed.(map[string]any)["latestClosedOn"] != wailsRefresh.LatestClosedOn || wailsRefresh.DayCount != 0 {
-		t.Fatalf("MCP and Wails refresh differ: MCP=%+v Wails=%+v err=%v", refreshed, wailsRefresh, err)
+	desktopRefresh, err := liquidity.NewService(f.app).ReconcileInvestmentReviewsV2(t.Context())
+	if err != nil || refreshed.(map[string]any)["sourceFingerprint"] != desktopRefresh.SourceFingerprint || refreshed.(map[string]any)["ruleInstrumentCount"] != float64(desktopRefresh.RuleInstrumentCount) || refreshed.(map[string]any)["latestClosedOn"] != desktopRefresh.LatestClosedOn || desktopRefresh.DayCount != 0 {
+		t.Fatalf("MCP and Desktop refresh differ: MCP=%+v Desktop=%+v err=%v", refreshed, desktopRefresh, err)
 	}
 	if candidate && repository.confirmed != 1 {
-		t.Fatal("Wails did not use shared no-change confirmation", repository.confirmed)
+		t.Fatal("Desktop did not use shared no-change confirmation", repository.confirmed)
 	}
 	if candidate {
 		call(t, client, "refresh_investment_reviews", map[string]any{"operationId": uuid.NewString(), "input": map[string]any{}}, false)
@@ -137,19 +137,19 @@ func testReviewV2FundedTradeHTTPPreviewAndRefresh(t *testing.T, candidate bool) 
 	now = now.AddDate(0, 0, 1)
 	page, err := liquidity.NewService(f.app).ListReviewAlertsV2(t.Context(), liquidity.ListReviewAlertsV2Request{Filter: domain.ReviewAlertFilter{Status: "all"}, PageSize: 10})
 	if err != nil || page.ProjectionStatus != "stale" {
-		t.Fatalf("expired Wails publication: %+v %v", page, err)
+		t.Fatalf("expired Desktop publication: %+v %v", page, err)
 	}
 	listed := call(t, client, "list_investment_review_alerts", ReviewV2AlertPageInput{Filter: domain.ReviewAlertFilter{Status: "all"}, PageSize: 10}, false)["data"]
 	if !reflect.DeepEqual(withoutPage(listed), reviewPageBusiness(t, page)) {
-		t.Fatal("MCP/Wails temporal alert status differs")
+		t.Fatal("MCP/Desktop temporal alert status differs")
 	}
 	coverage, err := liquidity.NewService(f.app).ListReviewCoverageV2(t.Context(), liquidity.ListReviewCoverageV2Request{Filter: domain.ReviewCoverageFilter{Status: "all"}, PageSize: 10})
 	if err != nil || coverage.ProjectionStatus != "stale" {
-		t.Fatalf("expired Wails coverage: %+v %v", coverage, err)
+		t.Fatalf("expired Desktop coverage: %+v %v", coverage, err)
 	}
 	covered := call(t, client, "get_investment_review_coverage", ReviewV2CoverageInput{Filter: domain.ReviewCoverageFilter{Status: "all"}, PageSize: 10}, false)["data"]
 	if !reflect.DeepEqual(withoutPage(covered), reviewPageBusiness(t, coverage)) {
-		t.Fatal("MCP/Wails temporal coverage status differs")
+		t.Fatal("MCP/Desktop temporal coverage status differs")
 	}
 }
 
@@ -259,7 +259,7 @@ func TestReadWriteCanCreateReviewRuleWithStrictInput(t *testing.T) {
 }
 
 // Paging metadata is transport-owned; keep every authoritative business field
-// in the Wails parity oracle, including publication status/revision and rows.
+// in the Desktop parity oracle, including publication status/revision and rows.
 func reviewPageBusiness(t *testing.T, v any) map[string]any {
 	out := jsonObject(t, v)
 	delete(out, "nextCursor")

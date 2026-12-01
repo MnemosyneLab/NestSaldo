@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
 )
 
 // Independent routing: shipped examples must validate against their actual

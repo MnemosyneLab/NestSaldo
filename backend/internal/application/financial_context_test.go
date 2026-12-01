@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture/repos"
 	"github.com/google/uuid"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/testfixture/repos"
 )
 
 func contextFor(t *testing.T, s *Service, date string, ids ...domain.AccountID) FinancialContextResult {

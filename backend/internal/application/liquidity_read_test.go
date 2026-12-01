@@ -3,8 +3,8 @@ package application
 import (
 	"testing"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/shopspring/decimal"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
 )
 
 func TestLiquidityReadSortMatrixExactDecimalAndNullLast(t *testing.T) {

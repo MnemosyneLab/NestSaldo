@@ -5,10 +5,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/settings"
-	api "github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/settings"
+	api "github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/settings"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
 )
 
 func TestArchivedCredentialsSurviveLegacyImportSaveResetAndReopen(t *testing.T) {

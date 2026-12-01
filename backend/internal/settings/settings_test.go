@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
 func TestStoreRoundTripUsesPrivateAtomicFile(t *testing.T) {
@@ -58,9 +58,10 @@ func TestDefaultUsesFrankfurterForFX(t *testing.T) {
 
 func TestDefaultStoreHonorsIsolatedSettingsPath(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "isolated", "settings.json")
-	t.Setenv("NESTWORTH_SETTINGS_PATH", path)
-	if got := DefaultStore().Path; got != path {
-		t.Fatalf("DefaultStore().Path = %q, want %q", got, path)
+	t.Setenv(SettingsPathEnv, path)
+	store, err := DefaultStore()
+	if err != nil || store.Path != path {
+		t.Fatalf("DefaultStore() = %v, %v, want %q", store, err, path)
 	}
 }
 

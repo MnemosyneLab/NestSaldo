@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/shopspring/decimal"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
 )
 
 // All fixtures create isolated synthetic SQLite ledgers through supported

@@ -8,7 +8,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
 func TestReviewScalarWalkerMatchesImmutableLegacy(t *testing.T) {

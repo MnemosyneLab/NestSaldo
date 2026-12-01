@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
 // CaptureReviewProjection uses one SQLite snapshot for financial facts, rule

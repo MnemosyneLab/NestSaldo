@@ -4,17 +4,17 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/testfixture"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/appports"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"github.com/google/uuid"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/infrastructure/appports"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
 )
 
 // Real clocks and explicit RFC3339Nano observations must round-trip through

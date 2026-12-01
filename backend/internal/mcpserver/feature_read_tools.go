@@ -7,8 +7,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/liquidity"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/liquidity"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
 type UpcomingReadFilter struct {

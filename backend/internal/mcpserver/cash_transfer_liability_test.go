@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/account"
 	"github.com/google/uuid"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/account"
 )
 
 func TestCashTransferLiabilityRejectedThroughMCP(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
 const (

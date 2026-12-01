@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/infrastructure/backup"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/testfixture"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/backup"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
 )
 
-func TestBackupWithoutWails(t *testing.T) {
+func TestBackupWithoutDesktop(t *testing.T) {
 	service, ctx := newWiredService(t, "backup-ports", []string{"Alice"})
 	dest := filepath.Join(t.TempDir(), "household.nestworth-backup")
 	created, err := service.CreateBackup(ctx, dest, []byte("{}\n"))

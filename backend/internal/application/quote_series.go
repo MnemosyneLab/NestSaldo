@@ -5,8 +5,8 @@ import (
 	"sort"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/shopspring/decimal"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
 )
 
 func (s *Service) InstrumentQuoteSeries(ctx context.Context, id domain.InstrumentID, trendRange domain.TrendRange, sourceFilter domain.QuoteSourceFilter) (domain.QuoteSeries, error) {

@@ -1,9 +1,9 @@
 package mcpserver
 
 import (
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"github.com/google/jsonschema-go/jsonschema"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
 )
 
 // Publish the finite wire grammar instead of an unconstrained map. Predicate

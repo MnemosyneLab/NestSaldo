@@ -3,15 +3,15 @@ package mcpserver
 import (
 	"context"
 	"fmt"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/agentcapability"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/agentcapability"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/history"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/wire"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/history"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/wire"
 )
 
 func TestActivityBytePagesPreserveCompleteUnion(t *testing.T) {

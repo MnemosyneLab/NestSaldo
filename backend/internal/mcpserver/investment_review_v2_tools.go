@@ -3,9 +3,9 @@ package mcpserver
 import (
 	"context"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
 type ReviewV2PageInput struct {

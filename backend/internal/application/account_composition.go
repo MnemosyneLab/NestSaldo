@@ -3,8 +3,8 @@ package application
 import (
 	"sort"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/shopspring/decimal"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
 )
 
 // Namespaced keys keep explicit other, unknown metadata and the synthetic

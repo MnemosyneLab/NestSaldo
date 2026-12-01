@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
 // ConfigurationRepository stores private application state in the household DB.

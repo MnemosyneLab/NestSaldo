@@ -11,8 +11,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/apierror"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apierror"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"github.com/google/uuid"
 )
 

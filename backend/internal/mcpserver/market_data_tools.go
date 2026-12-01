@@ -5,10 +5,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/agentcapability"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/quote"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/agentcapability"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/quote"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
 // MarketDataInput keeps the two former reads on one tool. A single instrumentId

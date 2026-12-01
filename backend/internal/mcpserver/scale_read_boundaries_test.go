@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apitest"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/liquidity"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"github.com/google/uuid"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/liquidity"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/wailstest"
 )
 
 func TestMarketHistoryDateNullTieAcrossPageBoundaries(t *testing.T) {
@@ -98,7 +98,7 @@ func (p *scaleForbiddenProvider) LatestFX(context.Context, application.FXMarketI
 }
 func TestMarketBatchReadNeverCallsProvider(t *testing.T) {
 	provider := &scaleForbiddenProvider{}
-	app := wailstest.NewService(t, application.NewMarketDataRegistry(provider))
+	app := apitest.NewService(t, application.NewMarketDataRegistry(provider))
 	fx := newLedgerFixtureWithApp(t, app, func() time.Time { return time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC) })
 	c := ledgerSession(t, fx)
 	before, err := fx.app.ListActivities(t.Context(), 100)

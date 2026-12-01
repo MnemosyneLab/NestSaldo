@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
 // AnalysisService loads the immutable inputs for the analysis calculation and
@@ -39,7 +39,7 @@ type analysisMemoEntry struct {
 }
 
 // ComputeAnalysis exposes the pure analysis kernel for deterministic tests
-// and non-Wails callers.  Repository loading and closed-day maintenance stay
+// and non-Desktop callers.  Repository loading and closed-day maintenance stay
 // in AnalysisService.Compute.
 func ComputeAnalysis(input AnalysisInputs, query domain.AnalysisQuery) (domain.PeriodAnalysisResult, error) {
 	return computeAnalysis(input, query)
@@ -434,7 +434,7 @@ func (s *AnalysisService) loadInputs(ctx context.Context, query domain.AnalysisQ
 	return AnalysisInputs{Origin: *origin, Portfolio: portfolio, Snapshots: snapshots, Activities: activities, InstrumentQuotes: instrumentQuotes, FXQuotes: fxQuotes}, nil
 }
 
-// Analyze is the application-facing convenience method used by future Wails
+// Analyze is the application-facing convenience method used by future Desktop
 // services. It does not expose a second calculation path.
 func (s *Service) Analyze(ctx context.Context, query domain.AnalysisQuery) (domain.PeriodAnalysisResult, error) {
 	if s == nil {

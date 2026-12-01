@@ -1,13 +1,13 @@
 package mcpserver
 
 import (
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
 	"reflect"
 	"strings"
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
 func TestReviewPreview365DayFrozenPageUnion(t *testing.T) {

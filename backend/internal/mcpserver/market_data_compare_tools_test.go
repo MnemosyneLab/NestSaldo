@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apitest"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/wailstest"
 )
 
 func comparisonRows(t *testing.T, c *mcp.ClientSession, cap map[string]any) ([]application.MarketComparisonRow, map[string]application.MarketComparisonMatch, []application.MarketComparisonEvidence) {
@@ -47,7 +47,7 @@ func comparisonRows(t *testing.T, c *mcp.ClientSession, cap map[string]any) ([]a
 }
 func TestMarketComparisonExactOrderedEvidenceAndFrozenPages(t *testing.T) {
 	p := &scaleForbiddenProvider{}
-	fx := newLedgerFixtureWithApp(t, wailstest.NewService(t, application.NewMarketDataRegistry(p)), func() time.Time { return time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC) })
+	fx := newLedgerFixtureWithApp(t, apitest.NewService(t, application.NewMarketDataRegistry(p)), func() time.Time { return time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC) })
 	c := ledgerSession(t, fx)
 	nav := map[string]any{"instrumentId": fx.instrument, "kind": "nav", "currency": "USD", "value": "1.00000001", "date": "2026-09-28", "sourceTitle": "Source A"}
 	mutate(t, c, "import_market_data", map[string]any{"items": []any{nav}})

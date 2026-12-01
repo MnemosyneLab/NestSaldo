@@ -6,8 +6,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/shopspring/decimal"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
 )
 
 // HistoricalReplay reconstructs a PortfolioSnapshot at a cutoff from the

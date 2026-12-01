@@ -3,7 +3,7 @@ package application
 import (
 	"context"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
 // preparePositionTransfer resolves the destination by account and instrument.

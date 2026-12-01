@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/shopspring/decimal"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
 )
 
 func analysisFXQuote(t *testing.T, householdID domain.HouseholdID, base, quote domain.CurrencyCode, rate string, at time.Time) domain.FXQuote {

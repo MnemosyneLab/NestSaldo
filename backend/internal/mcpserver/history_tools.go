@@ -3,13 +3,13 @@ package mcpserver
 import (
 	"context"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/analysis"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/history"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/wire"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/analysis"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/history"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/wire"
 )
 
 // ListActivitiesInput uses the same filters and three-part cursor as the
-// History Wails adapter. All dates refer to the immutable History Origin zone.
+// History Desktop adapter. All dates refer to the immutable History Origin zone.
 type ListActivitiesInput struct {
 	AccountID        *string  `json:"accountId,omitempty"`
 	InstrumentID     *string  `json:"instrumentId,omitempty"`
@@ -36,7 +36,7 @@ type AnalyzePeriodInput struct {
 	Query PeriodAnalysisQuery `json:"query" jsonschema:"Inclusive from/to YYYY-MM-DD local dates and optional scope, valuation, and filters"`
 }
 
-// The Wails adapter defaults omitted scope, valuation and basis. This MCP
+// The Desktop adapter defaults omitted scope, valuation and basis. This MCP
 // input keeps those fields optional in the published JSON schema as well.
 type PeriodAnalysisQuery struct {
 	From         string  `json:"from"`

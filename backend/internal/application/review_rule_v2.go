@@ -6,8 +6,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
 type ReviewRuleV2Repository interface {
@@ -105,7 +105,7 @@ func (s *Service) saveReviewRuleV2(ctx context.Context, operation string, input 
 	return port.MutateReviewRuleV2(ctx, domain.ReviewRuleMutation{Operation: operation, HouseholdID: household.ID, RuleID: ruleID, MutationID: mutationID, ExpectedRevision: input.ExpectedRevision, Name: name, Enabled: input.Enabled, Severity: input.Severity, Spec: input.Spec, At: s.reviewNow().UTC()})
 }
 
-// DecodeReviewRuleV2Input is available to Wails/MCP adapters that accept raw
+// DecodeReviewRuleV2Input is available to Desktop/MCP adapters that accept raw
 // JSON; unknown fields and trailing values are rejected at the rule boundary.
 func DecodeReviewRuleV2Input(raw []byte) (SaveReviewRuleV2Input, error) {
 	var input SaveReviewRuleV2Input

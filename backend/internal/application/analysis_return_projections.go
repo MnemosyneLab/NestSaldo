@@ -6,13 +6,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/shopspring/decimal"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
 )
 
 // ReturnCalendarResult, ReturnDayResult, and ReturnTrendResult are application
 // read models. They intentionally contain domain money and decimal values; the
-// Wails layer owns serialization, just as it does for the Asset Changes models.
+// Desktop layer owns serialization, just as it does for the Asset Changes models.
 type ReturnComponentAmount struct {
 	Component domain.ReturnComponent
 	Amount    *domain.SignedMoney

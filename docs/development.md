@@ -9,9 +9,11 @@ Xcode target and C bridge build are pending.
 
 Keep local development and QA files under `.local/` at the repository root.
 For a workflow that opens a ledger or settings, set
-`NESTWORTH_DATABASE_PATH` and `NESTWORTH_SETTINGS_PATH` to explicit paths in a
+`NESTWORTHUI_DATABASE_PATH` and `NESTWORTHUI_SETTINGS_PATH` to explicit paths in a
 dedicated synthetic run directory before launching. Use separate files for
-each run that needs isolation.
+each run that needs isolation. The native data directory on macOS is
+`~/Library/Application Support/com.mnemosynelab.nestworth/`. The default
+files are `ledger.sqlite3` and `preferences.json`.
 
 ## Go checks
 

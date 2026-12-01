@@ -6,8 +6,8 @@ import (
 	"sort"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/shopspring/decimal"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
 )
 
 // ReviewHistoricalCoverage accompanies one day. A missing field never turns

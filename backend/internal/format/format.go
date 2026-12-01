@@ -11,13 +11,13 @@ import (
 
 	"github.com/shopspring/decimal"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/settings"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
 )
 
 // currencySymbols maps display prefixes onto the currencies accepted by
 // settings.SupportedCurrencies (the single whitelist); unknown codes fall back
-// to the code itself. The prefixes match the Wails app (lib/money.ts) and stay
+// to the code itself. The prefixes stay
 // distinct where CLDR symbols collide, such as CNY and JPY. CHF keeps a
 // trailing space so letters never touch the digits.
 var currencySymbols = map[string]string{
@@ -156,7 +156,7 @@ func ShareBPS(value int) string {
 }
 
 // ShareBPSOneDecimal formats a basis-point share to one decimal percentage
-// using the same half-even rounding as the Wails presentation layer.
+// using the same half-even rounding as the Desktop presentation layer.
 func ShareBPSOneDecimal(value int) string {
 	return decimal.New(int64(value), -2).RoundBank(1).StringFixed(1) + "%"
 }

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
 // Plan requested coverage from actual rows and the existing durable dirty range,

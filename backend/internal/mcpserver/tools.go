@@ -5,21 +5,21 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/agentcapability"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/account"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/catalog"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/directory"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/history"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/household"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/instrument"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/wire"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/agentcapability"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/account"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/catalog"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/directory"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/history"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/household"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/instrument"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/wire"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
 // Reuse the runtime-independent wire adapters to keep decimal strings, nullable
 // values, ownership, errors and partial account updates identical to the UI.
-// Tools are an explicit allowlist; no Wails reflection or arbitrary method calls.
+// The tool registry explicitly defines what external MCP clients can call.
 type Empty struct{}
 type ListInput struct {
 	Limit           int    `json:"limit,omitempty"`

@@ -2,14 +2,14 @@ package version
 
 import "testing"
 
-func TestReleaseMetadataIsV0311(t *testing.T) {
-	if Version != "v0.3.11" {
-		t.Fatalf("Version = %q, want v0.3.11", Version)
+func TestNativeReleaseMetadata(t *testing.T) {
+	if Version != "v2.0.0-dev.1" {
+		t.Fatalf("Version = %q, want v2.0.0-dev.1", Version)
 	}
-	if Build != "12" {
-		t.Fatalf("Build = %q, want 12", Build)
+	if Build != "1" {
+		t.Fatalf("Build = %q, want 1", Build)
 	}
-	if AppID != "com.nestworth.app" {
-		t.Fatalf("AppID = %q, want com.nestworth.app", AppID)
+	if AppID != "com.mnemosynelab.nestworth" {
+		t.Fatalf("AppID = %q, want com.mnemosynelab.nestworth", AppID)
 	}
 }

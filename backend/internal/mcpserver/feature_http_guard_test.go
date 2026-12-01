@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
 var featureHTTPTools = []string{

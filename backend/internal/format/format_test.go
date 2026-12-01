@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/settings"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
 )
 
 func TestQuotePriceAndRateRetainPrecision(t *testing.T) {
@@ -84,7 +84,7 @@ func TestShareBPSFormatsWithoutBinaryFloat(t *testing.T) {
 	}
 }
 
-func TestShareBPSOneDecimalMatchesWailsHalfEven(t *testing.T) {
+func TestShareBPSOneDecimalMatchesDesktopHalfEven(t *testing.T) {
 	for value, want := range map[int]string{0: "0.0%", 15: "0.2%", 25: "0.2%", 35: "0.4%", 7408: "74.1%", 2592: "25.9%", 10000: "100.0%", -15: "-0.2%"} {
 		if got := ShareBPSOneDecimal(value); got != want {
 			t.Fatalf("ShareBPSOneDecimal(%d) = %q, want %q", value, got, want)
@@ -124,7 +124,7 @@ func TestValidateTimezone(t *testing.T) {
 	}
 }
 
-func TestMoneyPrefixesMatchTheWailsApp(t *testing.T) {
+func TestMoneyPrefixesMatchTheDesktopApp(t *testing.T) {
 	pref := settings.Default()
 	for _, test := range []struct{ currency, want string }{
 		{"CNY", "-CN¥1.50"}, {"USD", "-US$1.50"}, {"HKD", "-HK$1.50"}, {"CHF", "-CHF 1.50"}, {"XXX", "-XXX 1.50"},

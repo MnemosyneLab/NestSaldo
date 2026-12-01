@@ -1,8 +1,8 @@
 package appports
 
 import (
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/infrastructure/backup"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/backup"
 )
 
 // Wire attaches production infrastructure adapters to the application

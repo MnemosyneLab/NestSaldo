@@ -1,17 +1,17 @@
 package mcpserver
 
 import (
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/testfixture"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/analytics"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/liquidity"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/analytics"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/liquidity"
 )
 
 func featureJSONEqual(t *testing.T, actual, expected any) {

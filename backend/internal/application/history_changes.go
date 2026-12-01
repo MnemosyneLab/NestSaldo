@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
 func (s *Service) ListActivities(ctx context.Context, limit int) ([]domain.Activity, error) {

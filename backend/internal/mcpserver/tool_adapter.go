@@ -3,11 +3,10 @@ package mcpserver
 import (
 	"context"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/agentcapability"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/version"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/agentcapability"
 )
-
-const mcpImplementationVersion = "5.0.0"
 
 // toolSet is only a construction adapter. Business registrations and handlers
 // use transport-independent definitions; no SDK server exists for local calls.
@@ -21,7 +20,7 @@ type toolSet struct {
 func newToolSet(instructions string, external bool) *toolSet {
 	set := &toolSet{paging: &pageCodec{key: newBoundedReadCache().key}, Registry: agentcapability.New(instructions), pages: map[string]func(context.Context, []byte, int) (any, error){}}
 	if external {
-		set.server = mcp.NewServer(&mcp.Implementation{Name: "Nestworth", Version: mcpImplementationVersion}, &mcp.ServerOptions{Instructions: instructions, PageSize: 16})
+		set.server = mcp.NewServer(&mcp.Implementation{Name: version.Name, Version: version.Version}, &mcp.ServerOptions{Instructions: instructions, PageSize: 16})
 	}
 	return set
 }

@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/google/uuid"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
 )
 
 func newAgentMarketDataFixture(t *testing.T) (*Service, domain.Instrument, func(time.Time)) {

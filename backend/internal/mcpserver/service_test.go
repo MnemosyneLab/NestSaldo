@@ -12,12 +12,12 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apitest"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/wailstest"
 )
 
 type authorizedTransport struct{ token string }
@@ -29,12 +29,12 @@ func (t authorizedTransport) RoundTrip(r *http.Request) (*http.Response, error) 
 }
 func fixture(t *testing.T) (*Service, *application.Service, *atomic.Int32) {
 	t.Helper()
-	return fixtureWithApp(t, wailstest.NewBaselineService(t))
+	return fixtureWithApp(t, apitest.NewBaselineService(t))
 }
 
 func initializedFixture(t *testing.T) (*Service, *application.Service, *atomic.Int32) {
 	t.Helper()
-	return fixtureWithApp(t, wailstest.NewService(t))
+	return fixtureWithApp(t, apitest.NewService(t))
 }
 
 func fixtureWithApp(t *testing.T, app *application.Service) (*Service, *application.Service, *atomic.Int32) {

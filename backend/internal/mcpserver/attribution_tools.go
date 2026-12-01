@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/agentcapability"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/analysis"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/wire"
 	"github.com/google/jsonschema-go/jsonschema"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/agentcapability"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/analysis"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/wire"
 )
 
 type ListContributionsInput struct {

@@ -2,14 +2,14 @@ package mcpserver
 
 import (
 	"fmt"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/testfixture"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/account"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/account"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
 func responseReviewFixture(t *testing.T, n int) ledgerFixture {

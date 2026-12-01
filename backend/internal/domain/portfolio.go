@@ -243,7 +243,7 @@ func (i Instrument) SelectionLabel() string {
 	return InstrumentSelectionLabel(i.Name, stringPointerValue(i.Symbol), i.ShortName, stringPointerValue(i.MarketCode), i.QuoteCurrency.String(), stringPointerValue(i.ISIN), i.QuantityUnit, stringPointerValue(i.ProviderKey), stringPointerValue(i.ProviderSymbol))
 }
 
-// Go and JavaScript whitespace sets differ for NEL and BOM; use their union.
+// Treat Unicode whitespace and the byte order mark as blank input.
 func trimInstrumentLabel(value string) string {
 	return strings.TrimFunc(value, func(r rune) bool { return unicode.IsSpace(r) || r == '\uFEFF' })
 }

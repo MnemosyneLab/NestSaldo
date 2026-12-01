@@ -14,30 +14,28 @@ func TestImportGraph(t *testing.T) {
 	root := moduleRoot(t)
 	domainDir := filepath.Join(root, "internal", "domain")
 	applicationDir := filepath.Join(root, "internal", "application")
-	dataDir := filepath.Join(root, "internal", "wailsapi", "data")
-	recoveryDir := filepath.Join(root, "internal", "wailsapi", "recovery")
+	dataDir := filepath.Join(root, "internal", "desktopapi", "data")
+	recoveryDir := filepath.Join(root, "internal", "desktopapi", "recovery")
 
 	assertNoImports(t, domainDir, "internal/domain", []string{
-		"github.com/MnemosyneLab/NestworthUI/backend/internal/application",
-		"github.com/MnemosyneLab/NestworthUI/backend/internal/infrastructure",
-		"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi",
-		"github.com/wailsapp/wails",
+		"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application",
+		"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure",
+		"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi",
 		"modernc.org/sqlite",
 		"database/sql",
 		"net/http",
 	})
 	assertNoImports(t, applicationDir, "internal/application", []string{
-		"github.com/MnemosyneLab/NestworthUI/backend/internal/infrastructure",
-		"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi",
-		"github.com/wailsapp/wails",
+		"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure",
+		"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi",
 	})
-	assertNoImports(t, dataDir, "internal/wailsapi/data", []string{
-		"github.com/MnemosyneLab/NestworthUI/backend/internal/infrastructure/sqlite",
-		"github.com/MnemosyneLab/NestworthUI/backend/internal/infrastructure/backup",
+	assertNoImports(t, dataDir, "internal/desktopapi/data", []string{
+		"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite",
+		"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/backup",
 	})
-	assertNoImports(t, recoveryDir, "internal/wailsapi/recovery", []string{
-		"github.com/MnemosyneLab/NestworthUI/backend/internal/infrastructure/sqlite",
-		"github.com/MnemosyneLab/NestworthUI/backend/internal/infrastructure/backup",
+	assertNoImports(t, recoveryDir, "internal/desktopapi/recovery", []string{
+		"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite",
+		"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/backup",
 	})
 }
 

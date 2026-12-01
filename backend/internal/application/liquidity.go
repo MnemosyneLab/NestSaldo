@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/shopspring/decimal"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
 )
 
 func (s *Service) LiquidityOverview(ctx context.Context, query LiquidityOverviewQuery) (domain.LiquidityOverview, error) {

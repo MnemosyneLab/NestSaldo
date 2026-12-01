@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
 const reviewRuleSelect = `SELECT r.id,r.household_id,r.name,r.enabled,` + reviewPrioritySQL + `,r.evaluator,r.row_revision,r.current_condition_version,r.created_at,r.updated_at,r.archived_at,v.canonical_spec_json,v.semantic_hash

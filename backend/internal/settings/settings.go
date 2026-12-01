@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/diagnostics"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/diagnostics"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
 const CurrentSchemaVersion = 1
@@ -287,17 +287,6 @@ const (
 
 func NewStore(path string) *Store {
 	return &Store{Path: path}
-}
-
-func DefaultStore() *Store {
-	if explicitPath := strings.TrimSpace(os.Getenv("NESTWORTH_SETTINGS_PATH")); explicitPath != "" {
-		return NewStore(explicitPath)
-	}
-	configDir, err := os.UserConfigDir()
-	if err != nil || configDir == "" {
-		configDir = os.TempDir()
-	}
-	return NewStore(filepath.Join(configDir, "Nestworth", "settings.json"))
 }
 
 func (s *Store) Load() (Settings, error) {

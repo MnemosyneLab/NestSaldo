@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
 func (s *Service) runMarketDataSync(ctx context.Context, job *syncJobState, request SyncRequest, work *marketSyncWork) {

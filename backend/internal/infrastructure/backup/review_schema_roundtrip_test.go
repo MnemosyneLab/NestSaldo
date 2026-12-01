@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
 )
 
 func TestV19ReviewStateSurvivesCompleteBackup(t *testing.T) {

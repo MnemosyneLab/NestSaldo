@@ -3,7 +3,7 @@ package mcpserver
 import (
 	"bytes"
 	"fmt"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/testfixture"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
 	"io"
 	"net/http"
 	"sort"
@@ -12,15 +12,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/account"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apitest"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/history"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/portfolio"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/account"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/history"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/portfolio"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/wailstest"
 )
 
 // Deliberately synthetic assumptions, not sampled from a real household. The
@@ -42,7 +42,7 @@ func newPayloadHousehold(t *testing.T, large bool) payloadHousehold {
 		origin = time.Date(2024, 10, 1, 12, 0, 0, 0, time.UTC)
 	}
 	now := origin
-	app := wailstest.NewService(t)
+	app := apitest.NewService(t)
 	testfixture.SetClock(app, func() time.Time { return now })
 	if err := app.CompleteOnboarding(t.Context(), application.OnboardingInput{HouseholdName: "SYNTHETIC payload regression", BaseCurrency: "USD", MemberNames: []string{"Synthetic owner", "Synthetic co-owner"}, Timezone: "UTC", HistoryStartDate: origin.Format(time.DateOnly)}); err != nil {
 		t.Fatal(err)
@@ -460,7 +460,7 @@ func runPayloadBudgets(t *testing.T, large bool) {
 	for _, key := range []string{"assets", "liabilities", "netWorth"} {
 		delete(wantOverview, key)
 	}
-	// Wails-only chart data and date labels are outside the compact MCP summary.
+	// Desktop-only chart data and date labels are outside the compact MCP summary.
 	for _, key := range []string{"assetComposition", "valuationReadDate", "oldestCarriedMarketDate"} {
 		delete(wantOverview, key)
 	}

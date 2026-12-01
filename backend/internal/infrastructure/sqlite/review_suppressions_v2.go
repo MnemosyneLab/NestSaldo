@@ -8,8 +8,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
 const reviewSuppressionSelect = `SELECT id,household_id,instrument_id,rule_id,mode,until_on,timezone,revision,created_at,updated_at FROM investment_review_suppressions`

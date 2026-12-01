@@ -7,7 +7,7 @@ import (
 	_ "embed"
 	"encoding/json"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
 //go:embed recipes.json

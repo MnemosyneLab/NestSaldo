@@ -3,7 +3,7 @@ package mcpserver
 import (
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
 // Existing union/parity tests accumulate typed rows in the initial header DTO.

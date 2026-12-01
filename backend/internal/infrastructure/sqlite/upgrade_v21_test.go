@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/testutil"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testutil"
 )
 
 func TestV21ClosureUpgradePreservesRecoveryAndTracksFacts(t *testing.T) {

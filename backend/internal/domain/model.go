@@ -247,7 +247,7 @@ func SupportedCurrencies() []CurrencyCode {
 // currencyFractionDigits is the ISO 4217 minor-unit scale for every
 // supported currency. Display code must use this map rather than a global
 // decimal-places preference so JPY/KRW render as whole numbers and CNY/SGD
-// keep two fraction digits. Keep this in sync with frontend/src/lib/money.ts.
+// keep two fraction digits.
 var currencyFractionDigits = map[CurrencyCode]int{
 	"AUD": 2,
 	"CHF": 2,

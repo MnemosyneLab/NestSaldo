@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/shopspring/decimal"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
 )
 
 // AnalysisAvailability is shared by the analysis projections. Available is

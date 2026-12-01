@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/settings"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
 )
 
 func TestR4SettingsMatrixCasesPass(t *testing.T) {

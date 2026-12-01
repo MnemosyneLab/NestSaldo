@@ -3,7 +3,7 @@ package application
 import (
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
 func closureFactsFromCoverage(id domain.InstrumentID, coverage []domain.InstrumentHistoryCoverage) []domain.InstrumentClosure {

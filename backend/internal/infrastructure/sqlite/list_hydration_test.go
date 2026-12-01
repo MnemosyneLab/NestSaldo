@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
 func TestListActivityPageHydrationQueryCountIsBounded(t *testing.T) {

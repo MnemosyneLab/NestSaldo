@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"github.com/google/jsonschema-go/jsonschema"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
 )
 
 func TestSlimSchemasKeepKindRequirementsAndShrink(t *testing.T) {

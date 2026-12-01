@@ -6,13 +6,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/account"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/analysis"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/history"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/instrument"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/shopspring/decimal"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/account"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/analysis"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/history"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/instrument"
 )
 
 func addDividendAttribution(t *testing.T, app *application.Service, suffix, dividend string) string {
@@ -165,7 +165,7 @@ func addRealizedContributionTrades(t *testing.T, app *application.Service) (acco
 	return accountA, accountB, stock, etf
 }
 
-func TestRealizedContributionFiltersHTTPAndWails(t *testing.T) {
+func TestRealizedContributionFiltersHTTPAndDesktop(t *testing.T) {
 	s, app, _, _ := historyFixture(t)
 	t.Cleanup(s.Close)
 	accountA, accountB, stock, etf := addRealizedContributionTrades(t, app)
@@ -266,12 +266,12 @@ func TestRealizedContributionFiltersHTTPAndWails(t *testing.T) {
 	}
 	if filteredPage["totalRows"] != float64(2) || filteredPage["hasMore"] != true || filteredPage["nextCursor"] == nil ||
 		!reflect.DeepEqual(filteredPage["rows"].([]any)[0], jsonObject(t, filteredWant.Rows[0])) {
-		t.Fatalf("filtered first page = %+v, want rows from filtered Wails projection %+v", filteredPage, filteredWant.Rows)
+		t.Fatalf("filtered first page = %+v, want rows from filtered Desktop projection %+v", filteredPage, filteredWant.Rows)
 	}
 	filteredSecond := nextContributionPage(t, client, filteredPage)
 	if filteredSecond["totalRows"] != float64(2) || filteredSecond["hasMore"] != false || filteredSecond["nextCursor"] != nil ||
 		!reflect.DeepEqual(filteredSecond["rows"].([]any)[0], jsonObject(t, filteredWant.Rows[1])) {
-		t.Fatalf("filtered second page = %+v, want rows from filtered Wails projection %+v", filteredSecond, filteredWant.Rows)
+		t.Fatalf("filtered second page = %+v, want rows from filtered Desktop projection %+v", filteredSecond, filteredWant.Rows)
 	}
 
 	// All four dimensions intersect and contradictions cannot widen to the
@@ -308,7 +308,7 @@ func TestRealizedContributionFiltersHTTPAndWails(t *testing.T) {
 		From: request.From, To: request.To, AccountID: &accountA, InstrumentID: &stockIDString, Currency: &usdCurrency, AssetClass: "stock",
 	}, "realized", "instrument", itemKey)
 	if err != nil || !reflect.DeepEqual(item, jsonObject(t, wantItem)) {
-		t.Fatalf("realized item MCP=%+v Wails=%+v err=%v", item, wantItem, err)
+		t.Fatalf("realized item MCP=%+v Desktop=%+v err=%v", item, wantItem, err)
 	}
 	call(t, client, "get_read_item", map[string]any{"captureId": combined["captureId"], "section": "rows", "id": etf.ID.String()}, true)
 	call(t, client, "get_read_item", map[string]any{"captureId": combined["captureId"], "section": "rows", "id": "synthetic-instrument"}, true)

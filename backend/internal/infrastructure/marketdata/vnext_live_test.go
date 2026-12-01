@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
 )
 
 func TestControlledLiveProviderChecks(t *testing.T) {

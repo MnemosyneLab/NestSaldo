@@ -2,9 +2,9 @@ package application
 
 import (
 	"context"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/testfixture/staging"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/testfixture/storage"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture/staging"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture/storage"
 )
 
 // fixtureStage is restricted to staging synthetic data before capturing the

@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
 // UpcomingActions is an ephemeral projection. It has no completion or write state.

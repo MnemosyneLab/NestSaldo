@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"github.com/shopspring/decimal"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
 )
 
 // ReviewLegacyEvaluator identifies migration-only compatibility rules. V2

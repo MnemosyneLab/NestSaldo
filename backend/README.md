@@ -6,3 +6,6 @@ See [LICENSE](LICENSE) for the source project's MIT notice.
 The Go module contains the application and domain layers, SQLite persistence,
 market data providers, settings, local backup and restore, external MCP,
 transport adapters, and synthetic test fixtures.
+
+The module is `github.com/MnemosyneLab/NestworthUI/backend/v2`. The
+`internal/desktopapi` package tree exposes Go services for the native host.

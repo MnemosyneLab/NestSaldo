@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/testfixture/repos"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture/repos"
 )
 
 type failingFXRepriceRepository struct {
@@ -59,6 +59,6 @@ func TestManualFXReceiptIdentifiesCommittedQuoteAfterRepriceFailure(t *testing.T
 	}
 	legacy, err := s.AppendManualFXQuote(ctx, "USD", "JPY", "141", "2026-11-25")
 	if !errors.Is(err, repo.err) || legacy.ID != "" {
-		t.Fatalf("legacy Wails service result = %+v, %v", legacy, err)
+		t.Fatalf("legacy Desktop service result = %+v, %v", legacy, err)
 	}
 }

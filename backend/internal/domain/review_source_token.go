@@ -9,7 +9,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
 // ReviewHistoricalFingerprint covers the complete consistent financial read:

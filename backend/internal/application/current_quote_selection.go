@@ -3,7 +3,7 @@ package application
 import (
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
 // Resolve daily overlays before comparing them with realtime observations.

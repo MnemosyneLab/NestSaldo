@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/shopspring/decimal"
 )
 
@@ -244,7 +244,7 @@ func (s *Service) requireHousehold(ctx context.Context) (domain.Household, error
 	return *household, nil
 }
 
-// Household is the identity-only read used by Wails adapters that must
+// Household is the identity-only read used by Desktop adapters that must
 // inject the current Household ID instead of trusting a client-submitted
 // value.
 func (s *Service) Household(ctx context.Context) (domain.Household, error) {

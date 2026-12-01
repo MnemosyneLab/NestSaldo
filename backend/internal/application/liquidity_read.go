@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/shopspring/decimal"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
 )
 
 // LiquidityReadSource augments the evaluated source with facts from the same

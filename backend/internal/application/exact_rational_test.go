@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/shopspring/decimal"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
 )
 
 func TestRationalMoneyViewChecksUnsignedSignBeforeRounding(t *testing.T) {

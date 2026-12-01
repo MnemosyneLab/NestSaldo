@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	yfinanceclient "github.com/wnjoon/go-yfinance/pkg/client"
 	yfinancemodels "github.com/wnjoon/go-yfinance/pkg/models"
 )

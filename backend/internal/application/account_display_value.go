@@ -1,8 +1,8 @@
 package application
 
 import (
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/shopspring/decimal"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
 )
 
 // projectAccountDisplayValue never derives a native value from rounded BaseValue.

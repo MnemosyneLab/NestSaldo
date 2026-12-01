@@ -2,29 +2,29 @@ package mcpserver
 
 import (
 	"context"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/testfixture"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
 	"reflect"
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/marketdata"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/wailstest"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apitest"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/marketdata"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func dataHealthFixture(t *testing.T, startHistory bool) (*Service, *application.Service) {
 	t.Helper()
-	app := wailstest.NewService(t)
+	app := apitest.NewService(t)
 	now := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
 	if startHistory {
 		now = time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC)
 	}
 	testfixture.SetClock(app, func() time.Time { return now })
-	// The sync worker must finish before wailstest closes its temporary SQLite DB.
+	// The sync worker must finish before apitest closes its temporary SQLite DB.
 	t.Cleanup(app.CancelMarketDataSyncAndWait)
 	input := application.OnboardingInput{
 		HouseholdName: "MCP Data Health", BaseCurrency: "USD", MemberNames: []string{"Alice"},
@@ -89,23 +89,23 @@ func TestDataHealthToolsAvailableAcrossModes(t *testing.T) {
 				}
 			}
 
-			wails := marketdata.NewService(app, nil)
-			wantHealth, err := wails.ScanMarketDataHealth()
+			desktop := marketdata.NewService(app, nil)
+			wantHealth, err := desktop.ScanMarketDataHealth()
 			if err != nil {
 				t.Fatal(err)
 			}
 			gotHealth := decodeDataHealthDTO[marketdata.MarketDataHealthReportDTO](t, sectionEvidence(t, c, "scan_data_health", Empty{}))
 			if !reflect.DeepEqual(gotHealth, wantHealth) {
-				t.Fatalf("MCP health differs from Wails: got %+v, want %+v", gotHealth, wantHealth)
+				t.Fatalf("MCP health differs from Desktop: got %+v, want %+v", gotHealth, wantHealth)
 			}
 
-			wantPreview, err := wails.PreviewMarketDataSync(marketdata.SyncRequestDTO{Scope: "repair_all"})
+			wantPreview, err := desktop.PreviewMarketDataSync(marketdata.SyncRequestDTO{Scope: "repair_all"})
 			if err != nil {
 				t.Fatal(err)
 			}
 			gotPreview := decodeDataHealthDTO[marketdata.SyncPlanPreviewDTO](t, sectionEvidence(t, c, "preview_data_repair", Empty{}))
 			if gotPreview.Scope.Scope != "repair_all" || !reflect.DeepEqual(gotPreview, wantPreview) {
-				t.Fatalf("MCP preview differs from Wails repair_all: got %+v, want %+v", gotPreview, wantPreview)
+				t.Fatalf("MCP preview differs from Desktop repair_all: got %+v, want %+v", gotPreview, wantPreview)
 			}
 			if _, started := app.GetCurrentSyncJob(); started {
 				t.Fatal("local health reads unexpectedly started a repair")

@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
 func TestNullableInputSchemaDropsEquivalentNullAndKeepsDistinctNull(t *testing.T) {

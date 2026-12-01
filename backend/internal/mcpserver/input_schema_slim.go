@@ -3,8 +3,8 @@ package mcpserver
 import (
 	"sort"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"github.com/google/jsonschema-go/jsonschema"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
 )
 
 // String fields share one schema. The kind oneOf stays a list of required

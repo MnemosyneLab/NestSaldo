@@ -3,7 +3,7 @@ package domain
 import (
 	"encoding/json"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
 // Optional C3 authority is fail-closed metadata. Damaged/future authority

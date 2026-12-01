@@ -3,7 +3,7 @@
 package application
 
 import (
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/testfixture/repos"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture/repos"
 	"reflect"
 	"testing"
 	"time"

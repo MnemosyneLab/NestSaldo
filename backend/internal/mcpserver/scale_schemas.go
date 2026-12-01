@@ -1,8 +1,8 @@
 package mcpserver
 
 import (
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/google/jsonschema-go/jsonschema"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
 )
 
 func scaleReadSchema[I any](name string) *jsonschema.Schema {

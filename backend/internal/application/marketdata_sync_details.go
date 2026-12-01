@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
 // Both preview and execution use the same local latest-price eligibility rules.

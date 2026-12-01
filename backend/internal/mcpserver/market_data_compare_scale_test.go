@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
 )
 
 func comparisonWalk(t *testing.T, c *mcp.ClientSession, cap map[string]any, section string, limit int) ([]any, int) {

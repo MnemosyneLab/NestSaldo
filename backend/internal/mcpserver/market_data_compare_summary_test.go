@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
 	"github.com/google/uuid"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
 )
 
 func TestMarketComparisonSummaryAndFocusedFrozenDetails(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/testfixture"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
 	"os"
 	"runtime"
 	"sort"
@@ -13,15 +13,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/account"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/analysis"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/history"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/instrument"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/wailstest"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/wire"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/account"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/analysis"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apitest"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/history"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/instrument"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/wire"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
 // Opt-in parent-capture cost measurement for stream C2.
@@ -32,7 +32,7 @@ func TestMeasureC2ParentCaptureCost(t *testing.T) {
 		t.Skip("set NESTWORTH_C2_MEASURE=1")
 	}
 	ctx := context.Background()
-	app := wailstest.NewService(t)
+	app := apitest.NewService(t)
 	// Measured ranges are closed through 2025-12-31. The clock is the next local day.
 	testfixture.SetClock(app, func() time.Time { return time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC) })
 	if err := app.CompleteOnboarding(ctx, application.OnboardingInput{
@@ -106,7 +106,7 @@ func TestMeasureC2ParentCaptureExtremes(t *testing.T) {
 
 func newC2App(t *testing.T, historyStart string) *application.Service {
 	t.Helper()
-	app := wailstest.NewService(t)
+	app := apitest.NewService(t)
 	testfixture.SetClock(app, func() time.Time { return time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC) })
 	if err := app.CompleteOnboarding(context.Background(), application.OnboardingInput{
 		HouseholdName: "SYNTHETIC c2", BaseCurrency: "USD", MemberNames: []string{"Synthetic owner"},

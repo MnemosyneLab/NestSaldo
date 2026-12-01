@@ -4,16 +4,16 @@ import (
 	"context"
 	"database/sql/driver"
 	"errors"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/testsupport/reviewsource"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testsupport/reviewsource"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/testfixture/repos"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture/repos"
 	modernsqlite "modernc.org/sqlite"
 )
 

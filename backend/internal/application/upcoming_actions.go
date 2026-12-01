@@ -2,7 +2,7 @@ package application
 
 import (
 	"context"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
 // UpcomingActions performs one local read; it never plans or executes a mutation.

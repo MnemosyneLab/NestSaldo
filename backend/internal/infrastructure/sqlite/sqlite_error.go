@@ -4,13 +4,13 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	moderncsqlite "modernc.org/sqlite"
 	sqlite3lib "modernc.org/sqlite/lib"
 )
 
 // mapSQLiteError converts driver constraint failures into domain errors at the
-// persistence boundary so Wails can surface a stable code instead of a generic
+// persistence boundary so Desktop can surface a stable code instead of a generic
 // internal error. SQL text, file paths, and driver codes never leave this
 // helper. Non-constraint failures and errors that are already *domain.Error
 // are returned unchanged.

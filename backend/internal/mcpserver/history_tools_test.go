@@ -2,25 +2,25 @@ package mcpserver
 
 import (
 	"context"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/testfixture"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
 	"reflect"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/account"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/analysis"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apitest"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/history"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/account"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/analysis"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/history"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/wailsapi/wailstest"
 )
 
 func historyFixture(t *testing.T) (*Service, *application.Service, string, []string) {
 	t.Helper()
 	ctx := context.Background()
-	app := wailstest.NewService(t)
+	app := apitest.NewService(t)
 	testfixture.SetClock(app, func() time.Time { return time.Date(2025, 3, 1, 12, 0, 0, 0, time.UTC) })
 	if err := app.CompleteOnboarding(ctx, application.OnboardingInput{
 		HouseholdName: "History", BaseCurrency: "USD", MemberNames: []string{"Alice"},
@@ -178,7 +178,7 @@ func TestAnalyzePeriodReturnsExistingDTOsAndCoverage(t *testing.T) {
 			t.Fatalf("%s has no quality status: %+v", key, got)
 		}
 		if !reflect.DeepEqual(got, jsonObject(t, expected)) {
-			t.Fatalf("%s differs from Wails analysis DTO: got=%+v want=%+v", key, got, expected)
+			t.Fatalf("%s differs from Desktop analysis DTO: got=%+v want=%+v", key, got, expected)
 		}
 	}
 	if result := actual["investmentReturns"].(map[string]any); result["ratedDays"] == nil || result["totalDays"] == nil {

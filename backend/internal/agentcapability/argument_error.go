@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"github.com/google/jsonschema-go/jsonschema"
-	"github.com/MnemosyneLab/NestworthUI/backend/internal/jsoncodec"
 )
 
 // ArgumentError contains only schema-owned names and constraints, never submitted
