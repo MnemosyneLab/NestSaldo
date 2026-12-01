@@ -1513,6 +1513,7 @@
 "catalog.returnAnalysis.viewDayChanges" = "この日の資産の増減を表示";
 "catalog.returnAnalysis.cashIncluded" = "投資用現金を含む";
 "catalog.returnAnalysis.cashExcluded" = "投資用現金を除く";
+"catalog.returnAnalysis.includeCash" = "投資用現金を含める";
 "catalog.returnAnalysis.closedRange" = "締め済みの期間を選択";
 "catalog.returnAnalysis.closedRangeHint" = "日付の選択欄から締め済みの期間を選ぶか、カレンダーを確認してください。";
 "catalog.returnAnalysis.view" = "収益分析の表示";
@@ -1604,4 +1605,3 @@
 "catalog.returnAnalysis.byAccount" = "口座別";
 "catalog.returnAnalysis.relatedLedger" = "関連する帳簿の記録を表示";
 "catalog.returnAnalysis.relatedLedgerWarning" = "帳簿の記録には日付と、指定できる口座・銘柄の絞り込みが引き継がれます。その他の絞り込みはこの収益分析に適用されます。";
-"catalog.returnAnalysis.includeCash" = "投資用現金を含める";

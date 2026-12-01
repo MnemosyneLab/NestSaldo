@@ -125,8 +125,9 @@ struct ReturnAnalysisContribution: View {
 
     @ViewBuilder
     private func content(_ result: ReturnAnalysisContributionResult) -> some View {
-        let rows = (result.rows ?? []).filter(directionMatches)
-        let ranked = rankedRows(rows).prefix(selection.limit == 0 ? rows.count : selection.limit)
+        let rows = result.rows ?? []
+        let orderedRanks = rankedRows(rows.filter(directionMatches))
+        let ranked = orderedRanks.prefix(selection.limit == 0 ? orderedRanks.count : selection.limit)
         let table = rows.filter(searchMatches)
         let scale = ranked.compactMap { $0.amount.flatMap { Double($0.amount) } }
             .filter(\.isFinite).map(abs).max() ?? 0
@@ -165,7 +166,7 @@ struct ReturnAnalysisContribution: View {
             .font(.caption).monospacedDigit()
             .foregroundStyle(.secondary)
         }
-        if !rows.isEmpty || !(result.rows ?? []).isEmpty {
+        if !rows.isEmpty {
             contributionControls
         }
         if !ranked.isEmpty {

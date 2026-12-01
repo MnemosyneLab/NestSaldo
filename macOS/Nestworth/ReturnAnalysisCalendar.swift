@@ -12,6 +12,7 @@ struct ReturnAnalysisCalendar: View {
     @Binding var metric: ReturnCalendarValue.Metric
     @Binding var selectedDay: String?
     let applyRange: (WealthHistoryRange) -> Void
+    let displayRange: (WealthHistoryRange?) -> Void
     let openDay: (String, AssetChangesQuery) -> Void
 
     private struct Request: Equatable {
@@ -250,7 +251,9 @@ struct ReturnAnalysisCalendar: View {
                 try await ReturnAnalysisClient.calendar(request.paths, gridQuery, cursor: "")
             } else { nil }
             try Task.checkCancellation()
+            guard request == self.request else { return }
             page = CalendarPage(request: request, navigation: bounds, gridQuery: gridQuery, grid: grid)
+            if !request.hasAppliedRange { displayRange(request.yearView ? bounds.year : bounds.month) }
         } catch {
             if !Task.isCancelled { failure = request }
         }

@@ -63,11 +63,20 @@ final class ReturnAnalysisNavigation: ObservableObject {
     @Published var shortcut: String?
     @Published var scrollID: String?
     @Published private(set) var canReturnToAssetChanges = false
+    @Published private(set) var hasAppliedRange = false
 
     private var paths: LedgerPaths?
     private var pending: Handoff?
 
     var scopeReady: Bool { query.scopeKind == "household" || query.scopeId != nil }
+
+    var calendarQuery: AssetChangesQuery {
+        guard !hasAppliedRange else { return query }
+        var scope = query
+        scope.from = ""
+        scope.to = ""
+        return scope
+    }
 
     var readyQuery: AssetChangesQuery? {
         guard let catalog = context?.catalog, scopeReady,
@@ -92,6 +101,7 @@ final class ReturnAnalysisNavigation: ObservableObject {
         shortcut = nil
         scrollID = nil
         canReturnToAssetChanges = pending != nil
+        hasAppliedRange = false
     }
 
     func update(_ refreshed: ReturnAnalysisContext) {
@@ -101,7 +111,7 @@ final class ReturnAnalysisNavigation: ObservableObject {
             apply(pending)
             return
         }
-        if query.from.isEmpty && !canReturnToAssetChanges { setRange(refreshed.catalog.defaultRange) }
+        if query.from.isEmpty, !hasAppliedRange, mode != .calendar { setRange(refreshed.catalog.defaultRange) }
         if month.isEmpty { month = query.to.isEmpty ? refreshed.defaultMonth : String(query.to.prefix(7)) }
     }
 
@@ -113,6 +123,7 @@ final class ReturnAnalysisNavigation: ObservableObject {
 
     private func apply(_ handoff: Handoff) {
         query = handoff.query
+        hasAppliedRange = true
         month = String(handoff.query.to.prefix(7))
         shortcut = nil
         selectedDay = nil
@@ -127,12 +138,13 @@ final class ReturnAnalysisNavigation: ObservableObject {
         scrollID = "return-heading"
     }
 
-    func setRange(_ range: WealthHistoryRange?) {
+    func setRange(_ range: WealthHistoryRange?, synchronizeMonth: Bool = true) {
         var next = query
         next.from = range?.from ?? ""
         next.to = range?.to ?? ""
         guard next != query else { return }
         query = next
+        guard synchronizeMonth else { return }
         if let range {
             month = String(range.to.prefix(7))
         } else if let context {
@@ -140,12 +152,28 @@ final class ReturnAnalysisNavigation: ObservableObject {
         }
     }
 
+    func changeToolbarRange(_ range: WealthHistoryRange?) {
+        hasAppliedRange = range != nil
+        setRange(range ?? context?.catalog.defaultRange)
+    }
+
     func selectCalendarRange(_ range: WealthHistoryRange) {
-        setRange(range)
+        hasAppliedRange = true
+        setRange(range, synchronizeMonth: false)
         shortcut = nil
     }
 
+    func showCalendarRange(_ range: WealthHistoryRange?) {
+        guard !hasAppliedRange else { return }
+        setRange(range, synchronizeMonth: false)
+    }
+
+    func leaveCalendar() {
+        if !query.from.isEmpty { hasAppliedRange = true }
+    }
+
     func reset() {
+        hasAppliedRange = false
         query = AssetChangesQuery(from: context?.catalog.defaultFrom ?? "", to: context?.catalog.defaultTo ?? "")
         month = context?.defaultMonth ?? ""
         shortcut = nil
@@ -194,6 +222,9 @@ struct ReturnAnalysisScreen: View {
                         await loadSummary(paths, navigation.readyQuery)
                     }
                     .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in revision += 1 }
+                    .onChange(of: navigation.mode) { previous, _ in
+                        if previous == .calendar { navigation.leaveCalendar() }
+                    }
                     .sheet(isPresented: $filtersOpen) {
                         if let context = navigation.context {
                             AssetChangesFilters(query: $navigation.query, context: context.catalog, strings: strings,
@@ -264,11 +295,12 @@ struct ReturnAnalysisScreen: View {
                     if navigation.scopeReady && context.catalog.originDate <= context.catalog.lastClosedDate {
                         modePicker
                         if navigation.mode == .calendar {
-                            ReturnAnalysisCalendar(paths: paths, query: navigation.query, strings: strings, context: context,
+                            ReturnAnalysisCalendar(paths: paths, query: navigation.calendarQuery, strings: strings, context: context,
                                                    revision: summaryRevision, weekStart: weekStart,
                                                    month: $navigation.month, yearView: $navigation.yearView,
                                                    metric: $navigation.calendarMetric, selectedDay: $navigation.selectedDay,
-                                                   applyRange: navigation.selectCalendarRange, openDay: { date, query in openDay(date, query) })
+                                                   applyRange: navigation.selectCalendarRange, displayRange: navigation.showCalendarRange,
+                                                   openDay: { date, query in openDay(date, query) })
                         } else if let query = navigation.readyQuery {
                             individualView(paths, query: query, context: context)
                         } else {
@@ -338,7 +370,7 @@ struct ReturnAnalysisScreen: View {
             let range = Binding<LedgerDayRange?> {
                 catalog.localRange(navigation.query.range)
             } set: { value in
-                navigation.setRange(value.map { .init(from: dates.label($0.start), to: dates.label($0.end)) } ?? catalog.defaultRange)
+                navigation.changeToolbarRange(value.map { .init(from: dates.label($0.start), to: dates.label($0.end)) })
             }
             let source = navigation.mode == .trend ? context.trendPresets : catalog.presets ?? []
             let shortcuts: [LedgerDateRangePicker.Shortcut] = source.compactMap { preset in
