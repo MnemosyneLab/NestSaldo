@@ -43,10 +43,15 @@ type OverviewDTO struct {
 	InstrumentLabels  []OverviewInstrumentLabelDTO      `json:"instrumentLabels"`
 	HoldingLabels     []OverviewHoldingLabelDTO         `json:"holdingLabels"`
 
-	PriceReferenceDates     domain.ReferenceDates `json:"priceReferenceDates,omitzero"`
-	FXReferenceDates        domain.ReferenceDates `json:"fxReferenceDates,omitzero"`
-	ValuationReadDate       string                `json:"valuationReadDate,omitempty"`
-	OldestCarriedMarketDate *string               `json:"oldestCarriedMarketDate,omitempty"`
+	PriceReferenceDates     domain.ReferenceDates        `json:"priceReferenceDates,omitzero"`
+	FXReferenceDates        domain.ReferenceDates        `json:"fxReferenceDates,omitzero"`
+	ValuationReadDate       string                       `json:"valuationReadDate,omitempty"`
+	ValuationReadAt         string                       `json:"valuationReadAt,omitempty"`
+	ValuationTimezone       string                       `json:"valuationTimezone,omitempty"`
+	HistoryOriginDate       string                       `json:"historyOriginDate,omitempty"`
+	HistoryLastClosedDate   string                       `json:"historyLastClosedDate,omitempty"`
+	TrendPresets            []domain.OverviewTrendPreset `json:"trendPresets,omitempty"`
+	OldestCarriedMarketDate *string                      `json:"oldestCarriedMarketDate,omitempty"`
 }
 
 type OverviewNamedDTO struct {
@@ -106,7 +111,10 @@ func fromOverview(value domain.OverviewResult) OverviewDTO {
 		AccountLabels:    accountLabels, InstrumentLabels: instrumentLabels, HoldingLabels: holdingLabels,
 		PriceReferenceDates: value.DisplayValuation.NetWorth.Quality.PriceReferenceDates,
 		FXReferenceDates:    value.DisplayValuation.NetWorth.Quality.FXReferenceDates,
-		ValuationReadDate:   value.ValuationReadDate, OldestCarriedMarketDate: value.DisplayValuation.NetWorth.Quality.OldestCarriedMarketDate,
+		ValuationReadDate:   value.ValuationReadDate, ValuationReadAt: wire.FormatTime(value.ValuationReadAt),
+		ValuationTimezone: value.ValuationTimezone, HistoryOriginDate: value.HistoryOriginDate,
+		HistoryLastClosedDate: value.HistoryLastClosedDate, TrendPresets: value.TrendPresets,
+		OldestCarriedMarketDate: value.DisplayValuation.NetWorth.Quality.OldestCarriedMarketDate,
 	}
 }
 
@@ -160,6 +168,7 @@ func (s *Service) Portfolio(ctx context.Context, request account.AccountFilterRe
 // NetWorthTrendPointDTO mirrors domain.NetWorthTrendPoint.
 type NetWorthTrendPointDTO struct {
 	DisplayValuation wire.HouseholdDisplayValuationDTO `json:"displayValuation,omitempty"`
+	CutoffAt         string                            `json:"cutoffAt,omitempty"`
 	Current          bool                              `json:"current"`
 	LocalDate        string                            `json:"localDate"`
 	NetWorth         *wire.SignedMoneyView             `json:"netWorth,omitempty"`
@@ -172,17 +181,22 @@ type NetWorthTrendPointDTO struct {
 
 // NetWorthTrendDTO mirrors domain.NetWorthTrend.
 type NetWorthTrendDTO struct {
-	EstimatedChange *wire.SignedMoneyView   `json:"estimatedChange,omitempty"`
-	StartDate       string                  `json:"startDate"`
-	EndDate         string                  `json:"endDate"`
-	Complete        bool                    `json:"complete"`
-	SummaryReason   string                  `json:"summaryReason,omitempty"`
-	Range           string                  `json:"range"`
-	Currency        string                  `json:"currency"`
-	Points          []NetWorthTrendPointDTO `json:"points"`
-	Start           *wire.SignedMoneyView   `json:"start,omitempty"`
-	End             *wire.SignedMoneyView   `json:"end,omitempty"`
-	Change          *wire.SignedMoneyView   `json:"change,omitempty"`
+	CurrentDate        string                   `json:"currentDate,omitempty"`
+	ValuationTimezone  string                   `json:"valuationTimezone,omitempty"`
+	HistoricalCoverage NetWorthTrendCoverageDTO `json:"historicalCoverage"`
+	WeeklyDates        []string                 `json:"weeklyDates"`
+	MonthlyDates       []string                 `json:"monthlyDates"`
+	EstimatedChange    *wire.SignedMoneyView    `json:"estimatedChange,omitempty"`
+	StartDate          string                   `json:"startDate"`
+	EndDate            string                   `json:"endDate"`
+	Complete           bool                     `json:"complete"`
+	SummaryReason      string                   `json:"summaryReason,omitempty"`
+	Range              string                   `json:"range"`
+	Currency           string                   `json:"currency"`
+	Points             []NetWorthTrendPointDTO  `json:"points"`
+	Start              *wire.SignedMoneyView    `json:"start,omitempty"`
+	End                *wire.SignedMoneyView    `json:"end,omitempty"`
+	Change             *wire.SignedMoneyView    `json:"change,omitempty"`
 }
 
 func fromNetWorthTrend(result domain.NetWorthTrend) NetWorthTrendDTO {
@@ -190,6 +204,7 @@ func fromNetWorthTrend(result domain.NetWorthTrend) NetWorthTrendDTO {
 	for _, point := range result.Points {
 		points = append(points, NetWorthTrendPointDTO{
 			DisplayValuation: wire.FromHouseholdDisplay(point.DisplayValuation),
+			CutoffAt:         wire.FormatTime(point.CutoffAt),
 			LocalDate:        point.LocalDate,
 			Current:          point.Current,
 			NetWorth:         wire.FromSignedMoneyPtr(point.NetWorth),
@@ -205,7 +220,10 @@ func fromNetWorthTrend(result domain.NetWorthTrend) NetWorthTrendDTO {
 		view := wire.FromSignedMoney(*result.Change)
 		change = &view
 	}
+	coverage, weeklyDates, monthlyDates := netWorthTrendRendition(result.Points)
 	return NetWorthTrendDTO{
+		CurrentDate: result.CurrentDate, ValuationTimezone: result.ValuationTimezone,
+		HistoricalCoverage: coverage, WeeklyDates: weeklyDates, MonthlyDates: monthlyDates,
 		EstimatedChange: wire.FromSignedMoneyPtr(result.EstimatedChange),
 		Range:           string(result.Range), Currency: result.Currency.String(), Points: points,
 		StartDate: result.StartDate, EndDate: result.EndDate, Complete: result.Complete, SummaryReason: result.SummaryReason,

@@ -86,6 +86,19 @@ func TestOverviewAssetCompositionUsesJointAllocations(t *testing.T) {
 			t.Fatalf("path %d = %+v, want %+v", i, path, want[i])
 		}
 	}
+	for _, node := range c.Nodes {
+		switch node.Kind {
+		case "institution":
+			names := map[string]string{broker.ID.String(): "Broker A", bank.ID.String(): "Bank B"}
+			if names[node.Key] == "" || node.Label != names[node.Key] {
+				t.Fatalf("institution label lost actual grouping: %+v", node)
+			}
+		case "account":
+			if node.Label != "Savings" || node.Key != mixed.String() && node.Key != cash.String() {
+				t.Fatalf("account label lost stable identity: %+v", node)
+			}
+		}
+	}
 	assertOverviewCompositionGraph(t, c)
 	for _, tt := range []struct {
 		ids                   []domain.AccountID

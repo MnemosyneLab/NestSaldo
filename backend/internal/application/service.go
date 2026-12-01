@@ -1255,6 +1255,10 @@ func (s *Service) Portfolio(ctx context.Context, filter domain.AccountFilter) (d
 }
 
 func (s *Service) Overview(ctx context.Context, filter domain.AccountFilter) (domain.OverviewResult, error) {
+	return s.overviewAt(ctx, filter, time.Time{})
+}
+
+func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, capturedAt time.Time) (domain.OverviewResult, error) {
 	filter.IncludeArchived = true
 	snapshot, err := s.repository.ReadPortfolioSnapshot(ctx, filter)
 	if err != nil {
@@ -1263,7 +1267,15 @@ func (s *Service) Overview(ctx context.Context, filter domain.AccountFilter) (do
 	if snapshot.Household == nil {
 		return domain.OverviewResult{}, nil
 	}
-	valuations, _, err := s.valuation.ValueAccounts(snapshot)
+	if capturedAt.IsZero() {
+		capturedAt = s.clock()
+	}
+	// Resolve all components against the same read instant shown with the
+	// overview. Market observation timestamps are reported separately.
+	valuer := *s.valuation
+	valuer.readContext = ctx
+	valuer.now = func() time.Time { return capturedAt }
+	valuations, _, err := valuer.ValueAccounts(snapshot)
 	if err != nil {
 		return domain.OverviewResult{}, err
 	}
@@ -1273,13 +1285,21 @@ func (s *Service) Overview(ctx context.Context, filter domain.AccountFilter) (do
 			accountCount++
 		}
 	}
-	date, err := displayDate(snapshot, s.clock())
+	if snapshot.Origin == nil {
+		return domain.OverviewResult{}, missingHistoryOrigin()
+	}
+	calendar, err := wealthHistoryCalendar(*snapshot.Origin, capturedAt)
+	if err != nil {
+		return domain.OverviewResult{}, err
+	}
+	presets, err := overviewTrendPresets(calendar)
 	if err != nil {
 		return domain.OverviewResult{}, err
 	}
 	result := domain.OverviewResult{
 		Currency: snapshot.Household.BaseCurrency, AccountCount: accountCount, Complete: true,
-		ValuationReadDate: date,
+		ValuationReadDate: calendar.Today, ValuationReadAt: capturedAt, ValuationTimezone: calendar.Timezone,
+		HistoryOriginDate: calendar.OriginDate, HistoryLastClosedDate: calendar.LastClosedDate, TrendPresets: presets,
 	}
 	composition := overviewAssetComposition{paths: make(map[overviewAssetPathKey]domain.OverviewAssetPath)}
 	assetsByType := map[string]decimal.Decimal{}

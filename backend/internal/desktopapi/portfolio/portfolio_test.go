@@ -3,6 +3,7 @@ package portfolio_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/account"
@@ -77,6 +78,41 @@ func TestOverviewBeforeOnboarding(t *testing.T) {
 	}
 	if result.Currency != "" || result.AccountCount != 0 {
 		t.Fatalf("Overview before onboarding = %+v, want zero value", result)
+	}
+}
+
+func TestOverviewSummariesPreserveKnownFundsWithMissingFX(t *testing.T) {
+	app, memberID := setup(t)
+	ctx := t.Context()
+	_, err := account.NewService(app).CreateAccount(ctx, account.CreateAccountRequest{
+		Name: "Foreign cash", AccountType: "bank_account", BalanceSheetRole: "asset",
+		TrackingMode: "balance", DefaultCurrency: "EUR", IncludeInNetWorth: true,
+		OwnerIDs: []string{memberID}, InitialAmount: "10",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := portfolio.NewService(app).OverviewSummaries(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	today, err := time.Parse(time.DateOnly, result.LocalDate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Liquidity) != 2 || result.Liquidity[0].HorizonOn != result.LocalDate ||
+		result.Liquidity[1].HorizonOn != today.AddDate(0, 0, 30).Format(time.DateOnly) ||
+		result.Upcoming.WindowStartOn != result.LocalDate || result.Upcoming.WindowEndOn != result.Liquidity[1].HorizonOn {
+		t.Fatalf("inconsistent summary horizons: %+v", result)
+	}
+	for _, bucket := range result.Liquidity {
+		// FX is missing for a known native balance. The source itself is
+		// known, while the base-currency total still has incomplete coverage.
+		if bucket.Status != "partial" || bucket.FullUnreserved != nil || bucket.KnownUnreservedSubtotal == nil ||
+			bucket.KnownUnreservedSubtotal.Amount != "1000" || bucket.KnownUnreservedSubtotal.Currency != "USD" ||
+			bucket.UnknownSourceCount != 0 {
+			t.Fatalf("missing foreign funds were treated as known: %+v", bucket)
+		}
 	}
 }
 

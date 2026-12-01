@@ -25,6 +25,7 @@ type AssetNodeDTO struct {
 	ParentID string `json:"parentId"`
 	Kind     string `json:"kind"`
 	Key      string `json:"key"`
+	Label    string `json:"label,omitempty"`
 	Amount   string `json:"amount"`
 }
 
@@ -42,7 +43,7 @@ func fromAssetComposition(composition domain.OverviewAssetComposition) AssetComp
 		})
 	}
 	for _, node := range composition.Nodes {
-		out.Nodes = append(out.Nodes, AssetNodeDTO{ID: node.ID, ParentID: node.ParentID, Kind: node.Kind, Key: node.Key, Amount: node.Amount.String()})
+		out.Nodes = append(out.Nodes, AssetNodeDTO{ID: node.ID, ParentID: node.ParentID, Kind: node.Kind, Key: node.Key, Label: node.Label, Amount: node.Amount.String()})
 	}
 	return out
 }

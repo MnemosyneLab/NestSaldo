@@ -375,6 +375,7 @@ const (
 
 type NetWorthTrendPoint struct {
 	DisplayValuation HouseholdDisplayValuation
+	CutoffAt         time.Time `json:"-"`
 	Current          bool
 	LocalDate        string
 	NetWorth         *SignedMoney
@@ -386,6 +387,9 @@ type NetWorthTrendPoint struct {
 }
 
 type NetWorthTrend struct {
+	CurrentDate       string `json:"-"`
+	ValuationTimezone string `json:"-"`
+
 	EstimatedChange *SignedMoney
 	StartDate       string
 	EndDate         string

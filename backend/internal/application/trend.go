@@ -53,6 +53,7 @@ func (s *Service) NetWorthTrend(ctx context.Context, trendRange domain.TrendRang
 		lastScope, lastBasis = scope, basis
 		points = append(points, domain.NetWorthTrendPoint{
 			DisplayValuation: display,
+			CutoffAt:         snapshot.CutoffAt,
 			LocalDate:        snapshot.LocalDate,
 			NetWorth:         netWorth,
 			Assets:           assets,
@@ -63,12 +64,13 @@ func (s *Service) NetWorthTrend(ctx context.Context, trendRange domain.TrendRang
 		})
 	}
 	if window.todayKey != "" && window.includeCurrent {
-		current, err := s.Overview(ctx, domain.AccountFilter{})
+		current, err := s.overviewAt(ctx, domain.AccountFilter{}, window.capturedAt)
 		if err != nil {
 			return domain.NetWorthTrend{}, err
 		}
 		point := domain.NetWorthTrendPoint{
 			Current: true, DisplayValuation: current.DisplayValuation,
+			CutoffAt:  current.ValuationReadAt,
 			LocalDate: window.todayKey, Complete: current.Complete,
 			MissingCount: len(current.MissingInputs), Status: domain.TrendPointIncomplete,
 		}
@@ -99,7 +101,8 @@ func (s *Service) NetWorthTrend(ctx context.Context, trendRange domain.TrendRang
 		points = append(points, point)
 	}
 	if len(points) == 0 {
-		return domain.NetWorthTrend{Range: trendRange, Currency: window.currency}, nil
+		return domain.NetWorthTrend{Range: trendRange, Currency: window.currency, CurrentDate: window.todayKey,
+			ValuationTimezone: window.timezone, SummaryReason: "insufficient_history"}, nil
 	}
 	start, end, change, err := wealthTrendSummary(points, window.currency)
 	if err != nil {
@@ -134,7 +137,8 @@ func (s *Service) NetWorthTrend(ctx context.Context, trendRange domain.TrendRang
 		}
 	}
 	return domain.NetWorthTrend{EstimatedChange: estimated, Range: trendRange, Currency: window.currency, Points: points, Start: start, End: end, Change: change,
-		StartDate: points[0].LocalDate, EndDate: points[len(points)-1].LocalDate, Complete: complete, SummaryReason: reason}, nil
+		StartDate: points[0].LocalDate, EndDate: points[len(points)-1].LocalDate, Complete: complete, SummaryReason: reason,
+		CurrentDate: window.todayKey, ValuationTimezone: window.timezone}, nil
 }
 
 func (s *Service) PortfolioTrend(ctx context.Context, trendRange domain.TrendRange) (domain.PortfolioTrend, error) {
@@ -201,8 +205,10 @@ func (s *Service) PortfolioTrend(ctx context.Context, trendRange domain.TrendRan
 
 type closedTrendWindow struct {
 	evidence       snapshotDisplayEvidence
+	capturedAt     time.Time
 	includeCurrent bool
 	currency       domain.CurrencyCode
+	timezone       string
 	todayKey       string
 	snapshots      []domain.DailyValuationSnapshot
 }
@@ -227,12 +233,15 @@ func (s *Service) closedTrendWindow(ctx context.Context, trendRange domain.Trend
 	if err != nil {
 		return nil, err
 	}
-	window := &closedTrendWindow{currency: bootstrap.Household.BaseCurrency, includeCurrent: true}
+	if origin == nil {
+		return nil, missingHistoryOrigin()
+	}
+	window := &closedTrendWindow{currency: bootstrap.Household.BaseCurrency, includeCurrent: true, capturedAt: s.clock(), timezone: origin.Timezone}
 	location, err := time.LoadLocation(origin.Timezone)
 	if err != nil {
 		return nil, err
 	}
-	nowLocal := s.clock().In(location)
+	nowLocal := window.capturedAt.In(location)
 	year, month, day := nowLocal.Date()
 	// Calendar arithmetic uses UTC labels, never household midnight instants.
 	// Missing midnight can normalize backward; a skipped day can stall AddDate.
@@ -293,7 +302,7 @@ func (s *Service) closedTrendWindow(ctx context.Context, trendRange domain.Trend
 			if err != nil {
 				return nil, err
 			}
-			window.evidence = newSnapshotDisplayEvidence(domain.HistoricalSnapshotBatch{Portfolio: facts, InstrumentQuoteFacts: facts.InstrumentQuotes, FXQuoteFacts: facts.FXQuotes}, s.clock(), s.QuoteCacheTTL())
+			window.evidence = newSnapshotDisplayEvidence(domain.HistoricalSnapshotBatch{Portfolio: facts, InstrumentQuoteFacts: facts.InstrumentQuotes, FXQuoteFacts: facts.FXQuotes}, window.capturedAt, s.QuoteCacheTTL())
 		}
 	}
 	generationAfter, err := s.repository.DailySnapshotState(ctx, bootstrap.Household.ID)

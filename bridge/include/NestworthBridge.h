@@ -36,6 +36,8 @@ int32_t nw_open_startup(uint32_t version, nw_text database_path, nw_text setting
 /* Completes an empty setup session. Close and reopen after success. */
 int32_t nw_complete_onboarding(uint64_t session, nw_text request, nw_buffer *response);
 int32_t nw_overview(uint64_t session, nw_buffer *response);
+/* Optional Overview liquidity and upcoming-action summaries from one local read. */
+int32_t nw_overview_summaries(uint64_t session, nw_buffer *response);
 int32_t nw_net_worth_trend(uint64_t session, nw_text range, nw_buffer *response);
 int32_t nw_close(uint64_t session, nw_buffer *response);
 void nw_release(nw_buffer *buffer);

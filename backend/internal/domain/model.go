@@ -773,6 +773,12 @@ type OverviewHoldingRef struct {
 }
 
 type OverviewResult struct {
+	ValuationReadAt       time.Time             `json:"-"`
+	ValuationTimezone     string                `json:"-"`
+	HistoryOriginDate     string                `json:"-"`
+	HistoryLastClosedDate string                `json:"-"`
+	TrendPresets          []OverviewTrendPreset `json:"-"`
+
 	DisplayScopeKey   string `json:"-"`
 	DisplayBasisKey   string `json:"-"`
 	ValuationReadDate string `json:"-"`
@@ -795,6 +801,12 @@ type OverviewResult struct {
 	AccountLabels     []OverviewNamedRef
 	InstrumentLabels  []OverviewInstrumentRef
 	HoldingLabels     []OverviewHoldingRef
+}
+
+type OverviewTrendPreset struct {
+	Key  string `json:"key"`
+	From string `json:"from"`
+	To   string `json:"to"`
 }
 
 type OwnershipScope string

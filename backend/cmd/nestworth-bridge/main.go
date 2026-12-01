@@ -201,6 +201,15 @@ func nw_overview(handle C.uint64_t, out *C.nw_buffer) C.int32_t {
 	})
 }
 
+//export nw_overview_summaries
+func nw_overview_summaries(handle C.uint64_t, out *C.nw_buffer) C.int32_t {
+	return respond(out, func() (any, error) {
+		return withSession(handle, func(p *portfolio.Service) (any, error) {
+			return p.OverviewSummaries(context.Background())
+		})
+	})
+}
+
 //export nw_net_worth_trend
 func nw_net_worth_trend(handle C.uint64_t, trendRange C.nw_text, out *C.nw_buffer) C.int32_t {
 	return respond(out, func() (any, error) {

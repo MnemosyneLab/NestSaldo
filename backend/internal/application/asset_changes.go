@@ -89,10 +89,10 @@ func assetChangesCalendar(origin domain.HistoryOrigin, now time.Time) (AssetChan
 		from time.Time
 	}{
 		{"1d", last}, {"1w", last.AddDate(0, 0, -6)},
-		{"1m", assetChangesShiftMonths(last, -1).AddDate(0, 0, 1)},
-		{"3m", assetChangesShiftMonths(last, -3).AddDate(0, 0, 1)},
-		{"6m", assetChangesShiftMonths(last, -6).AddDate(0, 0, 1)},
-		{"1y", assetChangesShiftMonths(last, -12).AddDate(0, 0, 1)},
+		{"1m", shiftCivilMonthsClamped(last, -1).AddDate(0, 0, 1)},
+		{"3m", shiftCivilMonthsClamped(last, -3).AddDate(0, 0, 1)},
+		{"6m", shiftCivilMonthsClamped(last, -6).AddDate(0, 0, 1)},
+		{"1y", shiftCivilMonthsClamped(last, -12).AddDate(0, 0, 1)},
 		{"all", first},
 	} {
 		from, err := assetChangesRangeStart(preset.from, first, location)
@@ -114,7 +114,7 @@ func assetChangesRangeStart(from, origin time.Time, location *time.Location) (ti
 	return validWealthHistoryDate(from, location, 1)
 }
 
-func assetChangesShiftMonths(day time.Time, amount int) time.Time {
+func shiftCivilMonthsClamped(day time.Time, amount int) time.Time {
 	month := time.Date(day.Year(), day.Month()+time.Month(amount), 1, 0, 0, 0, 0, time.UTC)
 	lastDay := month.AddDate(0, 1, -1).Day()
 	return month.AddDate(0, 0, min(day.Day(), lastDay)-1)
