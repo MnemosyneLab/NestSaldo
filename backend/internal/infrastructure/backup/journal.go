@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	JournalFileName = ".nestworth-restore-journal.json"
-	StatusFileName  = ".nestworth-backup-status.json"
+	JournalFileName = ".nestworthui-restore-journal.json"
+	StatusFileName  = ".nestworthui-backup-status.json"
 
 	StatePrepared             = "prepared"
 	StateOriginalRenamed      = "original-renamed"

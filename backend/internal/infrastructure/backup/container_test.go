@@ -15,9 +15,9 @@ import (
 
 func TestWriteAndReadPackageRoundTrip(t *testing.T) {
 	dir := t.TempDir()
-	dest := filepath.Join(dir, "Nestworth Backup 2026-09-01 12-00.nestworth-backup")
+	dest := filepath.Join(dir, "Nestworth Backup 2026-09-01 12-00.nestworthui-backup")
 	database := []byte("sqlite-bytes")
-	settingsJSON := []byte(`{"schema_version":1}`)
+	settingsJSON := []byte(`{"schema_version":2}`)
 	pkg := Package{
 		Manifest: NewManifest(time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC), database, settingsJSON, sqlite.EntityCounts{Accounts: 2}),
 		Database: database,
@@ -37,7 +37,7 @@ func TestWriteAndReadPackageRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Manifest.FormatVersion != 1 || got.Manifest.SchemaVersion != sqlite.CurrentSchemaVersion {
+	if got.Manifest.FormatVersion != FormatVersion || got.Manifest.SchemaVersion != sqlite.CurrentSchemaVersion {
 		t.Fatalf("manifest %+v", got.Manifest)
 	}
 	if !bytes.Equal(got.Database, database) || !bytes.Equal(got.Settings, settingsJSON) {
@@ -47,7 +47,7 @@ func TestWriteAndReadPackageRoundTrip(t *testing.T) {
 
 func TestReadPackageRejectsExtraMember(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "bad.nestworth-backup")
+	path := filepath.Join(dir, "bad.nestworthui-backup")
 	file, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +78,7 @@ func TestReadPackageRejectsExtraMember(t *testing.T) {
 
 func TestWritePackageRejectsChecksumMismatch(t *testing.T) {
 	dir := t.TempDir()
-	dest := filepath.Join(dir, "broken.nestworth-backup")
+	dest := filepath.Join(dir, "broken.nestworthui-backup")
 	database := []byte("hello")
 	settingsJSON := []byte(`{}`)
 	pkg := Package{
@@ -97,7 +97,7 @@ func TestWritePackageRejectsChecksumMismatch(t *testing.T) {
 
 func TestWritePackagePreservesExistingOnValidationFailure(t *testing.T) {
 	dir := t.TempDir()
-	dest := filepath.Join(dir, "backup.nestworth-backup")
+	dest := filepath.Join(dir, "backup.nestworthui-backup")
 	oldDatabase := []byte("old")
 	oldSettings := []byte(`{}`)
 	old := Package{Manifest: NewManifest(time.Now().UTC(), oldDatabase, oldSettings, sqlite.EntityCounts{}), Database: oldDatabase, Settings: oldSettings}

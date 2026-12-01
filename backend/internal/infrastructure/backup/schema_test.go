@@ -14,12 +14,10 @@ import (
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
-
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testutil"
 )
 
 func TestUnsupportedBackupSchemasNeverReplaceLiveDatabase(t *testing.T) {
-	for _, version := range []int{20, sqlite.CurrentSchemaVersion + 1} {
+	for _, version := range []int{23, sqlite.CurrentSchemaVersion + 1} {
 		t.Run(fmt.Sprint(version), func(t *testing.T) {
 			dir := t.TempDir()
 			source := filepath.Join(dir, "source.db")
@@ -37,15 +35,15 @@ func TestUnsupportedBackupSchemasNeverReplaceLiveDatabase(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			config := []byte(`{"schema_version":1}`)
+			config := []byte(`{"schema_version":2}`)
 			pkg := Package{Manifest: NewManifest(time.Now(), data, config, sqlite.EntityCounts{}), Database: data, Settings: config}
 			pkg.Manifest.SchemaVersion = version
-			rejectedOutput := filepath.Join(dir, "rejected.nestworth-backup")
+			rejectedOutput := filepath.Join(dir, "rejected.nestworthui-backup")
 			assertUnsupportedSchema(t, WritePackage(rejectedOutput, pkg))
 			if _, err := os.Stat(rejectedOutput); !errors.Is(err, os.ErrNotExist) {
 				t.Fatal("unsupported creation wrote a package")
 			}
-			archive := filepath.Join(dir, "unsupported.nestworth-backup")
+			archive := filepath.Join(dir, "unsupported.nestworthui-backup")
 			file, err := os.Create(archive)
 			if err != nil {
 				t.Fatal(err)
@@ -124,9 +122,36 @@ func assertUnsupportedSchema(t *testing.T, err error) {
 	}
 }
 
-func TestSupportedManifestVersionMustMatchDatabase(t *testing.T) {
+func TestNativeManifestCannotRestoreForeignDatabase(t *testing.T) {
 	dir := t.TempDir()
-	source := filepath.Join(dir, "v22.sqlite")
+	source := filepath.Join(dir, "foreign.sqlite")
+	db, err := sqlite.Open(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.SQL.Exec(`PRAGMA application_id=0`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := []byte(`{}`)
+	pkg := Package{Manifest: NewManifest(time.Now(), data, config, sqlite.EntityCounts{}), Database: data, Settings: config}
+	dest := filepath.Join(dir, "live.sqlite")
+	err = InstallRestore(context.Background(), dest, pkg, nil, RestoreClasses{}, time.Now())
+	assertUnsupportedSchema(t, err)
+	if _, err := os.Stat(dest); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("mismatched package was installed")
+	}
+}
+
+func TestSupportedPackageRestorePreservesSource(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, "source.db")
 	db, err := sqlite.Open(source)
 	if err != nil {
 		t.Fatal(err)
@@ -136,74 +161,37 @@ func TestSupportedManifestVersionMustMatchDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	config := []byte(`{}`)
+	config := []byte(`{"schema_version":2}`)
 	pkg := Package{Manifest: NewManifest(time.Now(), data, config, sqlite.EntityCounts{}), Database: data, Settings: config}
-	pkg.Manifest.SchemaVersion = 21
-	dest := filepath.Join(dir, "live.sqlite")
-	err = InstallRestore(context.Background(), dest, pkg, nil, RestoreClasses{}, time.Now())
-	var failure *domain.Error
-	if !errors.As(err, &failure) || failure.Code != domain.ErrBackupIntegrityFailed {
-		t.Fatalf("manifest mismatch %v", err)
+	if pkg.Manifest.SchemaVersion != sqlite.CurrentSchemaVersion {
+		t.Fatal("manifest mislabeled supported source")
 	}
-	if _, err := os.Stat(dest); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("mismatched package was installed")
+	archive := filepath.Join(dir, "supported.nestworthui-backup")
+	if err := WritePackage(archive, pkg); err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestSupportedPackageRestorePreservesSource(t *testing.T) {
-	for _, version := range []int{21, 22, sqlite.CurrentSchemaVersion} {
-		t.Run(fmt.Sprint(version), func(t *testing.T) {
-			dir := t.TempDir()
-			source := filepath.Join(dir, "source.db")
-			db, err := sqlite.Open(source)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if version == 21 {
-				testutil.Schema21(t, db.SQL)
-			} else if version == 22 {
-				if _, err := db.SQL.Exec(`DROP TABLE investment_review_rule_priorities; PRAGMA user_version=22;`); err != nil {
-					t.Fatal(err)
-				}
-			}
-			db.Close()
-			data, err := os.ReadFile(source)
-			if err != nil {
-				t.Fatal(err)
-			}
-			config := []byte(`{"schema_version":1}`)
-			pkg := Package{Manifest: NewManifest(time.Now(), data, config, sqlite.EntityCounts{}), Database: data, Settings: config}
-			if pkg.Manifest.SchemaVersion != version {
-				t.Fatal("manifest mislabeled supported source")
-			}
-			archive := filepath.Join(dir, "supported.nestworth-backup")
-			if err := WritePackage(archive, pkg); err != nil {
-				t.Fatal(err)
-			}
-			before, _ := os.ReadFile(archive)
-			read, err := ReadPackage(archive)
-			if err != nil {
-				t.Fatal(err)
-			}
-			dest := filepath.Join(dir, "restored.db")
-			if err := InstallRestore(t.Context(), dest, read, nil, RestoreClasses{}, time.Now()); err != nil {
-				t.Fatal(err)
-			}
-			if err := ReconcileOnStartup(dest, nil); err != nil {
-				t.Fatal(err)
-			}
-			restored, err := sqlite.Open(dest)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer restored.Close()
-			if err := restored.Verify(t.Context()); err != nil {
-				t.Fatal(err)
-			}
-			after, _ := os.ReadFile(archive)
-			if !bytes.Equal(before, after) {
-				t.Fatal("source archive changed")
-			}
-		})
+	before, _ := os.ReadFile(archive)
+	read, err := ReadPackage(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(dir, "restored.db")
+	if err := InstallRestore(t.Context(), dest, read, nil, RestoreClasses{}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReconcileOnStartup(dest, nil); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := sqlite.Open(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	if err := restored.Verify(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := os.ReadFile(archive)
+	if !bytes.Equal(before, after) {
+		t.Fatal("source archive changed")
 	}
 }

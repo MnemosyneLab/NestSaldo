@@ -71,7 +71,7 @@ func TestStartupMapsEveryBootstrapStatus(t *testing.T) {
 		found     int
 		supported int
 	}{
-		{domain.ErrDatabaseUpgradeRequired, 7, 9},
+		{domain.ErrDatabaseIncompatible, 7, 9},
 		{domain.ErrDatabaseFromNewerVersion, 10, 9},
 		{domain.ErrDatabaseIntegrityFailed, 9, 9},
 		{domain.ErrDatabaseUnavailable, 0, 9},

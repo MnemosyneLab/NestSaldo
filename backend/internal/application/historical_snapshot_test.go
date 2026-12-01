@@ -481,10 +481,10 @@ func TestBackdatedCashDividendAppearsInHistoricalSnapshots(t *testing.T) {
 	}
 }
 
-func TestRebuildAfterResolverPolicyMigrationRestoresUnchangedSnapshotCompleteness(t *testing.T) {
+func TestRebuildRestoresUnchangedSnapshotCompleteness(t *testing.T) {
 	t.Parallel()
 	t.Run("complete unchanged result", func(t *testing.T) {
-		path := t.TempDir() + "/migration-complete.db"
+		path := t.TempDir() + "/rebuild-complete.db"
 		database, err := sqlite.Open(path)
 		if err != nil {
 			t.Fatal(err)
@@ -493,7 +493,7 @@ func TestRebuildAfterResolverPolicyMigrationRestoresUnchangedSnapshotCompletenes
 		clock := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 		service.setClock(func() time.Time { return clock })
 		ctx := context.Background()
-		if err := service.completeBaselineFixture(ctx, OnboardingInput{HouseholdName: "Migration complete", BaseCurrency: "CNY", MemberNames: []string{"Owner"}}); err != nil {
+		if err := service.completeBaselineFixture(ctx, OnboardingInput{HouseholdName: "Rebuild complete", BaseCurrency: "CNY", MemberNames: []string{"Owner"}}); err != nil {
 			t.Fatal(err)
 		}
 		bootstrap, err := service.Bootstrap(ctx)
@@ -515,7 +515,7 @@ func TestRebuildAfterResolverPolicyMigrationRestoresUnchangedSnapshotCompletenes
 		if err != nil || !appended || !first.Complete {
 			t.Fatalf("first snapshot complete=%v appended=%v err=%v", first.Complete, appended, err)
 		}
-		if _, err := database.SQL.ExecContext(ctx, `UPDATE history_snapshot_state SET resolver_policy_version = 'household-cutoff-close-v1' WHERE household_id = ?`, bootstrap.Household.ID.String()); err != nil {
+		if _, err := database.SQL.ExecContext(ctx, `UPDATE daily_valuation_snapshots SET complete = 0 WHERE id = ?`, first.ID.String()); err != nil {
 			t.Fatal(err)
 		}
 		if err := database.Close(); err != nil {
@@ -533,7 +533,7 @@ func TestRebuildAfterResolverPolicyMigrationRestoresUnchangedSnapshotCompletenes
 			t.Fatal(err)
 		}
 		if storedComplete != 0 || storedHash != first.ContentHash {
-			t.Fatalf("migrated snapshot complete=%d hash=%s, want incomplete %s", storedComplete, storedHash, first.ContentHash)
+			t.Fatalf("invalidated snapshot complete=%d hash=%s, want incomplete %s", storedComplete, storedHash, first.ContentHash)
 		}
 
 		service = NewService(repos.New(reopened))
@@ -558,7 +558,7 @@ func TestRebuildAfterResolverPolicyMigrationRestoresUnchangedSnapshotCompletenes
 	})
 
 	t.Run("incomplete rebuilt result remains incomplete", func(t *testing.T) {
-		path := t.TempDir() + "/migration-incomplete.db"
+		path := t.TempDir() + "/rebuild-incomplete.db"
 		database, err := sqlite.Open(path)
 		if err != nil {
 			t.Fatal(err)
@@ -567,7 +567,7 @@ func TestRebuildAfterResolverPolicyMigrationRestoresUnchangedSnapshotCompletenes
 		clock := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 		service.setClock(func() time.Time { return clock })
 		ctx := context.Background()
-		if err := service.completeBaselineFixture(ctx, OnboardingInput{HouseholdName: "Migration incomplete", BaseCurrency: "CNY", MemberNames: []string{"Owner"}}); err != nil {
+		if err := service.completeBaselineFixture(ctx, OnboardingInput{HouseholdName: "Rebuild incomplete", BaseCurrency: "CNY", MemberNames: []string{"Owner"}}); err != nil {
 			t.Fatal(err)
 		}
 		bootstrap, err := service.Bootstrap(ctx)
@@ -605,7 +605,7 @@ func TestRebuildAfterResolverPolicyMigrationRestoresUnchangedSnapshotCompletenes
 		if err != nil || !appended || first.Complete {
 			t.Fatalf("first snapshot complete=%v appended=%v err=%v", first.Complete, appended, err)
 		}
-		if _, err := database.SQL.ExecContext(ctx, `UPDATE history_snapshot_state SET resolver_policy_version = 'household-cutoff-close-v1' WHERE household_id = ?`, bootstrap.Household.ID.String()); err != nil {
+		if _, err := database.SQL.ExecContext(ctx, `UPDATE history_snapshot_state SET dirty_from = '2026-08-02', dirty_to = '2026-08-02', input_generation = input_generation + 1 WHERE household_id = ?`, bootstrap.Household.ID.String()); err != nil {
 			t.Fatal(err)
 		}
 		if err := database.Close(); err != nil {

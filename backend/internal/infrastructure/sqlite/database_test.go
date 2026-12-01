@@ -95,56 +95,7 @@ func TestOpenReopensCurrentDatabaseWithoutMigrationStatus(t *testing.T) {
 	}
 }
 
-func TestOpenInvalidatesSnapshotsWhenHistoricalResolverPolicyChanges(t *testing.T) {
-	database, repository, household, _, _ := seedPortfolioRepository(t)
-	ctx := context.Background()
-	location, err := time.LoadLocation("Asia/Singapore")
-	if err != nil {
-		t.Fatal(err)
-	}
-	startedAt := time.Date(2026, 9, 1, 0, 0, 0, 0, location)
-	origin, err := domain.NewHistoryOrigin(household.ID, location.String(), startedAt, startedAt)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := fixtureWriter(repository).CaptureSyntheticOrigin(ctx, domain.HistoryOriginData{Origin: origin}); err != nil {
-		t.Fatal(err)
-	}
-	snapshotID := domain.NewDailyValuationSnapshotID()
-	cutoff := startedAt.Add(23*time.Hour + 59*time.Minute + 59*time.Second + 999*time.Millisecond)
-	if _, err := database.SQL.ExecContext(ctx, `UPDATE history_snapshot_state SET dirty_from = NULL, dirty_to = NULL, input_generation = 4, resolver_policy_version = 'household-cutoff-close-v1' WHERE household_id = ?`, household.ID.String()); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := database.SQL.ExecContext(ctx, `INSERT INTO daily_valuation_snapshots(id, household_id, local_date, cutoff_at, revision, content_hash, currency, complete, component_count, missing_count, generation_reason, created_at, input_generation, resolver_policy_version) VALUES(?, ?, ?, ?, 1, 'stale-policy-snapshot', 'CNY', 1, 0, 0, 'manual', ?, 4, 'household-cutoff-close-v1')`, snapshotID.String(), household.ID.String(), "2026-09-01", formatTimestamp(cutoff), formatTimestamp(cutoff)); err != nil {
-		t.Fatal(err)
-	}
-	path := database.Path
-	if err := database.Close(); err != nil {
-		t.Fatal(err)
-	}
-	reopened, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer reopened.Close()
-	var dirtyFrom, dirtyTo, policy string
-	var generation int
-	if err := reopened.SQL.QueryRowContext(ctx, `SELECT dirty_from, dirty_to, resolver_policy_version, input_generation FROM history_snapshot_state WHERE household_id = ?`, household.ID.String()).Scan(&dirtyFrom, &dirtyTo, &policy, &generation); err != nil {
-		t.Fatal(err)
-	}
-	if dirtyFrom != "2026-09-01" || dirtyTo == "" || policy != domain.MarketDataResolverPolicy || generation != 5 {
-		t.Fatalf("invalidated state = from=%s to=%s policy=%s generation=%d", dirtyFrom, dirtyTo, policy, generation)
-	}
-	var complete int
-	if err := reopened.SQL.QueryRowContext(ctx, `SELECT complete FROM daily_valuation_snapshots WHERE id = ?`, snapshotID.String()).Scan(&complete); err != nil {
-		t.Fatal(err)
-	}
-	if complete != 0 {
-		t.Fatalf("stale snapshot complete = %d, want invalidated", complete)
-	}
-}
-
-func TestSameHashSnapshotReuseRestoresCompletenessAfterResolverPolicyMigration(t *testing.T) {
+func TestSameHashSnapshotReuseRestoresCompleteness(t *testing.T) {
 	database, repository, household, _, _ := seedPortfolioRepository(t)
 	ctx := context.Background()
 	location, err := time.LoadLocation("Asia/Singapore")
@@ -174,33 +125,26 @@ func TestSameHashSnapshotReuseRestoresCompletenessAfterResolverPolicyMigration(t
 		GenerationReason:      "manual",
 		CreatedAt:             cutoff,
 		InputGeneration:       4,
-		ResolverPolicyVersion: "household-cutoff-close-v1",
+		ResolverPolicyVersion: domain.MarketDataResolverPolicy,
 	}
 	if _, err := repository.SaveDailyValuationSnapshotAndMarkCompleted(ctx, snapshot, cutoff); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := database.SQL.ExecContext(ctx, `UPDATE history_snapshot_state SET dirty_from = NULL, dirty_to = NULL, input_generation = 4, resolver_policy_version = 'household-cutoff-close-v1' WHERE household_id = ?`, household.ID.String()); err != nil {
+	if _, err := database.SQL.ExecContext(ctx, `UPDATE history_snapshot_state SET dirty_from = '2026-09-01', dirty_to = '2026-09-01', input_generation = 5 WHERE household_id = ?`, household.ID.String()); err != nil {
 		t.Fatal(err)
 	}
-	path := database.Path
-	if err := database.Close(); err != nil {
+	if _, err := database.SQL.ExecContext(ctx, `UPDATE daily_valuation_snapshots SET complete = 0 WHERE id = ?`, snapshot.ID.String()); err != nil {
 		t.Fatal(err)
 	}
-
-	reopened, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer reopened.Close()
-	repo := NewRepository(reopened)
+	reopened, repo := database, repository
 	var storedComplete int
 	var storedHash string
 	var revisions, storedGeneration int
 	if err := reopened.SQL.QueryRowContext(ctx, `SELECT complete, content_hash, input_generation FROM daily_valuation_snapshots WHERE household_id = ? AND local_date = ? ORDER BY revision DESC LIMIT 1`, household.ID.String(), "2026-09-01").Scan(&storedComplete, &storedHash, &storedGeneration); err != nil {
 		t.Fatal(err)
 	}
-	if storedComplete != 0 || storedHash != contentHash || storedGeneration != 5 {
-		t.Fatalf("migrated snapshot complete=%d hash=%s generation=%d, want incomplete same hash generation 5", storedComplete, storedHash, storedGeneration)
+	if storedComplete != 0 || storedHash != contentHash || storedGeneration != 4 {
+		t.Fatalf("invalidated snapshot complete=%d hash=%s generation=%d, want incomplete same hash generation 4", storedComplete, storedHash, storedGeneration)
 	}
 
 	rebuilt := snapshot
@@ -211,7 +155,7 @@ func TestSameHashSnapshotReuseRestoresCompletenessAfterResolverPolicyMigration(t
 	rebuilt.ComponentCount = 1
 	rebuilt.MissingCount = 0
 	if _, err := repo.SaveDailyValuationSnapshotAndMarkCompletedAtGeneration(ctx, rebuilt, cutoff, 4); err == nil {
-		t.Fatal("stale generation reused the migrated snapshot")
+		t.Fatal("stale generation reused the invalidated snapshot")
 	}
 	if err := reopened.SQL.QueryRowContext(ctx, `SELECT complete, content_hash FROM daily_valuation_snapshots WHERE household_id = ? AND local_date = ? ORDER BY revision DESC LIMIT 1`, household.ID.String(), "2026-09-01").Scan(&storedComplete, &storedHash); err != nil {
 		t.Fatal(err)
@@ -310,7 +254,7 @@ func TestOpenRejectsCurrentVersionWithoutRequiredSchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := database.Exec(fmt.Sprintf("PRAGMA user_version = %d", CurrentSchemaVersion)); err != nil {
+	if _, err := database.Exec(fmt.Sprintf("PRAGMA application_id=%d; PRAGMA user_version=%d", applicationID, CurrentSchemaVersion)); err != nil {
 		t.Fatal(err)
 	}
 	if err := database.Close(); err != nil {
@@ -328,7 +272,7 @@ func TestBootstrapErrorSafeErrorOmitsPathAndDriverText(t *testing.T) {
 		status BootstrapStatus
 		want   domain.ErrorCode
 	}{
-		{StatusLegacyDatabase, domain.ErrDatabaseUpgradeRequired},
+		{StatusIncompatibleDatabase, domain.ErrDatabaseIncompatible},
 		{StatusUnsupportedFuture, domain.ErrDatabaseFromNewerVersion},
 		{StatusIntegrityFailed, domain.ErrDatabaseIntegrityFailed},
 		{StatusUnavailable, domain.ErrDatabaseUnavailable},

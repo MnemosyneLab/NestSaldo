@@ -33,17 +33,7 @@ func verifyFinancialSourceTrackingState(ctx context.Context, q schemaQuery, veri
 		}
 	}
 	if !verifiedTriggers {
-		expected := map[string]string{}
-		var schemaVersion int
-		if err := q.QueryRowContext(ctx, "PRAGMA user_version").Scan(&schemaVersion); err != nil {
-			return err
-		}
-		for name, statement := range financialTriggerStatements() {
-			if schemaVersion == 21 && strings.HasPrefix(name, "financial_source_agent_instrument_closures_") {
-				continue
-			}
-			expected[name] = statement
-		}
+		expected := financialTriggerStatements()
 		for name, statement := range expected {
 			if err := verifyFinancialSourceDefinition(ctx, q, name, statement); err != nil {
 				return err

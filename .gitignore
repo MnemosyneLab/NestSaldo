@@ -50,6 +50,7 @@ go.work.sum
 *.sqlite-*
 *.sqlite3-*
 *.nestworth-backup
+*.nestworthui-backup
 *.pre-restore-*
 *.failed-restore-*
 *.restore-staging
@@ -57,5 +58,7 @@ go.work.sum
 .nestworth-v*-recovery-*/
 .nestworth-restore-journal.json
 .nestworth-backup-status.json
+.nestworthui-restore-journal.json
+.nestworthui-backup-status.json
 nestworth.log
 nestworth.log.*

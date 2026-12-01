@@ -18,7 +18,7 @@ import (
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
-const CurrentSchemaVersion = 1
+const CurrentSchemaVersion = 2
 
 type Appearance string
 
@@ -349,6 +349,7 @@ func (s *Store) loadFile() (Settings, LoadStatus, error) {
 	}
 
 	loaded := Default()
+	loaded.SchemaVersion = 0
 	if err := jsoncodec.Unmarshal(data, &loaded); err != nil {
 		// Settings are presentation-only. A malformed file must not strand the
 		// frontend in its startup loading state; use safe defaults while keeping
@@ -508,7 +509,7 @@ func (s *Store) Save(value Settings) (saveErr error) {
 		if !found {
 			return errors.New("application settings are missing")
 		}
-		data, err := mergeDurable(value, prior)
+		data, err := jsoncodec.Marshal(durable(value))
 		if err != nil {
 			return err
 		}

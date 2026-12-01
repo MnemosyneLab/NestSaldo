@@ -31,7 +31,7 @@ func TestSQLitePlanDoesNotCollideWithOperationReceipt(t *testing.T) {
 	if err := s.writePrivate(operationPath, Operation{ID: id, Tool: "commit_change", Status: "succeeded"}); err != nil {
 		t.Fatal(err)
 	}
-	// A new service at another legacy path must read the same database plan,
+	// A new service with another directory must read the same database plan,
 	// while the settings list only includes the actual operation receipt.
 	restarted := New(nil, t.TempDir(), nil, repo)
 	raw, err := restarted.readPrivate(filepath.Join(restarted.dir, "plans", id+".json"))
@@ -51,7 +51,7 @@ func TestSQLitePlanDoesNotCollideWithOperationReceipt(t *testing.T) {
 	}
 }
 
-func TestSQLiteMigratesConnectionAndReceipts(t *testing.T) {
+func TestSQLiteUsesDatabaseConfigurationAndReceipts(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	legacy := filepath.Join(dir, "agent")
@@ -75,12 +75,21 @@ func TestSQLiteMigratesConnectionAndReceipts(t *testing.T) {
 	if err := s.Resume(); err != nil {
 		t.Fatal(err)
 	}
-	if s.config != cfg {
-		t.Fatal("connection changed during migration")
+	if s.config != (Config{Mode: ReadOnly}) {
+		t.Fatal("file credentials were imported into the database session")
+	}
+	if _, err := s.GetOperation(id); err == nil {
+		t.Fatal("file receipt was loaded into the database session")
+	}
+	if err := s.writePrivate(connection, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.writePrivate(receipt, Operation{ID: id, Status: "pending", Tool: "create_member"}); err != nil {
+		t.Fatal(err)
 	}
 	for _, path := range []string{connection, receipt} {
-		if _, err := os.Stat(path); !os.IsNotExist(err) {
-			t.Fatal("legacy private JSON retained")
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal("file was changed by the database session", err)
 		}
 	}
 	// All directory JSON can disappear; the same database retains identity and receipts.

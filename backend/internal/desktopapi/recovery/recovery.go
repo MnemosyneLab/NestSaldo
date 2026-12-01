@@ -53,7 +53,7 @@ type RestorePreviewDTO struct {
 }
 
 func (s *Service) InspectBackup() (RestorePreviewDTO, error) {
-	path, err := s.dialogs.OpenFile(native.RestoreTitle, native.BackupFilter, "*.nestworth-backup")
+	path, err := s.dialogs.OpenFile(native.RestoreTitle, native.BackupFilter, "*.nestworthui-backup")
 	if err != nil {
 		return RestorePreviewDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrUnavailable, Message: "the backup file could not be selected"})
 	}

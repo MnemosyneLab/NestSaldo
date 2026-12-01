@@ -15,7 +15,7 @@ import (
 
 func TestBackupWithoutDesktop(t *testing.T) {
 	service, ctx := newWiredService(t, "backup-ports", []string{"Alice"})
-	dest := filepath.Join(t.TempDir(), "household.nestworth-backup")
+	dest := filepath.Join(t.TempDir(), "household.nestworthui-backup")
 	created, err := service.CreateBackup(ctx, dest, []byte("{}\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -176,7 +176,7 @@ func writeTestBackup(t *testing.T, dir string) (backupPath, live string) {
 		Database: data,
 		Settings: []byte("{}\n"),
 	}
-	backupPath = filepath.Join(dir, "ok.nestworth-backup")
+	backupPath = filepath.Join(dir, "ok.nestworthui-backup")
 	if err := backup.WritePackage(backupPath, pkg); err != nil {
 		t.Fatal(err)
 	}

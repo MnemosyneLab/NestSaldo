@@ -14,16 +14,18 @@ import (
 )
 
 func TestOpenRejectsUnsupportedVersionsWithoutWriting(t *testing.T) {
-	// Representative old boundary, unversioned file and future versions.
+	// Cover previous app schemas, foreign files with the same version, and newer native schemas.
 	cases := []struct {
-		version  int
-		readOnly bool
+		application int
+		version     int
+		readOnly    bool
 	}{
-		{version: 20, readOnly: false},
-		{version: 20, readOnly: true},
-		{version: CurrentSchemaVersion + 1, readOnly: false},
-		{version: CurrentSchemaVersion + 1, readOnly: true},
-		{version: 0, readOnly: false},
+		{version: 21}, {version: 22}, {version: 23},
+		{version: 23, readOnly: true},
+		{version: CurrentSchemaVersion}, {version: CurrentSchemaVersion, readOnly: true},
+		{application: applicationID, version: CurrentSchemaVersion + 1},
+		{application: applicationID, version: CurrentSchemaVersion + 1, readOnly: true},
+		{version: 0},
 	}
 	for _, testCase := range cases {
 		version, readOnly := testCase.version, testCase.readOnly
@@ -37,7 +39,7 @@ func TestOpenRejectsUnsupportedVersionsWithoutWriting(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := seed.Exec(fmt.Sprintf("CREATE TABLE marker(value TEXT); INSERT INTO marker VALUES('preserve'); PRAGMA user_version = %d", version)); err != nil {
+			if _, err := seed.Exec(fmt.Sprintf("CREATE TABLE marker(value TEXT); INSERT INTO marker VALUES('preserve'); PRAGMA application_id = %d; PRAGMA user_version = %d", testCase.application, version)); err != nil {
 				t.Fatal(err)
 			}
 			if err := seed.Close(); err != nil {
@@ -63,8 +65,8 @@ func TestOpenRejectsUnsupportedVersionsWithoutWriting(t *testing.T) {
 					t.Fatalf("read-only error = %v", openErr)
 				}
 			} else {
-				status := StatusLegacyDatabase
-				if version > CurrentSchemaVersion {
+				status := StatusIncompatibleDatabase
+				if testCase.application == applicationID && version > CurrentSchemaVersion {
 					status = StatusUnsupportedFuture
 				}
 				var bootErr *BootstrapError
@@ -165,7 +167,7 @@ func TestOpenRejectsExistingEmptyFileWithoutInitializingIt(t *testing.T) {
 	}
 	_, err := Open(path)
 	var bootErr *BootstrapError
-	if !errors.As(err, &bootErr) || bootErr.Status != StatusLegacyDatabase || bootErr.Found != 0 {
+	if !errors.As(err, &bootErr) || bootErr.Status != StatusIncompatibleDatabase || bootErr.Found != 0 {
 		t.Fatalf("Open = %v", err)
 	}
 	data, err := os.ReadFile(path)

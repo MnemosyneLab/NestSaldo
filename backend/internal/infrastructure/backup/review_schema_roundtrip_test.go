@@ -48,9 +48,9 @@ INSERT INTO investment_review_mutation_receipts(household_id,mutation_id,request
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings := []byte(`{"schema_version":1}`)
+	settings := []byte(`{"schema_version":2}`)
 	pkg := Package{Manifest: NewManifest(time.Now().UTC(), payload, settings, sqlite.EntityCounts{Households: 1, Instruments: 1}), Database: payload, Settings: settings}
-	archive := filepath.Join(dir, "synthetic.nestworth-backup")
+	archive := filepath.Join(dir, "synthetic.nestworthui-backup")
 	if err := WritePackage(archive, pkg); err != nil {
 		t.Fatal(err)
 	}

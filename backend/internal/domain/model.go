@@ -22,7 +22,7 @@ const (
 	ErrMigration                    ErrorCode = "migration_failed"
 	ErrIntegrity                    ErrorCode = "integrity_failed"
 	ErrUnavailable                  ErrorCode = "unavailable"
-	ErrDatabaseUpgradeRequired      ErrorCode = "database_upgrade_required"
+	ErrDatabaseIncompatible         ErrorCode = "database_incompatible"
 	ErrDatabaseFromNewerVersion     ErrorCode = "database_from_newer_version"
 	ErrDatabaseIntegrityFailed      ErrorCode = "database_integrity_failed"
 	ErrDatabaseUnavailable          ErrorCode = "database_unavailable"

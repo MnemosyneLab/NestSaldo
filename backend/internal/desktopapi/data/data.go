@@ -124,7 +124,7 @@ func (s *Service) ExportJSON() (ExportResultDTO, error) {
 	if s.app == nil {
 		return ExportResultDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrUnavailable, Message: "database is not available"})
 	}
-	path, err := s.dialogs.SaveFile(native.ExportTitle, "Nestworth.nestworth.json", native.ExportFilter, "*.json")
+	path, err := s.dialogs.SaveFile(native.ExportTitle, "Nestworth.nestworthui.json", native.ExportFilter, "*.json")
 	if err != nil {
 		return ExportResultDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrUnavailable, Message: "the export location could not be selected"})
 	}
@@ -132,7 +132,7 @@ func (s *Service) ExportJSON() (ExportResultDTO, error) {
 		return ExportResultDTO{Cancelled: true}, nil
 	}
 	if !strings.HasSuffix(strings.ToLower(path), ".json") {
-		path += ".nestworth.json"
+		path += ".nestworthui.json"
 	}
 	if _, err := os.Stat(path); err == nil {
 		replace, err := s.dialogs.ConfirmReplace(filepath.Base(path))

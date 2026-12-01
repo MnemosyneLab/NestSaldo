@@ -11,8 +11,8 @@ import (
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/version"
 )
 
-const ExportFormat = "com.nestworth.export"
-const ExportFormatVersion = 2
+const ExportFormat = version.AppID + ".export"
+const ExportFormatVersion = 1
 
 type ExportDocument struct {
 	Format        string             `json:"format"`

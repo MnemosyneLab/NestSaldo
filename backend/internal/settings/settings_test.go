@@ -101,7 +101,7 @@ func TestStoreUnsupportedSchemaFallsBackToDefaults(t *testing.T) {
 	}
 }
 
-func TestStoreLegacyFileWithoutFXProviderUsesFrankfurterDefault(t *testing.T) {
+func TestStoreDefaultsMissingFXProvider(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
 	fields := make(map[string]json.RawMessage)
 	data, err := jsoncodec.Marshal(Default())
@@ -114,7 +114,7 @@ func TestStoreLegacyFileWithoutFXProviderUsesFrankfurterDefault(t *testing.T) {
 	delete(fields, "fx_provider")
 	data, err = jsoncodec.Marshal(fields)
 	if err != nil {
-		t.Fatalf("Marshal(legacy) error = %v", err)
+		t.Fatalf("Marshal(settings) error = %v", err)
 	}
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatalf("WriteFile() error = %v", err)

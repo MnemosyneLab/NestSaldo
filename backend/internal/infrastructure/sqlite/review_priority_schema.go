@@ -8,7 +8,7 @@ import (
 
 // Legacy rows need no rewrite: the read adapter maps warning to P1, notice to P2.
 func installReviewPrioritySchema(ctx context.Context, tx *sql.Tx) error {
-	raw, err := schemaFS.ReadFile("review_priority_schema_v23.sql")
+	raw, err := schemaFS.ReadFile("review_priority_schema.sql")
 	if err != nil {
 		return err
 	}
@@ -17,7 +17,7 @@ func installReviewPrioritySchema(ctx context.Context, tx *sql.Tx) error {
 }
 
 func verifyReviewPrioritySchema(ctx context.Context, q schemaQuery) error {
-	raw, err := schemaFS.ReadFile("review_priority_schema_v23.sql")
+	raw, err := schemaFS.ReadFile("review_priority_schema.sql")
 	if err != nil {
 		return err
 	}

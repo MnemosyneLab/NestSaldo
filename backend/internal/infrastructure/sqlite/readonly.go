@@ -22,7 +22,7 @@ func OpenReadOnlyForVerify(path string) (*DB, error) {
 }
 
 // OpenReadOnlyForVerifyContext uses the same nondestructive verifier while
-// allowing background retention work to yield to shutdown or configuration.
+// allowing a caller to cancel verification.
 func OpenReadOnlyForVerifyContext(ctx context.Context, path string) (*DB, error) {
 	if strings.TrimSpace(path) == "" {
 		return nil, &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "database path is empty"}
@@ -51,18 +51,17 @@ func OpenReadOnlyForVerifyContext(ctx context.Context, path string) (*DB, error)
 	database.SetMaxOpenConns(1)
 	database.SetMaxIdleConns(1)
 	database.SetConnMaxLifetime(0)
-	var found int
-	err = database.QueryRowContext(ctx, "PRAGMA user_version").Scan(&found)
+	identity, found, err := readSchemaIdentity(ctx, database)
 	if err != nil {
 		_ = database.Close()
 		return nil, &domain.Error{Code: domain.ErrBackupIntegrityFailed, Message: "database could not be read"}
 	}
-	if !SupportsSchemaVersion(found) {
+	if unsupportedSchema(identity, found) != "" {
 		_ = database.Close()
-		return nil, &domain.Error{Code: domain.ErrBackupSchemaUnsupported, Message: fmt.Sprintf("unsupported database schema %d; supported versions are 21, 22 and 23; source unchanged", found)}
+		return nil, &domain.Error{Code: domain.ErrBackupSchemaUnsupported, Message: fmt.Sprintf("database does not match the native schema %d", CurrentSchemaVersion)}
 	}
 	db := &DB{SQL: database, Path: path, Status: StatusReady}
-	if err := verifySchemaVersion(ctx, database, found); err != nil {
+	if err := verifySchema(ctx, database); err != nil {
 		_ = database.Close()
 		return nil, &domain.Error{Code: domain.ErrBackupIntegrityFailed, Message: "database failed integrity verification"}
 	}

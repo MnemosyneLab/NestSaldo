@@ -46,19 +46,12 @@ type expectedForeignKey struct {
 }
 
 func verifySchema(ctx context.Context, query schemaQuery) error {
-	return verifySchemaVersion(ctx, query, CurrentSchemaVersion)
-}
-
-func verifySchemaVersion(ctx context.Context, query schemaQuery, expectedVersion int) error {
-	if !SupportsSchemaVersion(expectedVersion) {
-		return fmt.Errorf("unsupported database schema %d; supported versions are 21, 22 and 23", expectedVersion)
-	}
-	var version int
-	if err := query.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+	identity, version, err := readSchemaIdentity(ctx, query)
+	if err != nil {
 		return err
 	}
-	if version != expectedVersion {
-		return fmt.Errorf("database schema version is %d, want %d", version, expectedVersion)
+	if status := unsupportedSchema(identity, version); status != "" {
+		return fmt.Errorf("unsupported database identity %d, schema %d", identity, version)
 	}
 	var foreignKeys int
 	if err := query.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&foreignKeys); err != nil {
@@ -87,15 +80,11 @@ func verifySchemaVersion(ctx context.Context, query schemaQuery, expectedVersion
 	if err := verifyReviewTemporalSchema(ctx, query); err != nil {
 		return err
 	}
-	if expectedVersion >= 22 {
-		if err := verifyAgentClosureSchema(ctx, query); err != nil {
-			return err
-		}
+	if err := verifyAgentClosureSchema(ctx, query); err != nil {
+		return err
 	}
-	if expectedVersion >= 23 {
-		if err := verifyReviewPrioritySchema(ctx, query); err != nil {
-			return err
-		}
+	if err := verifyReviewPrioritySchema(ctx, query); err != nil {
+		return err
 	}
 	tables := expectedSchemaTables()
 

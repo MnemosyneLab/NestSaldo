@@ -527,7 +527,7 @@ func TestFinancialContextActualRestoreRevokesFrozenResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	archive := filepath.Join(dir, "restore.nestworth-backup")
+	archive := filepath.Join(dir, "restore.nestworthui-backup")
 	settings := []byte("{}\n")
 	pkg := backup.Package{Manifest: backup.NewManifest(time.Now(), data, settings, sqlite.EntityCounts{}), Database: data, Settings: settings}
 	if err = backup.WritePackage(archive, pkg); err != nil {

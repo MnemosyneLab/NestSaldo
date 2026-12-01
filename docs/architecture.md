@@ -16,5 +16,5 @@ sits alongside the imported Go adapters.
 
 The Go baseline lives directly in this repository and evolves here. Its
 provenance and import scope are recorded in the [backend README](../backend/README.md).
-Use isolated synthetic data for native development. Opening existing ledgers
-requires a separately verified compatibility and data-location policy.
+Use isolated synthetic data for native development. The native ledger starts at SQLite schema 1 with its own application ID.
+Local backup and restore require the native database identity and archive format.

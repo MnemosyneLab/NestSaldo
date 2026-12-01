@@ -16,9 +16,6 @@ func configurationKey(path string) string {
 	if filepath.Base(filepath.Dir(path)) == "plans" {
 		return "mcp.plan." + strings.TrimSuffix(filepath.Base(path), ".json")
 	}
-	if filepath.Base(filepath.Dir(path)) == "reviews" {
-		return "mcp.review." + strings.TrimSuffix(filepath.Base(path), ".json")
-	}
 	return "mcp.operation." + strings.TrimSuffix(filepath.Base(path), ".json")
 }
 func (s *Service) readPrivate(path string) ([]byte, error) {
@@ -43,49 +40,6 @@ func (s *Service) writePrivate(path string, value any) error {
 		return err
 	}
 	return s.repository.SaveConfiguration(configurationKey(path), data)
-}
-
-// Import each receipt before deleting its legacy copy. Existing SQLite values
-// win, so a crash cannot resurrect a revoked token or replay an old receipt.
-func (s *Service) migrateConfiguration() error {
-	if s.repository == nil {
-		return nil
-	}
-	files := []string{filepath.Join(s.dir, "connection.json")}
-	entries, err := os.ReadDir(filepath.Join(s.dir, "operations"))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	for _, entry := range entries {
-		if !entry.IsDir() && filepath.Ext(entry.Name()) == ".json" {
-			files = append(files, filepath.Join(s.dir, "operations", entry.Name()))
-		}
-	}
-	for _, path := range files {
-		raw, err := os.ReadFile(path)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		_, found, err := s.repository.LoadConfiguration(configurationKey(path))
-		if err != nil {
-			return err
-		}
-		if !found {
-			if !jsoncodec.Valid(raw) {
-				return errors.New("invalid legacy agent configuration")
-			}
-			if err = s.repository.SaveConfiguration(configurationKey(path), raw); err != nil {
-				return err
-			}
-		}
-		if err = os.Remove(path); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 type configurationEntry string

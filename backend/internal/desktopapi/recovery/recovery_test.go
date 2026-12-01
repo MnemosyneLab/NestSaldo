@@ -46,7 +46,7 @@ func TestInspectBackupCancel(t *testing.T) {
 
 func TestInspectBackupRejectsInvalidArchive(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "bad.nestworth-backup")
+	path := filepath.Join(dir, "bad.nestworthui-backup")
 	if err := os.WriteFile(path, []byte("not a zip"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func writeTestBackup(t *testing.T, dir string) (backupPath, live string) {
 		Database: data,
 		Settings: []byte("{}\n"),
 	}
-	backupPath = filepath.Join(dir, "ok.nestworth-backup")
+	backupPath = filepath.Join(dir, "ok.nestworthui-backup")
 	if err := backup.WritePackage(backupPath, pkg); err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func TestRestoreBackupOnNewComputer(t *testing.T) {
 				t.Fatal(err)
 			}
 			prefs, _ := settings.PresentationJSON(value)
-			archive := filepath.Join(dir, "old-computer.nestworth-backup")
+			archive := filepath.Join(dir, "old-computer.nestworthui-backup")
 			if err := backup.WritePackage(archive, backup.Package{Manifest: backup.NewManifest(time.Now(), data, prefs, sqlite.EntityCounts{}), Database: data, Settings: prefs}); err != nil {
 				t.Fatal(err)
 			}

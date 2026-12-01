@@ -7,7 +7,7 @@ import (
 )
 
 func installAgentClosureSchema(ctx context.Context, tx *sql.Tx) error {
-	raw, err := schemaFS.ReadFile("agent_closures_schema_v22.sql")
+	raw, err := schemaFS.ReadFile("agent_closures_schema.sql")
 	if err != nil {
 		return err
 	}
@@ -24,7 +24,7 @@ func installAgentClosureSchema(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 func verifyAgentClosureSchema(ctx context.Context, q schemaQuery) error {
-	raw, err := schemaFS.ReadFile("agent_closures_schema_v22.sql")
+	raw, err := schemaFS.ReadFile("agent_closures_schema.sql")
 	if err != nil {
 		return err
 	}

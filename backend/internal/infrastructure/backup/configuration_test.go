@@ -35,23 +35,6 @@ func TestCurrentBackupRestoresDurableSettingsAndDatabaseAuthority(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	private := sqlite.NewConfigurationRepository(db)
-	legacy, _, err := private.LoadConfiguration("settings")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var opaque map[string]any
-	if err := jsoncodec.Unmarshal(legacy, &opaque); err != nil {
-		t.Fatal(err)
-	}
-	opaque["tiingo_api_key"] = "synthetic-archived-backup-key"
-	legacy, err = jsoncodec.Marshal(opaque)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := private.SaveConfiguration("settings", legacy); err != nil {
-		t.Fatal(err)
-	}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +43,7 @@ func TestCurrentBackupRestoresDurableSettingsAndDatabaseAuthority(t *testing.T) 
 		t.Fatal(err)
 	}
 	pkg := Package{Manifest: NewManifest(time.Now(), data, config, sqlite.EntityCounts{}), Database: data, Settings: config}
-	archive := filepath.Join(dir, "current.nestworth-backup")
+	archive := filepath.Join(dir, "current.nestworthui-backup")
 	if err := WritePackage(archive, pkg); err != nil {
 		t.Fatal(err)
 	}
@@ -92,18 +75,6 @@ func TestCurrentBackupRestoresDurableSettingsAndDatabaseAuthority(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	persisted := sqlite.NewConfigurationRepository(restored)
-	loaded, _, err := persisted.LoadConfiguration("settings")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var restoredOpaque map[string]any
-	if err := jsoncodec.Unmarshal(loaded, &restoredOpaque); err != nil {
-		t.Fatal(err)
-	}
-	if restoredOpaque["tiingo_api_key"] != "synthetic-archived-backup-key" {
-		t.Fatal("restore lost archived credential")
-	}
 	got, err := store.Load()
 	if err != nil {
 		t.Fatal(err)

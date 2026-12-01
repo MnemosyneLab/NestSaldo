@@ -8,7 +8,7 @@ import (
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
-const BackupFileExt = ".nestworth-backup"
+const BackupFileExt = ".nestworthui-backup"
 
 type EntityCounts struct {
 	Households  int `json:"households"`

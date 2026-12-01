@@ -90,10 +90,6 @@ func New(app *application.Service, directory string, changed func(), repositorie
 func (s *Service) Resume() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.migrateConfiguration(); err != nil {
-		s.lastError = "configuration_unavailable"
-		return err
-	}
 	data, err := s.readPrivate(filepath.Join(s.dir, "connection.json"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil

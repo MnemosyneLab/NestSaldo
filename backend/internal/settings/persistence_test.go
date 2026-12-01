@@ -25,16 +25,23 @@ func TestSQLiteSettingsSurviveMissingCorruptAndStaleJSON(t *testing.T) {
 	want.Timezone = "Asia/Singapore"
 	want.Appearance = settings.AppearanceDark
 	want.CoinGeckoAPIKey = "gecko-private"
+	if err := store.Attach(repo); err != nil {
+		t.Fatal(err)
+	}
 	if err := store.Save(want); err != nil {
 		t.Fatal(err)
 	}
-	legacy, _ := os.ReadFile(path)
-	if err := store.Attach(repo); err != nil {
+	stale := settings.NewStore(filepath.Join(dir, "stale.json"))
+	if err := stale.Save(want); err != nil {
+		t.Fatal(err)
+	}
+	staleJSON, err := os.ReadFile(stale.Path)
+	if err != nil {
 		t.Fatal(err)
 	}
 	got, err := store.Load()
 	if err != nil || got != want {
-		t.Fatal("migration did not preserve settings", err)
+		t.Fatal("settings did not round trip", err)
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -75,7 +82,7 @@ func TestSQLiteSettingsSurviveMissingCorruptAndStaleJSON(t *testing.T) {
 	if err := store.Save(got); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, legacy, 0600); err != nil {
+	if err := os.WriteFile(path, staleJSON, 0600); err != nil {
 		t.Fatal(err)
 	}
 	reopened := settings.NewStore(path)
@@ -88,7 +95,7 @@ func TestSQLiteSettingsSurviveMissingCorruptAndStaleJSON(t *testing.T) {
 	}
 }
 
-func TestMigrationFailureRetainsLegacySettings(t *testing.T) {
+func TestAttachFailureRetainsPreferencesFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "settings.json")
 	store := settings.NewStore(path)
@@ -109,6 +116,32 @@ func TestMigrationFailureRetainsLegacySettings(t *testing.T) {
 	}
 	after, _ := os.ReadFile(path)
 	if string(after) != string(before) {
-		t.Fatal("failed migration changed legacy JSON")
+		t.Fatal("failed attach changed preferences")
+	}
+}
+
+func TestAttachDoesNotImportSettingsFromAnOlderApp(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "preferences.json")
+	if err := os.WriteFile(path, []byte(`{"schema_version":1,"appearance":"dark","currency":"CNY","coingecko_api_key":"retired-key","r2_access_key":"retired-cloud-key"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sqlite.Open(filepath.Join(dir, "ledger.sqlite3"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	repo := sqlite.NewConfigurationRepository(db)
+	store := settings.NewStore(path)
+	if err := store.Attach(repo); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.Load()
+	if err != nil || got != settings.Default() {
+		t.Fatalf("settings = %+v, %v", got, err)
+	}
+	raw, found, err := repo.LoadConfiguration("settings")
+	if err != nil || !found || strings.Contains(string(raw), "retired") || strings.Contains(string(raw), "r2_access_key") {
+		t.Fatalf("settings imported retired configuration: %q, %v", raw, err)
 	}
 }

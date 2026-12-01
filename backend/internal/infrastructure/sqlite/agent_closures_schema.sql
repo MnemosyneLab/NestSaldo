@@ -7,4 +7,3 @@ CREATE TABLE agent_instrument_closures (
  created_at TEXT NOT NULL
 );
 CREATE INDEX idx_agent_instrument_closures_date ON agent_instrument_closures(instrument_id,effective_date);
-PRAGMA user_version=22;

@@ -13,7 +13,7 @@ import (
 
 func exportSchema(t *testing.T) *jsonschema.Resolved {
 	t.Helper()
-	raw, err := os.ReadFile("../../docs/design/json-export-v2.schema.json")
+	raw, err := os.ReadFile("../../testdata/export.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}

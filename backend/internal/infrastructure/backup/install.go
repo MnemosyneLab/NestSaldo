@@ -32,7 +32,7 @@ func InstallRestore(ctx context.Context, liveDBPath string, pkg Package, hooks *
 	if err := ExtractDatabase(pkg, stagingPath); err != nil {
 		return err
 	}
-	if err := verifyRestoreCandidate(ctx, stagingPath, pkg.Manifest.SchemaVersion); err != nil {
+	if err := verifyRestoreCandidate(ctx, stagingPath); err != nil {
 		_ = os.Remove(stagingPath)
 		return err
 	}
@@ -108,19 +108,10 @@ func InstallRestore(ctx context.Context, liveDBPath string, pkg Package, hooks *
 	return nil
 }
 
-// Supported versions must still agree with the checksummed backup manifest.
-func verifyRestoreCandidate(ctx context.Context, path string, expectedVersion int) error {
+func verifyRestoreCandidate(ctx context.Context, path string) error {
 	db, err := sqlite.OpenReadOnlyForVerifyContext(ctx, path)
 	if err != nil {
 		return err
 	}
-	defer db.Close()
-	var version int
-	if err := db.SQL.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
-		return err
-	}
-	if version != expectedVersion {
-		return &domain.Error{Code: domain.ErrBackupIntegrityFailed, Message: "database schema does not match backup manifest"}
-	}
-	return nil
+	return db.Close()
 }

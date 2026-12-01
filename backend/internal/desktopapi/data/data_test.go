@@ -77,10 +77,10 @@ func TestExportJSONWritesStructuredFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Cancelled || result.FileName != "export.nestworth.json" {
+	if result.Cancelled || result.FileName != "export.nestworthui.json" {
 		t.Fatalf("result = %+v", result)
 	}
-	path += ".nestworth.json"
+	path += ".nestworthui.json"
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -92,7 +92,7 @@ func TestExportJSONWritesStructuredFile(t *testing.T) {
 	if err := jsoncodec.Unmarshal(data, &doc); err != nil {
 		t.Fatal(err)
 	}
-	if doc.Format != "com.nestworth.export" || doc.FormatVersion != 2 {
+	if doc.Format != "com.mnemosynelab.nestworth.export" || doc.FormatVersion != 1 {
 		t.Fatalf("document = %+v", doc)
 	}
 	info, _ := os.Stat(path)
@@ -110,11 +110,11 @@ func TestSaveSelectionPreservesRequiredSuffixAndNormalizesMissingSuffix(t *testi
 		name, expected string
 		backup         bool
 	}{
-		{"Nestworth Backup 2026-11-30 15-23.nestworth-backup", "Nestworth Backup 2026-11-30 15-23.nestworth-backup", true},
-		{"Synthetic backup", "Synthetic backup.nestworth-backup", true},
+		{"Nestworth Backup 2026-11-30 15-23.nestworthui-backup", "Nestworth Backup 2026-11-30 15-23.nestworthui-backup", true},
+		{"Synthetic backup", "Synthetic backup.nestworthui-backup", true},
 		{"Synthetic.NESTWORTH-BACKUP", "Synthetic.NESTWORTH-BACKUP", true},
-		{"Nestworth.nestworth.json", "Nestworth.nestworth.json", false},
-		{"Synthetic export", "Synthetic export.nestworth.json", false},
+		{"Nestworth.nestworthui.json", "Nestworth.nestworthui.json", false},
+		{"Synthetic export", "Synthetic export.nestworthui.json", false},
 		{"Synthetic.JSON", "Synthetic.JSON", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {

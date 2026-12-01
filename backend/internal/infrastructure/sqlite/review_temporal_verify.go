@@ -12,7 +12,7 @@ import (
 )
 
 func verifyReviewTemporalSchema(ctx context.Context, q schemaQuery) error {
-	raw, err := schemaFS.ReadFile("review_temporal_schema_v21.sql")
+	raw, err := schemaFS.ReadFile("review_temporal_schema.sql")
 	if err != nil {
 		return err
 	}
@@ -39,7 +39,7 @@ func verifyReviewTemporalSchema(ctx context.Context, q schemaQuery) error {
 }
 
 func installReviewTemporalSchema(ctx context.Context, tx *sql.Tx) error {
-	raw, err := schemaFS.ReadFile("review_temporal_schema_v21.sql")
+	raw, err := schemaFS.ReadFile("review_temporal_schema.sql")
 	if err != nil {
 		return err
 	}

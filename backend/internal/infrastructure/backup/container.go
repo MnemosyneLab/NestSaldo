@@ -5,7 +5,6 @@ package backup
 import (
 	"archive/zip"
 	"crypto/sha256"
-	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -21,7 +20,7 @@ import (
 )
 
 const (
-	FormatVersion   = 1
+	FormatVersion   = 2
 	BackupKindFull  = "full"
 	MemberManifest  = "manifest.json"
 	MemberDatabase  = "database.sqlite"
@@ -30,7 +29,7 @@ const (
 	MaxTotalBytes   = (1 << 30) + (1 << 20)
 	MaxManifestSize = 64 << 10
 	MaxSettingsSize = 1 << 20
-	FileExt         = ".nestworth-backup"
+	FileExt         = ".nestworthui-backup"
 )
 
 type MemberMeta struct {
@@ -57,20 +56,13 @@ type Package struct {
 }
 
 func NewManifest(createdAt time.Time, database, settings []byte, counts sqlite.EntityCounts) Manifest {
-	// Snapshot bytes have already passed the database verifier at the runtime
-	// boundary. Preserve their user_version rather than labeling schema21 as22.
-	// This header read is metadata extraction, not an integrity check.
-	schema := sqlite.CurrentSchemaVersion
-	if len(database) >= 100 && string(database[:16]) == "SQLite format 3\x00" {
-		schema = int(binary.BigEndian.Uint32(database[60:64]))
-	}
 	return Manifest{
 		FormatVersion: FormatVersion,
 		BackupKind:    BackupKindFull,
 		AppName:       version.Name,
 		AppVersion:    strings.TrimPrefix(version.Version, "v"),
 		AppBuild:      version.Build,
-		SchemaVersion: schema,
+		SchemaVersion: sqlite.CurrentSchemaVersion,
 		CreatedAt:     createdAt.UTC().Format(time.RFC3339),
 		Members: map[string]MemberMeta{
 			MemberDatabase: {SHA256: sha256Hex(database), SizeBytes: int64(len(database))},
@@ -86,11 +78,11 @@ func sha256Hex(data []byte) string {
 }
 
 func WritePackage(dest string, pkg Package) error {
-	if !sqlite.SupportsSchemaVersion(pkg.Manifest.SchemaVersion) {
-		return &domain.Error{Code: domain.ErrBackupSchemaUnsupported, Message: "unsupported backup schema; supported versions are 21, 22 and 23"}
+	if err := validateManifestVersion(pkg.Manifest); err != nil {
+		return err
 	}
 	if !strings.HasSuffix(strings.ToLower(dest), FileExt) {
-		return &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup file must use the .nestworth-backup extension"}
+		return &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup file must use the .nestworthui-backup extension"}
 	}
 	dir := filepath.Dir(dest)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -104,7 +96,7 @@ func WritePackage(dest string, pkg Package) error {
 	if int64(len(manifestBytes)) > MaxManifestSize {
 		return &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup manifest exceeds the size limit"}
 	}
-	tmp, err := os.CreateTemp(dir, ".nestworth-backup-*.tmp")
+	tmp, err := os.CreateTemp(dir, ".nestworthui-backup-*.tmp")
 	if err != nil {
 		return &domain.Error{Code: domain.ErrUnavailable, Message: "backup temporary file could not be created"}
 	}
@@ -221,11 +213,8 @@ func ReadPackage(path string) (Package, error) {
 	if err := jsoncodec.Unmarshal(contents[MemberManifest], &manifest); err != nil {
 		return Package{}, &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup manifest could not be parsed"}
 	}
-	if manifest.FormatVersion != FormatVersion {
-		return Package{}, &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup format is not supported"}
-	}
-	if !sqlite.SupportsSchemaVersion(manifest.SchemaVersion) {
-		return Package{}, &domain.Error{Code: domain.ErrBackupSchemaUnsupported, Message: "unsupported backup schema; supported versions are 21, 22 and 23; source unchanged"}
+	if err := validateManifestVersion(manifest); err != nil {
+		return Package{}, err
 	}
 	if err := verifyMember(manifest, MemberDatabase, contents[MemberDatabase]); err != nil {
 		return Package{}, err
@@ -234,6 +223,16 @@ func ReadPackage(path string) (Package, error) {
 		return Package{}, err
 	}
 	return Package{Manifest: manifest, Database: contents[MemberDatabase], Settings: contents[MemberSettings]}, nil
+}
+
+func validateManifestVersion(manifest Manifest) error {
+	if manifest.FormatVersion != FormatVersion {
+		return &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup format is not supported"}
+	}
+	if manifest.SchemaVersion != sqlite.CurrentSchemaVersion {
+		return &domain.Error{Code: domain.ErrBackupSchemaUnsupported, Message: "backup does not use the native database schema"}
+	}
+	return nil
 }
 
 func verifyMember(manifest Manifest, name string, data []byte) error {
@@ -271,8 +270,8 @@ func DefaultBackupFileName(now time.Time) string {
 }
 
 func ExtractDatabase(pkg Package, dest string) error {
-	if !sqlite.SupportsSchemaVersion(pkg.Manifest.SchemaVersion) {
-		return &domain.Error{Code: domain.ErrBackupSchemaUnsupported, Message: "unsupported backup schema; supported versions are 21, 22 and 23; source unchanged"}
+	if err := validateManifestVersion(pkg.Manifest); err != nil {
+		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
 		return &domain.Error{Code: domain.ErrUnavailable, Message: "restore directory could not be created"}

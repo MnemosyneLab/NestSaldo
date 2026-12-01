@@ -844,7 +844,7 @@ func TestJSONExportIncludesLiquidityFacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := decodeExport(t, service)
-	if doc.FormatVersion != 2 {
+	if doc.FormatVersion != ExportFormatVersion {
 		t.Fatalf("formatVersion = %d", doc.FormatVersion)
 	}
 	if len(doc.Facts.Liquidity["contracts"]) != 1 || len(doc.Facts.Liquidity["operations"]) != 1 {

@@ -1,10 +1,8 @@
 package settings
 
 import (
-	"encoding/json"
 	"errors"
 	"log/slog"
-	"os"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
@@ -59,101 +57,55 @@ func PresentationJSON(value Settings) ([]byte, error) {
 	}{value.SchemaVersion, value.LogLevel, value.Appearance, value.Accent, value.Language, value.WeekStart, value.DateFormat, value.TimeFormat, value.DecimalSeparator, value.GroupingSeparator, value.DecimalPlaces, value.WindowWidth, value.WindowHeight}, "", "  ")
 }
 
-// Attach imports legacy JSON once. Commit the durable copy before removing any
-// fields from JSON; subsequent launches always prefer SQLite, even after a crash.
+// Attach loads durable settings from the database and initializes missing
+// settings from the ledger and application defaults.
 func (s *Store) Attach(repository ConfigurationRepository) error {
 	s.saveMu.Lock()
 	defer s.saveMu.Unlock()
-	value, status, fileErr := s.loadFile()
+	value, _, fileErr := s.loadFile()
+	if fileErr != nil {
+		return fileErr
+	}
 	raw, found, err := repository.LoadConfiguration(durableSettingsKey)
 	if err != nil {
 		return err
 	}
 	if found {
-		var d durableSettings
-		if jsoncodec.Unmarshal(raw, &d) != nil {
+		var stored durableSettings
+		if jsoncodec.Unmarshal(raw, &stored) != nil {
 			return errors.New("stored application settings are invalid")
 		}
-		d.apply(&value)
+		stored.apply(&value)
 	} else {
-		if fileErr != nil {
-			return fileErr
-		}
-		if status == LoadStatusRecovered {
-			return errors.New("legacy settings require recovery before migration")
-		}
-		if status == LoadStatusMissing {
-			currency, timezone, err := repository.CoreSettings()
-			if err != nil {
-				return err
-			}
-			if currency != "" {
-				value.Currency = currency
-			}
-			if timezone != "" {
-				value.Timezone = timezone
-			}
-		}
-		if err = value.Validate(); err != nil {
-			return errors.New("application settings are invalid")
-		}
-		legacyRaw, readErr := os.ReadFile(s.Path)
-		if readErr != nil && !os.IsNotExist(readErr) {
-			return readErr
-		}
-		raw, err = mergeDurable(value, legacyRaw)
+		durable(Default()).apply(&value)
+		currency, timezone, err := repository.CoreSettings()
 		if err != nil {
 			return err
 		}
-		if err = repository.SaveConfiguration(durableSettingsKey, raw); err != nil {
+		if currency != "" {
+			value.Currency = currency
+		}
+		if timezone != "" {
+			value.Timezone = timezone
+		}
+		if err := value.Validate(); err != nil {
+			return errors.New("application settings are invalid")
+		}
+		raw, err := jsoncodec.Marshal(durable(value))
+		if err != nil {
+			return err
+		}
+		if err := repository.SaveConfiguration(durableSettingsKey, raw); err != nil {
 			return err
 		}
 	}
-	if err = value.Validate(); err != nil {
+	if err := value.Validate(); err != nil {
 		return errors.New("stored application settings are invalid")
 	}
 	s.repository = repository
 	// Losing optional presentation preferences must not make durable data unusable.
-	if err = s.writeFile(value); err != nil {
+	if err := s.writeFile(value); err != nil {
 		slog.Warn("could not rebuild presentation preferences")
 	}
 	return nil
-}
-
-// mergeDurable preserves opaque fields written by older releases, including
-// retired credentials. They are never exposed as settings or read by providers.
-// Known presentation fields from legacy JSON remain disposable.
-func mergeDurable(value Settings, prior []byte) ([]byte, error) {
-	fields := map[string]json.RawMessage{}
-	if len(prior) > 0 {
-		if err := jsoncodec.Unmarshal(prior, &fields); err != nil {
-			return nil, errors.New("stored application settings are invalid")
-		}
-		if fields == nil {
-			return nil, errors.New("stored application settings are invalid")
-		}
-	}
-	knownJSON, err := jsoncodec.Marshal(Default())
-	if err != nil {
-		return nil, err
-	}
-	var known map[string]json.RawMessage
-	if err := jsoncodec.Unmarshal(knownJSON, &known); err != nil {
-		return nil, err
-	}
-	for key := range known {
-		delete(fields, key)
-	}
-	data, err := jsoncodec.Marshal(durable(value))
-	if err != nil {
-		return nil, err
-	}
-	var current map[string]json.RawMessage
-	if err := jsoncodec.Unmarshal(data, &current); err != nil {
-		return nil, err
-	}
-	for key, field := range current {
-		fields[key] = field
-	}
-	return jsoncodec.Marshal(fields)
 }
