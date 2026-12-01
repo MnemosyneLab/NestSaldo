@@ -13,6 +13,7 @@ struct Valuation: Decodable, Sendable {
         let coverage: String
         let unpricedCount: Int
         let provisionalCount: Int
+        let carriedCount: Int?
     }
 
     let total: Money?

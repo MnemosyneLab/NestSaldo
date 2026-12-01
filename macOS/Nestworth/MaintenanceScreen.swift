@@ -46,6 +46,7 @@ final class MaintenanceNavigation: ObservableObject {
     @Published var marketScrollID: String?
     @Published var marketTarget: MarketTarget?
     @Published var marketFocus: MaintenanceIssue?
+    @Published var historicalMarketRange: WealthHistoryRange?
 
     @Published private(set) var health: MaintenanceHealth?
     @Published private(set) var catalog: MaintenanceCatalog?
@@ -283,6 +284,7 @@ struct MaintenanceScreen: View {
                                           paths: paths, strings: strings, query: $navigation.marketQuery,
                                           kind: $navigation.marketKind, scrollID: $navigation.marketScrollID,
                                           selection: $navigation.marketTarget, manualPrefill: navigation.marketFocus,
+                                          historicalRange: navigation.historicalMarketRange,
                                           onRefresh: { navigation.refresh(paths) },
                                           onReview: { openReview(.market($0)) },
                                           onSaved: { navigation.refresh(paths) })
@@ -292,7 +294,10 @@ struct MaintenanceScreen: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .task(id: paths) { navigation.enter(paths) }
                 .onChange(of: navigation.marketTarget) { _, target in
-                    if target == nil { navigation.marketFocus = nil }
+                    if target == nil {
+                        navigation.marketFocus = nil
+                        navigation.historicalMarketRange = nil
+                    }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in navigation.refresh(paths) }
                 .sheet(item: $sheet, onDismiss: {
@@ -633,6 +638,7 @@ struct MaintenanceScreen: View {
     private func showMarket(_ target: MarketTarget, focus: MaintenanceIssue) {
         afterClosing {
             navigation.marketKind = target.selection.kind == "fx" ? .fx : .instruments
+            navigation.historicalMarketRange = nil
             navigation.marketFocus = focus
             navigation.marketTarget = target
             navigation.tab = .market

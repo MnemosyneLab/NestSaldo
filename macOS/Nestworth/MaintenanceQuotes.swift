@@ -15,6 +15,7 @@ struct MaintenanceQuotes: View {
     @Binding var scrollID: String?
     @Binding var selection: MarketTarget?
     var manualPrefill: MaintenanceIssue? = nil
+    var historicalRange: WealthHistoryRange? = nil
     let onRefresh: () -> Void
     let onReview: (MarketSyncRequest) -> Void
     let onSaved: () -> Void
@@ -42,6 +43,7 @@ struct MaintenanceQuotes: View {
             if let catalog {
                 MarketQuoteInspector(paths: paths, catalog: catalog, target: target, strings: strings,
                                      focus: directSelection ? nil : matchingFocus(target), startsManual: target == newRateTarget,
+                                     historicalRange: directSelection ? nil : historicalRange,
                                      onSaved: onSaved) { request in
                     pendingReview = request
                     selection = nil
@@ -289,7 +291,8 @@ private struct MarketQuoteInspector: View {
     @State private var partial = false
 
     init(paths: LedgerPaths, catalog: MaintenanceCatalog, target: MarketTarget, strings: AppLocalization,
-         focus: MaintenanceIssue?, startsManual: Bool, onSaved: @escaping () -> Void,
+         focus: MaintenanceIssue?, startsManual: Bool, historicalRange: WealthHistoryRange? = nil,
+         onSaved: @escaping () -> Void,
          onReview: @escaping (MarketSyncRequest) -> Void) {
         self.paths = paths
         self.catalog = catalog
@@ -299,13 +302,14 @@ private struct MarketQuoteInspector: View {
         self.onReview = onReview
         _target = State(initialValue: target)
 
-        let date = focus?.rangeStart.flatMap { catalog.calendar?.day($0) }
+        let start = focus?.rangeStart ?? historicalRange?.from
+        let date = start.flatMap { catalog.calendar?.day($0) }
         let manualDate = date.flatMap { date in
             catalog.calendar?.day(catalog.today).flatMap { date <= $0 ? date : nil }
         }
         _stagedManualDate = State(initialValue: manualDate)
         if let calendar = catalog.calendar, let date,
-           let end = (focus?.rangeEnd ?? focus?.rangeStart).flatMap(calendar.day) {
+           let end = (focus?.rangeEnd ?? historicalRange?.to ?? start).flatMap(calendar.day) {
             _customRange = State(initialValue: calendar.range(start: date, end: end))
         }
         let instrument: MarketInstrument?

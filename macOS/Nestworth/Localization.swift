@@ -125,6 +125,12 @@ struct AppLocalization {
         return formatter.string(from: day)
     }
 
+    func historyTime(_ instant: String, timezone zone: String) -> String {
+        var display = self
+        display.timezone = zone
+        return display.accountDate(instant)
+    }
+
     func timestamp(_ value: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = locale

@@ -273,6 +273,8 @@ struct LedgerDateRangePicker: View {
     let referenceDay: Date
     let strings: AppLocalization
     let accessibilityID: String
+    var allowedDays: ClosedRange<Date>? = nil
+    var rangeHint: String? = nil
 
     @State private var edit: LedgerDayRange?
     @State private var presented = false
@@ -291,9 +293,9 @@ struct LedgerDateRangePicker: View {
         .accessibilityValue(selection.map(label) ?? strings.catalog("catalog.inputNone"))
         .popover(isPresented: $presented, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
-                DatePicker(strings.catalog("catalog.inputStartDate"), selection: startBinding, in: ...draft.end, displayedComponents: .date)
+                DatePicker(strings.catalog("catalog.inputStartDate"), selection: startBinding, in: (allowedDays?.lowerBound ?? .distantPast)...draft.end, displayedComponents: .date)
                     .accessibilityIdentifier(accessibilityID + "-start")
-                DatePicker(strings.catalog("catalog.inputEndDate"), selection: endBinding, in: draft.start..., displayedComponents: .date)
+                DatePicker(strings.catalog("catalog.inputEndDate"), selection: endBinding, in: draft.start...(allowedDays?.upperBound ?? .distantFuture), displayedComponents: .date)
                     .accessibilityIdentifier(accessibilityID + "-end")
 
                 HStack(spacing: 6) {
@@ -303,10 +305,16 @@ struct LedgerDateRangePicker: View {
                     Menu(strings.catalog("catalog.inputQuickRanges")) {
                         ForEach([7, 30], id: \.self) { count in
                             Button(strings.catalog("catalog.inputLastDays", strings.count(count))) {
-                                self.edit = dates.ending(on: referenceDay, days: count)
+                                if let recent = dates.ending(on: referenceDay, days: count) {
+                                    self.edit = dates.range(start: max(recent.start, allowedDays?.lowerBound ?? recent.start),
+                                                            end: recent.end)
+                                }
                             }
                         }
                     }
+                }
+                if let rangeHint {
+                    Text(rangeHint).font(.caption).foregroundStyle(.secondary)
                 }
                 Divider()
                 HStack {
@@ -356,12 +364,21 @@ struct LedgerDateRangePicker: View {
     private func shiftButton(forward: Bool) -> some View {
         let title = strings.catalog(forward ? "catalog.inputNextPeriod" : "catalog.inputPreviousPeriod")
         return Button {
-            edit = dates.adjacent(to: draft, forward: forward) ?? draft
+            edit = shiftedRange(forward: forward) ?? draft
         } label: {
             Label(title, systemImage: forward ? "chevron.right" : "chevron.left")
                 .labelStyle(.iconOnly)
         }
         .help(title)
         .accessibilityLabel(title)
+        .disabled(shiftedRange(forward: forward) == nil)
+    }
+
+    private func shiftedRange(forward: Bool) -> LedgerDayRange? {
+        guard let next = dates.adjacent(to: draft, forward: forward) else { return nil }
+        guard let allowedDays else { return next }
+        let start = max(next.start, allowedDays.lowerBound)
+        let end = min(next.end, allowedDays.upperBound)
+        return dates.range(start: start, end: end)
     }
 }

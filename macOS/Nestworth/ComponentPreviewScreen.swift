@@ -292,7 +292,7 @@ private struct ValuationExamples: View {
         Valuation(total: total.map { Money(amount: $0, currency: "CNY") },
                   knownSubtotal: known.map { Money(amount: $0, currency: "CNY") },
                   quality: Valuation.Quality(availability: total == nil ? "partial" : "full",
-                                             coverage: coverage, unpricedCount: missing, provisionalCount: 0))
+                                             coverage: coverage, unpricedCount: missing, provisionalCount: 0, carriedCount: nil))
     }
 }
 

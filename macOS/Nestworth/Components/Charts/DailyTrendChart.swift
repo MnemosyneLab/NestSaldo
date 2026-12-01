@@ -8,6 +8,7 @@ struct DailyTrendChart: View {
     let accessibilityTitle: String
     let strings: AppLocalization
     @Binding var selection: String?
+    var accessibilityID = "net-worth-chart"
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -70,7 +71,7 @@ struct DailyTrendChart: View {
                 }
             }
             .accessibilityLabel(accessibilityTitle)
-            .accessibilityIdentifier("net-worth-chart")
+            .accessibilityIdentifier(accessibilityID)
         }
         .frame(height: 205)
     }
