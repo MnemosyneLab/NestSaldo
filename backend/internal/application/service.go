@@ -742,6 +742,7 @@ func (s *Service) setIcon(ctx context.Context, iconKey string, save func(domain.
 
 type AccountInput struct {
 	Name                     string
+	NameSet                  bool
 	AccountType              string
 	BalanceSheetRole         string
 	TrackingMode             string
@@ -860,6 +861,12 @@ func (s *Service) CreateAccount(ctx context.Context, input AccountInput) (domain
 	if account.OpenedOn != nil {
 		createdEffectiveAt, err = historyStartInstant(*account.OpenedOn, origin.Timezone, account.CreatedAt)
 		if err != nil {
+			var problem *domain.Error
+			if errors.As(err, &problem) && (problem.Field == "startDate" || problem.Field == "localDate") {
+				fieldError := *problem
+				fieldError.Field = "openedOn"
+				return domain.AccountRecord{}, &fieldError
+			}
 			return domain.AccountRecord{}, err
 		}
 		if createdEffectiveAt.Before(origin.StartedAt) {
@@ -950,7 +957,7 @@ func (s *Service) UpdateAccount(ctx context.Context, id domain.AccountID, input 
 	if input.DefaultCurrency == "" {
 		input.DefaultCurrency = current.Account.DefaultCurrency.String()
 	}
-	if input.Name == "" {
+	if input.Name == "" && !input.NameSet {
 		input.Name = current.Account.Name
 	}
 	if input.InitialAmount == "" && current.LatestValue != nil {

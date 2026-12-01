@@ -143,18 +143,11 @@ func directoryText(text C.nw_text, field string) (string, error) {
 	return readText(text, 1<<16, field)
 }
 
-func directoryFlag(value C.uint8_t, field string) (bool, error) {
-	if value > 1 {
-		return false, failure("validation", field, "expected a boolean")
-	}
-	return value == 1, nil
-}
-
 //export nw_directory_list
 func nw_directory_list(handle C.uint64_t, kind, includeArchived C.uint8_t, out *C.nw_buffer) C.int32_t {
 	return respond(out, func() (any, error) {
 		return withManagement(handle, func(s *managementSession) (any, error) {
-			include, err := directoryFlag(includeArchived, "includeArchived")
+			include, err := readFlag(includeArchived, "includeArchived")
 			if err != nil {
 				return nil, err
 			}
@@ -226,7 +219,7 @@ func nw_directory_set_archived(handle C.uint64_t, kind C.uint8_t, id C.nw_text, 
 			if err != nil {
 				return nil, err
 			}
-			flag, err := directoryFlag(archived, "archived")
+			flag, err := readFlag(archived, "archived")
 			if err != nil {
 				return nil, err
 			}

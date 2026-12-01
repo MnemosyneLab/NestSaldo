@@ -55,6 +55,13 @@ func readText(text C.nw_text, max uint, field string) (string, error) {
 	return value, nil
 }
 
+func readFlag(value C.uint8_t, field string) (bool, error) {
+	if value > 1 {
+		return false, failure("validation", field, "expected a boolean")
+	}
+	return value == 1, nil
+}
+
 func pathArgument(text C.nw_text, field string) (string, error) {
 	path, err := readText(text, 4096, field)
 	if err != nil {

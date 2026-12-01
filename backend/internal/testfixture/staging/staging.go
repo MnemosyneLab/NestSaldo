@@ -34,6 +34,7 @@ func New(repo Reader, now func() time.Time) *Stager {
 
 type AccountInput struct {
 	Name                     string
+	NameSet                  bool
 	AccountType              string
 	BalanceSheetRole         string
 	TrackingMode             string
@@ -205,7 +206,7 @@ func (s *Stager) UpdateAccount(ctx context.Context, id domain.AccountID, input A
 	if input.DefaultCurrency == "" {
 		input.DefaultCurrency = current.Account.DefaultCurrency.String()
 	}
-	if input.Name == "" {
+	if input.Name == "" && !input.NameSet {
 		input.Name = current.Account.Name
 	}
 	if input.InitialAmount == "" && current.LatestValue != nil {

@@ -118,7 +118,7 @@ func (r UpdateAccountRequest) toApplicationInput() (application.AccountInput, er
 		return application.AccountInput{}, err
 	}
 	input := application.AccountInput{
-		Name: wire.StringFromPtr(r.Name), AccountType: wire.StringFromPtr(r.AccountType),
+		Name: wire.StringFromPtr(r.Name), NameSet: r.Name != nil, AccountType: wire.StringFromPtr(r.AccountType),
 		BalanceSheetRole: wire.StringFromPtr(r.BalanceSheetRole), TrackingMode: wire.StringFromPtr(r.TrackingMode),
 		DefaultCurrency: wire.StringFromPtr(r.DefaultCurrency),
 		InstitutionID:   wire.StringFromPtr(r.InstitutionID), InstitutionIDSet: r.InstitutionIDSet,
