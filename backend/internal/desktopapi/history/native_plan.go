@@ -83,8 +83,7 @@ func (s *Service) PreviewLedgerChange(ctx context.Context, request LedgerPreview
 	if !slices.Contains(nativeCommandKinds, command.Kind) {
 		return LedgerPreviewDTO{}, invalidLedgerPlan("kind", "this activity kind is unavailable for recording")
 	}
-	if command.ReconciliationLink != nil || command.MutationID != "" || command.HoldingID != "" ||
-		command.InstrumentID != "" || command.FromHoldingID != "" || command.ToHoldingID != "" {
+	if command.ReconciliationLink != nil || command.MutationID != "" || !nativeInvestmentIdentitiesAllowed(command) {
 		return LedgerPreviewDTO{}, invalidLedgerPlan("command", "the activity uses an unsupported link or identity")
 	}
 	command.Reason = strings.TrimSpace(command.Reason)
@@ -135,6 +134,16 @@ func (s *Service) PreviewLedgerChange(ctx context.Context, request LedgerPreview
 		return LedgerPreviewDTO{}, apierror.Wrap(err)
 	}
 	return s.saveLedgerPlan(plan, &command, result)
+}
+
+func nativeInvestmentIdentitiesAllowed(command ChangeCommandRequest) bool {
+	if command.FromHoldingID != "" || command.ToHoldingID != "" {
+		return command.Kind == ChangePositionTransfer && command.HoldingID == "" && command.InstrumentID == ""
+	}
+	if command.InstrumentID != "" && command.Kind != ChangeTrade && command.Kind != ChangePositionImport {
+		return false
+	}
+	return command.HoldingID == "" || command.Kind == ChangeTrade || command.Kind == ChangeCashDividend || command.Kind == ChangePositionAdjustment
 }
 
 func (s *Service) ensureNativeSource(ctx context.Context, id domain.ActivityID) error {

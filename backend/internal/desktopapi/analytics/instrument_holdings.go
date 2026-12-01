@@ -54,13 +54,17 @@ func (s *Service) InstrumentHoldings(ctx context.Context) ([]InstrumentHoldingsD
 func instrumentHoldingsDTO(groups []domain.InstrumentHoldingsView) []InstrumentHoldingsDTO {
 	result := make([]InstrumentHoldingsDTO, 0, len(groups))
 	for _, g := range groups {
-		members := make([]InstrumentHoldingMemberDTO, 0, len(g.Holdings))
-		for _, m := range g.Holdings {
-			members = append(members, InstrumentHoldingMemberDTO{HoldingID: m.HoldingID.String(), AccountID: m.AccountID.String(), AccountName: m.AccountName, Amounts: holdingAmountsDTO(m.Amounts)})
-		}
-		result = append(result, InstrumentHoldingsDTO{InstrumentID: g.InstrumentID.String(), Type: string(g.Type), Name: g.Name, ShortName: g.ShortName, Symbol: g.Symbol, QuoteCurrency: g.QuoteCurrency.String(), QuantityUnit: g.QuantityUnit, Archived: g.Archived, Amounts: holdingAmountsDTO(g.Amounts), Holdings: members})
+		result = append(result, FromInstrumentHoldings(g))
 	}
 	return result
+}
+
+func FromInstrumentHoldings(g domain.InstrumentHoldingsView) InstrumentHoldingsDTO {
+	members := make([]InstrumentHoldingMemberDTO, 0, len(g.Holdings))
+	for _, m := range g.Holdings {
+		members = append(members, InstrumentHoldingMemberDTO{HoldingID: m.HoldingID.String(), AccountID: m.AccountID.String(), AccountName: m.AccountName, Amounts: holdingAmountsDTO(m.Amounts)})
+	}
+	return InstrumentHoldingsDTO{InstrumentID: g.InstrumentID.String(), Type: string(g.Type), Name: g.Name, ShortName: g.ShortName, Symbol: g.Symbol, QuoteCurrency: g.QuoteCurrency.String(), QuantityUnit: g.QuantityUnit, Archived: g.Archived, Amounts: holdingAmountsDTO(g.Amounts), Holdings: members}
 }
 
 // AccountHoldingDetails explicitly includes an archived account without changing

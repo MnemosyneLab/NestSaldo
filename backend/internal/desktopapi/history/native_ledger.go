@@ -17,16 +17,29 @@ const changeCashBalance ChangeCommandKind = "cash_balance"
 var nativeCommandKinds = []ChangeCommandKind{
 	ChangeMoneyAdded, ChangeMoneyRemoved, ChangeCashTransfer, ChangeFXConversion,
 	ChangeValueUpdate, changeCashBalance, ChangeDebtDraw, ChangeDebtPayment,
+	ChangeTrade, ChangeCashDividend, ChangePositionImport, ChangePositionTransfer, ChangePositionAdjustment,
 }
 
 type ledgerInstrument struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	Type             string `json:"type"`
+	QuoteCurrency    string `json:"quoteCurrency"`
+	QuantityUnit     string `json:"quantityUnit"`
+	Archived         bool   `json:"archived"`
+	ManagedProductID string `json:"managedProductId,omitempty"`
+}
+
+type ledgerHolding struct {
+	wire.HoldingDTO
+	ManagedProductID string `json:"managedProductId,omitempty"`
 }
 
 type LedgerOptionsDTO struct {
 	Accounts                 []wire.AccountRecordDTO `json:"accounts"`
 	Instruments              []ledgerInstrument      `json:"instruments"`
+	Holdings                 []ledgerHolding         `json:"holdings"`
+	InstrumentTypes          []string                `json:"instrumentTypes"`
 	Currencies               []string                `json:"currencies"`
 	ActivityKinds            []string                `json:"activityKinds"`
 	CommandKinds             []ChangeCommandKind     `json:"commandKinds"`
@@ -61,13 +74,13 @@ func (s *Service) LedgerOptions(ctx context.Context) (LedgerOptionsDTO, error) {
 	if err != nil {
 		return LedgerOptionsDTO{}, apierror.Wrap(err)
 	}
-	instruments, err := s.app.ListInstruments(ctx, true)
+	instruments, err := s.ledgerInstrumentOptions(ctx)
 	if err != nil {
 		return LedgerOptionsDTO{}, apierror.Wrap(err)
 	}
-	labels := make([]ledgerInstrument, 0, len(instruments))
-	for _, instrument := range instruments {
-		labels = append(labels, ledgerInstrument{ID: instrument.ID.String(), Name: instrument.SelectionLabel()})
+	positions, err := s.ledgerHoldingOptions(ctx, accounts, instruments)
+	if err != nil {
+		return LedgerOptionsDTO{}, apierror.Wrap(err)
 	}
 	kinds := domain.AllActivityKinds()
 	activityKinds := make([]string, len(kinds))
@@ -76,7 +89,7 @@ func (s *Service) LedgerOptions(ctx context.Context) (LedgerOptionsDTO, error) {
 	}
 	choices := catalog.NewService().Catalog()
 	return LedgerOptionsDTO{
-		Accounts: accounts, Instruments: labels, Currencies: choices.Currencies,
+		Accounts: accounts, Instruments: instruments, Holdings: positions, InstrumentTypes: choices.InstrumentTypes, Currencies: choices.Currencies,
 		ActivityKinds: activityKinds, CommandKinds: slices.Clone(nativeCommandKinds),
 		MoneyInReasons: choices.MoneyInReasons, MoneyOutReasons: choices.MoneyOutReasons, ValueUpdateReasons: choices.ValueUpdateReasons,
 		LiabilityIncreaseReasons: slices.DeleteFunc(choices.LiabilityIncreaseReasons, isCardReason),
@@ -84,6 +97,51 @@ func (s *Service) LedgerOptions(ctx context.Context) (LedgerOptionsDTO, error) {
 		BaseCurrency:             household.BaseCurrency.String(), Timezone: origin.Timezone,
 		HistoryStartDate: origin.StartedAt.In(location).Format(time.DateOnly), Today: time.Now().In(location).Format(time.DateOnly),
 	}, nil
+}
+
+func (s *Service) ledgerInstrumentOptions(ctx context.Context) ([]ledgerInstrument, error) {
+	instruments, err := s.app.ListInstruments(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	managed, err := s.app.InstrumentProductOwnership(ctx)
+	if err != nil {
+		return nil, err
+	}
+	labels := make([]ledgerInstrument, 0, len(instruments))
+	for _, item := range instruments {
+		labels = append(labels, ledgerInstrument{
+			ID: item.ID.String(), Name: item.SelectionLabel(), Type: string(item.Type), QuoteCurrency: item.QuoteCurrency.String(),
+			QuantityUnit: item.QuantityUnit, Archived: item.ArchivedAt != nil, ManagedProductID: managed[item.ID.String()],
+		})
+	}
+	return labels, nil
+}
+
+func (s *Service) ledgerHoldingOptions(ctx context.Context, accounts []wire.AccountRecordDTO, instruments []ledgerInstrument) ([]ledgerHolding, error) {
+	ids := make([]domain.AccountID, 0, len(accounts))
+	for _, record := range accounts {
+		if record.Account.TrackingMode == string(domain.TrackingHoldings) {
+			ids = append(ids, domain.AccountID(record.Account.ID))
+		}
+	}
+	byAccount, err := s.app.HoldingsByAccounts(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	managed := make(map[string]string, len(instruments))
+	for _, item := range instruments {
+		if item.ManagedProductID != "" {
+			managed[item.ID] = item.ManagedProductID
+		}
+	}
+	result := make([]ledgerHolding, 0)
+	for _, id := range ids {
+		for _, position := range byAccount[id] {
+			result = append(result, ledgerHolding{HoldingDTO: wire.FromHolding(position), ManagedProductID: managed[position.InstrumentID.String()]})
+		}
+	}
+	return result, nil
 }
 
 func isCardReason(value string) bool {
