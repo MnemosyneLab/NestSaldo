@@ -1,8 +1,8 @@
 # NestworthUI
 
 NestworthUI is the repository for the next native macOS version of Nestworth.
-The planned SwiftUI and AppKit application will use a Go backend maintained in
-this repository.
+The SwiftUI and AppKit application opens with a native navigation sidebar and
+read-only Overview page. The QA launcher supplies an isolated ledger for the Go backend.
 
 | Directory | Contents |
 | --- | --- |
@@ -12,8 +12,8 @@ this repository.
 | [docs/](docs/) | Architecture and repository conventions |
 | [skills/nestworth/](skills/nestworth/) | Nestworth Skill for the local MCP server |
 
-The initialization establishes the layout and imports the Go baseline.
-The native app target and C ABI are reserved for later implementation.
+Run the [native overview QA workflow](docs/development.md#native-overview-qa)
+with an isolated synthetic ledger.
 See [architecture](docs/architecture.md), [local development](docs/development.md)
 and [backend provenance](backend/README.md).
 

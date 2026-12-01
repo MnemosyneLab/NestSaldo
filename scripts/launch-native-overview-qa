@@ -1,0 +1,45 @@
+#!/bin/bash
+set -euo pipefail
+
+app="${1:?usage: launch-native-overview-qa APP_PATH SEED_DIRECTORY [system|light|dark] [normal|narrow]}"
+seed="${2:?pass a directory created by native-overview-qa-seed}"
+appearance="${3:-system}"
+window="${4:-normal}"
+case "$appearance" in system|light|dark) ;; *) exit 2 ;; esac
+case "$window" in normal|narrow) ;; *) exit 2 ;; esac
+
+plist="$app/Contents/Info.plist"
+read_plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist"; }
+[[ "$(read_plist CFBundleIdentifier)" == com.mnemosynelab.nestworth.qa ]]
+[[ "$(read_plist CFBundleName)" == "Nestworth QA" ]]
+seed="$(cd "$seed" && pwd -P)"
+database="$seed/ledger.sqlite3"
+preferences="$seed/preferences.json"
+[[ -f "$database" && ! -L "$database" && -f "$preferences" && ! -L "$preferences" ]]
+# Validate fixture identity before forwarding its paths to the GUI. Read-only
+# and immutable is safe here because the seed CLI checkpoints and closes.
+python3 - "$database" "$preferences" <<'PY'
+import json
+from pathlib import Path
+import sqlite3
+import sys
+
+db, preferences = map(Path, sys.argv[1:])
+with sqlite3.connect(db.as_uri() + "?mode=ro&immutable=1", uri=True) as conn:
+    assert conn.execute("PRAGMA application_id").fetchone()[0] == 0x4E575549
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
+    marker = conn.execute("SELECT value FROM app_configuration WHERE key = 'qa.native_overview'").fetchone()
+    assert marker is not None
+    scenario = json.loads(marker[0])
+    assert scenario in ("complete", "partial", "empty")
+    households = conn.execute("SELECT name FROM households").fetchall()
+    assert households == ([] if scenario == "empty" else [("Synthetic native overview QA",)])
+assert json.loads(preferences.read_text())["schema_version"] == 2
+PY
+/usr/bin/open -n "$app" \
+    --env "NESTWORTHUI_DATABASE_PATH=$database" \
+    --env "NESTWORTHUI_SETTINGS_PATH=$preferences" \
+    --env "NESTWORTHUI_QA_APPEARANCE=$appearance" \
+    --env "NESTWORTHUI_QA_LANGUAGE=${NESTWORTHUI_QA_LANGUAGE:-}" \
+    --env "NESTWORTHUI_QA_WINDOW=$window" \
+    --env "NESTWORTHUI_QA_CAPTURE_PATH=${NESTWORTHUI_QA_CAPTURE_PATH:-}"

@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+
+import argparse
+import fcntl
+import os
+from pathlib import Path
+import plistlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parent.parent
+BUILD = ROOT / ".build"
+DIST = ROOT / "dist"
+LOCK = BUILD / ".macos-build.lock"
+GO_DIRECTORIES = {"go-cache", "go-mod", "go-path"}
+APP_NAME = "Nestworth QA"
+
+
+def package():
+    if DIST.is_symlink():
+        raise RuntimeError(f"Expected a local package directory at {DIST}")
+    DIST.mkdir(exist_ok=True)
+    destination = DIST / f"{APP_NAME}.app"
+    if destination.is_symlink() or (destination.exists() and not destination.is_dir()):
+        raise RuntimeError(f"Expected an app bundle at {destination}")
+
+    env = os.environ.copy()
+    env.setdefault("GOCACHE", str(BUILD / "go-cache"))
+    env.setdefault("GOMODCACHE", str(BUILD / "go-mod"))
+    with tempfile.TemporaryDirectory(prefix="macos-release.", dir=BUILD) as staging:
+        derived = Path(staging)
+        subprocess.run(
+            ["xcodebuild", "-quiet",
+             "-project", str(ROOT / "macOS/Nestworth.xcodeproj"),
+             "-scheme", APP_NAME, "-configuration", "Release",
+             "-destination", "platform=macOS,arch=arm64",
+             "-derivedDataPath", staging, "build"],
+            cwd=ROOT, env=env, check=True,
+        )
+        product = derived / "Build/Products/Release" / destination.name
+        with (product / "Contents/Info.plist").open("rb") as handle:
+            info = plistlib.load(handle)
+        if info.get("CFBundleIdentifier") != "com.mnemosynelab.nestworth.qa":
+            raise RuntimeError(f"Unexpected bundle identifier in {product}")
+        executable = product / "Contents/MacOS" / info["CFBundleExecutable"]
+        architectures = subprocess.check_output(
+            ["xcrun", "lipo", "-archs", str(executable)], text=True,
+        ).split()
+        if architectures != ["arm64"]:
+            raise RuntimeError(f"Unexpected app architectures: {architectures}")
+        subprocess.run(["codesign", "--verify", "--strict", str(product)], check=True)
+
+        previous = derived / "previous.app"
+        if destination.exists():
+            destination.rename(previous)
+        try:
+            product.rename(destination)
+        except BaseException:
+            if previous.exists():
+                previous.rename(destination)
+            raise
+
+    print(destination)
+
+
+def clean(apply, include_go):
+    if not BUILD.exists():
+        print("No build outputs to clean.")
+        return
+    targets = [
+        path for path in sorted(BUILD.iterdir())
+        if path != LOCK and (include_go or path.name not in GO_DIRECTORIES)
+    ]
+    if not targets:
+        print("No build outputs to clean.")
+        return
+
+    for path in targets:
+        action = "Removing" if apply else "Would remove"
+        print(f"{action} {path.relative_to(ROOT)}", flush=True)
+        if not apply:
+            continue
+        if path.is_symlink() or not path.is_dir():
+            path.unlink()
+        elif path.name == "go-mod":
+            # Go makes some module-cache directories read-only.
+            env = os.environ.copy()
+            env["GOMODCACHE"] = str(path)
+            env["PATH"] = f"/opt/homebrew/bin:/usr/local/bin:/usr/local/go/bin:{env.get('PATH', '')}"
+            subprocess.run(
+                [env.get("GO_EXECUTABLE", "go"), "clean", "-modcache"],
+                cwd=ROOT, env=env, check=True,
+            )
+        else:
+            shutil.rmtree(path)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Build and clean the local Nestworth macOS package.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("package", help="build the Release app into dist/")
+    cleanup = commands.add_parser("clean", help="preview or remove repository-local build outputs")
+    cleanup.add_argument("--apply", action="store_true", help="remove the listed paths")
+    cleanup.add_argument("--all", action="store_true", help="include repository-local Go caches")
+    args = parser.parse_args()
+
+    if BUILD.is_symlink() or LOCK.is_symlink():
+        raise RuntimeError(f"Expected a local build directory and lock at {BUILD}")
+    if args.command == "clean" and (not args.apply or not BUILD.exists()):
+        clean(args.apply, args.all)
+        return
+
+    BUILD.mkdir(exist_ok=True)
+    with LOCK.open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError("Another macos-build command is active.") from None
+        if args.command == "package":
+            package()
+        else:
+            clean(args.apply, args.all)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+        print(f"macos-build: {error}", file=sys.stderr)
+        sys.exit(1)

@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/local/go/bin:$PATH"
+go_tool="${GO_EXECUTABLE:-go}"
+output="${1:?usage: build-native-bridge OUTPUT_DIR [arm64]}"
+if [[ $# -gt 2 || "${2-arm64}" != arm64 ]]; then
+    echo "build-native-bridge supports only arm64" >&2
+    exit 2
+fi
+mkdir -p "$output"
+output="$(cd "$output" && pwd)"
+
+export CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 GOWORK=off
+export SDKROOT="${SDKROOT:-$(xcrun --sdk macosx --show-sdk-path)}"
+# Xcode can expose SDKROOT as the SDK name instead of the full path.
+if [[ ! -d "$SDKROOT" ]]; then SDKROOT="$(xcrun --sdk "$SDKROOT" --show-sdk-path)"; fi
+export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-27.0}"
+export CC="$(xcrun --sdk macosx --find clang)"
+cd "$root/backend"
+staging="$(mktemp -d "$output/.bridge.XXXXXX")"
+trap 'rm -rf "$staging"' EXIT
+"$go_tool" build -mod=readonly -trimpath -ldflags='-s -w' -buildmode=c-archive \
+    -o "$staging/libnestworth.a" ./cmd/nestworth-bridge
+mv -f "$staging/libnestworth.h" "$output/libnestworth.h"
+mv -f "$staging/libnestworth.a" "$output/libnestworth.a"

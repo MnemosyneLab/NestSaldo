@@ -1,0 +1,37 @@
+#ifndef NESTWORTH_BRIDGE_H
+#define NESTWORTH_BRIDGE_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define NW_ABI_VERSION 1
+#define NW_OK 0
+#define NW_ERROR 1
+#define NW_NO_RESPONSE 2
+
+typedef struct {
+    const uint8_t *data;
+    size_t length;
+} nw_text;
+
+typedef struct {
+    uint8_t *data;
+    size_t length;
+} nw_buffer;
+
+uint32_t nw_abi_version(void);
+int32_t nw_open(uint32_t version, nw_text database_path, nw_text settings_path,
+                uint64_t *session, nw_buffer *response);
+int32_t nw_overview(uint64_t session, nw_buffer *response);
+int32_t nw_net_worth_trend(uint64_t session, nw_text range, nw_buffer *response);
+int32_t nw_close(uint64_t session, nw_buffer *response);
+void nw_release(nw_buffer *buffer);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

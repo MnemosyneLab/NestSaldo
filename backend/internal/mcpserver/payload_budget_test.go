@@ -461,7 +461,7 @@ func runPayloadBudgets(t *testing.T, large bool) {
 		delete(wantOverview, key)
 	}
 	// Desktop-only chart data and date labels are outside the compact MCP summary.
-	for _, key := range []string{"assetComposition", "valuationReadDate", "oldestCarriedMarketDate"} {
+	for _, key := range []string{"assetComposition", "valuationReadDate", "oldestCarriedMarketDate", "priceReferenceDates", "fxReferenceDates"} {
 		delete(wantOverview, key)
 	}
 	wantOverview["totalsScope"] = "request_account_filters"

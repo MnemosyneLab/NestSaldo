@@ -1,8 +1,9 @@
 # Architecture
 
-The planned call path is SwiftUI and AppKit → Swift bridge client → C ABI →
-Go application services → Go repositories and providers. The native adapter
-sits alongside the standalone MCP server.
+The native overview follows SwiftUI and AppKit → Swift bridge client → C ABI →
+Go portfolio services → SQLite. The native QA app uses a statically linked
+Go archive and opens the ledger read-only. The standalone MCP server is a
+separate adapter.
 
 ## Responsibilities
 

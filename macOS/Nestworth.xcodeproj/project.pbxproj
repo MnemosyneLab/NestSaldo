@@ -1,0 +1,505 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 60;
+	objects = {
+		4EF32ACDE1A0A584CE3786BC /* Localization.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "Localization.swift";
+			sourceTree = "<group>";
+		};
+		2BE019D9C895A49086DCA42F /* LocalizationTests.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "LocalizationTests.swift";
+			sourceTree = "<group>";
+		};
+		562F95C6CE42A06B232CA20D /* Assets.xcassets */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder.assetcatalog;
+			path = "Assets.xcassets";
+			sourceTree = "<group>";
+		};
+		48D1AC62E858628701CB0B67 /* AppIcon.icns */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.icns;
+			path = "AppIcon.icns";
+			sourceTree = "<group>";
+		};
+		A65F697B7DEBDCD433830BB2 /* en Localizable.strings */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.strings;
+			path = "en.lproj/Localizable.strings";
+			sourceTree = "<group>";
+			name = "en";
+		};
+		F67885E978045C05C0D9EEF9 /* zh-Hans Localizable.strings */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.strings;
+			path = "zh-Hans.lproj/Localizable.strings";
+			sourceTree = "<group>";
+			name = "zh-Hans";
+		};
+		8E81E9CC937A9CA1A76147B0 /* zh-Hant Localizable.strings */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.strings;
+			path = "zh-Hant.lproj/Localizable.strings";
+			sourceTree = "<group>";
+			name = "zh-Hant";
+		};
+		93B69D9DEDDD6F0F8FE2AF8B /* ja Localizable.strings */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.strings;
+			path = "ja.lproj/Localizable.strings";
+			sourceTree = "<group>";
+			name = "ja";
+		};
+		368666F6CE448CE9BEC8787D /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (A65F697B7DEBDCD433830BB2, F67885E978045C05C0D9EEF9, 8E81E9CC937A9CA1A76147B0, 93B69D9DEDDD6F0F8FE2AF8B,);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+		39E34935FA3AFCC1B36C2934 /* Localization.swift build */ = {
+			isa = PBXBuildFile;
+			fileRef = 4EF32ACDE1A0A584CE3786BC;
+		};
+		89E651FA48B8374712BF1DD3 /* Assets.xcassets build */ = {
+			isa = PBXBuildFile;
+			fileRef = 562F95C6CE42A06B232CA20D;
+		};
+		B8C713A9E9C9DCCB022C338F /* AppIcon.icns build */ = {
+			isa = PBXBuildFile;
+			fileRef = 48D1AC62E858628701CB0B67;
+		};
+		44D64F12F10EA4E38D808735 /* Localizable.strings build */ = {
+			isa = PBXBuildFile;
+			fileRef = 368666F6CE448CE9BEC8787D;
+		};
+		B7F2FD40F1B7BB00048B11B7 /* LocalizationTests.swift build */ = {
+			isa = PBXBuildFile;
+			fileRef = 2BE019D9C895A49086DCA42F;
+		};
+		003A36C276080E208715309B /* NestworthApp.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "NestworthApp.swift";
+			sourceTree = "<group>";
+		};
+		280A7FD833BEC4A41817D755 /* OverviewModels.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "OverviewModels.swift";
+			sourceTree = "<group>";
+		};
+		0A6EBCD78148C13BEB2FCACA /* BridgeClient.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "BridgeClient.swift";
+			sourceTree = "<group>";
+		};
+		1267B65B62EAA56AC83E8957 /* OverviewScreen.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "OverviewScreen.swift";
+			sourceTree = "<group>";
+		};
+		795E7D6DCD2A41FEBE2F54D0 /* AppSidebar.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "AppSidebar.swift";
+			sourceTree = "<group>";
+		};
+		4A7F62CF5FFD43D289ECD610 /* ComponentPreviewScreen.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "ComponentPreviewScreen.swift";
+			sourceTree = "<group>";
+		};
+		96A80D9DBD2641E4A13657B4 /* Info.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = "Info.plist";
+			sourceTree = "<group>";
+		};
+		81BAF295D39FA64980CC02DA /* Nestworth group */ = {
+			isa = PBXGroup;
+			children = (003A36C276080E208715309B, 280A7FD833BEC4A41817D755, 0A6EBCD78148C13BEB2FCACA, 1267B65B62EAA56AC83E8957, 795E7D6DCD2A41FEBE2F54D0, 4A7F62CF5FFD43D289ECD610, 4EF32ACDE1A0A584CE3786BC, 562F95C6CE42A06B232CA20D, 48D1AC62E858628701CB0B67, 368666F6CE448CE9BEC8787D, 96A80D9DBD2641E4A13657B4,);
+			path = "Nestworth";
+			sourceTree = "<group>";
+		};
+		5802DF510954B09964A134E2 /* Nestworth product */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = wrapper.application;
+			path = "Nestworth QA.app";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		87FA41C57F1D000D7FA1B154 /* NestworthApp.swift build */ = {
+			isa = PBXBuildFile;
+			fileRef = 003A36C276080E208715309B;
+		};
+		75340E8941874C4405A4F804 /* OverviewModels.swift build */ = {
+			isa = PBXBuildFile;
+			fileRef = 280A7FD833BEC4A41817D755;
+		};
+		679E848EDD693309E6EC97B5 /* BridgeClient.swift build */ = {
+			isa = PBXBuildFile;
+			fileRef = 0A6EBCD78148C13BEB2FCACA;
+		};
+		45BDE44020FCD5209BEE8148 /* OverviewScreen.swift build */ = {
+			isa = PBXBuildFile;
+			fileRef = 1267B65B62EAA56AC83E8957;
+		};
+		2CA5DEDE69E547148B4C8622 /* AppSidebar.swift build */ = {
+			isa = PBXBuildFile;
+			fileRef = 795E7D6DCD2A41FEBE2F54D0;
+		};
+		BA92258B307E4F798127B5AB /* ComponentPreviewScreen.swift build */ = {
+			isa = PBXBuildFile;
+			fileRef = 4A7F62CF5FFD43D289ECD610;
+		};
+		B6A6261DDDDBD8828C228B19 /* Nestworth sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (87FA41C57F1D000D7FA1B154, 75340E8941874C4405A4F804, 679E848EDD693309E6EC97B5, 45BDE44020FCD5209BEE8148, 2CA5DEDE69E547148B4C8622, BA92258B307E4F798127B5AB, 39E34935FA3AFCC1B36C2934,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		3B42BEF1CE4284E1E91CD029 /* Nestworth frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E61EF73E4AD8A550C92D11B0 /* Nestworth resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (89E651FA48B8374712BF1DD3, B8C713A9E9C9DCCB022C338F, 44D64F12F10EA4E38D808735,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0F4378B279B44F57548DFC44 /* Build Go archive */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ();
+			outputPaths = ("$(DERIVED_FILE_DIR)/NestworthGo/libnestworth.a",);
+			name = "Build Go archive";
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "\"${SRCROOT}/../scripts/build-native-bridge\" \"${DERIVED_FILE_DIR}/NestworthGo\" \"${ARCHS}\"";
+		};
+		339E581E6CF375E4392FBE8D /* Nestworth Debug */ = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings ={
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_MODULE_NAME = "Nestworth";
+				PRODUCT_NAME = "Nestworth QA";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.mnemosynelab.nestworth.qa";
+				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/../bridge/include/NestworthBridge.h";
+				OTHER_LDFLAGS = ("$(inherited)", "$(DERIVED_FILE_DIR)/NestworthGo/libnestworth.a", -framework, CoreFoundation, -framework, Security,);
+				INFOPLIST_KEY_CFBundleDisplayName = "Nestworth QA";
+				INFOPLIST_FILE = Nestworth/Info.plist;
+				ENABLE_DEBUG_DYLIB = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.finance";
+			};
+		};
+		A17794967A2CA2B95FBBC745 /* Nestworth Release */ = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings ={
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_MODULE_NAME = "Nestworth";
+				PRODUCT_NAME = "Nestworth QA";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.mnemosynelab.nestworth.qa";
+				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/../bridge/include/NestworthBridge.h";
+				OTHER_LDFLAGS = ("$(inherited)", "$(DERIVED_FILE_DIR)/NestworthGo/libnestworth.a", -framework, CoreFoundation, -framework, Security,);
+				INFOPLIST_KEY_CFBundleDisplayName = "Nestworth QA";
+				INFOPLIST_FILE = Nestworth/Info.plist;
+				ENABLE_DEBUG_DYLIB = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.finance";
+			};
+		};
+		49674A8520B022A9925CC662 /* Nestworth configs */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (339E581E6CF375E4392FBE8D, A17794967A2CA2B95FBBC745,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		512E7A2AA52CE4B8530EB4C9 /* Nestworth target */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 49674A8520B022A9925CC662;
+			buildPhases = (0F4378B279B44F57548DFC44, B6A6261DDDDBD8828C228B19, 3B42BEF1CE4284E1E91CD029, E61EF73E4AD8A550C92D11B0,);
+			buildRules = ();
+			dependencies = ();
+			name = "Nestworth";
+			productName = "Nestworth";
+			productReference = 5802DF510954B09964A134E2;
+			productType = "com.apple.product-type.application";
+		};
+		691BC5075B8696DB54E38C10 /* OverviewTests.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "OverviewTests.swift";
+			sourceTree = "<group>";
+		};
+		51474DE95AD93B38CB7C083F /* NestworthTests group */ = {
+			isa = PBXGroup;
+			children = (691BC5075B8696DB54E38C10, 2BE019D9C895A49086DCA42F,);
+			path = "NestworthTests";
+			sourceTree = "<group>";
+		};
+		78DF51D5E94E81C88E5DF6C0 /* NestworthTests product */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = wrapper.cfbundle;
+			path = "NestworthTests.xctest";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		BC726671CEF658CA3C4438CA /* OverviewTests.swift build */ = {
+			isa = PBXBuildFile;
+			fileRef = 691BC5075B8696DB54E38C10;
+		};
+		B98FBD35F322135E6F5A59CE /* NestworthTests sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (BC726671CEF658CA3C4438CA, B7F2FD40F1B7BB00048B11B7,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0898CA051898766AB26E7FE7 /* NestworthTests frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B2E032E6AF446DD8C0E544D7 /* NestworthTests resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		34AB821FD9AF6B67C420418F /* NestworthTests proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F6F4DA8D93E88A08220E03B7;
+			proxyType = 1;
+			remoteGlobalIDString = 512E7A2AA52CE4B8530EB4C9;
+			remoteInfo = "Nestworth";
+		};
+		C64BDB941F8726A676ABCD70 /* NestworthTests dependency */ = {
+			isa = PBXTargetDependency;
+			target = 512E7A2AA52CE4B8530EB4C9;
+			targetProxy = 34AB821FD9AF6B67C420418F;
+		};
+		882F91C7D25C1297DE4FB7D8 /* NestworthTests Debug */ = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings ={
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_MODULE_NAME = "NestworthTests";
+				PRODUCT_NAME = "NestworthTests";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.mnemosynelab.nestworth.qa.tests";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Nestworth QA.app/Contents/MacOS/Nestworth QA";
+				BUNDLE_LOADER = "$(TEST_HOST)";
+			};
+		};
+		BC4FF1710326BCEE8904CADB /* NestworthTests Release */ = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings ={
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_MODULE_NAME = "NestworthTests";
+				PRODUCT_NAME = "NestworthTests";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.mnemosynelab.nestworth.qa.tests";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Nestworth QA.app/Contents/MacOS/Nestworth QA";
+				BUNDLE_LOADER = "$(TEST_HOST)";
+			};
+		};
+		639EF5ED34003EE328E92E34 /* NestworthTests configs */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (882F91C7D25C1297DE4FB7D8, BC4FF1710326BCEE8904CADB,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C243E8F582B1C774B70DD337 /* NestworthTests target */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 639EF5ED34003EE328E92E34;
+			buildPhases = (B98FBD35F322135E6F5A59CE, 0898CA051898766AB26E7FE7, B2E032E6AF446DD8C0E544D7,);
+			buildRules = ();
+			dependencies = (C64BDB941F8726A676ABCD70,);
+			name = "NestworthTests";
+			productName = "NestworthTests";
+			productReference = 78DF51D5E94E81C88E5DF6C0;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		0AEDF47AA656B5964FCA3AA3 /* OverviewUITests.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "OverviewUITests.swift";
+			sourceTree = "<group>";
+		};
+		41A5F2D4524C1AAB68F196D7 /* NestworthUITests group */ = {
+			isa = PBXGroup;
+			children = (0AEDF47AA656B5964FCA3AA3,);
+			path = "NestworthUITests";
+			sourceTree = "<group>";
+		};
+		C20E918C492A12ACAB3F1CD1 /* NestworthUITests product */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = wrapper.cfbundle;
+			path = "NestworthUITests.xctest";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		16739228E6AD7B440CE92F64 /* OverviewUITests.swift build */ = {
+			isa = PBXBuildFile;
+			fileRef = 0AEDF47AA656B5964FCA3AA3;
+		};
+		D353E565E338BDC4A5D933CB /* NestworthUITests sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (16739228E6AD7B440CE92F64,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C573C1006BAE920AC65E43A2 /* NestworthUITests frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8C54B8D2785DC220CBA09172 /* NestworthUITests resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8FB695C3C9D0C68ECE2362FF /* NestworthUITests proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F6F4DA8D93E88A08220E03B7;
+			proxyType = 1;
+			remoteGlobalIDString = 512E7A2AA52CE4B8530EB4C9;
+			remoteInfo = "Nestworth";
+		};
+		96D25B77DA623761BC3A5AA2 /* NestworthUITests dependency */ = {
+			isa = PBXTargetDependency;
+			target = 512E7A2AA52CE4B8530EB4C9;
+			targetProxy = 8FB695C3C9D0C68ECE2362FF;
+		};
+		FA684F396B573EA623203BA1 /* NestworthUITests Debug */ = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings ={
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_MODULE_NAME = "NestworthUITests";
+				PRODUCT_NAME = "NestworthUITests";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.mnemosynelab.nestworth.qa.uitests";
+				TEST_TARGET_NAME = "Nestworth";
+			};
+		};
+		0AB3B8595500679E13C44FA2 /* NestworthUITests Release */ = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings ={
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_MODULE_NAME = "NestworthUITests";
+				PRODUCT_NAME = "NestworthUITests";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.mnemosynelab.nestworth.qa.uitests";
+				TEST_TARGET_NAME = "Nestworth";
+			};
+		};
+		CA309FF23D7A1E0775899BF1 /* NestworthUITests configs */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (FA684F396B573EA623203BA1, 0AB3B8595500679E13C44FA2,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A062B2A358F5CED211CF79FC /* NestworthUITests target */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CA309FF23D7A1E0775899BF1;
+			buildPhases = (D353E565E338BDC4A5D933CB, C573C1006BAE920AC65E43A2, 8C54B8D2785DC220CBA09172,);
+			buildRules = ();
+			dependencies = (96D25B77DA623761BC3A5AA2,);
+			name = "NestworthUITests";
+			productName = "NestworthUITests";
+			productReference = C20E918C492A12ACAB3F1CD1;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		FE0A091FDBFB3E9C31B7A1BD /* Products */ = {
+			isa = PBXGroup;
+			children = (5802DF510954B09964A134E2, 78DF51D5E94E81C88E5DF6C0, C20E918C492A12ACAB3F1CD1,);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		179F2225059AAC9EC2BB31FD /* Main group */ = {
+			isa = PBXGroup;
+			children = (81BAF295D39FA64980CC02DA, 51474DE95AD93B38CB7C083F, 41A5F2D4524C1AAB68F196D7, FE0A091FDBFB3E9C31B7A1BD,);
+			sourceTree = "<group>";
+		};
+		40609A412964FFB79DAE9C3A /* Project Debug */ = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings ={
+				SDKROOT = macosx;
+				ARCHS = arm64;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				SWIFT_VERSION = 6.0;
+				ONLY_ACTIVE_ARCH = YES;
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_IDENTITY = "-";
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				MARKETING_VERSION = 2.0.0;
+				CURRENT_PROJECT_VERSION = 1;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				ENABLE_TESTABILITY = YES;
+			};
+		};
+		24B7DFA423B1C8A2130AE03E /* Project Release */ = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings ={
+				SDKROOT = macosx;
+				ARCHS = arm64;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				SWIFT_VERSION = 6.0;
+				ONLY_ACTIVE_ARCH = YES;
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_IDENTITY = "-";
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				MARKETING_VERSION = 2.0.0;
+				CURRENT_PROJECT_VERSION = 1;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+		};
+		AB271FF98378FD9A7626F0E2 /* Project configs */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (40609A412964FFB79DAE9C3A, 24B7DFA423B1C8A2130AE03E,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F6F4DA8D93E88A08220E03B7 /* Project */ = {
+			isa = PBXProject;
+			attributes ={
+				LastUpgradeCheck = 2720;
+				TargetAttributes ={
+					A062B2A358F5CED211CF79FC ={
+						TestTargetID = 512E7A2AA52CE4B8530EB4C9;
+					};
+				};
+			};
+			buildConfigurationList = AB271FF98378FD9A7626F0E2;
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base, "zh-Hans", "zh-Hant", ja,);
+			mainGroup = 179F2225059AAC9EC2BB31FD;
+			productRefGroup = FE0A091FDBFB3E9C31B7A1BD;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (512E7A2AA52CE4B8530EB4C9, C243E8F582B1C774B70DD337, A062B2A358F5CED211CF79FC,);
+		};
+	};
+	rootObject = F6F4DA8D93E88A08220E03B7;
+}

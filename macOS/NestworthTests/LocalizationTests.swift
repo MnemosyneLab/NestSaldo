@@ -1,0 +1,78 @@
+import AppKit
+import Foundation
+import XCTest
+@testable import Nestworth
+
+final class LocalizationTests: XCTestCase {
+    func testEveryBundledLocaleHasExactlyTheTypedKeysAndFormatArguments() throws {
+        let expected = Set(AppText.allCases.map(\.rawValue))
+        let resources = try XCTUnwrap(Bundle.main.resourceURL)
+        let argumentPattern = try NSRegularExpression(pattern: #"%([1-9][0-9]*)\$@"#)
+        let arity: [AppText: Int] = [
+            .placeholder: 1, .missingValues: 1, .dateRange: 2, .labeledValue: 2,
+            .trendCurrency: 1, .trendDaily: 1, .zeroValues: 1, .missingAssetValues: 1,
+            .joinedDetails: 2, .priceMissing: 1, .fxMissing: 2, .balanceMissing: 1,
+            .valuationMissing: 1, .tinyAmount: 3,
+        ]
+        for language in AppLanguage.allCases where language != .system {
+            let folder = resources.appendingPathComponent(language.resourceCode + ".lproj")
+            let file = folder.appendingPathComponent("Localizable.strings")
+            let data = try Data(contentsOf: file)
+            let values = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: String])
+            XCTAssertEqual(Set(values.keys), expected, language.rawValue)
+            let localization = AppLocalization(language)
+            for key in AppText.allCases {
+                let value = try XCTUnwrap(values[key.rawValue], "\(language.rawValue) / \(key.rawValue)")
+                XCTAssertFalse(value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                XCTAssertNotEqual(value, key.rawValue)
+                XCTAssertEqual(localization.text(key), value, "Runtime lookup for \(language.rawValue) / \(key.rawValue)")
+                let matches = argumentPattern.matches(in: value, range: NSRange(value.startIndex..., in: value))
+                let positions = matches.compactMap { match -> Int? in
+                    guard let range = Range(match.range(at: 1), in: value) else { return nil }
+                    return Int(value[range])
+                }
+                let count = arity[key, default: 0]
+                XCTAssertEqual(Set(positions), Set((0..<count).map { $0 + 1 }), "\(language.rawValue) / \(key.rawValue)")
+                XCTAssertEqual(value.filter { $0 == "%" }.count, matches.count, "Only positional string arguments are supported.")
+            }
+        }
+    }
+
+    @MainActor
+    func testBundleIncludesImportedBrandAssets() throws {
+        let icon = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String)
+        let root = try XCTUnwrap(Bundle.main.resourceURL)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(icon).path))
+        XCTAssertNotNil(NSImage(named: "BrandMark"))
+        XCTAssertNotNil(NSImage(named: "BrandWordmark"))
+    }
+
+    func testSystemLanguageMatchesDesktopResolution() {
+        let examples: [(String, AppLanguage)] = [
+            ("en-GB", .english), ("fr-CA", .english), ("ja-JP", .japanese),
+            ("zh", .simplifiedChinese), ("zh_Hans_TW", .simplifiedChinese),
+            ("zh-CN", .simplifiedChinese), ("zh-Hant-CN", .traditionalChinese),
+            ("zh-HK", .traditionalChinese), ("zh_MO", .traditionalChinese),
+            ("zh_TW.UTF-8", .traditionalChinese),
+        ]
+        for (identifier, language) in examples {
+            XCTAssertEqual(AppLanguage.resolve(.system, systemLocale: identifier), language)
+        }
+        XCTAssertEqual(AppLanguage.resolve(.japanese, systemLocale: "en-US"), .japanese)
+    }
+
+    func testParameterizedCopyAndAppearanceCycle() {
+        let english = AppLocalization(.english)
+        let traditional = AppLocalization(.traditionalChinese)
+        let japanese = AppLocalization(.japanese)
+        XCTAssertEqual(english.text(.placeholder, english.text(.overview)), "Overview is not implemented yet.")
+        XCTAssertEqual(traditional.text(.placeholder, traditional.text(.overview)), "總覽頁面待實作")
+        XCTAssertEqual(japanese.text(.fxMissing, "Savings", "USD/JPY"), "Savings・USD/JPY の為替レートを取得できません")
+        XCTAssertEqual(AppAppearance.system.next, .light)
+        XCTAssertEqual(AppAppearance.light.next, .dark)
+        XCTAssertEqual(AppAppearance.dark.next, .system)
+        XCTAssertNil(AppAppearance.system.colorScheme)
+        XCTAssertEqual(AppAppearance.light.colorScheme, .light)
+        XCTAssertEqual(AppAppearance.dark.colorScheme, .dark)
+    }
+}

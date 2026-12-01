@@ -22,9 +22,17 @@ const (
 	ReasonEvidenceUnavailable ValuationReason       = "evidence_unavailable"
 )
 
+// ReferenceDates summarizes the civil dates of observed inputs.
+type ReferenceDates struct {
+	Oldest string `json:"oldest"`
+	Newest string `json:"newest"`
+}
+
 type ValuationQuality struct {
 	// Projected by current Overview without changing the shared quality wire format.
-	OldestCarriedMarketDate *string `json:"-"`
+	OldestCarriedMarketDate *string        `json:"-"`
+	PriceReferenceDates     ReferenceDates `json:"-"`
+	FXReferenceDates        ReferenceDates `json:"-"`
 
 	Availability     ValuationAvailability `json:"availability"`
 	Coverage         ValuationCoverage     `json:"coverage"`

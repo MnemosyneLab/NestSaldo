@@ -50,15 +50,7 @@ func (s *Service) ensureSnapshotCoverage(ctx context.Context, householdID domain
 		}
 		key := day.Format("2006-01-02")
 		snapshot, exists := present[key]
-		dirty := state.DirtyFrom != nil && key >= *state.DirtyFrom && (state.DirtyTo == nil || key <= *state.DirtyTo)
-		// An earlier pending prefix cannot be consumed by this request. Its
-		// coarse dirty range can still include later rows already rebuilt from
-		// this generation. Reuse that evidence on repeat reads; generation zero
-		// and repositories without generation guards retain conservative rebuilds.
-		if dirty && generationAware && state.InputGeneration > 0 && *state.DirtyFrom < left && snapshot.InputGeneration == state.InputGeneration {
-			dirty = false
-		}
-		if !exists || dirty || snapshotNeedsRebuild(snapshot) || snapshot.ResolverPolicyVersion != domain.MarketDataResolverPolicy {
+		if !exists || !usableDailySnapshot(snapshot, state, key, left, generationAware) {
 			if gapStart.IsZero() {
 				gapStart = day
 			}
@@ -97,4 +89,14 @@ func (s *Service) ensureSnapshotCoverage(ctx context.Context, householdID domain
 		})
 	}
 	return nil
+}
+
+// A dirty range can include later rows already rebuilt for the current inputs
+// when the request cannot consume an earlier pending prefix.
+func usableDailySnapshot(snapshot domain.DailyValuationSnapshot, state domain.DailySnapshotState, date, left string, generationAware bool) bool {
+	dirty := state.DirtyFrom != nil && date >= *state.DirtyFrom && (state.DirtyTo == nil || date <= *state.DirtyTo)
+	if dirty && generationAware && state.InputGeneration > 0 && *state.DirtyFrom < left && snapshot.InputGeneration == state.InputGeneration {
+		dirty = false
+	}
+	return !dirty && !snapshotNeedsRebuild(snapshot) && snapshot.ResolverPolicyVersion == domain.MarketDataResolverPolicy
 }

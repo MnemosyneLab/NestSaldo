@@ -1,29 +1,100 @@
 # Local development
 
-The macOS source directory is intended for SwiftUI and AppKit development in
-Xcode. See [backend/go.mod](../backend/go.mod) for the Go version and
-[architecture](architecture.md) for the boundaries between layers. The native
-Xcode target and C bridge build are pending.
+Install Go as pinned in [backend/go.mod](../backend/go.mod) and select Xcode
+27.2 or a compatible full Xcode installation. The native App and Go archive
+target Apple silicon (arm64) and macOS 27.0 or later. Native acceptance
+currently covers macOS 27.2.1. Use `GO_EXECUTABLE` to point the Xcode build
+phase to Go when it is installed outside the standard Homebrew or Go paths.
 
-## Workspace data
+## Package a local Release app
 
-Keep local development and QA files under `.local/` at the repository root.
-For a workflow that opens a ledger or settings, set
-`NESTWORTHUI_DATABASE_PATH` and `NESTWORTHUI_SETTINGS_PATH` to explicit paths in a
-dedicated synthetic run directory before launching. Use separate files for
-each run that needs isolation. The native data directory on macOS is
-`~/Library/Application Support/com.mnemosynelab.nestworth/`. The default
-files are `ledger.sqlite3` and `preferences.json`.
+From the repository root, run:
 
-## Go checks
+```sh
+scripts/macos-build package
+open "dist/Nestworth QA.app"
+```
 
-Run affected packages first. Run broader checks when the change affects shared
-backend behavior. Run these commands from the repository root.
+The command uses the shared Nestworth QA scheme in Release mode, verifies the
+bundle and its signature, and replaces `dist/Nestworth QA.app` after a
+successful build. The app uses the QA bundle ID and ad hoc signing. Each
+package run cleans up its temporary Xcode build directory and reuses the Go
+build and module caches in `.build/` by default.
+
+## Clean local build outputs
+
+```sh
+scripts/macos-build clean               # Preview
+scripts/macos-build clean --apply       # Remove build outputs and keep Go caches
+scripts/macos-build clean --all --apply # Also remove the repo-local Go caches
+```
+
+The cleanup scope is the repository's `.build/` directory. Package the app
+again after a full cleanup to regenerate the build caches. Finish any manual
+Xcode or test builds before running cleanup. Keep packaged apps in `dist/`
+and QA data in `.local/`.
+
+## Native overview QA
+
+Run the following from the repository root. Start each run with a fresh,
+isolated directory. The seed command refuses to open an existing directory.
+
+```sh
+export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+mkdir -p .local/native-overview
+qa_run="$(mktemp -d "$PWD/.local/native-overview/run.XXXXXX")"
+
+for scenario in complete partial empty; do
+  (cd backend && GOWORK=off go run -mod=readonly ./cmd/native-overview-qa-seed \
+    -dir "$qa_run/$scenario" -scenario "$scenario") > "$qa_run/$scenario.json"
+done
+
+xcodebuild -project macOS/Nestworth.xcodeproj -scheme 'Nestworth QA' \
+  -destination 'platform=macOS,arch=arm64' \
+  -derivedDataPath "$PWD/.build/native-overview" build
+
+scripts/launch-native-overview-qa \
+  "$PWD/.build/native-overview/Build/Products/Debug/Nestworth QA.app" \
+  "$qa_run/complete" light normal
+```
+
+The launcher checks the QA bundle ID and the synthetic fixture marker. It
+sets `NESTWORTHUI_DATABASE_PATH` and `NESTWORTHUI_SETTINGS_PATH` to the
+verified files. Pass `dark narrow` for the compact dark window, or use
+`"$qa_run/partial"` for the incomplete ledger. A QA app started without
+both paths opens the same sidebar and shows the ledger setup message in Overview.
+
+The seed emits the Go desktop DTOs used as the verification reference.
+On the partial ledger, assets are known to total CNY 120, liabilities
+are CNY 5, and the known net worth is CNY 115. There are two missing
+asset values and one true zero. The 60/40/20 rows represent stocks and cash,
+and the two Savings accounts retain different IDs. The seed publishes
+closed-day snapshots for charts, including verified days before the
+partial ledger's recent gaps.
+
+## Validation
+
+With the same fresh fixture paths, run:
 
 ```sh
 (cd backend && GOWORK=off go test -mod=readonly ./...)
 (cd backend && GOWORK=off go vet -mod=readonly ./...)
+scripts/test-native-bridge "$qa_run"
+
+scripts/test-native-overview "$qa_run" "$PWD/.build/native-overview"
 ```
 
-Format changed Go files with `gofmt`. Record which checks ran and which need
-a later native verification pass in the pull request.
+The C test compares actual ABI reads with the decoded Go DTOs and checks that
+the database and preferences bytes remain unchanged. It also exercises
+invalid arguments, response ownership and concurrent session shutdown.
+The macOS tests compare accessible amounts, coverage, dates, and account
+identity with Go, exercise empty/error/retry states, check routing from both sidebar widths,
+and verify the three original PNGs in
+`"$qa_run/screenshots"`. The Debug QA app captures its own visible window at
+backing resolution. The test launcher supplies the isolated file paths through Launch Services
+and the UI tests attach to the running QA bundle. A logged-in graphical macOS
+session is needed. The app in this scheme is intended for QA and has no UI for writes,
+onboarding, historical snapshot maintenance or market refresh.
+
+Keep QA files under `.local/` and generated build output under `.build/`.
+Format changed Go files with `gofmt`.

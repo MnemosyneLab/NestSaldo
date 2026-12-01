@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
@@ -206,6 +207,14 @@ type closedTrendWindow struct {
 	snapshots      []domain.DailyValuationSnapshot
 }
 
+type readOnlyTrendKey struct{}
+
+// WithReadOnlyTrend excludes snapshot maintenance in a read-only desktop session.
+// Dirty and unpublished days remain gaps. Other callers retain maintenance.
+func WithReadOnlyTrend(ctx context.Context) context.Context {
+	return context.WithValue(ctx, readOnlyTrendKey{}, true)
+}
+
 func (s *Service) closedTrendWindow(ctx context.Context, trendRange domain.TrendRange) (*closedTrendWindow, error) {
 	bootstrap, err := s.Bootstrap(ctx)
 	if err != nil {
@@ -253,8 +262,12 @@ func (s *Service) closedTrendWindow(ctx context.Context, trendRange domain.Trend
 	if first.After(last) {
 		return window, nil
 	}
-	if err := s.ensureClosedDaySnapshots(ctx, first.Format("2006-01-02"), last.Format("2006-01-02")); err != nil {
-		return nil, err
+	readOnly, _ := ctx.Value(readOnlyTrendKey{}).(bool)
+	left := first.Format(time.DateOnly)
+	if !readOnly {
+		if err := s.ensureClosedDaySnapshots(ctx, left, last.Format(time.DateOnly)); err != nil {
+			return nil, err
+		}
 	}
 	// The repository filters local-date labels, independently of UTC offsets.
 	sinceDate, _ := time.Parse("2006-01-02", first.Format("2006-01-02"))
@@ -266,6 +279,12 @@ func (s *Service) closedTrendWindow(ctx context.Context, trendRange domain.Trend
 	snapshots, err := s.repository.ListDailyValuationSnapshots(ctx, bootstrap.Household.ID, sinceDate, untilDate)
 	if err != nil {
 		return nil, err
+	}
+	if readOnly {
+		_, generationAware := s.repository.(GenerationAwareSnapshotRepository)
+		snapshots = slices.DeleteFunc(snapshots, func(snapshot domain.DailyValuationSnapshot) bool {
+			return !usableDailySnapshot(snapshot, generationBefore, snapshot.LocalDate, left, generationAware)
+		})
 	}
 	// Hydrate only selected immutable evidence, without panorama profile limits.
 	if len(snapshots) > 0 {

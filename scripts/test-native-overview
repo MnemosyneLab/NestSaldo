@@ -1,0 +1,75 @@
+#!/bin/bash
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+qa_run="${1:?usage: test-native-overview SEED_RUN_DIR [DERIVED_DATA_DIR]}"
+qa_run="$(cd "$qa_run" && pwd -P)"
+derived="${2:-$root/.build/native-overview}"
+mkdir -p "$derived" "$qa_run/results" "$qa_run/screenshots"
+derived="$(cd "$derived" && pwd -P)"
+app="$derived/Build/Products/Debug/Nestworth QA.app"
+xcode=(xcodebuild -project "$root/macOS/Nestworth.xcodeproj" -scheme 'Nestworth QA'
+       -destination 'platform=macOS,arch=arm64' -derivedDataPath "$derived"
+       -parallel-testing-enabled NO)
+
+"${xcode[@]}" build-for-testing
+"${xcode[@]}" -only-testing:NestworthTests -resultBundlePath "$qa_run/results/unit.xcresult" test-without-building
+
+export TEST_RUNNER_NATIVE_OVERVIEW_QA_RUN="$qa_run"
+export TEST_RUNNER_NATIVE_OVERVIEW_QA_APP="$app"
+
+wait_for_line() {
+    local pid="$1" log="$2" marker="$3" deadline=$((SECONDS + 45))
+    while kill -0 "$pid" 2>/dev/null && (( SECONDS < deadline )); do
+        if grep -q "$marker" "$log"; then return 0; fi
+        sleep 0.2
+    done
+    return 1
+}
+
+ui_test() {
+    local name="$1" scenario="$2" appearance="$3" window="$4" capture="${5:-}"
+    local log="$qa_run/results/$name.log" retry_db="" capture_path=""
+    if [[ -n "$capture" ]]; then capture_path="$qa_run/screenshots/$capture.png"; fi
+    export TEST_RUNNER_NATIVE_OVERVIEW_QA_CAPTURE="$capture_path"
+    if [[ "$scenario" == retry ]]; then
+        retry_db="$(mktemp -d "$qa_run/retry.XXXXXX")/ledger.sqlite3"
+        export TEST_RUNNER_NATIVE_OVERVIEW_RETRY_DATABASE="$retry_db"
+    fi
+    "${xcode[@]}" "-only-testing:NestworthUITests/OverviewUITests/$name" \
+        -resultBundlePath "$qa_run/results/$name.xcresult" test-without-building > "$log" 2>&1 &
+    local pid=$!
+    if wait_for_line "$pid" "$log" 'NESTWORTH_QA_LAUNCH_READY'; then
+        if [[ "$scenario" == retry ]]; then
+            /usr/bin/open -n "$app" \
+                --env "NESTWORTHUI_DATABASE_PATH=$retry_db" \
+                --env "NESTWORTHUI_SETTINGS_PATH=$qa_run/complete/preferences.json" \
+                --env "NESTWORTHUI_QA_LANGUAGE=en"
+            if wait_for_line "$pid" "$log" 'NESTWORTH_QA_RETRY_READY'; then
+                cp "$qa_run/complete/ledger.sqlite3" "$retry_db.staging"
+                mv "$retry_db.staging" "$retry_db"
+            fi
+        elif [[ "$scenario" == unconfigured ]]; then
+            /usr/bin/open -n "$app" \
+                --env "NESTWORTHUI_DATABASE_PATH=" \
+                --env "NESTWORTHUI_SETTINGS_PATH=" \
+                --env "NESTWORTHUI_QA_LANGUAGE=en"
+        else
+            NESTWORTHUI_QA_LANGUAGE=en NESTWORTHUI_QA_CAPTURE_PATH="$capture_path" \
+                "$root/scripts/launch-native-overview-qa" "$app" "$qa_run/$scenario" "$appearance" "$window"
+        fi
+    fi
+    local status=0
+    wait "$pid" || status=$?
+    cat "$log"
+    return "$status"
+}
+
+ui_test testCompleteLightMatchesGoReadback complete light normal 01-overview-light
+ui_test testNarrowDark complete dark narrow 02-overview-narrow-dark
+ui_test testPartialDisplaysKnownAmountsAndTrendGap partial light normal 03-overview-partial-light
+ui_test testEmptyLedger empty light normal
+ui_test testMissingLedgerThenRetryReadsRealFixture retry light normal
+ui_test testSidebarCollapseKeepsNavigationAndLedger complete light normal
+ui_test testUnconfiguredLaunchUsesOverviewRoute unconfigured system normal
+ui_test testComponentPreviewWorksWithoutLedger unconfigured system normal
