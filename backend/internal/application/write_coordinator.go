@@ -111,9 +111,13 @@ func (c *WriteCoordinator) releasePreviewRead() {
 }
 
 func (c *WriteCoordinator) previewToken() string {
+	return c.previewTokenOffset(0)
+}
+
+func (c *WriteCoordinator) previewTokenOffset(next uint64) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.nonce + ":" + strconv.FormatUint(c.revision, 10)
+	return c.nonce + ":" + strconv.FormatUint(c.revision+next, 10)
 }
 
 func (c *WriteCoordinator) acquireExclusive(epoch *atomic.Uint64) error {

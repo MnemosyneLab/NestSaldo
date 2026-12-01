@@ -720,6 +720,16 @@ func (s *Service) AppendManualInstrumentQuote(ctx context.Context, instrumentID 
 }
 
 func (s *Service) SetFXPreference(ctx context.Context, currencyA, currencyB, source string) (domain.FXPreference, error) {
+	preference, err := s.SetFXPreferenceWithReceipt(ctx, currencyA, currencyB, source)
+	if err != nil {
+		return domain.FXPreference{}, err
+	}
+	return preference, nil
+}
+
+// SetFXPreferenceWithReceipt returns a committed source choice even when a
+// later metal repricing fails. Consumers can report that repair separately.
+func (s *Service) SetFXPreferenceWithReceipt(ctx context.Context, currencyA, currencyB, source string) (domain.FXPreference, error) {
 	ctx, unlock, err := s.beginLedgerWrite(ctx)
 	if err != nil {
 		return domain.FXPreference{}, err
@@ -756,10 +766,10 @@ func (s *Service) SetFXPreference(ctx context.Context, currencyA, currencyB, sou
 	if saveErr != nil {
 		return domain.FXPreference{}, saveErr
 	}
+	defer s.invalidateAnalysis()
 	if err := s.repriceMetalsForFX(ctx, household.ID, a, b); err != nil {
-		return domain.FXPreference{}, err
+		return preference, err
 	}
-	s.invalidateAnalysis()
 	return preference, nil
 }
 
@@ -822,10 +832,10 @@ func (s *Service) AppendManualFXQuoteWithReceipt(ctx context.Context, baseCurren
 	if err := s.repository.AppendFXQuote(ctx, fxQuote); err != nil {
 		return domain.FXQuote{}, err
 	}
+	defer s.invalidateAnalysis()
 	if err := s.repriceMetalsForFX(ctx, household.ID, base, quoteCurrencyCode); err != nil {
 		return fxQuote, err
 	}
-	s.invalidateAnalysis()
 	return fxQuote, nil
 }
 

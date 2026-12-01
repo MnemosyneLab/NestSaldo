@@ -10,6 +10,8 @@ import (
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
+type localMetalFXOnlyKey struct{}
+
 func (s *Service) runMarketDataSync(ctx context.Context, job *syncJobState, request SyncRequest, work *marketSyncWork) {
 	ctx = withMetalFetchCache(ctx)
 	if work != nil {
@@ -34,6 +36,21 @@ func (s *Service) runMarketDataSync(ctx context.Context, job *syncJobState, requ
 	})
 	if aborted(ctx) || !s.jobMayWrite(job) {
 		phase = SyncPhaseCancelled
+		return
+	}
+	if request.LatestOnly {
+		ctx = context.WithValue(ctx, localMetalFXOnlyKey{}, true)
+		if !s.runLatestSyncPhases(ctx, job, request, work, nil) || !s.jobMayWrite(job) {
+			phase = SyncPhaseCancelled
+			return
+		}
+		s.syncMu.Lock()
+		blocked := len(job.snapshot.Blockers) != 0 || job.rateLimited
+		s.syncMu.Unlock()
+		outcome, phase = SyncOutcomeSucceeded, SyncPhaseComplete
+		if blocked {
+			outcome = SyncOutcomePartial
+		}
 		return
 	}
 
@@ -106,23 +123,7 @@ func (s *Service) runMarketDataSync(ctx context.Context, job *syncJobState, requ
 		return
 	}
 
-	if request.Scope != SyncScopeFX {
-		s.publishSync(job, SyncEventProgress, func() {
-			job.snapshot.Phase = SyncPhaseLatestInstruments
-		})
-		s.runSyncLatest(ctx, job, request, work, RefreshInstrumentTarget, stopped)
-	}
-	if aborted(ctx) {
-		phase = SyncPhaseCancelled
-		return
-	}
-	if request.Scope != SyncScopeInstrument {
-		s.publishSync(job, SyncEventProgress, func() {
-			job.snapshot.Phase = SyncPhaseLatestFX
-		})
-		s.runSyncLatest(ctx, job, request, work, RefreshFXTarget, stopped)
-	}
-	if aborted(ctx) {
+	if !s.runLatestSyncPhases(ctx, job, request, work, stopped) {
 		phase = SyncPhaseCancelled
 		return
 	}
@@ -196,6 +197,21 @@ func (s *Service) runMarketDataSync(ctx context.Context, job *syncJobState, requ
 	default:
 		outcome, phase = SyncOutcomeSucceeded, SyncPhaseComplete
 	}
+}
+
+func (s *Service) runLatestSyncPhases(ctx context.Context, job *syncJobState, request SyncRequest, work *marketSyncWork, stopped map[string]string) bool {
+	if request.Scope != SyncScopeFX {
+		s.publishSync(job, SyncEventProgress, func() { job.snapshot.Phase = SyncPhaseLatestInstruments })
+		s.runSyncLatest(ctx, job, request, work, RefreshInstrumentTarget, stopped)
+	}
+	if aborted(ctx) {
+		return false
+	}
+	if request.Scope != SyncScopeInstrument {
+		s.publishSync(job, SyncEventProgress, func() { job.snapshot.Phase = SyncPhaseLatestFX })
+		s.runSyncLatest(ctx, job, request, work, RefreshFXTarget, stopped)
+	}
+	return !aborted(ctx)
 }
 
 func (s *Service) finishSync(job *syncJobState, phase, outcome string) {
@@ -658,7 +674,13 @@ func (s *Service) runSyncLatest(ctx context.Context, job *syncJobState, request 
 				}
 				failedDetails[item.TargetKey] = item
 			}
-			s.publishSync(job, SyncEventItem, func() { job.snapshot.Items = append(job.snapshot.Items, item); job.snapshot.Current = nil })
+			s.publishSync(job, SyncEventItem, func() {
+				job.snapshot.Items = append(job.snapshot.Items, item)
+				job.snapshot.Current = nil
+				if request.LatestOnly {
+					job.snapshot.CompletedTargets++
+				}
+			})
 		}
 	})
 	if aborted(ctx) {
@@ -677,7 +699,9 @@ func (s *Service) runSyncLatest(ctx context.Context, job *syncJobState, request 
 			completed = append(completed, target)
 		}
 	}
-	s.publishSync(job, SyncEventProgress, func() { job.snapshot.CompletedRequests += s.latestRequestEstimate(ctx, completed) })
+	s.publishSync(job, SyncEventProgress, func() {
+		job.snapshot.CompletedRequests += s.latestRequestEstimate(ctx, completed)
+	})
 	s.applyLatestRefreshResult(job, result, failedDetails)
 }
 

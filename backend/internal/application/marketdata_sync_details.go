@@ -7,6 +7,57 @@ import (
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
+// A latest-only approval contains every potential provider request. Metals
+// with an automatic FX dependency belong to a full repair, or can use a known
+// local manual/agent rate without expanding the approved provider scope.
+func (s *Service) approveLatestTargets(ctx context.Context, targets []refreshTarget, preview *SyncPlanPreview) ([]refreshTarget, error) {
+	approved := make([]refreshTarget, 0, len(targets))
+	for _, target := range targets {
+		if target.skip {
+			approved = append(approved, target)
+			continue
+		}
+		item := refreshDetail(target)
+		code, reason := s.latestTargetProviderBlock(ctx, target)
+		if code == "" && target.kind == RefreshInstrumentTarget && target.instrument.UsesMetalConversion() && target.instrument.QuoteCurrency != "USD" {
+			fx, err := s.CurrentFXQuote(ctx, "USD", target.instrument.QuoteCurrency)
+			if err != nil {
+				return nil, err
+			}
+			if fx == nil || fx.SourceKind == domain.QuoteSourceProvider {
+				code, reason = "metal_fx_dependency", "metal_fx_dependency_requires_full_repair"
+			}
+		}
+		if code == "" {
+			approved = append(approved, target)
+			continue
+		}
+		preview.Unresolved = append(preview.Unresolved, newSyncBlocker(item, code, reason))
+	}
+	return approved, nil
+}
+
+func (s *Service) latestTargetProviderBlock(ctx context.Context, target refreshTarget) (string, string) {
+	marketData := s.marketDataSnapshot(ctx, target)
+	if marketData.registry == nil {
+		return string(domain.ErrUnavailable), "provider_unavailable"
+	}
+	provider, err := marketData.registry.Resolve(refreshProviderKey(target, marketData))
+	if err != nil || provider == nil {
+		return string(domain.ErrUnavailable), "provider_unavailable"
+	}
+	capabilities := provider.Capabilities()
+	if (target.kind == RefreshFXTarget && !capabilities.LatestFX) || (target.kind == RefreshInstrumentTarget && !capabilities.LatestInstrument) {
+		return string(domain.ErrUnavailable), "latest_capability_unavailable"
+	}
+	if status, ok := provider.(ProviderLocalStatus); ok {
+		if code, reason := status.LocalConfigStatus(ctx); code != "" && code != ProviderConfigOK {
+			return code, reason
+		}
+	}
+	return "", ""
+}
+
 // Both preview and execution use the same local latest-price eligibility rules.
 func (s *Service) syncLatestTargets(ctx context.Context, request SyncRequest) ([]refreshTarget, error) {
 	snapshot, err := s.repository.ReadPortfolioSnapshot(ctx, domain.AccountFilter{IncludeArchived: true})
