@@ -1,8 +1,8 @@
 # NestworthUI
 
 NestworthUI is the repository for the next native macOS version of Nestworth.
-The SwiftUI and AppKit QA application shows a read-only overview from the Go
-backend maintained in this repository.
+The SwiftUI and AppKit application opens a native navigation sidebar. Its
+QA launcher opens a read-only overview from the Go backend.
 
 | Directory | Contents |
 | --- | --- |

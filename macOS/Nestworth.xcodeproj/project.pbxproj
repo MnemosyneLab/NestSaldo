@@ -28,9 +28,15 @@
 			path = "OverviewScreen.swift";
 			sourceTree = "<group>";
 		};
+		795E7D6DCD2A41FEBE2F54D0 /* AppSidebar.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "AppSidebar.swift";
+			sourceTree = "<group>";
+		};
 		81BAF295D39FA64980CC02DA /* Nestworth group */ = {
 			isa = PBXGroup;
-			children = (003A36C276080E208715309B, 280A7FD833BEC4A41817D755, 0A6EBCD78148C13BEB2FCACA, 1267B65B62EAA56AC83E8957,);
+			children = (003A36C276080E208715309B, 280A7FD833BEC4A41817D755, 0A6EBCD78148C13BEB2FCACA, 1267B65B62EAA56AC83E8957, 795E7D6DCD2A41FEBE2F54D0,);
 			path = "Nestworth";
 			sourceTree = "<group>";
 		};
@@ -56,10 +62,14 @@
 			isa = PBXBuildFile;
 			fileRef = 1267B65B62EAA56AC83E8957;
 		};
+		2CA5DEDE69E547148B4C8622 /* AppSidebar.swift build */ = {
+			isa = PBXBuildFile;
+			fileRef = 795E7D6DCD2A41FEBE2F54D0;
+		};
 		B6A6261DDDDBD8828C228B19 /* Nestworth sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (87FA41C57F1D000D7FA1B154, 75340E8941874C4405A4F804, 679E848EDD693309E6EC97B5, 45BDE44020FCD5209BEE8148,);
+			files = (87FA41C57F1D000D7FA1B154, 75340E8941874C4405A4F804, 679E848EDD693309E6EC97B5, 45BDE44020FCD5209BEE8148, 2CA5DEDE69E547148B4C8622,);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		3B42BEF1CE4284E1E91CD029 /* Nestworth frameworks */ = {

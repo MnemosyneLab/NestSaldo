@@ -34,7 +34,7 @@ The launcher checks the QA bundle ID and the synthetic fixture marker. It
 sets `NESTWORTHUI_DATABASE_PATH` and `NESTWORTHUI_SETTINGS_PATH` to the
 verified files. Pass `dark narrow` for the compact dark window, or use
 `"$qa_run/partial"` for the incomplete ledger. A QA app started without
-both paths shows its unconfigured state.
+both paths shows the navigation sidebar and placeholder pages.
 
 The seed emits the Go desktop DTOs used as the verification reference.
 On the partial ledger, assets are known to total CNY 120, liabilities

@@ -10,9 +10,15 @@ struct NestworthApp: App {
     var body: some Scene {
         let narrow = environment["NESTWORTHUI_QA_WINDOW"] == "narrow"
         Window("Nestworth QA", id: "overview") {
-            OverviewScreen(paths: LedgerPaths(environment: environment))
-                .preferredColorScheme(appearance)
-                .frame(minWidth: 400, minHeight: 460)
+            Group {
+                if let paths = LedgerPaths(environment: environment) {
+                    OverviewScreen(paths: paths)
+                } else {
+                    AppSidebar()
+                }
+            }
+            .preferredColorScheme(appearance)
+            .frame(minWidth: 400, minHeight: 460)
         }
         .defaultSize(width: narrow ? 480 : 1050, height: narrow ? 1070 : 790)
         .defaultLaunchBehavior(.presented)

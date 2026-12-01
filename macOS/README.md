@@ -2,9 +2,9 @@
 
 Open `Nestworth.xcodeproj` and select the shared **Nestworth QA** scheme.
 It builds an ad hoc signed macOS app named **Nestworth QA**
-(`com.mnemosynelab.nestworth.qa`). SwiftUI owns the read-only overview
-and Swift Charts renders the net worth trend. The Swift bridge calls the
-statically linked Go backend off the main thread.
+(`com.mnemosynelab.nestworth.qa`). Launch it directly to open the
+SwiftUI sidebar and placeholder pages. The native overview QA launcher
+opens the read-only Go overview with explicit synthetic ledger paths.
 
 See the [native overview QA workflow](../docs/development.md#native-overview-qa)
 for the build, isolated seed, launch and test commands.
