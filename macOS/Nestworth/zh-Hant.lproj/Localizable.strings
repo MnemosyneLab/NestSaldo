@@ -266,7 +266,7 @@
 "catalog.charts.liabilitiesSubtitle" = "環形面積使用餘額絕對值，明細保留負債符號。";
 "catalog.charts.compositionSample" = "組成範例";
 "catalog.charts.crowded" = "展開資產類別";
-"catalog.charts.compositionFallback" = "橫條顯示所有類別。";
+"catalog.charts.compositionFallback" = "橫條圖顯示可繪製的類別。";
 "catalog.charts.compositionExcluded" = "%1$@ 個零餘額 · %2$@ 個暫無可繪製餘額";
 "catalog.charts.noSlices" = "沒有可繪製的餘額";
 "catalog.charts.mortgage" = "房貸";

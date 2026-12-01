@@ -266,7 +266,7 @@
 "catalog.charts.liabilitiesSubtitle" = "扇形の大きさは残高の絶対値で、詳細には負債の符号を表示します。";
 "catalog.charts.compositionSample" = "内訳サンプル";
 "catalog.charts.crowded" = "資産の分類を展開";
-"catalog.charts.compositionFallback" = "横棒で全分類を表示します。";
+"catalog.charts.compositionFallback" = "描画できる項目を横棒で表示します。";
 "catalog.charts.compositionExcluded" = "残高ゼロ %1$@ 件 · 表示可能な残高なし %2$@ 件";
 "catalog.charts.noSlices" = "表示できる残高がありません";
 "catalog.charts.mortgage" = "住宅ローン";

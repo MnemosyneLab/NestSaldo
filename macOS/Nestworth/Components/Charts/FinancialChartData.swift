@@ -28,6 +28,45 @@ struct FinancialChartRow: Identifiable {
     }
 }
 
+enum CategoryDonutSide {
+    case assets, liabilities
+
+    fileprivate func sectorSize(_ value: Double) -> Double? {
+        switch self {
+        case .assets: value > 0 ? value : nil
+        case .liabilities: value < 0 ? abs(value) : nil
+        }
+    }
+}
+
+struct CategoryDonutPlot {
+    struct Slice: Identifiable {
+        let row: FinancialChartRow
+        let sectorSize: Double
+        var id: String { row.id }
+    }
+
+    enum Presentation {
+        case sectors([Slice])
+        case bars([FinancialChartRow])
+    }
+
+    let presentation: Presentation
+    let zeroCount: Int
+    let unplottedCount: Int
+
+    init(rows: [FinancialChartRow], side: CategoryDonutSide) {
+        let slices = rows.compactMap { row -> Slice? in
+            guard let coordinate = row.coordinate, let size = side.sectorSize(coordinate) else { return nil }
+            return Slice(row: row, sectorSize: size)
+        }
+        // Only sector geometry uses the magnitude. The fallback keeps each signed source row.
+        presentation = slices.count > 6 ? .bars(slices.map(\.row)) : .sectors(slices)
+        zeroCount = rows.filter { $0.coordinate == 0 }.count
+        unplottedCount = rows.count - zeroCount - slices.count
+    }
+}
+
 struct DailyChartPoint: Identifiable {
     let date: Date
     let row: FinancialChartRow

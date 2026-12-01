@@ -114,43 +114,26 @@ struct CategoryBarChart: View {
     }
 }
 
-enum CategoryDonutSide {
-    case assets, liabilities
-
-    func sectorSize(_ value: Double) -> Double? {
-        switch self {
-        case .assets: value > 0 ? value : nil
-        case .liabilities: value < 0 ? abs(value) : nil
-        }
-    }
-}
-
 struct CategoryDonutChart: View {
     let rows: [FinancialChartRow]
     let side: CategoryDonutSide
     let strings: AppLocalization
     @Binding var selection: String?
 
-    private struct Slice: Identifiable {
-        let row: FinancialChartRow
-        let sectorSize: Double
-        var id: String { row.id }
-    }
+    private typealias Slice = CategoryDonutPlot.Slice
 
     var body: some View {
-        let slices: [Slice] = rows.compactMap { row in
-            guard let value = row.coordinate, let size = side.sectorSize(value) else { return nil }
-            return Slice(row: row, sectorSize: size)
-        }
+        let plot = CategoryDonutPlot(rows: rows, side: side)
         VStack(alignment: .leading, spacing: 10) {
-            if slices.isEmpty {
+            switch plot.presentation {
+            case .sectors(let slices) where slices.isEmpty:
                 ContentUnavailableView(strings.catalog("catalog.charts.noSlices"), systemImage: "chart.pie")
-            } else if slices.count > 6 {
+            case .bars(let eligibleRows):
                 Text(strings.catalog("catalog.charts.compositionFallback"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                CategoryBarChart(rows: rows, orientation: .horizontal, strings: strings, selection: $selection)
-            } else {
+                CategoryBarChart(rows: eligibleRows, orientation: .horizontal, strings: strings, selection: $selection)
+            case .sectors(let slices):
                 sectors(slices)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 12) { legend(slices) }
@@ -159,11 +142,9 @@ struct CategoryDonutChart: View {
                     }
                 }
             }
-            let zeroCount = rows.filter { $0.coordinate == 0 }.count
-            let unplottedCount = rows.count - zeroCount - slices.count
-            if zeroCount > 0 || unplottedCount > 0 {
+            if plot.zeroCount > 0 || plot.unplottedCount > 0 {
                 Text(strings.catalog("catalog.charts.compositionExcluded",
-                                     strings.count(zeroCount), strings.count(unplottedCount)))
+                                     strings.count(plot.zeroCount), strings.count(plot.unplottedCount)))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

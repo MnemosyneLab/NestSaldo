@@ -266,7 +266,7 @@
 "catalog.charts.liabilitiesSubtitle" = "Sector sizes show absolute balances. Details retain the liability sign.";
 "catalog.charts.compositionSample" = "Composition sample";
 "catalog.charts.crowded" = "Expanded asset categories";
-"catalog.charts.compositionFallback" = "The full set of categories is shown as horizontal bars.";
+"catalog.charts.compositionFallback" = "Plottable categories are shown as horizontal bars.";
 "catalog.charts.compositionExcluded" = "%1$@ zero balances · %2$@ without a plottable balance";
 "catalog.charts.noSlices" = "No balances to plot";
 "catalog.charts.mortgage" = "Mortgage";

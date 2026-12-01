@@ -37,6 +37,8 @@ private enum FinancialChartChecks {
         precondition(MoneyText.percentage("-0.000", strings: strings) == "0.000%")
         precondition(MoneyText.direction(of: "-0.00000000001") == -1)
 
+        checkCrowdedComposition(strings)
+
         if let fixturePath = CommandLine.arguments.dropFirst().first {
             let root = URL(filePath: fixturePath, directoryHint: .isDirectory)
             let decoder = JSONDecoder()
@@ -50,6 +52,45 @@ private enum FinancialChartChecks {
                 $0.row.state == .knownSubtotal && $0.row.amount?.amount == "115" && $0.row.coordinate == nil
             })
         }
-        print("Financial chart selection, exact display, civil dates, and Go valuation mapping passed.")
+        print("Financial chart selection, crowded composition, exact display, civil dates, and Go valuation mapping passed.")
+    }
+
+    private static func checkCrowdedComposition(_ strings: AppLocalization) {
+        func row(_ id: String, _ amount: String?, state: ChartValueState = .verified) -> FinancialChartRow {
+            FinancialChartRow(id: id, label: id, amount: amount.map { Money(amount: $0, currency: "CNY") }, state: state)
+        }
+
+        let assets = (1...7).map { row("asset-\($0)", "\($0).1234567800", state: $0 == 7 ? .provisional : .verified) }
+        let liabilities = (1...7).map { row("liability-\($0)", "-\($0).8765432100") }
+        let excluded = [
+            row("zero", "0.000"),
+            row("known-asset", "50", state: .knownSubtotal),
+            row("known-liability", "-60", state: .knownSubtotal),
+            row("missing", nil, state: .missing),
+            row("unavailable-liability", "-90", state: .missing),
+        ]
+        let mixed = zip(assets, liabilities).flatMap { [$0.0, $0.1] } + excluded
+        let cases: [(CategoryDonutSide, [FinancialChartRow])] = [(.assets, assets), (.liabilities, liabilities)]
+        for (side, expected) in cases {
+            let crowded = CategoryDonutPlot(rows: mixed, side: side)
+            guard case .bars(let plotted) = crowded.presentation else {
+                preconditionFailure("Seven eligible categories must use the horizontal fallback.")
+            }
+            precondition(plotted.map(\.id) == expected.map(\.id))
+            precondition(plotted.map(\.amount) == expected.map(\.amount))
+            precondition(plotted.map(\.state) == expected.map(\.state))
+            precondition(crowded.zeroCount == 1 && crowded.unplottedCount == 11)
+            if side == .liabilities {
+                precondition(plotted.allSatisfy { ($0.coordinate ?? 0) < 0 && $0.amount?.display(strings).hasPrefix("−") == true })
+            }
+
+            let reduced = Array(expected.dropLast())
+            let compact = CategoryDonutPlot(rows: reduced + excluded, side: side)
+            guard case .sectors(let slices) = compact.presentation else {
+                preconditionFailure("Six eligible categories must fit in the donut.")
+            }
+            precondition(slices.map(\.id) == reduced.map(\.id))
+            precondition(slices.allSatisfy { $0.sectorSize > 0 })
+        }
     }
 }
