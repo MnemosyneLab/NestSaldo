@@ -34,6 +34,7 @@ private final class OverviewModel: ObservableObject {
 
 struct OverviewScreen: View {
     let paths: LedgerPaths?
+    let strings: AppLocalization
     @StateObject private var model = OverviewModel()
     @Environment(\.colorScheme) private var colorScheme
 
@@ -42,29 +43,35 @@ struct OverviewScreen: View {
             Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
             switch model.state {
             case .unconfigured:
-                ContentUnavailableView("No ledger selected", systemImage: "folder",
-                    description: Text("Use the native overview QA launcher to open a synthetic ledger."))
+                ContentUnavailableView {
+                    Label(strings.text(.ledgerUnconfigured), systemImage: "folder")
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(strings.text(.ledgerUnconfigured))
+                        .accessibilityIdentifier("overview-unconfigured")
+                } description: {
+                    Text(strings.text(.ledgerUnconfiguredDetail))
+                }
             case .loading:
-                ProgressView("Reading ledger…").accessibilityIdentifier("overview-loading")
+                ProgressView(strings.text(.ledgerLoading)).accessibilityIdentifier("overview-loading")
             case .empty:
                 ContentUnavailableView {
-                    Label("Your ledger is empty", systemImage: "tray")
+                    Label(strings.text(.ledgerEmpty), systemImage: "tray")
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Your ledger is empty")
+                        .accessibilityLabel(strings.text(.ledgerEmpty))
                         .accessibilityIdentifier("overview-empty")
                 } description: {
-                    Text("There are no accounts to include in the overview.")
+                    Text(strings.text(.ledgerEmptyDetail))
                 }
             case .failed(let failure):
                 ContentUnavailableView {
-                    Label(failure.title, systemImage: "exclamationmark.circle")
+                    Label(strings.text(failure.title), systemImage: "exclamationmark.circle")
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(Text(failure.title))
+                        .accessibilityLabel(Text(strings.text(failure.title)))
                         .accessibilityIdentifier("overview-error-title")
                 } description: {
-                    Text(failure.detail)
+                    Text(strings.text(failure.detail))
                 } actions: {
-                    Button("Try Again") { model.load(paths) }
+                    Button(strings.text(.retry)) { model.load(paths) }
                         .keyboardShortcut(.defaultAction)
                         .accessibilityIdentifier("overview-retry")
                 }
@@ -86,10 +93,6 @@ struct OverviewScreen: View {
     private func dashboard(_ page: OverviewPage) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                Text("Overview")
-                    .font(.system(size: 34, weight: .semibold, design: .default))
-                    .accessibilityAddTraits(.isHeader)
-
                 summary(page.overview)
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: 18) {
@@ -111,18 +114,18 @@ struct OverviewScreen: View {
 
     private func summary(_ overview: Overview) -> some View {
         VStack(alignment: .leading, spacing: 17) {
-            metric("Net worth", overview.displayValuation.netWorth, id: "net-worth", prominent: true)
+            metric(strings.text(.netWorth), overview.displayValuation.netWorth, id: "net-worth", prominent: true)
             Divider()
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 18) {
-                    metric("Assets", overview.displayValuation.assets, id: "assets").frame(minWidth: 120)
-                    metric("Liabilities", overview.displayValuation.liabilities, id: "liabilities").frame(minWidth: 120)
+                    metric(strings.text(.assets), overview.displayValuation.assets, id: "assets").frame(minWidth: 120)
+                    metric(strings.text(.liabilities), overview.displayValuation.liabilities, id: "liabilities").frame(minWidth: 120)
                     completeness(overview).frame(minWidth: 180)
                 }
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .top, spacing: 16) {
-                        metric("Assets", overview.displayValuation.assets, id: "assets")
-                        metric("Liabilities", overview.displayValuation.liabilities, id: "liabilities")
+                        metric(strings.text(.assets), overview.displayValuation.assets, id: "assets")
+                        metric(strings.text(.liabilities), overview.displayValuation.liabilities, id: "liabilities")
                     }
                     completeness(overview)
                 }
@@ -137,22 +140,24 @@ struct OverviewScreen: View {
     }
 
     private func metric(_ title: String, _ value: Valuation, id: String, prominent: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: prominent ? 5 : 4) {
+        let display = value.amount?.display(strings)
+        return VStack(alignment: .leading, spacing: prominent ? 5 : 4) {
             Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-            Text(value.amount?.display ?? "—")
+            Text(display ?? strings.text(.notAvailableMark))
                 .font(.system(size: prominent ? 46 : 24, weight: prominent ? .semibold : .medium))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.55)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text("\(title), \(value.amount?.display ?? "unavailable")"))
+                .accessibilityLabel(Text(strings.text(.labeledValue, title, display ?? strings.text(.unavailable))))
                 .accessibilityIdentifier(id)
             if let qualifier = value.qualifier {
-                Text(qualifier)
+                let label = strings.text(qualifier)
+                Text(label)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(qualifier))
+                    .accessibilityLabel(Text(label))
                     .accessibilityIdentifier(id + "-qualifier")
             }
         }
@@ -163,9 +168,9 @@ struct OverviewScreen: View {
         let quality = overview.displayValuation.netWorth.quality
         let missing = quality.unpricedCount
         let verified = overview.complete && quality.coverage == "verified"
-        let status = verified ? "Complete" : (missing > 0 || !overview.complete ? "Partial" : "Provisional")
+        let status = strings.text(verified ? .complete : (missing > 0 || !overview.complete ? .partial : .provisional))
         return VStack(alignment: .leading, spacing: 5) {
-            Text("Data completeness").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+            Text(strings.text(.completeness)).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
             Label(status, systemImage: verified ? "checkmark.circle.fill" : "exclamationmark.circle")
                 .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(verified ? accent : .primary)
@@ -173,13 +178,14 @@ struct OverviewScreen: View {
                 .accessibilityLabel(Text(status))
                 .accessibilityIdentifier("data-completeness")
             if missing > 0 {
-                Text(missing == 1 ? "1 value missing" : "\(missing) values missing")
+                let missingLabel = missing == 1 ? strings.text(.missingValue) : strings.text(.missingValues, strings.count(missing))
+                Text(missingLabel)
                     .font(.caption).foregroundStyle(.secondary)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(missing == 1 ? "1 value missing" : "\(missing) values missing"))
+                    .accessibilityLabel(Text(missingLabel))
                     .accessibilityIdentifier("missing-values")
             } else if !verified {
-                Text("Some inputs need verification").font(.caption).foregroundStyle(.secondary)
+                Text(strings.text(.needsVerification)).font(.caption).foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -187,9 +193,9 @@ struct OverviewScreen: View {
 
     @ViewBuilder
     private func dates(_ overview: Overview) -> some View {
-        date("Valuation read date", overview.valuationReadDate ?? "—", id: "valuation-date")
-        date("Price reference", overview.priceReferenceDates?.label ?? "—", id: "price-date")
-        date("FX reference", overview.fxReferenceDates?.label ?? "—", id: "fx-date")
+        date(strings.text(.valuationDate), overview.valuationReadDate ?? strings.text(.notAvailableMark), id: "valuation-date")
+        date(strings.text(.priceDate), overview.priceReferenceDates?.label(strings) ?? strings.text(.notAvailableMark), id: "price-date")
+        date(strings.text(.fxDate), overview.fxReferenceDates?.label(strings) ?? strings.text(.notAvailableMark), id: "fx-date")
     }
 
     private func date(_ label: String, _ value: String, id: String) -> some View {
@@ -197,7 +203,7 @@ struct OverviewScreen: View {
             Text(label).foregroundStyle(.secondary)
             Text(value).monospacedDigit()
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text("\(label), \(value)"))
+                .accessibilityLabel(Text(strings.text(.labeledValue, label, value)))
                 .accessibilityIdentifier(id)
         }
         .font(.caption)
@@ -208,19 +214,19 @@ struct OverviewScreen: View {
     private func trend(_ page: OverviewPage) -> some View {
         VStack(alignment: .leading, spacing: 13) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Net worth trend").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                Text(strings.text(.trend)).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Text("Last 30 days").font(.caption).foregroundStyle(.secondary)
+                Text(strings.text(.trendWindow)).font(.caption).foregroundStyle(.secondary)
             }
             if let trend = page.trend, let dates = trend.dateDomain, !trend.samples.isEmpty {
                 let samples = trend.samples
                 Chart {
                     ForEach(samples) { sample in
-                        LineMark(x: .value("Date", sample.date), y: .value("Net worth", sample.amount),
-                                 series: .value("Verified segment", sample.segment))
+                        LineMark(x: .value(strings.text(.chartDate), sample.date), y: .value(strings.text(.netWorth), sample.amount),
+                                 series: .value(strings.text(.chartSegment), sample.segment))
                             .lineStyle(StrokeStyle(lineWidth: 2.25, lineCap: .round))
                             .foregroundStyle(accent)
-                        PointMark(x: .value("Date", sample.date), y: .value("Net worth", sample.amount))
+                        PointMark(x: .value(strings.text(.chartDate), sample.date), y: .value(strings.text(.netWorth), sample.amount))
                             .symbolSize(20)
                             .foregroundStyle(accent)
                     }
@@ -236,11 +242,11 @@ struct OverviewScreen: View {
                     }
                 }
                 .frame(height: 190)
-                .accessibilityLabel("Net worth trend in \(page.overview.currency)")
+                .accessibilityLabel(strings.text(.trendCurrency, page.overview.currency))
                 .accessibilityIdentifier("net-worth-chart")
                 let caption = samples.count < trend.points.count
-                    ? "Gaps mark days without a verified net worth."
-                    : "Daily values in \(page.overview.currency)"
+                    ? strings.text(.trendGaps)
+                    : strings.text(.trendDaily, page.overview.currency)
                 Text(caption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -248,7 +254,7 @@ struct OverviewScreen: View {
                     .accessibilityLabel(Text(caption))
                     .accessibilityIdentifier("trend-caption")
             } else {
-                Label("No verified daily values", systemImage: "chart.xyaxis.line")
+                Label(strings.text(.trendEmpty), systemImage: "chart.xyaxis.line")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 185)
                     .accessibilityIdentifier("trend-unavailable")
@@ -263,22 +269,23 @@ struct OverviewScreen: View {
         let largest = paths.compactMap { Double($0.amount) }.filter { $0.isFinite }.map(abs).max() ?? 0
         return VStack(alignment: .leading, spacing: 13) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Asset composition").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                Text(strings.text(.composition)).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Text(overview.currency).font(.caption).foregroundStyle(.secondary)
             }
             if paths.isEmpty {
-                Text("No valued assets to show.").font(.subheadline).foregroundStyle(.secondary)
+                Text(strings.text(.compositionEmpty)).font(.subheadline).foregroundStyle(.secondary)
             }
             ForEach(paths) { path in
-                let amount = MoneyText.format(path.amount, currency: overview.currency)
+                let amount = MoneyText.format(path.amount, currency: overview.currency, strings: strings)
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(path.classLabel).font(.subheadline.weight(.medium))
+                        Text(strings.text(path.classLabel)).font(.subheadline.weight(.medium))
                         Spacer(minLength: 8)
                         Text(amount).font(.subheadline.weight(.medium)).monospacedDigit()
                     }
-                    Text("\(path.institutionName) · \(path.accountName)")
+                    let institution = path.institutionName.isEmpty ? strings.text(.unassignedInstitution) : path.institutionName
+                    Text(strings.text(.joinedDetails, institution, path.accountName))
                         .font(.caption).foregroundStyle(.secondary)
                     if largest > 0, let value = Double(path.amount), value.isFinite {
                         GeometryReader { geometry in
@@ -307,7 +314,7 @@ struct OverviewScreen: View {
             if !overview.missingInputs.isEmpty {
                 VStack(alignment: .leading, spacing: 5) {
                     ForEach(Array(overview.missingInputs.enumerated()), id: \.offset) { _, input in
-                        Text(input.description).font(.caption).foregroundStyle(.secondary)
+                        Text(input.description(strings)).font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .accessibilityIdentifier("missing-inputs")
@@ -319,12 +326,12 @@ struct OverviewScreen: View {
     private func compositionFooter(_ composition: AssetComposition) -> String {
         var parts: [String] = []
         if composition.zeroCount > 0 {
-            parts.append(composition.zeroCount == 1 ? "1 zero value" : "\(composition.zeroCount) zero values")
+            parts.append(composition.zeroCount == 1 ? strings.text(.zeroValue) : strings.text(.zeroValues, strings.count(composition.zeroCount)))
         }
         if composition.missingCount > 0 {
-            parts.append(composition.missingCount == 1 ? "1 missing asset value" : "\(composition.missingCount) missing asset values")
+            parts.append(composition.missingCount == 1 ? strings.text(.missingAssetValue) : strings.text(.missingAssetValues, strings.count(composition.missingCount)))
         }
-        return parts.joined(separator: " · ")
+        return parts.dropFirst().reduce(parts.first ?? "") { strings.text(.joinedDetails, $0, $1) }
     }
 }
 

@@ -34,7 +34,7 @@ The launcher checks the QA bundle ID and the synthetic fixture marker. It
 sets `NESTWORTHUI_DATABASE_PATH` and `NESTWORTHUI_SETTINGS_PATH` to the
 verified files. Pass `dark narrow` for the compact dark window, or use
 `"$qa_run/partial"` for the incomplete ledger. A QA app started without
-both paths shows the navigation sidebar and placeholder pages.
+both paths opens the same sidebar and shows the ledger setup message in Overview.
 
 The seed emits the Go desktop DTOs used as the verification reference.
 On the partial ledger, assets are known to total CNY 120, liabilities
@@ -60,7 +60,8 @@ The C test compares actual ABI reads with the decoded Go DTOs and checks that
 the database and preferences bytes remain unchanged. It also exercises
 invalid arguments, response ownership and concurrent session shutdown.
 The macOS tests compare accessible amounts, coverage, dates, and account
-identity with Go, exercise empty/error/retry states, and verify the three original PNGs in
+identity with Go, exercise empty/error/retry states, check routing from both sidebar widths,
+and verify the three original PNGs in
 `"$qa_run/screenshots"`. The Debug QA app captures its own visible window at
 backing resolution. The test launcher supplies the isolated file paths through Launch Services
 and the UI tests attach to the running QA bundle. A logged-in graphical macOS

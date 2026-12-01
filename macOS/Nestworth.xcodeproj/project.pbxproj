@@ -4,6 +4,84 @@
 	classes = {};
 	objectVersion = 60;
 	objects = {
+		4EF32ACDE1A0A584CE3786BC /* Localization.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "Localization.swift";
+			sourceTree = "<group>";
+		};
+		2BE019D9C895A49086DCA42F /* LocalizationTests.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "LocalizationTests.swift";
+			sourceTree = "<group>";
+		};
+		562F95C6CE42A06B232CA20D /* Assets.xcassets */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder.assetcatalog;
+			path = "Assets.xcassets";
+			sourceTree = "<group>";
+		};
+		48D1AC62E858628701CB0B67 /* AppIcon.icns */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.icns;
+			path = "AppIcon.icns";
+			sourceTree = "<group>";
+		};
+		A65F697B7DEBDCD433830BB2 /* en Localizable.strings */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.strings;
+			path = "en.lproj/Localizable.strings";
+			sourceTree = "<group>";
+			name = "en";
+		};
+		F67885E978045C05C0D9EEF9 /* zh-Hans Localizable.strings */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.strings;
+			path = "zh-Hans.lproj/Localizable.strings";
+			sourceTree = "<group>";
+			name = "zh-Hans";
+		};
+		8E81E9CC937A9CA1A76147B0 /* zh-Hant Localizable.strings */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.strings;
+			path = "zh-Hant.lproj/Localizable.strings";
+			sourceTree = "<group>";
+			name = "zh-Hant";
+		};
+		93B69D9DEDDD6F0F8FE2AF8B /* ja Localizable.strings */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.strings;
+			path = "ja.lproj/Localizable.strings";
+			sourceTree = "<group>";
+			name = "ja";
+		};
+		368666F6CE448CE9BEC8787D /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (A65F697B7DEBDCD433830BB2, F67885E978045C05C0D9EEF9, 8E81E9CC937A9CA1A76147B0, 93B69D9DEDDD6F0F8FE2AF8B,);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+		39E34935FA3AFCC1B36C2934 /* Localization.swift build */ = {
+			isa = PBXBuildFile;
+			fileRef = 4EF32ACDE1A0A584CE3786BC;
+		};
+		89E651FA48B8374712BF1DD3 /* Assets.xcassets build */ = {
+			isa = PBXBuildFile;
+			fileRef = 562F95C6CE42A06B232CA20D;
+		};
+		B8C713A9E9C9DCCB022C338F /* AppIcon.icns build */ = {
+			isa = PBXBuildFile;
+			fileRef = 48D1AC62E858628701CB0B67;
+		};
+		44D64F12F10EA4E38D808735 /* Localizable.strings build */ = {
+			isa = PBXBuildFile;
+			fileRef = 368666F6CE448CE9BEC8787D;
+		};
+		B7F2FD40F1B7BB00048B11B7 /* LocalizationTests.swift build */ = {
+			isa = PBXBuildFile;
+			fileRef = 2BE019D9C895A49086DCA42F;
+		};
 		003A36C276080E208715309B /* NestworthApp.swift */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -34,9 +112,15 @@
 			path = "AppSidebar.swift";
 			sourceTree = "<group>";
 		};
+		96A80D9DBD2641E4A13657B4 /* Info.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = "Info.plist";
+			sourceTree = "<group>";
+		};
 		81BAF295D39FA64980CC02DA /* Nestworth group */ = {
 			isa = PBXGroup;
-			children = (003A36C276080E208715309B, 280A7FD833BEC4A41817D755, 0A6EBCD78148C13BEB2FCACA, 1267B65B62EAA56AC83E8957, 795E7D6DCD2A41FEBE2F54D0,);
+			children = (003A36C276080E208715309B, 280A7FD833BEC4A41817D755, 0A6EBCD78148C13BEB2FCACA, 1267B65B62EAA56AC83E8957, 795E7D6DCD2A41FEBE2F54D0, 4EF32ACDE1A0A584CE3786BC, 562F95C6CE42A06B232CA20D, 48D1AC62E858628701CB0B67, 368666F6CE448CE9BEC8787D, 96A80D9DBD2641E4A13657B4,);
 			path = "Nestworth";
 			sourceTree = "<group>";
 		};
@@ -69,7 +153,7 @@
 		B6A6261DDDDBD8828C228B19 /* Nestworth sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (87FA41C57F1D000D7FA1B154, 75340E8941874C4405A4F804, 679E848EDD693309E6EC97B5, 45BDE44020FCD5209BEE8148, 2CA5DEDE69E547148B4C8622,);
+			files = (87FA41C57F1D000D7FA1B154, 75340E8941874C4405A4F804, 679E848EDD693309E6EC97B5, 45BDE44020FCD5209BEE8148, 2CA5DEDE69E547148B4C8622, 39E34935FA3AFCC1B36C2934,);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		3B42BEF1CE4284E1E91CD029 /* Nestworth frameworks */ = {
@@ -81,7 +165,7 @@
 		E61EF73E4AD8A550C92D11B0 /* Nestworth resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = ();
+			files = (89E651FA48B8374712BF1DD3, B8C713A9E9C9DCCB022C338F, 44D64F12F10EA4E38D808735,);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		0F4378B279B44F57548DFC44 /* Build Go archive */ = {
@@ -107,6 +191,7 @@
 				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/../bridge/include/NestworthBridge.h";
 				OTHER_LDFLAGS = ("$(inherited)", "$(DERIVED_FILE_DIR)/NestworthGo/libnestworth.a", -framework, CoreFoundation, -framework, Security,);
 				INFOPLIST_KEY_CFBundleDisplayName = "Nestworth QA";
+				INFOPLIST_FILE = Nestworth/Info.plist;
 				ENABLE_DEBUG_DYLIB = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.finance";
 			};
@@ -122,6 +207,7 @@
 				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/../bridge/include/NestworthBridge.h";
 				OTHER_LDFLAGS = ("$(inherited)", "$(DERIVED_FILE_DIR)/NestworthGo/libnestworth.a", -framework, CoreFoundation, -framework, Security,);
 				INFOPLIST_KEY_CFBundleDisplayName = "Nestworth QA";
+				INFOPLIST_FILE = Nestworth/Info.plist;
 				ENABLE_DEBUG_DYLIB = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.finance";
 			};
@@ -151,7 +237,7 @@
 		};
 		51474DE95AD93B38CB7C083F /* NestworthTests group */ = {
 			isa = PBXGroup;
-			children = (691BC5075B8696DB54E38C10,);
+			children = (691BC5075B8696DB54E38C10, 2BE019D9C895A49086DCA42F,);
 			path = "NestworthTests";
 			sourceTree = "<group>";
 		};
@@ -168,7 +254,7 @@
 		B98FBD35F322135E6F5A59CE /* NestworthTests sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (BC726671CEF658CA3C4438CA,);
+			files = (BC726671CEF658CA3C4438CA, B7F2FD40F1B7BB00048B11B7,);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		0898CA051898766AB26E7FE7 /* NestworthTests frameworks */ = {
@@ -395,7 +481,7 @@
 			compatibilityVersion = "Xcode 15.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
-			knownRegions = (en, Base,);
+			knownRegions = (en, Base, "zh-Hans", "zh-Hant", ja,);
 			mainGroup = 179F2225059AAC9EC2BB31FD;
 			productRefGroup = FE0A091FDBFB3E9C31B7A1BD;
 			projectDirPath = "";

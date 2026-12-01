@@ -16,21 +16,21 @@ enum LedgerFailure: Error, Equatable {
     case backend(String)
     case invalidResponse
 
-    var title: String {
+    var title: AppText {
         switch self {
-        case .backend("ledger_unavailable"): "Couldn’t open the ledger"
-        case .backend("preferences_unavailable"): "Couldn’t read the preferences"
-        case .backend("unsupported_abi"): "Backend version mismatch"
-        default: "Couldn’t load the overview"
+        case .backend("ledger_unavailable"): .ledgerOpenError
+        case .backend("preferences_unavailable"): .preferencesError
+        case .backend("unsupported_abi"): .abiError
+        default: .overviewError
         }
     }
 
-    var detail: String {
+    var detail: AppText {
         switch self {
-        case .backend("ledger_unavailable"): "Check that the selected v2 ledger exists and is readable, then try again."
-        case .backend("preferences_unavailable"): "Check that the selected preferences file is readable, then try again."
-        case .backend("unsupported_abi"): "Rebuild the app and Go backend from the same checkout."
-        default: "The ledger read did not finish. You can try again."
+        case .backend("ledger_unavailable"): .ledgerOpenDetail
+        case .backend("preferences_unavailable"): .preferencesErrorDetail
+        case .backend("unsupported_abi"): .abiErrorDetail
+        default: .overviewErrorDetail
         }
     }
 }

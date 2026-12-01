@@ -78,6 +78,7 @@ final class OverviewUITests: XCTestCase {
         let evidence = try reference("complete")
         let app = try runningApp()
         defer { app.terminate() }
+        XCTAssertTrue(app.buttons["sidebar-overview"].exists)
         let result = evidence.overview
         XCTAssertTrue(result.complete)
         XCTAssertEqual([result.assets, result.liabilities, result.netWorth], ["120", "5", "115"])
@@ -109,6 +110,16 @@ final class OverviewUITests: XCTestCase {
         label(app, "data-completeness", contains: "Complete")
         XCTAssertLessThan(app.windows.firstMatch.frame.width, 560)
         try assertCapturedWindow()
+
+        let toggle = app.buttons["sidebar-toggle"]
+        let overview = app.buttons["sidebar-overview"]
+        XCTAssertEqual(toggle.label, "Expand Sidebar")
+        XCTAssertLessThan(overview.frame.width, 64)
+        toggle.click()
+        XCTAssertGreaterThan(overview.frame.width, 160)
+        overview.click()
+        XCTAssertLessThan(overview.frame.width, 64)
+        label(app, "net-worth", contains: "CN¥115")
     }
 
     @MainActor
@@ -141,6 +152,63 @@ final class OverviewUITests: XCTestCase {
         defer { app.terminate() }
         label(app, "overview-empty", contains: "Your ledger is empty")
         XCTAssertFalse(app.staticTexts["net-worth"].exists)
+    }
+
+    @MainActor
+    func testSidebarCollapseKeepsNavigationAndLedger() async throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        label(app, "net-worth", contains: "CN¥115")
+
+        let toggle = app.buttons["sidebar-toggle"]
+        let overview = app.buttons["sidebar-overview"]
+        let accounts = app.buttons["sidebar-accounts"]
+        let settings = app.buttons["sidebar-settings"]
+        let appearance = app.buttons["sidebar-appearance"]
+        let language = app.descendants(matching: .any).matching(identifier: "sidebar-language").firstMatch
+        if toggle.label == "Expand Sidebar" { toggle.click() }
+        XCTAssertEqual(toggle.label, "Collapse Sidebar")
+        let expandedWidth = overview.frame.width
+        let overviewAmount = app.descendants(matching: .any).matching(identifier: "net-worth").firstMatch
+        let expandedAmountPosition = overviewAmount.frame.minX
+        XCTAssertGreaterThan(expandedWidth, 160)
+
+        toggle.click()
+        XCTAssertEqual(toggle.label, "Expand Sidebar")
+        XCTAssertGreaterThan(overview.frame.width, 0)
+        XCTAssertLessThan(overview.frame.width, 64)
+        XCTAssertLessThan(overviewAmount.frame.minX, expandedAmountPosition)
+        XCTAssertEqual(accounts.label, "Accounts")
+        XCTAssertTrue(settings.isHittable)
+        XCTAssertTrue(appearance.isHittable)
+        XCTAssertTrue(language.isHittable)
+        XCTAssertLessThan(settings.frame.midY, language.frame.midY)
+        XCTAssertLessThan(language.frame.midY, appearance.frame.midY)
+
+        appearance.click()
+        XCTAssertEqual(appearance.value as? String, "Dark")
+        label(app, "net-worth", contains: "CN¥115")
+
+        accounts.click()
+        label(app, "page-placeholder", contains: "Accounts is not implemented yet.")
+        XCTAssertFalse(overviewAmount.exists)
+        overview.click()
+        label(app, "net-worth", contains: "CN¥115")
+
+        toggle.click()
+        XCTAssertEqual(toggle.label, "Collapse Sidebar")
+        XCTAssertEqual(overview.frame.width, expandedWidth, accuracy: 1)
+    }
+
+    @MainActor
+    func testUnconfiguredLaunchUsesOverviewRoute() async throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        label(app, "overview-unconfigured", contains: "No ledger selected")
+        app.buttons["sidebar-settings"].click()
+        label(app, "page-placeholder", contains: "Settings is not implemented yet.")
+        app.buttons["sidebar-overview"].click()
+        label(app, "overview-unconfigured", contains: "No ledger selected")
     }
 
     @MainActor

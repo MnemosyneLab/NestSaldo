@@ -43,13 +43,19 @@ ui_test() {
         if [[ "$scenario" == retry ]]; then
             /usr/bin/open -n "$app" \
                 --env "NESTWORTHUI_DATABASE_PATH=$retry_db" \
-                --env "NESTWORTHUI_SETTINGS_PATH=$qa_run/complete/preferences.json"
+                --env "NESTWORTHUI_SETTINGS_PATH=$qa_run/complete/preferences.json" \
+                --env "NESTWORTHUI_QA_LANGUAGE=en"
             if wait_for_line "$pid" "$log" 'NESTWORTH_QA_RETRY_READY'; then
                 cp "$qa_run/complete/ledger.sqlite3" "$retry_db.staging"
                 mv "$retry_db.staging" "$retry_db"
             fi
+        elif [[ "$scenario" == unconfigured ]]; then
+            /usr/bin/open -n "$app" \
+                --env "NESTWORTHUI_DATABASE_PATH=" \
+                --env "NESTWORTHUI_SETTINGS_PATH=" \
+                --env "NESTWORTHUI_QA_LANGUAGE=en"
         else
-            NESTWORTHUI_QA_CAPTURE_PATH="$capture_path" \
+            NESTWORTHUI_QA_LANGUAGE=en NESTWORTHUI_QA_CAPTURE_PATH="$capture_path" \
                 "$root/scripts/launch-native-overview-qa" "$app" "$qa_run/$scenario" "$appearance" "$window"
         fi
     fi
@@ -64,3 +70,5 @@ ui_test testNarrowDark complete dark narrow 02-overview-narrow-dark
 ui_test testPartialDisplaysKnownAmountsAndTrendGap partial light normal 03-overview-partial-light
 ui_test testEmptyLedger empty light normal
 ui_test testMissingLedgerThenRetryReadsRealFixture retry light normal
+ui_test testSidebarCollapseKeepsNavigationAndLedger complete light normal
+ui_test testUnconfiguredLaunchUsesOverviewRoute unconfigured system normal

@@ -1,72 +1,233 @@
 import SwiftUI
 
 struct AppSidebar: View {
-    @State private var selection: SidebarPage? = .overview
+    @Binding var language: AppLanguage
+    @Binding var appearance: AppAppearance
+    let paths: LedgerPaths?
+    let strings: AppLocalization
+
+    @AppStorage("sidebarCollapsed") private var sidebarCollapsed = false
+    @State private var selection: SidebarPage = .overview
+    @State private var narrowExpanded = false
 
     var body: some View {
-        NavigationSplitView {
-            List(selection: $selection) {
-                Section {
-                    routes(.overview, .accounts, .liquidity, .investments)
-                } header: {
-                    Text("Nestworth")
-                        .font(.headline)
-                        .padding(.bottom, 4)
-                }
+        GeometryReader { window in
+            let narrow = window.size.width < 680
+            let collapsed = narrow ? !narrowExpanded : sidebarCollapsed
+            let sidebarWidth: CGFloat = collapsed ? 64 : 224
+            let overlaysDetail = narrow && !collapsed
 
-                Section("活动") {
-                    routes(.reviews, .transactions)
-                }
-
-                Section("洞察") {
-                    routes(.assetHistory, .returns, .assetChanges)
-                }
-
-                Section("管理") {
-                    routes(.directory, .maintenance, .settings)
+            HStack(spacing: 0) {
+                Color.clear.frame(width: narrow ? 64 : sidebarWidth)
+                detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .overlay(alignment: .leading) {
+                sidebar(collapsed: collapsed)
+                    .frame(width: sidebarWidth)
+                    .overlay(alignment: .trailing) {
+                        Color(nsColor: .separatorColor).frame(width: 1)
+                    }
+                    .shadow(color: overlaysDetail ? .black.opacity(0.18) : .clear, radius: 8, x: 3)
+            }
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    let title = strings.text(collapsed ? .expandSidebar : .collapseSidebar)
+                    Button {
+                        if narrow {
+                            narrowExpanded.toggle()
+                        } else {
+                            sidebarCollapsed.toggle()
+                        }
+                    } label: {
+                        Label(title, systemImage: "sidebar.left")
+                    }
+                    .labelStyle(.iconOnly)
+                    .help(title)
+                    .accessibilityIdentifier("sidebar-toggle")
                 }
             }
-            .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 260)
-            .accessibilityLabel("导航")
-        } detail: {
-            let page = selection ?? .overview
-            Text("\(page.title)页面待实现")
+            .onChange(of: narrow) { _, _ in narrowExpanded = false }
+        }
+        .navigationTitle(strings.text(selection.title))
+    }
+
+    private func sidebar(collapsed: Bool) -> some View {
+        VStack(spacing: 0) {
+            GeometryReader { viewport in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        brand(collapsed: collapsed)
+                        rows([.overview, .accounts, .liquidity, .investments], collapsed: collapsed)
+                        group(.activity, pages: [.reviews, .transactions], collapsed: collapsed)
+                        group(.insights, pages: [.assetHistory, .returns, .assetChanges], collapsed: collapsed)
+
+                        Spacer(minLength: 6)
+
+                        Divider()
+                        group(.manage, pages: [.directory, .maintenance, .settings], collapsed: collapsed)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 12)
+                    .frame(minHeight: viewport.size.height)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(strings.text(.navigation))
+
+            Divider()
+            preferences(collapsed: collapsed)
+        }
+        .background(.bar)
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        if selection == .overview {
+            OverviewScreen(paths: paths, strings: strings)
+        } else {
+            let title = strings.text(selection.title)
+            Text(strings.text(.placeholder, title))
                 .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .navigationTitle(page.title)
+                .accessibilityIdentifier("page-placeholder")
         }
     }
 
-    private func routes(_ pages: SidebarPage...) -> some View {
-        ForEach(pages, id: \.self) { page in
-            NavigationLink(value: page) {
-                Label(page.title, systemImage: page.symbol)
+    private func brand(collapsed: Bool) -> some View {
+        HStack(spacing: 8) {
+            Image(.brandMark)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 29, height: 29)
+            if !collapsed {
+                Image(.brandWordmark)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 120, height: 24)
             }
+        }
+        .padding(.horizontal, collapsed ? 0 : 8)
+        .frame(maxWidth: .infinity, alignment: collapsed ? .center : .leading)
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(strings.text(.appName))
+    }
+
+    private func group(_ title: AppText, pages: [SidebarPage], collapsed: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if !collapsed {
+                Text(strings.text(title))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 9)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            rows(pages, collapsed: collapsed)
+        }
+    }
+
+    private func rows(_ pages: [SidebarPage], collapsed: Bool) -> some View {
+        VStack(spacing: 2) {
+            ForEach(pages, id: \.self) { page in
+                let title = strings.text(page.title)
+                Button {
+                    selection = page
+                    narrowExpanded = false
+                } label: {
+                    Label(title, systemImage: page.symbol)
+                        .labelStyle(SidebarLabelStyle(collapsed: collapsed))
+                        .font(.callout.weight(selection == page ? .semibold : .regular))
+                        .padding(.horizontal, collapsed ? 0 : 9)
+                        .frame(maxWidth: .infinity, minHeight: 31, alignment: collapsed ? .center : .leading)
+                        .contentShape(Rectangle())
+                        .background(
+                            selection == page ? Color.accentColor.opacity(0.17) : .clear,
+                            in: RoundedRectangle(cornerRadius: 7)
+                        )
+                }
+                .buttonStyle(.plain)
+                .help(title)
+                .accessibilityLabel(title)
+                .accessibilityAddTraits(selection == page ? [.isSelected] : [])
+                .accessibilityIdentifier("sidebar-\(page.rawValue)")
+            }
+        }
+    }
+
+    private func preferences(collapsed: Bool) -> some View {
+        let layout = collapsed ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
+        return layout {
+            Menu {
+                Picker(strings.text(.language), selection: $language) {
+                    ForEach(AppLanguage.allCases, id: \.self) { option in
+                        Text(strings.text(option.menuKey)).tag(option)
+                    }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Label(strings.text(language.menuKey), systemImage: "character.bubble")
+                    .labelStyle(SidebarLabelStyle(collapsed: collapsed))
+                    .lineLimit(1)
+            }
+            .menuIndicator(collapsed ? .hidden : .visible)
+            .menuStyle(.borderlessButton)
+            .help(strings.text(.language))
+            .accessibilityLabel(strings.text(.language))
+            .accessibilityValue(strings.text(language.menuKey))
+            .accessibilityIdentifier("sidebar-language")
+
+            if !collapsed { Spacer(minLength: 0) }
+
+            Button {
+                appearance = appearance.next
+            } label: {
+                Image(systemName: appearance.symbol)
+                    .frame(width: 26, height: 28)
+            }
+            .buttonStyle(.borderless)
+            .help(strings.text(appearance.menuKey))
+            .accessibilityLabel(strings.text(.appearanceToggle))
+            .accessibilityValue(strings.text(appearance.menuKey))
+            .accessibilityIdentifier("sidebar-appearance")
+        }
+        .font(.callout)
+        .padding(.horizontal, collapsed ? 0 : 14)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private struct SidebarLabelStyle: LabelStyle {
+    let collapsed: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 8) {
+            configuration.icon.frame(width: 18)
+            if !collapsed { configuration.title }
         }
     }
 }
 
-private enum SidebarPage {
+private enum SidebarPage: String {
     case overview, accounts, liquidity, investments
     case reviews, transactions
     case assetHistory, returns, assetChanges
     case directory, maintenance, settings
 
-    var title: String {
+    var title: AppText {
         switch self {
-        case .overview: "概览"
-        case .accounts: "账户"
-        case .liquidity: "可用资金"
-        case .investments: "投资资产"
-        case .reviews: "待办核查"
-        case .transactions: "账务记录"
-        case .assetHistory: "资产回溯"
-        case .returns: "收益分析"
-        case .assetChanges: "资产变动"
-        case .directory: "名录"
-        case .maintenance: "数据维护"
-        case .settings: "设置"
+        case .overview: .overview
+        case .accounts: .accounts
+        case .liquidity: .availableFunds
+        case .investments: .investmentAssets
+        case .reviews: .tasks
+        case .transactions: .ledgerActivity
+        case .assetHistory: .wealthHistory
+        case .returns: .returnAnalysis
+        case .assetChanges: .assetChanges
+        case .directory: .directory
+        case .maintenance: .maintenance
+        case .settings: .settings
         }
     }
 

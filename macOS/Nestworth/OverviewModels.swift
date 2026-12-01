@@ -4,7 +4,7 @@ struct Money: Decodable, Equatable, Sendable {
     let amount: String
     let currency: String
 
-    var display: String { MoneyText.format(amount, currency: currency) }
+    func display(_ strings: AppLocalization) -> String { MoneyText.format(amount, currency: currency, strings: strings) }
 }
 
 enum MoneyText {
@@ -13,11 +13,11 @@ enum MoneyText {
         "HKD": "HK$", "JPY": "JP¥", "KRW": "₩", "SGD": "S$", "TWD": "NT$", "USD": "US$",
     ]
 
-    static func format(_ amount: String, currency: String) -> String {
+    static func format(_ amount: String, currency: String, strings: AppLocalization = AppLocalization(.english)) -> String {
         let negative = amount.hasPrefix("-")
         let parts = (negative ? amount.dropFirst() : amount[...]).split(separator: ".", omittingEmptySubsequences: false)
         guard (1...2).contains(parts.count), parts.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) } }) else {
-            return "—"
+            return strings.text(.notAvailableMark)
         }
         let scale = currency == "JPY" || currency == "KRW" ? 0 : 2
         let prefix = prefixes[currency] ?? "\(currency) "
@@ -51,7 +51,7 @@ enum MoneyText {
         let sign = negative && !isZero ? "−" : ""
         if isZero && fraction.contains(where: { $0 != 48 }) {
             let minorUnit = scale == 0 ? "1" : "0.01"
-            return "\(prefix)0 · < \(negative ? "−" : "+")\(prefix)\(minorUnit)"
+            return strings.text(.tinyAmount, prefix, negative ? "−" : "+", minorUnit)
         }
         return sign + prefix + number
     }
@@ -70,10 +70,10 @@ struct Valuation: Decodable, Sendable {
     let quality: Quality
 
     var amount: Money? { total ?? knownSubtotal }
-    var qualifier: String? {
-        if amount == nil { return "Unavailable" }
-        if total == nil { return "Known amount" }
-        if quality.coverage != "verified" { return "Provisional" }
+    var qualifier: AppText? {
+        if amount == nil { return .unavailable }
+        if total == nil { return .knownAmount }
+        if quality.coverage != "verified" { return .provisional }
         return nil
     }
 }
@@ -88,9 +88,9 @@ struct ReferenceDates: Decodable, Sendable {
     let oldest: String
     let newest: String
 
-    var label: String {
-        guard !oldest.isEmpty else { return "—" }
-        return oldest == newest ? oldest : "\(oldest) to \(newest)"
+    func label(_ strings: AppLocalization) -> String {
+        guard !oldest.isEmpty else { return strings.text(.notAvailableMark) }
+        return oldest == newest ? oldest : strings.text(.dateRange, oldest, newest)
     }
 }
 
@@ -111,13 +111,24 @@ struct AssetComposition: Decodable, Sendable {
 
         var id: ID { ID(assetClass: assetClass, institution: institutionId, account: accountId) }
 
-        var classLabel: String {
+        var classLabel: AppText {
             switch assetClass {
-            case "stock": "Stocks"
-            case "etf": "ETFs"
-            case "crypto": "Crypto"
-            case "bank_investment_product": "Bank investment products"
-            default: assetClass.replacingOccurrences(of: "_", with: " ").capitalized
+            case "cash": .assetCash
+            case "stock": .assetStock
+            case "etf": .assetETF
+            case "mutual_fund": .assetFund
+            case "bond": .assetBond
+            case "bank_investment_product": .assetBankProduct
+            case "precious_metal": .assetMetal
+            case "crypto": .assetCrypto
+            case "property": .assetProperty
+            case "vehicle": .assetVehicle
+            case "receivable": .assetReceivable
+            case "unclassified_investment": .assetUnclassified
+            case "insurance": .assetInsurance
+            case "collectible": .assetCollectible
+            case "pension": .assetPension
+            default: .assetOther
             }
         }
     }
@@ -136,18 +147,18 @@ struct MissingInput: Decodable, Sendable {
     let baseCurrency: String?
     let quoteCurrency: String?
 
-    var description: String {
-        let account = accountName ?? "Account"
+    func description(_ strings: AppLocalization) -> String {
+        let account = accountName ?? strings.text(.genericAccount)
         switch kind {
         case "instrument_price":
-            return "\(instrumentName ?? account) · Price unavailable"
+            return strings.text(.priceMissing, instrumentName ?? account)
         case "fx_rate":
             let pair = [baseCurrency, quoteCurrency].compactMap { $0 }.joined(separator: "/")
-            return "\(account) · \(pair) exchange rate unavailable"
+            return strings.text(.fxMissing, account, pair)
         case "account_value":
-            return "\(account) · Balance unavailable"
+            return strings.text(.balanceMissing, account)
         default:
-            return "\(account) · Valuation input unavailable"
+            return strings.text(.valuationMissing, account)
         }
     }
 }
