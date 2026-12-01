@@ -139,7 +139,26 @@ func TestNativeLedgerCashTargetAndFXUseExactNativeAmounts(t *testing.T) {
 	}) {
 		t.Fatalf("conversion collapsed the currency legs or fee: %+v", conversion.Preview)
 	}
-	nativeLedgerConfirm(t, fx, conversion.PlanID)
+	checkEndpoints := func(endpoints []wire.EndpointViewDTO) {
+		t.Helper()
+		if len(endpoints) != 2 || !slices.ContainsFunc(endpoints, func(item wire.EndpointViewDTO) bool {
+			return item.AccountID != nil && *item.AccountID == fx.brokerageID && item.Currency == "USD" && item.Amount == "8.4846"
+		}) || !slices.ContainsFunc(endpoints, func(item wire.EndpointViewDTO) bool {
+			return item.AccountID != nil && *item.AccountID == fx.brokerageID && item.Currency == "EUR" && item.Amount == "1.8765"
+		}) {
+			t.Fatalf("expected each currency only once after fees: %+v", endpoints)
+		}
+	}
+	checkEndpoints(conversion.Preview.Resulting)
+	converted := nativeLedgerConfirm(t, fx, conversion.PlanID)
+	checkEndpoints(converted.Resulting)
+	retry := nativeLedgerConfirm(t, fx, conversion.PlanID)
+	checkEndpoints(retry.Resulting)
+	detail, err := fx.service.LedgerDetail(ctx, converted.Activity.ID)
+	if err != nil || len(detail.Effects) != 3 || detail.Effects[2].Role != "fee" {
+		t.Fatalf("FX conversion lost its distinct fee effect: %+v, %v", detail, err)
+	}
+	checkEndpoints(detail.Resulting)
 }
 
 func TestNativeLedgerReviewsIdentifyBothSameNamedAccounts(t *testing.T) {

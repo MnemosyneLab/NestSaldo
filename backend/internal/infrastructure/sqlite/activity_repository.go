@@ -662,22 +662,22 @@ func attachActivityResulting(ctx context.Context, query queryer, activities []do
 	// Bind each ID once, shared by all four endpoint arms. Historical callers
 	// can then hydrate 900 IDs without exceeding the traditional 999 variables.
 	requested := `WITH requested_activity(id) AS (VALUES (` + strings.ReplaceAll(clause, ",", "),(") + `)) `
-	rows, err := query.QueryContext(ctx, requested+`SELECT e.activity_id, e.target, e.account_id, e.holding_id, av.amount, av.currency, '', ''
+	rows, err := query.QueryContext(ctx, requested+`SELECT e.activity_id, e.target, e.account_id, e.holding_id, av.amount, av.currency, '', '', e.sequence
 FROM activity_effects e
 JOIN account_values av ON av.activity_effect_id = e.id AND av.projection_kind = 'event'
 WHERE e.activity_id IN (SELECT id FROM requested_activity)
 UNION ALL
-SELECT e.activity_id, e.target, e.account_id, e.holding_id, ac.amount, ac.currency, '', ''
+SELECT e.activity_id, e.target, e.account_id, e.holding_id, ac.amount, ac.currency, '', '', e.sequence
 FROM activity_effects e
 JOIN account_cash_values ac ON ac.activity_effect_id = e.id AND ac.projection_kind = 'event'
 WHERE e.activity_id IN (SELECT id FROM requested_activity)
 UNION ALL
-SELECT e.activity_id, e.target, e.account_id, e.holding_id, '', '', hq.quantity, ''
+SELECT e.activity_id, e.target, e.account_id, e.holding_id, '', '', hq.quantity, '', e.sequence
 FROM activity_effects e
 JOIN holding_quantity_values hq ON hq.activity_effect_id = e.id AND hq.projection_kind = 'event'
 WHERE e.activity_id IN (SELECT id FROM requested_activity)
 UNION ALL
-SELECT e.activity_id, e.target, e.account_id, e.holding_id, '', '', '', e.cost_unit_price
+SELECT e.activity_id, e.target, e.account_id, e.holding_id, '', '', '', e.cost_unit_price, e.sequence
 FROM activity_effects e
 WHERE e.activity_id IN (SELECT id FROM requested_activity) AND e.target = 'holding_cost'`, args...)
 	if err != nil {
@@ -685,10 +685,20 @@ WHERE e.activity_id IN (SELECT id FROM requested_activity) AND e.target = 'holdi
 	}
 	defer rows.Close()
 	indexByID := activityIndexByID(activities)
+	type endpointKey struct {
+		activity string
+		target   domain.EffectTarget
+		account  domain.AccountID
+		holding  domain.HoldingID
+		currency domain.CurrencyCode
+	}
+	type endpointEntry struct{ index, sequence int }
+	endpoints := make(map[endpointKey]endpointEntry)
 	for rows.Next() {
 		var activityID, target string
+		var sequence int
 		var accountID, holdingID, amount, currency, quantity, costUnitPrice sql.NullString
-		if err := rows.Scan(&activityID, &target, &accountID, &holdingID, &amount, &currency, &quantity, &costUnitPrice); err != nil {
+		if err := rows.Scan(&activityID, &target, &accountID, &holdingID, &amount, &currency, &quantity, &costUnitPrice, &sequence); err != nil {
 			return err
 		}
 		view, parseErr := parseEndpointView(target, accountID, holdingID, amount, currency, quantity, costUnitPrice)
@@ -699,7 +709,25 @@ WHERE e.activity_id IN (SELECT id FROM requested_activity) AND e.target = 'holdi
 		if !ok {
 			continue
 		}
-		activities[index].Resulting = append(activities[index].Resulting, view)
+		key := endpointKey{activity: activityID, target: view.Target, currency: view.Currency}
+		if view.AccountID != nil {
+			key.account = *view.AccountID
+		}
+		if view.HoldingID != nil {
+			key.holding = *view.HoldingID
+		}
+		activity := &activities[index]
+		if previous, seen := endpoints[key]; seen {
+			// Each stored effect keeps its projection. The last effect defines
+			// the final endpoint, even if a legacy row held an interim balance.
+			if sequence > previous.sequence {
+				activity.Resulting[previous.index] = view
+				endpoints[key] = endpointEntry{index: previous.index, sequence: sequence}
+			}
+			continue
+		}
+		endpoints[key] = endpointEntry{index: len(activity.Resulting), sequence: sequence}
+		activity.Resulting = append(activity.Resulting, view)
 	}
 	return rows.Err()
 }

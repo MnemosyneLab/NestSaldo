@@ -101,6 +101,64 @@ func TestActivityResultingSharedIDsMatchesLegacyAllEndpointKinds(t *testing.T) {
 	}
 }
 
+func TestActivityResultingAfterReopenUsesFinalEffectOfEachEndpoint(t *testing.T) {
+	db, _, household, account, _ := seedPortfolioRepository(t)
+	activityID := domain.NewActivityID()
+	stamp := "2026-08-23T12:00:00.000Z"
+	if _, err := db.SQL.Exec(`INSERT INTO activities(id,household_id,kind,reason,effective_at,effective_local_date,created_at)
+		VALUES(?,?,'fx_conversion','other',?,'2026-08-23',?)`, activityID.String(), household.ID.String(), stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	// Some older projections held intermediate balances per effect. Insert the
+	// fee before the principal so the final value cannot rely on insertion order.
+	for _, fact := range []struct {
+		sequence                                                   int
+		role, direction, classification, amount, currency, balance string
+	}{
+		{3, "fee", "removed", "fee", "0.2501", "CNY", "14.7499"},
+		{1, "transfer_from", "removed", "internal_transfer", "5", "CNY", "15"},
+		{2, "transfer_to", "added", "internal_transfer", "1", "USD", "1"},
+	} {
+		effectID := domain.NewActivityEffectID().String()
+		if _, err := db.SQL.Exec(`INSERT INTO activity_effects(id,activity_id,sequence,role,direction,target,classification,account_id,amount,currency)
+			VALUES(?,?,?,?,?,'account_cash',?,?,?,?)`, effectID, activityID.String(), fact.sequence, fact.role, fact.direction,
+			fact.classification, account.ID.String(), fact.amount, fact.currency); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.SQL.Exec(`INSERT INTO account_cash_values(id,account_id,amount,currency,effective_at,created_at,activity_effect_id,projection_kind)
+			VALUES(?,?,?,?,?,?,?,'event')`, domain.NewAccountCashValueID().String(), account.ID.String(), fact.balance, fact.currency, stamp, stamp, effectID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := db.Path
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	activity, err := NewRepository(reopened).Activity(t.Context(), household.ID, activityID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	amounts := make(map[domain.CurrencyCode]string)
+	for _, row := range activity.Resulting {
+		if row.AccountID == nil || *row.AccountID != account.ID {
+			t.Fatalf("stored endpoint lost the account identity: %+v", row)
+		}
+		amounts[row.Currency] = row.Amount
+	}
+	if len(activity.Resulting) != 2 || amounts["CNY"] != "14.7499" || amounts["USD"] != "1" {
+		t.Fatalf("reopened activity did not keep exactly one final balance per currency: %+v", activity.Resulting)
+	}
+	if len(activity.Effects) != 3 || activity.Effects[2].Role != domain.EffectRoleFee ||
+		activity.Effects[2].Money.CanonicalAmount() != "0.2501" {
+		t.Fatalf("result hydration modified an audit effect: %+v", activity.Effects)
+	}
+}
+
 func (q *historicalHydrationProbe) QueryContext(ctx context.Context, statement string, args ...any) (*sql.Rows, error) {
 	q.calls++
 	q.maxArgs = max(q.maxArgs, len(args))
