@@ -7,7 +7,7 @@ private enum CatalogGroup: String, CaseIterable {
 }
 
 private enum CatalogExample: String, CaseIterable, Identifiable {
-    case systemControls, productStates, valuation, account, ledger, trend, bars, donut, waterfall, calendar
+    case systemControls, productStates, valuation, account, ledger, trend, bars, donut, waterfall, calendar, sankey
 
     var id: Self { self }
     var key: String { "catalog.example." + rawValue }
@@ -19,7 +19,7 @@ private enum CatalogExample: String, CaseIterable, Identifiable {
         case .valuation: .finance
         case .account: .forms
         case .ledger: .tables
-        case .trend, .bars, .donut, .waterfall, .calendar: .charts
+        case .trend, .bars, .donut, .waterfall, .calendar, .sankey: .charts
         }
     }
 
@@ -159,6 +159,8 @@ struct ComponentPreviewScreen: View {
             ScrollView { BarChartExample(strings: strings).padding(20) }
         case .donut:
             ScrollView { DonutChartExample(strings: strings).padding(20) }
+        case .sankey:
+            ScrollView { AssetSankeyExample(strings: strings).padding(20) }
         case .calendar:
             ScrollView { ReturnCalendarExample(strings: strings).padding(20) }
         case .waterfall:

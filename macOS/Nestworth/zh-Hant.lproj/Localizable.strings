@@ -299,3 +299,24 @@
 "catalog.calendar.coverage" = "報酬率涵蓋 %1$@ / %2$@ 天";
 "catalog.calendar.openMonth" = "查看每日收益";
 "catalog.calendar.noObservation" = "無觀測記錄";
+
+"catalog.example.sankey" = "資產桑基圖";
+"catalog.example.sankey.detail" = "按資產類別、機構及帳戶查看資產分佈。選取流帶可查看精確金額。";
+"catalog.sankey.allocation" = "按帳戶查看資產配置";
+"catalog.sankey.class" = "資產類別";
+"catalog.sankey.complete" = "完整配置";
+"catalog.sankey.crowded" = "多帳戶";
+"catalog.sankey.mixed" = "混合餘額與估值涵蓋狀態";
+"catalog.sankey.mixedSummary" = "流帶顯示正餘額。資料表另列一筆 %1$@ 餘額、一筆零餘額及一筆缺少的估值。";
+"catalog.sankey.total" = "總資產";
+"catalog.sankey.positive" = "正資產合計";
+"catalog.sankey.empty" = "沒有可繪製的正資產配置。";
+"catalog.sankey.savings" = "儲蓄";
+"catalog.sankey.reserve" = "備用金";
+"catalog.sankey.brokerage" = "證券帳戶";
+"catalog.sankey.pension" = "退休帳戶";
+"catalog.sankey.treasury" = "國債";
+"catalog.sankey.income" = "收益帳戶";
+"catalog.sankey.overdraft" = "透支帳戶";
+"catalog.sankey.unused" = "未用儲蓄帳戶";
+"catalog.sankey.unpriced" = "待估值持倉";

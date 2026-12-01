@@ -299,3 +299,24 @@
 "catalog.calendar.coverage" = "収益率を算出できた日数 %1$@ / %2$@ 日";
 "catalog.calendar.openMonth" = "日別に表示";
 "catalog.calendar.noObservation" = "記録なし";
+
+"catalog.example.sankey" = "資産のサンキー図";
+"catalog.example.sankey.detail" = "資産の内訳を分類・金融機関・口座の順に表示します。フローを選ぶと正確な金額を確認できます。";
+"catalog.sankey.allocation" = "口座別の資産配分";
+"catalog.sankey.class" = "資産クラス";
+"catalog.sankey.complete" = "全資産";
+"catalog.sankey.crowded" = "多数の口座";
+"catalog.sankey.mixed" = "残高・評価状況の混在";
+"catalog.sankey.mixedSummary" = "帯は正の残高を示します。表には残高 %1$@、残高ゼロ、評価額不明の口座も各1件含まれます。";
+"catalog.sankey.total" = "総資産";
+"catalog.sankey.positive" = "正の資産合計";
+"catalog.sankey.empty" = "表示できる正の配分はありません。";
+"catalog.sankey.savings" = "貯蓄";
+"catalog.sankey.reserve" = "予備資金";
+"catalog.sankey.brokerage" = "証券口座";
+"catalog.sankey.pension" = "年金口座";
+"catalog.sankey.treasury" = "国債";
+"catalog.sankey.income" = "インカム口座";
+"catalog.sankey.overdraft" = "当座貸越";
+"catalog.sankey.unused" = "未使用の預金口座";
+"catalog.sankey.unpriced" = "未評価の保有資産";

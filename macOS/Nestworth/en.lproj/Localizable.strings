@@ -299,3 +299,24 @@
 "catalog.calendar.coverage" = "Rate available on %1$@ of %2$@ days";
 "catalog.calendar.openMonth" = "View days";
 "catalog.calendar.noObservation" = "No observation";
+
+"catalog.example.sankey" = "Asset Sankey";
+"catalog.example.sankey.detail" = "Trace assets by class, institution and account. Select a flow to inspect its exact amount.";
+"catalog.sankey.allocation" = "Allocation by account";
+"catalog.sankey.class" = "Asset class";
+"catalog.sankey.complete" = "Complete allocation";
+"catalog.sankey.crowded" = "Many accounts";
+"catalog.sankey.mixed" = "Mixed balances and coverage";
+"catalog.sankey.mixedSummary" = "Ribbons show positive balances. The data table also includes a %1$@ balance, a zero balance and one missing valuation.";
+"catalog.sankey.total" = "Total assets";
+"catalog.sankey.positive" = "Positive assets";
+"catalog.sankey.empty" = "No positive allocations to draw.";
+"catalog.sankey.savings" = "Savings";
+"catalog.sankey.reserve" = "Reserve";
+"catalog.sankey.brokerage" = "Brokerage";
+"catalog.sankey.pension" = "Retirement";
+"catalog.sankey.treasury" = "Treasury";
+"catalog.sankey.income" = "Income";
+"catalog.sankey.overdraft" = "Overdraft";
+"catalog.sankey.unused" = "Unused savings";
+"catalog.sankey.unpriced" = "Unvalued holdings";

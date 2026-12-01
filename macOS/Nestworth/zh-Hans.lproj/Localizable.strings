@@ -299,3 +299,24 @@
 "catalog.calendar.coverage" = "收益率覆盖 %1$@ / %2$@ 天";
 "catalog.calendar.openMonth" = "查看每日收益";
 "catalog.calendar.noObservation" = "无观测记录";
+
+"catalog.example.sankey" = "资产桑基图";
+"catalog.example.sankey.detail" = "按资产类别、机构和账户查看资产分布。选择流带可查看精确金额。";
+"catalog.sankey.allocation" = "按账户查看资产分配";
+"catalog.sankey.class" = "资产类别";
+"catalog.sankey.complete" = "完整分配";
+"catalog.sankey.crowded" = "多账户";
+"catalog.sankey.mixed" = "混合余额与估值覆盖";
+"catalog.sankey.mixedSummary" = "流带显示正余额。数据表另列一笔 %1$@ 余额、一笔零余额及一笔缺失估值。";
+"catalog.sankey.total" = "总资产";
+"catalog.sankey.positive" = "正资产合计";
+"catalog.sankey.empty" = "没有可绘制的正资产分配。";
+"catalog.sankey.savings" = "储蓄";
+"catalog.sankey.reserve" = "备用金";
+"catalog.sankey.brokerage" = "证券账户";
+"catalog.sankey.pension" = "退休账户";
+"catalog.sankey.treasury" = "国债";
+"catalog.sankey.income" = "收益账户";
+"catalog.sankey.overdraft" = "透支账户";
+"catalog.sankey.unused" = "未用储蓄账户";
+"catalog.sankey.unpriced" = "待估值持仓";

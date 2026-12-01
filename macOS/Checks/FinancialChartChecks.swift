@@ -39,6 +39,7 @@ private enum FinancialChartChecks {
 
         AssetWaterfallChecks.run()
         ReturnCalendarChecks.run()
+        AssetSankeyChecks.run()
         checkCrowdedComposition(strings)
 
         if let fixturePath = CommandLine.arguments.dropFirst().first {
