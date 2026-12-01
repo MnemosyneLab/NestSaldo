@@ -220,6 +220,14 @@ struct OnboardingScreen: View {
             .controlSize(.large)
             .disabled(busy)
         }
+        .onChange(of: busy) { _, inProgress in
+            guard !inProgress, let issueField else { return }
+            // Restore field focus only after the form controls are enabled again.
+            Task { @MainActor in
+                await Task.yield()
+                focus = issueField
+            }
+        }
         .defaultFocus($focus, .household, priority: .userInitiated)
         .task {
             await Task.yield()
@@ -364,7 +372,6 @@ struct OnboardingScreen: View {
             case nil: issue = strings.text(.onboardingCreateError)
             }
         }
-        focus = issueField
     }
 
     private func chooseBackup() {
