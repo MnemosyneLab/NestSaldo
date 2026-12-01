@@ -1,7 +1,5 @@
-import SwiftUI
-#if DEBUG
 import AppKit
-#endif
+import SwiftUI
 
 @main
 struct NestworthApp: App {
@@ -15,6 +13,15 @@ struct NestworthApp: App {
     init() {
         let environment = ProcessInfo.processInfo.environment
         paths = LedgerPaths(environment: environment)
+#if DEBUG
+        if paths != nil, environment["NESTWORTHUI_DATABASE_PATH"] != nil,
+           environment["NESTWORTHUI_SETTINGS_PATH"] != nil,
+           let value = environment["NESTWORTHUI_QA_SYSTEM_APPEARANCE"],
+           let qaSystem = AppAppearance(rawValue: value),
+           let name = WindowAppearance.name(for: qaSystem) {
+            NSApplication.shared.appearance = NSAppearance(named: name)
+        }
+#endif
         narrow = environment["NESTWORTHUI_QA_WINDOW"] == "narrow"
         _preferences = StateObject(wrappedValue: WindowPreferences(environment: environment))
     }
@@ -67,7 +74,11 @@ struct NestworthApp: App {
                     ManagementConnection.shared.close()
                 }
                 .environment(\.locale, strings.locale)
-                .preferredColorScheme(appearanceChoice.colorScheme)
+                .background {
+                    WindowAppearance(choice: appearanceChoice)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
                 .frame(minWidth: 400, minHeight: 460)
         }
         .defaultSize(width: narrow ? 480 : 1050, height: narrow ? 1070 : 790)
@@ -90,6 +101,79 @@ struct NestworthApp: App {
         case "sky": .blue
         case "peach": .orange
         default: nil
+        }
+    }
+}
+
+private struct WindowAppearance: NSViewRepresentable {
+    let choice: AppAppearance
+    @Environment(\.colorScheme) private var scheme
+
+    static func name(for choice: AppAppearance) -> NSAppearance.Name? {
+        switch choice {
+        case .system: nil
+        case .light: .aqua
+        case .dark: .darkAqua
+        }
+    }
+
+    func makeNSView(context: Context) -> AppearanceView { AppearanceView() }
+
+    func updateNSView(_ view: AppearanceView, context: Context) {
+        view.choice = choice
+        view.scheme = scheme
+        view.scheduleUpdate()
+    }
+
+    final class AppearanceView: NSView {
+        var choice = AppAppearance.system
+        var scheme = ColorScheme.light
+#if DEBUG
+        private var evidence: Task<Void, Never>?
+#endif
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            scheduleUpdate()
+        }
+
+        func scheduleUpdate() {
+            // Set the preference after the view is attached to its own window.
+            DispatchQueue.main.async { [weak self] in self?.applyChoice() }
+        }
+
+        private func applyChoice() {
+            guard let window else { return }
+            let appearance = WindowAppearance.name(for: choice).flatMap(NSAppearance.init(named:))
+            if window.appearance?.name != appearance?.name {
+                // System inherits AppKit's effective appearance for chrome,
+                // native controls, content and the sidebar's glass together.
+                window.appearance = appearance
+            }
+#if DEBUG
+            guard let log = ProcessInfo.processInfo.environment["NESTWORTHUI_QA_APPEARANCE_LOG"],
+                  log.hasPrefix("/") else { return }
+            evidence?.cancel()
+            evidence = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled, let self, let window = self.window else { return }
+                let matches: [NSAppearance.Name] = [.aqua, .darkAqua]
+                let app = NSApp.effectiveAppearance.bestMatch(from: matches)?.rawValue ?? "unknown"
+                let native = window.effectiveAppearance.bestMatch(from: matches)?.rawValue ?? "unknown"
+                let view = self.effectiveAppearance.bestMatch(from: matches)?.rawValue ?? "unknown"
+                let line = "\(self.choice.rawValue) app=\(app) override=\(window.appearance?.name.rawValue ?? "inherited") window=\(native) view=\(view) swiftui=\(self.scheme == .dark ? "dark" : "light")\n"
+                let url = URL(filePath: log)
+                let data = Data(line.utf8)
+                if let handle = try? FileHandle(forWritingTo: url) {
+                    defer { try? handle.close() }
+                    _ = try? handle.seekToEnd()
+                    try? handle.write(contentsOf: data)
+                } else {
+                    try? data.write(to: url)
+                }
+                await QAWindowCapture.captureIfRequested(suffix: "appearance-" + self.choice.rawValue)
+            }
+#endif
         }
     }
 }
