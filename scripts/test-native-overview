@@ -72,3 +72,4 @@ ui_test testEmptyLedger empty light normal
 ui_test testMissingLedgerThenRetryReadsRealFixture retry light normal
 ui_test testSidebarCollapseKeepsNavigationAndLedger complete light normal
 ui_test testUnconfiguredLaunchUsesOverviewRoute unconfigured system normal
+ui_test testComponentPreviewWorksWithoutLedger unconfigured system normal

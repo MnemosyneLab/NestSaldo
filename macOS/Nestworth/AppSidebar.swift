@@ -65,7 +65,7 @@ struct AppSidebar: View {
                         Spacer(minLength: 6)
 
                         Divider()
-                        group(.manage, pages: [.directory, .maintenance, .settings], collapsed: collapsed)
+                        group(.manage, pages: [.directory, .maintenance, .componentPreview, .settings], collapsed: collapsed)
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 12)
@@ -84,9 +84,12 @@ struct AppSidebar: View {
 
     @ViewBuilder
     private var detail: some View {
-        if selection == .overview {
+        switch selection {
+        case .overview:
             OverviewScreen(paths: paths, strings: strings)
-        } else {
+        case .componentPreview:
+            ComponentPreviewScreen(strings: strings)
+        default:
             let title = strings.text(selection.title)
             Text(strings.text(.placeholder, title))
                 .foregroundStyle(.secondary)
@@ -221,7 +224,7 @@ private enum SidebarPage: String {
     case overview, accounts, liquidity, investments
     case reviews, transactions
     case assetHistory, returns, assetChanges
-    case directory, maintenance, settings
+    case directory, maintenance, componentPreview, settings
 
     var title: AppText {
         switch self {
@@ -236,6 +239,7 @@ private enum SidebarPage: String {
         case .assetChanges: .assetChanges
         case .directory: .directory
         case .maintenance: .maintenance
+        case .componentPreview: .componentPreview
         case .settings: .settings
         }
     }
@@ -253,6 +257,7 @@ private enum SidebarPage: String {
         case .assetChanges: "arrow.left.arrow.right"
         case .directory: "person.2"
         case .maintenance: "arrow.clockwise"
+        case .componentPreview: "square.grid.2x2"
         case .settings: "gearshape"
         }
     }

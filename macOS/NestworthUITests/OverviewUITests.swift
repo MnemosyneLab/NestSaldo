@@ -232,6 +232,45 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testComponentPreviewWorksWithoutLedger() async throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        label(app, "overview-unconfigured", contains: "No ledger selected")
+
+        let preview = app.buttons["sidebar-componentPreview"]
+        let settings = app.buttons["sidebar-settings"]
+        XCTAssertTrue(preview.exists)
+        XCTAssertLessThan(preview.frame.maxY, settings.frame.minY)
+        preview.click()
+        XCTAssertEqual(app.windows.firstMatch.title, "Component Preview")
+
+        let field = app.textFields["preview-name"]
+        XCTAssertTrue(field.exists)
+        field.click()
+        field.typeText("Preview account")
+        XCTAssertEqual(field.value as? String, "Preview account")
+
+        let currency = app.descendants(matching: .any).matching(identifier: "preview-currency").firstMatch
+        currency.click()
+        let dollars = app.menuItems["USD"].firstMatch
+        XCTAssertTrue(dollars.waitForExistence(timeout: 5))
+        dollars.click()
+        label(app, "preview-currency", contains: "USD")
+
+        let disabled = app.buttons["preview-disabled"]
+        XCTAssertTrue(disabled.exists)
+        XCTAssertFalse(disabled.isEnabled)
+        app.buttons["preview-show-alert"].click()
+        let dismiss = app.buttons["OK"].firstMatch
+        XCTAssertTrue(dismiss.waitForExistence(timeout: 5))
+        dismiss.click()
+
+        app.buttons["preview-reset"].click()
+        label(app, "preview-currency", contains: "CNY")
+        XCTAssertNotEqual(field.value as? String, "Preview account")
+    }
+
+    @MainActor
     func testMissingLedgerThenRetryReadsRealFixture() async throws {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["NATIVE_OVERVIEW_RETRY_DATABASE"])
         let app = try runningApp()
