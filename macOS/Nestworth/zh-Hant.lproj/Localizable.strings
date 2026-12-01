@@ -604,7 +604,7 @@
 
 /* Local backup, restore and snapshot rebuild. */
 "catalog.localData.backupTitle" = "本機備份";
-"catalog.localData.backupDetail" = "備份含有家庭財務紀錄，請儲存在自己管理的私人位置。";
+"catalog.localData.backupDetail" = "備份包含家庭財務紀錄、已儲存的行情服務金鑰與外部 MCP 設定。請儲存在自己管理的私人位置。";
 "catalog.localData.backup" = "建立備份…";
 "catalog.localData.save" = "儲存";
 "catalog.localData.restore" = "從備份還原…";
@@ -629,7 +629,7 @@
 "catalog.localData.include" = "一併還原的偏好設定";
 "catalog.localData.chrome" = "外觀與語言";
 "catalog.localData.format" = "日期、時間與數字格式";
-"catalog.localData.consequence" = "還原會取代目前帳本，接著 Nestworth 將結束。重新開啟 App 即可使用還原後的帳本。";
+"catalog.localData.consequence" = "還原會以備份中的帳本與行情服務金鑰取代目前內容，接著 Nestworth 將結束。重新開啟後，外部 MCP 存取會維持關閉，直到你再次啟用。";
 "catalog.localData.ack" = "我瞭解目前帳本將被取代。";
 "catalog.localData.type" = "輸入 RESTORE 以確認";
 "catalog.localData.install" = "還原並結束";

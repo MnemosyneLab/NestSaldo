@@ -604,7 +604,7 @@
 
 /* Local backup, restore and snapshot rebuild. */
 "catalog.localData.backupTitle" = "本地备份";
-"catalog.localData.backupDetail" = "备份含有家庭财务记录，请保存在自己管理的私密位置。";
+"catalog.localData.backupDetail" = "备份包含家庭财务记录、已保存的行情服务密钥和外部 MCP 设置。请保存在自己管理的私密位置。";
 "catalog.localData.backup" = "创建备份…";
 "catalog.localData.save" = "保存";
 "catalog.localData.restore" = "从备份恢复…";
@@ -629,7 +629,7 @@
 "catalog.localData.include" = "一并恢复的偏好设置";
 "catalog.localData.chrome" = "外观和语言";
 "catalog.localData.format" = "日期、时间和数字格式";
-"catalog.localData.consequence" = "恢复会替换当前账本，随后 Nestworth 将退出。重新打开应用即可使用恢复后的账本。";
+"catalog.localData.consequence" = "恢复会用备份中的账本和行情服务密钥替换当前内容，随后 Nestworth 将退出。重新打开后，外部 MCP 访问保持关闭，直到你再次启用。";
 "catalog.localData.ack" = "我了解当前账本将被替换。";
 "catalog.localData.type" = "输入 RESTORE 以确认";
 "catalog.localData.install" = "恢复并退出";

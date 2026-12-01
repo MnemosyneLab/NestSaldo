@@ -7,11 +7,12 @@ import (
 	"strings"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
 )
 
 func configurationKey(path string) string {
 	if filepath.Base(path) == "connection.json" {
-		return "mcp.connection"
+		return settings.MCPConnectionKey
 	}
 	if filepath.Base(filepath.Dir(path)) == "plans" {
 		return "mcp.plan." + strings.TrimSuffix(filepath.Base(path), ".json")

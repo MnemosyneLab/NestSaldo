@@ -349,41 +349,56 @@ func finishRecovery(liveDBPath string, journal Journal) error {
 }
 
 func finalizeVerified(liveDBPath string, journal Journal, store *settings.Store) error {
-	if store != nil {
-		db, err := sqlite.Open(liveDBPath)
+	if err := finalizeRestoredSettings(liveDBPath, journal, store); err != nil {
+		return err
+	}
+	return finishRecovery(liveDBPath, journal)
+}
+
+func finalizeRestoredSettings(liveDBPath string, journal Journal, store *settings.Store) (err error) {
+	db, err := sqlite.Open(liveDBPath)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, db.Close()) }()
+	configuration := sqlite.NewConfigurationRepository(db)
+	// StateVerified may come from an interrupted restore by a previous app.
+	// Clear only the installed connection authorization on every finalization,
+	// before the journal is removed and the host may resume external access.
+	if err := configuration.DeleteConfiguration(settings.MCPConnectionKey); err != nil {
+		return err
+	}
+	if store == nil {
+		return nil
+	}
+	restored := settings.NewStore(store.Path)
+	if err := restored.Attach(configuration); err != nil {
+		return err
+	}
+	if journal.SettingsJSON != "" && (journal.RestoreChrome || journal.RestoreFormat || journal.RestoreRouting) {
+		current, err := restored.Load()
 		if err != nil {
 			return err
 		}
-		defer db.Close()
-		restored := settings.NewStore(store.Path)
-		if err := restored.Attach(sqlite.NewConfigurationRepository(db)); err != nil {
+		backupSettings := current
+		if err := jsoncodec.Unmarshal([]byte(journal.SettingsJSON), &backupSettings); err != nil {
 			return err
 		}
-		if journal.SettingsJSON != "" && (journal.RestoreChrome || journal.RestoreFormat || journal.RestoreRouting) {
-			current, err := restored.Load()
-			if err != nil {
-				return err
-			}
-			backupSettings := current
-			if err := jsoncodec.Unmarshal([]byte(journal.SettingsJSON), &backupSettings); err != nil {
-				return err
-			}
-			// Durable configuration always comes from the restored database.
-			presentation, err := settings.PresentationJSON(backupSettings)
-			if err != nil {
-				return err
-			}
-			backupSettings = current
-			if err := jsoncodec.Unmarshal(presentation, &backupSettings); err != nil {
-				return err
-			}
-			merged := MergeSettings(current, backupSettings, journal.RestoreChrome, journal.RestoreFormat, false)
-			if err := restored.Save(merged); err != nil {
-				return err
-			}
+		// Durable configuration always comes from the restored database.
+		presentation, err := settings.PresentationJSON(backupSettings)
+		if err != nil {
+			return err
+		}
+		backupSettings = current
+		if err := jsoncodec.Unmarshal(presentation, &backupSettings); err != nil {
+			return err
+		}
+		merged := MergeSettings(current, backupSettings, journal.RestoreChrome, journal.RestoreFormat, false)
+		if err := restored.Save(merged); err != nil {
+			return err
 		}
 	}
-	return finishRecovery(liveDBPath, journal)
+	return nil
 }
 
 func MergeSettings(current, backup settings.Settings, chrome, format, routing bool) settings.Settings {

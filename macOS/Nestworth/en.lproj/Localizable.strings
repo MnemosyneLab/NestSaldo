@@ -604,7 +604,7 @@
 
 /* Local backup, restore and snapshot rebuild. */
 "catalog.localData.backupTitle" = "Local backups";
-"catalog.localData.backupDetail" = "Backups contain your household’s financial records. Choose a private location you control.";
+"catalog.localData.backupDetail" = "Backups contain household records, saved provider keys and external MCP settings. Choose a private location you control.";
 "catalog.localData.backup" = "Create Backup…";
 "catalog.localData.save" = "Save";
 "catalog.localData.restore" = "Restore from Backup…";
@@ -629,7 +629,7 @@
 "catalog.localData.include" = "Preferences to restore";
 "catalog.localData.chrome" = "Appearance and language";
 "catalog.localData.format" = "Date, time and number formats";
-"catalog.localData.consequence" = "Restoring replaces the current ledger. Nestworth will quit. Reopen the app to use the restored ledger.";
+"catalog.localData.consequence" = "Restoring replaces this ledger and its saved provider keys with the backup’s contents. Nestworth will quit. After reopening, external MCP access stays off until you enable it again.";
 "catalog.localData.ack" = "I understand that my current ledger will be replaced.";
 "catalog.localData.type" = "Type RESTORE to confirm";
 "catalog.localData.install" = "Restore and Quit";

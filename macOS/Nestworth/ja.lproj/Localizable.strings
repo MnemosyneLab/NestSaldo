@@ -604,7 +604,7 @@
 
 /* Local backup, restore and snapshot rebuild. */
 "catalog.localData.backupTitle" = "ローカルバックアップ";
-"catalog.localData.backupDetail" = "バックアップには世帯の財務記録が含まれます。ご自身が管理する安全な場所に保存してください。";
+"catalog.localData.backupDetail" = "バックアップには世帯の財務記録、保存済みの相場情報サービスのキー、外部 MCP の設定が含まれます。ご自身が管理する安全な場所に保存してください。";
 "catalog.localData.backup" = "バックアップを作成…";
 "catalog.localData.save" = "保存";
 "catalog.localData.restore" = "バックアップから復元…";
@@ -629,7 +629,7 @@
 "catalog.localData.include" = "合わせて復元する設定";
 "catalog.localData.chrome" = "外観と言語";
 "catalog.localData.format" = "日付・時刻・数値の書式";
-"catalog.localData.consequence" = "復元すると現在の帳簿が置き換わり、Nestworth が終了します。再度開くと復元した帳簿を利用できます。";
+"catalog.localData.consequence" = "復元すると、現在の帳簿と相場情報サービスのキーがバックアップの内容に置き換わり、Nestworth が終了します。開き直した後も、外部 MCP は再度有効にするまで停止したままです。";
 "catalog.localData.ack" = "現在の帳簿が置き換わることを確認しました。";
 "catalog.localData.type" = "確認のため RESTORE と入力";
 "catalog.localData.install" = "復元して終了";

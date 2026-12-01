@@ -317,7 +317,9 @@ private struct RestoreReview: View {
                         Toggle(strings.localData("chrome"), isOn: $chrome)
                         Toggle(strings.localData("format"), isOn: $format)
                     }
-                    Text(strings.localData("consequence")).foregroundStyle(.secondary)
+                    Text(strings.localData("consequence"))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     Toggle(strings.localData("ack"), isOn: $acknowledged)
                         .accessibilityIdentifier("settings-restore-ack")
                     TextField(strings.localData("type"), text: $word)
