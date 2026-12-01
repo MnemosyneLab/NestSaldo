@@ -1357,8 +1357,8 @@
 "catalog.assetChanges.openAccountChanges" = "View Account Changes";
 "catalog.assetChanges.baseCurrency" = "Base currency · %@";
 "catalog.assetChanges.nativeCurrency" = "Original currency";
-"catalog.assetChanges.cashIncluded" = "Cash included";
-"catalog.assetChanges.cashExcluded" = "Cash excluded";
+"catalog.assetChanges.cashIncluded" = "Return rates include cash";
+"catalog.assetChanges.cashExcluded" = "Return rates exclude cash";
 "catalog.assetChanges.period" = "Analysis period";
 "catalog.assetChanges.startingPoint" = "Starting point";
 "catalog.assetChanges.openingBefore" = "Before %@";
@@ -1386,7 +1386,7 @@
 "catalog.assetChanges.resetPeriod" = "Reset Period and Filters";
 "catalog.assetChanges.scope" = "Scope";
 "catalog.assetChanges.valuation" = "Valuation";
-"catalog.assetChanges.includeCash" = "Include cash";
+"catalog.assetChanges.includeCash" = "Include cash in return rates";
 "catalog.assetChanges.narrowScope" = "Additional filters";
 "catalog.assetChanges.member" = "Member";
 "catalog.assetChanges.currency" = "Currency";

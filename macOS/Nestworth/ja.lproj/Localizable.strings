@@ -1403,8 +1403,8 @@
 "catalog.assetChanges.openAccountChanges" = "口座の増減を表示";
 "catalog.assetChanges.baseCurrency" = "基準通貨 · %@";
 "catalog.assetChanges.nativeCurrency" = "元の通貨";
-"catalog.assetChanges.cashIncluded" = "現金を含む";
-"catalog.assetChanges.cashExcluded" = "現金を除く";
+"catalog.assetChanges.cashIncluded" = "収益率は現金を含む";
+"catalog.assetChanges.cashExcluded" = "収益率は現金を除外";
 "catalog.assetChanges.period" = "分析期間";
 "catalog.assetChanges.startingPoint" = "開始時点";
 "catalog.assetChanges.openingBefore" = "%@ の直前";
@@ -1431,7 +1431,7 @@
 "catalog.assetChanges.resetPeriod" = "期間と絞り込みをリセット";
 "catalog.assetChanges.scope" = "対象範囲";
 "catalog.assetChanges.valuation" = "評価通貨";
-"catalog.assetChanges.includeCash" = "現金を含める";
+"catalog.assetChanges.includeCash" = "収益率の計算に現金を含める";
 "catalog.assetChanges.narrowScope" = "追加の絞り込み";
 "catalog.assetChanges.member" = "メンバー";
 "catalog.assetChanges.currency" = "通貨";

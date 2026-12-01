@@ -1357,8 +1357,8 @@
 "catalog.assetChanges.openAccountChanges" = "查看账户变动";
 "catalog.assetChanges.baseCurrency" = "本位币 · %@";
 "catalog.assetChanges.nativeCurrency" = "原币";
-"catalog.assetChanges.cashIncluded" = "含现金";
-"catalog.assetChanges.cashExcluded" = "不含现金";
+"catalog.assetChanges.cashIncluded" = "收益率计入现金";
+"catalog.assetChanges.cashExcluded" = "收益率排除现金";
 "catalog.assetChanges.period" = "分析期间";
 "catalog.assetChanges.startingPoint" = "历史起点";
 "catalog.assetChanges.openingBefore" = "%@ 之前";
@@ -1386,7 +1386,7 @@
 "catalog.assetChanges.resetPeriod" = "重置期间和筛选";
 "catalog.assetChanges.scope" = "范围";
 "catalog.assetChanges.valuation" = "估值";
-"catalog.assetChanges.includeCash" = "计入现金";
+"catalog.assetChanges.includeCash" = "收益率计入现金";
 "catalog.assetChanges.narrowScope" = "附加筛选";
 "catalog.assetChanges.member" = "成员";
 "catalog.assetChanges.currency" = "币种";

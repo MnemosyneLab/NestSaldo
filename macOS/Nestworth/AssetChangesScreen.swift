@@ -295,7 +295,8 @@ struct AssetChangesScreen: View {
         let values = [
             scope,
             query.valuation == "base" ? strings.asset("baseCurrency", context.baseCurrency) : strings.asset("nativeCurrency"),
-            strings.asset(query.includeCash ? "cashIncluded" : "cashExcluded"),
+            navigation.mode == .trend && navigation.metric == "return_rate"
+                ? strings.asset(query.includeCash ? "cashIncluded" : "cashExcluded") : nil,
             account, instrument, query.currency, query.assetClass.map(strings.assetClass), member,
         ]
         return values.compactMap { $0 }.joined(separator: " · ")

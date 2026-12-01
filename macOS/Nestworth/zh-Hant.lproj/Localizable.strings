@@ -1357,8 +1357,8 @@
 "catalog.assetChanges.openAccountChanges" = "查看帳戶變動";
 "catalog.assetChanges.baseCurrency" = "本位幣 · %@";
 "catalog.assetChanges.nativeCurrency" = "原幣";
-"catalog.assetChanges.cashIncluded" = "含現金";
-"catalog.assetChanges.cashExcluded" = "不含現金";
+"catalog.assetChanges.cashIncluded" = "收益率計入現金";
+"catalog.assetChanges.cashExcluded" = "收益率排除現金";
 "catalog.assetChanges.period" = "分析期間";
 "catalog.assetChanges.startingPoint" = "歷史起點";
 "catalog.assetChanges.openingBefore" = "%@ 之前";
@@ -1386,7 +1386,7 @@
 "catalog.assetChanges.resetPeriod" = "重設期間與篩選";
 "catalog.assetChanges.scope" = "範圍";
 "catalog.assetChanges.valuation" = "估值";
-"catalog.assetChanges.includeCash" = "計入現金";
+"catalog.assetChanges.includeCash" = "收益率計入現金";
 "catalog.assetChanges.narrowScope" = "附加篩選";
 "catalog.assetChanges.member" = "成員";
 "catalog.assetChanges.currency" = "幣別";
