@@ -45,7 +45,6 @@ struct OnboardingScreen: View {
     @State private var busy = false
     @State private var issue: String?
     @State private var issueField: Field?
-    @State private var preferredField: Field = .household
     @State private var preview: LocalRestorePreview?
     @State private var terminalIssue: String?
     @FocusState private var focus: Field?
@@ -119,7 +118,6 @@ struct OnboardingScreen: View {
             VStack(spacing: 10) {
                 Button(strings.text(.onboardingCreate)) {
                     clearIssue()
-                    preferredField = .household
                     step = .create
                 }
                 .buttonStyle(.borderedProminent)
@@ -216,15 +214,16 @@ struct OnboardingScreen: View {
                 if busy { ProgressView().controlSize(.small).accessibilityLabel(strings.text(.onboardingCreating)) }
                 Button(strings.text(.onboardingCreate), action: create)
                     .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("onboarding-submit")
             }
             .controlSize(.large)
             .disabled(busy)
         }
-        .defaultFocus($focus, preferredField, priority: .userInitiated)
+        .onSubmit(create)
         .task {
-            await Task.yield()
+            // Allow the form to install its native text fields before focusing.
+            try? await Task.sleep(for: .milliseconds(80))
+            guard !Task.isCancelled else { return }
             focus = .household
         }
 #if DEBUG
@@ -369,12 +368,7 @@ struct OnboardingScreen: View {
             case nil: issue = strings.text(.onboardingCreateError)
             }
         }
-        if let issueField {
-            preferredField = issueField
-            // Keep the native field enabled during validation so focus can stay
-            // on the field while the action buttons are disabled.
-            focus = issueField
-        }
+        focus = issueField
     }
 
     private func chooseBackup() {
