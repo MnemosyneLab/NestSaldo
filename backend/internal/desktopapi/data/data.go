@@ -105,16 +105,19 @@ func (s *Service) CreateBackup() (BackupResultDTO, error) {
 // CreateAt is called after the native picker and replacement confirmation.
 // The writer rechecks the identity before publishing the verified package.
 func (s *Service) CreateAt(path string, destination os.FileInfo) (BackupResultDTO, error) {
+	if s.app == nil {
+		return BackupResultDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrUnavailable, Message: "database is not available"})
+	}
 	settingsJSON := []byte("{}\n")
 	if s.store != nil {
 		if destination != nil {
 			settingsFile, err := os.Stat(s.store.Path)
-			if err != nil && !os.IsNotExist(err) || os.SameFile(settingsFile, destination) {
+			if (err != nil && !os.IsNotExist(err)) || os.SameFile(settingsFile, destination) {
 				return BackupResultDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrValidation, Field: "destination", Message: "choose a different backup file"})
 			}
 		}
-		current, err := s.store.Load()
-		if err != nil {
+		current, status, err := s.store.LoadWithStatus()
+		if err != nil || status == settings.LoadStatusIncompatible || status == settings.LoadStatusRecovered {
 			return BackupResultDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrUnavailable, Message: "backup preferences could not be read"})
 		}
 		encoded, err := settings.PresentationJSON(current)

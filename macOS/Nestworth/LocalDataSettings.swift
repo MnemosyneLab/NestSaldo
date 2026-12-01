@@ -164,7 +164,10 @@ struct SettingsLocalDataView: View {
                     busy = false
                     return
                 }
-                savedFile = result.fileName
+                guard let fileName = result.fileName, !fileName.isEmpty, result.verificationResult == "ok" else {
+                    throw LedgerFailure.invalidResponse
+                }
+                savedFile = fileName
                 await loadStatus()
             } catch { issue = errorKey(error) }
             finish()

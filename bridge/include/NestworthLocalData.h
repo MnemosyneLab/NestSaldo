@@ -8,6 +8,9 @@ extern "C" {
 #endif
 
 int32_t nw_local_backup_status(uint64_t session, nw_buffer *response);
+/* First pass confirmed_replace=0. An existing regular file returns cancelled
+ * and its filename. Only an explicit replacement confirmation may resubmit
+ * the same path with 1. Its identity is checked against that first selection. */
 int32_t nw_local_create_backup(uint64_t session, nw_text selected_path, uint8_t confirmed_replace, nw_buffer *response);
 int32_t nw_local_inspect_backup(uint64_t session, nw_text selected_path, nw_buffer *response);
 int32_t nw_local_discard_preview(uint64_t session, nw_text token, nw_buffer *response);

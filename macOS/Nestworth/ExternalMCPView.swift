@@ -302,14 +302,21 @@ struct ExternalMCPChanges: ViewModifier {
             .onChange(of: paths) { lastRevision = 0 }
             .task(id: Observation(paths: paths, active: observing && scenePhase == .active)) {
                 guard let paths, observing, scenePhase == .active else { return }
+                await refreshRevision(paths)
+                guard !Task.isCancelled, let status = try? await ExternalMCPClient.status(paths),
+                      status.running else { return }
                 repeat {
-                    if let revision = try? await ExternalMCPClient.revision(paths),
-                       !Task.isCancelled, lastRevision != revision {
-                        lastRevision = revision
-                        NotificationCenter.default.post(name: .externalMCPLedgerChanged, object: nil)
-                    }
                     do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                    await refreshRevision(paths)
                 } while !Task.isCancelled
             }
+    }
+
+    private func refreshRevision(_ paths: LedgerPaths) async {
+        if let revision = try? await ExternalMCPClient.revision(paths), !Task.isCancelled,
+           lastRevision != revision {
+            lastRevision = revision
+            NotificationCenter.default.post(name: .externalMCPLedgerChanged, object: nil)
+        }
     }
 }

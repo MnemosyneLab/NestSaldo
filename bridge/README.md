@@ -51,6 +51,21 @@ require a separate request. The recovery preview token is bound to the staged
 archive. A terminal recovery result requires closing the session and restarting
 before any further management or portfolio operation on that handle.
 
+### Backup destination and platform support
+
+A new backup requires an unused filename. To replace an existing backup, the
+native client confirms the selected file and resubmits the same path. Go checks
+the identity of the displaced file before discarding it. A success response
+includes the verified filename after reading the archive and recording its
+status. If the directory sync or status update fails, the file may already
+exist and the operation reports an error.
+
+The macOS implementation uses exclusive rename and atomic exchange. Linux uses
+the corresponding `renameat2` flags. If the destination filesystem cannot
+exchange files atomically, choose a new filename. On other Go platforms,
+exclusive creation requires hard links and replacement is unavailable. The
+native app's minimum macOS version remains 27.0.
+
 ## Build and verify
 
 From the repository root, run:

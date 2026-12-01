@@ -57,6 +57,8 @@ struct DirectoryScreen: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .accessibilityLabel(strings.text(.directory))
                     .accessibilityIdentifier("directory-kind")
                     .disabled(mutating)
                     feedback
@@ -172,7 +174,8 @@ struct DirectoryScreen: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("directory-row-" + entry.id)
                 }
-                .listStyle(.inset(alternatesRowBackgrounds: true))
+                .listStyle(.inset)
+                .alternatingRowBackgrounds(.disabled)
                 .contextMenu(forSelectionType: String.self) { ids in
                     if let entry = rows.first(where: { ids.contains($0.id) }) {
                         actions(entry, paths: paths, showDetails: true)
