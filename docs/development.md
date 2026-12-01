@@ -118,15 +118,31 @@ UI scenarios. Use the same signed QA build and window size when comparing
 table sizes. Record the sample size, filter, native scroll, and sampled peak
 and idle RSS. Include whether the figures are for a Debug or Release build.
 
-Add specialized components in consumer order:
+The catalog includes three financial chart previews with selectable native
+controls and an exact-value data table.
 
-1. Asset Changes and Contributions use the opening, changes, subtotals and
-   closing values supplied by Go for a waterfall.
-2. Return Analysis uses the ledger date and verified daily return for a
-   calendar, with missing days and zeros shown separately.
-3. Overview and Investment Assets use the existing asset composition paths
-   for an asset-flow diagram with an accessible detail list.
-4. Investment Assets, Market Data Maintenance, and Backup Restore use an
-   import review when their file inputs and validation results are available.
-   Transactions and Tasks & Checks use the evidence and review components
-   when those routes expose detail, confirmation and retry.
+- **Asset change waterfall** preserves the supplied opening, ordered changes,
+  group subtotals and closing balance. Its partial sample includes a real zero
+  and a change with an unavailable value.
+- **Return calendar** presents separate amount and rate observations, coverage
+  counts and independently supplied month and year summaries.
+- **Asset Sankey** traces a flow from the total through its asset class and
+  institution to the account. The crowded and partial samples exercise
+  scrolling, duplicate account names, known subtotals and unpriced accounts.
+
+To check the charts against a newly seeded run, use the fixed QA app path.
+The chart suite checks localization and the three previews in English,
+Simplified Chinese, Traditional Chinese and Japanese:
+
+```sh
+scripts/test-native-overview "$qa_run" "$PWD/.build/native-overview" charts
+```
+
+For a targeted run, replace `charts` with `waterfall`, `calendar` or `sankey`.
+An optional fourth argument selects `en`, `zh-Hans`, `zh-Hant` or `ja`.
+Original window captures are written to the run’s `screenshots/` directory.
+
+Investment Assets, Market Data Maintenance and Backup Restore will use an
+import review when their file inputs and validation results are available.
+Transactions and Tasks & Checks will use the evidence and review components
+when those routes expose detail, confirmation and retry.
