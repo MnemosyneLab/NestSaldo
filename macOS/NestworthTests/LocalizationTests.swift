@@ -14,12 +14,26 @@ final class LocalizationTests: XCTestCase {
             .joinedDetails: 2, .priceMissing: 1, .fxMissing: 2, .balanceMissing: 1,
             .valuationMissing: 1, .tinyAmount: 3,
         ]
+        var catalogSignature: [String: Set<Int>]?
         for language in AppLanguage.allCases where language != .system {
             let folder = resources.appendingPathComponent(language.resourceCode + ".lproj")
             let file = folder.appendingPathComponent("Localizable.strings")
             let data = try Data(contentsOf: file)
             let values = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: String])
-            XCTAssertEqual(Set(values.keys), expected, language.rawValue)
+            let catalog = values.filter { $0.key.hasPrefix("catalog.") }
+            XCTAssertEqual(Set(values.keys).subtracting(catalog.keys), expected, language.rawValue)
+            let signature = catalog.mapValues { value in
+                Set(argumentPattern.matches(in: value, range: NSRange(value.startIndex..., in: value)).compactMap { match in
+                    Range(match.range(at: 1), in: value).flatMap { Int(value[$0]) }
+                })
+            }
+            if let catalogSignature { XCTAssertEqual(signature, catalogSignature, language.rawValue) }
+            else { catalogSignature = signature }
+            XCTAssertFalse(catalog.isEmpty)
+            for (key, value) in catalog {
+                XCTAssertFalse(value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                XCTAssertNotEqual(value, key)
+            }
             let localization = AppLocalization(language)
             for key in AppText.allCases {
                 let value = try XCTUnwrap(values[key.rawValue], "\(language.rawValue) / \(key.rawValue)")

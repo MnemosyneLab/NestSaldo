@@ -1,0 +1,128 @@
+import SwiftUI
+
+enum ProductTone {
+    case success, warning, loss, neutral
+
+    func color(in scheme: ColorScheme) -> Color {
+        switch self {
+        case .success:
+            scheme == .dark ? Color(red: 0.41, green: 0.78, blue: 0.73) : Color(red: 0.10, green: 0.42, blue: 0.40)
+        case .warning: scheme == .dark ? .orange : Color(red: 0.58, green: 0.31, blue: 0.05)
+        case .loss: scheme == .dark ? .pink : Color(red: 0.67, green: 0.14, blue: 0.24)
+        case .neutral: .secondary
+        }
+    }
+}
+
+struct PageHeader<Actions: View>: View {
+    let title: String
+    var subtitle: String? = nil
+    @ViewBuilder var actions: () -> Actions
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                heading.fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 0)
+                actions()
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                heading
+                actions()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            if let subtitle {
+                Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+struct SectionPanel<Content: View>: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        let panel = RoundedRectangle(cornerRadius: 15)
+        let fill = colorScheme == .dark
+            ? Color(nsColor: .controlBackgroundColor).mix(with: .white, by: 0.035)
+            : Color(nsColor: .textBackgroundColor)
+        content()
+            .padding(19)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(fill, in: panel)
+            .accessibilityElement(children: .contain)
+            .overlay {
+                if contrast == .increased {
+                    panel.strokeBorder(.secondary)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+    }
+}
+
+struct StatusBadge: View {
+    let label: String
+    let symbol: String
+    let tone: ProductTone
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Label(label, systemImage: symbol)
+            .foregroundStyle(tone.color(in: colorScheme))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+    }
+}
+
+struct ProductStateView<Actions: View>: View {
+    let title: String
+    let symbol: String
+    let detail: String
+    var titleID: String? = nil
+    @ViewBuilder var actions: () -> Actions
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(title, systemImage: symbol)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(title)
+                .accessibilityIdentifier(titleID ?? "")
+        } description: {
+            Text(detail)
+        } actions: {
+            actions()
+        }
+    }
+}
+
+struct EntityIcon: View {
+    enum Artwork {
+        case symbol(String)
+        case emoji(String)
+        case initials(String)
+    }
+
+    let artwork: Artwork
+
+    var body: some View {
+        Group {
+            switch artwork {
+            case let .symbol(name): Image(systemName: name)
+            case let .emoji(value): Text(value)
+            case let .initials(value): Text(String(value.prefix(2))).font(.caption.weight(.semibold))
+            }
+        }
+        .frame(width: 25, height: 25)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+        .accessibilityHidden(true)
+    }
+}
