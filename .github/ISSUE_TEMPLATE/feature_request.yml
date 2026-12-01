@@ -1,0 +1,17 @@
+name: Feature request
+description: Propose a change to NestworthUI
+body:
+  - type: textarea
+    id: use_case
+    attributes:
+      label: Use case
+      description: What are you trying to do, and where does the current workflow fall short?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired behavior
+      description: Describe the outcome. Use synthetic data for financial examples.
+    validations:
+      required: true

@@ -1,40 +1,61 @@
-# macOS and Xcode
+# macOS and IDE user state
 .DS_Store
-DerivedData/
-xcuserdata/
+.AppleDouble
+**/xcuserdata/
 *.xcuserstate
-*.hmap
-*.dSYM
-*.dSYM.zip
-*.xcarchive
-*.ipa
+.idea/
+.openidea/
 
-# Swift Package Manager
+# SwiftPM, Xcode and native packaging
 .build/
-.swiftpm/xcode/package.xcworkspace/xcuserdata/
-
-# Generated build and bridge outputs
+DerivedData/
 /build/
+/macOS/build/
 /dist/
-*.app
-*.xcframework
+*.app/
+*.xcarchive/
+*.xcframework/
+*.dSYM/
+*.dSYM.zip
+*.dmg
+*.pkg
+
+# Go and C build outputs
+/backend/bin/
+/backend/nestworth-bridge
+/backend/cmd/nestworth-bridge/nestworth-bridge
+*.o
 *.a
 *.dylib
 *.test
-/backend/cmd/nestworth-bridge/nestworth-bridge
+coverage.out
+go.work
+go.work.sum
 
-# Local configuration and user data
+# Local development data and signing material
 /.local/
 .env
 .env.*
 !.env.example
+*.p12
+*.pfx
+*.mobileprovision
+*.provisionprofile
+
+# Nestworth runtime data, SQLite sidecars and recovery artifacts
 *.db
-*.db-shm
-*.db-wal
 *.sqlite
-*.sqlite-shm
-*.sqlite-wal
 *.sqlite3
-*.sqlite3-shm
-*.sqlite3-wal
+*.db-*
+*.sqlite-*
+*.sqlite3-*
 *.nestworth-backup
+*.pre-restore-*
+*.failed-restore-*
+*.restore-staging
+*.restore-staging-*
+.nestworth-v*-recovery-*/
+.nestworth-restore-journal.json
+.nestworth-backup-status.json
+nestworth.log
+nestworth.log.*

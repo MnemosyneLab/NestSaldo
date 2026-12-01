@@ -1,0 +1,2 @@
+# Keep text consistent across macOS development and other checkouts.
+* text=auto eol=lf
