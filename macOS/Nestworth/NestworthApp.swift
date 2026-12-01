@@ -9,6 +9,7 @@ struct NestworthApp: App {
     @State private var settingsRequest = 0
     private let paths: LedgerPaths?
     private let narrow: Bool
+    private let systemAppearanceForQA: NSAppearance.Name?
 
     init() {
         let environment = ProcessInfo.processInfo.environment
@@ -17,10 +18,13 @@ struct NestworthApp: App {
         if paths != nil, environment["NESTWORTHUI_DATABASE_PATH"] != nil,
            environment["NESTWORTHUI_SETTINGS_PATH"] != nil,
            let value = environment["NESTWORTHUI_QA_SYSTEM_APPEARANCE"],
-           let qaSystem = AppAppearance(rawValue: value),
-           let name = WindowAppearance.name(for: qaSystem) {
-            NSApplication.shared.appearance = NSAppearance(named: name)
+           let qaSystem = AppAppearance(rawValue: value) {
+            systemAppearanceForQA = ApplicationAppearance.name(for: qaSystem)
+        } else {
+            systemAppearanceForQA = nil
         }
+#else
+        systemAppearanceForQA = nil
 #endif
         narrow = environment["NESTWORTHUI_QA_WINDOW"] == "narrow"
         _preferences = StateObject(wrappedValue: WindowPreferences(environment: environment))
@@ -75,7 +79,7 @@ struct NestworthApp: App {
                 }
                 .environment(\.locale, strings.locale)
                 .background {
-                    WindowAppearance(choice: appearanceChoice)
+                    ApplicationAppearance(choice: appearanceChoice, inheritedForQA: systemAppearanceForQA)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -105,8 +109,9 @@ struct NestworthApp: App {
     }
 }
 
-private struct WindowAppearance: NSViewRepresentable {
+private struct ApplicationAppearance: NSViewRepresentable {
     let choice: AppAppearance
+    let inheritedForQA: NSAppearance.Name?
     @Environment(\.colorScheme) private var scheme
 
     static func name(for choice: AppAppearance) -> NSAppearance.Name? {
@@ -121,12 +126,14 @@ private struct WindowAppearance: NSViewRepresentable {
 
     func updateNSView(_ view: AppearanceView, context: Context) {
         view.choice = choice
+        view.inheritedForQA = inheritedForQA
         view.scheme = scheme
         view.scheduleUpdate()
     }
 
     final class AppearanceView: NSView {
         var choice = AppAppearance.system
+        var inheritedForQA: NSAppearance.Name?
         var scheme = ColorScheme.light
 #if DEBUG
         private var evidence: Task<Void, Never>?
@@ -143,12 +150,13 @@ private struct WindowAppearance: NSViewRepresentable {
         }
 
         private func applyChoice() {
-            guard let window else { return }
-            let appearance = WindowAppearance.name(for: choice).flatMap(NSAppearance.init(named:))
-            if window.appearance?.name != appearance?.name {
-                // System inherits AppKit's effective appearance for chrome,
-                // native controls, content and the sidebar's glass together.
-                window.appearance = appearance
+            guard window != nil else { return }
+            // SwiftUI owns the host window's appearance. Set the process preference
+            // so the title bar, glass compositing and SwiftUI all inherit together.
+            let app = NSApplication.shared
+            let name = ApplicationAppearance.name(for: choice) ?? inheritedForQA
+            if app.appearance?.name != name {
+                app.appearance = name.flatMap(NSAppearance.init(named:))
             }
 #if DEBUG
             guard let log = ProcessInfo.processInfo.environment["NESTWORTHUI_QA_APPEARANCE_LOG"],
