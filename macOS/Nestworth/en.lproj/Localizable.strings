@@ -1065,7 +1065,7 @@
 "catalog.maintenance.stopping" = "Stopping after the current batch.";
 "catalog.maintenance.snapshotFailed" = "The snapshot repair could not finish.";
 "catalog.maintenance.requestProgress" = "Requests %1$@ of %2$@ planned · %3$@ remaining";
-"catalog.maintenance.targetProgress" = "Targets %1$@ / %2$@ · Snapshots rebuilt %3$@ (planned %4$@ days)";
+"catalog.maintenance.targetProgress" = "Targets %1$@ / %2$@ · Snapshot days rebuilt %3$@ · Planned %4$@";
 "catalog.maintenance.rateNext" = "Provider eligible again %@";
 "catalog.maintenance.workDetails" = "View Job Details";
 "catalog.maintenance.reviewTitle" = "Review Market Data Plan";

@@ -61,7 +61,11 @@ struct MaintenanceQuotes: View {
 
     private var controls: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) { listKind; search; addRate }
+            HStack(spacing: 10) {
+                listKind
+                search.frame(minWidth: 220)
+                addRate
+            }
             VStack(alignment: .leading, spacing: 8) {
                 listKind
                 HStack(spacing: 8) { search; addRate }
