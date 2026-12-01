@@ -516,11 +516,18 @@ final class OverviewUITests: XCTestCase {
     @MainActor
     func testReturnCalendarSelection() throws {
         try chartExample("calendar") { app, localized, locale in
+            let selection = app.descendants(matching: .any).matching(identifier: "chart-selected-value")
+            @MainActor func assertDay(_ day: String, amount: String, stateKey: String) {
+                let state = localized.localizedString(forKey: stateKey, value: nil, table: nil)
+                let expected = "\(day) · \(amount) · \(state)"
+                let match = selection.matching(NSPredicate(format: "label == %@ OR value == %@", expected, expected))
+                XCTAssertTrue(match.firstMatch.waitForExistence(timeout: 5), expected)
+            }
             app.buttons["calendar-cell-2026-11-03"].click()
-            label(app, "chart-selected-value", contains: "0 CNY")
+            assertDay("2026-11-03", amount: "0 CNY", stateKey: "complete")
             app.buttons["calendar-cell-2026-11-05"].click()
-            let unavailable = localized.localizedString(forKey: "unavailable", value: nil, table: nil)
-            label(app, "chart-selected-value", contains: unavailable)
+            let missing = localized.localizedString(forKey: "notAvailableMark", value: nil, table: nil)
+            assertDay("2026-11-05", amount: missing, stateKey: "unavailable")
             app.buttons["calendar-cell-2026-11-01"].click()
             label(app, "chart-selected-value", contains: "12.3457 CNY")
             let metric = app.popUpButtons["calendar-metric"]
@@ -529,8 +536,9 @@ final class OverviewUITests: XCTestCase {
             app.menuItems[rate].firstMatch.click()
             label(app, "chart-selected-value", contains: "1.234567891%")
             try capture(app, "calendar", locale)
-            if locale == "en" {
-                app.radioButtons["Year"].click()
+            if locale == "en" || locale == "zh-Hant" {
+                let year = localized.localizedString(forKey: "catalog.calendar.year", value: nil, table: nil)
+                app.radioButtons[year].click()
                 app.buttons["calendar-cell-2026-11"].click()
                 label(app, "chart-selected-value", contains: "2.540045157427354013718582819755859137%")
                 app.buttons["calendar-open-month"].click()
@@ -551,9 +559,20 @@ final class OverviewUITests: XCTestCase {
             node.click()
             label(app, "chart-selected-value", contains: "40500.1375 CNY")
             try capture(app, "sankey", locale)
-            let toggle = app.descendants(matching: .any).matching(identifier: "chart-data-toggle").firstMatch
+            let page = app.scrollViews.containing(.any, identifier: "catalog-sankey-sample").firstMatch
+            // The page gutter is outside the graph and the table's nested scroll views.
+            let gutter = page.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 8, dy: 0))
+            let toggle = app.disclosureTriangles["chart-data-toggle"]
+            if !toggle.isHittable { gutter.scroll(byDeltaX: 0, deltaY: -650) }
+            guard toggle.wait(for: \.isHittable, toEqual: true, timeout: 5) else {
+                return XCTFail("Data table disclosure is outside the visible page")
+            }
             toggle.click()
-            let edge = app.descendants(matching: .any).matching(identifier: "chart-row-cash/harbor/4820").firstMatch
+            let edge = app.staticTexts["chart-row-cash/harbor/4820"]
+            if !edge.isHittable { gutter.scroll(byDeltaX: 0, deltaY: -650) }
+            guard edge.wait(for: \.isHittable, toEqual: true, timeout: 5) else {
+                return XCTFail("Harbor Bank account 4820 is outside the visible table")
+            }
             edge.click()
             label(app, "chart-selected-value", contains: "17000 CNY")
             label(app, "chart-selected-value", contains: "4820")
