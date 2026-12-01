@@ -10,6 +10,7 @@ import (
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/account"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/marketdata"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/portfolio"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
@@ -25,11 +26,12 @@ const (
 )
 
 type Evidence struct {
-	Scenario string                     `json:"scenario"`
-	Database string                     `json:"database"`
-	Settings string                     `json:"settings"`
-	Overview portfolio.OverviewDTO      `json:"overview"`
-	Trend    portfolio.NetWorthTrendDTO `json:"trend"`
+	Scenario string                                `json:"scenario"`
+	Database string                                `json:"database"`
+	Settings string                                `json:"settings"`
+	Overview portfolio.OverviewDTO                 `json:"overview"`
+	Trend    portfolio.NetWorthTrendDTO            `json:"trend"`
+	Health   *marketdata.MarketDataHealthReportDTO `json:"health,omitempty"`
 }
 
 // Seed creates a fresh directory. It never opens or overwrites existing data.
@@ -38,7 +40,8 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 		return Evidence{}, fmt.Errorf("an absolute path to a new QA directory is required")
 	}
 	switch scenario {
-	case "complete", "partial", "empty", "accounts-empty", "activity-page", "activity-funding", "investment-trades":
+	case "complete", "partial", "empty", "accounts-empty", "activity-page", "activity-funding", "investment-trades",
+		"maintenance-manual", "maintenance-blocked", "maintenance-snapshot":
 	default:
 		return Evidence{}, fmt.Errorf("unknown native QA scenario %q", scenario)
 	}
@@ -69,12 +72,22 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 		}); err != nil {
 			return Evidence{}, err
 		}
-	case "complete", "partial", "activity-page", "activity-funding", "investment-trades":
+	case "complete", "partial", "activity-page", "activity-funding", "investment-trades",
+		"maintenance-manual", "maintenance-blocked", "maintenance-snapshot":
 		if err := populate(ctx, app, scenario, now); err != nil {
 			return Evidence{}, err
 		}
 	}
 	testfixture.SetClock(app, func() time.Time { return now })
+	switch scenario {
+	case "maintenance-manual", "maintenance-blocked", "maintenance-snapshot":
+		report, err := app.ScanMarketDataHealth(ctx)
+		if err != nil {
+			return Evidence{}, err
+		}
+		dto := marketdata.HealthReportDTO(report)
+		result.Health = &dto
+	}
 	service := portfolio.NewService(app)
 	result.Overview, err = service.Overview(ctx, account.AccountFilterRequest{})
 	if err != nil {
@@ -159,24 +172,29 @@ func populate(ctx context.Context, app *application.Service, scenario string, no
 	if _, err := testfixture.AppendAccountCashValue(app, ctx, mixed, "40", "CNY", opening.Format(time.RFC3339)); err != nil {
 		return err
 	}
-	addStock := func(name string) (domain.InstrumentID, domain.HoldingID, error) {
-		stock, err := testfixture.CreateInstrument(app, ctx, application.InstrumentInput{Name: name, Type: "stock", QuoteCurrency: "CNY", QuoteSource: "manual"})
+	addStock := func(name, source string) (domain.InstrumentID, domain.HoldingID, error) {
+		stock, err := testfixture.CreateInstrument(app, ctx, application.InstrumentInput{Name: name, Type: "stock", QuoteCurrency: "CNY", QuoteSource: source})
 		if err != nil {
 			return "", "", err
 		}
 		holding, err := testfixture.CreateHolding(app, ctx, application.HoldingInput{AccountID: mixed.String(), InstrumentID: stock.ID.String(), Quantity: "1", UnitCost: "1"})
 		return stock.ID, holding.ID, err
 	}
-	first, firstHolding, err := addStock("Synthetic Equity A")
+	first, firstHolding, err := addStock("Synthetic Equity A", "manual")
 	if err != nil {
 		return err
 	}
-	second, secondHolding, err := addStock("Synthetic Equity B")
+	second, secondHolding, err := addStock("Synthetic Equity B", "manual")
 	if err != nil {
 		return err
 	}
 	if _, err := app.SetFXPreference(ctx, "USD", "CNY", "manual"); err != nil {
 		return err
+	}
+	if scenario == "maintenance-manual" {
+		if _, err := app.SetFXPreference(ctx, "EUR", "CNY", "manual"); err != nil {
+			return err
+		}
 	}
 	if _, err := testfixture.CaptureSyntheticOriginWithCosts(app, ctx, "UTC", map[domain.HoldingID]string{firstHolding: "1", secondHolding: "1"}); err != nil {
 		return err
@@ -198,9 +216,9 @@ func populate(ctx context.Context, app *application.Service, scenario string, no
 			return err
 		}
 	}
-	if scenario == "partial" {
+	if scenario == "partial" || scenario == "maintenance-manual" {
 		testfixture.SetClock(app, func() time.Time { return day.AddDate(0, 0, -1).Add(9 * time.Hour) })
-		if _, _, err := addStock("Synthetic equity without a quote"); err != nil {
+		if _, _, err := addStock("Synthetic equity without a quote", "manual"); err != nil {
 			return err
 		}
 		if _, err := addAccount("Foreign cash", "bank_account", "asset", "balance", "EUR", bank.ID.String(), "20"); err != nil {
@@ -208,6 +226,11 @@ func populate(ctx context.Context, app *application.Service, scenario string, no
 		}
 	}
 	testfixture.SetClock(app, func() time.Time { return now })
+	if scenario == "maintenance-blocked" {
+		if _, _, err := addStock("Synthetic agent-only equity", "agent"); err != nil {
+			return err
+		}
+	}
 	if scenario == "activity-page" {
 		amount, err := domain.ParseMoney("0.01", "CNY")
 		if err != nil {
@@ -225,6 +248,16 @@ func populate(ctx context.Context, app *application.Service, scenario string, no
 			}
 		}
 	}
-	_, err = app.RebuildDerivedData(ctx)
-	return err
+	if _, err := app.RebuildDerivedData(ctx); err != nil {
+		return err
+	}
+	if scenario == "maintenance-snapshot" {
+		// Correct a closed day's quote after creating its snapshot. The
+		// derived repair must append one genuinely changed revision.
+		date := day.AddDate(0, 0, -1).Format(time.DateOnly)
+		if _, err := app.AppendManualInstrumentQuote(ctx, first, "20.25", date, false); err != nil {
+			return err
+		}
+	}
+	return nil
 }
