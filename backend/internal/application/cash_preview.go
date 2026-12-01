@@ -21,6 +21,7 @@ type CashBalancePlan struct {
 	Timezone    string
 	EffectiveAt time.Time
 	Reason      *string
+	Preview     domain.ChangePreview
 	value       domain.AccountCashValue
 	command     any
 	token       string
@@ -97,7 +98,8 @@ func (s *Service) PreviewCashBalance(ctx context.Context, accountID domain.Accou
 	} else {
 		plan.command = domain.MoneyRemovedInput{HouseholdID: household.ID, AccountID: accountID, Amount: magnitude, Reason: domain.ReasonReconciliation, EffectiveAt: value.EffectiveAt, Note: reason}
 	}
-	if _, err := s.PreviewChange(ctx, plan.command); err != nil {
+	plan.Preview, err = s.PreviewChange(ctx, plan.command)
+	if err != nil {
 		return nil, err
 	}
 	payload, err := jsoncodec.Marshal(struct {
@@ -113,21 +115,12 @@ func (s *Service) PreviewCashBalance(ctx context.Context, accountID domain.Accou
 }
 
 func (s *Service) ConfirmCashBalance(ctx context.Context, plan *CashBalancePlan) (domain.AccountCashValue, error) {
-	if plan == nil {
-		return domain.AccountCashValue{}, &domain.Error{Code: domain.ErrStalePreview, Field: "planId", Message: "request a fresh preview"}
-	}
 	ctx, unlock, err := s.beginLedgerWrite(ctx)
 	if err != nil {
 		return domain.AccountCashValue{}, err
 	}
 	defer unlock()
-	token := plan.token
-	if time.Now().After(plan.expiresAt) {
-		token = "expired"
-	}
-	result, err := s.recordChangeWithMutationChecked(ctx, plan.command, plan.mutationID, plan.payloadHash, token, true, func(ctx context.Context) error {
-		return s.checkCashBalancePlanTime(ctx, plan, plan.value.CreatedAt)
-	})
+	result, err := s.confirmCashBalanceChangeLocked(ctx, plan)
 	if err != nil {
 		return domain.AccountCashValue{}, err
 	}
@@ -141,6 +134,30 @@ func (s *Service) ConfirmCashBalance(ctx context.Context, plan *CashBalancePlan)
 		}
 	}
 	return domain.AccountCashValue{}, &domain.Error{Code: domain.ErrIntegrity, Message: "committed cash observation is unavailable"}
+}
+
+// ConfirmCashBalanceChange returns the immutable activity receipt used by the
+// Ledger Activity page, using the same cash target plan as account adjustments.
+func (s *Service) ConfirmCashBalanceChange(ctx context.Context, plan *CashBalancePlan) (domain.ChangePreview, error) {
+	ctx, unlock, err := s.beginLedgerWrite(ctx)
+	if err != nil {
+		return domain.ChangePreview{}, err
+	}
+	defer unlock()
+	return s.confirmCashBalanceChangeLocked(ctx, plan)
+}
+
+func (s *Service) confirmCashBalanceChangeLocked(ctx context.Context, plan *CashBalancePlan) (domain.ChangePreview, error) {
+	if plan == nil {
+		return domain.ChangePreview{}, &domain.Error{Code: domain.ErrStalePreview, Field: "planId", Message: "request a fresh preview"}
+	}
+	token := plan.token
+	if time.Now().After(plan.expiresAt) {
+		token = "expired"
+	}
+	return s.recordChangeWithMutationChecked(ctx, plan.command, plan.mutationID, plan.payloadHash, token, true, func(ctx context.Context) error {
+		return s.checkCashBalancePlanTime(ctx, plan, plan.value.CreatedAt)
+	})
 }
 
 // cashBalanceTimeCheck ensures a current-balance adjustment will become the

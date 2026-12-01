@@ -1017,6 +1017,7 @@ type ChangePreviewDTO struct {
 
 type EndpointChangeDTO struct {
 	Target      string `json:"target"`
+	AccountID   string `json:"accountId,omitempty"`
 	AccountName string `json:"accountName"`
 	Instrument  string `json:"instrument,omitempty"`
 	Currency    string `json:"currency,omitempty"`
@@ -1029,7 +1030,7 @@ func FromReviewedChangePreview(value domain.ChangePreview) ChangePreviewDTO {
 	dto := FromChangePreview(value)
 	for _, endpoint := range value.Review {
 		dto.Review = append(dto.Review, EndpointChangeDTO{
-			Target: string(endpoint.Target), AccountName: endpoint.AccountName, Instrument: endpoint.Instrument,
+			Target: string(endpoint.Target), AccountID: endpoint.AccountID.String(), AccountName: endpoint.AccountName, Instrument: endpoint.Instrument,
 			Currency: endpoint.Currency.String(), Before: endpoint.Before, Delta: endpoint.Delta, After: endpoint.After,
 		})
 	}

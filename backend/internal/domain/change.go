@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -134,16 +135,20 @@ const (
 
 func (k ActivityKind) String() string { return string(k) }
 
+func AllActivityKinds() []ActivityKind {
+	return []ActivityKind{
+		ActivityCashIn, ActivityCashOut, ActivityCashDividend, ActivityCashTransfer, ActivityFXConversion,
+		ActivityPositionTransfer, ActivityCostAdjustment, ActivityBuy, ActivitySell, ActivityValueUpdate,
+		ActivityDebtDraw, ActivityDebtPayment, ActivityReversal,
+	}
+}
+
 func ParseActivityKind(value string) (ActivityKind, error) {
 	kind := ActivityKind(strings.TrimSpace(value))
-	switch kind {
-	case ActivityCashIn, ActivityCashOut, ActivityCashDividend, ActivityCashTransfer, ActivityFXConversion,
-		ActivityPositionTransfer, ActivityCostAdjustment, ActivityBuy, ActivitySell, ActivityValueUpdate,
-		ActivityDebtDraw, ActivityDebtPayment, ActivityReversal:
+	if slices.Contains(AllActivityKinds(), kind) {
 		return kind, nil
-	default:
-		return "", validation("kind", "is not supported")
 	}
+	return "", validation("kind", "is not supported")
 }
 
 type ActivityReason string
@@ -430,6 +435,7 @@ type ChangePreview struct {
 // effective time. Before and after use the same ledger state as the preview.
 type EndpointChange struct {
 	Target      EffectTarget
+	AccountID   AccountID
 	AccountName string
 	Instrument  string
 	Currency    CurrencyCode
@@ -449,6 +455,7 @@ func (state ChangeState) ReviewEndpoints(resulting []EndpointView) []EndpointCha
 				continue
 			}
 			account := state.Accounts[*view.AccountID]
+			change.AccountID = *view.AccountID
 			change.AccountName = account.Name
 			amount, err := ParseMoney(view.Amount, view.Currency)
 			if err != nil {
@@ -468,6 +475,7 @@ func (state ChangeState) ReviewEndpoints(resulting []EndpointView) []EndpointCha
 				continue
 			}
 			holding := state.Holdings[*view.HoldingID]
+			change.AccountID = holding.AccountID
 			change.AccountName = state.Accounts[holding.AccountID].Name
 			change.Instrument = holding.DisplayLabel()
 			quantity, err := ParseQuantity(view.Quantity)

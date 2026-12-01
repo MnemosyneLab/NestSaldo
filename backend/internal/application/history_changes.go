@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
@@ -30,6 +31,32 @@ func (s *Service) Activity(ctx context.Context, activityID domain.ActivityID) (d
 		return domain.Activity{}, onboardingRequired()
 	}
 	return s.repository.Activity(ctx, bootstrap.Household.ID, activityID)
+}
+
+// ActivityAmendment links the original to its reversal and provides a
+// read-only availability hint. A preview still checks dependent records.
+func (s *Service) ActivityAmendment(ctx context.Context, activity domain.Activity) (bool, *domain.ActivityID, error) {
+	if activity.ReversesActivityID != nil {
+		return false, nil, nil
+	}
+	page, err := s.repository.ListActivityPage(ctx, activity.HouseholdID, domain.ActivityQuery{ReversesActivityID: &activity.ID, Limit: 1})
+	if err != nil {
+		return false, nil, err
+	}
+	if len(page.Activities) > 0 {
+		return false, &page.Activities[0].ID, nil
+	}
+	if activity.ProductContext != nil {
+		return false, nil, nil
+	}
+	if err := s.rejectReconciliationActivity(ctx, activity); err != nil {
+		var problem *domain.Error
+		if errors.As(err, &problem) && problem.Code == domain.ErrReconciliationLinkedActivity {
+			return false, nil, nil
+		}
+		return false, nil, err
+	}
+	return true, nil, nil
 }
 
 func (s *Service) ListActivityPage(ctx context.Context, query domain.ActivityQuery) (domain.ActivityPage, error) {
@@ -193,6 +220,7 @@ func (s *Service) prepareUndoChangeAt(ctx context.Context, activityID domain.Act
 	if err != nil {
 		return domain.ChangePreview{}, domain.ActivityCommit{}, err
 	}
+	preview.Review = state.ReviewEndpoints(preview.Resulting)
 	commit := domain.ActivityCommit{Activity: preview.Activity, Effects: preview.Effects, Resulting: preview.Resulting}
 	if index == len(timeline) {
 		return preview, commit, nil
