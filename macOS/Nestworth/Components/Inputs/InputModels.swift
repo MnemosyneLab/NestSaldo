@@ -50,7 +50,7 @@ struct LedgerDayRange: Equatable {
     }
 }
 
-struct LedgerCalendar {
+struct LedgerCalendar: Sendable {
     let calendar: Calendar
 
     init(timeZone: TimeZone) {

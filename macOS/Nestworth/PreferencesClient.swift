@@ -63,6 +63,7 @@ enum PreferencesClient {
 
 @MainActor final class WindowPreferences: ObservableObject {
     @Published private(set) var saved: NativePreferences?
+    @Published private(set) var setup: LedgerStartup.Setup?
     @Published var failure: LedgerFailure?
     @Published private(set) var loading = false
     @Published private(set) var savingShortcut = false
@@ -75,14 +76,26 @@ enum PreferencesClient {
         languageOverride = environment["NESTWORTHUI_QA_LANGUAGE"].flatMap(AppLanguage.init(rawValue:))
     }
 
-    func load(_ paths: LedgerPaths) async {
+    func load(_ paths: LedgerPaths, reopening: Bool = false) async {
         guard !loading else { return }
         loading = true
         defer { loading = false }
         do {
-            saved = try await PreferencesClient.load(paths: paths).preferences
+            let startup = try await ManagementConnection.shared.startup(
+                paths: paths, timezone: TimeZone.current.identifier, reopening: reopening
+            )
+            switch startup.state {
+            case .empty:
+                setup = try startup.setup()
+            case .ready:
+                saved = try await PreferencesClient.load(paths: paths).preferences
+                setup = nil
+            }
             failure = nil
-        } catch { failure = error as? LedgerFailure ?? .invalidResponse }
+        } catch {
+            setup = nil
+            failure = error as? LedgerFailure ?? .invalidResponse
+        }
     }
 
     // Explicit saved choices supersede QA launch hints. Other preferences

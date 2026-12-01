@@ -29,6 +29,12 @@ int32_t nw_open(uint32_t version, nw_text database_path, nw_text settings_path,
 /* Opens an existing native ledger for Directory and Settings. Close with nw_close. */
 int32_t nw_open_management(uint32_t version, nw_text database_path, nw_text settings_path,
                            uint64_t *session, nw_buffer *response);
+/* Reports a ready ledger or an empty setup session. The latter supports first
+ * restore and creation. Close with nw_close. */
+int32_t nw_open_startup(uint32_t version, nw_text database_path, nw_text settings_path,
+                        nw_text system_timezone, uint64_t *session, nw_buffer *response);
+/* Completes an empty setup session. Close and reopen after success. */
+int32_t nw_complete_onboarding(uint64_t session, nw_text request, nw_buffer *response);
 int32_t nw_overview(uint64_t session, nw_buffer *response);
 int32_t nw_net_worth_trend(uint64_t session, nw_text range, nw_buffer *response);
 int32_t nw_close(uint64_t session, nw_buffer *response);

@@ -12,7 +12,6 @@ From the repository root, run:
 
 ```sh
 scripts/macos-build package
-open "dist/Nestworth QA.app"
 ```
 
 The command uses the shared Nestworth QA scheme in Release mode, verifies the
@@ -61,8 +60,9 @@ scripts/launch-native-overview-qa \
 The launcher checks the QA bundle ID and the synthetic fixture marker. It
 sets `NESTWORTHUI_DATABASE_PATH` and `NESTWORTHUI_SETTINGS_PATH` to the
 verified files. Pass `dark narrow` for the compact dark window, or use
-`"$qa_run/partial"` for the incomplete ledger. A QA app started without
-both paths opens the same sidebar and shows the ledger setup message in Overview.
+`"$qa_run/partial"` for the incomplete ledger. A direct launch with neither
+override uses the bundle-specific Application Support directory. Always
+supply both overrides in QA so each scenario uses its own synthetic paths.
 
 The seed emits the Go desktop DTOs used as the verification reference.
 On the partial ledger, assets are known to total CNY 120, liabilities
@@ -170,3 +170,22 @@ scripts/test-native-preferences
 scripts/test-native-local-data
 scripts/test-native-external-mcp
 ```
+
+## Native first-launch QA
+
+Generate a native backup from the isolated Local Data fixture, then use its
+reported run directory to run the focused onboarding scenarios:
+
+```sh
+scripts/test-native-local-data
+scripts/test-native-onboarding "$PWD/.build/native-onboarding" all \
+  "$PWD/.local/native-local-data/<reported-run>/complete/Verified.nestworthui-backup"
+```
+
+The launcher uses the fixed QA bundle and a new synthetic directory for each
+case. It verifies the backup's fixture identity before starting the app.
+The suite exercises creation, invalid input, reopening, recovery preview
+and cancellation, and installing the verified backup. It records the four
+languages, light and dark appearance, narrow-window screenshots, SQLite
+readbacks and QA process cleanup. Select `create`, `startup-error`,
+`recovery`, or `localization` to rerun only that group.

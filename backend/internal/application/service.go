@@ -2,7 +2,9 @@ package application
 
 import (
 	"context"
+	"errors"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -282,11 +284,11 @@ func (s *Service) CompleteOnboarding(ctx context.Context, input OnboardingInput)
 	}
 	currency, err := domain.ParseSupportedCurrency(strings.ToUpper(strings.TrimSpace(input.BaseCurrency)))
 	if err != nil {
-		return err
+		return onboardingField(err, "baseCurrency")
 	}
 	household, err := domain.NewHousehold(input.HouseholdName, currency, s.clock())
 	if err != nil {
-		return err
+		return onboardingField(err, "householdName")
 	}
 	if len(input.MemberNames) == 0 {
 		return &domain.Error{Code: domain.ErrValidation, Field: "members", Message: "at least one member is required"}
@@ -295,7 +297,7 @@ func (s *Service) CompleteOnboarding(ctx context.Context, input OnboardingInput)
 	for index, name := range input.MemberNames {
 		member, err := domain.NewMember(household.ID, name, s.clock())
 		if err != nil {
-			return err
+			return onboardingField(err, "memberNames."+strconv.Itoa(index))
 		}
 		member.SortOrder = index
 		members = append(members, member)
@@ -318,20 +320,39 @@ func (s *Service) CompleteOnboarding(ctx context.Context, input OnboardingInput)
 	}
 	startedAt, err := historyStartInstant(day, timezone, now)
 	if err != nil {
-		return err
+		return onboardingField(err, "historyStartDate")
 	}
 	origin, err := domain.NewHistoryOrigin(household.ID, timezone, startedAt, now)
 	if err != nil {
 		return err
 	}
-	if err := s.repository.InitializeLedger(ctx, household, members, origin); err != nil {
+	institutionName, groupName := defaultDirectoryNames(s.UILanguage())
+	institution, err := domain.NewInstitution(household.ID, institutionName, domain.InstitutionOther, now)
+	if err != nil {
 		return err
 	}
-	if err := s.ensureDefaultDirectory(ctx, household); err != nil {
+	group, err := domain.NewGroup(household.ID, groupName, now)
+	if err != nil {
+		return err
+	}
+	if err := s.repository.InitializeLedger(ctx, household, members, origin, institution, group); err != nil {
 		return err
 	}
 	s.invalidateAnalysis()
 	return nil
+}
+
+func onboardingField(err error, field string) error {
+	var problem *domain.Error
+	if !errors.As(err, &problem) {
+		return err
+	}
+	mapped := *problem
+	mapped.Field = field
+	if mapped.Code == domain.ErrInvalidChangeTime {
+		mapped.Code = domain.ErrValidation
+	}
+	return &mapped
 }
 
 func defaultDirectoryNames(language string) (string, string) {
@@ -345,42 +366,6 @@ func defaultDirectoryNames(language string) (string, string) {
 	default:
 		return "Default institution", "Default group"
 	}
-}
-
-func (s *Service) ensureDefaultDirectory(ctx context.Context, household domain.Household) error {
-	ctx, unlock, err := s.beginWrite(ctx)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	institutionName, groupName := defaultDirectoryNames(s.UILanguage())
-	institutions, err := s.repository.ListInstitutions(ctx, false)
-	if err != nil {
-		return err
-	}
-	if len(institutions) == 0 {
-		institution, createErr := domain.NewInstitution(household.ID, institutionName, domain.InstitutionOther, s.clock())
-		if createErr != nil {
-			return createErr
-		}
-		if err := s.repository.CreateInstitution(ctx, institution); err != nil {
-			return err
-		}
-	}
-	groups, err := s.repository.ListGroups(ctx, false)
-	if err != nil {
-		return err
-	}
-	if len(groups) == 0 {
-		group, createErr := domain.NewGroup(household.ID, groupName, s.clock())
-		if createErr != nil {
-			return createErr
-		}
-		if err := s.repository.CreateGroup(ctx, group); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func (s *Service) CreateMember(ctx context.Context, name string, iconKeys ...string) (domain.Member, error) {

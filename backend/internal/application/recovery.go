@@ -107,7 +107,12 @@ func (r *Recovery) InspectBackup(ctx context.Context, sourcePath string) (Restor
 	if err := r.backup.ExtractDatabase(pkg, inspectPath); err != nil {
 		return RestorePreview{}, err
 	}
-	defer os.Remove(inspectPath)
+	defer func() {
+		// Reading an extracted WAL-mode database can leave SQLite sidecars.
+		_ = os.Remove(inspectPath + "-wal")
+		_ = os.Remove(inspectPath + "-shm")
+		_ = os.Remove(inspectPath)
+	}()
 	if err := r.backup.VerifyExtracted(ctx, inspectPath); err != nil {
 		return RestorePreview{}, err
 	}

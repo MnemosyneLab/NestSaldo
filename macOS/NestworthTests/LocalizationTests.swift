@@ -13,6 +13,8 @@ final class LocalizationTests: XCTestCase {
             .trendCurrency: 1, .trendDaily: 1, .zeroValues: 1, .missingAssetValues: 1,
             .joinedDetails: 2, .priceMissing: 1, .fxMissing: 2, .balanceMissing: 1,
             .valuationMissing: 1, .tinyAmount: 3,
+            .onboardingAdditionalMember: 1, .onboardingRemoveMember: 1,
+            .onboardingHistoryHelp: 1, .onboardingNameTooLong: 1,
         ]
         var catalogSignature: [String: [Int]]?
         for language in AppLanguage.allCases where language != .system {

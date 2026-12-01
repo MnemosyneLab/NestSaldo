@@ -261,7 +261,7 @@ func historyOriginDataQuery(ctx context.Context, query queryer, originID domain.
 	return data, nil
 }
 
-func (r *Repository) InitializeLedger(ctx context.Context, household domain.Household, members []domain.Member, origin domain.HistoryOrigin) error {
+func (r *Repository) InitializeLedger(ctx context.Context, household domain.Household, members []domain.Member, origin domain.HistoryOrigin, institution domain.Institution, group domain.Group) error {
 	if len(members) == 0 {
 		return &domain.Error{Code: domain.ErrValidation, Field: "members", Message: "at least one member is required"}
 	}
@@ -281,6 +281,15 @@ func (r *Repository) InitializeLedger(ctx context.Context, household domain.Hous
 		} else if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
+		if r.requireEmpty {
+			empty, err := emptyLedgerRows(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if !empty {
+				return &domain.Error{Code: domain.ErrConflict, Message: "the ledger changed during setup"}
+			}
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO households(id, singleton_key, name, base_currency, created_at, updated_at) VALUES(?, 1, ?, ?, ?, ?)`, household.ID.String(), household.Name, household.BaseCurrency.String(), formatTimestamp(household.CreatedAt), formatTimestamp(household.UpdatedAt)); err != nil {
 			return err
 		}
@@ -289,7 +298,13 @@ func (r *Repository) InitializeLedger(ctx context.Context, household domain.Hous
 				return err
 			}
 		}
-		return insertEmptyHistoryOriginTx(ctx, tx, origin)
+		if err := insertEmptyHistoryOriginTx(ctx, tx, origin); err != nil {
+			return err
+		}
+		if err := insertInstitution(ctx, tx, institution); err != nil {
+			return err
+		}
+		return insertGroup(ctx, tx, group)
 	})
 }
 

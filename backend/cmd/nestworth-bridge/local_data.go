@@ -16,6 +16,7 @@ import (
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apierror"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/data"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/recovery"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
 type localBackupState struct {
@@ -30,6 +31,10 @@ type backupReplacement struct {
 
 func localOperation(handle C.uint64_t, out *C.nw_buffer, operation func(*managementSession) (any, error)) C.int32_t {
 	return respond(out, func() (any, error) { return withManagement(handle, operation) })
+}
+
+func localRecoveryOperation(handle C.uint64_t, out *C.nw_buffer, operation func(*managementSession) (any, error)) C.int32_t {
+	return respond(out, func() (any, error) { return withManagementSession(handle, operation) })
 }
 
 //export nw_local_backup_status
@@ -75,19 +80,31 @@ func nw_local_create_backup(handle C.uint64_t, selected C.nw_text, confirmedRepl
 
 //export nw_local_inspect_backup
 func nw_local_inspect_backup(handle C.uint64_t, selected C.nw_text, out *C.nw_buffer) C.int32_t {
-	return localOperation(handle, out, func(m *managementSession) (any, error) {
+	return localRecoveryOperation(handle, out, func(m *managementSession) (any, error) {
 		path, err := pathArgument(selected, "path")
 		if err != nil {
 			return nil, err
 		}
-		preview, err := m.recovery.InspectBackup(context.Background(), path)
+		preview, err := m.inspectLocalBackup(context.Background(), path)
 		return recovery.PreviewDTO(preview), err
 	})
 }
 
+func (m *managementSession) inspectLocalBackup(ctx context.Context, path string) (application.RestorePreview, error) {
+	preview, err := m.recovery.InspectBackup(ctx, path)
+	if err != nil {
+		return application.RestorePreview{}, err
+	}
+	if m.app == nil && strings.TrimSpace(preview.BackupHousehold) == "" {
+		m.recovery.DiscardPreview(preview.Token)
+		return application.RestorePreview{}, &domain.Error{Code: domain.ErrBackupIntegrityFailed, Message: "backup does not contain a household"}
+	}
+	return preview, nil
+}
+
 //export nw_local_discard_preview
 func nw_local_discard_preview(handle C.uint64_t, token C.nw_text, out *C.nw_buffer) C.int32_t {
-	return localOperation(handle, out, func(m *managementSession) (any, error) {
+	return localRecoveryOperation(handle, out, func(m *managementSession) (any, error) {
 		value, err := readText(token, 128, "token")
 		if err != nil {
 			return nil, err
@@ -104,7 +121,7 @@ type localRestoreResult struct {
 
 //export nw_local_confirm_restore
 func nw_local_confirm_restore(handle C.uint64_t, token, confirmation C.nw_text, acknowledged, chrome, format C.uint8_t, out *C.nw_buffer) C.int32_t {
-	return localOperation(handle, out, func(m *managementSession) (any, error) {
+	return localRecoveryOperation(handle, out, func(m *managementSession) (any, error) {
 		value, err := readText(token, 128, "token")
 		if err != nil {
 			return nil, err
@@ -119,24 +136,34 @@ func nw_local_confirm_restore(handle C.uint64_t, token, confirmation C.nw_text, 
 		if acknowledged > 1 || chrome > 1 || format > 1 {
 			return nil, failure("validation", "confirmation", "expected boolean restore options")
 		}
-		result, err := m.recovery.ConfirmRestore(context.Background(), application.RestoreConfirmInput{
+		return m.confirmLocalBackup(context.Background(), application.RestoreConfirmInput{
 			Token: value, Confirmation: text, Acknowledged: acknowledged == 1, RestoreChrome: chrome == 1, RestoreFormat: format == 1,
 		})
-		if !result.RestartRequired {
+	})
+}
+
+func (m *managementSession) confirmLocalBackup(ctx context.Context, input application.RestoreConfirmInput) (localRestoreResult, error) {
+	if m.app == nil {
+		if err := m.requireEmptyLedger(ctx); err != nil {
+			m.recovery.DiscardPreview(input.Token)
 			return localRestoreResult{}, err
 		}
-		m.restartRequired = true
-		reply := localRestoreResult{RestartRequired: true}
-		if err != nil {
-			var wire *apierror.WireError
-			if errors.As(apierror.Wrap(err), &wire) {
-				reply.ErrorCode = wire.Code
-			} else {
-				reply.ErrorCode = "internal"
-			}
+	}
+	result, err := m.recovery.ConfirmRestore(ctx, input)
+	if !result.RestartRequired {
+		return localRestoreResult{}, err
+	}
+	m.restartRequired = true
+	reply := localRestoreResult{RestartRequired: true}
+	if err != nil {
+		var wire *apierror.WireError
+		if errors.As(apierror.Wrap(err), &wire) {
+			reply.ErrorCode = wire.Code
+		} else {
+			reply.ErrorCode = "internal"
 		}
-		return reply, nil
-	})
+	}
+	return reply, nil
 }
 
 //export nw_local_rebuild

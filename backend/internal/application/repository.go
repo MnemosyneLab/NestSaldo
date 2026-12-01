@@ -27,7 +27,7 @@ type Repository interface {
 // UpdatedAt. Omission handling and archive guards belong to the application.
 type DirectoryRepository interface {
 	Household(context.Context) (*domain.Household, error)
-	InitializeLedger(context.Context, domain.Household, []domain.Member, domain.HistoryOrigin) error
+	InitializeLedger(context.Context, domain.Household, []domain.Member, domain.HistoryOrigin, domain.Institution, domain.Group) error
 	ListMembers(context.Context, bool) ([]domain.Member, error)
 	Member(context.Context, domain.HouseholdID, domain.MemberID) (domain.Member, error)
 	CreateMember(context.Context, domain.Member) error

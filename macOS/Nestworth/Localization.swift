@@ -179,6 +179,16 @@ enum AppText: String, CaseIterable {
     case languageJapanese, appearanceToggle, appearanceSystem, appearanceLight
     case appearanceDark, ledgerUnconfigured, ledgerUnconfiguredDetail, ledgerLoading
     case ledgerEmpty, ledgerEmptyDetail, ledgerOpenError, ledgerOpenDetail
+    case onboardingWelcome, onboardingWelcomeDetail, onboardingCreate
+    case onboardingRestore, onboardingCreateDetail, onboardingHousehold
+    case onboardingFirstMember, onboardingCurrency, onboardingSearchCurrency
+    case onboardingChooseCurrency, onboardingBack, onboardingCreating
+    case onboardingOptions, onboardingAdditionalMember, onboardingAddMember
+    case onboardingRemoveMember, onboardingHistoryDate, onboardingUseToday
+    case onboardingHistoryHelp, onboardingHouseholdRequired, onboardingMemberRequired
+    case onboardingNameTooLong, onboardingInvalidDate, onboardingCreateError
+    case onboardingRestoreConsequence, onboardingRestoreAck, onboardingInstallBackup
+    case onboardingReopenTitle, onboardingReopen
     case preferencesError, preferencesErrorDetail, abiError, abiErrorDetail
     case overviewError, overviewErrorDetail, retry, netWorth
     case assets, liabilities, knownAmount, unavailable

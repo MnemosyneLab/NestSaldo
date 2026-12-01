@@ -156,14 +156,16 @@ func registerSession(s *session, handle *C.uint64_t) (any, error) {
 
 func (s *session) close() error {
 	if s.management != nil {
-		defer managementOwner.Unlock()
 		defer s.management.unlock()
 		s.management.shutdown()
 		s.management = nil
 	}
-	err := s.db.Close()
-	s.db = nil
-	return err
+	if s.db != nil {
+		err := s.db.Close()
+		s.db = nil
+		return err
+	}
+	return nil
 }
 
 func withSession(handle C.uint64_t, read func(*portfolio.Service) (any, error)) (any, error) {

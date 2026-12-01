@@ -258,7 +258,7 @@ final class OverviewUITests: XCTestCase {
     func testEmptyLedger() async throws {
         let app = try runningApp()
         defer { app.terminate() }
-        label(app, "overview-empty", contains: "Your ledger is empty")
+        label(app, "onboarding-welcome", contains: "Welcome to Nestworth")
         XCTAssertFalse(app.staticTexts["net-worth"].exists)
     }
 
@@ -608,16 +608,18 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
-    func testMissingLedgerThenRetryReadsRealFixture() async throws {
+    func testUnreadableLedgerThenRetryReadsRealFixture() async throws {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["NATIVE_OVERVIEW_RETRY_DATABASE"])
+        let database = URL(filePath: path)
         let app = try runningApp()
         defer { app.terminate() }
         label(app, "overview-error-title", contains: "Couldn’t open the ledger")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: path))
+        XCTAssertEqual(try Data(contentsOf: database), Data("Synthetic invalid database for overview retry QA\n".utf8))
         // The launcher can write the fixture directory; the XCTest runner has read-only access.
         NSLog("NESTWORTH_QA_RETRY_READY")
+        let sqliteHeader = Data("SQLite format 3\0".utf8)
         let available = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            FileManager.default.fileExists(atPath: path)
+            (try? Data(contentsOf: database, options: .mappedIfSafe).starts(with: sqliteHeader)) == true
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [available], timeout: 15), .completed)
         app.buttons["overview-retry"].click()

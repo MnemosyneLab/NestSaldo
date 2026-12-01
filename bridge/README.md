@@ -9,10 +9,11 @@ implementation is in [backend/cmd/nestworth-bridge](../backend/cmd/nestworth-bri
   mismatch. `nw_open` also validates the caller's expected version.
 - Inputs are length-delimited UTF-8. The caller supplies readable storage for
   the duration of each call. No trailing NUL is required. Pass absolute
-  paths to an existing native v2 database and a current preferences file.
+  database and preferences paths as absolute paths.
 - Initialize each `nw_buffer` to zero before passing it as an output. On
   `NW_OK`, reads return UTF-8 JSON encoded from the desktop portfolio DTOs.
-  Open and close succeed with an empty response. On `NW_ERROR`, decode the
+  `nw_open`, `nw_open_management` and `nw_close` succeed with an empty
+  response. On `NW_ERROR`, decode the
   bytes as a `WireError` object with `code`, `message`, and optional `field`
   and `maxLength`. `NW_NO_RESPONSE` means the output could not be written,
   for example because the buffer was missing or already held a response.
@@ -35,6 +36,20 @@ implementation is in [backend/cmd/nestworth-bridge](../backend/cmd/nestworth-bri
   and use floating-point conversions only for geometry. Dates are civil
   labels. The valuation read date and the reference date ranges for market
   prices and FX are separate fields.
+
+## Startup and onboarding
+
+`nw_open_startup` checks the native ledger under its instance lock and returns
+a handle with a JSON startup state. `ready` opens the management session below.
+`empty` returns the supported currencies, default currency, resolved ledger time
+zone and default civil date. The empty handle can complete onboarding or inspect,
+discard and confirm a native recovery preview. Invalid files return an error.
+
+`nw_complete_onboarding` takes a UTF-8 JSON request with a household name, base
+currency and ordered member names. An omitted history start date uses the
+current day in the ledger time zone. The operation creates the initial history
+and directory records together with the household. After creating or restoring,
+close the session and call `nw_open_startup` again.
 
 ## Management sessions
 

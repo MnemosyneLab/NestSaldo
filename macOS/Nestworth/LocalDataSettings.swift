@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-private extension AppLocalization {
+extension AppLocalization {
     func localData(_ key: String, _ args: String...) -> String {
         let template = catalog("catalog.localData." + key)
         return args.isEmpty ? template : String(format: template, locale: locale, arguments: args)
@@ -31,7 +31,7 @@ struct SettingsLocalDataView: View {
     @State private var terminalError: String?
 
     private var locked: Bool { busy || replacement != nil || preview != nil || terminalError != nil }
-    private var fileType: UTType { UTType(filenameExtension: "nestworthui-backup") ?? .data }
+    private var fileType: UTType { LocalRestoreFile.contentType }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -170,20 +170,14 @@ struct SettingsLocalDataView: View {
                 }
                 savedFile = fileName
                 await loadStatus()
-            } catch { issue = errorKey(error) }
+            } catch { issue = LocalRestoreFile.errorKey(error) }
             finish()
         }
     }
 
     private var restoreButton: some View {
         Button(strings.localData("restore")) {
-            let panel = NSOpenPanel()
-            panel.title = strings.localData("restore")
-            panel.prompt = strings.localData("inspect")
-            panel.allowedContentTypes = [fileType]
-            panel.canChooseDirectories = false
-            panel.allowsMultipleSelection = false
-            guard panel.runModal() == .OK, let url = panel.url else { return }
+            guard let url = LocalRestoreFile.choose(strings) else { return }
             begin()
             Task {
                 let accessed = url.startAccessingSecurityScopedResource()
@@ -192,7 +186,7 @@ struct SettingsLocalDataView: View {
                     preview = try await LocalDataClient.inspect(paths, source: url)
                     busy = false // Keep the parent locked while the review sheet is open.
                 } catch {
-                    issue = errorKey(error)
+                    issue = LocalRestoreFile.errorKey(error)
                     finish()
                 }
             }
@@ -224,7 +218,7 @@ struct SettingsLocalDataView: View {
         busy = true
         Task {
             do { try await LocalDataClient.discard(paths, token: candidate.token) }
-            catch { issue = errorKey(error) }
+            catch { issue = LocalRestoreFile.errorKey(error) }
             preview = nil
             finish()
         }
@@ -239,12 +233,12 @@ struct SettingsLocalDataView: View {
                                                                acknowledged: ack, chrome: chrome, format: format)
                 preview = nil
                 if outcome.restartRequired {
-                    if let code = outcome.errorCode { terminalError = errorKey(LedgerFailure.backend(code)) }
+                    if let code = outcome.errorCode { terminalError = LocalRestoreFile.errorKey(LedgerFailure.backend(code)) }
                     else { NSApp.terminate(nil) }
                     return
                 }
             } catch {
-                issue = errorKey(error)
+                issue = LocalRestoreFile.errorKey(error)
                 try? await LocalDataClient.discard(paths, token: candidate.token)
                 preview = nil
             }
@@ -260,11 +254,25 @@ struct SettingsLocalDataView: View {
         Task {
             defer { rebuilding = false; finish() }
             do { rebuilt = try await LocalDataClient.rebuild(paths) }
-            catch { issue = errorKey(error) }
+            catch { issue = LocalRestoreFile.errorKey(error) }
         }
     }
+}
 
-    private func errorKey(_ error: Error) -> String {
+enum LocalRestoreFile {
+    static var contentType: UTType { UTType(filenameExtension: "nestworthui-backup") ?? .data }
+
+    @MainActor static func choose(_ strings: AppLocalization) -> URL? {
+        let panel = NSOpenPanel()
+        panel.title = strings.localData("restore")
+        panel.prompt = strings.localData("inspect")
+        panel.allowedContentTypes = [contentType]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    static func errorKey(_ error: Error) -> String {
         if let failure = error as? LedgerFieldFailure {
             switch failure.field {
             case "backupDestination": return "destinationChanged"
@@ -287,10 +295,11 @@ struct SettingsLocalDataView: View {
     }
 }
 
-private struct RestoreReview: View {
+struct RestoreReview: View {
     let preview: LocalRestorePreview
     let strings: AppLocalization
     let busy: Bool
+    var firstRun = false
     let cancel: () -> Void
     let install: (String, Bool, Bool, Bool) -> Void
 
@@ -307,8 +316,10 @@ private struct RestoreReview: View {
                     Text(verbatim: preview.fileName).font(.headline)
                     Text(strings.backupDate(preview.createdAt)).foregroundStyle(.secondary)
                     Divider()
-                    comparison("current", preview.currentHousehold, preview.currentCurrency,
-                               preview.currentAccounts, preview.currentHoldings, preview.currentActivities)
+                    if !firstRun {
+                        comparison("current", preview.currentHousehold, preview.currentCurrency,
+                                   preview.currentAccounts, preview.currentHoldings, preview.currentActivities)
+                    }
                     comparison("candidate", preview.backupHousehold, preview.backupCurrency,
                                preview.backupAccounts, preview.backupHoldings, preview.backupActivities)
                     Divider()
@@ -317,10 +328,10 @@ private struct RestoreReview: View {
                         Toggle(strings.localData("chrome"), isOn: $chrome)
                         Toggle(strings.localData("format"), isOn: $format)
                     }
-                    Text(strings.localData("consequence"))
+                    Text(firstRun ? strings.text(.onboardingRestoreConsequence) : strings.localData("consequence"))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Toggle(strings.localData("ack"), isOn: $acknowledged)
+                    Toggle(firstRun ? strings.text(.onboardingRestoreAck) : strings.localData("ack"), isOn: $acknowledged)
                         .accessibilityIdentifier("settings-restore-ack")
                     TextField(strings.localData("type"), text: $word)
                         .textFieldStyle(.roundedBorder)
@@ -335,7 +346,8 @@ private struct RestoreReview: View {
                     .accessibilityIdentifier("settings-restore-cancel")
                 Spacer()
                 if busy { ProgressView().controlSize(.small) }
-                Button(strings.localData("install"), role: .destructive) { install(word, acknowledged, chrome, format) }
+                Button(firstRun ? strings.text(.onboardingInstallBackup) : strings.localData("install"),
+                       role: firstRun ? nil : .destructive) { install(word, acknowledged, chrome, format) }
                     .disabled(!acknowledged || word.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare("RESTORE") != .orderedSame)
                     .accessibilityIdentifier("settings-restore-confirm")
             }

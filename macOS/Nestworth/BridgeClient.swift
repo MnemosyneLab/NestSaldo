@@ -5,10 +5,48 @@ struct LedgerPaths: Equatable, Sendable {
     let settings: String
 
     init?(environment: [String: String]) {
-        guard let database = environment["NESTWORTHUI_DATABASE_PATH"], !database.isEmpty,
-              let settings = environment["NESTWORTHUI_SETTINGS_PATH"], !settings.isEmpty else { return nil }
-        self.database = database
-        self.settings = settings
+        let database = environment["NESTWORTHUI_DATABASE_PATH"]
+        let settings = environment["NESTWORTHUI_SETTINGS_PATH"]
+        if database != nil || settings != nil {
+            guard let database, !database.isEmpty, let settings, !settings.isEmpty else { return nil }
+            self.database = database
+            self.settings = settings
+        } else {
+            guard let identifier = Bundle.main.bundleIdentifier,
+                  let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            else { return nil }
+            let directory = support.appending(path: identifier, directoryHint: .isDirectory)
+            self.database = directory.appending(path: "ledger.sqlite").path
+            self.settings = directory.appending(path: "preferences.json").path
+        }
+    }
+}
+
+struct LedgerStartup: Decodable, Sendable {
+    enum State: String, Decodable, Sendable { case empty, ready }
+
+    let state: State
+    let supportedCurrencies: [String]?
+    let defaultCurrency: String?
+    let timezone: String?
+    let historyStartDate: String?
+
+    struct Setup: Sendable {
+        let currencies: [String]
+        let currency: String
+        let timezone: String
+        let calendar: LedgerCalendar
+        let today: Date
+    }
+
+    func setup() throws -> Setup {
+        guard state == .empty, let supportedCurrencies, let defaultCurrency, let timezone,
+              supportedCurrencies.contains(defaultCurrency), let zone = TimeZone(identifier: timezone),
+              let historyStartDate else { throw LedgerFailure.invalidResponse }
+        let calendar = LedgerCalendar(timeZone: zone)
+        guard let today = calendar.day(historyStartDate) else { throw LedgerFailure.invalidResponse }
+        return Setup(currencies: supportedCurrencies, currency: defaultCurrency, timezone: timezone,
+                     calendar: calendar, today: today)
     }
 }
 
@@ -106,12 +144,46 @@ enum BridgeClient {
 final class ManagementConnection: @unchecked Sendable {
     static let shared = ManagementConnection()
     private let queue = DispatchQueue(label: "com.mnemosynelab.nestworth.management", qos: .userInitiated)
-    private var current: (paths: LedgerPaths, handle: UInt64)?
+    private var current: (paths: LedgerPaths, handle: UInt64, startup: LedgerStartup?)?
 
     func perform<T: Sendable>(paths: LedgerPaths, _ operation: @escaping @Sendable (UInt64) throws -> T) async throws -> T {
         try await withCheckedThrowingContinuation { continuation in
             queue.async {
                 continuation.resume(with: Result { try operation(self.handle(for: paths)) })
+            }
+        }
+    }
+
+    func startup(paths: LedgerPaths, timezone: String, reopening: Bool) async throws -> LedgerStartup {
+        try await withCheckedThrowingContinuation { continuation in
+            queue.async {
+                continuation.resume(with: Result {
+                    if reopening { self.closeCurrent() }
+                    if let current = self.current {
+                        guard current.paths == paths, let startup = current.startup else {
+                            throw LedgerFailure.backend("ledger_in_use")
+                        }
+                        return startup
+                    }
+                    var handle: UInt64 = 0
+                    do {
+                        let startup: LedgerStartup = try BridgeClient.withText(paths.database) { db in
+                            try BridgeClient.withText(paths.settings) { prefs in
+                                try BridgeClient.withText(timezone) { zone in
+                                    try BridgeClient.read {
+                                        nw_open_startup(UInt32(NW_ABI_VERSION), db, prefs, zone, &handle, $0)
+                                    }
+                                }
+                            }
+                        }
+                        guard handle != 0 else { throw LedgerFailure.invalidResponse }
+                        self.current = (paths, handle, startup)
+                        return startup
+                    } catch {
+                        if handle != 0 { self.closeHandle(handle) }
+                        throw error
+                    }
+                })
             }
         }
     }
@@ -131,17 +203,23 @@ final class ManagementConnection: @unchecked Sendable {
         }
         try BridgeClient.check(status, response)
         guard handle != 0 else { throw LedgerFailure.invalidResponse }
-        current = (paths, handle)
+        current = (paths, handle, nil)
         return handle
     }
 
     func close() {
-        queue.sync {
-            guard let current else { return }
-            var response = nw_buffer()
-            _ = nw_close(current.handle, &response)
-            nw_release(&response)
-            self.current = nil
-        }
+        queue.sync { closeCurrent() }
+    }
+
+    private func closeCurrent() {
+        guard let current else { return }
+        closeHandle(current.handle)
+        self.current = nil
+    }
+
+    private func closeHandle(_ handle: UInt64) {
+        var response = nw_buffer()
+        _ = nw_close(handle, &response)
+        nw_release(&response)
     }
 }
