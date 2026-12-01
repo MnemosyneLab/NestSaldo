@@ -165,9 +165,11 @@ struct LedgerDateRangePicker: View {
     @State private var edit: LedgerDayRange?
     @State private var presented = false
 
+    private var draft: LedgerDayRange { edit ?? dates.singleDay(referenceDay) }
+
     var body: some View {
         Button {
-            edit = selection ?? dates.range(start: referenceDay, end: referenceDay)
+            edit = selection
             presented = true
         } label: {
             Label(selection.map(label) ?? strings.catalog("catalog.inputChooseDates"), systemImage: "calendar")
@@ -176,62 +178,60 @@ struct LedgerDateRangePicker: View {
         .accessibilityLabel(title)
         .accessibilityValue(selection.map(label) ?? strings.catalog("catalog.inputNone"))
         .popover(isPresented: $presented, arrowEdge: .bottom) {
-            if let edit {
-                VStack(alignment: .leading, spacing: 12) {
-                    DatePicker(strings.catalog("catalog.inputStartDate"), selection: startBinding, in: ...edit.end, displayedComponents: .date)
-                        .accessibilityIdentifier(accessibilityID + "-start")
-                    DatePicker(strings.catalog("catalog.inputEndDate"), selection: endBinding, in: edit.start..., displayedComponents: .date)
-                        .accessibilityIdentifier(accessibilityID + "-end")
+            VStack(alignment: .leading, spacing: 12) {
+                DatePicker(strings.catalog("catalog.inputStartDate"), selection: startBinding, in: ...draft.end, displayedComponents: .date)
+                    .accessibilityIdentifier(accessibilityID + "-start")
+                DatePicker(strings.catalog("catalog.inputEndDate"), selection: endBinding, in: draft.start..., displayedComponents: .date)
+                    .accessibilityIdentifier(accessibilityID + "-end")
 
-                    HStack(spacing: 6) {
-                        shiftButton(forward: false)
-                        shiftButton(forward: true)
-                        Spacer()
-                        Menu(strings.catalog("catalog.inputQuickRanges")) {
-                            ForEach([7, 30], id: \.self) { count in
-                                Button(strings.catalog("catalog.inputLastDays", strings.count(count))) {
-                                    self.edit = dates.ending(on: referenceDay, days: count)
-                                }
+                HStack(spacing: 6) {
+                    shiftButton(forward: false)
+                    shiftButton(forward: true)
+                    Spacer()
+                    Menu(strings.catalog("catalog.inputQuickRanges")) {
+                        ForEach([7, 30], id: \.self) { count in
+                            Button(strings.catalog("catalog.inputLastDays", strings.count(count))) {
+                                self.edit = dates.ending(on: referenceDay, days: count)
                             }
                         }
                     }
-                    Divider()
-                    HStack {
-                        Button(strings.catalog("catalog.inputClear")) {
-                            selection = nil
-                            presented = false
-                        }
-                        Spacer()
-                        Button(strings.catalog("catalog.inputApply")) {
-                            selection = self.edit
-                            presented = false
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier(accessibilityID + "-apply")
-                    }
                 }
-                .padding(12)
-                .frame(width: 300)
-                .environment(\.calendar, dates.calendar)
-                .environment(\.timeZone, dates.calendar.timeZone)
-                .onExitCommand { presented = false }
+                Divider()
+                HStack {
+                    Button(strings.catalog("catalog.inputClear")) {
+                        selection = nil
+                        presented = false
+                    }
+                    Spacer()
+                    Button(strings.catalog("catalog.inputApply")) {
+                        selection = draft
+                        presented = false
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier(accessibilityID + "-apply")
+                }
             }
+            .padding(12)
+            .frame(width: 300)
+            .environment(\.calendar, dates.calendar)
+            .environment(\.timeZone, dates.calendar.timeZone)
+            .onExitCommand { presented = false }
         }
     }
 
     private var startBinding: Binding<Date> {
         Binding {
-            edit?.start ?? referenceDay
+            draft.start
         } set: { day in
-            edit = dates.range(start: day, end: edit?.end ?? referenceDay) ?? edit
+            edit = dates.range(start: day, end: draft.end) ?? edit
         }
     }
 
     private var endBinding: Binding<Date> {
         Binding {
-            edit?.end ?? referenceDay
+            draft.end
         } set: { day in
-            edit = dates.range(start: edit?.start ?? referenceDay, end: day) ?? edit
+            edit = dates.range(start: draft.start, end: day) ?? edit
         }
     }
 
@@ -244,7 +244,7 @@ struct LedgerDateRangePicker: View {
     private func shiftButton(forward: Bool) -> some View {
         let title = strings.catalog(forward ? "catalog.inputNextPeriod" : "catalog.inputPreviousPeriod")
         return Button {
-            if let edit { self.edit = dates.adjacent(to: edit, forward: forward) }
+            edit = dates.adjacent(to: draft, forward: forward) ?? draft
         } label: {
             Label(title, systemImage: forward ? "chevron.right" : "chevron.left")
                 .labelStyle(.iconOnly)

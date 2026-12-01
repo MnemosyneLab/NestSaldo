@@ -76,6 +76,11 @@ struct LedgerCalendar {
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
+    func singleDay(_ date: Date) -> LedgerDayRange {
+        let day = calendar.startOfDay(for: date)
+        return LedgerDayRange(start: day, end: day)
+    }
+
     func range(start: Date, end: Date) -> LedgerDayRange? {
         let first = calendar.startOfDay(for: start)
         let last = calendar.startOfDay(for: end)
