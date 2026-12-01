@@ -11,33 +11,51 @@ struct AppSidebar: View {
     @State private var selection: SidebarPage = .overview
     @State private var narrowExpanded = false
     @Environment(\.accessibilityShowBorders) private var showControlBorders
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         GeometryReader { window in
             let narrow = window.size.width < 680
-            let collapsed = narrow ? !narrowExpanded : sidebarCollapsed
-            let sidebarWidth: CGFloat = collapsed ? 64 : 224
+            let mode: SidebarMode = narrow
+                ? (narrowExpanded ? .overlay : .rail)
+                : (sidebarCollapsed ? .rail : .docked)
+
             HStack(spacing: 0) {
-                Color.clear.frame(width: narrow ? 64 : sidebarWidth)
-                detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+                Color.clear.frame(width: mode.reservedWidth)
+                contentSurface(docked: mode == .docked)
+            }
+            .background {
+                if colorScheme == .dark && !reduceTransparency {
+                    Color.black.opacity(0.42)
+                        .ignoresSafeArea(.container, edges: .top)
+                        .allowsHitTesting(false)
+                }
+            }
+            .overlay(alignment: .trailing) {
+                if mode == .overlay {
+                    // A click here only closes the sidebar. The dashboard keeps
+                    // its layout and cannot receive the same click.
+                    Color.clear
+                        .frame(width: window.size.width - mode.sidebarWidth)
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: dismissOverlay)
+                        .accessibilityHidden(true)
+                }
             }
             .overlay(alignment: .leading) {
-                sidebar(collapsed: collapsed)
+                sidebar(collapsed: mode == .rail)
+                    .frame(width: mode.sidebarWidth)
                     .background {
-                        Color.clear
-                            .glassEffect(.regular, in: UnevenRoundedRectangle(
-                                bottomTrailingRadius: 16, topTrailingRadius: 16
-                            ))
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
+                        if mode == .overlay {
+                            overlayMaterial
+                        }
                     }
-                    .padding(.trailing, 6)
-                    .padding(.vertical, 4)
-                    .frame(width: sidebarWidth)
             }
+            .toolbarBackgroundVisibility(mode == .docked ? .hidden : .visible, for: .windowToolbar)
             .toolbar {
                 ToolbarItem(placement: .navigation) {
-                    let title = strings.text(collapsed ? .expandSidebar : .collapseSidebar)
+                    let title = strings.text(mode == .rail ? .expandSidebar : .collapseSidebar)
                     Button {
                         if narrow {
                             narrowExpanded.toggle()
@@ -48,13 +66,59 @@ struct AppSidebar: View {
                         Label(title, systemImage: "sidebar.left")
                     }
                     .labelStyle(.iconOnly)
+                    .keyboardShortcut(mode == .overlay ? KeyboardShortcut(.escape, modifiers: []) : nil)
                     .help(title)
                     .accessibilityIdentifier("sidebar-toggle")
                 }
             }
-            .onChange(of: narrow) { _, _ in narrowExpanded = false }
+            .onChange(of: narrow) { _, _ in dismissOverlay() }
         }
+        .containerBackground(windowMaterial, for: .window)
         .navigationTitle(strings.text(selection.title))
+    }
+
+    private var windowMaterial: AnyShapeStyle {
+        reduceTransparency
+            ? AnyShapeStyle(Color(nsColor: .underPageBackgroundColor))
+            : AnyShapeStyle(.regularMaterial)
+    }
+
+    private func contentSurface(docked: Bool) -> some View {
+        let radius: CGFloat = 12
+        return detail
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipShape(.rect(bottomLeadingRadius: radius))
+            .background {
+                // Under the transparent native toolbar, extend only the
+                // surface. Page content and controls stay inside the safe area.
+                UnevenRoundedRectangle(
+                    topLeadingRadius: docked ? radius : 0,
+                    bottomLeadingRadius: radius
+                )
+                .fill(Color(nsColor: .windowBackgroundColor).mix(with: .black, by: 0.035))
+                .ignoresSafeArea(.container, edges: docked ? .top : [])
+                .allowsHitTesting(false)
+            }
+    }
+
+    private var overlayMaterial: some View {
+        let shape = UnevenRoundedRectangle(bottomTrailingRadius: 14, topTrailingRadius: 14)
+        return ZStack {
+            if reduceTransparency {
+                shape.fill(Color(nsColor: .underPageBackgroundColor))
+            } else {
+                Color.clear
+                    .glassEffect(.regular, in: shape)
+            }
+            shape.strokeBorder(.primary.opacity(0.08))
+        }
+        .shadow(color: .black.opacity(0.18), radius: 9, x: 4)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func dismissOverlay() {
+        narrowExpanded = false
     }
 
     private func sidebar(collapsed: Bool) -> some View {
@@ -75,9 +139,10 @@ struct AppSidebar: View {
                     .padding(.vertical, 12)
                     .frame(minHeight: viewport.size.height)
                 }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(strings.text(.navigation))
+                .accessibilityIdentifier("sidebar-navigation")
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(strings.text(.navigation))
 
             preferences(collapsed: collapsed)
         }
@@ -139,7 +204,7 @@ struct AppSidebar: View {
                 let rowShape = RoundedRectangle(cornerRadius: 8)
                 Button {
                     selection = page
-                    narrowExpanded = false
+                    dismissOverlay()
                 } label: {
                     Label {
                         Text(title)
@@ -151,8 +216,15 @@ struct AppSidebar: View {
                         .font(.callout.weight(selected ? .semibold : .regular))
                         .padding(.horizontal, collapsed ? 0 : 9)
                         .frame(maxWidth: .infinity, minHeight: 31, alignment: collapsed ? .center : .leading)
-                        .contentShape(Rectangle())
-                        .background(selected ? Color.accentColor.opacity(0.17) : .clear, in: rowShape)
+                        .background {
+                            if selected {
+                                rowShape.fill(Color(nsColor: .controlBackgroundColor))
+                                if colorScheme == .dark {
+                                    rowShape.fill(.white.opacity(0.12))
+                                }
+                            }
+                        }
+                        .contentShape(rowShape)
                         .overlay {
                             if showControlBorders {
                                 rowShape.strokeBorder(selected ? Color.accentColor : Color.secondary)
@@ -218,6 +290,21 @@ struct AppSidebar: View {
         .padding(.horizontal, collapsed ? 0 : 14)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
+    }
+}
+
+private enum SidebarMode {
+    case docked, rail, overlay
+
+    private static let railWidth: CGFloat = 60
+    private static let expandedWidth: CGFloat = 232
+
+    var reservedWidth: CGFloat {
+        self == .docked ? Self.expandedWidth : Self.railWidth
+    }
+
+    var sidebarWidth: CGFloat {
+        self == .rail ? Self.railWidth : Self.expandedWidth
     }
 }
 
