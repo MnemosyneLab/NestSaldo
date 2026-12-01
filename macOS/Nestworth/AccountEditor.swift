@@ -426,7 +426,7 @@ struct AccountEditor: View {
     }
 
     private func trackingName(_ tracking: String) -> String {
-        strings.account("tracking." + (tracking == "holdings" && draft.accountType == "cash_on_hand" ? "multiCurrencyCash" : tracking))
+        strings.accountTracking(tracking, type: draft.accountType)
     }
 
     private func directoryName(_ entry: DirectoryEntry) -> String {

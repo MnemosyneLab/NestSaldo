@@ -7,6 +7,10 @@ extension AppLocalization {
         return arguments.isEmpty ? template : String(format: template, locale: locale, arguments: arguments)
     }
 
+    func accountTracking(_ tracking: String, type: String) -> String {
+        account("tracking." + (tracking == "holdings" && type == "cash_on_hand" ? "multiCurrencyCash" : tracking))
+    }
+
     func accountDate(_ value: String) -> String {
         let timestamp = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(value)
         let date = timestamp ?? (try? Date.ISO8601FormatStyle().parse(value))
@@ -338,6 +342,7 @@ struct AccountsScreen: View {
             .disabled(archiving || options == nil)
             .accessibilityIdentifier("account-actions")
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("account-detail-header")
         if archiving { ProgressView(strings.account("saving")).controlSize(.small) }
         if let archiveIssue {
@@ -362,7 +367,7 @@ struct AccountsScreen: View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 10) {
                 Text(strings.account("details")).font(.headline)
-                LabeledContent(strings.account("tracking"), value: strings.account("tracking." + account.trackingMode))
+                LabeledContent(strings.account("tracking"), value: strings.accountTracking(account.trackingMode, type: account.accountType))
                 LabeledContent(strings.account("currency"), value: account.defaultCurrency)
                 if let name = detail.record.groupName { LabeledContent(strings.account("group"), value: name) }
                 if let day = account.openedOn { LabeledContent(strings.account("opened"), value: strings.civilDate(day)) }
