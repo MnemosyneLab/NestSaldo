@@ -16,7 +16,7 @@ for the build, isolated seed, launch and test commands.
 
 ## Appearance and language
 
-The sidebar footer saves its choices in the QA app's local preferences. The
+With an isolated ledger open, the sidebar footer and Settings save to the same Go preference store. The unconfigured window uses app-local preferences. The
 appearance button cycles through System, Light and Dark. Language follows the
 system by default, with English, Simplified Chinese, Traditional Chinese, and
 Japanese available as explicit choices. QA launch overrides set the initial

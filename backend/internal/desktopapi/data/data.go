@@ -86,7 +86,11 @@ func (s *Service) CreateBackup() (BackupResultDTO, error) {
 	if !strings.HasSuffix(strings.ToLower(path), application.BackupFileExt) {
 		path += application.BackupFileExt
 	}
-	if _, statErr := os.Stat(path); statErr == nil {
+	destination, statErr := os.Lstat(path)
+	if statErr != nil && !os.IsNotExist(statErr) {
+		return BackupResultDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrUnavailable, Message: "the backup destination could not be checked"})
+	}
+	if statErr == nil {
 		replace, confirmErr := s.dialogs.ConfirmReplace(filepath.Base(path))
 		if confirmErr != nil {
 			return BackupResultDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrUnavailable, Message: "the existing backup could not be confirmed"})
@@ -95,16 +99,35 @@ func (s *Service) CreateBackup() (BackupResultDTO, error) {
 			return BackupResultDTO{Cancelled: true}, nil
 		}
 	}
+	return s.CreateAt(path, destination)
+}
+
+// CreateAt is called after the native picker and replacement confirmation.
+// The writer rechecks the identity before publishing the verified package.
+func (s *Service) CreateAt(path string, destination os.FileInfo) (BackupResultDTO, error) {
+	if s.app == nil {
+		return BackupResultDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrUnavailable, Message: "database is not available"})
+	}
 	settingsJSON := []byte("{}\n")
 	if s.store != nil {
-		if current, loadErr := s.store.Load(); loadErr == nil {
-			if encoded, encodeErr := settings.PresentationJSON(current); encodeErr == nil {
-				settingsJSON = append(encoded, '\n')
+		if destination != nil {
+			settingsFile, err := os.Stat(s.store.Path)
+			if (err != nil && !os.IsNotExist(err)) || os.SameFile(settingsFile, destination) {
+				return BackupResultDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrValidation, Field: "destination", Message: "choose a different backup file"})
 			}
 		}
+		current, status, err := s.store.LoadWithStatus()
+		if err != nil || status == settings.LoadStatusIncompatible || status == settings.LoadStatusRecovered {
+			return BackupResultDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrUnavailable, Message: "backup preferences could not be read"})
+		}
+		encoded, err := settings.PresentationJSON(current)
+		if err != nil {
+			return BackupResultDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrUnavailable, Message: "backup preferences could not be encoded"})
+		}
+		settingsJSON = append(encoded, '\n')
 	}
 	s.refresh.CancelAllAndWait()
-	result, err := s.app.CreateBackup(context.Background(), path, settingsJSON)
+	result, err := s.app.CreateBackupReplacing(context.Background(), path, settingsJSON, destination)
 	if err != nil {
 		return BackupResultDTO{}, apierror.Wrap(err)
 	}

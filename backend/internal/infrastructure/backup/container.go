@@ -78,6 +78,10 @@ func sha256Hex(data []byte) string {
 }
 
 func WritePackage(dest string, pkg Package) error {
+	return writePackage(dest, pkg, nil)
+}
+
+func writePackage(dest string, pkg Package, replace os.FileInfo) error {
 	if err := validateManifestVersion(pkg.Manifest); err != nil {
 		return err
 	}
@@ -148,11 +152,13 @@ func WritePackage(dest string, pkg Package) error {
 	if _, err := ReadPackage(tmpName); err != nil {
 		return err
 	}
-	if err := os.Rename(tmpName, dest); err != nil {
-		return &domain.Error{Code: domain.ErrUnavailable, Message: "backup file could not be replaced"}
+	cleanup, err = publishBackup(tmpName, dest, replace)
+	if err != nil {
+		return err
 	}
-	cleanup = false
-	_ = syncDir(dir)
+	if err := syncDir(dir); err != nil {
+		return &domain.Error{Code: domain.ErrUnavailable, Message: "backup directory could not be flushed"}
+	}
 	return nil
 }
 

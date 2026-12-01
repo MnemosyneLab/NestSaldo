@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct ExactAmountField: View {
@@ -56,11 +57,13 @@ struct EntitySearchPicker: View {
     @Binding var selection: String?
     let strings: AppLocalization
     let accessibilityID: String
+    var searchPrompt: String? = nil
+    var resultsLabel: String? = nil
+    var emptySelectionTitle: String? = nil
 
     @State private var presented = false
     @State private var query = ""
     @State private var highlightedID: String?
-    @FocusState private var searchFocused: Bool
 
     private var selected: EntitySearchOption? { options.first { $0.id == selection } }
     private var results: [EntitySearchOption] { EntitySearchOption.matches(query, in: options, locale: strings.locale) }
@@ -76,7 +79,7 @@ struct EntitySearchPicker: View {
         } label: {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(selected?.title ?? strings.catalog("catalog.inputChooseEntity"))
+                    Text(selected?.title ?? emptySelectionTitle ?? strings.catalog("catalog.inputChooseEntity"))
                     if let selected {
                         Text(selected.detail)
                             .font(.caption)
@@ -93,34 +96,15 @@ struct EntitySearchPicker: View {
         .accessibilityValue(selected.map { "\($0.title), \($0.detail)" } ?? strings.catalog("catalog.inputNone"))
         .popover(isPresented: $presented, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
-                TextField(strings.catalog("catalog.inputSearchEntity"), text: $query)
-                    .textFieldStyle(.roundedBorder)
-                    .focused($searchFocused)
-                    .accessibilityIdentifier(accessibilityID + "-search")
+                EntityPickerSearchField(query: $query, prompt: searchPrompt ?? strings.catalog("catalog.inputSearchEntity"),
+                                       accessibilityID: accessibilityID + "-search", move: moveHighlight,
+                                       confirm: { _ = chooseHighlighted() }, cancel: { presented = false })
+                    .frame(height: 24)
                 if results.isEmpty {
                     ContentUnavailableView.search(text: query)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    List(results, selection: $highlightedID) { option in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(option.title)
-                            Text(option.detail)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            if let reason = option.disabledReason {
-                                Text(reason).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                        .tag(option.id)
-                        .disabled(option.disabledReason != nil)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier(accessibilityID + "-row-" + option.id)
-                    }
-                    .listStyle(.bordered(alternatesRowBackgrounds: true))
-                    .onKeyPress(.return) {
-                        chooseHighlighted() ? .handled : .ignored
-                    }
-                    .accessibilityIdentifier(accessibilityID + "-list")
+                    resultList
                 }
                 HStack {
                     Button(strings.catalog("catalog.inputClear")) {
@@ -132,18 +116,84 @@ struct EntitySearchPicker: View {
                     Spacer()
                     Button(strings.catalog("catalog.inputChoose")) { _ = chooseHighlighted() }
                         .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
                         .disabled(highlighted == nil)
                         .accessibilityIdentifier(accessibilityID + "-choose")
                 }
             }
             .padding(12)
             .frame(width: 300, height: 318)
-            .onAppear { searchFocused = true }
             .onChange(of: query) { _, _ in
-                if !results.contains(where: { $0.id == highlightedID }) { highlightedID = nil }
+                highlightedID = EntitySearchOption.highlight(in: results, keeping: highlightedID)
             }
             .onExitCommand { presented = false }
         }
+    }
+
+    private var resultList: some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(results) { option in
+                        resultButton(option).id(option.id)
+                    }
+                }
+                .padding(3)
+            }
+            .focusable()
+            .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { key in
+                guard key.modifiers.isEmpty else { return .ignored }
+                moveHighlight(forward: key.key == .downArrow)
+                return .handled
+            }
+            .onChange(of: highlightedID, initial: true) { _, id in
+                if let id { scroll.scrollTo(id) }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(resultsLabel ?? title)
+            .accessibilityIdentifier(accessibilityID + "-list")
+        }
+        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 5))
+        .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.quaternary).allowsHitTesting(false) }
+    }
+
+    private func resultButton(_ option: EntitySearchOption) -> some View {
+        let isHighlighted = option.id == highlightedID
+        let spokenDetail: String = option.disabledReason.map { option.detail + ", " + $0 } ?? option.detail
+        return Button { highlightedID = option.id } label: {
+            resultLabel(option, highlighted: isHighlighted)
+        }
+        .buttonStyle(.plain)
+        .disabled(option.disabledReason != nil)
+        .accessibilityLabel(option.title)
+        .accessibilityValue(spokenDetail)
+        .accessibilityAddTraits(isHighlighted ? .isSelected : [])
+        .accessibilityIdentifier(accessibilityID + "-row-" + option.id)
+    }
+
+    private func resultLabel(_ option: EntitySearchOption, highlighted: Bool) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(option.title)
+                Text(option.detail).font(.caption).foregroundStyle(.secondary)
+                if let reason = option.disabledReason {
+                    Text(reason).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            if highlighted {
+                Image(systemName: "checkmark").accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(highlighted ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 4))
+        .contentShape(Rectangle())
+    }
+
+    private func moveHighlight(forward: Bool) {
+        highlightedID = EntitySearchOption.movingHighlight(in: results, from: highlightedID, forward: forward)
     }
 
     private func chooseHighlighted() -> Bool {
@@ -151,6 +201,68 @@ struct EntitySearchPicker: View {
         selection = highlighted.id
         presented = false
         return true
+    }
+}
+
+// AppKit delivers field-editor navigation to the delegate before treating Up/Down as text movement.
+private struct EntityPickerSearchField: NSViewRepresentable {
+    @Binding var query: String
+    let prompt: String
+    let accessibilityID: String
+    let move: (Bool) -> Void
+    let confirm: () -> Void
+    let cancel: () -> Void
+
+    final class Field: NSSearchField {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            DispatchQueue.main.async { [weak self, weak window] in
+                guard let self, let window, self.window === window else { return }
+                window.makeFirstResponder(self)
+            }
+        }
+    }
+
+    final class Coordinator: NSObject, NSSearchFieldDelegate {
+        var owner: EntityPickerSearchField
+        init(_ owner: EntityPickerSearchField) { self.owner = owner }
+
+        func controlTextDidChange(_ notification: Notification) {
+            guard let field = notification.object as? NSSearchField else { return }
+            owner.query = field.stringValue
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+            guard !textView.hasMarkedText() else { return false }
+            switch command {
+            case #selector(NSResponder.moveDown(_:)): owner.move(true)
+            case #selector(NSResponder.moveUp(_:)): owner.move(false)
+            case #selector(NSResponder.insertNewline(_:)): owner.confirm()
+            case #selector(NSResponder.cancelOperation(_:)): owner.cancel()
+            default: return false
+            }
+            return true
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> Field {
+        let field = Field(frame: .zero)
+        field.delegate = context.coordinator
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setAccessibilityIdentifier(accessibilityID)
+        return field
+    }
+
+    func updateNSView(_ field: Field, context: Context) {
+        context.coordinator.owner = self
+        field.placeholderString = prompt
+        field.setAccessibilityLabel(prompt)
+        if field.stringValue != query, (field.currentEditor() as? NSTextView)?.hasMarkedText() != true {
+            field.stringValue = query
+        }
     }
 }
 

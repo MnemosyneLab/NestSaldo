@@ -18,6 +18,10 @@ type ConfigurationRepository interface {
 
 const durableSettingsKey = "settings"
 
+// MCPConnectionKey holds the active listener identity and authorization.
+// Backups retain the row, but restoring onto a host requires fresh consent.
+const MCPConnectionKey = "mcp.connection"
+
 type durableSettings struct {
 	Currency        string `json:"currency"`
 	Timezone        string `json:"timezone"`

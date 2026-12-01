@@ -2,10 +2,12 @@ import AppKit
 import SwiftUI
 
 struct AppSidebar: View {
+    @EnvironmentObject private var windowPreferences: WindowPreferences
     @Binding var language: AppLanguage
     @Binding var appearance: AppAppearance
     let paths: LedgerPaths?
     let strings: AppLocalization
+    let settingsRequest: Int
 
     @AppStorage("sidebarCollapsed") private var sidebarCollapsed = false
     @State private var selection: SidebarPage = .overview
@@ -51,6 +53,7 @@ struct AppSidebar: View {
             }
             .overlay(alignment: .leading) {
                 sidebar(collapsed: mode == .rail)
+                    .disabled(windowPreferences.interactionBusy)
                     .frame(width: mode.sidebarWidth)
                     .clipped()
                     .background {
@@ -82,7 +85,12 @@ struct AppSidebar: View {
             }
             .onChange(of: narrow) { dismissOverlay() }
         }
+        .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory))
         .containerBackground(windowMaterial, for: .window)
+        .onChange(of: settingsRequest) {
+            selection = .settings
+            dismissOverlay()
+        }
         .navigationTitle(strings.text(selection.title))
     }
 
@@ -176,6 +184,7 @@ struct AppSidebar: View {
             }
 
             preferences(collapsed: collapsed)
+                .disabled(windowPreferences.savingShortcut)
         }
     }
 
@@ -219,6 +228,10 @@ struct AppSidebar: View {
         switch selection {
         case .overview:
             OverviewScreen(paths: paths, strings: strings)
+        case .settings:
+            NativeSettingsScreen(paths: paths, strings: strings)
+        case .directory:
+            DirectoryScreen(paths: paths, strings: strings)
         case .componentPreview:
             ComponentPreviewScreen(strings: strings)
         default:

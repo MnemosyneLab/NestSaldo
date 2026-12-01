@@ -27,7 +27,7 @@ implementation is in [backend/cmd/nestworth-bridge](../backend/cmd/nestworth-bri
   either finish or return `session_closed`. Reads on one session are
   serialized. Independent sessions can read concurrently. Use a separate
   response buffer for each concurrent call.
-- Go opens SQLite in read-only mode and reads the settings file without
+- The original `nw_open` opens SQLite in read-only mode and reads the settings file without
   attaching it to the ledger or persisting changes. Trend reads use
   published closed-day snapshots and leave dirty or unpublished days as
   gaps. No network server or market refresh starts when opening a session.
@@ -35,6 +35,36 @@ implementation is in [backend/cmd/nestworth-bridge](../backend/cmd/nestworth-bri
   and use floating-point conversions only for geometry. Dates are civil
   labels. The valuation read date and the reference date ranges for market
   prices and FX are separate fields.
+
+## Management sessions
+
+`nw_open_management` opens one existing native ledger for the lifetime of the
+window. Directory, preference, local data and external MCP calls require this
+handle. Portfolio reads accept either handle. Close both with `nw_close`.
+See the public headers included by `NestworthBridge.h` for arguments and
+response ownership. Keep credential-bearing return buffers out of diagnostic logs.
+
+Go validates directory changes inside the existing application transactions.
+Preference saves patch only editable fields and Go validates the merged result.
+CoinGecko key calls return configuration status. External MCP connection details
+require a separate request. The recovery preview token is bound to the staged
+archive. A terminal recovery result requires closing the session and restarting
+before any further management or portfolio operation on that handle.
+
+### Backup destination and platform support
+
+A new backup requires an unused filename. To replace an existing backup, the
+native client confirms the selected file and resubmits the same path. Go checks
+the identity of the displaced file before discarding it. A success response
+includes the verified filename after reading the archive and recording its
+status. If the directory sync or status update fails, the file may already
+exist and the operation reports an error.
+
+The macOS implementation uses exclusive rename and atomic exchange. Linux uses
+the corresponding `renameat2` flags. If the destination filesystem cannot
+exchange files atomically, choose a new filename. On other Go platforms,
+exclusive creation requires hard links and replacement is unavailable. The
+native app's minimum macOS version remains 27.0.
 
 ## Build and verify
 

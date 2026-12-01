@@ -12,6 +12,12 @@ import (
 )
 
 func (s *Service) CreateBackup(ctx context.Context, destPath string, settingsJSON []byte) (BackupCreateResult, error) {
+	return s.CreateBackupReplacing(ctx, destPath, settingsJSON, nil)
+}
+
+// CreateBackupReplacing replaces only the regular file the user confirmed.
+// Nil requests exclusive creation of a new backup.
+func (s *Service) CreateBackupReplacing(ctx context.Context, destPath string, settingsJSON []byte, replace os.FileInfo) (BackupCreateResult, error) {
 	runtime, err := s.requireBackup()
 	if err != nil {
 		return BackupCreateResult{}, err
@@ -23,21 +29,31 @@ func (s *Service) CreateBackup(ctx context.Context, destPath string, settingsJSO
 	if !strings.HasSuffix(strings.ToLower(destPath), runtime.FileExt()) {
 		destPath += runtime.FileExt()
 	}
+	if replace != nil {
+		ledger, err := os.Stat(live)
+		if err != nil || !replace.Mode().IsRegular() || os.SameFile(ledger, replace) {
+			return BackupCreateResult{}, &domain.Error{Code: domain.ErrValidation, Field: "destination", Message: "choose a different backup file"}
+		}
+	}
 	if len(settingsJSON) == 0 {
 		settingsJSON = []byte("{}\n")
 	}
 	var result BackupCreateResult
 	err = s.WithExclusive(ctx, ExclusiveBackup, func(ctx context.Context) error {
+		// Use an owned directory: VACUUM INTO requires a nonexistent path.
+		// A fixed temporary filename could collide with another user's file.
+		tempDir, err := os.MkdirTemp(filepath.Dir(destPath), ".nestworth-snapshot-*")
+		if err != nil {
+			return &domain.Error{Code: domain.ErrUnavailable, Message: "backup workspace could not be created"}
+		}
+		defer os.RemoveAll(tempDir)
+		snapPath := filepath.Join(tempDir, "ledger.sqlite3")
 		s.LockWrites()
-		snapPath := filepath.Join(filepath.Dir(destPath), ".nestworth-snapshot-tmp.sqlite")
-		_ = os.Remove(snapPath)
 		snapErr := s.SnapshotTo(ctx, snapPath)
 		s.UnlockWrites()
 		if snapErr != nil {
-			_ = os.Remove(snapPath)
 			return snapErr
 		}
-		defer os.Remove(snapPath)
 		_, counts, inspectErr := runtime.InspectDatabase(ctx, snapPath)
 		if inspectErr != nil {
 			return inspectErr
@@ -52,7 +68,7 @@ func (s *Service) CreateBackup(ctx context.Context, destPath string, settingsJSO
 			Settings:  settingsJSON,
 			Counts:    counts,
 		}
-		if writeErr := runtime.WritePackage(destPath, pkg); writeErr != nil {
+		if writeErr := runtime.WritePackage(destPath, pkg, replace); writeErr != nil {
 			return writeErr
 		}
 		written, readPkgErr := runtime.ReadPackage(destPath)

@@ -29,6 +29,14 @@ func (r *ConfigurationRepository) SaveConfiguration(key string, value []byte) er
 	_, err := r.database.SQL.Exec("INSERT INTO app_configuration(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", key, string(value))
 	return err
 }
+func (r *ConfigurationRepository) DeleteConfiguration(key string) error {
+	if r.database == nil || r.database.SQL == nil {
+		return sql.ErrConnDone
+	}
+	_, err := r.database.SQL.Exec("DELETE FROM app_configuration WHERE key = ?", key)
+	return err
+}
+
 func (r *ConfigurationRepository) ListConfiguration(prefix string) (map[string][]byte, error) {
 	if r.database == nil || r.database.SQL == nil {
 		return nil, sql.ErrConnDone

@@ -85,6 +85,55 @@ enum AppAppearance: String, CaseIterable {
 struct AppLocalization {
     let locale: Locale
     private let bundle: Bundle?
+    private(set) var decimalSeparator = "."
+    private(set) var groupingSeparator = ","
+    private var dateFormat = "iso"
+    private var timeFormat = "24h"
+    private var timezone = "system"
+
+    func withFormat(decimal: String, grouping: String, date: String, time: String, timezone: String) -> Self {
+        var result = self
+        result.decimalSeparator = decimal
+        result.groupingSeparator = grouping == "space" ? " " : grouping == "none" ? "" : grouping
+        result.dateFormat = date
+        result.timeFormat = time
+        result.timezone = timezone
+        return result
+    }
+
+    private var datePattern: String {
+        switch dateFormat {
+        case "day-first": "dd/MM/yyyy"
+        case "month-first": "MM/dd/yyyy"
+        case "localized": locale.language.languageCode?.identifier == "en" ? "MMM d, yyyy" : "yyyy年M月d日"
+        default: "yyyy-MM-dd"
+        }
+    }
+
+    func civilDate(_ iso: String) -> String {
+        guard dateFormat != "iso" else { return iso }
+        // A civil day has no time zone. Parse and render in the same Gregorian calendar.
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd"
+        guard let day = formatter.date(from: iso) else { return iso }
+        formatter.locale = locale
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = datePattern
+        return formatter.string(from: day)
+    }
+
+    func timestamp(_ value: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = timezone == "system" ? .current : TimeZone(identifier: timezone)
+        formatter.dateFormat = datePattern + (timeFormat == "12h" ? " h:mm a" : " HH:mm")
+        return formatter.string(from: value)
+    }
+
 
     init(_ language: AppLanguage, resources: Bundle = .main) {
         let code = language.resourceCode

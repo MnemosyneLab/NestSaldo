@@ -40,7 +40,7 @@ struct ReferenceDates: Decodable, Sendable {
 
     func label(_ strings: AppLocalization) -> String {
         guard !oldest.isEmpty else { return strings.text(.notAvailableMark) }
-        return oldest == newest ? oldest : strings.text(.dateRange, oldest, newest)
+        return oldest == newest ? strings.civilDate(oldest) : strings.text(.dateRange, strings.civilDate(oldest), strings.civilDate(newest))
     }
 }
 

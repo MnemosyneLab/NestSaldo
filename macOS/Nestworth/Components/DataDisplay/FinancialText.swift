@@ -23,7 +23,7 @@ enum MoneyText {
     static func percentage(_ exact: String, strings: AppLocalization) -> String {
         guard let (_, digits) = parts(exact) else { return strings.text(.notAvailableMark) }
         let sign = direction(of: exact) < 0 ? "−" : ""
-        return sign + digits.joined(separator: ".") + "%"
+        return sign + digits.joined(separator: strings.decimalSeparator) + "%"
     }
 
     static func format(_ amount: String, currency: String, strings: AppLocalization = AppLocalization(.english)) -> String {
@@ -51,15 +51,15 @@ enum MoneyText {
         let isZero = digits.allSatisfy { $0 == 48 }
         let integer = digits.dropLast(scale).drop(while: { $0 == 48 })
         let grouped = integer.enumerated().reduce(into: "") { result, item in
-            if item.offset > 0 && (integer.count - item.offset) % 3 == 0 { result.append(",") }
+            if item.offset > 0 && (integer.count - item.offset) % 3 == 0 { result += strings.groupingSeparator }
             result.append(Character(UnicodeScalar(item.element)))
         }
         var cents = Array(digits.suffix(scale))
         while cents.last == 48 { cents.removeLast() }
-        let number = (grouped.isEmpty ? "0" : grouped) + (cents.isEmpty ? "" : "." + String(decoding: cents, as: UTF8.self))
+        let number = (grouped.isEmpty ? "0" : grouped) + (cents.isEmpty ? "" : strings.decimalSeparator + String(decoding: cents, as: UTF8.self))
         let sign = negative && !isZero ? "−" : ""
         if isZero && fraction.contains(where: { $0 != 48 }) {
-            let minorUnit = scale == 0 ? "1" : "0.01"
+            let minorUnit = scale == 0 ? "1" : "0" + strings.decimalSeparator + "01"
             return strings.text(.tinyAmount, prefix, negative ? "−" : "+", minorUnit)
         }
         return sign + prefix + number

@@ -1,9 +1,12 @@
 # Architecture
 
-The native overview follows SwiftUI and AppKit → Swift bridge client → C ABI →
-Go portfolio services → SQLite. The native QA app uses a statically linked
-Go archive and opens the ledger read-only. The standalone MCP server is a
-separate adapter.
+The macOS window calls typed Swift clients backed by a statically linked Go archive.
+A management session holds the native ledger's instance lock, reconciles pending
+restores and attaches the Go settings store to that ledger. Directory edits,
+portfolio reads, backup, recovery and the optional loopback MCP listener share
+the application service and its write coordinator. Startup resumes a previously
+enabled listener. Closing the app drains writes and closes it. The C ABI also
+offers an independent read-only handle for portfolio inspection.
 
 ## Responsibilities
 
@@ -19,3 +22,11 @@ provenance and import scope are recorded in the [backend README](../backend/READ
 Use isolated synthetic data for native development. The native ledger starts at
 SQLite schema 1 with its own application ID.
 Local backup and restore require the native database identity and archive format.
+
+A native backup includes the SQLite configuration and its provider credentials.
+On restore, the native host preserves the verified archive and safety copy.
+Before it starts services against the installed ledger, it removes the archived
+MCP listener authorization from that ledger. Provider keys and operation
+receipts follow the restored data. External MCP stays disabled until a user
+enables access in Settings, which creates a new connection identity and bearer.
+Ordinary restarts without a restore still honor the current host authorization.

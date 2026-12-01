@@ -148,7 +148,7 @@ func (r *Recovery) InspectBackup(ctx context.Context, sourcePath string) (Restor
 		return RestorePreview{}, err
 	}
 	stagedPath := filepath.Join(dir, ".nestworth-restore-"+preview.Token+r.backup.FileExt())
-	if err := r.backup.WritePackage(stagedPath, pkg); err != nil {
+	if err := r.backup.WritePackage(stagedPath, pkg, nil); err != nil {
 		return RestorePreview{}, err
 	}
 	r.pending[preview.Token] = pendingRestore{

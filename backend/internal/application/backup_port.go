@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"os"
 	"time"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
@@ -74,7 +75,7 @@ type BackupRuntime interface {
 	FileExt() string
 	MaxPackageBytes() int64
 	DefaultFileName(now time.Time) string
-	WritePackage(path string, pkg BackupPackage) error
+	WritePackage(path string, pkg BackupPackage, replace os.FileInfo) error
 	ReadPackage(path string) (BackupPackage, error)
 	WriteStatus(liveDBPath string, status BackupStatus) error
 	ReadStatus(liveDBPath string) (BackupStatus, error)
