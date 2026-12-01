@@ -1,0 +1,82 @@
+import Foundation
+import XCTest
+@testable import Nestworth
+
+final class InputModelTests: XCTestCase {
+    private let english = Locale(identifier: "en_US")
+    private let rules = DecimalDraftRules(allowsNegative: true, integerDigits: 24, fractionDigits: 8)
+
+    func testMoneyDraftPreservesExactDigitsWithoutFloatingPoint() throws {
+        let exact = "123456789012345678901234.00000001"
+        XCTAssertEqual(try rules.parse(exact, locale: english).get(), exact)
+        XCTAssertEqual(try rules.parse("−００１２．３４００", locale: english).get(), "-12.3400")
+        XCTAssertEqual(try rules.parse("-000.000", locale: english).get(), "0.000")
+        XCTAssertTrue(rules.roundsForDisplay(exact, fractionScale: 2))
+        XCTAssertFalse(rules.roundsForDisplay("12.3400", fractionScale: 2))
+    }
+
+    func testMoneyDraftRejectsAmbiguousAndOutOfRangeInput() throws {
+        let german = Locale(identifier: "de_DE")
+        XCTAssertEqual(try rules.parse("123,456", locale: german).get(), "123.456")
+        checkError(rules.parse("1.234,56", locale: german), .invalid)
+        checkError(rules.parse("1,230", locale: english), .invalid)
+        checkError(rules.parse("1e3", locale: english), .invalid)
+        checkError(rules.parse("1.", locale: english), .invalid)
+        checkError(rules.parse(" ", locale: english), .empty)
+        checkError(rules.parse("1234567890123456789012345", locale: english), .integerLimit)
+        checkError(rules.parse("1.000000001", locale: english), .fractionLimit)
+
+        let nonnegative = DecimalDraftRules(allowsNegative: false, integerDigits: 2, fractionDigits: 2)
+        checkError(nonnegative.parse("-1", locale: english), .negative)
+    }
+
+    func testLedgerDaysRejectImpossibleAndInvertedRanges() throws {
+        let dates = LedgerCalendar(timeZone: .gmt)
+        XCTAssertNil(dates.day("2026-02-29"))
+        XCTAssertNil(dates.day("2026-11-31"))
+        XCTAssertNil(dates.day("2026-2-03"))
+        XCTAssertNil(dates.day("2026-13-01"))
+        let first = try XCTUnwrap(dates.day("2024-02-29"))
+        let last = try XCTUnwrap(dates.day("2024-03-01"))
+        XCTAssertNil(dates.range(start: last, end: first))
+        let range = try XCTUnwrap(dates.range(start: first, end: last))
+        let next = try XCTUnwrap(dates.adjacent(to: range, forward: true))
+        XCTAssertEqual(dates.label(next.start), "2024-03-02")
+        XCTAssertEqual(dates.label(next.end), "2024-03-03")
+        XCTAssertEqual(dates.adjacent(to: next, forward: false), range)
+    }
+
+    func testLedgerCivilDateUsesItsTimeZoneAndCalendarDaysAcrossDST() throws {
+        let utc = LedgerCalendar(timeZone: .gmt)
+        let losAngeles = LedgerCalendar(timeZone: try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles")))
+        let midnight = try XCTUnwrap(utc.day("2026-11-30"))
+        XCTAssertEqual(losAngeles.label(midnight), "2026-11-29")
+
+        let end = try XCTUnwrap(losAngeles.day("2026-03-09"))
+        let range = try XCTUnwrap(losAngeles.ending(on: end, days: 3))
+        XCTAssertEqual(losAngeles.label(range.start), "2026-03-07")
+        XCTAssertEqual(range.end.timeIntervalSince(range.start), 47 * 60 * 60)
+    }
+
+    func testEntitySearchRefinesDuplicateNamesWithoutUsingNamesAsIDs() {
+        let items = [
+            EntitySearchOption(id: "broker-a", title: "Savings", detail: "Broker A · CNY"),
+            EntitySearchOption(id: "bank-b", title: "Savings", detail: "Bank B · USD"),
+            EntitySearchOption(id: "international", title: "跨境储蓄口座 🌏", detail: "Bank C · JPY"),
+            EntitySearchOption(id: "archive", title: "Archived", detail: "Bank A · EUR", disabledReason: "Archived sample."),
+        ]
+        XCTAssertEqual(EntitySearchOption.matches("ＳＡＶＩＮＧＳ", in: items, locale: english).map(\.id), ["broker-a", "bank-b"])
+        XCTAssertEqual(EntitySearchOption.matches("savings USD", in: items, locale: english).map(\.id), ["bank-b"])
+        XCTAssertEqual(EntitySearchOption.matches("Bank B", in: items, locale: english).map(\.id), ["bank-b"])
+        XCTAssertEqual(EntitySearchOption.matches("口座 JPY", in: items, locale: english).map(\.id), ["international"])
+        XCTAssertEqual(EntitySearchOption.matches("EUR", in: items, locale: english).first?.disabledReason, "Archived sample.")
+        XCTAssertTrue(EntitySearchOption.matches("CAD", in: items, locale: english).isEmpty)
+    }
+
+    private func checkError(_ result: Result<String, DecimalDraftError>, _ expected: DecimalDraftError,
+                            file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertThrowsError(try result.get(), file: file, line: line) { error in
+            XCTAssertEqual(error as? DecimalDraftError, expected, file: file, line: line)
+        }
+    }
+}

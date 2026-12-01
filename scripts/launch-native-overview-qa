@@ -1,6 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
+root="$(cd "$(dirname "$0")/.." && pwd)"
+process="$root/scripts/native-overview-qa-process.swift"
+if [[ -z "${NESTWORTHUI_QA_RUN_OWNER:-}" ]]; then exec "$process" lock "$0" "$@"; fi
 app="${1:?usage: launch-native-overview-qa APP_PATH SEED_DIRECTORY [system|light|dark] [normal|narrow]}"
 seed="${2:?pass a directory created by native-overview-qa-seed}"
 appearance="${3:-system}"
@@ -36,7 +39,7 @@ with sqlite3.connect(db.as_uri() + "?mode=ro&immutable=1", uri=True) as conn:
     assert households == ([] if scenario == "empty" else [("Synthetic native overview QA",)])
 assert json.loads(preferences.read_text())["schema_version"] == 2
 PY
-/usr/bin/open -n "$app" \
+"$process" launch "$app" \
     --env "NESTWORTHUI_DATABASE_PATH=$database" \
     --env "NESTWORTHUI_SETTINGS_PATH=$preferences" \
     --env "NESTWORTHUI_QA_APPEARANCE=$appearance" \

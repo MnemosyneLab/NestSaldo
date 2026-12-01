@@ -95,7 +95,15 @@ struct AppLocalization {
     }
 
     func text(_ key: AppText, _ arguments: String...) -> String {
-        let template = bundle?.localizedString(forKey: key.rawValue, value: nil, table: nil) ?? key.rawValue
+        localized(key.rawValue, arguments)
+    }
+
+    func catalog(_ key: String, _ arguments: String...) -> String {
+        localized(key, arguments)
+    }
+
+    private func localized(_ key: String, _ arguments: [String]) -> String {
+        let template = bundle?.localizedString(forKey: key, value: nil, table: nil) ?? key
         guard !arguments.isEmpty else { return template }
         return String(format: template, locale: locale, arguments: arguments)
     }

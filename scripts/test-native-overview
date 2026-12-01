@@ -2,6 +2,8 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
+process="$root/scripts/native-overview-qa-process.swift"
+if [[ -z "${NESTWORTHUI_QA_RUN_OWNER:-}" ]]; then exec "$process" lock "$0" "$@"; fi
 qa_run="${1:?usage: test-native-overview SEED_RUN_DIR [DERIVED_DATA_DIR]}"
 qa_run="$(cd "$qa_run" && pwd -P)"
 derived="${2:-$root/.build/native-overview}"
@@ -12,8 +14,30 @@ xcode=(xcodebuild -project "$root/macOS/Nestworth.xcodeproj" -scheme 'Nestworth 
        -destination 'platform=macOS,arch=arm64' -derivedDataPath "$derived"
        -parallel-testing-enabled NO)
 
+# Hosted unit tests may create the QA process before the UI tests do.
+export TEST_RUNNER_NESTWORTHUI_QA_RUN_OWNER="$NESTWORTHUI_QA_RUN_OWNER"
+runner_pid=""
+finish() {
+    local status=$?
+    trap - EXIT INT TERM HUP
+    if [[ -n "$runner_pid" ]] && jobs -pr | grep -qx "$runner_pid"; then
+        kill -TERM "$runner_pid" 2>/dev/null || true
+        wait "$runner_pid" 2>/dev/null || true
+    fi
+    "$process" clean "$app" || status=1
+    exit "$status"
+}
 "${xcode[@]}" build-for-testing
-"${xcode[@]}" -only-testing:NestworthTests -resultBundlePath "$qa_run/results/unit.xcresult" test-without-building
+"$process" idle "$app"
+trap finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+"${xcode[@]}" -only-testing:NestworthTests -resultBundlePath "$qa_run/results/unit.xcresult" test-without-building &
+runner_pid=$!
+wait "$runner_pid"
+runner_pid=""
+"$process" clean "$app"
 
 export TEST_RUNNER_NATIVE_OVERVIEW_QA_RUN="$qa_run"
 export TEST_RUNNER_NATIVE_OVERVIEW_QA_APP="$app"
@@ -36,12 +60,14 @@ ui_test() {
         retry_db="$(mktemp -d "$qa_run/retry.XXXXXX")/ledger.sqlite3"
         export TEST_RUNNER_NATIVE_OVERVIEW_RETRY_DATABASE="$retry_db"
     fi
+    "$process" idle "$app"
     "${xcode[@]}" "-only-testing:NestworthUITests/OverviewUITests/$name" \
         -resultBundlePath "$qa_run/results/$name.xcresult" test-without-building > "$log" 2>&1 &
-    local pid=$!
+    runner_pid=$!
+    local pid=$runner_pid
     if wait_for_line "$pid" "$log" 'NESTWORTH_QA_LAUNCH_READY'; then
         if [[ "$scenario" == retry ]]; then
-            /usr/bin/open -n "$app" \
+            "$process" launch "$app" \
                 --env "NESTWORTHUI_DATABASE_PATH=$retry_db" \
                 --env "NESTWORTHUI_SETTINGS_PATH=$qa_run/complete/preferences.json" \
                 --env "NESTWORTHUI_QA_LANGUAGE=en"
@@ -50,7 +76,7 @@ ui_test() {
                 mv "$retry_db.staging" "$retry_db"
             fi
         elif [[ "$scenario" == unconfigured ]]; then
-            /usr/bin/open -n "$app" \
+            "$process" launch "$app" \
                 --env "NESTWORTHUI_DATABASE_PATH=" \
                 --env "NESTWORTHUI_SETTINGS_PATH=" \
                 --env "NESTWORTHUI_QA_LANGUAGE=en"
@@ -61,6 +87,8 @@ ui_test() {
     fi
     local status=0
     wait "$pid" || status=$?
+    runner_pid=""
+    "$process" clean "$app" || status=1
     cat "$log"
     return "$status"
 }
@@ -74,3 +102,5 @@ ui_test testSidebarCollapseKeepsNavigationAndLedger complete light normal
 ui_test testUnconfiguredLaunchUsesOverviewRoute unconfigured system normal
 ui_test testComponentPreviewWorksWithoutLedger unconfigured system normal
 ui_test testSidebarResizeClearsOverlayAndKeepsNavigationScrollable complete dark narrow
+ui_test testAccountCatalogReviewsExactInputAndRetriesWithoutLedger unconfigured system normal
+ui_test testLedgerCatalogRetainsFiltersAndSelectionAtBothSampleSizes unconfigured system normal

@@ -7,56 +7,6 @@ struct Money: Decodable, Equatable, Sendable {
     func display(_ strings: AppLocalization) -> String { MoneyText.format(amount, currency: currency, strings: strings) }
 }
 
-enum MoneyText {
-    private static let prefixes = [
-        "AUD": "A$", "CHF": "CHF ", "CNY": "CN¥", "EUR": "€", "GBP": "£",
-        "HKD": "HK$", "JPY": "JP¥", "KRW": "₩", "SGD": "S$", "TWD": "NT$", "USD": "US$",
-    ]
-
-    static func format(_ amount: String, currency: String, strings: AppLocalization = AppLocalization(.english)) -> String {
-        let negative = amount.hasPrefix("-")
-        let parts = (negative ? amount.dropFirst() : amount[...]).split(separator: ".", omittingEmptySubsequences: false)
-        guard (1...2).contains(parts.count), parts.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) } }) else {
-            return strings.text(.notAvailableMark)
-        }
-        let scale = currency == "JPY" || currency == "KRW" ? 0 : 2
-        let prefix = prefixes[currency] ?? "\(currency) "
-        let fraction = parts.count == 2 ? Array(parts[1].utf8) : []
-        var digits = [UInt8(48)] + parts[0].utf8 + fraction.prefix(scale)
-        digits += Array(repeating: 48, count: max(0, scale - fraction.count))
-
-        // Round exact decimal digits to the currency's display scale, ties to even.
-        if fraction.count > scale {
-            let next = fraction[scale]
-            let tail = fraction.dropFirst(scale + 1)
-            if next > 53 || (next == 53 && (tail.contains { $0 != 48 } || digits[digits.count - 1] % 2 != 0)) {
-                for index in digits.indices.reversed() {
-                    if digits[index] != 57 {
-                        digits[index] += 1
-                        break
-                    }
-                    digits[index] = 48
-                }
-            }
-        }
-        let isZero = digits.allSatisfy { $0 == 48 }
-        let integer = digits.dropLast(scale).drop(while: { $0 == 48 })
-        let grouped = integer.enumerated().reduce(into: "") { result, item in
-            if item.offset > 0 && (integer.count - item.offset) % 3 == 0 { result.append(",") }
-            result.append(Character(UnicodeScalar(item.element)))
-        }
-        var cents = Array(digits.suffix(scale))
-        while cents.last == 48 { cents.removeLast() }
-        let number = (grouped.isEmpty ? "0" : grouped) + (cents.isEmpty ? "" : "." + String(decoding: cents, as: UTF8.self))
-        let sign = negative && !isZero ? "−" : ""
-        if isZero && fraction.contains(where: { $0 != 48 }) {
-            let minorUnit = scale == 0 ? "1" : "0.01"
-            return strings.text(.tinyAmount, prefix, negative ? "−" : "+", minorUnit)
-        }
-        return sign + prefix + number
-    }
-}
-
 struct Valuation: Decodable, Sendable {
     struct Quality: Decodable, Sendable {
         let availability: String
@@ -207,9 +157,7 @@ struct NetWorthTrend: Decodable, Sendable {
     }()
 
     static func date(_ label: String) -> Date? {
-        let components = label.split(separator: "-").compactMap { Int($0) }
-        guard components.count == 3 else { return nil }
-        return civilCalendar.date(from: DateComponents(year: components[0], month: components[1], day: components[2]))
+        LedgerCalendar(timeZone: civilTimeZone).day(label)
     }
 
     static func axisDates(in domain: ClosedRange<Date>, maximumCount: Int) -> [Date] {
@@ -223,13 +171,9 @@ struct NetWorthTrend: Decodable, Sendable {
     }
 
     var samples: [Sample] {
-        var segment = 0
-        return points.compactMap { point in
-            guard let date = Self.date(point.localDate), let amount = point.verifiedAmount else {
-                segment += 1
-                return nil
-            }
-            return Sample(date: date, amount: amount, segment: segment)
+        chartPoints.compactMap { point in
+            guard point.row.state == .verified, let value = point.row.coordinate else { return nil }
+            return Sample(date: point.date, amount: value, segment: point.segment)
         }
     }
 

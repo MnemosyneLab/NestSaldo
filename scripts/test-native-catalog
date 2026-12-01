@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+qa_run="${1:-}"
+if [[ -n "$qa_run" ]]; then qa_run="$(cd "$qa_run" && pwd -P)"; fi
+temp="$(mktemp -d "${TMPDIR:-/tmp}/nestworth-catalog-tests.XXXXXX")"
+trap 'rm -rf "$temp"' EXIT
+app="$root/macOS/Nestworth"
+checks="$root/macOS/Checks"
+sdk="${SDKROOT:-$(xcrun --sdk macosx --show-sdk-path)}"
+swift=(xcrun swiftc -parse-as-library -sdk "$sdk" -module-cache-path "$temp/modules")
+
+"${swift[@]}" "$app/Previews/LedgerCatalogData.swift" "$checks/LedgerCatalogChecks.swift" -o "$temp/ledger"
+"$temp/ledger"
+
+"${swift[@]}" "$app/Localization.swift" "$app/OverviewModels.swift" \
+    "$app/Components/Foundation/ProductPresentation.swift" "$app/Components/DataDisplay/FinancialText.swift" \
+    "$app/Components/Inputs/InputModels.swift" "$app/Components/Charts/FinancialChartData.swift" \
+    "$checks/FinancialChartChecks.swift" -o "$temp/financial"
+if [[ -n "$qa_run" ]]; then
+    "$temp/financial" "$qa_run"
+else
+    "$temp/financial"
+fi

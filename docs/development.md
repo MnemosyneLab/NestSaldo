@@ -98,3 +98,35 @@ onboarding, historical snapshot maintenance or market refresh.
 
 Keep QA files under `.local/` and generated build output under `.build/`.
 Format changed Go files with `gofmt`.
+
+
+## Native component catalog
+
+Open **Component Preview** in Nestworth QA. The catalog fixtures are local to
+the sample views. The account confirmation simulates its first retry and saves
+only to view state. The ledger table samples contain 500 and 5,000 entries.
+
+Run the catalog’s standalone model checks with or without Go QA readbacks:
+
+```sh
+scripts/test-native-catalog
+scripts/test-native-catalog "$qa_run"
+```
+
+Use the Xcode overview test command above for the native account and ledger
+UI scenarios. Use the same signed QA build and window size when comparing
+table sizes. Record the sample size, filter, native scroll, and sampled peak
+and idle RSS. Include whether the figures are for a Debug or Release build.
+
+Add specialized components in consumer order:
+
+1. Asset Changes and Contributions use the opening, changes, subtotals and
+   closing values supplied by Go for a waterfall.
+2. Return Analysis uses the ledger date and verified daily return for a
+   calendar, with missing days and zeros shown separately.
+3. Overview and Investment Assets use the existing asset composition paths
+   for an asset-flow diagram with an accessible detail list.
+4. Investment Assets, Market Data Maintenance, and Backup Restore use an
+   import review when their file inputs and validation results are available.
+   Transactions and Tasks & Checks use the evidence and review components
+   when those routes expose detail, confirmation and retry.
