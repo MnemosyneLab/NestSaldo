@@ -202,10 +202,12 @@ final class OverviewUITests: XCTestCase {
         XCTAssertEqual(toggle.label, "Expand Sidebar")
         XCTAssertLessThanOrEqual(overview.frame.width, 64)
 
-        let bottomEdge = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
-            .withOffset(CGVector(dx: 0, dy: -2))
-        let shorter = bottomEdge.withOffset(CGVector(dx: 0, dy: 490 - window.frame.height))
-        bottomEdge.click(forDuration: 0.1, thenDragTo: shorter)
+        // A tall QA window can end at the Dock. Resize from the top edge
+        // so the Dock's activation region cannot intercept the drag.
+        let topEdge = window.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0))
+            .withOffset(CGVector(dx: 0, dy: 1))
+        let shorter = topEdge.withOffset(CGVector(dx: 0, dy: window.frame.height - 490))
+        topEdge.click(forDuration: 0.1, thenDragTo: shorter)
         XCTAssertLessThan(window.frame.height, 540)
 
         toggle.click()
@@ -452,15 +454,16 @@ final class OverviewUITests: XCTestCase {
                 let large = app.menuItems["5,000 rows"].firstMatch
                 XCTAssertTrue(large.waitForExistence(timeout: 5))
                 large.click()
+            } else {
+                label(app, "catalog-ledger-count", contains: count + " shown")
+                XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 10))
+                row.click()
             }
-            label(app, "catalog-ledger-count", contains: count + " shown")
-            XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 10))
-            row.click()
             label(app, "catalog-ledger-count", contains: count + " shown · 1 selected")
             XCTAssertTrue(open.isEnabled)
             open.click()
             XCTAssertTrue(close.waitForExistence(timeout: 5))
-            XCTAssertTrue(app.staticTexts["Entry Details"].firstMatch.exists)
+            label(app, "catalog-ledger-detail", contains: "Entry Details")
             let amount = "0.00000002 CNY"
             let exact = app.descendants(matching: .any)
                 .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", amount, amount)).firstMatch
