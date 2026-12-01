@@ -89,6 +89,18 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    private func expandOverviewSection(_ app: XCUIApplication, _ id: String) {
+        let scroller = app.scrollViews["overview-scroll"]
+        let disclosure = app.disclosureTriangles[id]
+        for _ in 0..<8 where !disclosure.isHittable {
+            scroller.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.78))
+                .scroll(byDeltaX: 0, deltaY: -340)
+        }
+        XCTAssertTrue(disclosure.isHittable)
+        disclosure.click()
+    }
+
+    @MainActor
     func testCompleteLightMatchesGoReadback() async throws {
         let evidence = try reference("complete")
         let app = try runningApp()
@@ -104,16 +116,19 @@ final class OverviewUITests: XCTestCase {
         label(app, "valuation-date", contains: result.valuationReadDate)
         label(app, "price-date", contains: result.priceReferenceDates.oldest)
         label(app, "fx-date", contains: result.fxReferenceDates.oldest)
+        label(app, "trend-caption", contains: "Observed values in CNY")
+        assertTrendDays(app, match: evidence.trend)
         XCTAssertEqual(Set(result.assetComposition.paths.map(\.accountId)).count, 2)
         XCTAssertEqual(result.assetComposition.paths.map(\.amount), ["60", "40", "20"])
+        expandOverviewSection(app, "overview-allocation-toggle")
+        expandOverviewSection(app, "overview-allocation-paths")
         for path in result.assetComposition.paths {
             XCTAssertEqual(path.accountName, "Savings")
             let id = "composition-\(path.accountId)-\(path.assetClass)"
-            label(app, id, contains: "\(path.institutionName) · Savings")
+            label(app, id, contains: path.institutionName)
+            label(app, id, contains: path.accountName)
             label(app, id, contains: "CN¥" + path.amount)
         }
-        label(app, "trend-caption", contains: "Daily values in CNY")
-        assertTrendDays(app, match: evidence.trend)
         XCTAssertGreaterThan(app.windows.firstMatch.frame.width, 800)
         try assertCapturedWindow()
     }
@@ -250,6 +265,7 @@ final class OverviewUITests: XCTestCase {
         label(app, "fx-date", contains: result.fxReferenceDates.oldest)
         label(app, "trend-caption", contains: "Gaps")
         assertTrendDays(app, match: evidence.trend)
+        expandOverviewSection(app, "overview-allocation-toggle")
         label(app, "composition-coverage", contains: "1 zero value · 2 missing asset values")
         try assertCapturedWindow()
     }

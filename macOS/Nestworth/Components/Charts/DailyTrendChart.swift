@@ -9,6 +9,7 @@ struct DailyTrendChart: View {
     let strings: AppLocalization
     @Binding var selection: String?
     var accessibilityID = "net-worth-chart"
+    var formatsAxis = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.themePalette) private var palette
 
@@ -70,9 +71,18 @@ struct DailyTrendChart: View {
                 }
             }
             .chartYAxis {
-                AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) {
+                AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { mark in
                     AxisGridLine().foregroundStyle(palette.chartGrid)
-                    AxisValueLabel().foregroundStyle(palette.chartText)
+                    if formatsAxis {
+                        AxisValueLabel {
+                            if let value = mark.as(Double.self) {
+                                Text(value.formatted(.number.precision(.fractionLength(0...2)).locale(strings.locale)))
+                                    .foregroundStyle(palette.chartText).monospacedDigit()
+                            }
+                        }
+                    } else {
+                        AxisValueLabel().foregroundStyle(palette.chartText)
+                    }
                 }
             }
             .accessibilityLabel(accessibilityTitle)

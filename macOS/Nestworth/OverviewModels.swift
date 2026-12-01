@@ -46,6 +46,11 @@ struct ReferenceDates: Decodable, Sendable {
 }
 
 struct AssetComposition: Decodable, Sendable {
+    struct Node: Decodable, Sendable {
+        let id, kind, key, amount: String
+        let parentId, label: String?
+    }
+
     struct Path: Decodable, Identifiable, Sendable {
         struct ID: Hashable, Sendable {
             let assetClass: String
@@ -62,8 +67,11 @@ struct AssetComposition: Decodable, Sendable {
 
         var id: ID { ID(assetClass: assetClass, institution: institutionId, account: accountId) }
 
-        var classLabel: AppText {
-            switch assetClass {
+        var classLabel: AppText { AssetComposition.classLabel(assetClass) }
+    }
+
+    static func classLabel(_ key: String) -> AppText {
+            switch key {
             case "cash": .assetCash
             case "stock": .assetStock
             case "etf": .assetETF
@@ -80,7 +88,6 @@ struct AssetComposition: Decodable, Sendable {
             case "collectible": .assetCollectible
             case "pension": .assetPension
             default: .assetOther
-            }
         }
     }
 
@@ -89,10 +96,12 @@ struct AssetComposition: Decodable, Sendable {
     let missingCount: Int
     let zeroCount: Int
     let paths: [Path]
+    let nodes: [Node]?
 }
 
 struct MissingInput: Decodable, Sendable {
     let kind: String
+    let accountId, instrumentId: String?
     let accountName: String?
     let instrumentName: String?
     let baseCurrency: String?
@@ -114,28 +123,70 @@ struct MissingInput: Decodable, Sendable {
     }
 }
 
+struct OverviewBreakdown: Decodable, Identifiable, Sendable {
+    let key, label, amount: String
+    let shareBps: Int
+
+    var id: String { key }
+}
+
+struct OverviewTrendPreset: Decodable, Sendable {
+    let key, from, to: String
+}
+
 struct Overview: Decodable, Sendable {
+    struct Name: Decodable, Sendable {
+        let id, name: String
+    }
+
+    struct Holding: Decodable, Sendable {
+        let accountId: String
+    }
+
+    struct RecentActivity: Decodable, Identifiable, Sendable {
+        struct Effect: Decodable, Sendable {
+            let accountId: String?
+        }
+
+        let id, kind, effectiveLocalDate: String
+        let note: String?
+        let effects: [Effect]
+    }
+
     let accountCount: Int
     let currency: String
     let complete: Bool
     let displayValuation: HouseholdValuation
     let valuationReadDate: String?
+    let valuationReadAt, valuationTimezone, historyOriginDate, historyLastClosedDate: String?
+    let oldestCarriedMarketDate: String?
     let priceReferenceDates: ReferenceDates?
     let fxReferenceDates: ReferenceDates?
     let assetComposition: AssetComposition
     let missingInputs: [MissingInput]
+    let trendPresets: [OverviewTrendPreset]?
+    let assetsByType, liabilitiesByType, byInstitution, byAccountType, byMember, byGroup: [OverviewBreakdown]
+    let recentActivities: [RecentActivity]?
+    let accountLabels: [Name]?
+    let holdingLabels: [Holding]?
 }
 
 struct NetWorthTrend: Decodable, Sendable {
+    struct HistoricalCoverage: Decodable, Sendable {
+        let totalDays, valuedDays, missingDays: Int
+    }
+
     struct Point: Decodable, Sendable {
         let localDate: String
         let status: String
         let complete: Bool
         let netWorth: Money?
         let displayValuation: HouseholdValuation
+        let current: Bool?
+        let cutoffAt: String?
 
         var verifiedAmount: Double? {
-            guard complete, status == "complete", displayValuation.netWorth.quality.coverage == "verified",
+            guard current != true, complete, status == "complete", displayValuation.netWorth.quality.coverage == "verified",
                   let amount = netWorth?.amount, let value = Double(amount), value.isFinite else { return nil }
             return value
         }
@@ -149,6 +200,10 @@ struct NetWorthTrend: Decodable, Sendable {
     }
 
     let points: [Point]
+    let startDate, endDate, summaryReason, currentDate, valuationTimezone: String?
+    let start, end, change, estimatedChange: Money?
+    let historicalCoverage: HistoricalCoverage?
+    let weeklyDates, monthlyDates: [String]?
 
     static let civilTimeZone = TimeZone(secondsFromGMT: 0)!
     static let civilCalendar: Calendar = {
@@ -188,4 +243,24 @@ struct NetWorthTrend: Decodable, Sendable {
 struct OverviewPage: Sendable {
     let overview: Overview
     let trend: NetWorthTrend?
+    let trendFailed: Bool
+}
+
+struct OverviewOperatingSummary: Decodable, Sendable {
+    struct Funds: Decodable, Identifiable, Sendable {
+        let horizonOn, status: String
+        let fullUnreserved, knownUnreservedSubtotal: Money?
+        let unknownSourceCount: Int
+
+        var id: String { horizonOn }
+    }
+
+    struct Upcoming: Decodable, Sendable {
+        let attention, dataChecks, scheduled: Int
+        let completeness, windowStartOn, windowEndOn: String
+    }
+
+    let localDate: String
+    let liquidity: [Funds]
+    let upcoming: Upcoming
 }

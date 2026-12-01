@@ -12,6 +12,7 @@ struct AppSidebar: View {
 
     @AppStorage("sidebarCollapsed") private var sidebarCollapsed = false
     @State private var selection: SidebarPage = .overview
+    @StateObject private var overviewNavigation = OverviewNavigation()
     @StateObject private var accountsNavigation = AccountsNavigation()
     @StateObject private var ledgerNavigation = LedgerNavigation()
     @StateObject private var investmentNavigation = InvestmentNavigation()
@@ -241,10 +242,10 @@ struct AppSidebar: View {
     private var detail: some View {
         switch selection {
         case .overview:
-            OverviewScreen(paths: paths, strings: strings, openAccount: openAccount) {
-                selection = .assetHistory
-                dismissOverlay()
-            }
+            OverviewScreen(paths: paths, strings: strings, navigation: overviewNavigation,
+                           openAccount: openAccount, openAccounts: openOverviewAccounts, openInvestments: openInvestments,
+                           openWealthHistory: openOverviewHistory, openMaintenance: openOverviewMaintenance,
+                           openLedger: openOverviewLedger)
         case .accounts:
             AccountsScreen(paths: paths, strings: strings, navigation: accountsNavigation, openLedger: openLedger, openInvestments: openInvestments)
         case .transactions:
@@ -319,6 +320,41 @@ struct AppSidebar: View {
         dismissOverlay()
     }
 
+    private func openOverviewAccounts(_ filter: LedgerAccountFilter) {
+        accountsNavigation.filter = filter
+        accountsNavigation.query = ""
+        accountsNavigation.selectedID = nil
+        accountsNavigation.showCompactDetail = false
+        accountsNavigation.openedDirectly = false
+        accountsNavigation.firstVisibleID = nil
+        selection = .accounts
+        dismissOverlay()
+    }
+
+    private func openOverviewHistory(_ day: String?, _ range: WealthHistoryRange?) {
+        if let day { historyNavigation.openFromOverview(day, range: range) }
+        showWealthHistory()
+    }
+
+    private func openOverviewMaintenance(_ target: MarketTarget?, _ range: WealthHistoryRange?) {
+        maintenanceNavigation.healthScrollID = nil
+        maintenanceNavigation.marketQuery = ""
+        openHistoryMaintenance(target, "", range: range)
+    }
+
+    private func openOverviewLedger(_ id: String?, _ day: String?, _ timezone: String?) {
+        if let day, let zone = timezone.flatMap(TimeZone.init(identifier:)) {
+            let dates = LedgerCalendar(timeZone: zone)
+            if let date = dates.day(day) {
+                ledgerNavigation.openHistory(account: nil, instrument: nil, range: dates.singleDay(date), activityID: id)
+            }
+        } else {
+            ledgerNavigation.showAll()
+        }
+        selection = .transactions
+        dismissOverlay()
+    }
+
     private func openAssetChangesFromHistory(_ dates: WealthHistoryRange, _ account: String?) {
         assetChangesNavigation.openFromHistory(dates, account: account)
         showAssetChanges()
@@ -354,6 +390,10 @@ struct AppSidebar: View {
     }
 
     private func openHistoryMaintenance(_ target: MarketTarget?, _ name: String, _ dates: WealthHistoryRange) {
+        openHistoryMaintenance(target, name, range: dates)
+    }
+
+    private func openHistoryMaintenance(_ target: MarketTarget?, _ name: String, range dates: WealthHistoryRange?) {
         maintenanceNavigation.marketFocus = nil
         maintenanceNavigation.historicalMarketRange = dates
         if let target {

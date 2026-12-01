@@ -22,14 +22,14 @@ struct AssetSankeyData {
     let labels: [String: String]
     let rowsByID: [String: FinancialChartRow]
 
-    init(nodes: [AssetFlowNode], currency: String) {
+    init(nodes: [AssetFlowNode], currency: String, disambiguateWithEntityID: Bool = true) {
         // One institution or account can occur in multiple class branches.
         // Disambiguate distinct entities only, retaining the caller's path IDs.
         let names = Dictionary(grouping: nodes, by: \.level).mapValues { peers in
             Dictionary(grouping: peers, by: \.label).mapValues { Set($0.map(\.entityID)) }
         }
         let labels = nodes.reduce(into: [String: String]()) { result, node in
-            let duplicate = (names[node.level]?[node.label]?.count ?? 0) > 1
+            let duplicate = disambiguateWithEntityID && (names[node.level]?[node.label]?.count ?? 0) > 1
             result[node.id] = duplicate ? "\(node.label) · \(node.entityID)" : node.label
         }
         self.labels = labels
