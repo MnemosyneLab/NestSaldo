@@ -304,7 +304,7 @@
 "catalog.example.sankey.detail" = "資産の内訳を分類・金融機関・口座の順に表示します。フローを選ぶと正確な金額を確認できます。";
 "catalog.sankey.allocation" = "口座別の資産配分";
 "catalog.sankey.class" = "資産クラス";
-"catalog.sankey.complete" = "全資産";
+"catalog.sankey.complete" = "全資産の評価額あり";
 "catalog.sankey.crowded" = "多数の口座";
 "catalog.sankey.mixed" = "残高・評価状況の混在";
 "catalog.sankey.mixedSummary" = "帯は正の残高を示します。表には残高 %1$@、残高ゼロ、評価額不明の口座も各1件含まれます。";
