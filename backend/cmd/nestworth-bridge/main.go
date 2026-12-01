@@ -196,7 +196,7 @@ func withSession(handle C.uint64_t, read func(*portfolio.Service) (any, error)) 
 func nw_overview(handle C.uint64_t, out *C.nw_buffer) C.int32_t {
 	return respond(out, func() (any, error) {
 		return withSession(handle, func(p *portfolio.Service) (any, error) {
-			return p.Overview(context.Background(), account.AccountFilterRequest{})
+			return p.NativeOverview(context.Background(), account.AccountFilterRequest{})
 		})
 	})
 }

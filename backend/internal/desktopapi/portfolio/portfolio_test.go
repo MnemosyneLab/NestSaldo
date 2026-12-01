@@ -1,6 +1,7 @@
 package portfolio_test
 
 import (
+	"bytes"
 	"context"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apitest"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/household"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/portfolio"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
@@ -78,6 +80,86 @@ func TestOverviewBeforeOnboarding(t *testing.T) {
 	}
 	if result.Currency != "" || result.AccountCount != 0 {
 		t.Fatalf("Overview before onboarding = %+v, want zero value", result)
+	}
+}
+
+func TestNativeOverviewBreakdownDistinguishesUnavailableZeroAndKnownSubtotal(t *testing.T) {
+	app, memberID := setup(t)
+	ctx := t.Context()
+	accounts := account.NewService(app)
+	createInstitution := func(name string) string {
+		t.Helper()
+		institution, err := app.CreateInstitution(ctx, name, domain.InstitutionBank)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return institution.ID.String()
+	}
+	createCash := func(name, institutionID, currency, amount string) {
+		t.Helper()
+		_, err := accounts.CreateAccount(ctx, account.CreateAccountRequest{
+			Name: name, AccountType: "bank_account", BalanceSheetRole: "asset",
+			TrackingMode: "balance", DefaultCurrency: currency, IncludeInNetWorth: true,
+			InstitutionID: &institutionID, OwnerIDs: []string{memberID}, InitialAmount: amount,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	unavailableID := createInstitution("Unavailable")
+	zeroID := createInstitution("Known zero")
+	mixedID := createInstitution("Mixed")
+	createCash("Foreign only", unavailableID, "EUR", "50")
+	createCash("True zero", zeroID, "USD", "0")
+	createCash("Domestic part", mixedID, "USD", "100")
+	createCash("Foreign part", mixedID, "EUR", "25")
+
+	service := portfolio.NewService(app)
+	native, err := service.NativeOverview(ctx, account.AccountFilterRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := jsoncodec.Marshal(native)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded portfolio.NativeOverviewDTO
+	if err := jsoncodec.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	find := func(rows []portfolio.OverviewBreakdownDTO, key string) portfolio.OverviewBreakdownDTO {
+		t.Helper()
+		for _, row := range rows {
+			if row.Key == key {
+				return row
+			}
+		}
+		t.Fatalf("breakdown missing key %q: %+v", key, rows)
+		return portfolio.OverviewBreakdownDTO{}
+	}
+	assertCoverage := func(row portfolio.OverviewBreakdownDTO, amount string, known bool, missing int) {
+		t.Helper()
+		if row.Amount != amount || row.HasKnownValue != known || row.MissingCount != missing {
+			t.Errorf("%s = %+v, want amount=%s known=%t missing=%d", row.Label, row, amount, known, missing)
+		}
+	}
+	assertCoverage(find(decoded.ByInstitution, unavailableID), "0", false, 1)
+	assertCoverage(find(decoded.ByInstitution, zeroID), "0", true, 0)
+	assertCoverage(find(decoded.ByInstitution, mixedID), "100", true, 1)
+	assertCoverage(find(decoded.ByGroup, "unassigned"), "1100", true, 2)
+	assertCoverage(find(decoded.ByMember, memberID), "1100", true, 2)
+	assertCoverage(find(decoded.ByAccountType, "bank_account"), "1100", true, 2)
+
+	legacy, err := service.Overview(ctx, account.AccountFilterRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encodedLegacy, err := jsoncodec.Marshal(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(encodedLegacy, []byte(`"hasKnownValue"`)) {
+		t.Errorf("legacy overview unexpectedly exposes native coverage")
 	}
 }
 

@@ -119,15 +119,23 @@ func fromOverview(value domain.OverviewResult) OverviewDTO {
 }
 
 func (s *Service) Overview(ctx context.Context, request account.AccountFilterRequest) (OverviewDTO, error) {
+	result, err := s.readOverview(ctx, request)
+	if err != nil {
+		return OverviewDTO{}, err
+	}
+	return fromOverview(result), nil
+}
+
+func (s *Service) readOverview(ctx context.Context, request account.AccountFilterRequest) (domain.OverviewResult, error) {
 	filter, err := request.ToDomain()
 	if err != nil {
-		return OverviewDTO{}, apierror.Wrap(err)
+		return domain.OverviewResult{}, apierror.Wrap(err)
 	}
 	result, err := s.app.Overview(ctx, filter)
 	if err != nil {
-		return OverviewDTO{}, apierror.Wrap(err)
+		return domain.OverviewResult{}, apierror.Wrap(err)
 	}
-	return fromOverview(result), nil
+	return result, nil
 }
 
 // PortfolioDTO mirrors domain.PortfolioValuation.

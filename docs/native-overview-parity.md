@@ -24,4 +24,6 @@ native client uses currency-aware formatting for all overview amounts and
 uses floating point only for plot geometry. Liability panels show debt
 magnitudes consistently. Positive assets feed the flow diagram, and negative
 asset values, real zero and missing components are disclosed separately.
-An unassigned row describes accounts with no institution or group.
+An unassigned row describes accounts with no institution or group. Native
+breakdown rows also carry Go's valuation coverage. A row can show a genuine
+zero, a known subtotal, or an unavailable amount.

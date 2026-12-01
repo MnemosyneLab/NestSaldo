@@ -1304,10 +1304,10 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 	composition := overviewAssetComposition{paths: make(map[overviewAssetPathKey]domain.OverviewAssetPath)}
 	assetsByType := map[string]decimal.Decimal{}
 	liabilitiesByType := map[string]decimal.Decimal{}
-	member := map[string]decimal.Decimal{}
-	institution := map[string]decimal.Decimal{}
-	group := map[string]decimal.Decimal{}
-	accountType := map[string]decimal.Decimal{}
+	member := newOverviewBreakdown()
+	institution := newOverviewBreakdown()
+	group := newOverviewBreakdown()
+	accountType := newOverviewBreakdown()
 	memberLabels := map[string]string{}
 	institutionLabels := map[string]string{}
 	groupLabels := map[string]string{}
@@ -1337,6 +1337,9 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 			result.MissingInputs = append(result.MissingInputs, valuation.MissingInputs...)
 		}
 		isAsset := !valuation.Account.IsLiability()
+		// An empty holdings account has an authoritative zero. Other accounts
+		// need at least one available base value to have a known subtotal.
+		coverage := domain.OverviewBreakdownCoverage{HasKnownValue: len(valuation.Components) == 0 && valuation.Complete}
 		if isAsset && valuation.Account.InstitutionID != nil && valuation.InstitutionName != "" {
 			institutionLabels[valuation.Account.InstitutionID.String()] = valuation.InstitutionName
 		}
@@ -1344,9 +1347,11 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 			if !component.Available || component.BaseAmountExact == "" {
 				if isAsset {
 					composition.result.MissingCount++
+					coverage.MissingCount++
 				}
 				continue
 			}
+			coverage.HasKnownValue = true
 			amount, parseErr := decimal.NewFromString(component.BaseAmountExact)
 			if parseErr != nil {
 				return domain.OverviewResult{}, &domain.Error{Code: domain.ErrIntegrity, Field: "amount", Message: "stored valuation amount is invalid"}
@@ -1382,13 +1387,14 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 		}
 		result.Assets = result.Assets.Add(value)
 		for _, share := range valuation.Ownership.Shares() {
-			member[share.MemberID.String()] = member[share.MemberID.String()].Add(value.Mul(decimal.NewFromInt(int64(share.ShareBPS))).Div(decimal.NewFromInt(domain.TotalOwnershipBPS)))
+			memberAmount := value.Mul(decimal.NewFromInt(int64(share.ShareBPS))).Div(decimal.NewFromInt(domain.TotalOwnershipBPS))
+			member.add(share.MemberID.String(), memberAmount, coverage)
 		}
 		institutionKey := "unassigned"
 		if valuation.Account.InstitutionID != nil {
 			institutionKey = valuation.Account.InstitutionID.String()
 		}
-		institution[institutionKey] = institution[institutionKey].Add(value)
+		institution.add(institutionKey, value, coverage)
 		groupKey := "unassigned"
 		if valuation.Account.GroupID != nil {
 			groupKey = valuation.Account.GroupID.String()
@@ -1396,9 +1402,9 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 				groupLabels[groupKey] = valuation.GroupName
 			}
 		}
-		group[groupKey] = group[groupKey].Add(value)
+		group.add(groupKey, value, coverage)
 		typeKey := valuation.Account.AccountType.String()
-		accountType[typeKey] = accountType[typeKey].Add(value)
+		accountType.add(typeKey, value, coverage)
 	}
 	sortMissing(result.MissingInputs)
 	result.MissingInputs = deduplicateMissing(result.MissingInputs)
@@ -1411,10 +1417,10 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 	result.AssetComposition = composition.finish()
 	result.AssetsByType = makeBreakdown(assetsByType, result.Assets)
 	result.LiabilitiesByType = makeBreakdown(liabilitiesByType, result.Liabilities)
-	result.ByMember = makeBreakdownWithLabels(member, result.Assets, memberLabels)
-	result.ByInstitution = makeBreakdownWithLabels(institution, result.Assets, institutionLabels)
-	result.ByGroup = makeBreakdownWithLabels(group, result.Assets, groupLabels)
-	result.ByAccountType = makeBreakdown(accountType, result.Assets)
+	result.ByMember = member.finish(result.Assets, memberLabels)
+	result.ByInstitution = institution.finish(result.Assets, institutionLabels)
+	result.ByGroup = group.finish(result.Assets, groupLabels)
+	result.ByAccountType = accountType.finish(result.Assets, nil)
 	if err := s.attachOverviewHeadlines(ctx, snapshot, &result); err != nil {
 		return domain.OverviewResult{}, err
 	}

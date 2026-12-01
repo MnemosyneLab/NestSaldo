@@ -126,6 +126,8 @@ struct MissingInput: Decodable, Sendable {
 struct OverviewBreakdown: Decodable, Identifiable, Sendable {
     let key, label, amount: String
     let shareBps: Int
+    let hasKnownValue: Bool?
+    let missingCount: Int?
 
     var id: String { key }
 }

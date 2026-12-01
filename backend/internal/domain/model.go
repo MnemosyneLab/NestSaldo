@@ -744,6 +744,12 @@ type BreakdownItem struct {
 	Amount              decimal.Decimal
 	ShareBPS            int
 	ClassificationBasis ClassificationBasis
+	OverviewCoverage    OverviewBreakdownCoverage `json:"-"`
+}
+
+type OverviewBreakdownCoverage struct {
+	HasKnownValue bool
+	MissingCount  int
 }
 
 // OverviewNamedRef is a label the Overview screen needs without a second

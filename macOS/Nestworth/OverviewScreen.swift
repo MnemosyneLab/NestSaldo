@@ -620,11 +620,19 @@ struct OverviewScreen: View {
     }
 
     private func breakdownRow(_ label: String, _ item: OverviewBreakdown, _ currency: String, hasLink: Bool) -> some View {
-        HStack(spacing: 8) {
+        let hasValue = item.hasKnownValue != false
+        let unavailable = strings.text(.notAvailableMark)
+        let amount = hasValue ? MoneyText.format(item.amount, currency: currency, strings: strings) : unavailable
+        let share = (Decimal(item.shareBps) / 10_000).formatted(.percent.precision(.fractionLength(0...2)).locale(strings.locale))
+        let qualifier: AppText? = !hasValue ? .unavailable : (item.missingCount ?? 0) > 0 ? .knownAmount : nil
+        return HStack(spacing: 8) {
             Text(label).lineLimit(1).help(label)
             Spacer(minLength: 0)
-            Text(MoneyText.format(item.amount, currency: currency, strings: strings)).monospacedDigit().fixedSize()
-            Text((Decimal(item.shareBps) / 10_000).formatted(.percent.precision(.fractionLength(0...2)).locale(strings.locale)))
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(amount).monospacedDigit().fixedSize()
+                if let qualifier { Text(strings.text(qualifier)).font(.caption).foregroundStyle(.secondary) }
+            }
+            Text(hasValue ? share : unavailable)
                 .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 .frame(minWidth: 48, alignment: .trailing)
             if hasLink { Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.secondary) }
