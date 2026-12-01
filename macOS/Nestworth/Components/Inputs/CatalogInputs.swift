@@ -106,40 +106,7 @@ struct EntitySearchPicker: View {
                     ContentUnavailableView.search(text: query)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    List(results, selection: $highlightedID) { option in
-                        Button {
-                            highlightedID = option.id
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(option.title)
-                                    Text(option.detail).font(.caption).foregroundStyle(.secondary)
-                                    if let reason = option.disabledReason {
-                                        Text(reason).font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                                Spacer()
-                                if option.id == highlightedID {
-                                    Image(systemName: "checkmark").accessibilityHidden(true)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.borderless)
-                        .tag(option.id)
-                        .disabled(option.disabledReason != nil)
-                        .accessibilityLabel(option.title)
-                        .accessibilityValue([option.detail, option.disabledReason].compactMap { $0 }.joined(separator: ", "))
-                        .accessibilityAddTraits(option.id == highlightedID ? .isSelected : [])
-                        .accessibilityIdentifier(accessibilityID + "-row-" + option.id)
-                    }
-                    .listStyle(.bordered(alternatesRowBackgrounds: true))
-                    .onKeyPress(.return) {
-                        chooseHighlighted() ? .handled : .ignored
-                    }
-                    .accessibilityLabel(resultsLabel ?? title)
-                    .accessibilityIdentifier(accessibilityID + "-list")
+                    resultList
                 }
                 HStack {
                     Button(strings.catalog("catalog.inputClear")) {
@@ -163,6 +130,48 @@ struct EntitySearchPicker: View {
             }
             .onExitCommand { presented = false }
         }
+    }
+
+    private var resultList: some View {
+        List(results, selection: $highlightedID) { option in
+            resultButton(option).tag(option.id)
+        }
+        .listStyle(.bordered(alternatesRowBackgrounds: true))
+        .onKeyPress(.return) { chooseHighlighted() ? .handled : .ignored }
+        .accessibilityLabel(resultsLabel ?? title)
+        .accessibilityIdentifier(accessibilityID + "-list")
+    }
+
+    private func resultButton(_ option: EntitySearchOption) -> some View {
+        let isHighlighted = option.id == highlightedID
+        let spokenDetail: String = option.disabledReason.map { option.detail + ", " + $0 } ?? option.detail
+        return Button { highlightedID = option.id } label: {
+            resultLabel(option, highlighted: isHighlighted)
+        }
+        .buttonStyle(.borderless)
+        .disabled(option.disabledReason != nil)
+        .accessibilityLabel(option.title)
+        .accessibilityValue(spokenDetail)
+        .accessibilityAddTraits(isHighlighted ? .isSelected : [])
+        .accessibilityIdentifier(accessibilityID + "-row-" + option.id)
+    }
+
+    private func resultLabel(_ option: EntitySearchOption, highlighted: Bool) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(option.title)
+                Text(option.detail).font(.caption).foregroundStyle(.secondary)
+                if let reason = option.disabledReason {
+                    Text(reason).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            if highlighted {
+                Image(systemName: "checkmark").accessibilityHidden(true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     private func chooseHighlighted() -> Bool {
