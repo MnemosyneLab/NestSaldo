@@ -154,6 +154,7 @@ struct ReturnCalendarGrid: View {
     let onSelect: (String) -> Void
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.themePalette) private var palette
 
     var body: some View {
         switch period {
@@ -192,7 +193,7 @@ struct ReturnCalendarGrid: View {
         return LazyVGrid(columns: columns, spacing: 4) {
             ForEach(0..<7, id: \.self) { offset in
                 Text(weekdays[(first - 1 + offset) % 7]).font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary).lineLimit(1)
+                    .foregroundStyle(palette.chartText).lineLimit(1)
             }
             ForEach(0..<slots, id: \.self) { index in
                 if (includesAdjacentDays || index >= leading), let month,
@@ -212,7 +213,7 @@ struct ReturnCalendarGrid: View {
         let digits = row?.percentage ?? row?.amount?.amount
         let sign = digits.map(MoneyText.direction)
         let tone: ProductTone = sign == 1 ? .success : sign == -1 ? .loss : .neutral
-        let color = tone.color(in: scheme)
+        let color = sign == 1 || sign == -1 ? tone.color(in: scheme) : palette.chartNeutral
         let open = id == ledgerToday
         let compact = sign == 1 ? "↑" : sign == -1 ? "↓" : sign == 0 ? strings.count(0) : strings.text(.notAvailableMark)
         let shown = digits.map { (sign == 1 ? "+" : "") + $0.replacingOccurrences(of: ".", with: strings.decimalSeparator)
@@ -225,9 +226,9 @@ struct ReturnCalendarGrid: View {
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 1) {
-                    Text(label).lineLimit(1).foregroundStyle(dimmed ? Color.secondary : Color.primary)
+                    Text(label).lineLimit(1).foregroundStyle(dimmed ? palette.chartText : Color.primary)
                     Spacer(minLength: 0)
-                    if open { Image(systemName: "clock").imageScale(.small) }
+                    if open { Image(systemName: "clock").imageScale(.small).foregroundStyle(palette.chartText) }
                     else if row?.state == .partial { Image(systemName: "circle.lefthalf.filled") }
                 }
                 .font(.caption)
@@ -244,7 +245,7 @@ struct ReturnCalendarGrid: View {
             .background(color.opacity(value == nil ? 0.04 : 0.12), in: shape)
             .overlay {
                 if isSelected || inRange {
-                    shape.strokeBorder(Color.accentColor.opacity(isSelected ? 1 : 0.32), lineWidth: isSelected ? 2 : 1)
+                    shape.strokeBorder(palette.selectionOutline.opacity(isSelected ? 1 : 0.32), lineWidth: isSelected ? 2 : 1)
                 }
             }
             .contentShape(shape)

@@ -8,6 +8,7 @@ struct ChartPanel<Plot: View>: View {
     let strings: AppLocalization
     @ViewBuilder var plot: (Binding<String?>) -> Plot
 
+    @Environment(\.themePalette) private var palette
     @State private var selectedID: String?
     @State private var showsData = false
 
@@ -18,7 +19,7 @@ struct ChartPanel<Plot: View>: View {
                     Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
                     if let subtitle {
-                        Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                        Text(subtitle).font(.caption).foregroundStyle(palette.chartText)
                     }
                 }
                 plot($selectedID)

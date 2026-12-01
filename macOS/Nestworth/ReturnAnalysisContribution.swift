@@ -243,7 +243,7 @@ struct ReturnAnalysisContribution: View {
                 }
             }
             .padding(.horizontal, 5).padding(.vertical, 2)
-            .background(selection.row == row.id ? Color.accentColor.opacity(0.12) : Color.clear, in: .rect(cornerRadius: 6))
+            .themedSelection(selection.row == row.id)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

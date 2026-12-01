@@ -6,6 +6,7 @@ struct AssetWaterfallChart: View {
     @Binding var selection: String?
     var selectable: (AssetWaterfallStep) -> Bool = { _ in true }
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.themePalette) private var palette
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -58,7 +59,7 @@ struct AssetWaterfallChart: View {
         .frame(maxWidth: .infinity)
         .background {
             if selection == bar.id {
-                RoundedRectangle(cornerRadius: 5).fill(.selection.opacity(0.25))
+                RoundedRectangle(cornerRadius: 5).fill(palette.selectionFill)
             }
         }
         .contentShape(Rectangle())
@@ -75,12 +76,12 @@ struct AssetWaterfallChart: View {
             }
             let mid = size.height / 2
             let axis = CGRect(x: x(0) - 0.5, y: 0, width: 1, height: size.height)
-            context.fill(Path(axis), with: .color(.secondary.opacity(0.45)))
+            context.fill(Path(axis), with: .color(palette.chartGrid))
             guard let start = bar.start, let end = bar.end else {
                 var gap = Path()
                 gap.move(to: CGPoint(x: 0, y: mid))
                 gap.addLine(to: CGPoint(x: size.width, y: mid))
-                context.stroke(gap, with: .color(.secondary.opacity(0.55)), style: StrokeStyle(dash: [2, 4]))
+                context.stroke(gap, with: .color(palette.chartNeutral), style: StrokeStyle(dash: [2, 4]))
                 return
             }
             let startX = x(start)
@@ -124,12 +125,12 @@ struct AssetWaterfallChart: View {
 
     private func tint(_ bar: AssetWaterfallPlot.Bar) -> Color {
         guard let amount = bar.step.row.amount, bar.step.kind == .change else {
-            return bar.step.kind == .opening || bar.step.kind == .closing ? .accentColor : .secondary
+            return bar.step.kind == .opening || bar.step.kind == .closing ? palette.series : palette.chartNeutral
         }
         switch MoneyText.direction(of: amount.amount) {
         case 1: return ProductTone.success.color(in: scheme)
         case -1: return ProductTone.loss.color(in: scheme)
-        default: return .secondary
+        default: return palette.chartNeutral
         }
     }
 }

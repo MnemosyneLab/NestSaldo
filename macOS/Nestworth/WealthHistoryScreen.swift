@@ -127,6 +127,7 @@ struct WealthHistoryScreen: View {
     let paths: LedgerPaths?
     let strings: AppLocalization
     @ObservedObject var navigation: WealthHistoryNavigation
+    @Environment(\.themePalette) private var palette
     let openLedger: (String, String?, LedgerDayRange) -> Void
     let openAccount: (String) -> Void
     let openInstrument: (String) -> Void
@@ -666,7 +667,7 @@ struct WealthHistoryScreen: View {
                     }
                 }
                 Image(systemName: selected ? "checkmark" : "chevron.right")
-                    .font(.caption).foregroundStyle(selected ? Color.accentColor : .secondary)
+                    .font(.caption).foregroundStyle(selected ? palette.accent : .secondary)
             }
             .padding(.vertical, 4)
             .contentShape(Rectangle())

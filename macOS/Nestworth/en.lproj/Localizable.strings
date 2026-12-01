@@ -555,11 +555,16 @@
 /* Settings preferences */
 "catalog.preferences.aboutDescription" = "A local-first personal finance desktop application for building and maintaining a personal or household balance sheet.";
 "catalog.preferences.accent" = "Color theme";
-"catalog.preferences.accent.indigo" = "Indigo";
-"catalog.preferences.accent.lavender" = "Lavender";
+"catalog.preferences.accent.indigo" = "Deep Indigo";
+"catalog.preferences.accent.lavender" = "Mist Violet";
 "catalog.preferences.accent.mint" = "Mint";
 "catalog.preferences.accent.peach" = "Peach";
-"catalog.preferences.accent.sky" = "Sky";
+"catalog.preferences.accent.sky" = "Sky Blue";
+"catalog.preferences.themeSaveHint" = "Save to apply this theme.";
+"catalog.preferences.themeLegacy" = "Saved legacy color";
+"catalog.preferences.accent.glacier_blue" = "Glacier Blue";
+"catalog.preferences.accent.warm_copper" = "Warm Copper";
+"catalog.preferences.accent.system" = "System Default";
 "catalog.preferences.appearance" = "Appearance";
 "catalog.preferences.baseCurrency" = "Household base currency";
 "catalog.preferences.cancel" = "Cancel";

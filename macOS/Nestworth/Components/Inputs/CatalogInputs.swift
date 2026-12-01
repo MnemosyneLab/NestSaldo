@@ -188,7 +188,7 @@ struct EntitySearchPicker: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(highlighted ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 4))
+        .themedSelection(highlighted, cornerRadius: 4)
         .contentShape(Rectangle())
     }
 

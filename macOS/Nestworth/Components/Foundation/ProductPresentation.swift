@@ -46,7 +46,7 @@ struct PageHeader<Actions: View>: View {
 
 struct SectionPanel<Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.themePalette) private var palette
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -60,7 +60,7 @@ struct SectionPanel<Content: View>: View {
             .background(fill, in: panel)
             .accessibilityElement(children: .contain)
             .overlay {
-                if contrast == .increased {
+                if palette.increasedContrast {
                     panel.strokeBorder(.secondary)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)

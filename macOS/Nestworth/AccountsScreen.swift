@@ -306,7 +306,7 @@ struct AccountsScreen: View {
             }
             .padding(.horizontal, 9).padding(.vertical, 7)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(selected ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
+            .themedSelection(selected, cornerRadius: 8)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

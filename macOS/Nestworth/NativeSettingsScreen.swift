@@ -159,11 +159,13 @@ struct NativeSettingsScreen: View {
                     picker("appearance", \.appearance, AppAppearance.allCases.map(\.rawValue)) {
                         AppAppearance(rawValue: $0).map { strings.text($0.menuKey) } ?? $0
                     }
-                    picker("accent", \.accent, ["indigo", "lavender", "mint", "sky", "peach"]) { strings.preference("accent." + $0) }
                     picker("language", \.language, AppLanguage.allCases.map(\.rawValue)) {
                         AppLanguage(rawValue: $0).map { strings.text($0.menuKey) } ?? $0
                     }
                 }
+            }
+            SectionPanel {
+                ThemePicker(selection: binding("accent", \.accent), strings: strings)
             }
             SectionPanel {
                 VStack(alignment: .leading, spacing: 8) {
