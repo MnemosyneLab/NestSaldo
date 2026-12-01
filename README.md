@@ -1,7 +1,8 @@
 # NestworthUI
 
 NestworthUI is the repository for the next native macOS version of Nestworth.
-The SwiftUI and AppKit application opens with a native sidebar and portfolio overview.
+On first launch, create a household ledger or restore a local NestworthUI backup.
+An initialized ledger opens in the native sidebar and portfolio overview.
 Directory manages household members, institutions and groups. Settings controls
 presentation, market data, local backup and restore, diagnostics and external MCP.
 The QA launcher supplies an isolated ledger for the Go backend.

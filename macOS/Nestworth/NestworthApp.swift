@@ -29,10 +29,15 @@ struct NestworthApp: App {
         Window(strings.text(.qaName), id: "main") {
             Group {
                 if let paths, saved == nil {
-                    if let failure = preferences.failure {
+                    if let setup = preferences.setup {
+                        OnboardingScreen(paths: paths, setup: setup, strings: strings) {
+                            await preferences.load(paths, reopening: true)
+                        }
+                    } else if let failure = preferences.failure {
                         ProductStateView(title: strings.text(failure.title), symbol: "exclamationmark.triangle",
                                          detail: strings.text(failure.detail), titleID: "overview-error-title") {
-                            Button(strings.text(.retry)) { Task { await preferences.load(paths) } }
+                            Button(strings.text(.retry)) { Task { await preferences.load(paths, reopening: true) } }
+                                .keyboardShortcut(.defaultAction)
                                 .accessibilityIdentifier("overview-retry")
                         }
                     } else {
@@ -70,7 +75,7 @@ struct NestworthApp: App {
             CommandGroup(replacing: .appSettings) {
                 Button(strings.text(.settings) + "…") { settingsRequest += 1 }
                     .keyboardShortcut(",", modifiers: .command)
-                    .disabled(preferences.interactionBusy)
+                    .disabled(preferences.interactionBusy || preferences.setup != nil || (paths != nil && saved == nil))
             }
         }
         .defaultLaunchBehavior(.presented)
@@ -94,10 +99,11 @@ struct NestworthApp: App {
 // stays inside the QA process and does not require screen recording access.
 @MainActor
 enum QAWindowCapture {
-    static func captureIfRequested() async {
-        guard let destination = ProcessInfo.processInfo.environment["NESTWORTHUI_QA_CAPTURE_PATH"],
-              destination.hasPrefix("/"), destination.hasSuffix(".png") else { return }
-        // The dashboard has appeared. Give the window compositor its next frame.
+    static func captureIfRequested(suffix: String? = nil) async {
+        guard let path = ProcessInfo.processInfo.environment["NESTWORTHUI_QA_CAPTURE_PATH"],
+              path.hasPrefix("/"), path.hasSuffix(".png") else { return }
+        let destination = suffix.map { String(path.dropLast(4)) + "-" + $0 + ".png" } ?? path
+        // Give the window compositor its next frame.
         try? await Task.sleep(for: .milliseconds(350))
         guard !Task.isCancelled,
               let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }),

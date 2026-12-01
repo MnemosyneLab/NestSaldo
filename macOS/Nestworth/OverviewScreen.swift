@@ -51,6 +51,9 @@ struct OverviewScreen: View {
             case .empty:
                 ProductStateView(title: strings.text(.ledgerEmpty), symbol: "tray",
                                  detail: strings.text(.ledgerEmptyDetail), titleID: "overview-empty") {}
+#if DEBUG
+                    .task { await QAWindowCapture.captureIfRequested(suffix: "overview-empty") }
+#endif
             case .failed(let failure):
                 ProductStateView(title: strings.text(failure.title), symbol: "exclamationmark.triangle",
                                  detail: strings.text(failure.detail), titleID: "overview-error-title") {

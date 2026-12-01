@@ -74,6 +74,7 @@ ui_test() {
     export TEST_RUNNER_NATIVE_OVERVIEW_QA_CAPTURE="$capture_path"
     if [[ "$scenario" == retry ]]; then
         retry_db="$(mktemp -d "$qa_run/retry.XXXXXX")/ledger.sqlite3"
+        printf 'Synthetic invalid database for overview retry QA\n' > "$retry_db"
         export TEST_RUNNER_NATIVE_OVERVIEW_RETRY_DATABASE="$retry_db"
     fi
     "$process" idle "$app"
@@ -130,7 +131,7 @@ if [[ "$scope" == all ]]; then
     ui_test testNarrowDark complete dark narrow 02-overview-narrow-dark
     ui_test testPartialDisplaysKnownAmountsAndTrendGap partial light normal 03-overview-partial-light
     ui_test testEmptyLedger empty light normal
-    ui_test testMissingLedgerThenRetryReadsRealFixture retry light normal
+    ui_test testUnreadableLedgerThenRetryReadsRealFixture retry light normal
     ui_test testSidebarCollapseKeepsNavigationAndLedger complete light normal
     ui_test testUnconfiguredLaunchUsesOverviewRoute unconfigured system normal
     ui_test testComponentPreviewWorksWithoutLedger unconfigured system normal

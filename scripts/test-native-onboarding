@@ -1,0 +1,187 @@
+#!/bin/bash
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd -P)"
+process="$root/scripts/native-overview-qa-process.swift"
+if [[ -z "${NESTWORTHUI_QA_RUN_OWNER:-}" ]]; then exec "$process" lock "$0" "$@"; fi
+derived="${1:?usage: test-native-onboarding DERIVED_DATA [all|create|startup-error|recovery|localization] [SYNTHETIC_ARCHIVE]}"
+scope="${2:-all}"
+case "$scope" in all|create|startup-error|recovery|localization) ;; *) exit 2 ;; esac
+
+mkdir -p "$root/.local/native-onboarding" "$derived"
+run="$(mktemp -d "$root/.local/native-onboarding/run.XXXXXX")"
+derived="$(cd "$derived" && pwd -P)"
+mkdir "$run/results" "$run/screenshots"
+echo "Onboarding QA evidence: $run"
+
+archive=""
+if [[ "$scope" == all || "$scope" == recovery ]]; then
+    source="${3:?pass the Verified.nestworthui-backup fixture from scripts/test-native-local-data}"
+    [[ -f "$source" && ! -L "$source" ]]
+    source="$(cd "$(dirname "$source")" && pwd -P)/$(basename "$source")"
+    case "$source" in
+        "$root"/.local/native-local-data/run.*/complete/Verified.nestworthui-backup) ;;
+        *) echo "Expected the standalone Local Data fixture in this checkout." >&2; exit 2 ;;
+    esac
+    archive="$run/Synthetic.nestworthui-backup"
+    cp "$source" "$archive"
+    unzip -p "$archive" database.sqlite > "$run/archive.sqlite"
+    sqlite3 -readonly "$run/archive.sqlite" "SELECT name || '|' || base_currency FROM households; SELECT value FROM app_configuration WHERE key = 'qa.native_overview';" > "$run/results/archive-identity.txt"
+    [[ "$(cat "$run/results/archive-identity.txt")" == $'Synthetic native overview QA|CNY\n"complete"' ]]
+    shasum -a 256 "$archive" > "$run/results/archive.sha256"
+fi
+
+app="$derived/Build/Products/Debug/Nestworth QA.app"
+xcode=(xcodebuild -project "$root/macOS/Nestworth.xcodeproj" -scheme 'Nestworth QA'
+       -destination 'platform=macOS,arch=arm64' -derivedDataPath "$derived"
+       -parallel-testing-enabled NO -test-timeouts-enabled YES
+       -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 120)
+if ! "${xcode[@]}" build-for-testing > "$run/results/build.log" 2>&1; then
+    cat "$run/results/build.log"
+    exit 1
+fi
+"$process" idle "$app"
+/usr/bin/codesign --verify --strict "$app"
+{
+    git -C "$root" rev-parse HEAD
+    git -C "$root" status --short
+    date '+%Y-%m-%d %H:%M:%S %Z (%z)'
+    sw_vers
+    uname -m
+    xcodebuild -version
+    shasum -a 256 "$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+} > "$run/results/environment.txt"
+
+export TEST_RUNNER_NESTWORTHUI_QA_RUN_OWNER="$NESTWORTHUI_QA_RUN_OWNER"
+export TEST_RUNNER_NATIVE_OVERVIEW_QA_RUN="$run"
+export TEST_RUNNER_NATIVE_OVERVIEW_QA_APP="$app"
+export TEST_RUNNER_NATIVE_ONBOARDING_QA_ARCHIVE="$archive"
+runner_pid=""
+finish() {
+    local status=$?
+    trap - EXIT INT TERM HUP
+    if [[ -n "$runner_pid" ]] && kill -0 "$runner_pid" 2>/dev/null; then
+        kill -TERM "$runner_pid" 2>/dev/null || true
+        wait "$runner_pid" 2>/dev/null || true
+    fi
+    "$process" clean "$app" | tee -a "$run/results/process.log" || status=1
+    exit "$status"
+}
+trap finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+ui_test() {
+    local test="$1" target="$2" name="$3" appearance="${4:-light}" window="${5:-normal}"
+    local language="${6:-en}" locale="${7:-en}" log="$run/results/$name.log" status=0 launched=0
+    export TEST_RUNNER_NATIVE_ONBOARDING_QA_LOCALE="$locale"
+    "$process" idle "$app"
+    mkdir -p "$target"
+    [[ "$target" == "$run"/* && ! -L "$target" && ! -L "$target/ledger.sqlite3" && ! -L "$target/preferences.json" ]]
+    "${xcode[@]}" "-only-testing:NestworthUITests/OnboardingUITests/$test" \
+        -resultBundlePath "$run/results/$name.xcresult" test-without-building > "$log" 2>&1 &
+    runner_pid=$!
+    local deadline=$((SECONDS + 45))
+    while kill -0 "$runner_pid" 2>/dev/null && (( SECONDS < deadline )); do
+        if grep -q 'NESTWORTH_QA_LAUNCH_READY' "$log"; then
+            "$process" launch "$app" \
+                --env "NESTWORTHUI_DATABASE_PATH=$target/ledger.sqlite3" \
+                --env "NESTWORTHUI_SETTINGS_PATH=$target/preferences.json" \
+                --env "NESTWORTHUI_QA_LANGUAGE=$language" \
+                --env "NESTWORTHUI_QA_APPEARANCE=$appearance" \
+                --env "NESTWORTHUI_QA_WINDOW=$window" | tee -a "$run/results/process.log"
+            launched=1
+            break
+        fi
+        sleep 0.2
+    done
+    if (( ! launched )); then
+        echo "XCTest did not signal that $test was ready for isolated launch." >&2
+        cat "$log"
+        return 1
+    fi
+    wait "$runner_pid" || status=$?
+    runner_pid=""
+    "$process" clean "$app" | tee -a "$run/results/process.log" || status=1
+    cat "$log"
+    return "$status"
+}
+
+readback() {
+    python3 - "$1/ledger.sqlite3" "$2" "$run/archive.sqlite" <<'PY' | tee -a "$run/results/readback.txt"
+from datetime import datetime, time
+from pathlib import Path
+import sqlite3
+import sys
+from zoneinfo import ZoneInfo
+
+database = Path(sys.argv[1])
+scenario = sys.argv[2]
+wal = Path(str(database) + "-wal")
+# The owned process has exited. An idle WAL-mode database may have no
+# sidecars, and immutable mode avoids creating them during the readback.
+read_only = "?mode=ro" if wal.exists() and wal.stat().st_size else "?mode=ro&immutable=1"
+with sqlite3.connect(database.as_uri() + read_only, uri=True) as db:
+    assert db.execute("PRAGMA quick_check").fetchall() == [("ok",)]
+    assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+    assert db.execute("PRAGMA application_id").fetchone()[0] == 0x4E575549
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 1
+    households = db.execute("SELECT name, base_currency FROM households").fetchall()
+    members = db.execute("SELECT name FROM members ORDER BY sort_order").fetchall()
+    timezone, started_at, created_at = db.execute("SELECT timezone, started_at, created_at FROM history_origins").fetchone()
+    assert db.execute("SELECT count(*) FROM history_origins").fetchone()[0] == 1
+    zone = ZoneInfo(timezone)
+    start = datetime.fromisoformat(started_at.replace("Z", "+00:00")).astimezone(zone)
+    accounts = db.execute("SELECT count(*) FROM accounts").fetchone()[0]
+    mcp = db.execute("SELECT count(*) FROM app_configuration WHERE key = 'mcp.connection'").fetchone()[0]
+    assert mcp == 0
+    if scenario == "created":
+        assert households == [("Synthetic Onboarding QA", "CNY")]
+        assert members == [("Synthetic Owner",)] and accounts == 0
+        assert start.time() == time.min
+        assert start.date() == datetime.fromisoformat(created_at.replace("Z", "+00:00")).astimezone(zone).date()
+    else:
+        archive = Path(sys.argv[3])
+        with sqlite3.connect(archive.as_uri() + "?mode=ro", uri=True) as original:
+            assert households == original.execute("SELECT name, base_currency FROM households").fetchall()
+            assert members == original.execute("SELECT name FROM members ORDER BY sort_order").fetchall()
+            assert (timezone, started_at, created_at) == original.execute("SELECT timezone, started_at, created_at FROM history_origins").fetchone()
+            assert accounts == original.execute("SELECT count(*) FROM accounts").fetchone()[0] == 4
+    print(f"{scenario} / {database.name}: {households}, {members}, {accounts} accounts, history {start.isoformat()} ({timezone}), MCP authorization absent, SQLite integrity ok")
+PY
+}
+
+if [[ "$scope" == all || "$scope" == create ]]; then
+    ui_test testCreateThenOpenOverview "$run/created" create
+    readback "$run/created" created
+    ui_test testCreatedLedgerReopens "$run/created" reopen
+    readback "$run/created" created
+fi
+
+if [[ "$scope" == all || "$scope" == startup-error ]]; then
+    mkdir "$run/unreadable"
+    printf 'Synthetic invalid database for startup QA\n' > "$run/unreadable/ledger.sqlite3"
+    shasum -a 256 "$run/unreadable/ledger.sqlite3" > "$run/results/unreadable.sha256"
+    ui_test testUnreadableLedgerShowsStartupError "$run/unreadable" startup-error
+    shasum -a 256 -c "$run/results/unreadable.sha256"
+fi
+
+if [[ "$scope" == all || "$scope" == recovery ]]; then
+    ui_test testRecoveryPreviewAndCancel "$run/cancelled" cancel
+    [[ ! -e "$run/cancelled/ledger.sqlite3" && ! -e "$run/cancelled/preferences.json" ]]
+    cancelled_stage=("$run/cancelled"/.nestworth-restore-*.nestworthui-backup)
+    [[ ! -e "${cancelled_stage[0]}" ]]
+    echo "Preview cancellation left the ledger, settings and staged backup absent." | tee -a "$run/results/readback.txt"
+    ui_test testRestoreBackupAndOpenOverview "$run/restored" restore
+    readback "$run/restored" restored
+    [[ ! -e "$run/restored/.nestworthui-restore-journal.json" ]]
+    shasum -a 256 -c "$run/results/archive.sha256" | tee -a "$run/results/readback.txt"
+    cmp "$archive" "$source"
+fi
+
+if [[ "$scope" == all || "$scope" == localization ]]; then
+    ui_test testWelcomeLocalized "$run/zh-Hans" zh-Hans dark narrow zh-CN zh-Hans
+    ui_test testWelcomeLocalized "$run/zh-Hant" zh-Hant light narrow zh-TW zh-Hant
+    ui_test testWelcomeLocalized "$run/ja" ja dark normal ja ja
+fi
