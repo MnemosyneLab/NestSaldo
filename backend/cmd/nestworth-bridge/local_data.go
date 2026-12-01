@@ -8,12 +8,13 @@ import "C"
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apierror"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/data"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/native"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/recovery"
 )
 
@@ -22,16 +23,10 @@ type localBackupState struct {
 	SuggestedName string               `json:"suggestedName"`
 }
 
-// NSSavePanel has completed its picker and replacement confirmation. Supply
-// only that destination to the same data service that builds verified backups.
-type selectedBackupDestination struct {
-	native.NoopDialogs
-	path    string
-	replace bool
+type backupReplacement struct {
+	path string
+	info os.FileInfo
 }
-
-func (d selectedBackupDestination) SaveFile(_, _, _, _ string) (string, error) { return d.path, nil }
-func (d selectedBackupDestination) ConfirmReplace(_ string) (bool, error)      { return d.replace, nil }
 
 func localOperation(handle C.uint64_t, out *C.nw_buffer, operation func(*managementSession) (any, error)) C.int32_t {
 	return respond(out, func() (any, error) { return withManagement(handle, operation) })
@@ -57,8 +52,24 @@ func nw_local_create_backup(handle C.uint64_t, selected C.nw_text, confirmedRepl
 		if !strings.HasSuffix(strings.ToLower(path), application.BackupFileExt) || confirmedReplace > 1 {
 			return nil, failure("validation", "destination", "invalid backup destination or replacement flag")
 		}
-		destination := selectedBackupDestination{path: path, replace: confirmedReplace == 1}
-		return data.NewService(m.app, m.store, destination, nil).CreateBackup()
+		previous := m.pendingBackup
+		m.pendingBackup = nil
+		service := data.NewService(m.app, m.store, nil, nil)
+		if confirmedReplace == 1 {
+			if previous == nil || previous.path != path {
+				return nil, failure("conflict", "backupDestination", "select the file again before replacing it")
+			}
+			return service.CreateAt(path, previous.info)
+		}
+		info, err := os.Lstat(path)
+		if os.IsNotExist(err) {
+			return service.CreateAt(path, nil)
+		}
+		if err != nil || !info.Mode().IsRegular() {
+			return nil, failure("validation", "destination", "choose a regular backup file")
+		}
+		m.pendingBackup = &backupReplacement{path: path, info: info}
+		return data.BackupResultDTO{Cancelled: true, FileName: filepath.Base(path)}, nil
 	})
 }
 

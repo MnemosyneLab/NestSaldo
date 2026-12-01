@@ -28,6 +28,7 @@ import (
 var managementOwner sync.Mutex
 
 type managementSession struct {
+	pendingBackup   *backupReplacement
 	revision        atomic.Uint64
 	app             *application.Service
 	store           *settings.Store
@@ -113,7 +114,9 @@ func openManagement(database, preferences string) (*session, error) {
 	store.ConfigureLogging = log.Configure
 	m := &managementSession{app: app, store: store, log: log, previousLogger: slog.Default(), unlock: unlock}
 	slog.SetDefault(log.Logger())
-	m.mcp = mcpserver.New(app, mcpserver.Directory(preferences, database), func() { m.revision.Add(1) }, config)
+	notifyChanged := func() { m.revision.Add(1) }
+	m.mcp = mcpserver.New(app, mcpserver.Directory(preferences, database), notifyChanged, config)
+	m.mcp.SetReconciliationChanged(notifyChanged)
 	m.recovery = application.NewRecovery(database, backup.NewRuntime(), app)
 	m.recovery.SetBeforeRestore(m.mcp.RevokeForRestore)
 	if err := m.mcp.Resume(); err != nil {

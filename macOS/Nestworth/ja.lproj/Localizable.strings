@@ -645,3 +645,8 @@
 "catalog.localData.missingOrigin" = "この帳簿には再計算に必要な履歴の開始時点がありません。";
 "catalog.localData.installError" = "バックアップの復元を完了できませんでした。";
 "catalog.localData.failed" = "処理を完了できませんでした。帳簿とファイルの場所を確認して、やり直してください。";
+"catalog.localData.replaceTitle" = "既存のバックアップを上書きしますか？";
+"catalog.localData.replace" = "上書きする";
+"catalog.localData.replaceDetail" = "既存の「%1$@」を検証済みの新しいバックアップに置き換えます。";
+"catalog.localData.protected" = "使用中の帳簿・設定ファイルとは別の通常のファイルを選んでください。";
+"catalog.localData.concurrent" = "保存中に他のプログラムが保存先を変更しました。ファイルは保持されています。隠し一時ファイルを含むバックアップフォルダを確認してからやり直してください。";

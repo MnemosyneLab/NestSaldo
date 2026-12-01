@@ -645,3 +645,8 @@
 "catalog.localData.missingOrigin" = "This ledger has no history starting point to rebuild from.";
 "catalog.localData.installError" = "Nestworth couldn’t finish installing the backup.";
 "catalog.localData.failed" = "The operation couldn’t be completed. Check the ledger and file location, then try again.";
+"catalog.localData.replaceTitle" = "Replace existing backup?";
+"catalog.localData.replace" = "Replace Backup";
+"catalog.localData.replaceDetail" = "The existing “%1$@” will be replaced with the new verified backup.";
+"catalog.localData.protected" = "Choose a regular backup file separate from the open ledger and preferences.";
+"catalog.localData.concurrent" = "Another program changed the destination during saving. Files were preserved. Check the backup folder, including its hidden temporary files, before trying again.";

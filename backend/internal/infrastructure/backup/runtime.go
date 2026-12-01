@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"os"
 	"time"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
@@ -19,8 +20,8 @@ func (Runtime) MaxPackageBytes() int64 { return MaxMemberBytes }
 
 func (Runtime) DefaultFileName(now time.Time) string { return DefaultBackupFileName(now) }
 
-func (Runtime) WritePackage(path string, pkg application.BackupPackage) error {
-	return WritePackage(path, toPackage(pkg))
+func (Runtime) WritePackage(path string, pkg application.BackupPackage, replace os.FileInfo) error {
+	return writePackage(path, toPackage(pkg), replace)
 }
 
 func (Runtime) ReadPackage(path string) (application.BackupPackage, error) {

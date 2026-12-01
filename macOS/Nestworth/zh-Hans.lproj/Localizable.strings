@@ -645,3 +645,8 @@
 "catalog.localData.missingOrigin" = "此账本缺少历史起点，无法重建快照。";
 "catalog.localData.installError" = "Nestworth 未能完成备份恢复。";
 "catalog.localData.failed" = "操作未完成。请检查账本和文件位置后重试。";
+"catalog.localData.replaceTitle" = "替换现有备份？";
+"catalog.localData.replace" = "替换备份";
+"catalog.localData.replaceDetail" = "将用已验证的新备份替换现有的“%1$@”。";
+"catalog.localData.protected" = "请选择与当前账本和偏好设置不同的常规备份文件。";
+"catalog.localData.concurrent" = "保存时其他程序更改了目标文件。文件已保留，请检查备份文件夹及其隐藏的临时文件后重试。";

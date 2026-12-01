@@ -24,12 +24,13 @@ struct SettingsLocalDataView: View {
     @State private var loadingFailed = false
     @State private var issue: String?
     @State private var savedFile: String?
+    @State private var replacement: URL?
     @State private var preview: LocalRestorePreview?
     @State private var rebuilt: LocalRebuildResult?
     @State private var rebuilding = false
     @State private var terminalError: String?
 
-    private var locked: Bool { busy || preview != nil || terminalError != nil }
+    private var locked: Bool { busy || replacement != nil || preview != nil || terminalError != nil }
     private var fileType: UTType { UTType(filenameExtension: "nestworthui-backup") ?? .data }
 
     var body: some View {
@@ -83,6 +84,25 @@ struct SettingsLocalDataView: View {
                           })
                 .interactiveDismissDisabled()
         }
+        .confirmationDialog(strings.localData("replaceTitle"), isPresented: Binding(
+            get: { replacement != nil }, set: { presented in
+                if !presented && replacement != nil {
+                    replacement = nil
+                    if !busy { finish() }
+                }
+            }
+        ), titleVisibility: .visible, presenting: replacement) { url in
+            Button(strings.localData("replace"), role: .destructive) {
+                replacement = nil
+                createBackup(url, replace: true)
+            }
+            Button(strings.catalog("catalog.cancel"), role: .cancel) {
+                replacement = nil
+                finish()
+            }
+        } message: { url in
+            Text(strings.localData("replaceDetail", url.lastPathComponent))
+        }
         .alert(strings.localData("quitTitle"), isPresented: Binding(
             get: { terminalError != nil }, set: { _ in }
         )) {
@@ -127,21 +147,28 @@ struct SettingsLocalDataView: View {
             panel.allowsOtherFileTypes = false
             panel.canCreateDirectories = true
             guard panel.runModal() == .OK, let url = panel.url else { return }
-            let replace = FileManager.default.fileExists(atPath: url.path)
-            begin()
-            Task {
-                defer { finish() }
-                let accessed = url.startAccessingSecurityScopedResource()
-                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                do {
-                    let result = try await LocalDataClient.backup(paths, destination: url, replace: replace)
-                    if result.cancelled { issue = "destinationChanged"; return }
-                    savedFile = result.fileName
-                    await loadStatus()
-                } catch { issue = errorKey(error) }
-            }
+            createBackup(url, replace: false)
         }
         .accessibilityIdentifier("settings-data-backup")
+    }
+
+    private func createBackup(_ url: URL, replace: Bool) {
+        begin()
+        Task {
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let result = try await LocalDataClient.backup(paths, destination: url, replace: replace)
+                if result.cancelled {
+                    replacement = url
+                    busy = false
+                    return
+                }
+                savedFile = result.fileName
+                await loadStatus()
+            } catch { issue = errorKey(error) }
+            finish()
+        }
     }
 
     private var restoreButton: some View {
@@ -234,6 +261,14 @@ struct SettingsLocalDataView: View {
     }
 
     private func errorKey(_ error: Error) -> String {
+        if let failure = error as? LedgerFieldFailure {
+            switch failure.field {
+            case "backupDestination": return "destinationChanged"
+            case "backupRecoveryFile": return "concurrent"
+            case "destination": return "protected"
+            default: return "failed"
+            }
+        }
         guard case LedgerFailure.backend(let code) = error else { return "failed" }
         switch code {
         case "backup_invalid_format", "backup_missing_member", "backup_schema_unsupported": return "formatError"

@@ -53,6 +53,34 @@ enum LocalDataBridgeChecks {
         let original = try Data(contentsOf: output)
         let refused = try await LocalDataClient.backup(paths, destination: output, replace: false)
         try check(refused.cancelled && (try? Data(contentsOf: output)) == original, "Unconfirmed replacement")
+        let replaced = try await LocalDataClient.backup(paths, destination: output, replace: true)
+        try check(!replaced.cancelled && replaced.verificationResult == "ok", "Explicit replacement")
+
+        let collision = dir.appending(path: "Collision.nestworthui-backup")
+        try original.write(to: collision, options: .withoutOverwriting)
+        _ = try await LocalDataClient.backup(paths, destination: collision, replace: false)
+        try unrelated.write(to: collision, options: .atomic)
+        do {
+            _ = try await LocalDataClient.backup(paths, destination: collision, replace: true)
+            throw CheckFailure("Replaced a different file than the confirmed destination")
+        } catch let error as LedgerFieldFailure {
+            try check(error.field == "backupDestination" && error.code == "conflict", "Wrong replacement conflict")
+        }
+        try check(try Data(contentsOf: collision) == unrelated, "Overwrote a concurrent file")
+
+        for (i, protectedPath) in [paths.database, paths.settings].enumerated() {
+            let alias = dir.appending(path: "Protected-\(i).nestworthui-backup")
+            try FileManager.default.linkItem(at: URL(filePath: protectedPath), to: alias)
+            _ = try await LocalDataClient.backup(paths, destination: alias, replace: false)
+            do {
+                _ = try await LocalDataClient.backup(paths, destination: alias, replace: true)
+                throw CheckFailure("Accepted live ledger or settings as a backup destination")
+            } catch let error as LedgerFieldFailure {
+                try check(error.code == "validation" && error.field == "destination", "Wrong protected destination error")
+            }
+            try FileManager.default.removeItem(at: alias)
+        }
+        print("Confirmed replacement, changed-identity rejection and protected ledger/preferences aliases passed.")
         print("Backup verified, status read back, preexisting destination and unrelated file preserved.")
 
         let bad = dir.appending(path: "Invalid.nestworthui-backup")
