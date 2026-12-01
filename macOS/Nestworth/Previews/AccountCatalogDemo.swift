@@ -157,6 +157,8 @@ struct AccountCatalogDemo: View {
                 Text("\(item.amount) \(item.currency)")
                     .monospacedDigit()
                     .textSelection(.enabled)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(item.amount) \(item.currency)")
                     .accessibilityIdentifier("catalog-account-exact")
             }
             if let range = item.dates {
@@ -166,6 +168,8 @@ struct AccountCatalogDemo: View {
             if submission == .failed {
                 Label(strings.catalog("catalog.accountFailed"), systemImage: "exclamationmark.circle")
                     .foregroundStyle(.red)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(strings.catalog("catalog.accountFailed"))
                     .accessibilityIdentifier("catalog-account-failed")
             }
 

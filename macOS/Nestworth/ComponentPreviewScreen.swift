@@ -7,7 +7,7 @@ private enum CatalogGroup: String, CaseIterable {
 }
 
 private enum CatalogExample: String, CaseIterable, Identifiable {
-    case systemControls, productStates, valuation, account, ledger
+    case systemControls, productStates, valuation, account, ledger, trend, bars, donut
 
     var id: Self { self }
     var key: String { "catalog.example." + rawValue }
@@ -19,6 +19,7 @@ private enum CatalogExample: String, CaseIterable, Identifiable {
         case .valuation: .finance
         case .account: .forms
         case .ledger: .tables
+        case .trend, .bars, .donut: .charts
         }
     }
 
@@ -152,6 +153,12 @@ struct ComponentPreviewScreen: View {
             }
         case .ledger:
             LedgerCatalogDemo(strings: strings).padding(16)
+        case .trend:
+            TrendChartExample(strings: strings)
+        case .bars:
+            ScrollView { BarChartExample(strings: strings).padding(20) }
+        case .donut:
+            ScrollView { DonutChartExample(strings: strings).padding(20) }
         }
     }
 }
@@ -239,12 +246,13 @@ private struct ValuationExamples: View {
                         ChangeText(value: Money(amount: "-0.001", currency: "USD"), strings: strings)
                         ChangeText(value: Money(amount: "0", currency: "JPY"), strings: strings)
                         LabeledContent(strings.catalog("catalog.finance.return")) {
-                            Text("−0.125%").monospacedDigit()
+                            Text(MoneyText.percentage("-0.125", strings: strings)).monospacedDigit()
                         }
                     }
                 }
                 SectionPanel {
                     HStack(spacing: 12) {
+                        EntityIcon(artwork: .brand(Image(.brandMark)))
                         EntityIcon(artwork: .symbol("building.columns"))
                         EntityIcon(artwork: .emoji("🌏"))
                         EntityIcon(artwork: .initials("SA"))

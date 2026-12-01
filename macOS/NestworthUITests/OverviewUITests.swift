@@ -360,6 +360,119 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    private func searchCatalog(_ app: XCUIApplication, for example: String) {
+        let navigation = app.buttons["sidebar-componentPreview"]
+        XCTAssertTrue(navigation.waitForExistence(timeout: 5))
+        navigation.click()
+
+        let search = app.textFields["catalog-search"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.click()
+        search.typeText(example)
+    }
+
+    @MainActor
+    func testAccountCatalogReviewsExactInputAndRetriesWithoutLedger() async throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        label(app, "overview-unconfigured", contains: "No ledger selected")
+        searchCatalog(app, for: "Account Form")
+
+        let review = app.buttons["catalog-account-preview"]
+        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        review.click()
+        label(app, "catalog-account-name-error", contains: "Required")
+        let name = app.textFields["catalog-account-name"]
+        name.click()
+        name.typeText("Catalog Savings")
+
+        app.buttons["catalog-account-entity"].click()
+        let entitySearch = app.textFields["catalog-account-entity-search"]
+        XCTAssertTrue(entitySearch.waitForExistence(timeout: 5))
+        entitySearch.typeText("Bank B")
+        entitySearch.typeKey(.tab, modifierFlags: [])
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        label(app, "catalog-account-entity", contains: "Bank B · USD")
+
+        let amount = app.textFields["catalog-account-amount"]
+        amount.click()
+        amount.typeText("1e3")
+        review.click()
+        label(app, "catalog-account-amount-error", contains: "Enter a decimal")
+        amount.typeKey("a", modifierFlags: .command)
+        amount.typeText("-12.34000001")
+
+        app.buttons["catalog-account-date-range"].click()
+        let apply = app.buttons["catalog-account-date-range-apply"]
+        XCTAssertTrue(apply.waitForExistence(timeout: 5))
+        apply.click()
+        label(app, "catalog-account-date-range", contains: "2026-11-30")
+
+        review.click()
+        label(app, "catalog-account-exact", contains: "-12.34000001 CNY")
+        app.buttons["catalog-account-cancel"].click()
+        XCTAssertTrue(review.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(name.value as? String, "Catalog Savings")
+        XCTAssertEqual(amount.value as? String, "-12.34000001")
+
+        review.click()
+        let confirm = app.buttons["catalog-account-confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.click()
+        label(app, "catalog-account-failed", contains: "The simulated save failed")
+        label(app, "catalog-account-exact", contains: "-12.34000001 CNY")
+        app.buttons["catalog-account-retry"].click()
+        label(app, "catalog-account-success", contains: "Saved sample account Catalog Savings.")
+        app.buttons["catalog-reset"].click()
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "catalog-account-success").firstMatch.exists)
+    }
+
+    @MainActor
+    func testLedgerCatalogRetainsFiltersAndSelectionAtBothSampleSizes() async throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        label(app, "overview-unconfigured", contains: "No ledger selected")
+        searchCatalog(app, for: "Ledger Table")
+
+        label(app, "catalog-ledger-count", contains: "500 shown · 0 selected")
+        let search = app.textFields["catalog-ledger-search"]
+        search.click()
+        search.typeText("Subscription renewal")
+
+        let row = app.descendants(matching: .any).matching(identifier: "catalog-ledger-entry-36").firstMatch
+        let open = app.buttons["catalog-ledger-open-detail"]
+        let close = app.buttons["catalog-ledger-close-detail"]
+        let shownName = "Subscription renewal"
+
+        for count in ["72", "715"] {
+            if count == "715" {
+                let sample = app.descendants(matching: .any).matching(identifier: "catalog-ledger-sample").firstMatch
+                sample.click()
+                let large = app.menuItems["5,000 rows"].firstMatch
+                XCTAssertTrue(large.waitForExistence(timeout: 5))
+                large.click()
+            }
+            label(app, "catalog-ledger-count", contains: count + " shown")
+            XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            row.click()
+            label(app, "catalog-ledger-count", contains: count + " shown · 1 selected")
+            XCTAssertTrue(open.isEnabled)
+            open.click()
+            XCTAssertTrue(close.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts["Entry Details"].firstMatch.exists)
+            let amount = "0.00000002 CNY"
+            let exact = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", amount, amount)).firstMatch
+            XCTAssertTrue(exact.exists)
+            close.click()
+            label(app, "catalog-ledger-count", contains: count + " shown · 1 selected")
+            XCTAssertEqual(search.value as? String, shownName)
+            XCTAssertTrue(open.isEnabled)
+        }
+    }
+
+    @MainActor
     func testMissingLedgerThenRetryReadsRealFixture() async throws {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["NATIVE_OVERVIEW_RETRY_DATABASE"])
         let app = try runningApp()

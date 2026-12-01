@@ -20,6 +20,12 @@ enum MoneyText {
         return negative ? -1 : 1
     }
 
+    static func percentage(_ exact: String, strings: AppLocalization) -> String {
+        guard let (_, digits) = parts(exact) else { return strings.text(.notAvailableMark) }
+        let sign = direction(of: exact) < 0 ? "−" : ""
+        return sign + digits.joined(separator: ".") + "%"
+    }
+
     static func format(_ amount: String, currency: String, strings: AppLocalization = AppLocalization(.english)) -> String {
         guard let (negative, parts) = parts(amount) else { return strings.text(.notAvailableMark) }
         let scale = currency == "JPY" || currency == "KRW" ? 0 : 2

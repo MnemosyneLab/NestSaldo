@@ -157,9 +157,7 @@ struct NetWorthTrend: Decodable, Sendable {
     }()
 
     static func date(_ label: String) -> Date? {
-        let components = label.split(separator: "-").compactMap { Int($0) }
-        guard components.count == 3 else { return nil }
-        return civilCalendar.date(from: DateComponents(year: components[0], month: components[1], day: components[2]))
+        LedgerCalendar(timeZone: civilTimeZone).day(label)
     }
 
     static func axisDates(in domain: ClosedRange<Date>, maximumCount: Int) -> [Date] {
@@ -173,13 +171,9 @@ struct NetWorthTrend: Decodable, Sendable {
     }
 
     var samples: [Sample] {
-        var segment = 0
-        return points.compactMap { point in
-            guard let date = Self.date(point.localDate), let amount = point.verifiedAmount else {
-                segment += 1
-                return nil
-            }
-            return Sample(date: date, amount: amount, segment: segment)
+        chartPoints.compactMap { point in
+            guard point.row.state == .verified, let value = point.row.coordinate else { return nil }
+            return Sample(date: point.date, amount: value, segment: point.segment)
         }
     }
 

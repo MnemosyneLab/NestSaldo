@@ -67,6 +67,7 @@ final class InputModelTests: XCTestCase {
         ]
         XCTAssertEqual(EntitySearchOption.matches("ＳＡＶＩＮＧＳ", in: items, locale: english).map(\.id), ["broker-a", "bank-b"])
         XCTAssertEqual(EntitySearchOption.matches("savings USD", in: items, locale: english).map(\.id), ["bank-b"])
+        XCTAssertEqual(EntitySearchOption.matches("Bank B", in: items, locale: english).map(\.id), ["bank-b"])
         XCTAssertEqual(EntitySearchOption.matches("口座 JPY", in: items, locale: english).map(\.id), ["international"])
         XCTAssertEqual(EntitySearchOption.matches("EUR", in: items, locale: english).first?.disabledReason, "Archived sample.")
         XCTAssertTrue(EntitySearchOption.matches("CAD", in: items, locale: english).isEmpty)

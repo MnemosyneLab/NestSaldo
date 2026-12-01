@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 
 @MainActor
@@ -145,75 +144,32 @@ struct OverviewScreen: View {
     }
 
     private func trend(_ page: OverviewPage) -> some View {
-        SectionPanel {
-            VStack(alignment: .leading, spacing: 13) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(strings.text(.trend)).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    Text(strings.text(.trendWindow)).font(.caption).foregroundStyle(.secondary)
+        let points = page.trend?.chartPoints ?? []
+        return ChartPanel(title: strings.text(.trend), subtitle: strings.text(.trendWindow),
+                          rows: points.map(\.row), strings: strings) { selection in
+            if let dates = page.trend?.dateDomain, points.contains(where: { $0.row.coordinate != nil }) {
+                DailyTrendChart(points: points, dates: dates, valueTitle: strings.text(.netWorth),
+                                accessibilityTitle: strings.text(.trendCurrency, page.overview.currency),
+                                strings: strings, selection: selection)
+                let caption = points.contains(where: { $0.row.state != .verified })
+                    ? strings.text(.trendGaps) : strings.text(.trendDaily, page.overview.currency)
+                Text(caption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(caption)
+                    .accessibilityIdentifier("trend-caption")
+                if points.contains(where: { $0.row.state == .provisional && $0.row.coordinate != nil }) {
+                    Label(strings.catalog("catalog.charts.provisionalLegend"), systemImage: "diamond.fill")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                let samples = page.trend?.samples ?? []
-                if let trend = page.trend, let dates = trend.dateDomain, !samples.isEmpty {
-                    trendChart(samples, dates: dates, currency: page.overview.currency)
-                    let caption = samples.count < trend.points.count
-                        ? strings.text(.trendGaps)
-                        : strings.text(.trendDaily, page.overview.currency)
-                    Text(caption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(Text(caption))
-                        .accessibilityIdentifier("trend-caption")
-                } else {
-                    Label(strings.text(.trendEmpty), systemImage: "chart.xyaxis.line")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 185)
-                        .accessibilityIdentifier("trend-unavailable")
-                }
+            } else {
+                Label(strings.text(.trendEmpty), systemImage: "chart.xyaxis.line")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 185)
+                    .accessibilityIdentifier("trend-unavailable")
             }
         }
-    }
-
-    private func trendChart(_ samples: [NetWorthTrend.Sample], dates: ClosedRange<Date>, currency: String) -> some View {
-        GeometryReader { geometry in
-            let compact = geometry.size.width < 380
-            let dateFormat = Date.FormatStyle(locale: strings.locale, calendar: NetWorthTrend.civilCalendar,
-                                              timeZone: NetWorthTrend.civilTimeZone)
-                .month(compact ? .twoDigits : .abbreviated).day()
-            let ticks = NetWorthTrend.axisDates(in: dates, maximumCount: compact ? 3 : 5)
-            Chart(samples) { sample in
-                LineMark(x: .value(strings.text(.chartDate), sample.date), y: .value(strings.text(.netWorth), sample.amount),
-                         series: .value(strings.text(.chartSegment), sample.segment))
-                    .lineStyle(StrokeStyle(lineWidth: 2.25, lineCap: .round))
-                    .foregroundStyle(accent)
-                    .symbol(.circle)
-                    .symbolSize(20)
-            }
-            .environment(\.timeZone, NetWorthTrend.civilTimeZone)
-            .chartXScale(domain: dates)
-            .chartYScale(domain: .automatic(includesZero: false))
-            .chartXAxis {
-                AxisMarks(values: ticks) { tick in
-                    let anchor: UnitPoint = switch tick.index {
-                    case 0: .topLeading
-                    case ticks.count - 1: .topTrailing
-                    default: .top
-                    }
-                    AxisGridLine()
-                    AxisValueLabel(format: dateFormat, centered: false, anchor: anchor,
-                                   collisionResolution: .greedy(minimumSpacing: 8))
-                }
-            }
-            .chartYAxis {
-                AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) {
-                    AxisGridLine()
-                    AxisValueLabel()
-                }
-            }
-            .accessibilityLabel(strings.text(.trendCurrency, currency))
-            .accessibilityIdentifier("net-worth-chart")
-        }
-        .frame(height: 190)
     }
 
     private func composition(_ overview: Overview) -> some View {

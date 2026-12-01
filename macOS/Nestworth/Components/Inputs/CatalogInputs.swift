@@ -113,8 +113,8 @@ struct EntitySearchPicker: View {
                         }
                         .tag(option.id)
                         .disabled(option.disabledReason != nil)
-                        .accessibilityIdentifier(accessibilityID + "-row-" + option.id)
                         .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier(accessibilityID + "-row-" + option.id)
                     }
                     .listStyle(.bordered(alternatesRowBackgrounds: true))
                     .onKeyPress(.return) {

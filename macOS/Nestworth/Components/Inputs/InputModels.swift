@@ -110,7 +110,15 @@ struct EntitySearchOption: Identifiable, Equatable {
         let searchOptions: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
         return options.filter { option in
             let text = option.title + " " + option.detail
-            return terms.allSatisfy { text.range(of: $0, options: searchOptions, locale: locale) != nil }
+            return terms.allSatisfy { term in
+                // Treat an institution suffix such as "B" in "Bank B" as a whole word.
+                if terms.count > 1, term.utf8.count == 1 {
+                    return text.split { !$0.isLetter && !$0.isNumber }.contains {
+                        $0.compare(term, options: searchOptions, locale: locale) == .orderedSame
+                    }
+                }
+                return text.range(of: term, options: searchOptions, locale: locale) != nil
+            }
         }
     }
 }

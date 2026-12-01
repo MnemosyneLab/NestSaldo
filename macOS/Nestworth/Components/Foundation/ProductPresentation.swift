@@ -106,6 +106,7 @@ struct ProductStateView<Actions: View>: View {
 
 struct EntityIcon: View {
     enum Artwork {
+        case brand(Image)
         case symbol(String)
         case emoji(String)
         case initials(String)
@@ -116,6 +117,7 @@ struct EntityIcon: View {
     var body: some View {
         Group {
             switch artwork {
+            case let .brand(image): image.resizable().scaledToFit()
             case let .symbol(name): Image(systemName: name)
             case let .emoji(value): Text(value)
             case let .initials(value): Text(String(value.prefix(2))).font(.caption.weight(.semibold))
