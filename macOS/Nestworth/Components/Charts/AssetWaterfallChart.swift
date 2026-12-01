@@ -4,6 +4,7 @@ struct AssetWaterfallChart: View {
     let plot: AssetWaterfallPlot
     let strings: AppLocalization
     @Binding var selection: String?
+    var selectable: (AssetWaterfallStep) -> Bool = { _ in true }
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -17,42 +18,50 @@ struct AssetWaterfallChart: View {
         VStack(spacing: 0) {
             ForEach(plot.bars) { bar in
                 if bar.step.kind == .closing { Divider().padding(.vertical, 3) }
-                let row = bar.step.row
-                Button { selection = row.id } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 7) {
-                            Image(systemName: symbol(bar))
-                                .frame(width: 16)
-                                .foregroundStyle(tint(bar))
-                            Text(row.label)
-                                .fontWeight(bar.step.kind == .change ? .regular : .semibold)
-                                .frame(width: compact ? nil : 124, alignment: .leading)
-                            if compact { Spacer(minLength: 4) }
-                            else { track(bar) }
-                            Text(exact(bar))
-                                .monospacedDigit()
-                                .frame(width: compact ? nil : 120, alignment: .trailing)
-                        }
-                        if compact { track(bar) }
-                    }
-                    .font(.callout)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, compact ? 5 : 3)
-                    .frame(maxWidth: .infinity)
-                    .background {
-                        if selection == row.id {
-                            RoundedRectangle(cornerRadius: 5).fill(.selection.opacity(0.25))
-                        }
-                    }
-                    .contentShape(Rectangle())
+                if selectable(bar.step) {
+                    Button { selection = bar.id } label: { rowContent(bar, compact: compact) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(bar.step.row.label)
+                        .accessibilityValue(exact(bar) + " · " + strings.text(bar.step.row.state.label))
+                        .accessibilityAddTraits(selection == bar.id ? .isSelected : [])
+                        .accessibilityIdentifier("waterfall-step-" + bar.id)
+                } else {
+                    rowContent(bar, compact: compact)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("waterfall-step-" + bar.id)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(row.label)
-                .accessibilityValue(exact(bar) + " · " + strings.text(row.state.label))
-                .accessibilityAddTraits(selection == row.id ? .isSelected : [])
-                .accessibilityIdentifier("waterfall-step-" + row.id)
             }
         }
+    }
+
+    private func rowContent(_ bar: AssetWaterfallPlot.Bar, compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 7) {
+                Image(systemName: symbol(bar))
+                    .frame(width: 16)
+                    .foregroundStyle(tint(bar))
+                    .accessibilityHidden(true)
+                Text(bar.step.row.label)
+                    .fontWeight(bar.step.kind == .change ? .regular : .semibold)
+                    .frame(width: compact ? nil : 124, alignment: .leading)
+                if compact { Spacer(minLength: 4) }
+                else { track(bar) }
+                Text(exact(bar))
+                    .monospacedDigit()
+                    .frame(width: compact ? nil : 120, alignment: .trailing)
+            }
+            if compact { track(bar) }
+        }
+        .font(.callout)
+        .padding(.horizontal, 5)
+        .padding(.vertical, compact ? 5 : 3)
+        .frame(maxWidth: .infinity)
+        .background {
+            if selection == bar.id {
+                RoundedRectangle(cornerRadius: 5).fill(.selection.opacity(0.25))
+            }
+        }
+        .contentShape(Rectangle())
     }
 
     private func track(_ bar: AssetWaterfallPlot.Bar) -> some View {

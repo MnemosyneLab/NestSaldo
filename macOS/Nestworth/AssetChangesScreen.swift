@@ -1,0 +1,825 @@
+import SwiftUI
+
+extension AppLocalization {
+    func asset(_ key: String, _ arguments: String...) -> String {
+        let template = catalog("catalog.assetChanges." + key)
+        return arguments.isEmpty ? template : String(format: template, locale: locale, arguments: arguments)
+    }
+
+    func assetLabel(_ family: String, _ code: String, fallback: String) -> String {
+        let key = "catalog.assetChanges." + family + "." + code
+        let label = catalog(key)
+        return label == key ? fallback : label
+    }
+
+    func assetAmount(_ amount: Money?, signed: Bool = false) -> String {
+        guard let amount else { return text(.notAvailableMark) }
+        let sign = signed && MoneyText.direction(of: amount.amount) > 0 ? "+" : ""
+        return sign + amount.display(self)
+    }
+
+    func assetPeriod(_ range: WealthHistoryRange) -> String {
+        let start = civilDate(range.from)
+        let end = civilDate(range.to)
+        return range.from == range.to ? start : text(.dateRange, start, end)
+    }
+
+    func assetClass(_ key: String) -> String {
+        let path = AssetComposition.Path(assetClass: key, institutionId: "", institutionName: "",
+                                         accountId: "", accountName: "", amount: "")
+        return assetLabel("class", key, fallback: text(path.classLabel))
+    }
+}
+
+@MainActor
+final class AssetChangesNavigation: ObservableObject {
+    enum Mode: String, CaseIterable {
+        case drivers, trend, categories
+    }
+
+    @Published var query = AssetChangesQuery(from: "", to: "")
+    @Published var context: AssetChangesContext?
+    @Published var mode = Mode.drivers
+    @Published var selectedDriver: String?
+    @Published var selectedCategory: String?
+    @Published var selectedPeriod: String?
+    @Published var categoryType = "spending"
+    @Published var metric = "net_worth"
+    @Published var granularity = "day"
+    @Published var scrollID: String?
+    @Published var canReturnToHistory = false
+
+    private var paths: LedgerPaths?
+    private var pendingHistory: (range: WealthHistoryRange, account: String?)?
+
+    var readyQuery: AssetChangesQuery? {
+        guard let context, !query.from.isEmpty, query.from >= context.originDate,
+              query.from <= query.to, query.to <= context.lastClosedDate,
+              query.scopeKind == "household" || query.scopeId != nil else { return nil }
+        return query
+    }
+
+    func prepare(_ paths: LedgerPaths) {
+        guard self.paths != paths else { return }
+        self.paths = paths
+        context = nil
+        query = AssetChangesQuery(from: "", to: "")
+        mode = .drivers
+        selectedDriver = nil
+        selectedCategory = nil
+        selectedPeriod = nil
+        scrollID = nil
+        canReturnToHistory = pendingHistory != nil
+    }
+
+    func setContext(_ context: AssetChangesContext) {
+        self.context = context
+        if let pendingHistory {
+            self.pendingHistory = nil
+            applyHistory(pendingHistory.range, account: pendingHistory.account, context: context)
+        } else if query.from.isEmpty || query.from < context.originDate || query.to > context.lastClosedDate {
+            setRange(context.defaultRange)
+        }
+    }
+
+    func setRange(_ range: WealthHistoryRange?) {
+        var updated = query
+        updated.from = range?.from ?? ""
+        updated.to = range?.to ?? ""
+        if updated != query { query = updated }
+    }
+
+    func openFromHistory(_ range: WealthHistoryRange, account: String?) {
+        canReturnToHistory = true
+        if let context { applyHistory(range, account: account, context: context) }
+        else { pendingHistory = (range, account) }
+    }
+
+    func reset() {
+        query = AssetChangesQuery(from: context?.defaultFrom ?? "", to: context?.defaultTo ?? "")
+    }
+
+    private func applyHistory(_ range: WealthHistoryRange, account: String?, context: AssetChangesContext) {
+        let from = max(range.from, context.originDate)
+        let to = min(range.to, context.lastClosedDate)
+        let defaultRange = context.defaultRange
+        var updated = AssetChangesQuery(from: from <= to ? from : defaultRange?.from ?? "",
+                                        to: from <= to ? to : defaultRange?.to ?? "")
+        if let account, context.accountName(account) != nil {
+            updated.scopeKind = "account"
+            updated.scopeId = account
+        }
+        query = updated
+        mode = .drivers
+    }
+}
+
+struct AssetChangesScreen: View {
+    let paths: LedgerPaths?
+    let strings: AppLocalization
+    @ObservedObject var navigation: AssetChangesNavigation
+    let openLedger: (AssetChangeDayLink, WealthHistoryRange) -> Void
+    let openWealthHistory: (String, WealthHistoryRange) -> Void
+    let returnToHistory: () -> Void
+    let openMaintenance: (WealthHistoryRange) -> Void
+
+    private struct Request: Equatable {
+        let query: AssetChangesQuery?
+        let revision: Int
+    }
+
+    private struct Inspection: Identifiable {
+        enum Detail {
+            case driver(AssetChangeDriver)
+            case category(AssetChangeDimension, String)
+        }
+
+        let detail: Detail
+        let query: AssetChangesQuery
+
+        var id: String {
+            switch detail {
+            case .driver(let value): "driver:" + value.id
+            case .category(let value, let type): "category:" + type + ":" + value.id
+            }
+        }
+    }
+
+    @State private var contextError: Error?
+    @State private var report: AssetChangesSummary?
+    @State private var reportError: Error?
+    @State private var loaded: AssetChangesQuery?
+    @State private var revision = 0
+    @State private var reportRevision = 0
+    @State private var loadingContext = false
+    @State private var filtersOpen = false
+    @State private var inspection: Inspection?
+    @State private var afterSheet: (() -> Void)?
+
+    private var visibleReport: AssetChangesSummary? {
+        loaded == navigation.readyQuery ? report : nil
+    }
+
+    var body: some View {
+        Group {
+            if let paths {
+                content(paths)
+                    .task(id: revision) { await loadContext(paths) }
+                    .task(id: Request(query: navigation.readyQuery, revision: reportRevision)) {
+                        await loadReport(paths, navigation.readyQuery)
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in revision += 1 }
+                    .sheet(isPresented: $filtersOpen) {
+                        if let context = navigation.context {
+                            AssetChangesFilters(query: $navigation.query, context: context, strings: strings,
+                                                reset: navigation.reset, done: { filtersOpen = false })
+                        }
+                    }
+                    .sheet(item: $inspection, onDismiss: {
+                        let action = afterSheet
+                        afterSheet = nil
+                        action?()
+                    }) { selection in
+                        if let context = navigation.context {
+                            inspector(selection, paths: paths, context: context)
+                        }
+                    }
+            } else {
+                ProductStateView(title: strings.text(.ledgerUnconfigured), symbol: "folder",
+                                 detail: strings.text(.ledgerUnconfiguredDetail)) {}
+            }
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                if let context = navigation.context {
+                    rangePicker(context)
+                    Button { filtersOpen = true } label: {
+                        Label(strings.asset("filters"), systemImage: "line.3.horizontal.decrease")
+                    }
+                    .help(strings.asset("filters"))
+                    .accessibilityIdentifier("asset-changes-filters")
+                }
+                Button { revision += 1 } label: {
+                    Label(strings.asset("refresh"), systemImage: "arrow.clockwise")
+                }
+                .help(strings.asset("refresh"))
+                .disabled(paths == nil || loadingContext)
+                .accessibilityIdentifier("asset-changes-refresh")
+            }
+        }
+    }
+
+    private func content(_ paths: LedgerPaths) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let contextError {
+                    failure(contextError, title: "calendarError") { revision += 1 }
+                }
+                if let context = navigation.context {
+                    let query = navigation.query
+                    heading(context, query: query)
+                    if let valid = navigation.readyQuery {
+                        if let visibleReport { summary(visibleReport, query: valid, context: context) }
+                        if let reportError {
+                            failure(reportError, title: "reportError") { reportRevision += 1 }
+                        } else if visibleReport == nil {
+                            ProgressView(strings.asset("loading")).frame(maxWidth: .infinity, minHeight: 130)
+                        }
+                        views(paths, query: valid, context: context)
+                    } else {
+                        let missingScope = query.scopeKind != "household" && query.scopeId == nil
+                        ProductStateView(title: strings.asset(missingScope ? "chooseScope" : "closedEmpty"),
+                                         symbol: missingScope ? "line.3.horizontal.decrease.circle" : "calendar.badge.clock",
+                                         detail: strings.asset(missingScope ? "chooseScopeHint" : "closedEmptyHint")) {
+                            if missingScope {
+                                Button(strings.asset("filters")) { filtersOpen = true }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 230)
+                    }
+                } else if contextError == nil {
+                    ProgressView(strings.asset("loading")).frame(maxWidth: .infinity, minHeight: 200)
+                }
+            }
+            .scrollTargetLayout()
+            .padding(16)
+            .frame(maxWidth: 1320)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollPosition(id: $navigation.scrollID, anchor: .top)
+        .accessibilityIdentifier("asset-changes-page")
+    }
+
+    private func heading(_ context: AssetChangesContext, query: AssetChangesQuery) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if navigation.canReturnToHistory {
+                Button(action: returnToHistory) {
+                    Label(strings.asset("backToHistory"), systemImage: "chevron.left")
+                }
+                .buttonStyle(.link)
+                .accessibilityIdentifier("asset-changes-back-history")
+            }
+            HStack(alignment: .firstTextBaseline) {
+                if !query.from.isEmpty {
+                    Text(strings.assetPeriod(query.range))
+                        .font(.headline)
+                        .accessibilityIdentifier("asset-changes-period")
+                }
+                Spacer(minLength: 6)
+                Text(strings.asset("closedPeriod", context.timezone))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Text(scopeDescription(query, context: context))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("asset-changes-scope")
+        }
+        .id("asset-changes-heading")
+    }
+
+    private func scopeDescription(_ query: AssetChangesQuery, context: AssetChangesContext) -> String {
+        let scope = switch query.scopeKind {
+        case "account": query.scopeId.flatMap(context.accountName) ?? strings.asset("scope.account")
+        case "instrument": query.scopeId.flatMap(context.instrumentName) ?? strings.asset("scope.instrument")
+        default: strings.asset("scope.household")
+        }
+        let account = query.accountId.flatMap(context.accountName)
+        let instrument = query.instrumentId.flatMap(context.instrumentName)
+        let member = context.members.first(where: { $0.id == query.memberId })?.name
+        let values = [
+            scope,
+            query.valuation == "base" ? strings.asset("baseCurrency", context.baseCurrency) : strings.asset("nativeCurrency"),
+            strings.asset(query.includeCash ? "cashIncluded" : "cashExcluded"),
+            account, instrument, query.currency, query.assetClass.map(strings.assetClass), member,
+        ]
+        return values.compactMap { $0 }.joined(separator: " · ")
+    }
+
+    @ViewBuilder
+    private func rangePicker(_ context: AssetChangesContext) -> some View {
+        if let dates = context.calendar,
+           let first = dates.day(context.originDate), let last = dates.day(context.lastClosedDate), first <= last {
+            let range = Binding<LedgerDayRange?> {
+                context.localRange(navigation.query.range)
+            } set: { range in
+                navigation.setRange(range.map { .init(from: dates.label($0.start), to: dates.label($0.end)) } ?? context.defaultRange)
+            }
+            let shortcuts: [LedgerDateRangePicker.Shortcut] = (context.presets ?? []).compactMap { preset in
+                guard let range = context.localRange(preset.range) else { return nil }
+                return .init(title: strings.assetLabel("preset", preset.key, fallback: strings.assetPeriod(preset.range)),
+                             range: range)
+            }
+            LedgerDateRangePicker(title: strings.asset("period"), selection: range, dates: dates, referenceDay: last,
+                                  strings: strings, accessibilityID: "asset-changes-range",
+                                  allowedDays: first...last, maximumDays: context.maxDays, shortcuts: shortcuts)
+        }
+    }
+
+    private func summary(_ report: AssetChangesSummary, query: AssetChangesQuery, context: AssetChangesContext) -> some View {
+        let change = report.summary
+        let basis = report.openingBasis == "starting_point" ? strings.asset("startingPoint") :
+            report.openingDate.map(strings.civilDate) ?? strings.asset("openingBefore", strings.civilDate(query.from))
+        let ending = report.to ?? query.to
+        return SectionPanel {
+            VStack(alignment: .leading, spacing: 11) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(strings.asset("summary")).font(.headline).accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 5)
+                        coverage(report.status)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(strings.asset("summary")).font(.headline).accessibilityAddTraits(.isHeader)
+                        coverage(report.status)
+                    }
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 24) {
+                        metric(strings.asset("beginning"), change.beginningValue, subtitle: basis, id: "beginning")
+                        metric(strings.asset("ending"), change.endingValue, subtitle: strings.civilDate(ending), id: "ending")
+                        metric(strings.asset("change"), change.change, signed: true, prominent: true, id: "change")
+                    }
+                    VStack(alignment: .leading, spacing: 9) {
+                        compactMetric(strings.asset("beginning"), change.beginningValue, subtitle: basis, id: "beginning")
+                        compactMetric(strings.asset("ending"), change.endingValue, subtitle: strings.civilDate(ending), id: "ending")
+                        compactMetric(strings.asset("change"), change.change, signed: true, id: "change")
+                    }
+                }
+                periodRate(change)
+                if let currency = change.change?.currency ?? change.endingValue?.currency ?? change.beginningValue?.currency {
+                    Text(strings.asset("valuedIn", currency))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if report.valuationForced != nil {
+                    Label(strings.asset("forcedBase", context.baseCurrency), systemImage: "arrow.left.arrow.right")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                if report.status != "ok" {
+                    Label(strings.asset("coverageMissingHint"), systemImage: "info.circle")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                if report.residualIssueCount > 0 {
+                    Label(strings.asset("residualCount", strings.count(report.residualIssueCount)), systemImage: "exclamationmark.circle")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("asset-changes-residual-count")
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack { summaryActions(report, query: query, ending: ending) }
+                    VStack(alignment: .leading, spacing: 7) { summaryActions(report, query: query, ending: ending) }
+                }
+            }
+        }
+        .id("asset-changes-summary")
+        .accessibilityIdentifier("asset-changes-summary")
+    }
+
+    @ViewBuilder
+    private func periodRate(_ change: AssetChangeSnapshot) -> some View {
+        let percent = ReturnCalendarValue(amount: nil, amountStatus: .unavailable, ratio: change.changeRate,
+                                          ratedDays: 0, totalDays: 0).percentage
+        if let percent {
+            LabeledContent(strings.asset("trendChangeRate"), value: MoneyText.percentage(percent, strings: strings))
+                .font(.callout).monospacedDigit()
+        } else if let reason = change.changeRateMissingReason, !reason.isEmpty {
+            LabeledContent(strings.asset("trendChangeRate"),
+                           value: strings.assetLabel("rateReason", reason, fallback: strings.text(.unavailable)))
+                .font(.callout)
+        }
+    }
+
+    @ViewBuilder
+    private func summaryActions(_ report: AssetChangesSummary, query: AssetChangesQuery, ending: String) -> some View {
+        Button {
+            openWealthHistory(ending, query.range)
+        } label: {
+            Label(strings.asset("openClosingHistory"), systemImage: "calendar")
+        }
+        .accessibilityIdentifier("asset-changes-to-history")
+        if report.status != "ok" || report.residualIssueCount > 0 {
+            Button(strings.asset("reviewData")) { openMaintenance(query.range) }
+                .accessibilityIdentifier("asset-changes-to-maintenance")
+        }
+    }
+
+    private func metric(_ label: String, _ amount: Money?, subtitle: String? = nil, signed: Bool = false,
+                        prominent: Bool = false, id: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).foregroundStyle(.secondary).font(.callout)
+            Text(strings.assetAmount(amount, signed: signed))
+                .font((prominent ? Font.title2 : .title3).weight(.semibold)).monospacedDigit()
+            if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("asset-changes-total-" + id)
+    }
+
+    private func compactMetric(_ label: String, _ value: Money?, subtitle: String? = nil,
+                               signed: Bool = false, id: String) -> some View {
+        LabeledContent {
+            Text(strings.assetAmount(value, signed: signed)).font(.headline).monospacedDigit()
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label)
+                if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+            }
+        }
+        .accessibilityIdentifier("asset-changes-total-" + id)
+    }
+
+    private func coverage(_ status: String) -> some View {
+        StatusBadge(label: strings.assetLabel("status", status, fallback: strings.text(.unavailable)),
+                    symbol: status == "ok" ? "checkmark.circle" : "exclamationmark.circle",
+                    tone: status == "ok" ? .success : .warning)
+            .font(.callout)
+            .accessibilityIdentifier("asset-changes-coverage")
+    }
+
+    @ViewBuilder
+    private func views(_ paths: LedgerPaths, query: AssetChangesQuery, context: AssetChangesContext) -> some View {
+        Picker(strings.asset("view"), selection: $navigation.mode) {
+            ForEach(AssetChangesNavigation.Mode.allCases, id: \.self) { mode in
+                Text(strings.asset("mode." + mode.rawValue)).tag(mode)
+                    .accessibilityIdentifier("asset-changes-mode-" + mode.rawValue)
+            }
+        }
+        .labelsHidden()
+        .pickerStyle(.segmented)
+        .accessibilityLabel(strings.asset("view"))
+        .accessibilityIdentifier("asset-changes-mode")
+        .id("asset-changes-views")
+
+        switch navigation.mode {
+        case .drivers:
+            if let visibleReport {
+                drivers(visibleReport, query: query)
+            }
+        case .trend:
+            AssetChangesTrendView(paths: paths, query: query, strings: strings, context: context, revision: reportRevision,
+                                  metric: $navigation.metric, granularity: $navigation.granularity,
+                                  selectedPeriod: $navigation.selectedPeriod,
+                                  openWealthDay: { openWealthHistory($0, query.range) },
+                                  openMaintenance: { openMaintenance(query.range) })
+        case .categories:
+            AssetChangesCategoriesView(paths: paths, query: query, strings: strings, context: context, revision: reportRevision,
+                                       categoryType: $navigation.categoryType, selectedCategory: $navigation.selectedCategory,
+                                       openCategory: { row in
+                                           navigation.selectedCategory = row.id
+                                           inspection = Inspection(detail: .category(row, navigation.categoryType), query: query)
+                                       }, openMaintenance: { openMaintenance(query.range) })
+        }
+    }
+
+    private func drivers(_ report: AssetChangesSummary, query: AssetChangesQuery) -> some View {
+        let groups = report.groups ?? []
+        let rows = report.waterfall ?? []
+        return SectionPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(strings.asset("attribution")).font(.headline).accessibilityAddTraits(.isHeader)
+                if report.status != "ok" {
+                    Text(strings.asset("knownContributions"))
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                if rows.isEmpty {
+                    let verifiedZero = report.waterfallReconciles && report.summary.change.map { MoneyText.direction(of: $0.amount) == 0 } == true
+                    Text(strings.asset(verifiedZero ? "noChange" : "noDrivers"))
+                        .font(.callout).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("asset-changes-empty-drivers")
+                } else if let steps = waterfallSteps(report, groups: groups) {
+                    AssetWaterfallChart(plot: AssetWaterfallPlot(steps: steps, currency: report.summary.change?.currency ?? ""),
+                                        strings: strings, selection: Binding {
+                        navigation.selectedDriver
+                    } set: { key in
+                        guard let row = rows.first(where: { $0.key == key }) else { return }
+                        openDriver(row, query: query)
+                    }, selectable: { $0.kind == .change })
+                    .accessibilityIdentifier("asset-changes-waterfall")
+                } else {
+                    contributionRows(groups, rows: rows, query: query)
+                }
+                if let attributed = report.attributedTotal {
+                    Divider()
+                    driverTotal(strings.asset("attributedTotal"), amount: attributed, id: "asset-changes-attributed-total")
+                }
+                if let gap = report.attributionGap, MoneyText.direction(of: gap.amount) != 0 {
+                    VStack(alignment: .leading, spacing: 5) {
+                        driverTotal(strings.asset("attributionGap"), amount: gap, id: "asset-changes-unexplained-gap")
+                        Text(strings.asset("attributionGapHint"))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(8)
+                    .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 7))
+                }
+            }
+        }
+        .id("asset-changes-drivers")
+    }
+
+    private func waterfallSteps(_ report: AssetChangesSummary, groups: [AssetChangeGroup]) -> [AssetWaterfallStep]? {
+        guard report.status == "ok", report.waterfallReconciles,
+              let opening = report.summary.beginningValue, let closing = report.summary.endingValue,
+              !groups.isEmpty else { return nil }
+        var steps = [AssetWaterfallStep(kind: .opening,
+            row: FinancialChartRow(id: "opening", label: strings.asset("beginning"), amount: opening))]
+        for group in groups {
+            steps += (group.rows ?? []).map { row in
+                AssetWaterfallStep(kind: .change,
+                                   row: FinancialChartRow(id: row.id, label: driverName(row), amount: row.amount))
+            }
+            steps.append(AssetWaterfallStep(kind: .groupSubtotal,
+                                            row: FinancialChartRow(id: "group-" + group.id, label: groupName(group), amount: group.amount)))
+        }
+        steps.append(AssetWaterfallStep(kind: .closing,
+                                        row: FinancialChartRow(id: "closing", label: strings.asset("ending"), amount: closing)))
+        return steps
+    }
+
+    @ViewBuilder
+    private func contributionRows(_ groups: [AssetChangeGroup], rows: [AssetChangeDriver], query: AssetChangesQuery) -> some View {
+        if groups.isEmpty {
+            ForEach(rows) { driverRow($0, query: query) }
+        } else {
+            ForEach(groups) { group in
+                VStack(alignment: .leading, spacing: 5) {
+                    Divider()
+                    driverTotal(groupName(group), amount: group.amount, id: "asset-change-group-" + group.id)
+                    ForEach(group.rows ?? []) { driverRow($0, query: query) }
+                }
+            }
+        }
+    }
+
+    private func driverTotal(_ label: String, amount: Money?, id: String) -> some View {
+        LabeledContent(label) {
+            Text(strings.assetAmount(amount, signed: true)).monospacedDigit()
+        }
+        .font(.callout.weight(.semibold))
+        .accessibilityIdentifier(id)
+    }
+
+    private func driverRow(_ row: AssetChangeDriver, query: AssetChangesQuery) -> some View {
+        let chosen = navigation.selectedDriver == row.id
+        return Button {
+            openDriver(row, query: query)
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                Text(driverName(row))
+                Spacer(minLength: 8)
+                Text(strings.assetAmount(row.amount, signed: true)).monospacedDigit()
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 5)
+            .padding(.horizontal, 7)
+            .contentShape(Rectangle())
+            .background(chosen ? Color.accentColor.opacity(0.12) : Color.clear, in: .rect(cornerRadius: 5))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+        .accessibilityIdentifier("asset-change-driver-" + row.id)
+    }
+
+    private func openDriver(_ row: AssetChangeDriver, query: AssetChangesQuery) {
+        navigation.selectedDriver = row.id
+        inspection = Inspection(detail: .driver(row), query: query)
+    }
+
+    private func driverName(_ row: AssetChangeDriver) -> String {
+        strings.assetLabel("driver", row.bucket, fallback: row.label)
+    }
+
+    private func groupName(_ group: AssetChangeGroup) -> String {
+        strings.assetLabel("group", group.key, fallback: group.label)
+    }
+
+    private func inspector(_ selection: Inspection, paths: LedgerPaths, context: AssetChangesContext) -> some View {
+        let query = selection.query
+        let ledger: (AssetChangeDayLink) -> Void = { link in
+            afterSheet = {
+                let hasDate = !link.date.isEmpty
+                let period = hasDate ? WealthHistoryRange(from: link.date, to: link.date) : query.range
+                openLedger(link, period)
+            }
+            inspection = nil
+        }
+        let history: (String) -> Void = { day in
+            afterSheet = { openWealthHistory(day, query.range) }
+            inspection = nil
+        }
+        let dismiss = { inspection = nil }
+        let item: AssetChangesInspector.Item
+        switch selection.detail {
+        case .driver(let row):
+            item = .driver(key: row.bucket, title: driverName(row), amount: row.amount)
+        case .category(let row, let type):
+            item = .category(key: row.key, type: type, title: AssetChangesInspector.dimensionName(row, strings: strings, context: context),
+                             amount: row.amount)
+        }
+        return AssetChangesInspector(item: item, paths: paths, query: query, context: context, strings: strings,
+                                     openLedger: ledger, openWealthHistory: history, dismiss: dismiss)
+    }
+
+    private func failure(_ error: Error, title: String, retry: @escaping () -> Void) -> some View {
+        let field = error as? LedgerFieldFailure
+        let detail = field?.field == "to" || field?.field == "from" || field?.field == "query.range"
+        return HStack(alignment: .firstTextBaseline, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Label(strings.asset(title), systemImage: "exclamationmark.circle")
+                    .font(.callout.weight(.semibold))
+                if detail {
+                    Text(strings.asset("checkDates")).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 6)
+            Button(strings.text(.retry), action: retry)
+        }
+        .padding(10)
+        .accessibilityIdentifier("asset-changes-" + title)
+    }
+
+    private func loadContext(_ paths: LedgerPaths) async {
+        navigation.prepare(paths)
+        contextError = nil
+        loadingContext = true
+        defer { if !Task.isCancelled { loadingContext = false } }
+        do {
+            let refreshed = try await AssetChangesClient.context(paths)
+            try Task.checkCancellation()
+            navigation.setContext(refreshed)
+            reportRevision += 1
+        } catch {
+            if !Task.isCancelled { contextError = error }
+        }
+    }
+
+    private func loadReport(_ paths: LedgerPaths, _ query: AssetChangesQuery?) async {
+        reportError = nil
+        guard let query else { return }
+        do {
+            let newReport = try await AssetChangesClient.summary(paths, query)
+            try Task.checkCancellation()
+            guard navigation.readyQuery == query else { return }
+            report = newReport
+            loaded = query
+        } catch {
+            if !Task.isCancelled, navigation.readyQuery == query { reportError = error }
+        }
+    }
+}
+
+private struct AssetChangesFilters: View {
+    @Binding var query: AssetChangesQuery
+    let context: AssetChangesContext
+    let strings: AppLocalization
+    let reset: () -> Void
+    let done: () -> Void
+
+    @State private var draft: AssetChangesQuery?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PageHeader(title: strings.asset("filters")) {
+                Button(strings.asset("reset")) {
+                    draft = AssetChangesQuery(from: query.from, to: query.to)
+                }
+                .accessibilityIdentifier("asset-changes-reset-draft")
+            }
+            .padding(16)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 13) {
+                    scopeControls
+                    Divider()
+                    valuationControls
+                    Divider()
+                    detailControls
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+            }
+            Divider()
+            HStack(spacing: 10) {
+                Button(strings.asset("resetPeriod")) {
+                    reset()
+                    done()
+                }
+                .accessibilityIdentifier("asset-changes-reset-all")
+                Spacer(minLength: 10)
+                Button(strings.catalog("catalog.cancel"), action: done)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("asset-changes-filter-cancel")
+                Button(strings.catalog("catalog.inputApply")) {
+                    if let draft { query = draft }
+                    done()
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("asset-changes-filter-apply")
+                .disabled(chosen.scopeKind != "household" && chosen.scopeId == nil)
+            }
+            .padding(16)
+        }
+        .frame(minWidth: 385, idealWidth: 520, maxWidth: 580, minHeight: 345, idealHeight: 490, maxHeight: 545)
+        .accessibilityIdentifier("asset-changes-filter-sheet")
+    }
+
+    private var chosen: AssetChangesQuery { draft ?? query }
+
+    private var scopeControls: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Picker(strings.asset("scope"), selection: Binding {
+                chosen.scopeKind
+            } set: { kind in
+                var changed = chosen
+                changed.scopeKind = kind
+                changed.scopeId = nil
+                draft = changed
+            }) {
+                ForEach(context.scopeKinds, id: \.self) { kind in
+                    Text(strings.assetLabel("scope", kind, fallback: strings.asset("scope.household"))).tag(kind)
+                }
+            }
+            .accessibilityIdentifier("asset-changes-scope-kind")
+            if chosen.scopeKind == "account" || chosen.scopeKind == "instrument" {
+                entity(strings.asset("scope." + chosen.scopeKind),
+                       options: chosen.scopeKind == "account" ? context.accounts : activeInstruments,
+                       selection: binding(\.scopeId), id: "scope-selection")
+            }
+        }
+    }
+
+    private var valuationControls: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Picker(strings.asset("valuation"), selection: binding(\.valuation)) {
+                Text(strings.asset("baseCurrency", context.baseCurrency)).tag("base")
+                Text(strings.asset("nativeCurrency")).tag("native")
+            }
+            .accessibilityIdentifier("asset-changes-valuation")
+            Toggle(strings.asset("includeCash"), isOn: binding(\.includeCash))
+                .accessibilityIdentifier("asset-changes-include-cash")
+        }
+    }
+
+    private var detailControls: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(strings.asset("narrowScope")).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            entity(strings.asset("scope.account"), options: context.accounts,
+                   selection: binding(\.accountId), id: "account")
+            entity(strings.asset("scope.instrument"), options: activeInstruments,
+                   selection: binding(\.instrumentId), id: "instrument")
+            entity(strings.asset("member"), options: context.members,
+                   selection: binding(\.memberId), id: "member")
+            Picker(strings.asset("currency"), selection: binding(\.currency)) {
+                Text(strings.asset("any")).tag(String?.none)
+                ForEach(context.currencies, id: \.self) { currency in Text(currency).tag(Optional(currency)) }
+            }
+            .accessibilityIdentifier("asset-changes-filter-currency")
+            Picker(strings.asset("assetClass"), selection: binding(\.assetClass)) {
+                Text(strings.asset("any")).tag(String?.none)
+                ForEach(context.assetClasses, id: \.self) { key in Text(strings.assetClass(key)).tag(Optional(key)) }
+            }
+            .accessibilityIdentifier("asset-changes-filter-class")
+        }
+    }
+
+    private var activeInstruments: [AssetChangesContext.Option] {
+        context.instruments.filter { $0.archived != true || $0.id == chosen.instrumentId || $0.id == chosen.scopeId }
+    }
+
+    private func entity(_ title: String, options: [AssetChangesContext.Option],
+                        selection: Binding<String?>, id: String) -> some View {
+        LabeledContent(title) {
+            HStack(spacing: 6) {
+                EntitySearchPicker(title: title, options: options.map { option in
+                    let flags = option.archived == true ? strings.asset("archived") : nil
+                    let details = [option.institutionName, option.symbol, option.marketCode, option.currency, flags]
+                        .compactMap { $0 }.filter { !$0.isEmpty }
+                    return EntitySearchOption(id: option.id, title: option.name, detail: details.joined(separator: " · "))
+                }, selection: selection, strings: strings, accessibilityID: "asset-changes-filter-" + id,
+                   emptySelectionTitle: id == "scope-selection" ? strings.asset("chooseScope") : strings.asset("any"))
+                if selection.wrappedValue != nil {
+                    Button {
+                        selection.wrappedValue = nil
+                    } label: {
+                        Image(systemName: "xmark.circle")
+                    }
+                    .help(strings.asset("clearFilter", title))
+                    .accessibilityLabel(strings.asset("clearFilter", title))
+                }
+            }
+        }
+    }
+
+    private func binding<Value>(_ path: WritableKeyPath<AssetChangesQuery, Value>) -> Binding<Value> {
+        Binding {
+            chosen[keyPath: path]
+        } set: { newValue in
+            var change = chosen
+            change[keyPath: path] = newValue
+            draft = change
+        }
+    }
+}

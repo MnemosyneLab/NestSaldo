@@ -328,6 +328,13 @@ struct LedgerCivilDateField: View {
 }
 
 struct LedgerDateRangePicker: View {
+    struct Shortcut: Identifiable {
+        let title: String
+        let range: LedgerDayRange
+
+        var id: String { title }
+    }
+
     let title: String
     @Binding var selection: LedgerDayRange?
     let dates: LedgerCalendar
@@ -337,6 +344,7 @@ struct LedgerDateRangePicker: View {
     var allowedDays: ClosedRange<Date>? = nil
     var rangeHint: String? = nil
     var maximumDays: Int? = nil
+    var shortcuts: [Shortcut]? = nil
 
     @State private var edit: LedgerDayRange?
     @State private var presented = false
@@ -374,11 +382,17 @@ struct LedgerDateRangePicker: View {
                     shiftButton(forward: true)
                     Spacer()
                     Menu(strings.catalog("catalog.inputQuickRanges")) {
-                        ForEach([7, 30], id: \.self) { count in
-                            Button(strings.catalog("catalog.inputLastDays", strings.count(count))) {
-                                if let recent = dates.ending(on: referenceDay, days: count) {
-                                    self.edit = dates.range(start: max(recent.start, allowedDays?.lowerBound ?? recent.start),
-                                                            end: recent.end)
+                        if let shortcuts {
+                            ForEach(shortcuts) { shortcut in
+                                Button(shortcut.title) { self.edit = shortcut.range }
+                            }
+                        } else {
+                            ForEach([7, 30], id: \.self) { count in
+                                Button(strings.catalog("catalog.inputLastDays", strings.count(count))) {
+                                    if let recent = dates.ending(on: referenceDay, days: count) {
+                                        self.edit = dates.range(start: max(recent.start, allowedDays?.lowerBound ?? recent.start),
+                                                                end: recent.end)
+                                    }
                                 }
                             }
                         }

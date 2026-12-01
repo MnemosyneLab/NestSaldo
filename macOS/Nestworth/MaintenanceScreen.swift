@@ -40,6 +40,7 @@ final class MaintenanceNavigation: ObservableObject {
     @Published var severity = Severity.all
     @Published var healthQuery = ""
     @Published var healthScrollID: String?
+    @Published var healthDateRange: WealthHistoryRange?
     @Published var includeRelated = false
     @Published var marketKind = MarketListKind.instruments
     @Published var marketQuery = ""
@@ -438,6 +439,15 @@ struct MaintenanceScreen: View {
                 .accessibilityLabel(strings.maintenance("severityFilter"))
                 .accessibilityIdentifier("maintenance-severity")
             }
+            if let range = navigation.healthDateRange {
+                HStack {
+                    Label(strings.assetPeriod(range), systemImage: "calendar")
+                    Button(strings.catalog("catalog.inputClear")) { navigation.healthDateRange = nil }
+                        .accessibilityIdentifier("maintenance-clear-health-range")
+                }
+                .font(.callout)
+                .accessibilityIdentifier("maintenance-health-range")
+            }
             if navigation.health?.issues?.contains(where: { $0.collapsed == true }) == true {
                 Toggle(strings.maintenance("showRelated"), isOn: $navigation.includeRelated)
                     .toggleStyle(.checkbox)
@@ -480,7 +490,7 @@ struct MaintenanceScreen: View {
         } else if navigation.checking && navigation.health == nil {
             ProgressView(strings.maintenance("checking")).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            let filtered = navigation.severity != .all || !navigation.healthQuery.isEmpty
+            let filtered = navigation.severity != .all || !navigation.healthQuery.isEmpty || navigation.healthDateRange != nil
             ProductStateView(title: strings.maintenance(filtered ? "noMatchingIssues" : "noIssues"),
                              symbol: "magnifyingglass", detail: strings.maintenance(filtered ? "noMatchingIssues.detail" : "noIssues.detail"),
                              titleID: "maintenance-empty-issues") {}
@@ -499,6 +509,8 @@ struct MaintenanceScreen: View {
         let visible = issues.filter { issue in
             guard navigation.includeRelated || issue.collapsed != true,
                   navigation.severity == .all || navigation.severity.rawValue == issue.severity else { return false }
+            if let filter = navigation.healthDateRange, let first = issue.rangeStart,
+               first > filter.to || (issue.rangeEnd ?? first) < filter.from { return false }
             let name = issueTitle(issue) + " " + issueKind(issue)
             return terms.allSatisfy { name.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive], locale: strings.locale) != nil }
         }

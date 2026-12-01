@@ -14,9 +14,12 @@ struct DailyTrendChart: View {
     var body: some View {
         GeometryReader { geometry in
             let compact = geometry.size.width < 380
-            let format = Date.FormatStyle(locale: strings.locale, calendar: NetWorthTrend.civilCalendar,
+            let monthDay = Date.FormatStyle(locale: strings.locale, calendar: NetWorthTrend.civilCalendar,
                                           timeZone: NetWorthTrend.civilTimeZone)
                 .month(compact ? .twoDigits : .abbreviated).day()
+            let distinctYears = NetWorthTrend.civilCalendar.component(.year, from: dates.lowerBound) !=
+                NetWorthTrend.civilCalendar.component(.year, from: dates.upperBound)
+            let format = distinctYears ? monthDay.year(.twoDigits) : monthDay
             let ticks = NetWorthTrend.axisDates(in: dates, maximumCount: compact ? 3 : 5)
 
             Chart {
