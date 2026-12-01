@@ -74,7 +74,7 @@ func saveDailyValuationSnapshotTx(ctx context.Context, tx *sql.Tx, snapshot doma
 		// The economic payload can be identical after a generation or resolver
 		// policy change. Refresh provenance and completeness anyway so a
 		// successful rebuild cannot leave a current snapshot incomplete after
-		// migration invalidation, or complete after a genuinely incomplete
+		// an invalidation, or complete after an incomplete
 		// recalculation. Idempotency is preserved because this is an in-place
 		// update, not a new revision.
 		_, updateErr := tx.ExecContext(ctx, `UPDATE daily_valuation_snapshots SET input_generation = ?, resolver_policy_version = ?, complete = ?, component_count = ?, missing_count = ?, generation_reason = ? WHERE id = ?`, snapshot.InputGeneration, policy, boolValue(snapshot.Complete), snapshot.ComponentCount, snapshot.MissingCount, snapshot.GenerationReason, existingID)

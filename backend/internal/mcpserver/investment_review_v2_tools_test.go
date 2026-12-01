@@ -117,7 +117,7 @@ func testReviewV2FundedTradeHTTPPreviewAndRefresh(t *testing.T, candidate bool) 
 			t.Fatalf("%s MCP and Desktop preview differ: MCP=%+v Desktop=%+v", policy.Kind, mcpPreview, desktop)
 		}
 	}
-	call(t, client, "create_investment_review_rule", map[string]any{"operationId": uuid.NewString(), "input": ReviewV2RuleInput{RuleID: uuid.NewString(), MutationID: uuid.NewString(), Name: "Synthetic funded trade", Enabled: true, Severity: "notice", Spec: object}}, false)
+	call(t, client, "create_investment_review_rule", map[string]any{"operationId": uuid.NewString(), "input": ReviewV2RuleInput{RuleID: uuid.NewString(), MutationID: uuid.NewString(), Name: "Synthetic funded trade", Enabled: true, Severity: "p2", Spec: object}}, false)
 	refreshed := call(t, client, "refresh_investment_reviews", map[string]any{"operationId": uuid.NewString(), "input": map[string]any{}}, false)["data"].(map[string]any)["result"]
 	desktopRefresh, err := liquidity.NewService(f.app).ReconcileInvestmentReviewsV2(t.Context())
 	if err != nil || refreshed.(map[string]any)["sourceFingerprint"] != desktopRefresh.SourceFingerprint || refreshed.(map[string]any)["ruleInstrumentCount"] != float64(desktopRefresh.RuleInstrumentCount) || refreshed.(map[string]any)["latestClosedOn"] != desktopRefresh.LatestClosedOn || desktopRefresh.DayCount != 0 {
@@ -242,7 +242,7 @@ func TestReadWriteCanCreateReviewRuleWithStrictInput(t *testing.T) {
 	if err := jsoncodec.Unmarshal(raw, &object); err != nil {
 		t.Fatal(err)
 	}
-	input := ReviewV2RuleInput{RuleID: uuid.NewString(), MutationID: uuid.NewString(), Name: "Synthetic MCP review", Enabled: true, Severity: "notice", Spec: object}
+	input := ReviewV2RuleInput{RuleID: uuid.NewString(), MutationID: uuid.NewString(), Name: "Synthetic MCP review", Enabled: true, Severity: "p2", Spec: object}
 	created := call(t, client, "create_investment_review_rule", map[string]any{"operationId": uuid.NewString(), "input": input}, false)
 	if created["data"] == nil {
 		t.Fatal("missing create receipt")

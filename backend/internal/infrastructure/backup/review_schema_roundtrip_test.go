@@ -10,7 +10,7 @@ import (
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
 )
 
-func TestV19ReviewStateSurvivesCompleteBackup(t *testing.T) {
+func TestReviewStateSurvivesCompleteBackup(t *testing.T) {
 	dir := t.TempDir()
 	db, err := sqlite.Open(filepath.Join(dir, "synthetic-source.db"))
 	if err != nil {
@@ -26,7 +26,7 @@ func TestV19ReviewStateSurvivesCompleteBackup(t *testing.T) {
 INSERT INTO households(id,name,base_currency,created_at,updated_at) VALUES('00000000-0000-4000-8000-000000000001','Synthetic','CNY','2026-10-01T00:00:00Z','2026-10-01T00:00:00Z'); INSERT INTO history_origins(id,household_id,timezone,started_at,created_at) VALUES('00000000-0000-4000-8000-000000004001','00000000-0000-4000-8000-000000000001','UTC','2026-10-01T00:00:00Z','2026-10-01T00:00:00Z');
 INSERT INTO instruments(id,household_id,name,instrument_type,quote_currency,icon_key,created_at,updated_at) VALUES('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','Synthetic stock','stock','CNY','chart-line','2026-10-01T00:00:00Z','2026-10-01T00:00:00Z');
 INSERT INTO investment_review_control(household_id,projection_status) VALUES('00000000-0000-4000-8000-000000000001','complete');
-INSERT INTO investment_review_rules(id,household_id,name,enabled,severity,evaluator,row_revision,current_condition_version,created_at,updated_at) VALUES('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000001','Price','1','notice','daily_predicate_v1',1,1,'2026-10-01T00:00:00Z','2026-10-01T00:00:00Z');
+INSERT INTO investment_review_rules(id,household_id,name,enabled,severity,evaluator,row_revision,current_condition_version,created_at,updated_at) VALUES('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000001','Price','1','p2','daily_predicate_v1',1,1,'2026-10-01T00:00:00Z','2026-10-01T00:00:00Z');
 INSERT INTO investment_review_rule_versions(rule_id,condition_version,spec_version,canonical_spec_json,semantic_hash,created_at) VALUES('00000000-0000-4000-8000-000000000003',1,1,'{}','synthetic-hash','2026-10-01T00:00:00Z');
 INSERT INTO investment_review_position_epochs(id,household_id,instrument_id,opened_at,start_unknown,source_fingerprint) VALUES('00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','2026-10-01T00:00:00Z',0,'synthetic-source');
 INSERT INTO investment_review_daily_inputs(household_id,instrument_id,timezone_version,on_date,input_policy,quantity,native_currency,amount_exact,cost_exact,evidence_json,coverage_json,input_fingerprint,computed_at) VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','UTC/v1','2026-10-01','daily_metrics_v1','1','CNY','100','90','{}','{}','synthetic-input','2026-10-02T00:00:00Z');

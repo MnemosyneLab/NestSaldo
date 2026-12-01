@@ -12,7 +12,7 @@ func TestReviewWindowGapFallsBackToFullOracle(t *testing.T) {
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-08-01", "2")
 	spec := syntheticHistoricalReviewSpec()
 	spec.TriggerPolicy = domain.ReviewTriggerPolicy{Kind: "rolling", WindowDays: 7, MinHits: 3}
-	rule, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic gap oracle", Enabled: true, Severity: "warning", Spec: spec})
+	rule, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic gap oracle", Enabled: true, Severity: "p1", Spec: spec})
 	if err != nil {
 		t.Fatal(err)
 	}

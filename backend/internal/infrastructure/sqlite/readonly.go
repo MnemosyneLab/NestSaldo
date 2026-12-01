@@ -37,6 +37,13 @@ func OpenReadOnlyForVerifyContext(ctx context.Context, path string) (*DB, error)
 	if info.IsDir() {
 		return nil, &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "database path is a directory"}
 	}
+	identity, found, err := readDatabaseHeader(path)
+	if err != nil {
+		return nil, &domain.Error{Code: domain.ErrBackupIntegrityFailed, Message: "database could not be read"}
+	}
+	if unsupportedSchema(identity, found) != "" {
+		return nil, &domain.Error{Code: domain.ErrBackupSchemaUnsupported, Message: fmt.Sprintf("database does not match the native schema %d", CurrentSchemaVersion)}
+	}
 	dsn, err := sqliteDSN(path, url.Values{
 		"mode":    {"ro"},
 		"_pragma": {"query_only=1", "foreign_keys=1", "busy_timeout=5000", "recursive_triggers=1"},
@@ -51,15 +58,6 @@ func OpenReadOnlyForVerifyContext(ctx context.Context, path string) (*DB, error)
 	database.SetMaxOpenConns(1)
 	database.SetMaxIdleConns(1)
 	database.SetConnMaxLifetime(0)
-	identity, found, err := readSchemaIdentity(ctx, database)
-	if err != nil {
-		_ = database.Close()
-		return nil, &domain.Error{Code: domain.ErrBackupIntegrityFailed, Message: "database could not be read"}
-	}
-	if unsupportedSchema(identity, found) != "" {
-		_ = database.Close()
-		return nil, &domain.Error{Code: domain.ErrBackupSchemaUnsupported, Message: fmt.Sprintf("database does not match the native schema %d", CurrentSchemaVersion)}
-	}
 	db := &DB{SQL: database, Path: path, Status: StatusReady}
 	if err := verifySchema(ctx, database); err != nil {
 		_ = database.Close()

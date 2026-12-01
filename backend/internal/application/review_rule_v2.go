@@ -83,7 +83,7 @@ func (s *Service) saveReviewRuleV2(ctx context.Context, operation string, input 
 			return empty, &domain.Error{Code: domain.ErrValidation, Field: "name", Message: "rule name must contain 1–120 characters"}
 		}
 		if _, valid := domain.NormalizeReviewPriority(input.Severity); !valid {
-			return empty, &domain.Error{Code: domain.ErrValidation, Field: "severity", Message: "use p0, p1 or p2 (legacy notice/warning are accepted)"}
+			return empty, &domain.Error{Code: domain.ErrValidation, Field: "severity", Message: "use p0, p1 or p2"}
 		}
 		input.Spec, err = input.Spec.Normalize()
 		if err != nil {

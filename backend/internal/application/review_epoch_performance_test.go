@@ -101,7 +101,7 @@ func TestReviewReentryEpisodeFullReplayAcrossMidnight(t *testing.T) {
 	// All six votes are required, so a corrected false vote on October 6
 	// independently proves recovery (five T plus one F), without an oracle.
 	spec.TriggerPolicy = domain.ReviewTriggerPolicy{Kind: "rolling", WindowDays: 6, MinHits: 6}
-	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic re-entry interval", Enabled: true, Severity: "warning", Spec: spec}); err != nil {
+	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic re-entry interval", Enabled: true, Severity: "p1", Spec: spec}); err != nil {
 		t.Fatal(err)
 	}
 	f.day(t, "2026-10-07")

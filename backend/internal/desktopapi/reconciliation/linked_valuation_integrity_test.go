@@ -18,7 +18,7 @@ import (
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
-func TestLinkedValuationVerificationCompatibility(t *testing.T) {
+func TestLinkedValuationEvidenceVerification(t *testing.T) {
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "source.db")
 	db, err := sqlite.Open(path)
@@ -36,14 +36,7 @@ func TestLinkedValuationVerificationCompatibility(t *testing.T) {
 	})
 	requireValuationTest(t, err)
 
-	now = now.Add(24 * time.Hour)
-	legacyID := domain.NewProductOperationID().String()
-	_, err = app.AppendProductValuation(ctx, application.AppendProductValuationInput{
-		ProductID: productID, Amount: "129.0011", ObservedAt: now.Format(time.RFC3339Nano), MutationID: legacyID,
-	})
-	requireValuationTest(t, err)
-
-	now = now.Add(time.Hour)
+	now = now.Add(25 * time.Hour)
 	standalone, token, err := app.PreviewProductValuationGuarded(ctx, application.ProductValuationCommand{ProductID: productID, Amount: "130.0022"})
 	requireValuationTest(t, err)
 	standaloneID := domain.NewProductOperationID().String()
@@ -105,7 +98,7 @@ func TestLinkedValuationVerificationCompatibility(t *testing.T) {
 	requireValuationTest(t, db.SQL.QueryRowContext(ctx, `SELECT
 		(SELECT count(*) FROM reconciliation_links), (SELECT count(*) FROM product_operations WHERE kind='value_observation'),
 		(SELECT count(*) FROM instrument_quotes)`).Scan(&counts[0], &counts[1], &counts[2]))
-	if counts != [3]int{0, 2, 3} {
+	if counts != [3]int{0, 1, 2} {
 		t.Fatalf("failed write affected link, observations or quotes: %v", counts)
 	}
 
@@ -184,9 +177,8 @@ func TestLinkedValuationVerificationCompatibility(t *testing.T) {
 		{"wrong link account with valid foreign key", "UPDATE reconciliation_links SET account_id=?,item_id=? WHERE operation_id=?", []any{otherLink.AccountID, otherLink.ItemID, linked.PlanID}},
 		{"competing product link with valid foreign key", "INSERT INTO reconciliation_links(session_id,account_id,item_id,operation_id,family,evidence) SELECT session_id,?,?,operation_id,family,evidence FROM reconciliation_links WHERE operation_id=?", []any{otherLink.AccountID, otherLink.ItemID, linked.PlanID}},
 		{"unexpected product link on standalone guarded receipt", "INSERT INTO reconciliation_links(session_id,account_id,item_id,operation_id,family,evidence) SELECT session_id,account_id,item_id,?,family,evidence FROM reconciliation_links WHERE operation_id=?", []any{standaloneID, linked.PlanID}},
-		{"unexpected product link on legacy observation", "INSERT INTO reconciliation_links(session_id,account_id,item_id,operation_id,family,evidence) SELECT session_id,account_id,item_id,?,family,evidence FROM reconciliation_links WHERE operation_id=?", []any{legacyID, linked.PlanID}},
 		{"wrong link family", "UPDATE reconciliation_links SET family='activity' WHERE operation_id=?", []any{linked.PlanID}},
-		{"linked row stripped to legacy shape", "UPDATE product_operations SET request_json=json_remove(request_json,'$.command'), result_json=json_remove(result_json,'$.receipt') WHERE id=?", []any{linked.PlanID}},
+		{"linked row missing reviewed command and receipt", "UPDATE product_operations SET request_json=json_remove(request_json,'$.command'), result_json=json_remove(result_json,'$.receipt') WHERE id=?", []any{linked.PlanID}},
 		{"removed sealed command link", "UPDATE product_operations SET request_json=json_remove(request_json,'$.command.reconciliationLink') WHERE id=?", []any{linked.PlanID}},
 		{"equivalent amount with altered literal", "UPDATE product_operations SET request_json=json_set(request_json,'$.command.amount','131.23') WHERE id=?", []any{linked.PlanID}},
 		{"changed committed link evidence", "UPDATE reconciliation_links SET evidence=json_set(evidence,'$.reviewedBefore.financialRevision',100) WHERE operation_id=?", []any{linked.PlanID}},

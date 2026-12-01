@@ -143,7 +143,7 @@ func newReviewPerfFixture(t *testing.T, config reviewPerfConfig) reviewFullPipel
 		} else if index%4 == 2 {
 			spec.TriggerPolicy = domain.ReviewTriggerPolicy{Kind: "rolling", WindowDays: 7, MinHits: 3}
 		}
-		if _, err := service.CreateReviewRuleV2(ctx, SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: fmt.Sprintf("Synthetic rule %02d", index), Enabled: true, Severity: "warning", Spec: spec}); err != nil {
+		if _, err := service.CreateReviewRuleV2(ctx, SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: fmt.Sprintf("Synthetic rule %02d", index), Enabled: true, Severity: "p1", Spec: spec}); err != nil {
 			t.Fatalf("create rule %d: %v", index, err)
 		}
 	}

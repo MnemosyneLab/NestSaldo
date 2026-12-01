@@ -4,7 +4,6 @@ import (
 	"context"
 	"reflect"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
@@ -739,51 +738,6 @@ func (s *Service) prepareProductTerms(ctx context.Context, input UpdateProductTe
 	return preparedProductTerms{before: before, contract: contract, policy: policy, expectedPolicyRevision: expectedPolicyRevision}, nil
 }
 
-func (s *Service) AppendProductValuation(ctx context.Context, input AppendProductValuationInput) (ProductDetail, error) {
-	ctx, unlock, err := s.beginLedgerWrite(ctx)
-	if err != nil {
-		return ProductDetail{}, err
-	}
-	defer unlock()
-	household, err := s.requireHousehold(ctx)
-	if err != nil {
-		return ProductDetail{}, err
-	}
-	operationID, err := domain.ParseProductOperationID(strings.TrimSpace(input.MutationID))
-	if err != nil {
-		return ProductDetail{}, &domain.Error{Code: domain.ErrValidation, Field: "mutationId", Message: "must be a lowercase UUID"}
-	}
-	if stored, err := s.repository.LookupProductOperation(ctx, household.ID, operationID); err != nil {
-		return ProductDetail{}, err
-	} else if stored != nil {
-		expected := hashBytes([]byte(input.ProductID.String() + ":" + input.Amount + ":" + input.ObservedAt))
-		if stored.Kind != domain.ProductOpValueObservation || stored.PayloadSHA256 != expected {
-			return ProductDetail{}, &domain.Error{Code: domain.ErrConflict, Field: "mutationId", Message: "this mutation ID was already used with a different command"}
-		}
-		return s.Product(ctx, input.ProductID)
-	}
-	prepared, err := s.prepareProductValuation(ctx, input, s.clock())
-	if err != nil {
-		return ProductDetail{}, err
-	}
-	contract, quote, observedAt := prepared.contract, prepared.quote, prepared.observedAt
-	now := s.clock()
-	operation := domain.ProductOperation{
-		ID: operationID, HouseholdID: household.ID, Kind: domain.ProductOpValueObservation,
-		PayloadSHA256:  hashBytes([]byte(input.ProductID.String() + ":" + input.Amount + ":" + input.ObservedAt)),
-		RequestVersion: domain.ProductRequestVersion, RequestJSON: `{"kind":"value_observation"}`, ResultJSON: `{"quoteId":"` + quote.ID.String() + `"}`,
-		EffectiveAt: observedAt, CreatedAt: now,
-	}
-	if err := s.repository.CommitProductBundle(ctx, domain.ProductBundle{
-		AsOf: now, Operation: operation, Quotes: []domain.InstrumentQuote{quote},
-		ProductLinks: []domain.ProductOperationProduct{{OperationID: operationID, ProductID: contract.ID, Role: domain.ProductRoleValued}},
-	}); err != nil {
-		return ProductDetail{}, err
-	}
-	s.invalidateAnalysis()
-	return s.productDetail(ctx, household.ID, contract)
-}
-
 func (s *Service) liquiditySourceCurrency(ctx context.Context, householdID domain.HouseholdID, source domain.LiquiditySourceRef) (domain.CurrencyCode, error) {
 	switch source.Kind {
 	case domain.SourceAccountCash:
@@ -868,7 +822,7 @@ type preparedProductValuation struct {
 	observedAt time.Time
 }
 
-func (s *Service) prepareProductValuation(ctx context.Context, input AppendProductValuationInput, now time.Time) (preparedProductValuation, error) {
+func (s *Service) prepareProductValuation(ctx context.Context, input ProductValuationCommand, now time.Time) (preparedProductValuation, error) {
 	household, err := s.requireHousehold(ctx)
 	if err != nil {
 		return preparedProductValuation{}, err

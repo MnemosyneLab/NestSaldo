@@ -13,8 +13,7 @@ import (
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
-// Legacy GUI observations have only quoteId. Guarded observations additionally
-// carry the normalized command and immutable receipt; verify both against facts.
+// Verify each reviewed valuation command and receipt against its stored facts.
 func verifyProductValuationReceipts(ctx context.Context, query schemaQuery) error {
 	rows, err := query.QueryContext(ctx, `SELECT o.id,o.payload_sha256,o.request_json,o.result_json,o.effective_at,o.created_at,c.id,c.currency,q.id,q.instrument_id,c.instrument_id,q.unit_price,q.currency,q.quoted_at,q.created_at,
  c.account_id,o.household_id,rl.session_id,rl.account_id,rl.item_id,s.household_id,rl.evidence
@@ -23,7 +22,7 @@ func verifyProductValuationReceipts(ctx context.Context, query schemaQuery) erro
  LEFT JOIN instrument_quotes q ON q.id=json_extract(o.result_json,'$.quoteId')
  LEFT JOIN reconciliation_links rl ON rl.operation_id=o.id AND rl.family='product_operation'
  LEFT JOIN reconciliation_sessions s ON s.id=rl.session_id
- WHERE o.kind='value_observation' AND (json_type(o.request_json,'$.command') IS NOT NULL OR json_type(o.result_json,'$.receipt') IS NOT NULL OR rl.operation_id IS NOT NULL)`)
+ WHERE o.kind='value_observation'`)
 	if err != nil {
 		return err
 	}

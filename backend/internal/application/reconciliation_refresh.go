@@ -146,7 +146,7 @@ func (s *Service) reconciliationTouchedItems(ctx context.Context, household doma
 				markAll()
 			}
 		default:
-			// Legacy or future evidence without a proven endpoint remains conservative.
+			// Evidence without a proven endpoint uses the full account scope.
 			markAll()
 		}
 	}
@@ -229,52 +229,4 @@ func refreshReconciliationItems(account *domain.ReconciliationAccount, fresh dom
 	}
 	sort.Slice(account.Items, func(i, j int) bool { return account.Items[i].ID < account.Items[j].ID })
 	account.FinancialRevision = fresh.FinancialRevision
-}
-
-// Legacy rows may have a current account watermark but omit archived nonzero
-// positions. Add only that known coverage gap; do not rewrite retained zero
-// evidence solely because today's capture omits archived zero positions.
-func refreshLegacyReconciliationCoverage(account *domain.ReconciliationAccount, fresh domain.ReconciliationAccount) {
-	known := map[string]int{}
-	for i, item := range account.Items {
-		known[item.ID] = i
-	}
-	uncovered := map[string]bool{}
-	for _, holding := range account.UncoveredArchivedHoldings {
-		uncovered[holding.HoldingID] = true
-	}
-	added := false
-	for _, item := range fresh.Items {
-		if !item.ArchivedNonzero && !uncovered[item.HoldingID] {
-			continue
-		}
-		index, exists := known[item.ID]
-		if exists && account.Items[index].Kind != "removed" {
-			account.Items[index].ArchivedNonzero = item.ArchivedNonzero
-			continue
-		}
-		added = true
-		item.RecheckRequired = true
-		if exists {
-			item.Attempts = account.Items[index].Attempts
-			account.Items[index] = item
-		} else {
-			account.Items = append(account.Items, item)
-		}
-	}
-	if added {
-		for i, item := range account.Items {
-			if item.Kind == "scope" {
-				item.Outcome = "pending"
-				item.CheckedAt = ""
-				item.Source = domain.ReconciliationSource{}
-				item.Note = ""
-				item.ReferenceValue = ""
-				item.ReferenceComparable = false
-				item.RecheckRequired = true
-				account.Items[i] = item
-			}
-		}
-	}
-	sort.Slice(account.Items, func(i, j int) bool { return account.Items[i].ID < account.Items[j].ID })
 }

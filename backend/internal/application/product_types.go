@@ -190,13 +190,6 @@ type UpdateProductTermsInput struct {
 	Policy             ProductPolicyInput         `json:"policy"`
 }
 
-type AppendProductValuationInput struct {
-	ProductID  domain.ProductContractID
-	Amount     string
-	ObservedAt string
-	MutationID string
-}
-
 type productReceiptEvidence struct {
 	Receipt            ProductOperationReceipt       `json:"receipt"`
 	BeforeContracts    []domain.ProductContract      `json:"beforeContracts"`

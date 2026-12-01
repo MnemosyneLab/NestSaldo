@@ -116,7 +116,6 @@ type LiquidityService interface {
 	SaveLiquidityReservation(context.Context, SaveReservationInput) (domain.LiquidityReservation, error)
 	ReleaseLiquidityReservation(context.Context, domain.LiquidityReservationID, int) (domain.LiquidityReservation, error)
 	UpdateProductTerms(context.Context, UpdateProductTermsInput) (ProductDetail, error)
-	AppendProductValuation(context.Context, AppendProductValuationInput) (ProductDetail, error)
 }
 
 var (

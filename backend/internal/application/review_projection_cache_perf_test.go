@@ -108,7 +108,7 @@ func reviewWarmReplayBenchmarkCapture(b *testing.B) (domain.ReviewProjectionCapt
 	for index := range rules {
 		spec := syntheticHistoricalReviewSpec()
 		spec.TriggerPolicy = domain.ReviewTriggerPolicy{Kind: "rolling", WindowDays: 30, MinHits: 10}
-		rules[index] = domain.ReviewRule{ID: domain.NewReviewRuleID(), HouseholdID: household, Name: fmt.Sprintf("Synthetic rule %02d", index), Enabled: true, Severity: "notice", Evaluator: domain.ReviewEvaluator, RowRevision: 1, CurrentConditionVersion: 1, Spec: spec}
+		rules[index] = domain.ReviewRule{ID: domain.NewReviewRuleID(), HouseholdID: household, Name: fmt.Sprintf("Synthetic rule %02d", index), Enabled: true, Severity: "p2", Evaluator: domain.ReviewEvaluator, RowRevision: 1, CurrentConditionVersion: 1, Spec: spec}
 	}
 	capture := domain.ReviewProjectionCapture{
 		HouseholdID: household, Historical: domain.ReviewHistoricalBatch{History: history},

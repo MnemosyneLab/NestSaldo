@@ -147,7 +147,6 @@ func (s *Service) getReconciliationSession(ctx context.Context, id string) (doma
 			return session, reconciliationStale("accountId")
 		}
 		if a.FinancialRevision == fresh.FinancialRevision {
-			refreshLegacyReconciliationCoverage(a, *fresh)
 			continue
 		}
 		var changes []domain.ReconciliationFinancialChange

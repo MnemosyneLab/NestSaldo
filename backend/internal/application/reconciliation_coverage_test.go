@@ -171,7 +171,7 @@ func TestReconciliationArchivedZeroHoldingReadContext(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// Legacy evidence can retain a zero holding at an already-current revision.
+			// Keep the stored revision fixed to isolate the archived zero read context.
 			if _, err := db.SQL.Exec("UPDATE reconciliation_accounts SET evidence=json_set(evidence,'$.financialRevision',?) WHERE session_id=? AND account_id=?", revisions[aid.String()], v.ID, aid.String()); err != nil {
 				t.Fatal(err)
 			}
@@ -193,7 +193,7 @@ func TestReconciliationArchivedZeroHoldingReadContext(t *testing.T) {
 				}
 			}
 			if !found {
-				t.Fatal("legacy zero evidence lost")
+				t.Fatal("frozen zero evidence lost")
 			}
 			current = recAction(t, s, ReconciliationAction{Action: "pause", SessionID: current.ID, ExpectedRevision: current.Revision})
 			frozen, err := repos.New(db).ReconciliationSession(ctx, current.HouseholdID, current.ID)

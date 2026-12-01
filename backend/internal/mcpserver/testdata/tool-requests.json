@@ -1,0 +1,885 @@
+{
+  "accounts-and-instruments": {
+    "create-brokerage": {
+      "operationId": "${operationId}",
+      "input": {
+        "name": "Example broker",
+        "accountType": "brokerage",
+        "balanceSheetRole": "asset",
+        "trackingMode": "holdings",
+        "defaultCurrency": "USD",
+        "includeInNetWorth": true,
+        "includeInPortfolio": true,
+        "includeInLiquidAssets": false,
+        "ownerIds": [
+          "${memberId}"
+        ]
+      }
+    },
+    "account-summary": {
+      "accountIds": [
+        "${accountId}"
+      ],
+      "detail": "summary"
+    },
+    "account-holdings": {
+      "accountIds": [
+        "${accountId}"
+      ],
+      "detail": "holdings",
+      "limit": 25
+    },
+    "account-evidence": {
+      "captureId": "${captureId}",
+      "section": "accounts",
+      "id": "${accountId}",
+      "sections": [
+        "display_fxEvidence"
+      ],
+      "limit": 25
+    },
+    "create-fund": {
+      "operationId": "${operationId}",
+      "input": {
+        "name": "Example fund A",
+        "type": "mutual_fund",
+        "quoteCurrency": "CNY",
+        "quoteSource": "agent",
+        "symbol": "${fundCode}",
+        "marketCode": "CN",
+        "countryCode": "CN"
+      }
+    },
+    "account-clear-note": {
+      "operationId": "${operationId}",
+      "input": {
+        "id": "${accountId}",
+        "changes": {
+          "note": null
+        }
+      }
+    },
+    "institution-icon": {
+      "operationId": "${operationId}",
+      "input": {
+        "id": "${institutionId}",
+        "iconKey": "bank"
+      }
+    }
+  },
+  "analysis": {
+    "review-rule-preview": {
+      "instrumentId": "${instrumentId}",
+      "spec": {
+        "specVersion": 1,
+        "metricPolicyVersion": "daily_metrics_v1",
+        "evaluator": "daily_predicate_v1",
+        "target": {
+          "kind": "all_current"
+        },
+        "predicate": {
+          "all": [
+            {
+              "leaf": {
+                "metric": "amount",
+                "operator": ">",
+                "value": "1000",
+                "currency": "USD",
+                "fxMode": "native"
+              }
+            }
+          ]
+        },
+        "schedule": {
+          "period": "calendar_day",
+          "timezone": "UTC",
+          "cutoffVersion": "civil_day_end_v1"
+        },
+        "triggerPolicy": {
+          "kind": "consecutive",
+          "count": 2
+        },
+        "dataPolicy": {
+          "missing": "unknown",
+          "calendar": "all_civil_days",
+          "quoteCarry": "forbid_for_daily_signal",
+          "baselineMaxGapDays": 7,
+          "fxReferenceMaxAgeDays": 7,
+          "fxTimestampMaxAgeHours": 12
+        }
+      }
+    },
+    "historical-pending": {
+      "date": "2026-10-01",
+      "filter": {
+        "included": true,
+        "quality": "pending"
+      },
+      "view": "evidence"
+    },
+    "historical-overview": {
+      "date": "2026-10-01",
+      "compareTo": "2026-10-10"
+    },
+    "historical-overview-series": {
+      "from": "2026-10-01",
+      "to": "2026-10-10"
+    },
+    "analyze-period": {
+      "query": {
+        "from": "2026-09-01",
+        "to": "2026-09-28",
+        "scopeKind": "household",
+        "valuation": "base",
+        "basis": "investment"
+      }
+    }
+  },
+  "cash-and-debt": {
+    "income": {
+      "commands": [
+        {
+          "kind": "money_added",
+          "accountId": "${accountId}",
+          "amount": "1000",
+          "currency": "USD",
+          "reason": "income",
+          "effectiveAt": "${effectiveAt}"
+        }
+      ]
+    },
+    "expense": {
+      "commands": [
+        {
+          "kind": "money_removed",
+          "accountId": "${accountId}",
+          "amount": "50",
+          "currency": "USD",
+          "reason": "expense",
+          "effectiveAt": "${effectiveAt}"
+        }
+      ]
+    },
+    "fx-conversion": {
+      "commands": [
+        {
+          "kind": "fx_conversion",
+          "accountId": "${accountId}",
+          "sold": "100",
+          "soldCurrency": "USD",
+          "bought": "90",
+          "boughtCurrency": "EUR",
+          "fee": "1",
+          "feeCurrency": "USD",
+          "effectiveAt": "${effectiveAt}"
+        }
+      ]
+    },
+    "debt-payment": {
+      "commands": [
+        {
+          "kind": "debt_payment",
+          "debtAccountId": "${debtAccountId}",
+          "cashAccountId": "${accountId}",
+          "principal": "100",
+          "principalCurrency": "USD",
+          "interestOrFee": "10",
+          "interestOrFeeCurrency": "USD",
+          "effectiveAt": "${effectiveAt}"
+        }
+      ]
+    }
+  },
+  "data-health": {
+    "repair-progress": {
+      "jobId": "${jobId}"
+    },
+    "repair-evidence": {
+      "jobId": "${jobId}",
+      "view": "evidence",
+      "limit": 100
+    }
+  },
+  "directory-batches": {
+    "scale-instruments": {
+      "filter": {
+        "ids": [
+          "${instrumentId}"
+        ]
+      },
+      "sort": {
+        "field": "displayName",
+        "direction": "asc"
+      },
+      "limit": 1
+    },
+    "scale-metadata": {
+      "operationId": "${operationId}",
+      "input": {
+        "items": [
+          {
+            "id": "${instrumentId}",
+            "expectedMetadataVersion": "${metadataVersion}",
+            "changes": {
+              "shortName": "Fund A",
+              "name": "Synthetic fund",
+              "note": null
+            }
+          }
+        ]
+      }
+    }
+  },
+  "financial-attribution": {
+    "financial-attribution": {
+      "leftAsOf": "${leftDate}",
+      "rightAsOf": "${rightDate}",
+      "scope": {
+        "kind": "household"
+      },
+      "disclosure": "minimal"
+    },
+    "financial-attribution-account": {
+      "leftAsOf": "${leftDate}",
+      "rightAsOf": "${rightDate}",
+      "scope": {
+        "kind": "accounts",
+        "accountIds": [
+          "${accountId}"
+        ]
+      },
+      "disclosure": "minimal"
+    }
+  },
+  "financial-comparison": {
+    "financial-comparison": {
+      "leftAsOf": "2026-08-01",
+      "rightAsOf": "current",
+      "scope": {
+        "kind": "household"
+      },
+      "disclosure": "minimal"
+    },
+    "financial-comparison-positions-page": {
+      "cursor": "${cursor}",
+      "limit": 25
+    },
+    "financial-comparison-gaps-page": {
+      "cursor": "${cursor}",
+      "limit": 25
+    },
+    "financial-comparison-evidence-page": {
+      "cursor": "${cursor}",
+      "limit": 25
+    }
+  },
+  "financial-context-item": {
+    "financial-context-item": {
+      "contextId": "${contextId}",
+      "ref": "${ref}"
+    },
+    "financial-context-item-page": {
+      "cursor": "${cursor}",
+      "limit": 25
+    }
+  },
+  "financial-context": {
+    "financial-context": {
+      "asOf": "current",
+      "scope": {
+        "kind": "household"
+      },
+      "disclosure": "minimal"
+    },
+    "financial-context-named": {
+      "asOf": "current",
+      "scope": {
+        "kind": "household"
+      },
+      "disclosure": "named"
+    },
+    "financial-context-positions-page": {
+      "cursor": "${cursor}",
+      "limit": 25
+    },
+    "financial-context-gaps-page": {
+      "cursor": "${cursor}",
+      "limit": 25
+    },
+    "financial-context-evidence-page": {
+      "cursor": "${cursor}",
+      "limit": 25
+    }
+  },
+  "liquidity-policy": {
+    "liquidity-policy-save": {
+      "sourceRef": {
+        "kind": "account_value",
+        "accountId": "${accountId}"
+      },
+      "expectedRevision": 0,
+      "policy": {
+        "accessKind": "on_date",
+        "unlockOn": "2026-10-02",
+        "settlementDays": 3,
+        "dayBasis": "weekdays",
+        "receiptOnOverride": "2026-10-08",
+        "accessibleAmountCap": "123.1234",
+        "normalExitFee": "1.0001",
+        "earlyKind": "allowed",
+        "earlySettlementDays": 2,
+        "earlyDayBasis": "calendar",
+        "earlyFee": "2.0002",
+        "earlyAmountMode": "fixed_gross",
+        "earlyGrossAmount": "100.0003",
+        "note": "Synthetic withdrawal rules"
+      }
+    },
+    "liquidity-policy-commit": {
+      "operationId": "${operationId}",
+      "input": {
+        "planId": "${planId}"
+      }
+    },
+    "liquidity-policy-reset": {
+      "sourceRef": {
+        "kind": "account_value",
+        "accountId": "${accountId}"
+      },
+      "expectedRevision": 1
+    }
+  },
+  "market-data": {
+    "fund-nav": {
+      "operationId": "${operationId}",
+      "input": {
+        "items": [
+          {
+            "instrumentId": "${instrumentId}",
+            "currency": "CNY",
+            "value": "1.0197",
+            "kind": "nav",
+            "date": "2026-09-28",
+            "timezone": "Asia/Shanghai",
+            "sourceTitle": "Issuer unit NAV publication",
+            "sourceUrl": "https://example.com/nav"
+          }
+        ]
+      }
+    },
+    "fx-reference": {
+      "operationId": "${operationId}",
+      "input": {
+        "items": [
+          {
+            "baseCurrency": "USD",
+            "quoteCurrency": "CNY",
+            "value": "7",
+            "kind": "daily_reference",
+            "date": "2026-09-28",
+            "timezone": "Asia/Shanghai",
+            "sourceTitle": "Bank reference rate publication"
+          }
+        ]
+      }
+    },
+    "withdraw-quote": {
+      "operationId": "${operationId}",
+      "input": {
+        "items": [
+          {
+            "operation": "retract",
+            "targetQuoteId": "${quoteId}",
+            "sourceTitle": "Issuer withdrew the observation"
+          }
+        ]
+      }
+    },
+    "fx-source": {
+      "operationId": "${operationId}",
+      "input": {
+        "currencyA": "USD",
+        "currencyB": "CNY",
+        "source": "agent"
+      }
+    }
+  },
+  "market-read-pages": {
+    "scale-market-current": {
+      "targets": [
+        {
+          "instrumentId": "${instrumentId}"
+        },
+        {
+          "baseCurrency": "USD",
+          "quoteCurrency": "SGD"
+        }
+      ],
+      "view": "current",
+      "limit": 1
+    },
+    "scale-market-coverage": {
+      "targets": [
+        {
+          "instrumentId": "${instrumentId}"
+        },
+        {
+          "baseCurrency": "SGD",
+          "quoteCurrency": "USD"
+        }
+      ],
+      "view": "coverage",
+      "range": "30d",
+      "limit": 1
+    },
+    "scale-market-history": {
+      "targets": [
+        {
+          "instrumentId": "${instrumentId}"
+        },
+        {
+          "baseCurrency": "SGD",
+          "quoteCurrency": "USD"
+        }
+      ],
+      "view": "history",
+      "range": "30d",
+      "limit": 1
+    },
+    "scale-market-records": {
+      "targets": [
+        {
+          "instrumentId": "${instrumentId}"
+        }
+      ],
+      "view": "history",
+      "fromDate": "2026-09-01",
+      "toDate": "2026-09-28",
+      "historyLayout": "records",
+      "limit": 100
+    },
+    "scale-agent-retractions": {
+      "filter": {
+        "instrumentIds": [
+          "${instrumentId}"
+        ],
+        "operations": [
+          "retract"
+        ],
+        "active": false
+      },
+      "sort": {
+        "field": "createdAt",
+        "direction": "desc"
+      }
+    },
+    "scale-agent-closures": {
+      "filter": {
+        "instrumentIds": [
+          "${instrumentId}"
+        ],
+        "observationKinds": [
+          "closed"
+        ]
+      },
+      "limit": 100
+    },
+    "compare-import-summary": {
+      "items": [
+        {
+          "clientItemId": "csv/001",
+          "instrumentId": "${instrumentId}",
+          "kind": "nav",
+          "currency": "USD",
+          "date": "2026-09-28",
+          "value": "1.00000001"
+        }
+      ]
+    },
+    "compare-import-item": {
+      "captureId": "${captureId}",
+      "section": "results",
+      "id": "csv/001",
+      "limit": 100
+    }
+  },
+  "paging-and-batches": {
+    "scale-page": {
+      "cursor": "${cursor}",
+      "limit": 25
+    }
+  },
+  "positions-and-trades": {
+    "import-position": {
+      "commands": [
+        {
+          "kind": "position_import",
+          "accountId": "${accountId}",
+          "instrumentId": "${instrumentId}",
+          "quantity": "10",
+          "unitCost": "100",
+          "currency": "USD",
+          "effectiveAt": "${effectiveAt}"
+        }
+      ]
+    },
+    "buy": {
+      "commands": [
+        {
+          "kind": "trade",
+          "side": "buy",
+          "settlementAccountId": "${accountId}",
+          "instrumentId": "${instrumentId}",
+          "quantity": "10",
+          "gross": "200",
+          "grossCurrency": "USD",
+          "fee": "5",
+          "feeCurrency": "USD",
+          "effectiveAt": "${effectiveAt}"
+        }
+      ]
+    },
+    "sell": {
+      "commands": [
+        {
+          "kind": "trade",
+          "side": "sell",
+          "settlementAccountId": "${accountId}",
+          "holdingId": "${holdingId}",
+          "instrumentId": "${instrumentId}",
+          "quantity": "4",
+          "gross": "120",
+          "grossCurrency": "USD",
+          "fee": "2",
+          "feeCurrency": "USD",
+          "effectiveAt": "${effectiveAt}"
+        }
+      ]
+    },
+    "commit": {
+      "operationId": "${operationId}",
+      "input": {
+        "planId": "${planId}"
+      }
+    }
+  },
+  "product-lifecycle": {
+    "product-open": {
+      "kind": "open",
+      "open": {
+        "accountId": "${accountId}",
+        "currency": "USD",
+        "principal": "1000",
+        "openingFee": null,
+        "effectiveAt": "",
+        "terms": {
+          "kind": "term_deposit",
+          "name": "Synthetic deposit",
+          "note": null,
+          "startOn": "2026-09-01",
+          "maturityOn": "2026-09-30",
+          "interestMode": "manual_maturity_amount",
+          "annualRate": null,
+          "annualRatePercent": null,
+          "maturityInterest": "50",
+          "interestPaidThroughOn": null
+        },
+        "policy": {
+          "accessibleAmountCap": null,
+          "accessKind": "on_date",
+          "unlockOn": "2026-09-30",
+          "settlementDays": 0,
+          "dayBasis": "calendar",
+          "receiptOnOverride": null,
+          "normalExitFee": null,
+          "earlyKind": "not_allowed",
+          "earlySettlementDays": null,
+          "earlyDayBasis": null,
+          "earlyFee": null,
+          "earlyAmountMode": null,
+          "earlyGrossAmount": null,
+          "note": null
+        }
+      }
+    },
+    "product-existing": {
+      "kind": "record_existing",
+      "recordExisting": {
+        "accountId": "${accountId}",
+        "currency": "USD",
+        "principal": "1000",
+        "totalCostBasis": "950",
+        "currentValue": "1000",
+        "cashExcludesProduct": true,
+        "terms": {
+          "kind": "term_deposit",
+          "name": "Synthetic deposit",
+          "note": null,
+          "startOn": "2026-09-01",
+          "maturityOn": "2026-09-30",
+          "interestMode": "manual_maturity_amount",
+          "annualRate": null,
+          "annualRatePercent": null,
+          "maturityInterest": "50",
+          "interestPaidThroughOn": null
+        },
+        "policy": {
+          "accessibleAmountCap": null,
+          "accessKind": "on_date",
+          "unlockOn": "2026-09-30",
+          "settlementDays": 0,
+          "dayBasis": "calendar",
+          "receiptOnOverride": null,
+          "normalExitFee": null,
+          "earlyKind": "not_allowed",
+          "earlySettlementDays": null,
+          "earlyDayBasis": null,
+          "earlyFee": null,
+          "earlyAmountMode": null,
+          "earlyGrossAmount": null,
+          "note": null
+        }
+      }
+    },
+    "product-interest": {
+      "kind": "receive_interest",
+      "receiveInterest": {
+        "productId": "${productId}",
+        "amount": "10",
+        "effectiveAt": "",
+        "interestPaidThroughOn": null,
+        "remainingInterest": "40"
+      }
+    },
+    "product-settle": {
+      "kind": "settle",
+      "settle": {
+        "productId": "${productId}",
+        "returnedPrincipal": "1000",
+        "interest": "40",
+        "grossProceeds": null,
+        "fee": "2",
+        "effectiveAt": ""
+      }
+    },
+    "product-undo": {
+      "kind": "undo",
+      "undo": {
+        "operationId": "${productOperationId}"
+      }
+    },
+    "product-commit": {
+      "operationId": "${operationId}",
+      "input": {
+        "planId": "${planId}"
+      }
+    }
+  },
+  "product-pages": {
+    "scale-liquidity-funds": {
+      "filter": {
+        "instrumentTypes": [
+          "mutual_fund",
+          "bank_investment_product"
+        ],
+        "policyOrigins": [
+          "explicit"
+        ]
+      },
+      "sort": {
+        "field": "displayName",
+        "direction": "asc"
+      },
+      "limit": 1
+    },
+    "scale-liquidity-unconfigured": {
+      "filter": {
+        "hasRule": false
+      },
+      "limit": 1
+    },
+    "scale-products": {
+      "limit": 1
+    },
+    "scale-product-item": {
+      "captureId": "${captureId}",
+      "section": "products",
+      "id": "${productId}"
+    },
+    "scale-empty-match": {
+      "filter": {
+        "policyOrigins": [
+          "explicit"
+        ],
+        "hasRule": false
+      }
+    }
+  },
+  "product-terms": {
+    "product-terms": {
+      "productId": "${productId}",
+      "expectedRevision": 1,
+      "terms": {
+        "kind": "term_deposit",
+        "name": "Synthetic checked deposit",
+        "note": "Checked against statement",
+        "startOn": "2026-09-01",
+        "maturityOn": "2026-09-30",
+        "interestMode": "manual_maturity_amount",
+        "annualRate": null,
+        "annualRatePercent": null,
+        "maturityInterest": "50",
+        "interestPaidThroughOn": null
+      },
+      "policy": {
+        "accessibleAmountCap": null,
+        "accessKind": "on_date",
+        "unlockOn": "2026-09-30",
+        "settlementDays": 0,
+        "dayBasis": "calendar",
+        "receiptOnOverride": null,
+        "normalExitFee": null,
+        "earlyKind": "not_allowed",
+        "earlySettlementDays": null,
+        "earlyDayBasis": null,
+        "earlyFee": null,
+        "earlyAmountMode": null,
+        "earlyGrossAmount": null,
+        "note": null
+      }
+    },
+    "product-terms-commit": {
+      "operationId": "${operationId}",
+      "input": {
+        "planId": "${planId}"
+      }
+    }
+  },
+  "product-valuation": {
+    "product-valuation": {
+      "productId": "${productId}",
+      "amount": "1100",
+      "observedAt": ""
+    },
+    "product-valuation-commit": {
+      "operationId": "${operationId}",
+      "input": {
+        "planId": "${planId}"
+      }
+    }
+  },
+  "products": {
+    "product-list": {
+      "accountId": "${accountId}",
+      "includeClosed": true
+    },
+    "product-detail": {
+      "id": "${productId}"
+    },
+    "upcoming-actions": {},
+    "product-history": {
+      "productId": "${productId}",
+      "limit": 25
+    },
+    "product-liquidity": {
+      "customHorizonOn": "2026-10-08",
+      "includeEarlyWithdrawal": true
+    }
+  },
+  "reconciliation-and-corrections": {
+    "balance-target": {
+      "targets": [
+        {
+          "accountId": "${accountId}",
+          "targetBalance": "1250",
+          "currency": "USD"
+        }
+      ]
+    },
+    "cost-target": {
+      "targets": [
+        {
+          "holdingId": "${holdingId}",
+          "totalCost": "300",
+          "currency": "USD"
+        }
+      ]
+    },
+    "session-start": {
+      "action": "start",
+      "accountIds": [
+        "${accountId}"
+      ]
+    },
+    "session-commit": {
+      "operationId": "${newOperationUUID}",
+      "input": {
+        "planId": "${sessionPlanId}"
+      }
+    },
+    "session-items": {
+      "sessionId": "${sessionId}",
+      "section": "items",
+      "accountId": "${accountId}",
+      "limit": 25
+    },
+    "session-linked-target": {
+      "reconciliationLink": {
+        "sessionId": "${sessionId}",
+        "accountId": "${accountId}",
+        "itemId": "${itemId}",
+        "expectedRevision": 3,
+        "financialRevision": 12
+      },
+      "targets": [
+        {
+          "accountId": "${accountId}",
+          "targetBalance": "1250",
+          "currency": "USD",
+          "note": "${userProvidedReason}"
+        }
+      ]
+    },
+    "session-linked-income": {
+      "commands": [
+        {
+          "kind": "money_added",
+          "accountId": "${accountId}",
+          "amount": "25",
+          "currency": "USD",
+          "reason": "income",
+          "effectiveAt": "${actualRFC3339Time}"
+        }
+      ],
+      "reconciliationLink": {
+        "sessionId": "${sessionId}",
+        "accountId": "${accountId}",
+        "itemId": "${itemId}",
+        "expectedRevision": 3,
+        "financialRevision": 12
+      }
+    },
+    "session-explicit-check": {
+      "action": "check",
+      "sessionId": "${sessionId}",
+      "expectedRevision": 4,
+      "accountId": "${accountId}",
+      "itemId": "${itemId}",
+      "financialRevision": 15,
+      "outcome": "confirmed",
+      "source": {
+        "reference": "${userProvidedSource}",
+        "asOfDate": "${actualSourceCivilDate}"
+      },
+      "referenceValue": "${userProvidedValue}",
+      "note": "${userProvidedNote}"
+    },
+    "session-partial-finish": {
+      "action": "finish",
+      "sessionId": "${sessionId}",
+      "expectedRevision": 5,
+      "allowPartial": true,
+      "note": "${userProvidedClosingExplanation}"
+    }
+  }
+}

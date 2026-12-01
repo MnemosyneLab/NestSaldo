@@ -86,7 +86,7 @@ func TestParseMalformedOrNonJSONMessage(t *testing.T) {
 func TestWrapPreservesEveryDomainErrorCode(t *testing.T) {
 	codes := []domain.ErrorCode{
 		domain.ErrValidation, domain.ErrNotFound, domain.ErrConflict, domain.ErrUnsupportedDB,
-		domain.ErrMigration, domain.ErrIntegrity, domain.ErrUnavailable, domain.ErrDecimalOverflow,
+		domain.ErrIntegrity, domain.ErrUnavailable, domain.ErrDecimalOverflow,
 		domain.ErrDatabaseIncompatible, domain.ErrDatabaseFromNewerVersion, domain.ErrDatabaseIntegrityFailed, domain.ErrDatabaseUnavailable,
 		domain.ErrProviderUnavailable, domain.ErrProviderAuthentication, domain.ErrProviderRateLimit,
 		domain.ErrUnsupportedProviderSymbol, domain.ErrMalformedProviderResponse, domain.ErrMarketDataResponseTooLarge,

@@ -144,7 +144,7 @@ func TestUnifiedRulesFinalEmpty(t *testing.T) {
 	external := ledgerSession(t, fx)
 	spec := jsonObject(t, testReviewV2Spec())
 	for range 3 {
-		call(t, external, "create_investment_review_rule", map[string]any{"operationId": uuid.NewString(), "input": ReviewV2RuleInput{RuleID: uuid.NewString(), MutationID: uuid.NewString(), Name: "Synthetic paging rule", Enabled: true, Severity: "notice", Spec: spec}}, false)
+		call(t, external, "create_investment_review_rule", map[string]any{"operationId": uuid.NewString(), "input": ReviewV2RuleInput{RuleID: uuid.NewString(), MutationID: uuid.NewString(), Name: "Synthetic paging rule", Enabled: true, Severity: "p2", Spec: spec}}, false)
 	}
 	read := func(name string, args any) map[string]any {
 		return call(t, external, name, args, false)["data"].(map[string]any)

@@ -318,7 +318,7 @@ func TestProductListZeroLargeValuesAndFixedReadSettings(t *testing.T) {
 			recordRegressionProduct(t, s, ctx, ProductCommand{Kind: domain.ProductOpSettle, Settle: &SettleProductCommand{ProductID: ids[i].String(), GrossProceeds: strPtr("100")}})
 			continue
 		}
-		if _, err := s.AppendProductValuation(ctx, AppendProductValuationInput{ProductID: ids[i], Amount: amount, ObservedAt: "2026-09-20T05:00:00Z", MutationID: domain.NewProductOperationID().String()}); err != nil {
+		if _, err := postReviewedValuation(ctx, s, ProductValuationCommand{ProductID: ids[i], Amount: amount, ObservedAt: "2026-09-20T05:00:00Z"}, domain.NewProductOperationID().String()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -362,7 +362,7 @@ func TestProductListZeroLargeValuesAndFixedReadSettings(t *testing.T) {
 	if values[ids[0]] != "0" || values[ids[1]] != "999999000000.9999" {
 		t.Fatalf("values=%v", values)
 	}
-	if _, err := s.AppendProductValuation(ctx, AppendProductValuationInput{ProductID: ids[1], Amount: "42.1234", ObservedAt: "2026-09-20T06:00:00Z", MutationID: domain.NewProductOperationID().String()}); err != nil {
+	if _, err := postReviewedValuation(ctx, s, ProductValuationCommand{ProductID: ids[1], Amount: "42.1234", ObservedAt: "2026-09-20T06:00:00Z"}, domain.NewProductOperationID().String()); err != nil {
 		t.Fatal(err)
 	}
 	after, err := s.ListProducts(ctx, nil, true)

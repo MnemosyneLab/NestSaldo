@@ -181,13 +181,6 @@ type UpdateProductTermsRequest struct {
 	Policy             application.ProductPolicyInput `json:"policy"`
 }
 
-type AppendProductValuationRequest struct {
-	ProductID  string `json:"productId"`
-	Amount     string `json:"amount"`
-	ObservedAt string `json:"observedAt"`
-	MutationID string `json:"mutationId"`
-}
-
 type RecordProductOperationRequest struct {
 	Command           ProductCommandRequest `json:"command"`
 	MutationID        string                `json:"mutationId"`

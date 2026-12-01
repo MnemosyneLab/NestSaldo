@@ -10,7 +10,7 @@ import (
 func TestReviewRuleV2MutationCASCanonicalVersionAndReceipt(t *testing.T) {
 	s, db, _, _ := overviewFixture(t)
 	ruleID := string(domain.NewReviewRuleID())
-	input := SaveReviewRuleV2Input{RuleID: ruleID, MutationID: string(domain.NewMutationID()), Name: " Synthetic cost ", Enabled: true, Severity: "notice", Spec: syntheticHistoricalReviewSpec()}
+	input := SaveReviewRuleV2Input{RuleID: ruleID, MutationID: string(domain.NewMutationID()), Name: " Synthetic cost ", Enabled: true, Severity: "p2", Spec: syntheticHistoricalReviewSpec()}
 	created, err := s.CreateReviewRuleV2(t.Context(), input)
 	if err != nil || created.Name != "Synthetic cost" || created.RowRevision != 1 || created.CurrentConditionVersion != 1 {
 		t.Fatalf("create: %+v %v", created, err)
@@ -74,13 +74,13 @@ func TestReviewRuleV2RejectsForeignOrUnknownTarget(t *testing.T) {
 	s, _, _, _ := overviewFixture(t)
 	spec := syntheticHistoricalReviewSpec()
 	spec.Target = domain.ReviewRuleTarget{Kind: "instruments", InstrumentIDs: []domain.InstrumentID{domain.NewInstrumentID()}}
-	_, err := s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Invalid target", Enabled: true, Severity: "notice", Spec: spec})
+	_, err := s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Invalid target", Enabled: true, Severity: "p2", Spec: spec})
 	if err == nil {
 		t.Fatal("accepted instrument outside household")
 	}
 	spec = syntheticHistoricalReviewSpec()
 	spec.Predicate.All = append(spec.Predicate.All, domain.ReviewPredicateNode{Leaf: &domain.ReviewRuleLeaf{Metric: "instrument", Operator: "in", InstrumentIDs: []domain.InstrumentID{domain.NewInstrumentID()}}})
-	_, err = s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Invalid predicate target", Enabled: true, Severity: "notice", Spec: spec})
+	_, err = s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Invalid predicate target", Enabled: true, Severity: "p2", Spec: spec})
 	if err == nil {
 		t.Fatal("accepted foreign instrument in predicate leaf")
 	}

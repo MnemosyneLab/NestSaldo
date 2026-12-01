@@ -24,7 +24,7 @@ var financialSourceTables = strings.Fields(`households members institutions acco
 
 // These are outputs, handling/idempotency or provenance receipts, not new
 // financial authorities. Schema additions require an explicit classification.
-var financialSourceExcluded = strings.Fields(`daily_valuation_snapshots daily_valuation_snapshot_items activity_mutation_keys change_batch_mutation_keys agent_quote_batches reconciliation_sessions reconciliation_accounts reconciliation_items reconciliation_receipts reconciliation_links account_financial_revisions reconciliation_financial_changes investment_review_control investment_review_rules investment_review_rule_versions investment_review_rule_targets investment_review_suppressions investment_review_position_epochs investment_review_daily_inputs investment_review_daily_results investment_review_episodes investment_review_evaluation_state investment_review_episode_events investment_review_legacy_state investment_review_legacy_quarantine investment_review_mutation_receipts financial_source_revision financial_source_changes review_temporal_checkpoints`)
+var financialSourceExcluded = strings.Fields(`daily_valuation_snapshots daily_valuation_snapshot_items activity_mutation_keys change_batch_mutation_keys agent_quote_batches reconciliation_sessions reconciliation_accounts reconciliation_items reconciliation_receipts reconciliation_links account_financial_revisions reconciliation_financial_changes investment_review_control investment_review_rules investment_review_rule_versions investment_review_rule_targets investment_review_suppressions investment_review_position_epochs investment_review_daily_inputs investment_review_daily_results investment_review_episodes investment_review_evaluation_state investment_review_episode_events investment_review_mutation_receipts financial_source_revision financial_source_changes review_temporal_checkpoints`)
 
 var financialColumnManifest = func() map[string][]schemaColumn {
 	tables := expectedSchemaTables()
@@ -212,7 +212,7 @@ func installFinancialSourceTracking(ctx context.Context, tx *sql.Tx) error {
 			return fmt.Errorf("install %s: %w", n, err)
 		}
 	}
-	// An empty journal is an unknown pre-migration baseline, never evidence of
+	// An empty journal is an unproven baseline, never evidence of
 	// no financial change. Initial capture/publish still uses the full oracle.
 	_, err = tx.ExecContext(ctx, `UPDATE investment_review_control SET projection_status=CASE WHEN projection_status='needs_repair' THEN 'needs_repair' ELSE 'pending' END,published_input_fingerprint=NULL,published_on=NULL`)
 	return err

@@ -211,7 +211,7 @@ func displayDate(p domain.PortfolioSnapshot, now time.Time) (string, error) {
 	return now.In(location).Format(time.DateOnly), nil
 }
 
-// Translate legacy persisted text at this boundary only.
+// Read coverage status from the stored snapshot evidence.
 func coverageOnlySnapshotItem(item domain.DailyValuationSnapshotItem) bool {
 	return !item.Complete && snapshotItemBaseAmountString(item) != "" && item.MissingReason != nil && *item.MissingReason == snapshotHistoryCoverageMissingReason
 }
@@ -415,7 +415,7 @@ func snapshotDisplay(snapshot domain.DailyValuationSnapshot, e snapshotDisplayEv
 			p.uncertain = p.uncertain || uncertain
 		}
 	}
-	// Legacy aggregate-only records do not prove an empty universe.
+	// A snapshot without its component evidence is incomplete.
 	if snapshot.ID != "" && len(snapshot.Items) == 0 && snapshot.ComponentCount > 0 {
 		a.quality.IncludedCount = snapshot.ComponentCount
 		a.quality.UnpricedCount = snapshot.ComponentCount

@@ -108,7 +108,7 @@ func TestHistoricalSnapshotsUseCivilLabelsAcrossMidnightTransitions(t *testing.T
 	}
 }
 
-func TestCivilSnapshotPolicyInvalidationRebuildIsAppendOnlyAndIdempotent(t *testing.T) {
+func TestCivilSnapshotRebuildIsAppendOnlyAndIdempotent(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	s, db, owner, now := overviewFixture(t)
@@ -123,17 +123,17 @@ func TestCivilSnapshotPolicyInvalidationRebuildIsAppendOnlyAndIdempotent(t *test
 		t.Fatal(err)
 	}
 	*now = time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
-	// Recreate the exact derived payload emitted by v3 on September 5.
-	legacy, err := s.valueHistoricalSnapshot(ctx, &origin, time.Date(2026, 9, 5, 3, 59, 59, 999000000, time.UTC), "2026-09-05")
+	// Seed a stale derived result with the wrong civil cutoff.
+	stale, err := s.valueHistoricalSnapshot(ctx, &origin, time.Date(2026, 9, 5, 3, 59, 59, 999000000, time.UTC), "2026-09-05")
 	if err != nil {
 		t.Fatal(err)
 	}
-	legacy.ContentHash = "v3:synthetic-legacy-cutoff"
-	legacy.ResolverPolicyVersion = "market-date-daily-summary-v3"
-	if _, err := s.repository.SaveDailyValuationSnapshotAndMarkCompleted(ctx, legacy, *now); err != nil {
+	stale.ContentHash = "synthetic-stale-cutoff"
+	stale.ResolverPolicyVersion = domain.MarketDataResolverPolicy
+	if _, err := s.repository.SaveDailyValuationSnapshotAndMarkCompleted(ctx, stale, *now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.SQL.Exec(`UPDATE history_snapshot_state SET resolver_policy_version = 'market-date-daily-summary-v3', input_generation = 4, dirty_from = NULL, dirty_to = NULL`); err != nil {
+	if _, err := db.SQL.Exec(`UPDATE history_snapshot_state SET input_generation = 5, dirty_from = '2026-09-04', dirty_to = '2026-09-10'; UPDATE daily_valuation_snapshots SET complete = 0`); err != nil {
 		t.Fatal(err)
 	}
 	var factsBefore int
@@ -156,7 +156,7 @@ func TestCivilSnapshotPolicyInvalidationRebuildIsAppendOnlyAndIdempotent(t *test
 		t.Fatalf("invalidation=%+v err=%v", state, err)
 	}
 	old, err := s.repository.ListDailyValuationSnapshots(ctx, origin.HouseholdID, time.Time{}, time.Time{})
-	if err != nil || len(old) != 1 || old[0].Complete || old[0].ContentHash != legacy.ContentHash || old[0].NetWorthAmount.CanonicalAmount() != "100" {
+	if err != nil || len(old) != 1 || old[0].Complete || old[0].ContentHash != stale.ContentHash || old[0].NetWorthAmount.CanonicalAmount() != "100" {
 		t.Fatalf("invalidated payload=%+v err=%v", old, err)
 	}
 	if err := s.ensureSnapshotCoverage(ctx, origin.HouseholdID, "2026-09-04", "2026-09-07"); err != nil {
@@ -183,7 +183,7 @@ func TestCivilSnapshotPolicyInvalidationRebuildIsAppendOnlyAndIdempotent(t *test
 		t.Fatal(err)
 	}
 	for _, snapshot := range listed {
-		if snapshot.LocalDate == "2026-09-05" && (!snapshot.Complete || snapshot.NetWorthAmount.CanonicalAmount() != "120" || snapshot.InputGeneration != 5 || snapshot.SupersedesID == nil || *snapshot.SupersedesID != legacy.ID) {
+		if snapshot.LocalDate == "2026-09-05" && (!snapshot.Complete || snapshot.NetWorthAmount.CanonicalAmount() != "120" || snapshot.InputGeneration != 5 || snapshot.SupersedesID == nil || *snapshot.SupersedesID != stale.ID) {
 			t.Fatalf("rebuilt=%+v", snapshot)
 		}
 	}
@@ -196,9 +196,8 @@ func TestCivilSnapshotPolicyInvalidationRebuildIsAppendOnlyAndIdempotent(t *test
 	}
 	defer again.Close()
 	state, err = repos.New(again).DailySnapshotState(ctx, origin.HouseholdID)
-	// The synthetic clock precedes real migration time: its future dirty suffix
-	// remains pending. Reopening must not increment generation or move the prefix.
+	// The unbuilt dirty suffix must stay pending on reopen.
 	if err != nil || state.InputGeneration != 5 || state.DirtyFrom == nil || *state.DirtyFrom != "2026-09-08" {
-		t.Fatalf("reopen repeated migration=%+v err=%v", state, err)
+		t.Fatalf("reopen changed pending coverage=%+v err=%v", state, err)
 	}
 }

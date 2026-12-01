@@ -526,7 +526,13 @@ func TestProductHTTPLongHistoryDefaultAndMaximumPages(t *testing.T) {
 	}})
 	id := receipt.ProductIDs[0]
 	for range 26 {
-		if _, err := gui.AppendProductValuation(t.Context(), liquidity.AppendProductValuationRequest{ProductID: id, Amount: "110", ObservedAt: "2026-09-29T12:00:00Z", MutationID: domain.NewProductOperationID().String()}); err != nil {
+		command := application.ProductValuationCommand{ProductID: domain.ProductContractID(id), Amount: "110", ObservedAt: "2026-09-29T12:00:00Z"}
+		preview, token, err := gui.PreviewProductValuation(t.Context(), command)
+		if err != nil {
+			t.Fatal(err)
+		}
+		command.ObservedAt = preview.Command.ObservedAt
+		if _, err := gui.CommitProductValuation(t.Context(), command, domain.NewProductOperationID().String(), preview.ReviewedStateHash, token); err != nil {
 			t.Fatal(err)
 		}
 	}

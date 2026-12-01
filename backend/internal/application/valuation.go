@@ -904,7 +904,7 @@ func historicalInstrumentCoverageCompleteAtMarketDate(instrument domain.Instrume
 			if _, verifiedClose := closes[date]; verifiedClose {
 				continue
 			}
-			// A verified exchange closure supersedes a legacy pending fetch.
+			// A verified exchange closure supersedes a pending fetch.
 			if domain.InstrumentExchangeHoliday(domain.InstrumentType(item.InstrumentType), item.Market, date) {
 				continue
 			}
@@ -1090,9 +1090,6 @@ func historicalInstrumentQualityMatches(quote domain.InstrumentQuote) bool {
 	timestampBasis := strings.TrimSpace(quote.TimestampBasis)
 	if priceBasis == "" || policy == "" || timestampBasis == "" || priceBasis == string(PriceBasisUnsupported) || priceBasis == string(PriceBasisYahooCloseUnverified) {
 		return false
-	}
-	if archived, valid := domain.ArchivedInstrumentQuality(strings.ToLower(strings.TrimSpace(quote.SourceKey)), priceBasis, policy, timestampBasis); archived {
-		return valid
 	}
 	switch strings.ToLower(strings.TrimSpace(quote.SourceKey)) {
 	case domain.CoinGeckoProviderKey:

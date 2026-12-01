@@ -166,18 +166,20 @@ func (s *Service) UpdateProductTerms(ctx context.Context, request UpdateProductT
 	return fromProductDetail(detail), nil
 }
 
-func (s *Service) AppendProductValuation(ctx context.Context, request AppendProductValuationRequest) (ProductDetailDTO, error) {
-	productID, err := domain.ParseProductContractID(strings.TrimSpace(request.ProductID))
+func (s *Service) PreviewProductValuation(ctx context.Context, command application.ProductValuationCommand) (ProductValuationPreviewDTO, string, error) {
+	preview, token, err := s.app.PreviewProductValuationGuarded(ctx, command)
 	if err != nil {
-		return ProductDetailDTO{}, apierror.Wrap(err)
+		return ProductValuationPreviewDTO{}, "", apierror.Wrap(err)
 	}
-	detail, err := s.app.AppendProductValuation(ctx, application.AppendProductValuationInput{
-		ProductID: productID, Amount: request.Amount, ObservedAt: request.ObservedAt, MutationID: request.MutationID,
-	})
+	return FromProductValuationPreview(preview), token, nil
+}
+
+func (s *Service) CommitProductValuation(ctx context.Context, command application.ProductValuationCommand, mutationID, reviewedStateHash, previewToken string) (ProductValuationReceiptDTO, error) {
+	receipt, err := s.app.CommitProductValuationGuarded(ctx, command, mutationID, reviewedStateHash, previewToken)
 	if err != nil {
-		return ProductDetailDTO{}, apierror.Wrap(err)
+		return ProductValuationReceiptDTO{}, apierror.Wrap(err)
 	}
-	return fromProductDetail(detail), nil
+	return FromProductValuationReceipt(receipt), nil
 }
 
 func (s *Service) PreviewProductOperation(ctx context.Context, request ProductCommandRequest) (ProductOperationPreviewDTO, error) {

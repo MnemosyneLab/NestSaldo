@@ -216,7 +216,7 @@ func TestFixtureELockedProductValuationAndLoss(t *testing.T) {
 		t.Fatalf("open locked: %v", err)
 	}
 	productID := openReceipt.ProductIDs[0]
-	if _, err := service.AppendProductValuation(ctx, AppendProductValuationInput{ProductID: productID, Amount: "9800", ObservedAt: "2026-09-20T04:00:00Z", MutationID: domain.NewProductOperationID().String()}); err != nil {
+	if _, err := postReviewedValuation(ctx, service, ProductValuationCommand{ProductID: productID, Amount: "9800", ObservedAt: "2026-09-20T04:00:00Z"}, domain.NewProductOperationID().String()); err != nil {
 		t.Fatalf("valuation: %v", err)
 	}
 	detail, err := service.Product(ctx, productID)
@@ -522,10 +522,10 @@ func TestValuationMutationConflictsWhenAmountChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	mutationID := domain.NewProductOperationID().String()
-	if _, err := service.AppendProductValuation(ctx, AppendProductValuationInput{ProductID: receipt.ProductIDs[0], Amount: "11000", ObservedAt: "2026-09-20T04:00:00Z", MutationID: mutationID}); err != nil {
+	if _, err := postReviewedValuation(ctx, service, ProductValuationCommand{ProductID: receipt.ProductIDs[0], Amount: "11000", ObservedAt: "2026-09-20T04:00:00Z"}, mutationID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.AppendProductValuation(ctx, AppendProductValuationInput{ProductID: receipt.ProductIDs[0], Amount: "12000", ObservedAt: "2026-09-20T04:00:00Z", MutationID: mutationID}); err == nil || err.(*domain.Error).Code != domain.ErrConflict {
+	if _, err := postReviewedValuation(ctx, service, ProductValuationCommand{ProductID: receipt.ProductIDs[0], Amount: "12000", ObservedAt: "2026-09-20T04:00:00Z"}, mutationID); err == nil || err.(*domain.Error).Code != domain.ErrConflict {
 		t.Fatalf("changed valuation mutation error = %v", err)
 	}
 }
@@ -1108,4 +1108,12 @@ func depositPolicyForMaturity(date string) ProductPolicyInput {
 	policy := depositPolicy()
 	policy.UnlockOn = strPtr(date)
 	return policy
+}
+
+func postReviewedValuation(ctx context.Context, service *Service, command ProductValuationCommand, mutationID string) (ProductValuationReceipt, error) {
+	preview, token, err := service.PreviewProductValuationGuarded(ctx, command)
+	if err != nil {
+		return ProductValuationReceipt{}, err
+	}
+	return service.CommitProductValuationGuarded(ctx, preview.Command, mutationID, preview.ReviewedStateHash, token)
 }

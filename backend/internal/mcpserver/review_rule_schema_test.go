@@ -1,12 +1,9 @@
 package mcpserver
 
 import (
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/agentcapability"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/agentguidance"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"github.com/google/uuid"
-	"os"
 	"strings"
 	"testing"
 )
@@ -88,29 +85,5 @@ func TestSkillReviewRuleRecipeRunsWithoutSourceOnlySpec(t *testing.T) {
 	raw, _ := jsoncodec.Marshal(rules)
 	if !strings.Contains(string(raw), "Synthetic shared recipe") {
 		t.Fatal("recipe did not create a readable rule")
-	}
-}
-
-func TestSharedRecipeEntriesMatchOptionalRegistryTools(t *testing.T) {
-	s, _, _ := fixture(t)
-	registry := s.toolRegistry(ReadWrite)
-	raw, err := os.ReadFile("../agentguidance/recipes.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var entries []struct {
-		Tool string `json:"tool"`
-	}
-	if err := jsoncodec.Unmarshal(raw, &entries); err != nil {
-		t.Fatal(err)
-	}
-	for _, entry := range entries {
-		d, err := registry.Definition(entry.Tool)
-		if err != nil || d.ToolGroup() == agentcapability.CoreTools {
-			t.Fatalf("missing/nonoptional recipe entry %s: %v", entry.Tool, err)
-		}
-		if agentguidance.Description(d.Name, d.Description) == d.Description {
-			t.Fatalf("recipe unreachable: %s", d.Name)
-		}
 	}
 }

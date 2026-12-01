@@ -42,6 +42,11 @@ func TestOpenRejectsUnsupportedVersionsWithoutWriting(t *testing.T) {
 			if _, err := seed.Exec(fmt.Sprintf("CREATE TABLE marker(value TEXT); INSERT INTO marker VALUES('preserve'); PRAGMA application_id = %d; PRAGMA user_version = %d", testCase.application, version)); err != nil {
 				t.Fatal(err)
 			}
+			if version == 23 {
+				if _, err := seed.Exec(`PRAGMA journal_mode=WAL`); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if err := seed.Close(); err != nil {
 				t.Fatal(err)
 			}

@@ -35,7 +35,7 @@ func (db *DB) establishReviewGenesis() {
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM households`).Scan(&households); err != nil || households != 0 {
 		return
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM investment_review_episodes)+(SELECT count(*) FROM investment_review_episode_events)+(SELECT count(*) FROM investment_review_mutation_receipts)+(SELECT count(*) FROM investment_review_legacy_state)+(SELECT count(*) FROM investment_review_legacy_quarantine)+(SELECT count(*) FROM review_temporal_checkpoints)`).Scan(&prior); err != nil || prior != 0 {
+	if err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM investment_review_episodes)+(SELECT count(*) FROM investment_review_episode_events)+(SELECT count(*) FROM investment_review_mutation_receipts)+(SELECT count(*) FROM review_temporal_checkpoints)`).Scan(&prior); err != nil || prior != 0 {
 		return
 	}
 	var version int64

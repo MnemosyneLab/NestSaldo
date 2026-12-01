@@ -110,7 +110,7 @@ func (s *Service) planMarketDataRepair(ctx context.Context) (HistoryRepairPlan, 
 	if err != nil {
 		return HistoryRepairPlan{}, historyRepairInputs{}, err
 	}
-	for index, item := range coverage {
+	for _, item := range coverage {
 		item.CloseMarketDates = append(item.CloseMarketDates, agentDates[item.InstrumentID]...)
 		marketFinalized := finalized
 		switch {
@@ -131,22 +131,6 @@ func (s *Service) planMarketDataRepair(ctx context.Context) (HistoryRepairPlan, 
 					return HistoryRepairPlan{}, historyRepairInputs{}, err
 				}
 			}
-		}
-		if item.ProviderKey == YahooFinanceProviderKey {
-			// Older versions cached missing bars as no-observation even for
-			// recent trading dates. Recheck those dates through normal sync.
-			var confirmed []string
-			for _, date := range item.NoObservationDates {
-				if !instrumentKnownClosedDate(item, date) && domain.YahooEquityCloseMayBePending(domain.InstrumentType(item.InstrumentType), item.Market, date, marketFinalized) {
-					item.UnverifiedDates = append(item.UnverifiedDates, date)
-				} else {
-					confirmed = append(confirmed, date)
-				}
-			}
-			item.NoObservationDates = confirmed
-			// Keep agent dates out of the reusable coverage slice here.
-			coverage[index].NoObservationDates = item.NoObservationDates
-			coverage[index].UnverifiedDates = item.UnverifiedDates
 		}
 		start := starts[item.InstrumentID]
 		if start == "" {
@@ -582,7 +566,7 @@ func (s *Service) rebuildDirtySnapshots(ctx context.Context, through string) (in
 		yesterday = min(yesterday, through)
 	}
 	from, to, ok := dirtySnapshotRange(state, HistoryRepairPlan{OriginLocalDate: originDate, YesterdayLocal: yesterday})
-	// Recover ready but incomplete snapshots even if an older build cleared
+	// Recover ready but incomplete snapshots even after a builder advanced
 	// the dirty cursor. Rebuilding still uses the generation-aware publisher.
 	incompleteIssues, err := s.incompleteSnapshotHealth(ctx, origin, HistoryRepairPlan{OriginLocalDate: originDate, YesterdayLocal: yesterday}, nil)
 	if err != nil {

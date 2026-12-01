@@ -414,7 +414,7 @@ func (r HistoricalReplay) Snapshot(ctx context.Context, origin *domain.HistoryOr
 				// A correction may be fetched after the household day closed while
 				// its economic effective time is historical. Keep all immutable facts
 				// here; the historical valuation resolver applies the requested
-				// finalized market-date label and rejects realtime/legacy observations.
+				// finalized market-date label and rejects intraday observations.
 				snapshot.InstrumentQuotes = append(snapshot.InstrumentQuotes, quote)
 			}
 		}

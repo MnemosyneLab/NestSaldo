@@ -478,7 +478,7 @@ func TestYahooHistoryFailClosedIsPartialNotInvented(t *testing.T) {
 	}
 }
 
-func TestYahooSyncRetriesLegacyAbsenceAndReportsPendingDate(t *testing.T) {
+func TestYahooSyncRetriesPendingDateAndReportsBlocker(t *testing.T) {
 	t.Parallel()
 	missing := DateRange{Start: "2026-09-08", End: "2026-09-08"}
 	equity := &syncFakeProvider{key: YahooFinanceProviderKey, history: func(_ context.Context, _ InstrumentMarketIdentity, rng DateRange, _ int) (MappingOutcome[InstrumentDailyObservation], error) {
@@ -499,7 +499,7 @@ func TestYahooSyncRetriesLegacyAbsenceAndReportsPendingDate(t *testing.T) {
 		HouseholdID: household.ID, InstrumentID: instrument.ID, ProviderKey: YahooFinanceProviderKey, ProviderSymbol: "AAPL",
 		QuoteCurrency: "USD", Market: "US", Status: string(MappingMapped), Adapter: "go-yfinance",
 		SourcePolicy: string(PriceBasisYahooClose), FetchedAt: service.clock().Add(-time.Minute),
-		VerifiedRanges: []sqlite.DateSpan{{Start: string(missing.Start), End: string(missing.End)}},
+		PendingRanges: []sqlite.DateSpan{{Start: string(missing.Start), End: string(missing.End)}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -515,7 +515,7 @@ func TestYahooSyncRetriesLegacyAbsenceAndReportsPendingDate(t *testing.T) {
 		}
 	}
 	if !repairable {
-		t.Fatalf("legacy gap missing from health: %+v", health.Issues)
+		t.Fatalf("pending gap missing from health: %+v", health.Issues)
 	}
 	if _, err := service.StartMarketDataSync(ctx, SyncRequest{Scope: SyncScopeInstrument, InstrumentID: instrument.ID.String()}); err != nil {
 		t.Fatal(err)

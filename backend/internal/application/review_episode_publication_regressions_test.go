@@ -1,6 +1,7 @@
 package application
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -84,7 +85,7 @@ func TestReviewPublicationMaterialEditKeepsOriginalTriggerSnapshotAcrossUnknownT
 	}
 }
 
-func TestReviewPublicationRetainsLegacyAcknowledgedEpisodeWithoutTriggerEvidence(t *testing.T) {
+func TestReviewPublicationRetainsAcknowledgedEpisodeWithUnavailableTriggerEvidence(t *testing.T) {
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-10-01", "1")
 	requireDailyReviewPrices(t, &f)
 	importReviewDailyClose(t, f, "2026-10-01", "100")
@@ -95,7 +96,7 @@ func TestReviewPublicationRetainsLegacyAcknowledgedEpisodeWithoutTriggerEvidence
 	f.day(t, "2026-10-11")
 	spec := unknownThenTruePriceChangeSpec()
 	allowDailyReviewCrypto(&spec.Predicate)
-	rule := saveSyntheticReviewRule(t, f, "Synthetic legacy trigger", spec)
+	rule := saveSyntheticReviewRule(t, f, "Synthetic trigger with missing evidence", spec)
 	if _, err := f.s.ReconcileInvestmentReviewsV2(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -108,13 +109,12 @@ func TestReviewPublicationRetainsLegacyAcknowledgedEpisodeWithoutTriggerEvidence
 	if _, err := f.s.AcknowledgeReviewEpisodeV2(t.Context(), episodeID, string(domain.NewMutationID()), 1); err != nil {
 		t.Fatal(err)
 	}
-	// Model the pre-trigger-snapshot projection: the current window and first
-	// hit were stored, but there is no TriggerWindow or trigger-day result.
-	legacyEvidence := `{"Window":{"truth":"true","windowStart":"2026-10-10","windowEnd":"2026-10-10","hitCount":1},"FirstHitOn":"2026-10-10","Coverage":[]}`
-	if _, err := f.db.SQL.Exec(`UPDATE investment_review_episodes SET evidence_json=? WHERE id=?`, legacyEvidence, episodeID); err != nil {
+	// Remove the opening evidence to exercise the integrity fallback.
+	incompleteEvidence := `{"Window":{"truth":"true","windowStart":"2026-10-10","windowEnd":"2026-10-10","hitCount":1},"FirstHitOn":"2026-10-10","Coverage":[]}`
+	if _, err := f.db.SQL.Exec(`UPDATE investment_review_episodes SET evidence_json=? WHERE id=?`, incompleteEvidence, episodeID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.db.SQL.Exec(`UPDATE investment_review_episode_events SET payload_json=? WHERE episode_id=? AND kind='opened'`, legacyEvidence, episodeID); err != nil {
+	if _, err := f.db.SQL.Exec(`UPDATE investment_review_episode_events SET payload_json=? WHERE episode_id=? AND kind='opened'`, incompleteEvidence, episodeID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.db.SQL.Exec(`DELETE FROM instrument_quotes WHERE id=?`, triggerQuoteID); err != nil {
@@ -138,8 +138,9 @@ func TestReviewPublicationRetainsLegacyAcknowledgedEpisodeWithoutTriggerEvidence
 		t.Fatalf("unavailable trigger was fabricated or episode handling was lost: id=%s trigger=%s first=%s ack=%q evidence=%+v", gotID, gotTriggered, firstHit, acknowledged, unavailable)
 	}
 	page, err := f.s.ListReviewDailyEvidenceV2(t.Context(), episodeID, "", 10)
-	if err != nil || len(page.Items) != 1 || page.Items[0].On != "2026-10-10" || page.Items[0].Truth != domain.ReviewUnknown {
-		t.Fatalf("current corrected daily evidence should remain truthfully unknown: %+v %v", page, err)
+	var failure *domain.Error
+	if !errors.As(err, &failure) || failure.Code != domain.ErrUnavailable || len(page.Items) != 0 {
+		t.Fatalf("missing opening evidence must stay unavailable: %+v %v", page, err)
 	}
 
 	// Reconcile a separate instrument/rule in the same household after the
@@ -162,7 +163,7 @@ func TestReviewPublicationRetainsLegacyAcknowledgedEpisodeWithoutTriggerEvidence
 	otherRule := saveSyntheticReviewRule(t, f, "Unrelated synthetic group", otherSpec)
 	f.day(t, "2026-10-13")
 	if _, err := f.s.ReconcileInvestmentReviewsV2(t.Context()); err != nil {
-		t.Fatalf("unrelated group failed to reconcile beside legacy episode: %v", err)
+		t.Fatalf("unrelated group failed to reconcile beside incomplete episode: %v", err)
 	}
 	alerts, err := f.s.ListReviewAlertGroupsV2(t.Context(), domain.ReviewAlertFilter{Status: "all"}, "", 20)
 	if err != nil {
@@ -191,10 +192,10 @@ func TestReviewPublicationRetainsLegacyAcknowledgedEpisodeWithoutTriggerEvidence
 	}
 	var repaired storedReviewEpisodeEvidence
 	if err := jsoncodec.Unmarshal([]byte(evidenceJSON), &repaired); err != nil || repaired.TriggerWindow.WindowStart != "2026-10-10" || repaired.TriggerWindow.WindowEnd != "2026-10-10" || repaired.TriggerResult == nil || repaired.TriggerResult.On != "2026-10-10" || repaired.TriggerResult.Truth != domain.ReviewTrue {
-		t.Fatalf("later same-version evidence did not repair the legacy trigger snapshot: %+v %v", repaired, err)
+		t.Fatalf("later same-version evidence did not reconstruct the trigger snapshot: %+v %v", repaired, err)
 	}
 	var repairedID, repairedTrigger, repairedAck string
 	if err := f.db.SQL.QueryRow(`SELECT id,triggered_on,acknowledged_at FROM investment_review_episodes WHERE id=?`, episodeID).Scan(&repairedID, &repairedTrigger, &repairedAck); err != nil || repairedID != episodeID || repairedTrigger != "2026-10-10" || repairedAck == "" {
-		t.Fatalf("legacy evidence repair changed identity/trigger/ack: id=%s trigger=%s ack=%q err=%v", repairedID, repairedTrigger, repairedAck, err)
+		t.Fatalf("evidence repair changed identity/trigger/ack: id=%s trigger=%s ack=%q err=%v", repairedID, repairedTrigger, repairedAck, err)
 	}
 }

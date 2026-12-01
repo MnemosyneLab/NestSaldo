@@ -83,9 +83,6 @@ func verifySchema(ctx context.Context, query schemaQuery) error {
 	if err := verifyAgentClosureSchema(ctx, query); err != nil {
 		return err
 	}
-	if err := verifyReviewPrioritySchema(ctx, query); err != nil {
-		return err
-	}
 	tables := expectedSchemaTables()
 
 	tableNames := make([]string, 0, len(tables))

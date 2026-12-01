@@ -598,7 +598,7 @@ func contextQuoteEvidence(kind string, old *HistoricalOverviewEvidence, p domain
 }
 func contextObservationKind(v string) string {
 	switch v {
-	case string(InstrumentObservationManual), string(InstrumentObservationRealtime), string(InstrumentObservationClose), string(InstrumentObservationLegacy), string(FXObservationLatest), string(FXObservationDailyReference), "nav":
+	case string(InstrumentObservationManual), string(InstrumentObservationRealtime), string(InstrumentObservationClose), string(FXObservationLatest), string(FXObservationDailyReference), "nav":
 		return v
 	default:
 		return "unavailable"

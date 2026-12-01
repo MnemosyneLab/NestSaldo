@@ -12,7 +12,7 @@ func TestReviewAcknowledgementV2MutatesOnlyEpisodeHandling(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rule, err := s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic", Enabled: true, Severity: "notice", Spec: syntheticHistoricalReviewSpec()})
+	rule, err := s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic", Enabled: true, Severity: "p2", Spec: syntheticHistoricalReviewSpec()})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -105,14 +105,7 @@ func (r *Repository) ListReviewDailyEvidenceV2(ctx context.Context, householdID 
 	// episode to open, including its false and unknown votes.
 	firstOn := storedEvidence.TriggerWindow.WindowStart
 	if firstOn == "" {
-		// Compatibility for an episode created before trigger windows were
-		// stored. A normal reconciliation rebuilds its projection from history.
-		width := reviewDailyEvidenceWindowWidth(spec.TriggerPolicy)
-		triggerDay, err := time.Parse(time.DateOnly, triggeredOn)
-		if err != nil {
-			return empty, &domain.Error{Code: domain.ErrIntegrity, Message: "stored review trigger date is invalid"}
-		}
-		firstOn = triggerDay.AddDate(0, 0, 1-width).Format(time.DateOnly)
+		return empty, &domain.Error{Code: domain.ErrUnavailable, Message: "review opening evidence is unavailable"}
 	}
 	if _, err := time.Parse(time.DateOnly, firstOn); err != nil || firstOn > triggeredOn || firstOn > latest {
 		return empty, &domain.Error{Code: domain.ErrIntegrity, Message: "stored review evidence range is invalid"}
@@ -194,15 +187,4 @@ func (r *Repository) ListReviewDailyEvidenceV2(ctx context.Context, householdID 
 		return empty, err
 	}
 	return result, nil
-}
-
-func reviewDailyEvidenceWindowWidth(policy domain.ReviewTriggerPolicy) int {
-	switch policy.Kind {
-	case "consecutive":
-		return policy.Count
-	case "rolling":
-		return policy.WindowDays
-	default:
-		return 1
-	}
 }

@@ -17,7 +17,7 @@ import (
 
 // Exercise the legacy and guarded receipts at the normal SQLite open boundary.
 func TestValuationReceiptReopen(t *testing.T) {
-	for _, mode := range []string{"legacy", "standalone", "linked"} {
+	for _, mode := range []string{"standalone", "linked"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := context.Background()
 			path := filepath.Join(t.TempDir(), "synthetic.db")
@@ -36,11 +36,6 @@ func TestValuationReceiptReopen(t *testing.T) {
 			command := application.ProductValuationCommand{ProductID: productID, Amount: amount, ObservedAt: now.Format(time.RFC3339Nano)}
 			mutationID := domain.NewProductOperationID().String()
 			switch mode {
-			case "legacy":
-				_, err = app.AppendProductValuation(ctx, application.AppendProductValuationInput{
-					ProductID: productID, Amount: amount, ObservedAt: command.ObservedAt, MutationID: mutationID,
-				})
-				requireValuationTest(t, err)
 			case "standalone":
 				preview, token, err := app.PreviewProductValuationGuarded(ctx, command)
 				requireValuationTest(t, err)
@@ -77,7 +72,7 @@ func TestValuationReceiptReopen(t *testing.T) {
 				Command *application.ProductValuationCommand `json:"command"`
 			}
 			requireValuationTest(t, jsoncodec.Unmarshal([]byte(request), &saved))
-			if (saved.Command == nil) != (mode == "legacy") {
+			if saved.Command == nil {
 				t.Fatalf("unexpected stored request shape: %s", request)
 			}
 			if saved.Command != nil {
@@ -85,8 +80,7 @@ func TestValuationReceiptReopen(t *testing.T) {
 				if fullDigest != valuationCommandDigest(t, command) {
 					t.Fatal("saved command differs from the reviewed command")
 				}
-				// The legacy verifier omitted the optional link from this hash.
-				// An unlinked guarded command retains the original three fields.
+				// An unlinked command has only the three valuation fields.
 				saved.Command.ReconciliationLink = nil
 				unlinkedDigest := valuationCommandDigest(t, *saved.Command)
 				if fullDigest != digest || (unlinkedDigest == digest) != (mode == "standalone") {

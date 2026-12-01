@@ -2,8 +2,6 @@ package mcpserver
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -59,15 +57,9 @@ var skillSchemaExamples = map[string]map[string][]string{
 	},
 }
 
-func TestSkillAllToolExamplesMatchRegisteredSchemas(t *testing.T) {
+func TestToolRequestsMatchRegisteredSchemas(t *testing.T) {
 	s, _, _ := fixture(t)
 	registry := s.toolRegistry(ReadWrite)
-	root := filepath.Join("..", "..", "skills", "nestworth", "references")
-	files, err := filepath.Glob(filepath.Join(root, "*.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	examples := regexp.MustCompile("(?s)<!-- example: ([a-z0-9-]+) -->\\s*```json\\n(.*?)\\n```")
 	placeholder := regexp.MustCompile(`\$\{([^}]+)\}`)
 	values := map[string]string{
 		"effectiveAt": "2026-09-28T12:00:00Z", "actualRFC3339Time": "2026-09-28T12:00:00Z",
@@ -87,14 +79,8 @@ func TestSkillAllToolExamplesMatchRegisteredSchemas(t *testing.T) {
 		}
 	}
 	checked := 0
-	for _, file := range files {
-		raw, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		reference := strings.TrimSuffix(filepath.Base(file), ".md")
-		for _, match := range examples.FindAllStringSubmatch(string(raw), -1) {
-			name := match[1]
+	for reference, requests := range toolRequestFixtures(t) {
+		for name, raw := range requests {
 			key := reference + "/" + name
 			tool := ""
 			for candidate, names := range skillSchemaExamples[reference] {
@@ -110,7 +96,7 @@ func TestSkillAllToolExamplesMatchRegisteredSchemas(t *testing.T) {
 			}
 			routed[key] = true
 			t.Run(key, func(t *testing.T) {
-				text := placeholder.ReplaceAllStringFunc(match[2], func(p string) string {
+				text := placeholder.ReplaceAllStringFunc(string(raw), func(p string) string {
 					k := placeholder.FindStringSubmatch(p)[1]
 					if v, ok := values[k]; ok {
 						return v
@@ -135,7 +121,7 @@ func TestSkillAllToolExamplesMatchRegisteredSchemas(t *testing.T) {
 					t.Fatal(err)
 				}
 				if err := resolved.Validate(&input); err != nil {
-					t.Fatalf("%s schema rejects shipped example: %v", tool, err)
+					t.Fatalf("%s schema rejects request fixture: %v", tool, err)
 				}
 			})
 			checked++
@@ -152,49 +138,12 @@ func TestSkillAllToolExamplesMatchRegisteredSchemas(t *testing.T) {
 	t.Logf("registered-schema validation: %d tool examples", checked)
 }
 
-func TestSkillToolInventoryCoversRegisteredTools(t *testing.T) {
-	s, _, _ := fixture(t)
-	files, err := filepath.Glob(filepath.Join("..", "..", "skills", "nestworth", "references", "*.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := ""
-	for _, path := range files {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		text += "\n" + string(raw)
-	}
-	for _, tool := range s.toolRegistry(ReadWrite).Definitions() {
-		if !regexp.MustCompile(`\b` + regexp.QuoteMeta(tool.Name) + `\b`).MatchString(text) {
-			t.Errorf("actual tool absent from skill references: %s", tool.Name)
-		}
-	}
-}
-
 func TestSkillSharedReadPageDefaultsAndShape(t *testing.T) {
 	s, _, _ := fixture(t)
 	if _, err := s.Enable(ReadWrite); err != nil {
 		t.Fatal(err)
 	}
 	client := connect(t, s)
-	guide, err := os.ReadFile(filepath.Join("..", "..", "skills", "nestworth", "references", "paging-and-batches.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, phrase := range []string{"Ordinary initial business reads and every continuation | 25 / 100", "Financial context/comparison/focused-item initial sections | Up to 25 per selected section within 24 KiB / 100", "get_read_page({cursor, limit?})", "items/page", "5 minutes", "4 MiB", "8 MiB per capture", "32,768", "16 MiB / 8", "2 builders", "10-second", "65,536", "read_expired/read_revoked", "context_expired/context_revoked"} {
-		if !strings.Contains(string(guide), phrase) {
-			t.Errorf("contract guidance missing: %s", phrase)
-		}
-	}
-	marketGuide, err := os.ReadFile(filepath.Join("..", "..", "skills", "nestworth", "references", "market-data.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(marketGuide), "Comparison pages default to 25 rows") || !strings.Contains(string(marketGuide), "get_read_page({cursor, limit?})") {
-		t.Error("market comparison guide differs from the shared default/continuation contract")
-	}
 	marketDefinition, err := s.toolRegistry(ReadWrite).Definition("compare_market_data_import")
 	if err != nil {
 		t.Fatal(err)
@@ -291,22 +240,5 @@ func TestSkillOptionalBooleanFiltersRejectNull(t *testing.T) {
 				t.Fatalf("omitted boolean: %v", err)
 			}
 		})
-	}
-}
-
-func TestSkillOmittedOperationRecoveryMatchesDerivation(t *testing.T) {
-	raw, err := os.ReadFile("../../skills/nestworth/references/recovery.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	const plan = "11111111-1111-4111-8111-111111111111"
-	derived, err := derivedCommitPlanOperationID(plan)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, text := range []string{commitPlanOperationNamespace.String(), plan, derived, "uuid.uuid5(namespace, str(uuid.UUID(plan_id)))", "without submitting", "Missing/pending/unknown receipts do not prove non-execution"} {
-		if !strings.Contains(string(raw), text) {
-			t.Errorf("recovery recipe missing %q", text)
-		}
 	}
 }

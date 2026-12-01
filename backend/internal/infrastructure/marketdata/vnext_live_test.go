@@ -10,8 +10,8 @@ import (
 )
 
 func TestControlledLiveProviderChecks(t *testing.T) {
-	if os.Getenv("NESTWORTH_LIVE_MARKET_DATA") != "1" {
-		t.Skip("NOT RUN: set NESTWORTH_LIVE_MARKET_DATA=1 for controlled live provider HTTP")
+	if os.Getenv("NESTWORTHUI_LIVE_MARKET_DATA") != "1" {
+		t.Skip("NOT RUN: set NESTWORTHUI_LIVE_MARKET_DATA=1 for controlled live provider HTTP")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()

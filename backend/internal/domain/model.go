@@ -19,7 +19,6 @@ const (
 	ErrNotFound                     ErrorCode = "not_found"
 	ErrConflict                     ErrorCode = "conflict"
 	ErrUnsupportedDB                ErrorCode = "unsupported_database"
-	ErrMigration                    ErrorCode = "migration_failed"
 	ErrIntegrity                    ErrorCode = "integrity_failed"
 	ErrUnavailable                  ErrorCode = "unavailable"
 	ErrDatabaseIncompatible         ErrorCode = "database_incompatible"
@@ -264,7 +263,7 @@ var currencyFractionDigits = map[CurrencyCode]int{
 
 // CurrencyFractionDigits returns the number of fraction digits used when
 // displaying an amount in this currency. Unknown codes default to 2 so a
-// legacy persisted value still has a readable presentation.
+// syntactically valid currency code still has a readable presentation.
 func CurrencyFractionDigits(code CurrencyCode) int {
 	if places, ok := currencyFractionDigits[code]; ok {
 		return places

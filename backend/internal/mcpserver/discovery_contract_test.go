@@ -120,7 +120,7 @@ func TestExternalDiscoveryContractSnapshot(t *testing.T) {
 					t.Errorf("%s: unreviewed tool %s: sha256=%s", mode, name, got[name])
 				}
 			}
-			// Instructions are shared by the external and in-process adapters.
+			// The published instructions come from the tool registry.
 			registry := s.toolRegistry(mode)
 			if client.InitializeResult().Instructions != registry.Instructions() {
 				t.Error("shared/external instructions differ")
@@ -136,9 +136,8 @@ func TestExternalDiscoveryContractSnapshot(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				// Effect is host policy and intentionally absent from the wire.
-				// The generic Response schema stays local for the in-process
-				// adapter; the wire omits it because strict clients reject it.
+				// Effect is internal and intentionally absent from the wire.
+				// The registry's generic Response schema is omitted on the wire.
 				localObject := jsonObject(t, json.RawMessage(local))
 				if listed.Tools[i].OutputSchema == nil && readOutputSchema(d.Name) == nil {
 					delete(localObject, "outputSchema")

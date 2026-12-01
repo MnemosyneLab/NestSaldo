@@ -65,9 +65,7 @@ func TestProductLongHistoryKeepsPaginationAndFinancialTimeChecks(t *testing.T) {
 	for index := 0; index < 101; index++ {
 		observed := now.Add(2*time.Hour + time.Duration(index)*time.Minute)
 		s.setClock(func() time.Time { return observed })
-		_, err := s.AppendProductValuation(ctx, AppendProductValuationInput{
-			ProductID: opened.ProductIDs[0], Amount: "10000", ObservedAt: observed.Format(time.RFC3339), MutationID: domain.NewProductOperationID().String(),
-		})
+		_, err := postReviewedValuation(ctx, s, ProductValuationCommand{ProductID: opened.ProductIDs[0], Amount: "10000", ObservedAt: observed.Format(time.RFC3339)}, domain.NewProductOperationID().String())
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -190,7 +190,7 @@ func (s *Service) PreviewProductValuationGuarded(ctx context.Context, command Pr
 	if strings.TrimSpace(command.ObservedAt) == "" {
 		command.ObservedAt = now.UTC().Format(time.RFC3339Nano)
 	}
-	prepared, err := s.prepareProductValuation(ctx, AppendProductValuationInput{ProductID: command.ProductID, Amount: command.Amount, ObservedAt: command.ObservedAt}, now)
+	prepared, err := s.prepareProductValuation(ctx, command, now)
 	if err != nil {
 		return ProductValuationPreview{}, "", err
 	}
@@ -265,7 +265,7 @@ func (s *Service) CommitProductValuationGuarded(ctx context.Context, command Pro
 		return ProductValuationReceipt{}, productReviewedTimeError()
 	}
 	now := s.clock()
-	prepared, err := s.prepareProductValuation(ctx, AppendProductValuationInput{ProductID: command.ProductID, Amount: command.Amount, ObservedAt: command.ObservedAt}, now)
+	prepared, err := s.prepareProductValuation(ctx, command, now)
 	if err != nil {
 		return ProductValuationReceipt{}, err
 	}

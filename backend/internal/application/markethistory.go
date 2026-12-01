@@ -65,7 +65,6 @@ const (
 	InstrumentObservationManual   InstrumentObservationKind = "manual"
 	InstrumentObservationRealtime InstrumentObservationKind = "realtime"
 	InstrumentObservationClose    InstrumentObservationKind = "close"
-	InstrumentObservationLegacy   InstrumentObservationKind = "legacy"
 )
 
 type FXObservationKind string
@@ -74,7 +73,6 @@ const (
 	FXObservationManual         FXObservationKind = "manual"
 	FXObservationLatest         FXObservationKind = "latest"
 	FXObservationDailyReference FXObservationKind = "daily_reference"
-	FXObservationLegacy         FXObservationKind = "legacy"
 )
 
 type ResponseEvidence struct {

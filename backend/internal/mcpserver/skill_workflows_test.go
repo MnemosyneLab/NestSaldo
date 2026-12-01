@@ -2,9 +2,9 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -17,26 +17,24 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// Exercise the shipped argument examples themselves, so a contract change
-// cannot leave a valid-looking but unusable user recipe unnoticed.
-func skillExample(t *testing.T, reference, name string, values map[string]string) map[string]any {
+func toolRequestFixtures(t *testing.T) map[string]map[string]json.RawMessage {
 	t.Helper()
-	path := filepath.Join("..", "..", "skills", "nestworth", "references", reference+".md")
-	content, err := os.ReadFile(path)
+	data, err := os.ReadFile("testdata/tool-requests.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, rest, ok := strings.Cut(string(content), "<!-- example: "+name+" -->")
-	if !ok {
-		t.Fatalf("missing skill example %s in %s", name, path)
+	var requests map[string]map[string]json.RawMessage
+	if err := jsoncodec.Unmarshal(data, &requests); err != nil {
+		t.Fatal(err)
 	}
-	_, rest, ok = strings.Cut(rest, "```json\n")
-	if !ok {
-		t.Fatalf("missing JSON for %s", name)
-	}
-	raw, _, ok := strings.Cut(rest, "\n```")
-	if !ok {
-		t.Fatalf("unterminated JSON for %s", name)
+	return requests
+}
+
+func skillExample(t *testing.T, group, name string, values map[string]string) map[string]any {
+	t.Helper()
+	raw := string(toolRequestFixtures(t)[group][name])
+	if raw == "" {
+		t.Fatalf("missing tool request fixture %s/%s", group, name)
 	}
 	for key, value := range values {
 		encoded, _ := jsoncodec.Marshal(value)

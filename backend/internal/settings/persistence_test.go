@@ -123,7 +123,8 @@ func TestAttachFailureRetainsPreferencesFile(t *testing.T) {
 func TestAttachDoesNotImportSettingsFromAnOlderApp(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "preferences.json")
-	if err := os.WriteFile(path, []byte(`{"schema_version":1,"appearance":"dark","currency":"CNY","coingecko_api_key":"retired-key","r2_access_key":"retired-cloud-key"}`), 0o600); err != nil {
+	original := []byte(`{"schema_version":1,"appearance":"dark","currency":"CNY","coingecko_api_key":"retired-key","r2_access_key":"retired-cloud-key"}`)
+	if err := os.WriteFile(path, original, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	db, err := sqlite.Open(filepath.Join(dir, "ledger.sqlite3"))
@@ -136,9 +137,13 @@ func TestAttachDoesNotImportSettingsFromAnOlderApp(t *testing.T) {
 	if err := store.Attach(repo); err != nil {
 		t.Fatal(err)
 	}
-	got, err := store.Load()
-	if err != nil || got != settings.Default() {
-		t.Fatalf("settings = %+v, %v", got, err)
+	got, status, err := store.LoadWithStatus()
+	if err != nil || got != settings.Default() || status != settings.LoadStatusIncompatible {
+		t.Fatalf("settings = %+v, status %v, %v", got, status, err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || string(after) != string(original) {
+		t.Fatalf("incompatible preferences changed: %v", err)
 	}
 	raw, found, err := repo.LoadConfiguration("settings")
 	if err != nil || !found || strings.Contains(string(raw), "retired") || strings.Contains(string(raw), "r2_access_key") {

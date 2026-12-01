@@ -33,7 +33,7 @@ func prepareReviewPublication(ctx context.Context, capture domain.ReviewProjecti
 			return domain.ReviewPublication{}, err
 		}
 		if rule.Evaluator != domain.ReviewEvaluator {
-			continue // legacy evaluator remains isolated
+			continue
 		}
 		latest, err := domain.ReviewLatestClosedDay(now, rule.Spec.Schedule.Timezone)
 		if err != nil {
@@ -141,7 +141,7 @@ func reviewEpisodeTriggerEvidence(capture domain.ReviewProjectionCapture, rule d
 		}
 	}
 	if stored != nil && stored.OpenedConditionVersion != plan.ConditionVersion {
-		// Legacy episodes have no opening snapshot to reuse. Evidence evaluated
+		// When an opening snapshot is unavailable, evidence evaluated
 		// under a later edited condition cannot stand in for that original
 		// snapshot, so keep it explicitly unavailable until a same-version replay
 		// can reconstruct the opening date.
@@ -217,9 +217,9 @@ func reviewEpisodeTriggerEvidence(capture domain.ReviewProjectionCapture, rule d
 		return stored.TriggerWindow, stored.FirstHitOn, stored.TriggerResult, append([]string{}, stored.TriggerCoverage...), nil
 	}
 	if stored != nil {
-		// Pre-snapshot open episodes remain valid identities even when the
+		// Open episodes retain their identity even when the
 		// opening day's evidence is no longer reproducible. An empty trigger
-		// window/result represents unavailable legacy evidence; a later replay
+		// window/result represents unavailable opening evidence; a later replay
 		// at the same opened condition version replaces it once reconstructable.
 		return domain.ReviewPolicyWindow{}, stored.FirstHitOn, nil, append([]string{}, stored.TriggerCoverage...), nil
 	}

@@ -1,5 +1,5 @@
 // Package analysis exposes the Asset Changes projections. It is
-// intentionally separate from the legacy analytics service, which remains the
+// intentionally separate from the analytics service, which remains the
 // read surface for cost and gain screens.
 package analysis
 

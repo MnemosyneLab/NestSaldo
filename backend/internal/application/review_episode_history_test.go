@@ -8,7 +8,7 @@ import (
 
 func TestReviewEpisodeHistoryPagesResolvedAcknowledgedAndReboughtEpisodes(t *testing.T) {
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-10-01", "1")
-	rule, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic history", Enabled: true, Severity: "warning", Spec: syntheticHistoricalReviewSpec()})
+	rule, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic history", Enabled: true, Severity: "p1", Spec: syntheticHistoricalReviewSpec()})
 	if err != nil {
 		t.Fatal(err)
 	}

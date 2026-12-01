@@ -90,7 +90,6 @@ func certifiedProjectionSeal(ctx context.Context, tx *sql.Tx, id domain.Househol
 	queries := []string{
 		`SELECT * FROM investment_review_control WHERE household_id=? ORDER BY household_id`,
 		`SELECT * FROM investment_review_rules WHERE household_id=? ORDER BY id`,
-		`SELECT p.* FROM investment_review_rule_priorities p JOIN investment_review_rules r ON r.id=p.rule_id WHERE r.household_id=? ORDER BY p.rule_id`,
 		`SELECT v.* FROM investment_review_rule_versions v JOIN investment_review_rules r ON r.id=v.rule_id WHERE r.household_id=? ORDER BY v.rule_id,v.condition_version`,
 		`SELECT t.* FROM investment_review_rule_targets t JOIN investment_review_rules r ON r.id=t.rule_id WHERE r.household_id=? ORDER BY t.rule_id,t.instrument_id`,
 		`SELECT * FROM investment_review_suppressions WHERE household_id=? ORDER BY id`,
@@ -210,7 +209,7 @@ func (r *Repository) captureCertifiedReview(ctx context.Context, tx *sql.Tx, c *
 	}
 	if initialEligible {
 		var prior int
-		if err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM investment_review_mutation_receipts WHERE household_id=? AND json_type(result_json,'$.episodeId') IS NOT NULL)+(SELECT count(*) FROM investment_review_legacy_state WHERE household_id=?)+(SELECT count(*) FROM investment_review_legacy_quarantine)`, c.HouseholdID.String(), c.HouseholdID.String()).Scan(&prior); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM investment_review_mutation_receipts WHERE household_id=? AND json_type(result_json,'$.episodeId') IS NOT NULL)`, c.HouseholdID.String()).Scan(&prior); err != nil {
 			return err
 		}
 		if prior == 0 {

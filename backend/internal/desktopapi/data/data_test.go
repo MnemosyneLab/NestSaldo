@@ -112,7 +112,7 @@ func TestSaveSelectionPreservesRequiredSuffixAndNormalizesMissingSuffix(t *testi
 	}{
 		{"Nestworth Backup 2026-11-30 15-23.nestworthui-backup", "Nestworth Backup 2026-11-30 15-23.nestworthui-backup", true},
 		{"Synthetic backup", "Synthetic backup.nestworthui-backup", true},
-		{"Synthetic.NESTWORTH-BACKUP", "Synthetic.NESTWORTH-BACKUP", true},
+		{"Synthetic.NESTWORTHUI-BACKUP", "Synthetic.NESTWORTHUI-BACKUP", true},
 		{"Nestworth.nestworthui.json", "Nestworth.nestworthui.json", false},
 		{"Synthetic export", "Synthetic export.nestworthui.json", false},
 		{"Synthetic.JSON", "Synthetic.JSON", false},

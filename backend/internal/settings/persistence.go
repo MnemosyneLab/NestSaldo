@@ -62,7 +62,7 @@ func PresentationJSON(value Settings) ([]byte, error) {
 func (s *Store) Attach(repository ConfigurationRepository) error {
 	s.saveMu.Lock()
 	defer s.saveMu.Unlock()
-	value, _, fileErr := s.loadFile()
+	value, status, fileErr := s.loadFile()
 	if fileErr != nil {
 		return fileErr
 	}
@@ -103,6 +103,9 @@ func (s *Store) Attach(repository ConfigurationRepository) error {
 		return errors.New("stored application settings are invalid")
 	}
 	s.repository = repository
+	if status == LoadStatusIncompatible {
+		return nil
+	}
 	// Losing optional presentation preferences must not make durable data unusable.
 	if err := s.writeFile(value); err != nil {
 		slog.Warn("could not rebuild presentation preferences")

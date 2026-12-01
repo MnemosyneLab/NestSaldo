@@ -18,7 +18,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-//go:embed schema.sql reconciliation_schema.sql review_schema.sql source_changes_schema.sql review_temporal_schema.sql agent_closures_schema.sql review_priority_schema.sql
+//go:embed schema.sql reconciliation_schema.sql review_schema.sql source_changes_schema.sql review_temporal_schema.sql agent_closures_schema.sql
 var schemaFS embed.FS
 
 const CurrentSchemaVersion = 1
@@ -115,32 +115,23 @@ func openDatabase(path, driverName string) (*DB, error) {
 	if err != nil {
 		return nil, &BootstrapError{Status: StatusUnavailable, Supported: CurrentSchemaVersion, Err: err}
 	}
-	// Identify an existing file before opening a writable connection.
+	// Check the file header without opening SQLite so rejected files cannot
+	// acquire WAL/SHM sidecars or run recovery.
+	pragmas := url.Values{
+		"_txlock": {"immediate"},
+		"_pragma": {"busy_timeout=5000", "foreign_keys=1", "recursive_triggers=1"},
+	}
 	if existed {
-		probeDSN, dsnErr := sqliteDSN(path, url.Values{
-			"mode":    {"ro"},
-			"_pragma": {"query_only=1", "foreign_keys=1", "recursive_triggers=1"},
-		})
-		if dsnErr != nil {
-			return nil, &BootstrapError{Status: StatusUnavailable, Supported: CurrentSchemaVersion, Path: path, Err: dsnErr}
-		}
-		probe, err := sql.Open("sqlite", probeDSN)
+		identity, found, err := readDatabaseHeader(path)
 		if err != nil {
-			return nil, &BootstrapError{Status: StatusUnavailable, Supported: CurrentSchemaVersion, Path: path, Err: err}
-		}
-		identity, found, readErr := readSchemaIdentity(context.Background(), probe)
-		closeErr := probe.Close()
-		if readErr != nil || closeErr != nil {
-			return nil, &BootstrapError{Status: StatusUnavailable, Supported: CurrentSchemaVersion, Path: path, Err: errors.Join(readErr, closeErr)}
+			return nil, &BootstrapError{Status: StatusIntegrityFailed, Supported: CurrentSchemaVersion, Path: path, Err: err}
 		}
 		if status := unsupportedSchema(identity, found); status != "" {
 			return nil, &BootstrapError{Status: status, Found: found, Supported: CurrentSchemaVersion, Path: path}
 		}
+		pragmas.Set("mode", "rw")
 	}
-	dsn, err := sqliteDSN(path, url.Values{
-		"_txlock": {"immediate"},
-		"_pragma": {"busy_timeout=5000", "foreign_keys=1", "recursive_triggers=1"},
-	})
+	dsn, err := sqliteDSN(path, pragmas)
 	if err != nil {
 		return nil, &BootstrapError{Status: StatusUnavailable, Supported: CurrentSchemaVersion, Path: path, Err: err}
 	}
@@ -325,9 +316,6 @@ func createCurrentSchema(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	if err := installAgentClosureSchema(ctx, tx); err != nil {
-		return err
-	}
-	if err := installReviewPrioritySchema(ctx, tx); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA application_id=%d; PRAGMA user_version=%d", applicationID, CurrentSchemaVersion))

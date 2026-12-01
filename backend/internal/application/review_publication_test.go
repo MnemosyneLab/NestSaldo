@@ -15,7 +15,7 @@ import (
 func TestReviewPublicationIsAtomicAndSameDayIdempotent(t *testing.T) {
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-08-01", "1")
 	f.day(t, "2026-08-02")
-	rule, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic daily cost", Enabled: true, Severity: "warning", Spec: syntheticHistoricalReviewSpec()})
+	rule, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic daily cost", Enabled: true, Severity: "p1", Spec: syntheticHistoricalReviewSpec()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestReviewPublicationIsAtomicAndSameDayIdempotent(t *testing.T) {
 func TestReviewPublicationRejectsDeletedFinancialSource(t *testing.T) {
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-08-01", "1")
 	f.day(t, "2026-08-02")
-	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic daily cost", Enabled: true, Severity: "warning", Spec: syntheticHistoricalReviewSpec()}); err != nil {
+	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic daily cost", Enabled: true, Severity: "p1", Spec: syntheticHistoricalReviewSpec()}); err != nil {
 		t.Fatal(err)
 	}
 	repo := repos.New(f.db)
@@ -147,7 +147,7 @@ func TestReviewProjectionCacheProjectsTargetQuotesWithoutRetainingDailyQuoteCopi
 	f.day(t, "2026-08-02")
 	spec := syntheticHistoricalReviewSpec()
 	spec.Predicate = domain.ReviewPredicateNode{All: []domain.ReviewPredicateNode{{Leaf: &domain.ReviewRuleLeaf{Metric: "amount", Operator: ">", Value: "1", Currency: "CNY", FXMode: "native"}}}}
-	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic cached daily amount", Enabled: true, Severity: "warning", Spec: spec}); err != nil {
+	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic cached daily amount", Enabled: true, Severity: "p1", Spec: spec}); err != nil {
 		t.Fatal(err)
 	}
 	capture, err := repos.New(f.db).CaptureReviewProjection(t.Context(), f.account.Account.HouseholdID, *f.now)
@@ -168,7 +168,7 @@ func TestReviewProjectionCacheProjectsTargetQuotesWithoutRetainingDailyQuoteCopi
 
 func TestReviewProjectionReplaysOnlyNewDateSlotsAndPreservesAcknowledgement(t *testing.T) {
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-08-01", "1")
-	rule, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic daily cost", Enabled: true, Severity: "warning", Spec: syntheticHistoricalReviewSpec()})
+	rule, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic daily cost", Enabled: true, Severity: "p1", Spec: syntheticHistoricalReviewSpec()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestReviewProjectionReplaysOnlyNewDateSlotsAndPreservesAcknowledgement(t *t
 func TestReviewIncrementalReplayPreservesFullDailyTrueSuffix(t *testing.T) {
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-08-01", "1")
 	f.day(t, "2026-08-06") // Five closed daily T votes before the first checkpoint.
-	_, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic daily cost", Enabled: true, Severity: "warning", Spec: syntheticHistoricalReviewSpec()})
+	_, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic daily cost", Enabled: true, Severity: "p1", Spec: syntheticHistoricalReviewSpec()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +272,7 @@ func TestReviewIncrementalReplayTThenUDoesNotOpenStaleEpisode(t *testing.T) {
 	spec := syntheticHistoricalReviewSpec()
 	allowDailyReviewCrypto(&spec.Predicate)
 	spec.Predicate = domain.ReviewPredicateNode{All: []domain.ReviewPredicateNode{{Leaf: &domain.ReviewRuleLeaf{Metric: "amount", Operator: ">", Value: "1", Currency: "CNY", FXMode: "native"}}}}
-	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic daily amount", Enabled: true, Severity: "warning", Spec: spec}); err != nil {
+	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic daily amount", Enabled: true, Severity: "p1", Spec: spec}); err != nil {
 		t.Fatal(err)
 	}
 	repo := repos.New(f.db)
@@ -308,7 +308,7 @@ func reviewPlannedDayDates(days []ReviewPlannedDay) []string {
 func TestReviewProjectionReplayInvalidatesPersistedCacheOnSourceChange(t *testing.T) {
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-08-01", "1")
 	f.day(t, "2026-08-02")
-	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic daily cost", Enabled: true, Severity: "warning", Spec: syntheticHistoricalReviewSpec()}); err != nil {
+	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic daily cost", Enabled: true, Severity: "p1", Spec: syntheticHistoricalReviewSpec()}); err != nil {
 		t.Fatal(err)
 	}
 	repo := repos.New(f.db)
@@ -352,7 +352,7 @@ func TestReviewCorrectedPositionHistoryDropsObsoleteEpochStreak(t *testing.T) {
 	spec := syntheticHistoricalReviewSpec()
 	spec.Predicate = domain.ReviewPredicateNode{All: []domain.ReviewPredicateNode{{Leaf: &domain.ReviewRuleLeaf{Metric: "type", Operator: "in", Types: []domain.InstrumentType{domain.InstrumentStock}}}}}
 	spec.TriggerPolicy = domain.ReviewTriggerPolicy{Kind: "consecutive", Count: 1}
-	rule, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic type rule", Enabled: true, Severity: "warning", Spec: spec})
+	rule, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic type rule", Enabled: true, Severity: "p1", Spec: spec})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,7 +410,7 @@ func TestReviewCorrectedPositionHistoryDropsObsoleteEpochStreak(t *testing.T) {
 func TestReviewProjectionReplayInvalidatesPersistedCacheOnFXProviderChange(t *testing.T) {
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-08-01", "1")
 	f.day(t, "2026-08-02")
-	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic daily cost", Enabled: true, Severity: "warning", Spec: syntheticHistoricalReviewSpec()}); err != nil {
+	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic daily cost", Enabled: true, Severity: "p1", Spec: syntheticHistoricalReviewSpec()}); err != nil {
 		t.Fatal(err)
 	}
 	repo := repos.New(f.db)
@@ -449,7 +449,7 @@ func TestReviewPublicationPreservesAcknowledgementAcrossUnknownDay(t *testing.T)
 	spec := syntheticHistoricalReviewSpec()
 	allowDailyReviewCrypto(&spec.Predicate)
 	spec.Predicate = domain.ReviewPredicateNode{All: []domain.ReviewPredicateNode{{Leaf: &domain.ReviewRuleLeaf{Metric: "amount", Operator: ">", Value: "50", Currency: "CNY", FXMode: "native"}}}}
-	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic priced day", Enabled: true, Severity: "warning", Spec: spec}); err != nil {
+	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic priced day", Enabled: true, Severity: "p1", Spec: spec}); err != nil {
 		t.Fatal(err)
 	}
 	f.agent(t) // real agent close labelled 8/1
@@ -490,7 +490,7 @@ func TestReviewPublicationPreservesAcknowledgementAcrossUnknownDay(t *testing.T)
 func TestReviewPublicationRejectsConcurrentAcknowledgement(t *testing.T) {
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-08-01", "1")
 	f.day(t, "2026-08-02")
-	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic daily cost", Enabled: true, Severity: "warning", Spec: syntheticHistoricalReviewSpec()}); err != nil {
+	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic daily cost", Enabled: true, Severity: "p1", Spec: syntheticHistoricalReviewSpec()}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.s.ReconcileInvestmentReviewsV2(t.Context()); err != nil {
@@ -527,7 +527,7 @@ func TestReviewPublicationRejectsConcurrentAcknowledgement(t *testing.T) {
 func TestReviewPublicationRejectsConcurrentIgnoreAndMidnight(t *testing.T) {
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-08-01", "1")
 	f.day(t, "2026-08-02")
-	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic daily cost", Enabled: true, Severity: "warning", Spec: syntheticHistoricalReviewSpec()}); err != nil {
+	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic daily cost", Enabled: true, Severity: "p1", Spec: syntheticHistoricalReviewSpec()}); err != nil {
 		t.Fatal(err)
 	}
 	repo := repos.New(f.db)
@@ -566,7 +566,7 @@ func TestReviewPublicationRebuyOpensNewEpisodeWithoutDiscardingRollingVotes(t *t
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-10-01", "1")
 	spec := syntheticHistoricalReviewSpec()
 	spec.TriggerPolicy = domain.ReviewTriggerPolicy{Kind: "rolling", WindowDays: 6, MinHits: 5}
-	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic rolling cost", Enabled: true, Severity: "warning", Spec: spec}); err != nil {
+	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic rolling cost", Enabled: true, Severity: "p1", Spec: spec}); err != nil {
 		t.Fatal(err)
 	}
 	ignore, err := f.s.SetReviewSuppressionV2(t.Context(), SetReviewSuppressionV2Input{SuppressionID: string(domain.NewReviewSuppressionID()), MutationID: string(domain.NewMutationID()), InstrumentID: f.instrument.ID.String(), Mode: "permanent"})
@@ -617,7 +617,7 @@ func TestReviewPublicationRebuyOpensNewEpisodeWithoutDiscardingRollingVotes(t *t
 
 func TestReviewSuppressionExpirySurvivesRestoredProjection(t *testing.T) {
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-10-01", "1")
-	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic rule", Enabled: true, Severity: "warning", Spec: syntheticHistoricalReviewSpec()}); err != nil {
+	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic rule", Enabled: true, Severity: "p1", Spec: syntheticHistoricalReviewSpec()}); err != nil {
 		t.Fatal(err)
 	}
 	ignore, err := f.s.SetReviewSuppressionV2(t.Context(), SetReviewSuppressionV2Input{SuppressionID: string(domain.NewReviewSuppressionID()), MutationID: string(domain.NewMutationID()), InstrumentID: f.instrument.ID.String(), Mode: "until_date", Days: 7})
@@ -683,7 +683,7 @@ func TestReviewCoverageIncludesUnknownWithoutAnAlertAndExcludesZeroHolding(t *te
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-08-01", "1")
 	spec := syntheticHistoricalReviewSpec()
 	spec.Predicate = domain.ReviewPredicateNode{All: []domain.ReviewPredicateNode{{Leaf: &domain.ReviewRuleLeaf{Metric: "price_change", Operator: "<", Value: "-1", LookbackDays: 30}}}}
-	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic missing price", Enabled: true, Severity: "notice", Spec: spec}); err != nil {
+	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic missing price", Enabled: true, Severity: "p2", Spec: spec}); err != nil {
 		t.Fatal(err)
 	}
 	f.day(t, "2026-08-02")
@@ -719,7 +719,7 @@ func TestReviewCoveragePausePreservesUnknownDailyTruth(t *testing.T) {
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-08-01", "1")
 	spec := syntheticHistoricalReviewSpec()
 	spec.Predicate = domain.ReviewPredicateNode{All: []domain.ReviewPredicateNode{{Leaf: &domain.ReviewRuleLeaf{Metric: "price_change", Operator: "<", Value: "-1", LookbackDays: 30}}}}
-	rule, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic paused unknown", Enabled: true, Severity: "notice", Spec: spec})
+	rule, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic paused unknown", Enabled: true, Severity: "p2", Spec: spec})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -742,7 +742,7 @@ func TestReviewCoveragePausePreservesUnknownDailyTruth(t *testing.T) {
 
 func TestArchivedReviewRuleClosesEpisodeWithoutReplayingHistory(t *testing.T) {
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-08-01", "1")
-	rule, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic archive", Enabled: true, Severity: "notice", Spec: syntheticHistoricalReviewSpec()})
+	rule, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic archive", Enabled: true, Severity: "p2", Spec: syntheticHistoricalReviewSpec()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -771,7 +771,7 @@ func TestArchivedReviewRuleClosesEpisodeWithoutReplayingHistory(t *testing.T) {
 func TestReviewAlertPageCursorExpiresOnHandlingChange(t *testing.T) {
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-08-01", "1")
 	f.day(t, "2026-08-02")
-	rule, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic rule", Enabled: true, Severity: "warning", Spec: syntheticHistoricalReviewSpec()})
+	rule, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic rule", Enabled: true, Severity: "p1", Spec: syntheticHistoricalReviewSpec()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -828,7 +828,7 @@ func TestReviewSameDayClearAndRebuyUsesNewEpisodeWithClosedVotes(t *testing.T) {
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-10-01", "1")
 	spec := syntheticHistoricalReviewSpec()
 	spec.TriggerPolicy = domain.ReviewTriggerPolicy{Kind: "rolling", WindowDays: 6, MinHits: 5}
-	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic rolling", Enabled: true, Severity: "warning", Spec: spec}); err != nil {
+	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic rolling", Enabled: true, Severity: "p1", Spec: spec}); err != nil {
 		t.Fatal(err)
 	}
 	f.day(t, "2026-10-07")
@@ -887,7 +887,7 @@ func TestReviewSameDayClearAndRebuyUsesNewEpisodeWithClosedVotes(t *testing.T) {
 
 func TestReviewSameDayClearClosesEpisodeBeforeNextDailyVote(t *testing.T) {
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-10-01", "1")
-	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic single", Enabled: true, Severity: "warning", Spec: syntheticHistoricalReviewSpec()}); err != nil {
+	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic single", Enabled: true, Severity: "p1", Spec: syntheticHistoricalReviewSpec()}); err != nil {
 		t.Fatal(err)
 	}
 	f.day(t, "2026-10-02")
@@ -915,7 +915,7 @@ func TestReviewSameDayClearClosesEpisodeBeforeNextDailyVote(t *testing.T) {
 
 func TestReviewAtomicSameDayTransferKeepsEpisodeAndAcknowledgement(t *testing.T) {
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-10-01", "1")
-	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic single", Enabled: true, Severity: "warning", Spec: syntheticHistoricalReviewSpec()}); err != nil {
+	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic single", Enabled: true, Severity: "p1", Spec: syntheticHistoricalReviewSpec()}); err != nil {
 		t.Fatal(err)
 	}
 	f.day(t, "2026-10-02")
@@ -968,7 +968,7 @@ func TestReviewTargetRemovalClosesOldEpisodesAndReentryOpensFreshOne(t *testing.
 			if initial == "explicit" {
 				spec.Target = domain.ReviewRuleTarget{Kind: "instruments", InstrumentIDs: []domain.InstrumentID{f.instrument.ID, other.ID}}
 			}
-			rule, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic target", Enabled: true, Severity: "warning", Spec: spec})
+			rule, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic target", Enabled: true, Severity: "p1", Spec: spec})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1029,7 +1029,7 @@ func TestReviewTargetRemovalClosesOldEpisodesAndReentryOpensFreshOne(t *testing.
 func TestReviewMaterialEditKeepsAcknowledgedPublishedEpisodeWhenIntervalStaysTrue(t *testing.T) {
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-10-01", "1")
 	spec := syntheticHistoricalReviewSpec()
-	rule, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic cost", Enabled: true, Severity: "warning", Spec: spec})
+	rule, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic cost", Enabled: true, Severity: "p1", Spec: spec})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1065,7 +1065,7 @@ func TestReviewMaterialEditKeepsAcknowledgedPublishedEpisodeWhenIntervalStaysTru
 
 func TestReviewDailyEvidencePagesClosedVotesAndExpiresOnRevision(t *testing.T) {
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-08-01", "1")
-	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic cost", Enabled: true, Severity: "warning", Spec: syntheticHistoricalReviewSpec()}); err != nil {
+	if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic cost", Enabled: true, Severity: "p1", Spec: syntheticHistoricalReviewSpec()}); err != nil {
 		t.Fatal(err)
 	}
 	f.day(t, "2026-08-04")
@@ -1121,7 +1121,7 @@ func TestReviewDailyEvidenceIncludesConsecutiveAndRollingTriggerWindows(t *testi
 			f := newSeriesZeroFixture(t, false, "UTC", "2026-10-01", "1")
 			spec := syntheticHistoricalReviewSpec()
 			spec.TriggerPolicy = test.policy
-			if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic trigger", Enabled: true, Severity: "warning", Spec: spec}); err != nil {
+			if _, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic trigger", Enabled: true, Severity: "p1", Spec: spec}); err != nil {
 				t.Fatal(err)
 			}
 			f.day(t, test.today)

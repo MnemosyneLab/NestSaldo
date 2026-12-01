@@ -36,7 +36,7 @@ func saveSyntheticReviewRule(t *testing.T, f seriesZeroFixture, name string, spe
 	t.Helper()
 	rule, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{
 		RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()),
-		Name: name, Enabled: true, Severity: "warning", Spec: spec,
+		Name: name, Enabled: true, Severity: "p1", Spec: spec,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -521,7 +521,7 @@ func runPayloadBudgets(t *testing.T, large bool) {
 	var ruleID string
 	for i := 0; i < 2; i++ {
 		ruleID = uuid.NewString()
-		call(t, c, "create_investment_review_rule", map[string]any{"operationId": uuid.NewString(), "input": ReviewV2RuleInput{RuleID: ruleID, MutationID: uuid.NewString(), Name: fmt.Sprintf("Synthetic named review rule %d", i), Enabled: true, Severity: "notice", Spec: object}}, false)
+		call(t, c, "create_investment_review_rule", map[string]any{"operationId": uuid.NewString(), "input": ReviewV2RuleInput{RuleID: ruleID, MutationID: uuid.NewString(), Name: fmt.Sprintf("Synthetic named review rule %d", i), Enabled: true, Severity: "p2", Spec: object}}, false)
 	}
 	call(t, c, "preview_investment_review_rule", ReviewV2PreviewInput{Spec: object, InstrumentID: f.instrument, LatestClosedOn: f.timepoint}, false)
 	call(t, c, "refresh_investment_reviews", map[string]any{"operationId": uuid.NewString(), "input": Empty{}}, false)

@@ -10,8 +10,8 @@ CREATE TABLE investment_review_control (
 CREATE TABLE investment_review_rules (
  id TEXT PRIMARY KEY NOT NULL, household_id TEXT NOT NULL REFERENCES households(id) ON DELETE RESTRICT,
  name TEXT NOT NULL CHECK(length(trim(name)) BETWEEN 1 AND 120),
- enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), severity TEXT NOT NULL CHECK(severity IN ('notice','warning')),
- evaluator TEXT NOT NULL CHECK(evaluator IN ('daily_predicate_v1','legacy_v1')),
+ enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), severity TEXT NOT NULL CHECK(severity IN ('p0','p1','p2')),
+ evaluator TEXT NOT NULL CHECK(evaluator = 'daily_predicate_v1'),
  row_revision INTEGER NOT NULL CHECK(row_revision >= 1), current_condition_version INTEGER NOT NULL CHECK(current_condition_version >= 1),
  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, archived_at TEXT
 );
@@ -101,18 +101,6 @@ CREATE TABLE investment_review_episode_events (
  event_key TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), created_at TEXT NOT NULL
 );
 CREATE INDEX idx_investment_review_episode_events_recent ON investment_review_episode_events(episode_id,created_at DESC,id DESC);
-CREATE TABLE investment_review_legacy_state (
- household_id TEXT PRIMARY KEY NOT NULL REFERENCES households(id) ON DELETE RESTRICT,
- source_key TEXT NOT NULL UNIQUE, raw_json TEXT NOT NULL, raw_sha256 TEXT NOT NULL,
- migration_version INTEGER NOT NULL CHECK(migration_version >= 1),
- status TEXT NOT NULL CHECK(status IN ('compatible','needs_repair')),
- error TEXT, imported_at TEXT NOT NULL
-);
-CREATE TABLE investment_review_legacy_quarantine (
- source_key TEXT PRIMARY KEY NOT NULL, raw_json TEXT NOT NULL, raw_sha256 TEXT NOT NULL,
- migration_version INTEGER NOT NULL CHECK(migration_version >= 1),
- reason TEXT NOT NULL, imported_at TEXT NOT NULL
-);
 CREATE TABLE investment_review_mutation_receipts (
  household_id TEXT NOT NULL REFERENCES households(id) ON DELETE RESTRICT,
  mutation_id TEXT NOT NULL, request_hash TEXT NOT NULL, result_json TEXT NOT NULL CHECK(json_valid(result_json)),

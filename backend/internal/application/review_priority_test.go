@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-func TestReviewPriorityAliasesAndPersistence(t *testing.T) {
+func TestReviewPriorityPersistence(t *testing.T) {
 	s, _, _, _ := overviewFixture(t)
-	for _, item := range []struct{ input, want string }{{"notice", "p2"}, {"warning", "p1"}, {"p0", "p0"}, {"p1", "p1"}, {"p2", "p2"}} {
+	for _, item := range []struct{ input, want string }{{"p0", "p0"}, {"p1", "p1"}, {"p2", "p2"}} {
 		input := SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic priority", Enabled: true, Severity: item.input, Spec: syntheticHistoricalReviewSpec()}
 		created, err := s.CreateReviewRuleV2(t.Context(), input)
 		if err != nil || created.Severity != item.want {
@@ -28,7 +28,7 @@ func TestReviewPriorityAliasesAndPersistence(t *testing.T) {
 func TestReviewPriorityOrdersAlertsAndPreservesEvidenceContext(t *testing.T) {
 	f := newSeriesZeroFixture(t, false, "UTC", "2026-08-01", "1")
 	f.day(t, "2026-08-02")
-	for _, priority := range []string{"notice", "p0", "warning"} {
+	for _, priority := range []string{"p2", "p0", "p1"} {
 		_, err := f.s.CreateReviewRuleV2(t.Context(), SaveReviewRuleV2Input{RuleID: string(domain.NewReviewRuleID()), MutationID: string(domain.NewMutationID()), Name: "Synthetic " + priority, Enabled: true, Severity: priority, Spec: syntheticHistoricalReviewSpec()})
 		if err != nil {
 			t.Fatal(err)
@@ -49,6 +49,14 @@ func TestReviewPriorityOrdersAlertsAndPreservesEvidenceContext(t *testing.T) {
 		daily, err := f.s.ListReviewDailyEvidenceV2(t.Context(), string(rule.EpisodeID), "", 10)
 		if err != nil || len(daily.Items) == 0 || daily.Items[0].Predicate == nil {
 			t.Fatalf("daily context %+v %v", daily, err)
+		}
+	}
+}
+
+func TestReviewPriorityRejectsRetiredNames(t *testing.T) {
+	for _, value := range []string{"notice", "warning"} {
+		if _, ok := domain.NormalizeReviewPriority(value); ok {
+			t.Fatalf("accepted retired review priority %q", value)
 		}
 	}
 }
