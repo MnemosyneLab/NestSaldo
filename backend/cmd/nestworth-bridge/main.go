@@ -28,9 +28,10 @@ import (
 )
 
 type session struct {
-	mu        sync.Mutex
-	db        *sqlite.DB
-	portfolio *portfolio.Service
+	mu         sync.Mutex
+	db         *sqlite.DB
+	portfolio  *portfolio.Service
+	management *managementSession
 }
 
 var registry = struct {
@@ -136,17 +137,31 @@ func nw_open(version C.uint32_t, databasePath, settingsPath C.nw_text, handle *C
 			return nil, failure("ledger_unavailable", "databasePath", "native ledger could not be opened")
 		}
 		s := &session{db: db, portfolio: portfolio.NewService(application.NewService(sqlite.NewRepository(db)))}
-		registry.Lock()
-		defer registry.Unlock()
-		if registry.last == ^uint64(0) {
-			_ = db.Close()
-			return nil, failure("unavailable", "", "session capacity exhausted")
-		}
-		registry.last++
-		registry.sessions[registry.last] = s
-		*handle = C.uint64_t(registry.last)
-		return nil, nil
+		return registerSession(s, handle)
 	})
+}
+
+func registerSession(s *session, handle *C.uint64_t) (any, error) {
+	registry.Lock()
+	defer registry.Unlock()
+	if registry.last == ^uint64(0) {
+		_ = s.close()
+		return nil, failure("unavailable", "", "session capacity exhausted")
+	}
+	registry.last++
+	registry.sessions[registry.last] = s
+	*handle = C.uint64_t(registry.last)
+	return nil, nil
+}
+
+func (s *session) close() error {
+	if s.management != nil {
+		defer s.management.unlock()
+		s.management = nil
+	}
+	err := s.db.Close()
+	s.db = nil
+	return err
 }
 
 func withSession(handle C.uint64_t, read func(*portfolio.Service) (any, error)) (any, error) {
@@ -197,9 +212,7 @@ func nw_close(handle C.uint64_t, out *C.nw_buffer) C.int32_t {
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		db := s.db
-		s.db = nil
-		return nil, db.Close()
+		return nil, s.close()
 	})
 }
 
