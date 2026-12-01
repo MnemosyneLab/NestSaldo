@@ -46,17 +46,21 @@ struct AppSidebar: View {
                         .contentShape(Rectangle())
                         .onTapGesture(perform: dismissOverlay)
                         .accessibilityHidden(true)
+                        .transition(.identity)
                 }
             }
             .overlay(alignment: .leading) {
                 sidebar(collapsed: mode == .rail)
                     .frame(width: mode.sidebarWidth)
+                    .clipped()
                     .background {
                         if mode == .overlay {
                             overlayMaterial
                         }
                     }
             }
+            .animation(sidebarAnimation, value: sidebarCollapsed)
+            .animation(narrow ? sidebarAnimation : nil, value: narrowExpanded)
             .toolbarBackgroundVisibility(mode == .docked ? .hidden : .visible, for: .windowToolbar)
             .toolbar {
                 ToolbarItem(placement: .navigation) {
@@ -76,10 +80,14 @@ struct AppSidebar: View {
                     .accessibilityIdentifier("sidebar-toggle")
                 }
             }
-            .onChange(of: narrow) { _, _ in dismissOverlay() }
+            .onChange(of: narrow) { dismissOverlay() }
         }
         .containerBackground(windowMaterial, for: .window)
         .navigationTitle(strings.text(selection.title))
+    }
+
+    private var sidebarAnimation: Animation? {
+        reduceMotion ? nil : .smooth(duration: 0.24)
     }
 
     private var windowMaterial: AnyShapeStyle {
@@ -91,6 +99,12 @@ struct AppSidebar: View {
     private func contentSurface(docked: Bool) -> some View {
         let radius: CGFloat = 12
         return detail
+            .keyframeAnimator(initialValue: 1.0, trigger: selection) { content, opacity in
+                content.opacity(opacity)
+            } keyframes: { _ in
+                MoveKeyframe(reduceMotion ? 1.0 : 0.45)
+                CubicKeyframe(1.0, duration: reduceMotion ? 0 : 0.16)
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipShape(.rect(bottomLeadingRadius: radius))
             .background {
@@ -369,7 +383,11 @@ private struct SidebarLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 8) {
             configuration.icon.frame(width: 18)
-            if !collapsed { configuration.title }
+            if !collapsed {
+                configuration.title
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
         }
     }
 }
