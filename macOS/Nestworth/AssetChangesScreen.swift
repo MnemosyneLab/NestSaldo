@@ -233,9 +233,10 @@ struct AssetChangesScreen: View {
                         views(paths, query: valid, context: context)
                     } else {
                         let missingScope = query.scopeKind != "household" && query.scopeId == nil
+                        let rangeHelp = context.originDate > context.lastClosedDate ? "firstDayHint" : "closedEmptyHint"
                         ProductStateView(title: strings.asset(missingScope ? "chooseScope" : "closedEmpty"),
                                          symbol: missingScope ? "line.3.horizontal.decrease.circle" : "calendar.badge.clock",
-                                         detail: strings.asset(missingScope ? "chooseScopeHint" : "closedEmptyHint")) {
+                                         detail: strings.asset(missingScope ? "chooseScopeHint" : rangeHelp)) {
                             if missingScope {
                                 Button(strings.asset("filters")) { filtersOpen = true }
                             }

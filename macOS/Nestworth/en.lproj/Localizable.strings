@@ -1492,3 +1492,4 @@
 "catalog.assetChanges.rateReason.nonpositive_beginning" = "Beginning value is zero or negative";
 "catalog.assetChanges.category.dividend_interest" = "Dividends and interest";
 "catalog.assetChanges.closedPeriod" = "Closed days · %@";
+"catalog.assetChanges.firstDayHint" = "Today’s estimate is available in Wealth History. Period comparisons start after the first ledger day closes.";

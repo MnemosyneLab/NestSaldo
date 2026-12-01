@@ -1490,3 +1490,4 @@
 "catalog.assetChanges.class.other_liability" = "その他の負債";
 "catalog.assetChanges.archived" = "アーカイブ済み";
 "catalog.assetChanges.closedPeriod" = "締め済みの日 · %@";
+"catalog.assetChanges.firstDayHint" = "今日の推定額は資産履歴で確認できます。最初の帳簿日が締められると期間を比較できます。";

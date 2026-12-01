@@ -1492,3 +1492,4 @@
 "catalog.assetChanges.rateReason.nonpositive_beginning" = "期初價值為零或負數";
 "catalog.assetChanges.category.dividend_interest" = "股息和利息";
 "catalog.assetChanges.closedPeriod" = "已結束日 · %@";
+"catalog.assetChanges.firstDayHint" = "今日估值可在資產回溯查看。帳本首日結束後即可比較區間。";
