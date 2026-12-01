@@ -127,19 +127,104 @@ final class OverviewUITests: XCTestCase {
         XCTAssertLessThan(app.windows.firstMatch.frame.width, 560)
         try assertCapturedWindow()
 
+        let window = app.windows.firstMatch
         let toggle = app.buttons["sidebar-toggle"]
         let overview = app.buttons["sidebar-overview"]
+        let accounts = app.buttons["sidebar-accounts"]
         let trend = app.descendants(matching: .any).matching(identifier: "net-worth-chart").firstMatch
-        XCTAssertEqual(toggle.label, "Expand Sidebar")
-        XCTAssertLessThan(overview.frame.width, 64)
-        let chartWidth = trend.frame.width
-        XCTAssertGreaterThan(chartWidth, 0)
+        let chartFrame = trend.frame
+        XCTAssertGreaterThan(chartFrame.width, 0)
+
+        func assertRail(file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertEqual(toggle.label, "Expand Sidebar", file: file, line: line)
+            XCTAssertTrue(overview.isHittable, file: file, line: line)
+            XCTAssertLessThanOrEqual(overview.frame.width, 64, file: file, line: line)
+        }
+
+        func assertChartLayout(file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertEqual(trend.frame.minX, chartFrame.minX, accuracy: 1, file: file, line: line)
+            XCTAssertEqual(trend.frame.width, chartFrame.width, accuracy: 1, file: file, line: line)
+        }
+
+        assertRail()
+        toggle.click()
+        XCTAssertEqual(toggle.label, "Collapse Sidebar")
+        XCTAssertGreaterThan(overview.frame.width, 160)
+        assertChartLayout()
+
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).click()
+        assertRail()
+        assertChartLayout()
+
         toggle.click()
         XCTAssertGreaterThan(overview.frame.width, 160)
-        XCTAssertEqual(trend.frame.width, chartWidth, accuracy: 1)
+        window.typeKey(.escape, modifierFlags: [])
+        assertRail()
+        assertChartLayout()
+
+        toggle.click()
+        XCTAssertGreaterThan(overview.frame.width, 160)
         overview.click()
-        XCTAssertLessThan(overview.frame.width, 64)
+        assertRail()
         label(app, "net-worth", contains: "CN¥115")
+
+        toggle.click()
+        XCTAssertGreaterThan(accounts.frame.width, 160)
+        accounts.click()
+        assertRail()
+        label(app, "page-placeholder", contains: "Accounts is not implemented yet.")
+        overview.click()
+        label(app, "net-worth", contains: "CN¥115")
+    }
+
+    @MainActor
+    func testSidebarResizeClearsOverlayAndKeepsNavigationScrollable() async throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+
+        let window = app.windows.firstMatch
+        let toggle = app.buttons["sidebar-toggle"]
+        let overview = app.buttons["sidebar-overview"]
+        let initialWidth = window.frame.width
+        XCTAssertLessThan(initialWidth, 560)
+        toggle.click()
+        XCTAssertGreaterThan(overview.frame.width, 160)
+
+        let rightEdge = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: -2, dy: 0))
+        let wider = rightEdge.withOffset(CGVector(dx: 760 - initialWidth, dy: 0))
+        rightEdge.click(forDuration: 0.1, thenDragTo: wider)
+        XCTAssertGreaterThan(window.frame.width, 680)
+
+        let narrower = rightEdge.withOffset(CGVector(dx: initialWidth - window.frame.width, dy: 0))
+        rightEdge.click(forDuration: 0.1, thenDragTo: narrower)
+        XCTAssertLessThan(window.frame.width, 560)
+        XCTAssertEqual(toggle.label, "Expand Sidebar")
+        XCTAssertLessThanOrEqual(overview.frame.width, 64)
+
+        let bottomEdge = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+            .withOffset(CGVector(dx: 0, dy: -2))
+        let shorter = bottomEdge.withOffset(CGVector(dx: 0, dy: 490 - window.frame.height))
+        bottomEdge.click(forDuration: 0.1, thenDragTo: shorter)
+        XCTAssertLessThan(window.frame.height, 540)
+
+        toggle.click()
+        let navigation = app.descendants(matching: .any).matching(identifier: "sidebar-navigation").firstMatch
+        let settings = app.buttons["sidebar-settings"]
+        let appearance = app.buttons["sidebar-appearance"]
+        XCTAssertTrue(appearance.isHittable)
+        let appearanceY = appearance.frame.midY
+        XCTAssertTrue(navigation.exists)
+        XCTAssertFalse(settings.isHittable)
+
+        navigation.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .scroll(byDeltaX: 0, deltaY: -600)
+        XCTAssertTrue(settings.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(appearance.isHittable)
+        XCTAssertEqual(appearance.frame.midY, appearanceY, accuracy: 1)
+        settings.click()
+        XCTAssertEqual(toggle.label, "Expand Sidebar")
+        label(app, "page-placeholder", contains: "Settings is not implemented yet.")
     }
 
     @MainActor
