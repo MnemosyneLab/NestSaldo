@@ -347,6 +347,7 @@ struct AccountEditor: View {
             }
             .padding(.vertical, 8)
         }
+        .disclosureGroupStyle(FullWidthDisclosureStyle())
         .accessibilityIdentifier("account-editor-options")
     }
 

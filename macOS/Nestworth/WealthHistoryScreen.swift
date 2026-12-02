@@ -755,7 +755,8 @@ struct WealthHistoryScreen: View {
                                     else { navigation.expanded.insert(account.id) }
                                 } label: {
                                     Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                                        .frame(width: 16, height: 24)
+                                        .frame(width: 28, height: 32)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(strings.history(expanded ? "collapseAccount" : "expandAccount", account.name))
@@ -765,8 +766,8 @@ struct WealthHistoryScreen: View {
                         }
                         if expanded {
                             ForEach(members) { row in
-                                Divider().padding(.leading, 23)
-                                accountRow(row, result: result, child: true).padding(.leading, 23)
+                                Divider().padding(.leading, 35)
+                                accountRow(row, result: result, child: true).padding(.leading, 35)
                             }
                         }
                     }

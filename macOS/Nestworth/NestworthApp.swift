@@ -72,6 +72,7 @@ struct NestworthApp: App {
                     }
                 }
                     .environmentObject(preferences)
+                    .disclosureGroupStyle(FullWidthDisclosureStyle())
                     .task { if let paths { await preferences.load(paths) } }
                     .alert(strings.text(.preferencesError), isPresented: Binding(get: {
                         saved != nil && preferences.failure != nil

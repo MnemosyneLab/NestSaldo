@@ -169,7 +169,7 @@ struct SettingsMCPView: View {
                                 .frame(width: 12)
                                 .accessibilityHidden(true)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
