@@ -60,7 +60,6 @@ struct OnboardingScreen: View {
     @State private var currency: String?
     @State private var timezone: String
     @State private var selectedDay: String?
-    @State private var optionsOpen = false
     @State private var busy = false
     @State private var issue: String?
     @State private var issueField: Field?
@@ -90,7 +89,7 @@ struct OnboardingScreen: View {
                         TimelineView(.periodic(from: .now, by: 30)) { _ in form(dates(now: .now)) }
                     }
                 }
-                .frame(maxWidth: 450)
+                .frame(maxWidth: step == .create ? 535 : 450)
                 .frame(minHeight: max(0, geometry.size.height - 56))
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 28)
@@ -100,13 +99,8 @@ struct OnboardingScreen: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .safeAreaInset(edge: .top, spacing: 0) {
-            Picker(strings.text(.language), selection: $language) {
-                ForEach(AppLanguage.allCases, id: \.self) { option in
-                    Text(strings.text(option.menuKey)).tag(option)
-                }
-            }
+            LanguageMenu(language: $language, strings: strings, accessibilityID: "onboarding-language")
             .fixedSize()
-            .accessibilityIdentifier("onboarding-language")
             .disabled(busy)
             .padding(.horizontal, 28)
             .padding(.vertical, 12)
@@ -188,19 +182,31 @@ struct OnboardingScreen: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 14) {
-                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 14) {
-                    GridRow {
-                        fieldLabel(.onboardingHousehold)
+                formSection(strings.catalog("onboarding.group.household")) {
+                    LabeledContent(strings.text(.onboardingHousehold)) {
                         nameInput(strings.text(.onboardingHousehold), text: $household, field: .household,
                                   identifier: "onboarding-household")
                     }
-                    GridRow {
-                        fieldLabel(.onboardingFirstMember)
+                }
+                formSection(strings.catalog("onboarding.group.members")) {
+                    LabeledContent(strings.text(.onboardingFirstMember)) {
                         nameInput(strings.text(.onboardingFirstMember), text: $members[0].name,
                                   field: .member(members[0].id), identifier: "onboarding-member-0")
                     }
-                    GridRow {
-                        fieldLabel(.onboardingCurrency)
+                    ForEach(Array(members.dropFirst().enumerated()), id: \.element.id) { offset, member in
+                        additionalMember(member.id, at: offset + 1)
+                    }
+                    Button {
+                        let member = Member()
+                        members.append(member)
+                        focus = .member(member.id)
+                    } label: {
+                        Label(strings.text(.onboardingAddMember), systemImage: "plus")
+                    }
+                    .accessibilityIdentifier("onboarding-add-member")
+                }
+                formSection(strings.catalog("onboarding.group.ledger")) {
+                    LabeledContent(strings.text(.onboardingCurrency)) {
                         VStack(alignment: .leading, spacing: 5) {
                             EntitySearchPicker(title: strings.text(.onboardingCurrency), options: currencyOptions,
                                                selection: $currency, strings: strings, accessibilityID: "onboarding-currency",
@@ -211,30 +217,8 @@ struct OnboardingScreen: View {
                             inlineIssue(at: .currency)
                         }
                     }
-                }
-
-                timezoneField
-                history(dates)
-                DisclosureGroup(isExpanded: $optionsOpen) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        ForEach($members) { $member in
-                            if let index = members.firstIndex(where: { $0.id == member.id }), index > 0 {
-                                additionalMember($member, at: index)
-                            }
-                        }
-                        Button {
-                            let member = Member()
-                            members.append(member)
-                            focus = .member(member.id)
-                        } label: {
-                            Label(strings.text(.onboardingAddMember), systemImage: "plus")
-                        }
-                        .accessibilityIdentifier("onboarding-add-member")
-                    }
-                    .padding(.top, 10)
-                } label: {
-                    Text(strings.text(.onboardingOptions))
-                        .accessibilityIdentifier("onboarding-options")
+                    timezoneField
+                    history(dates)
                 }
             }
             .allowsHitTesting(!busy)
@@ -276,9 +260,16 @@ struct OnboardingScreen: View {
         }
     }
 
-    private func fieldLabel(_ title: AppText) -> some View {
-        Text(strings.text(title))
-            .accessibilityHidden(true)
+    private func formSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        let rows = content()
+        return SectionPanel {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                ResponsiveFormRows(labelWidth: 144, minimumSideBySideWidth: 417) {
+                    VStack(alignment: .leading, spacing: 10) { rows }
+                }
+            }
+        }
     }
 
     private func nameInput(_ title: String, text: Binding<String>, field: Field, identifier: String) -> some View {
@@ -293,21 +284,26 @@ struct OnboardingScreen: View {
         }
     }
 
-    private func additionalMember(_ member: Binding<Member>, at index: Int) -> some View {
+    private func additionalMember(_ memberID: UUID, at index: Int) -> some View {
         let title = strings.text(.onboardingAdditionalMember, strings.count(index + 1))
-        let memberID = member.wrappedValue.id
-        return HStack(alignment: .top, spacing: 8) {
-            LabeledContent(title) {
-                nameInput(title, text: member.name, field: .member(memberID),
-                          identifier: "onboarding-member-\(index)")
+        let name = Binding<String>(
+            get: { members.first(where: { $0.id == memberID })?.name ?? "" },
+            set: { value in
+                if let offset = members.firstIndex(where: { $0.id == memberID }) { members[offset].name = value }
             }
-            Button {
-                clearIssue(at: .member(memberID))
-                members.removeAll { $0.id == memberID }
-            } label: {
-                Image(systemName: "minus.circle")
+        )
+        return LabeledContent(title) {
+            HStack(alignment: .top, spacing: 8) {
+                nameInput(title, text: name, field: .member(memberID), identifier: "onboarding-member-\(index)")
+                Button {
+                    clearIssue(at: .member(memberID))
+                    members.removeAll { $0.id == memberID }
+                } label: {
+                    Image(systemName: "minus.circle")
+                }
+                .accessibilityLabel(strings.text(.onboardingRemoveMember, title))
+                .accessibilityIdentifier("onboarding-remove-member-\(index)")
             }
-            .accessibilityLabel(strings.text(.onboardingRemoveMember, title))
         }
     }
 
@@ -318,16 +314,17 @@ struct OnboardingScreen: View {
             guard let zone = TimeZone(identifier: id) else { return nil }
             return EntitySearchOption(id: id, title: id, detail: zone.localizedName(for: .generic, locale: strings.locale) ?? id)
         }
-        return VStack(alignment: .leading, spacing: 5) {
-            Text(title).accessibilityHidden(true)
-            EntitySearchPicker(title: title, options: options, selection: Binding(
-                get: { timezone },
-                set: { if let zone = $0 { timezone = zone; clearIssue() } }
-            ), strings: strings, accessibilityID: "onboarding-timezone",
-               searchPrompt: strings.preference("searchTimezones"),
-               resultsLabel: strings.preference("timezoneResults"), allowsClearing: false)
-            .focused($focus, equals: .timezone)
-            inlineIssue(at: .timezone)
+        return LabeledContent(title) {
+            VStack(alignment: .leading, spacing: 5) {
+                EntitySearchPicker(title: title, options: options, selection: Binding(
+                    get: { timezone },
+                    set: { if let zone = $0 { timezone = zone; clearIssue() } }
+                ), strings: strings, accessibilityID: "onboarding-timezone",
+                   searchPrompt: strings.preference("searchTimezones"),
+                   resultsLabel: strings.preference("timezoneResults"), allowsClearing: false)
+                .focused($focus, equals: .timezone)
+                inlineIssue(at: .timezone)
+            }
         }
     }
 
@@ -336,46 +333,35 @@ struct OnboardingScreen: View {
         return OnboardingDates(timeZone: zone, selectedDay: selectedDay, now: now)
     }
 
-    private func history(_ dates: OnboardingDates) -> some View {
+    @ViewBuilder private func history(_ dates: OnboardingDates) -> some View {
         let civil = OnboardingDates.pickerCalendar
-        return VStack(alignment: .leading, spacing: 6) {
-            if selectedDay == nil {
-                LabeledContent(strings.text(.onboardingHistoryDate)) {
-                    Text(strings.civilDate(dates.today))
-                        .accessibilityIdentifier("onboarding-history-date")
-                }
-                Button(strings.text(.onboardingChooseStartDate)) {
-                    selectedDay = dates.today
-                    focus = .history
-                }
-                .buttonStyle(.link)
-                .accessibilityIdentifier("onboarding-choose-start-date")
-            } else if let today = civil.day(dates.today) {
-                if dates.isFuture {
-                    Text(strings.text(.onboardingHistoryFuture, strings.civilDate(dates.startDay)))
-                        .foregroundStyle(.red)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("onboarding-history-future")
-                }
-                LedgerCivilDateField(title: strings.text(.onboardingHistoryDate), date: Binding(
-                    get: { (dates.isFuture ? nil : civil.day(dates.startDay)) ?? today },
-                    set: { selectedDay = civil.label($0); clearIssue(at: .history) }
-                ), bounds: .distantPast...today, dates: civil, locale: strings.locale,
-                   accessibilityID: "onboarding-history-date")
-                .focused($focus, equals: .history)
-                Button(strings.text(.onboardingUseToday)) {
-                    selectedDay = nil
-                    clearIssue(at: .history)
-                }
-                .buttonStyle(.link)
-                .accessibilityIdentifier("onboarding-use-today")
-            }
-            Text(strings.text(.onboardingHistoryHelp))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            inlineIssue(at: .history)
+        if let today = civil.day(dates.today) {
+            LedgerCivilDateField(title: strings.text(.onboardingHistoryDate), date: Binding(
+                get: { (dates.isFuture ? nil : civil.day(dates.startDay)) ?? today },
+                set: { selectedDay = civil.label($0); clearIssue(at: .history) }
+            ), bounds: .distantPast...today, dates: civil, locale: strings.locale,
+               accessibilityID: "onboarding-history-date")
+            .focused($focus, equals: .history)
         }
+        if dates.isFuture {
+            Text(strings.text(.onboardingHistoryFuture, strings.civilDate(dates.startDay)))
+                .foregroundStyle(.red)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("onboarding-history-future")
+        }
+        if selectedDay != nil {
+            Button(strings.text(.onboardingUseToday)) {
+                selectedDay = nil
+                clearIssue(at: .history)
+            }
+            .buttonStyle(.link)
+            .accessibilityIdentifier("onboarding-use-today")
+        }
+        Text(strings.text(.onboardingHistoryHelp))
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        inlineIssue(at: .history)
     }
 
     @ViewBuilder private func inlineIssue(at field: Field?) -> some View {

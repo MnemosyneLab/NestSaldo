@@ -1692,3 +1692,7 @@
 "navigation.forward" = "Forward";
 "navigation.back.to" = "Back to %@";
 "navigation.forward.to" = "Forward to %@";
+
+"onboarding.group.members" = "Members";
+"onboarding.group.ledger" = "Ledger settings";
+"onboarding.group.household" = "Household";

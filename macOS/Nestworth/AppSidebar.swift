@@ -625,33 +625,9 @@ struct AppSidebar: View {
 
     private func preferences(collapsed: Bool) -> some View {
         let layout = collapsed ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
-        let languageTitle = strings.text(.language)
         return layout {
-            Menu {
-                Picker(languageTitle, selection: $language) {
-                    ForEach(AppLanguage.allCases, id: \.self) { option in
-                        Text(strings.text(option.menuKey)).tag(option)
-                    }
-                }
-                .pickerStyle(.inline)
-            } label: {
-                Label {
-                    Text(collapsed ? languageTitle : strings.text(language.menuKey))
-                } icon: {
-                    // The native menu button can derive its AX description from the image.
-                    if let icon = NSImage(systemSymbolName: "character.bubble", accessibilityDescription: languageTitle) {
-                        Image(nsImage: icon)
-                    }
-                }
-                .labelStyle(SidebarLabelStyle(collapsed: collapsed))
-                .lineLimit(1)
-            }
-            .menuIndicator(collapsed ? .hidden : .visible)
-            .menuStyle(.borderlessButton)
-            .help(languageTitle)
-            .accessibilityLabel(languageTitle)
-            .accessibilityValue(strings.text(language.menuKey))
-            .accessibilityIdentifier("sidebar-language")
+            LanguageMenu(language: $language, strings: strings, showsSelection: !collapsed,
+                         accessibilityID: "sidebar-language")
 
             if !collapsed { Spacer(minLength: 0) }
 

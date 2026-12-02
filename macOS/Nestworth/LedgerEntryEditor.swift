@@ -236,42 +236,47 @@ struct LedgerEntryEditor: View {
     }
 
     private var form: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if allowedKinds.isEmpty {
-                Text(strings.ledger("entry.noEligibleAccounts")).foregroundStyle(.secondary)
-            } else {
-                kindField
-                accountFields
-                amountFields
-                if draft.kind.hasReason { reasonField }
-                Divider()
-                if draft.kind != .cashBalance { dateFields }
-                row(.note) {
-                    LabeledContent(strings.ledger("entry.note")) {
-                        TextField(strings.ledger("entry.note"), text: $draft.note, axis: .vertical)
-                            .labelsHidden()
-                            .lineLimit(1...3)
-                            .focused($focused, equals: .note)
-                            .accessibilityLabel(strings.ledger("entry.note"))
-                            .accessibilityIdentifier("ledger-entry-note")
+        ResponsiveFormRows {
+            VStack(alignment: .leading, spacing: 12) {
+                if allowedKinds.isEmpty {
+                    Text(strings.ledger("entry.noEligibleAccounts")).foregroundStyle(.secondary)
+                } else {
+                    kindField
+                    accountFields
+                    amountFields
+                    if draft.kind.hasReason { reasonField }
+                    Divider()
+                    if draft.kind != .cashBalance { dateFields }
+                    row(.note) {
+                        LabeledContent(strings.ledger("entry.note")) {
+                            TextField(strings.ledger("entry.note"), text: $draft.note, axis: .vertical)
+                                .labelsHidden()
+                                .lineLimit(1...3)
+                                .focused($focused, equals: .note)
+                                .accessibilityLabel(strings.ledger("entry.note"))
+                                .accessibilityIdentifier("ledger-entry-note")
+                        }
                     }
                 }
             }
+            .padding(.vertical, 3)
+            .padding(.trailing, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 3)
-        .padding(.trailing, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var kindField: some View {
         row(.kind) {
             if allowedKinds.count > 1 {
-                Picker(strings.ledger("entry.kind"), selection: Binding(get: { draft.kind }, set: changeKind)) {
-                    ForEach(allowedKinds, id: \.self) { kind in Text(kindLabel(kind)).tag(kind) }
+                LabeledContent(strings.ledger("entry.kind")) {
+                    Picker(strings.ledger("entry.kind"), selection: Binding(get: { draft.kind }, set: changeKind)) {
+                        ForEach(allowedKinds, id: \.self) { kind in Text(kindLabel(kind)).tag(kind) }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .focused($focused, equals: .kind)
+                    .accessibilityIdentifier("ledger-entry-kind")
                 }
-                .pickerStyle(.menu)
-                .focused($focused, equals: .kind)
-                .accessibilityIdentifier("ledger-entry-kind")
             } else {
                 LabeledContent(strings.ledger("entry.kind"), value: kindLabel(draft.kind))
                     .accessibilityIdentifier("ledger-entry-kind")

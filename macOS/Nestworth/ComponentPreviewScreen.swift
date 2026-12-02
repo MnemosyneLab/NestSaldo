@@ -343,23 +343,36 @@ private struct SystemControlExamples: View {
                     .accessibilityIdentifier("preview-notes")
             }
             Section(strings.text(.previewChoices)) {
-                Picker(strings.text(.previewCurrency), selection: $currency) {
-                    ForEach(["CNY", "USD", "HKD"], id: \.self) { code in
-                        Text(code).tag(code)
+                ResponsiveFormRows {
+                    VStack(alignment: .leading, spacing: 9) {
+                        LabeledContent(strings.text(.previewCurrency)) {
+                            Picker(strings.text(.previewCurrency), selection: $currency) {
+                                ForEach(["CNY", "USD", "HKD"], id: \.self) { code in
+                                    Text(code).tag(code)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .labelsHidden()
+                            .accessibilityIdentifier("preview-currency")
+                        }
+
+                        LabeledContent(strings.text(.previewPeriod)) {
+                            Picker(strings.text(.previewPeriod), selection: $period) {
+                                Text(strings.text(.previewMonthly)).tag(Period.monthly)
+                                Text(strings.text(.previewYearly)).tag(Period.yearly)
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .accessibilityIdentifier("preview-period")
+                        }
+
+                        LabeledContent(strings.text(.previewDate)) {
+                            DatePicker(strings.text(.previewDate), selection: $date, displayedComponents: .date)
+                                .labelsHidden()
+                                .accessibilityIdentifier("preview-date")
+                        }
                     }
                 }
-                .pickerStyle(.menu)
-                .accessibilityIdentifier("preview-currency")
-
-                Picker(strings.text(.previewPeriod), selection: $period) {
-                    Text(strings.text(.previewMonthly)).tag(Period.monthly)
-                    Text(strings.text(.previewYearly)).tag(Period.yearly)
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("preview-period")
-
-                DatePicker(strings.text(.previewDate), selection: $date, displayedComponents: .date)
-                    .accessibilityIdentifier("preview-date")
 
                 Toggle(strings.text(.previewIncludeClosed), isOn: $includeClosed)
                     .toggleStyle(.switch)

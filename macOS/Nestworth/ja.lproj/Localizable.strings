@@ -1689,3 +1689,7 @@
 "navigation.forward" = "進む";
 "navigation.back.to" = "%@に戻る";
 "navigation.forward.to" = "%@に進む";
+
+"onboarding.group.members" = "メンバー";
+"onboarding.group.ledger" = "帳簿設定";
+"onboarding.group.household" = "世帯";

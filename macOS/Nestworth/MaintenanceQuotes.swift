@@ -662,51 +662,56 @@ private struct MarketQuoteInspector: View {
     }
 
     private var manualEditor: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(strings.maintenance(target.isFX ? "market.addFX" : "market.addPrice")).font(.headline)
-            if target.isFX {
-                if allowChoosingPair {
-                    currencyPicker("market.base", value: $manualBase, id: "maintenance-market-manual-base")
-                    currencyPicker("market.counter", value: $manualQuote, id: "maintenance-market-manual-quote")
+        ResponsiveFormRows {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(strings.maintenance(target.isFX ? "market.addFX" : "market.addPrice")).font(.headline)
+                if target.isFX {
+                    if allowChoosingPair {
+                        currencyPicker("market.base", value: $manualBase, id: "maintenance-market-manual-base")
+                        currencyPicker("market.counter", value: $manualQuote, id: "maintenance-market-manual-quote")
+                    }
+                    widthAwareFact(strings.maintenance("market.direction"), "1 " + manualBase + " = … " + manualQuote)
+                    if manualBase == manualQuote {
+                        Text(strings.maintenance("market.distinctCurrencies")).foregroundStyle(.red)
+                    }
                 }
-                widthAwareFact(strings.maintenance("market.direction"), "1 " + manualBase + " = … " + manualQuote)
-                if manualBase == manualQuote {
-                    Text(strings.maintenance("market.distinctCurrencies")).foregroundStyle(.red)
+                let currency = target.isFX ? manualQuote : instrument?.quoteCurrency ?? ""
+                let rules = target.isFX
+                    ? DecimalDraftRules(allowsNegative: false, integerDigits: 8, fractionDigits: 12)
+                    : DecimalDraftRules(allowsNegative: false, integerDigits: 12, fractionDigits: 8)
+                ExactAmountField(title: strings.maintenance(target.isFX ? "market.rate" : "market.unitPrice"),
+                                 draft: $value, currency: currency, rules: rules, displayFractionDigits: rules.fractionDigits,
+                                 showError: false, focus: $amountFocused, strings: strings, accessibilityID: "maintenance-market-manual-value")
+                if let calendar = catalog.calendar, let today = calendar.day(catalog.today) {
+                    Toggle(strings.maintenance("market.useDate"), isOn: Binding(
+                        get: { quoteDate != nil },
+                        set: { quoteDate = $0 ? today : nil }
+                    ))
+                    .accessibilityIdentifier("maintenance-market-manual-date-toggle")
+                    if quoteDate != nil {
+                        LedgerCivilDateField(title: strings.maintenance("market.effectiveDate"), date: Binding(
+                            get: { quoteDate ?? today }, set: { quoteDate = $0 }
+                        ), bounds: .distantPast...today, dates: calendar, locale: strings.locale,
+                           accessibilityID: "maintenance-market-manual-date")
+                    }
                 }
-            }
-            let currency = target.isFX ? manualQuote : instrument?.quoteCurrency ?? ""
-            let rules = target.isFX
-                ? DecimalDraftRules(allowsNegative: false, integerDigits: 8, fractionDigits: 12)
-                : DecimalDraftRules(allowsNegative: false, integerDigits: 12, fractionDigits: 8)
-            ExactAmountField(title: strings.maintenance(target.isFX ? "market.rate" : "market.unitPrice"),
-                             draft: $value, currency: currency, rules: rules, displayFractionDigits: rules.fractionDigits,
-                             showError: false, focus: $amountFocused, strings: strings, accessibilityID: "maintenance-market-manual-value")
-            if let calendar = catalog.calendar, let today = calendar.day(catalog.today) {
-                Toggle(strings.maintenance("market.useDate"), isOn: Binding(
-                    get: { quoteDate != nil },
-                    set: { quoteDate = $0 ? today : nil }
-                ))
-                .accessibilityIdentifier("maintenance-market-manual-date-toggle")
-                if quoteDate != nil {
-                    LedgerCivilDateField(title: strings.maintenance("market.effectiveDate"), date: Binding(
-                        get: { quoteDate ?? today }, set: { quoteDate = $0 }
-                    ), bounds: .distantPast...today, dates: calendar, locale: strings.locale,
-                       accessibilityID: "maintenance-market-manual-date")
+                if !target.isFX {
+                    Toggle(strings.investment("delayed"), isOn: $delayed)
+                        .accessibilityIdentifier("maintenance-market-manual-delayed")
                 }
+                Text(strings.maintenance("market.manualSourceHelp")).font(.callout).foregroundStyle(.secondary)
             }
-            if !target.isFX {
-                Toggle(strings.investment("delayed"), isOn: $delayed)
-                    .accessibilityIdentifier("maintenance-market-manual-delayed")
-            }
-            Text(strings.maintenance("market.manualSourceHelp")).font(.callout).foregroundStyle(.secondary)
         }
     }
 
     private func currencyPicker(_ key: String, value: Binding<String>, id: String) -> some View {
-        Picker(strings.maintenance(key), selection: value) {
-            ForEach(catalog.currencies, id: \.self) { code in Text(code).tag(code) }
+        LabeledContent(strings.maintenance(key)) {
+            Picker(strings.maintenance(key), selection: value) {
+                ForEach(catalog.currencies, id: \.self) { code in Text(code).tag(code) }
+            }
+            .labelsHidden()
+            .accessibilityIdentifier(id)
         }
-        .accessibilityIdentifier(id)
     }
 
     private var sourceEditor: some View {

@@ -269,36 +269,41 @@ struct InvestmentEntryEditor: View {
     }
 
     private var form: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if operations.isEmpty || eligibleAccounts.isEmpty {
-                Text(strings.ledger("entry.noEligibleAccounts")).foregroundStyle(.secondary)
-            } else {
-                row(.operation) {
-                    if correction == nil {
-                        Picker(strings.ledger("entry.kind"), selection: Binding(get: { draft.operation }, set: changeOperation)) {
-                            ForEach(operations) { operation in Text(operation.label(strings)).tag(operation) }
+        ResponsiveFormRows {
+            VStack(alignment: .leading, spacing: 12) {
+                if operations.isEmpty || eligibleAccounts.isEmpty {
+                    Text(strings.ledger("entry.noEligibleAccounts")).foregroundStyle(.secondary)
+                } else {
+                    row(.operation) {
+                        if correction == nil {
+                            LabeledContent(strings.ledger("entry.kind")) {
+                                Picker(strings.ledger("entry.kind"), selection: Binding(get: { draft.operation }, set: changeOperation)) {
+                                    ForEach(operations) { operation in Text(operation.label(strings)).tag(operation) }
+                                }
+                                .pickerStyle(.menu)
+                                .labelsHidden()
+                                .focused($focus, equals: .operation)
+                                .accessibilityIdentifier("investment-entry-operation")
+                            }
+                        } else {
+                            LabeledContent(strings.ledger("entry.kind"), value: draft.operation.label(strings))
+                                .accessibilityIdentifier("investment-entry-operation")
                         }
-                        .pickerStyle(.menu)
-                        .focused($focus, equals: .operation)
-                        .accessibilityIdentifier("investment-entry-operation")
-                    } else {
-                        LabeledContent(strings.ledger("entry.kind"), value: draft.operation.label(strings))
-                            .accessibilityIdentifier("investment-entry-operation")
                     }
-                }
-                selectionFields
-                financialFields
-                Divider()
-                dateFields
-                row(.note) {
-                    let label = strings.ledger("entry.note")
-                    LabeledContent(label) {
-                        TextField(label, text: $draft.note, axis: .vertical)
-                            .labelsHidden()
-                            .lineLimit(1...3)
-                            .focused($focus, equals: .note)
-                            .accessibilityLabel(label)
-                            .accessibilityIdentifier("investment-entry-note")
+                    selectionFields
+                    financialFields
+                    Divider()
+                    dateFields
+                    row(.note) {
+                        let label = strings.ledger("entry.note")
+                        LabeledContent(label) {
+                            TextField(label, text: $draft.note, axis: .vertical)
+                                .labelsHidden()
+                                .lineLimit(1...3)
+                                .focused($focus, equals: .note)
+                                .accessibilityLabel(label)
+                                .accessibilityIdentifier("investment-entry-note")
+                        }
                     }
                 }
             }

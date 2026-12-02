@@ -132,11 +132,11 @@ struct AccountEditor: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 15) {
-                        basics
+                        ResponsiveFormRows { basics }
                         Divider()
                         owners
                         Divider()
-                        extraOptions
+                        ResponsiveFormRows { extraOptions }
                     }
                     .padding(.vertical, 3)
                     .padding(.trailing, 8)
@@ -181,28 +181,34 @@ struct AccountEditor: View {
             .id(Field.name)
             issueLabel(at: .name, identifier: "account-editor-name-error")
 
-            Picker(strings.account("edit.type"), selection: Binding(get: { draft.accountType }, set: changeType)) {
-                ForEach(types, id: \.self) { type in
-                    Text(strings.account("type." + type)).tag(type)
+            LabeledContent(strings.account("edit.type")) {
+                Picker(strings.account("edit.type"), selection: Binding(get: { draft.accountType }, set: changeType)) {
+                    ForEach(types, id: \.self) { type in
+                        Text(strings.account("type." + type)).tag(type)
+                    }
                 }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .focused($focus, equals: .type)
+                .accessibilityIdentifier("account-editor-type")
+                .id(Field.type)
             }
-            .pickerStyle(.menu)
-            .focused($focus, equals: .type)
-            .accessibilityIdentifier("account-editor-type")
-            .id(Field.type)
             issueLabel(at: .type, identifier: "account-editor-type-error")
 
             let roleLabel = strings.account("edit.role")
             if isCreating && roles.count > 1 {
-                Picker(roleLabel, selection: Binding(get: { draft.role }, set: changeRole)) {
-                    ForEach(roles, id: \.self) { role in
-                        Text(strings.account("role." + role)).tag(role)
+                LabeledContent(roleLabel) {
+                    Picker(roleLabel, selection: Binding(get: { draft.role }, set: changeRole)) {
+                        ForEach(roles, id: \.self) { role in
+                            Text(strings.account("role." + role)).tag(role)
+                        }
                     }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .focused($focus, equals: .role)
+                    .accessibilityIdentifier("account-editor-role")
+                    .id(Field.role)
                 }
-                .pickerStyle(.menu)
-                .focused($focus, equals: .role)
-                .accessibilityIdentifier("account-editor-role")
-                .id(Field.role)
             } else {
                 LabeledContent(roleLabel, value: strings.account("role." + draft.role))
                     .accessibilityIdentifier("account-editor-role")
@@ -212,15 +218,18 @@ struct AccountEditor: View {
 
             let trackingLabel = strings.account("edit.tracking")
             if isCreating && trackings.count > 1 {
-                Picker(trackingLabel, selection: $draft.tracking) {
-                    ForEach(trackings, id: \.self) { tracking in
-                        Text(trackingName(tracking)).tag(tracking)
+                LabeledContent(trackingLabel) {
+                    Picker(trackingLabel, selection: $draft.tracking) {
+                        ForEach(trackings, id: \.self) { tracking in
+                            Text(trackingName(tracking)).tag(tracking)
+                        }
                     }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .focused($focus, equals: .tracking)
+                    .accessibilityIdentifier("account-editor-tracking")
+                    .id(Field.tracking)
                 }
-                .pickerStyle(.menu)
-                .focused($focus, equals: .tracking)
-                .accessibilityIdentifier("account-editor-tracking")
-                .id(Field.tracking)
             } else {
                 LabeledContent(trackingLabel, value: trackingName(draft.tracking))
                     .accessibilityIdentifier("account-editor-tracking")

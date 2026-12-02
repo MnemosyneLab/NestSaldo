@@ -1692,3 +1692,7 @@
 "navigation.forward" = "前進";
 "navigation.back.to" = "返回%@";
 "navigation.forward.to" = "前進到%@";
+
+"onboarding.group.members" = "成員";
+"onboarding.group.ledger" = "帳本設定";
+"onboarding.group.household" = "家庭";

@@ -97,7 +97,8 @@ final class OnboardingUITests: XCTestCase {
         let submit = app.buttons["onboarding-submit"]
         XCTAssertTrue(household.waitForExistence(timeout: 6))
         XCTAssertTrue(element(app, "onboarding-currency").exists)
-        XCTAssertTrue(element(app, "onboarding-options").exists)
+        XCTAssertTrue(element(app, "onboarding-add-member").exists)
+        XCTAssertTrue(element(app, "onboarding-history-date").exists)
         app.typeText("   ")
         XCTAssertEqual(household.value as? String, "   ", "The creation form should focus the household field.")
         app.typeKey(.tab, modifierFlags: [])
@@ -151,7 +152,7 @@ final class OnboardingUITests: XCTestCase {
         pasteFixtureText("Synthetic Owner", into: owner, in: app)
         NSLog("TIMEZONE_QA opened creation form and entered the synthetic household")
         let submit = app.buttons["onboarding-submit"]
-        let day = app.staticTexts["onboarding-history-date"]
+        let day = element(app, "onboarding-history-date")
         chooseTimeZone("Pacific/Kiritimati", in: app)
         XCTAssertTrue(day.exists)
         let eastToday = displayedText(day)
@@ -164,7 +165,10 @@ final class OnboardingUITests: XCTestCase {
         NSLog("TIMEZONE_QA default date followed the selected time zone from %@ to %@", eastToday, westToday)
         chooseTimeZone("Pacific/Kiritimati", in: app)
         XCTAssertEqual(displayedText(day), eastToday)
-        element(app, "onboarding-choose-start-date").click()
+        day.click()
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.upArrow, modifierFlags: [])
+        XCTAssertTrue(element(app, "onboarding-use-today").exists)
         chooseTimeZone("Pacific/Honolulu", in: app)
         let future = element(app, "onboarding-history-future")
         XCTAssertTrue(future.waitForExistence(timeout: 5))
@@ -176,7 +180,6 @@ final class OnboardingUITests: XCTestCase {
         XCTAssertTrue(submit.isEnabled)
         chooseTimeZone("Asia/Singapore", in: app)
         XCTAssertTrue(day.exists)
-        element(app, "onboarding-choose-start-date").click()
         submit.click()
         assertOverview(app, summary: "overview-empty")
         NSLog("TIMEZONE_QA Singapore ledger created and opened")

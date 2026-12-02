@@ -1692,3 +1692,7 @@
 "navigation.forward" = "前进";
 "navigation.back.to" = "后退到%@";
 "navigation.forward.to" = "前进到%@";
+
+"onboarding.group.members" = "成员";
+"onboarding.group.ledger" = "账本设置";
+"onboarding.group.household" = "家庭";

@@ -132,10 +132,13 @@ struct NativeSettingsScreen: View {
 
     private func picker(_ field: String, _ key: KeyPath<NativePreferences, String>, _ options: [String],
                         label: (String) -> String) -> some View {
-        Picker(strings.preference(field), selection: binding(field, key)) {
-            ForEach(options.map { ($0, label($0)) }, id: \.0) { value, title in Text(title).tag(value) }
+        LabeledContent(strings.preference(field)) {
+            Picker(strings.preference(field), selection: binding(field, key)) {
+                ForEach(options.map { ($0, label($0)) }, id: \.0) { value, title in Text(title).tag(value) }
+            }
+            .labelsHidden()
+            .accessibilityIdentifier("settings-" + field)
         }
-        .accessibilityIdentifier("settings-" + field)
     }
 
     private var decimal: String { value("decimalSeparator", \.decimalSeparator) }
@@ -167,28 +170,32 @@ struct NativeSettingsScreen: View {
                 }
             }
             SectionPanel {
-                Form {
-                    LabeledContent(strings.preference("timezone")) {
-                        Text(snapshot?.historyTimezone ?? strings.text(.notAvailableMark))
-                            .accessibilityIdentifier("settings-timezone")
+                ResponsiveFormRows {
+                    Form {
+                        LabeledContent(strings.preference("timezone")) {
+                            Text(snapshot?.historyTimezone ?? strings.text(.notAvailableMark))
+                                .accessibilityIdentifier("settings-timezone")
+                        }
+                        picker("dateFormat", \.dateFormat, ["iso", "day-first", "month-first", "localized"]) { strings.preference("date." + $0) }
+                        picker("timeFormat", \.timeFormat, ["24h", "12h"]) { strings.preference("time." + $0) }
                     }
-                    picker("dateFormat", \.dateFormat, ["iso", "day-first", "month-first", "localized"]) { strings.preference("date." + $0) }
-                    picker("timeFormat", \.timeFormat, ["24h", "12h"]) { strings.preference("time." + $0) }
                 }
             }
             SectionPanel {
                 VStack(alignment: .leading, spacing: 8) {
-                    Form {
-                        picker("decimalSeparator", \.decimalSeparator, [".", ","]) { strings.preference(Self.separatorKey($0)) }
-                        picker("groupingSeparator", \.groupingSeparator, [",", ".", "space", "'", "none"]) { strings.preference(Self.separatorKey($0)) }
-                        LabeledContent(strings.preference("baseCurrency"), value: snapshot?.baseCurrency ?? strings.text(.notAvailableMark))
-                        LabeledContent(strings.preference("preview")) {
-                            let format = strings.withFormat(decimal: decimal, grouping: grouping, date: value("dateFormat", \.dateFormat),
-                                                           time: value("timeFormat", \.timeFormat))
-                            VStack(alignment: .trailing) {
-                                Text(MoneyText.format("12345.67", currency: snapshot?.baseCurrency ?? "CNY", strings: format))
-                                Text(format.timestamp(Date())).font(.caption).foregroundStyle(.secondary)
-                            }.monospacedDigit().accessibilityIdentifier("settings-format-preview")
+                    ResponsiveFormRows {
+                        Form {
+                            picker("decimalSeparator", \.decimalSeparator, [".", ","]) { strings.preference(Self.separatorKey($0)) }
+                            picker("groupingSeparator", \.groupingSeparator, [",", ".", "space", "'", "none"]) { strings.preference(Self.separatorKey($0)) }
+                            LabeledContent(strings.preference("baseCurrency"), value: snapshot?.baseCurrency ?? strings.text(.notAvailableMark))
+                            LabeledContent(strings.preference("preview")) {
+                                let format = strings.withFormat(decimal: decimal, grouping: grouping, date: value("dateFormat", \.dateFormat),
+                                                               time: value("timeFormat", \.timeFormat))
+                                VStack(alignment: .trailing) {
+                                    Text(MoneyText.format("12345.67", currency: snapshot?.baseCurrency ?? "CNY", strings: format))
+                                    Text(format.timestamp(Date())).font(.caption).foregroundStyle(.secondary)
+                                }.monospacedDigit().accessibilityIdentifier("settings-format-preview")
+                            }
                         }
                     }
                     if separatorConflict {
