@@ -46,7 +46,7 @@ struct AppSidebar: View {
             HStack(spacing: 0) {
                 Color.clear.frame(width: mode.reservedWidth)
                     .animation(sidebarAnimation, value: mode.reservedWidth)
-                contentSurface(docked: mode == .docked)
+                contentSurface(mode: mode, narrow: narrow, windowWidth: window.size.width)
             }
             .background {
                 if colorScheme == .dark && !reduceTransparency {
@@ -79,29 +79,7 @@ struct AppSidebar: View {
                         }
                     }
             }
-            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-            .toolbar {
-                ToolbarItem(placement: .navigation) {
-                    let title = strings.text(mode == .rail ? .expandSidebar : .collapseSidebar)
-                    Button {
-                        if narrow {
-                            narrowExpanded.toggle()
-                        } else {
-                            sidebarCollapsed.toggle()
-                        }
-                    } label: {
-                        Label(title, systemImage: "sidebar.left")
-                    }
-                    .labelStyle(.iconOnly)
-                    .keyboardShortcut(mode == .overlay ? KeyboardShortcut(.escape, modifiers: []) : nil)
-                    .help(title)
-                    .accessibilityIdentifier("sidebar-toggle")
-                }
-                ToolbarItemGroup(placement: .navigation) {
-                    historyButton(backward: true)
-                    historyButton(backward: false)
-                }
-            }
+            .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
             .onChange(of: narrow) { dismissOverlay() }
         }
         .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory || selection == .accounts || selection == .transactions || selection == .investments || selection == .assetHistory || selection == .assetChanges || selection == .returns))
@@ -123,10 +101,24 @@ struct AppSidebar: View {
             : AnyShapeStyle(.regularMaterial)
     }
 
-    private func contentSurface(docked: Bool) -> some View {
+    private func contentSurface(mode: SidebarMode, narrow: Bool, windowWidth: CGFloat) -> some View {
         let radius: CGFloat = 12
+        let gutter = max(0, windowWidth - mode.reservedWidth - MainPageLayout.maximumWidth) / 2
+        let sidebar = WindowNavigationButton(title: strings.text(mode == .rail ? .expandSidebar : .collapseSidebar),
+                                             symbol: "sidebar.left", id: "sidebar-toggle",
+                                             shortcut: mode == .overlay ? KeyboardShortcut(.escape, modifiers: []) : nil) {
+            if narrow {
+                narrowExpanded.toggle()
+            } else {
+                sidebarCollapsed.toggle()
+            }
+        }
+        let header = MainPageHeader(title: strings.text(selection.title),
+                                    contentLeading: mode.reservedWidth + gutter + MainPageLayout.inset,
+                                    windowWidth: windowWidth, sidebar: sidebar,
+                                    back: historyButton(backward: true), forward: historyButton(backward: false))
         return detail
-            .environment(\.mainPageTitle, strings.text(selection.title))
+            .environment(\.mainPageHeader, header)
             .keyframeAnimator(initialValue: 1.0, trigger: selection) { content, opacity in
                 content.opacity(opacity)
             } keyframes: { _ in
@@ -137,14 +129,14 @@ struct AppSidebar: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .clipShape(.rect(bottomLeadingRadius: radius))
             .background {
-                // Under the transparent native toolbar, extend only the
-                // surface. Page content and controls stay inside the safe area.
+                // Keep the content surface following the native toolbar; the
+                // sidebar keeps its own material when docked.
                 UnevenRoundedRectangle(
-                    topLeadingRadius: docked ? radius : 0,
+                    topLeadingRadius: mode == .docked ? radius : 0,
                     bottomLeadingRadius: radius
                 )
                 .fill(Color(nsColor: .windowBackgroundColor).mix(with: .black, by: 0.035))
-                .ignoresSafeArea(.container, edges: docked ? .top : [])
+                .ignoresSafeArea(.container, edges: mode == .docked ? .top : [])
                 .allowsHitTesting(false)
             }
     }
@@ -481,7 +473,7 @@ struct AppSidebar: View {
         dismissOverlay()
     }
 
-    private func historyButton(backward: Bool) -> some View {
+    private func historyButton(backward: Bool) -> WindowNavigationButton {
         let visit = backward ? destinations.previous : destinations.next
         let key = backward ? "navigation.back" : "navigation.forward"
         let name = visit.map { visit in
@@ -489,7 +481,9 @@ struct AppSidebar: View {
             let destination = visit.target.object.flatMap { objectNames[$0] }.map { page + " · " + $0 } ?? page
             return strings.catalog(key + ".to", destination)
         } ?? strings.catalog(key)
-        return Button {
+        return WindowNavigationButton(title: name, symbol: backward ? "chevron.backward" : "chevron.forward",
+                                      id: backward ? "navigation-back" : "navigation-forward",
+                                      enabled: visit != nil && !windowPreferences.interactionBusy) {
             let current = capture(selection)
             let destination = destinations.move(backward ? -1 : 1, saving: current)
             if let destination {
@@ -500,13 +494,7 @@ struct AppSidebar: View {
                 selection = destination.target.page
                 dismissOverlay()
             }
-        } label: {
-            Label(name, systemImage: backward ? "chevron.backward" : "chevron.forward")
         }
-        .labelStyle(.iconOnly)
-        .help(name)
-        .disabled(visit == nil || windowPreferences.interactionBusy)
-        .accessibilityIdentifier(backward ? "navigation-back" : "navigation-forward")
     }
 
     private func capture(_ page: SidebarPage) -> NavigationVisit {

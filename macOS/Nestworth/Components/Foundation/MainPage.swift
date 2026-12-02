@@ -1,8 +1,36 @@
+import AppKit
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var mainPageTitle: String? = nil
+    @Entry var mainPageHeader: MainPageHeader? = nil
     @Entry var compactPageActions = false
+}
+
+struct MainPageHeader {
+    let title: String
+    let contentLeading: CGFloat
+    let windowWidth: CGFloat
+    let sidebar: WindowNavigationButton
+    let back: WindowNavigationButton
+    let forward: WindowNavigationButton
+}
+
+struct WindowNavigationButton: View {
+    let title: String
+    let symbol: String
+    let id: String
+    var enabled = true
+    var shortcut: KeyboardShortcut? = nil
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { Label(title, systemImage: symbol) }
+            .labelStyle(.iconOnly)
+            .keyboardShortcut(shortcut)
+            .help(title)
+            .disabled(!enabled)
+            .accessibilityIdentifier(id)
+    }
 }
 
 struct PageBackAction {
@@ -81,7 +109,7 @@ struct PageActionLabel: View {
         if compact || iconOnly {
             Label(title, systemImage: symbol).labelStyle(.iconOnly)
         } else {
-            Label(title, systemImage: symbol).fixedSize()
+            Label(title, systemImage: symbol).labelStyle(.titleAndIcon).fixedSize()
         }
     }
 }
@@ -108,8 +136,10 @@ extension View {
 }
 
 private struct MainPage<Content: View, Actions: View>: View {
-    @Environment(\.mainPageTitle) private var title
+    @Environment(\.mainPageHeader) private var header
     @State private var contentWidth: CGFloat = MainPageLayout.maximumWidth
+    @State private var titleOrigin: CGFloat = 0
+    @State private var actionWidth: CGFloat = 0
 
     let content: Content
     let actions: Actions
@@ -123,52 +153,130 @@ private struct MainPage<Content: View, Actions: View>: View {
         return back
     }
 
+    private var showsPageActions: Bool {
+        Actions.self != EmptyView.self && visibleBack?.replacesPageActions != true
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let title {
-                HStack(spacing: 12) {
-                    Text(title)
-                        .font(.title2.weight(.semibold))
-                        .lineLimit(1)
-                        .help(title)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("page-title")
-                    if let visibleBack {
-                        Button(action: visibleBack.action) {
-                            Label(visibleBack.title, systemImage: "chevron.backward").labelStyle(.iconOnly)
-                        }
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.capsule)
-                        .controlSize(.regular)
-                        .keyboardShortcut(visibleBack.closesOnEscape ? .cancelAction : nil)
-                        .help(visibleBack.title)
-                        .accessibilityIdentifier(visibleBack.id)
-                    }
-                    Spacer(minLength: 0)
-                    if visibleBack?.replacesPageActions != true {
-                        GlassEffectContainer(spacing: 7) {
-                            HStack(spacing: 7) { actions }
-                                .fixedSize()
-                                .buttonStyle(.glass)
-                                .buttonBorderShape(.capsule)
-                                .controlSize(.regular)
-                                .environment(\.compactPageActions, contentWidth < MainPageLayout.compactWidth)
-                        }
-                    }
-                }
-                .padding(.horizontal, MainPageLayout.inset)
-                .frame(height: 50)
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("page-header")
-            }
             if !filters.isEmpty {
                 AppliedFilterStrip(strings: strings, filters: filters, clear: clearFilters)
                     .padding(.horizontal, MainPageLayout.inset)
+                    .padding(.top, 4)
                     .padding(.bottom, 4)
             }
             content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
+        .toolbar {
+            if let header {
+                ToolbarItem(placement: .navigation) { header.sidebar }
+                ToolbarItemGroup(placement: .navigation) {
+                    header.back
+                    header.forward
+                }
+                ToolbarItem(placement: .navigation) {
+                    titleView(header)
+                }
+                .sharedBackgroundVisibility(.hidden)
+                if showsPageActions {
+                    ToolbarSpacer(.flexible, placement: .automatic)
+                    ToolbarItem(placement: .automatic) {
+                        pageActions
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
+            }
+        }
+    }
+
+    private func titleView(_ header: MainPageHeader) -> some View {
+        let gap: CGFloat = 7
+        let leading = titleOrigin > 0 ? max(gap, header.contentLeading - titleOrigin) : gap
+        // The toolbar can overflow whole items. Limit this item first so
+        // compact controls stay available and the heading can truncate.
+        let available = header.windowWidth - titleOrigin - leading - (showsPageActions ? actionWidth : 0)
+        let width = max(32, available - 16)
+        return HStack(spacing: 9) {
+            Text(header.title)
+                .font(.title3.weight(.semibold))
+                .lineLimit(1)
+                .help(header.title)
+                .contentShape(.rect)
+                .gesture(WindowDragGesture())
+                .allowsWindowActivationEvents(true)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("page-title")
+            if let visibleBack {
+                Button(action: visibleBack.action) {
+                    Label(visibleBack.title, systemImage: "chevron.backward").labelStyle(.iconOnly)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+                .controlSize(.regular)
+                .keyboardShortcut(visibleBack.closesOnEscape ? .cancelAction : nil)
+                .help(visibleBack.title)
+                .accessibilityIdentifier(visibleBack.id)
+            }
+        }
+        .frame(maxWidth: width, alignment: .leading)
+        .padding(.leading, leading)
+        .fixedSize(horizontal: true, vertical: false)
+        .background {
+            ToolbarPositionReader { titleOrigin = $0 }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var pageActions: some View {
+        GlassEffectContainer(spacing: 7) {
+            HStack(spacing: 7) { actions }
+                .fixedSize()
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+                .controlSize(.regular)
+                .environment(\.compactPageActions, contentWidth < MainPageLayout.compactWidth)
+                .padding(.trailing, contentWidth < MainPageLayout.compactWidth ? 6 : 12)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { actionWidth = $0 }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("page-actions")
+    }
+}
+
+private struct ToolbarPositionReader: NSViewRepresentable {
+    let update: (CGFloat) -> Void
+
+    func makeNSView(context: Context) -> PositionView { PositionView() }
+
+    func updateNSView(_ view: PositionView, context: Context) {
+        view.update = update
+        view.report()
+    }
+
+    class PositionView: NSView {
+        var update: ((CGFloat) -> Void)?
+        private var previous: CGFloat?
+
+        override func layout() {
+            super.layout()
+            report()
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            report()
+        }
+
+        func report() {
+            guard window != nil else { return }
+            let origin = convert(bounds.origin, to: nil).x.rounded()
+            guard origin > 0, origin != previous else { return }
+            previous = origin
+            // Layout can run while SwiftUI is updating the hosted toolbar item.
+            DispatchQueue.main.async { [weak self] in self?.update?(origin) }
+        }
     }
 }
 
