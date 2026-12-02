@@ -12,12 +12,17 @@ From the repository root, run:
 
 ```sh
 scripts/build/macos-build package
+scripts/build/macos-build package --qa
 ```
 
-The command uses the shared Nestworth QA scheme in Release mode, verifies the
-bundle and its signature, and replaces `dist/Nestworth QA.app` after a
-successful build. The app uses the QA bundle ID and ad hoc signing. Each
-package run cleans up its temporary Xcode build directory and reuses the Go
+By default, `package` builds `dist/Nestworth.app` with the bundle ID
+`com.mnemosynelab.nestworth`. Use `--qa` to build `dist/Nestworth QA.app` with
+the bundle ID `com.mnemosynelab.nestworth.qa`. Each app uses its own bundle ID
+as its default Application Support directory name.
+
+Both variants use the shared Xcode scheme in Release mode with ad hoc signing.
+The script verifies the bundle and its signature before replacing the selected
+app. Each run cleans up its temporary Xcode build directory and reuses the Go
 build and module caches in `.build/` by default.
 
 ## Clean local build outputs

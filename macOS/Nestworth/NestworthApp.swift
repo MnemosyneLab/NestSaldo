@@ -3,6 +3,8 @@ import SwiftUI
 
 @main
 struct NestworthApp: App {
+    private static let isQABuild = Bundle.main.bundleIdentifier == "com.mnemosynelab.nestworth.qa"
+
     @AppStorage("language") private var language: AppLanguage = .system
     @AppStorage("appearance") private var appearance: AppAppearance = .system
     @StateObject private var preferences: WindowPreferences
@@ -16,7 +18,7 @@ struct NestworthApp: App {
         let environment = ProcessInfo.processInfo.environment
         paths = LedgerPaths(environment: environment)
 #if DEBUG
-        let isolatedQA = paths != nil && Bundle.main.bundleIdentifier == "com.mnemosynelab.nestworth.qa" &&
+        let isolatedQA = paths != nil && Self.isQABuild &&
             environment["NESTWORTHUI_DATABASE_PATH"] != nil && environment["NESTWORTHUI_SETTINGS_PATH"] != nil
         systemAppearanceForQA = isolatedQA
             ? environment["NESTWORTHUI_QA_SYSTEM_APPEARANCE"].flatMap(AppAppearance.init(rawValue:)).flatMap(ApplicationAppearance.name)
@@ -39,7 +41,7 @@ struct NestworthApp: App {
             .withTimeZone(calendar.timeZone)
         let strings = saved.map { basic.withFormat(decimal: $0.decimalSeparator, grouping: $0.groupingSeparator,
             date: $0.dateFormat, time: $0.timeFormat) } ?? basic
-        Window(strings.text(.qaName), id: "main") {
+        Window(strings.text(Self.isQABuild ? .qaName : .appName), id: "main") {
             ThemeScope(theme: AppTheme(saved: saved?.accent), forceIncreasedContrast: increasedContrastForQA) {
                 Group {
                     if let paths, saved == nil {
