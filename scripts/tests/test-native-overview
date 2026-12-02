@@ -176,5 +176,6 @@ chart_tests ja ja dark normal
 
 if [[ "$scope" == all || "$scope" == date-time ]]; then
     ui_test testDateTimePopoversPresentContentOnFirstOpen complete light normal
+    ui_test testDatePopoverKeyboardFocusCannotReachBackgroundClock complete light normal
     ui_test testSimplifiedChineseTimeEditorsKeepSecondsFocus complete dark narrow "" zh-CN zh-Hans
 fi

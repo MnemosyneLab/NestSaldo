@@ -112,7 +112,13 @@ Simplified Chinese narrow window. It checks the actual time editors and
 sends consecutive arrow presses to seconds in the standalone example,
 combined example and Ledger form. The latter two edits are cancelled.
 
-The runner verifies the QA bundle and fixture ownership and asks for
+It also starts with the standalone seconds field already editing, opens each
+date picker, and drives Tab, Shift-Tab, Up and Return from the keyboard.
+It verifies the foreground calendar selection, keeps the background seconds
+unchanged, and reopens the same trigger directly from the keyboard after
+selection or Escape.
+
+The interactive runner verifies the QA bundle and fixture ownership and asks for
 `pass`, `fail`, or `skip` before closing each owned process. Record the commit,
 Xcode and macOS versions, ledger and device zones, preferences, relevant
 screenshots and resulting values with the runner evidence.
