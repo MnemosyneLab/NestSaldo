@@ -63,6 +63,7 @@ func computeAnalysisForValuationUniverseContext(ctx context.Context, input Analy
 	universe.activityChecked = make(map[componentActivityKey]bool)
 	universe.indexStampedQuotes(input)
 	universe.displayEvidence = newSnapshotDisplayEvidence(domain.HistoricalSnapshotBatch{Portfolio: input.Portfolio, InstrumentQuoteFacts: input.InstrumentQuotes, FXQuoteFacts: input.FXQuotes}, time.Time{}, 12*time.Hour)
+	universe.displayEvidence.ledgerLocation = location
 	universe.displayEvidence.balances = make(map[balanceDisplayKey]balanceDisplayValue)
 	valuationComponents := universe.context.Universe.Components
 	if investmentOnly {
@@ -1218,8 +1219,7 @@ func analysisDisplayEnding(item domain.DailyValuationSnapshotItem, present bool,
 		}
 		c.BaseAmountExact = value.Neg().String()
 	}
-	var a displayAccumulator
-	a.uncertain = uncertain
+	a := displayAccumulator{ledgerLocation: e.ledgerLocation, uncertain: uncertain}
 	if err := a.add(c, missing, date, false); err != nil {
 		return domain.ValuationAmount{}, nil, err
 	}

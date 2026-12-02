@@ -1288,7 +1288,11 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 	if snapshot.Origin == nil {
 		return domain.OverviewResult{}, missingHistoryOrigin()
 	}
-	calendar, err := wealthHistoryCalendar(*snapshot.Origin, capturedAt)
+	location, err := time.LoadLocation(snapshot.Origin.Timezone)
+	if err != nil {
+		return domain.OverviewResult{}, &domain.Error{Code: domain.ErrHistoryTimezoneRequired, Message: "invalid history timezone"}
+	}
+	calendar, err := wealthHistoryCalendarInLocation(*snapshot.Origin, capturedAt, location)
 	if err != nil {
 		return domain.OverviewResult{}, err
 	}
@@ -1409,7 +1413,7 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 	sortMissing(result.MissingInputs)
 	result.MissingInputs = deduplicateMissing(result.MissingInputs)
 	result.DisplayScopeKey, result.DisplayBasisKey = currentValuationCompatibility(valuations, snapshot)
-	result.DisplayValuation, err = currentHouseholdDisplay(valuations, snapshot, result.ValuationReadDate)
+	result.DisplayValuation, err = currentHouseholdDisplay(valuations, snapshot, result.ValuationReadDate, location)
 	if err != nil {
 		return domain.OverviewResult{}, err
 	}
