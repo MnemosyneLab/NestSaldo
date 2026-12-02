@@ -209,7 +209,6 @@
 "catalog.inputWholeLimit" = "整數部分最多 %1$@ 位。";
 "catalog.inputFractionLimit" = "小數部分最多 %1$@ 位。";
 "catalog.inputRoundsForDisplay" = "顯示金額會取整或四捨五入。預覽保留精確金額。";
-"catalog.inputDecimalHelp" = "小數符號使用 %1$@。";
 "catalog.inputChooseEntity" = "選擇實體";
 "catalog.inputNone" = "無";
 "catalog.inputSearchEntity" = "依名稱或機構搜尋";

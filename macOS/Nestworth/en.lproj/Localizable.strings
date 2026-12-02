@@ -209,7 +209,6 @@
 "catalog.inputWholeLimit" = "Use up to %1$@ digits before the decimal.";
 "catalog.inputFractionLimit" = "Use up to %1$@ digits after the decimal.";
 "catalog.inputRoundsForDisplay" = "The displayed value is rounded. The review keeps the exact amount.";
-"catalog.inputDecimalHelp" = "Use %1$@ for decimals.";
 "catalog.inputChooseEntity" = "Choose an entity";
 "catalog.inputNone" = "None";
 "catalog.inputSearchEntity" = "Search by name or institution";

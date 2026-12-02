@@ -43,9 +43,7 @@ struct ExactAmountField: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             default:
-                Text(strings.catalog("catalog.inputDecimalHelp", strings.locale.decimalSeparator ?? "."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                EmptyView()
             }
         }
     }

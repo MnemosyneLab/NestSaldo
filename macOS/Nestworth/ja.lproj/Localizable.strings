@@ -209,7 +209,6 @@
 "catalog.inputWholeLimit" = "整数部分は %1$@ 桁以内で入力してください。";
 "catalog.inputFractionLimit" = "小数部分は %1$@ 桁以内で入力してください。";
 "catalog.inputRoundsForDisplay" = "表示額は丸められます。確認画面では正確な金額を保持します。";
-"catalog.inputDecimalHelp" = "小数点には %1$@ を使います。";
 "catalog.inputChooseEntity" = "対象を選択";
 "catalog.inputNone" = "未選択";
 "catalog.inputSearchEntity" = "名前または機関で検索";
