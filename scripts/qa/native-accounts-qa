@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd -P)"
-process="$root/scripts/native-overview-qa-process.swift"
+root="$(cd "$(dirname "$0")/../.." && pwd -P)"
+process="$root/scripts/qa/native-overview-qa-process.swift"
 runs="$root/.local/native-accounts"
 cases=(empty complete partial zh-Hans zh-Hant ja)
 
@@ -240,7 +240,7 @@ case "${1:-}" in
         shift 3
         for item in "$@"; do case_config "$item"; done
         if [[ -z "${NESTWORTHUI_QA_RUN_OWNER:-}" ]]; then
-            exec "$process" lock "$root/scripts/native-accounts-qa" run "$app" "$run" "$@"
+            exec "$process" lock "$root/scripts/qa/native-accounts-qa" run "$app" "$run" "$@"
         fi
         /usr/bin/codesign --verify --strict "$app"
         export TEST_RUNNER_NATIVE_OVERVIEW_QA_RUN="$run"
@@ -274,7 +274,7 @@ case "${1:-}" in
             NESTWORTHUI_QA_LANGUAGE="$locale" NESTWORTHUI_QA_CAPTURE_PATH="$run/screenshots/$item.png" \
                 NESTWORTHUI_QA_SYSTEM_APPEARANCE="$system_appearance" NESTWORTHUI_QA_APPEARANCE_LOG="$appearance_log" \
                 NESTWORTHUI_QA_CONTRAST="$contrast" \
-                "$root/scripts/launch-native-overview-qa" "$app" "$run/$seed" "$appearance" "$window" \
+                "$root/scripts/qa/launch-native-overview-qa" "$app" "$run/$seed" "$appearance" "$window" \
                 | tee -a "$run/results/process.log"
             printf 'CASE READY %s. Record pass, fail, or skip when finished.\n' "$item"
             IFS= read -r outcome

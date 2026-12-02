@@ -9,7 +9,7 @@ private struct CheckFailure: Error, CustomStringConvertible {
 enum LocalDataBridgeChecks {
     static func main() async throws {
         guard let paths = LedgerPaths(environment: ProcessInfo.processInfo.environment),
-              CommandLine.arguments.count == 2 else { throw CheckFailure("Run scripts/test-native-local-data") }
+              CommandLine.arguments.count == 2 else { throw CheckFailure("Run scripts/tests/test-native-local-data") }
         defer { ManagementConnection.shared.close() }
         switch CommandLine.arguments[1] {
         case "mutate": try await mutate(paths)

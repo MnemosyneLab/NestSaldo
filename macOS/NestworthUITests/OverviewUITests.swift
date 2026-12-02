@@ -54,7 +54,7 @@ final class OverviewUITests: XCTestCase {
     @MainActor
     private func runningApp() throws -> XCUIApplication {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["NATIVE_OVERVIEW_QA_APP"],
-                                 "Start the app with scripts/test-native-overview.")
+                                 "Start the app with scripts/tests/test-native-overview.")
         let app = XCUIApplication(url: URL(filePath: path))
         NSLog("NESTWORTH_QA_LAUNCH_READY")
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 25), "QA window was not presented")

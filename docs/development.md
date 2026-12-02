@@ -11,7 +11,7 @@ phase to Go when it is installed outside the standard Homebrew or Go paths.
 From the repository root, run:
 
 ```sh
-scripts/macos-build package
+scripts/build/macos-build package
 ```
 
 The command uses the shared Nestworth QA scheme in Release mode, verifies the
@@ -23,9 +23,9 @@ build and module caches in `.build/` by default.
 ## Clean local build outputs
 
 ```sh
-scripts/macos-build clean               # Preview
-scripts/macos-build clean --apply       # Remove build outputs and keep Go caches
-scripts/macos-build clean --all --apply # Also remove the repo-local Go caches
+scripts/build/macos-build clean               # Preview
+scripts/build/macos-build clean --apply       # Remove build outputs and keep Go caches
+scripts/build/macos-build clean --all --apply # Also remove the repo-local Go caches
 ```
 
 The cleanup scope is the repository's `.build/` directory. Package the app
@@ -52,7 +52,7 @@ xcodebuild -project macOS/Nestworth.xcodeproj -scheme 'Nestworth QA' \
   -destination 'platform=macOS,arch=arm64' \
   -derivedDataPath "$PWD/.build/native-overview" build
 
-scripts/launch-native-overview-qa \
+scripts/qa/launch-native-overview-qa \
   "$PWD/.build/native-overview/Build/Products/Debug/Nestworth QA.app" \
   "$qa_run/complete" light normal
 ```
@@ -79,9 +79,9 @@ With the same fresh fixture paths, run:
 ```sh
 (cd backend && GOWORK=off go test -mod=readonly ./...)
 (cd backend && GOWORK=off go vet -mod=readonly ./...)
-scripts/test-native-bridge "$qa_run"
+scripts/tests/test-native-bridge "$qa_run"
 
-scripts/test-native-overview "$qa_run" "$PWD/.build/native-overview"
+scripts/tests/test-native-overview "$qa_run" "$PWD/.build/native-overview"
 ```
 
 The C test compares actual ABI reads with the decoded Go DTOs and checks that
@@ -108,8 +108,8 @@ only to view state. The ledger table samples contain 500 and 5,000 entries.
 Run the catalog’s standalone model checks with or without Go QA readbacks:
 
 ```sh
-scripts/test-native-catalog
-scripts/test-native-catalog "$qa_run"
+scripts/tests/test-native-catalog
+scripts/tests/test-native-catalog "$qa_run"
 ```
 
 Use the Xcode overview test command above for the native account and ledger
@@ -134,7 +134,7 @@ The chart suite checks localization and the three previews in English,
 Simplified Chinese, Traditional Chinese and Japanese:
 
 ```sh
-scripts/test-native-overview "$qa_run" "$PWD/.build/native-overview" charts
+scripts/tests/test-native-overview "$qa_run" "$PWD/.build/native-overview" charts
 ```
 
 For a targeted run, replace `charts` with `waterfall`, `calendar` or `sankey`.
@@ -148,13 +148,13 @@ when those routes expose detail, confirmation and retry.
 
 ## Native Directory and Settings QA
 
-The [capability comparison](native-directory-settings.md) covers the two pages.
+The [capability comparison](native/native-directory-settings.md) covers the two pages.
 Use a freshly seeded complete ledger for each UI suite. Directory and Settings
 each have a write case and a separate process that verifies the saved state.
 
 ```sh
-scripts/test-native-overview "$qa_run" "$PWD/.build/native-overview" directory
-scripts/test-native-overview "$qa_run" "$PWD/.build/native-overview" settings
+scripts/tests/test-native-overview "$qa_run" "$PWD/.build/native-overview" directory
+scripts/tests/test-native-overview "$qa_run" "$PWD/.build/native-overview" settings
 ```
 
 Use `NESTWORTHUI_QA_ONLY_CASE` to repeat one UI method and retain earlier logs
@@ -165,10 +165,10 @@ credentials outside the evidence set. Standalone checks generate their own
 synthetic ledgers and do not launch a window.
 
 ```sh
-scripts/test-native-directory
-scripts/test-native-preferences
-scripts/test-native-local-data
-scripts/test-native-external-mcp
+scripts/tests/test-native-directory
+scripts/tests/test-native-preferences
+scripts/tests/test-native-local-data
+scripts/tests/test-native-external-mcp
 ```
 
 ## Native Accounts QA
@@ -179,10 +179,10 @@ interactive native run and start the fixed Debug QA bundle built from the
 commit under test:
 
 ```sh
-scripts/test-native-accounts
+scripts/tests/test-native-accounts
 
-qa_run="$(scripts/native-accounts-qa prepare)"
-scripts/native-accounts-qa run \
+qa_run="$(scripts/qa/native-accounts-qa prepare)"
+scripts/qa/native-accounts-qa run \
   "$PWD/.build/native-accounts/Build/Products/Debug/Nestworth QA.app" \
   "$qa_run" empty complete reopen partial zh-Hans zh-Hant ja
 ```
@@ -202,9 +202,9 @@ Before a write, after cancelling, and after confirmation, take readbacks from
 a second terminal with distinct evidence labels:
 
 ```sh
-scripts/native-accounts-qa readback "$qa_run" complete archive-cancelled
-scripts/native-accounts-qa readback "$qa_run" complete archived
-scripts/native-accounts-qa readback "$qa_run" reopen reopened
+scripts/qa/native-accounts-qa readback "$qa_run" complete archive-cancelled
+scripts/qa/native-accounts-qa readback "$qa_run" complete archived
+scripts/qa/native-accounts-qa readback "$qa_run" reopen reopened
 ```
 
 The readbacks record native account IDs, civil dates, exact stored amounts,
@@ -219,15 +219,15 @@ archive. It uses a fresh synthetic ledger and a second process for
 persistence verification.
 
 ```sh
-scripts/test-native-ledger-activity
+scripts/tests/test-native-ledger-activity
 ```
 
 For real-window checks, reuse the fixed QA bundle and the Accounts runner
 with a fresh run label:
 
 ```sh
-qa_run="$(scripts/native-accounts-qa prepare activity activity-page activity-funding)"
-scripts/native-accounts-qa run \
+qa_run="$(scripts/qa/native-accounts-qa prepare activity activity-page activity-funding)"
+scripts/qa/native-accounts-qa run \
   "$PWD/.build/native-accounts/Build/Products/Debug/Nestworth QA.app" \
   "$qa_run" empty complete reopen partial zh-Hans zh-Hant ja activity-page activity-funding
 ```
@@ -263,15 +263,15 @@ The focused bridge check uses the production Swift clients and Go activity
 plans with separate complete, partial, empty, and trading ledgers:
 
 ```sh
-scripts/test-native-investments
+scripts/tests/test-native-investments
 ```
 
 For real-window evidence, build the fixed Nestworth QA bundle. Prepare a fresh
 run and select the cases required for this change:
 
 ```sh
-qa_run="$(scripts/native-accounts-qa prepare investments investment-trades)"
-scripts/native-accounts-qa run \
+qa_run="$(scripts/qa/native-accounts-qa prepare investments investment-trades)"
+scripts/qa/native-accounts-qa run \
   "$PWD/.build/native-accounts/Build/Products/Debug/Nestworth QA.app" \
   "$qa_run" complete partial investment-trades empty zh-Hans zh-Hant ja
 ```
@@ -294,7 +294,7 @@ Savings to the reserve, and add 0.125 units at CNY 8.125 cost there. The
 positions end with 1 unit in Savings and 1.125 in the reserve. The three
 position operations do not move cash.
 
-Run `scripts/native-accounts-qa readback` with distinct labels around preview
+Run `scripts/qa/native-accounts-qa readback` with distinct labels around preview
 and confirmation. It records holdings, quantity observations, quote source
 and timestamp, exact trade effects, cash values and activity receipts.
 Keep native screenshots and the bridge results with the run evidence.
@@ -305,10 +305,10 @@ The focused checks use the production Swift/C/Go paths and isolated
 synthetic data. No provider credentials are needed for these cases.
 
 ```sh
-scripts/test-native-maintenance
+scripts/tests/test-native-maintenance
 
-qa_run="$(scripts/native-accounts-qa prepare maintenance maintenance-manual maintenance-blocked maintenance-snapshot)"
-scripts/native-accounts-qa run \
+qa_run="$(scripts/qa/native-accounts-qa prepare maintenance maintenance-manual maintenance-blocked maintenance-snapshot)"
+scripts/qa/native-accounts-qa run \
   "$PWD/.build/native-accounts/Build/Products/Debug/Nestworth QA.app" \
   "$qa_run" maintenance-manual maintenance-manual-reopen maintenance-blocked maintenance-snapshot
 ```
@@ -331,7 +331,7 @@ Review that date and cancel, then create a fresh review and confirm
 exactly that day. Recheck its health and verify the new snapshot revision
 changes the net worth from CNY 115 to CNY 115.25.
 
-Use `scripts/native-accounts-qa readback` around preview, cancellation,
+Use `scripts/qa/native-accounts-qa readback` around preview, cancellation,
 writes and reopening. It records quote IDs and sources, retained FX
 direction, snapshot state and revisions, and ledger rows for comparison.
 The focused Go tests use deterministic fake providers for bounded partial
@@ -342,14 +342,14 @@ outcomes. Provider behavior on the network has separate acceptance.
 Run the production Swift/C/Go checks with the small synthetic ledgers:
 
 ```sh
-scripts/test-native-wealth-history
+scripts/tests/test-native-wealth-history
 ```
 
 For real-window evidence, use the fixed Nestworth QA bundle:
 
 ```sh
-qa_run="$(scripts/native-accounts-qa prepare wealth-history wealth-boundary maintenance-snapshot)"
-scripts/native-accounts-qa run \
+qa_run="$(scripts/qa/native-accounts-qa prepare wealth-history wealth-boundary maintenance-snapshot)"
+scripts/qa/native-accounts-qa run \
   "$PWD/.build/native-accounts/Build/Products/Debug/Nestworth QA.app" \
   "$qa_run" complete partial wealth-boundary wealth-boundary-narrow maintenance-snapshot empty
 ```
@@ -384,8 +384,8 @@ Generate a native backup from the isolated Local Data fixture, then use its
 reported run directory to run the focused onboarding scenarios:
 
 ```sh
-scripts/test-native-local-data
-scripts/test-native-onboarding "$PWD/.build/native-onboarding" all \
+scripts/tests/test-native-local-data
+scripts/tests/test-native-onboarding "$PWD/.build/native-onboarding" all \
   "$PWD/.local/native-local-data/<reported-run>/complete/Verified.nestworthui-backup"
 ```
 

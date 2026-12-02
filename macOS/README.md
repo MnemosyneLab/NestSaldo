@@ -11,12 +11,20 @@ A direct launch uses the app's bundle-specific Application Support directory.
 For development and QA, always launch with explicit synthetic database and
 preferences paths using the documented QA workflow.
 
-From the repository root, run `scripts/macos-build package` to build
+From the repository root, run `scripts/build/macos-build package` to build
 `dist/Nestworth QA.app`. See the [local build and cleanup commands](../docs/development.md#package-a-local-release-app).
 
 See the [native overview QA workflow](../docs/development.md#native-overview-qa)
 for the build, isolated seed, launch and test commands.
 
+## Source layout
+
+`Nestworth/` contains the app and feature clients and screens. Shared UI lives
+in `Components/`, example data and views in `Previews/`, and localized strings
+and artwork in their respective resource directories. `Checks/`,
+`NestworthTests/` and `NestworthUITests/` contain standalone, unit and UI
+checks. The Xcode project lists source and resource membership explicitly;
+update it and the script paths when moving files.
 
 ## Appearance and language
 
