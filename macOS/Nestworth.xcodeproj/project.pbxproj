@@ -868,7 +868,7 @@
 			name = "Build Go archive";
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/bash;
-			shellScript = "\"${SRCROOT}/../scripts/build-native-bridge\" \"${DERIVED_FILE_DIR}/NestworthGo\" \"${ARCHS}\"";
+			shellScript = "\"${SRCROOT}/../scripts/build/build-native-bridge\" \"${DERIVED_FILE_DIR}/NestworthGo\" \"${ARCHS}\"";
 		};
 		339E581E6CF375E4392FBE8D /* Nestworth Debug */ = {
 			isa = XCBuildConfiguration;

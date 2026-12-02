@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
-process="$root/scripts/native-overview-qa-process.swift"
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+process="$root/scripts/qa/native-overview-qa-process.swift"
 if [[ -z "${NESTWORTHUI_QA_RUN_OWNER:-}" ]]; then exec "$process" lock "$0" "$@"; fi
 qa_run="${1:?usage: test-native-overview SEED_RUN_DIR [DERIVED_DATA_DIR [all|sidebar-drag|charts|waterfall|calendar|sankey|directory|settings [LOCALE]]]}"
 qa_run="$(cd "$qa_run" && pwd -P)"
@@ -99,7 +99,7 @@ ui_test() {
                 --env "NESTWORTHUI_QA_LANGUAGE=en"
         else
             NESTWORTHUI_QA_LANGUAGE="$language" NESTWORTHUI_QA_CAPTURE_PATH="$capture_path" \
-                "$root/scripts/launch-native-overview-qa" "$app" "$qa_run/$scenario" "$appearance" "$window"
+                "$root/scripts/qa/launch-native-overview-qa" "$app" "$qa_run/$scenario" "$appearance" "$window"
         fi
     fi
     local status=0

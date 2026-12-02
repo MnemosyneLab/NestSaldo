@@ -11,7 +11,7 @@ enum WealthHistoryBridgeChecks {
         guard CommandLine.arguments.count == 2,
               environment["NESTWORTHUI_DATABASE_PATH"] != nil, environment["NESTWORTHUI_SETTINGS_PATH"] != nil,
               let paths = LedgerPaths(environment: environment) else {
-            throw WealthCheckFailure(description: "Use scripts/test-native-wealth-history with isolated ledgers.")
+            throw WealthCheckFailure(description: "Use scripts/tests/test-native-wealth-history with isolated ledgers.")
         }
         defer { ManagementConnection.shared.close() }
         let context = try await WealthHistoryClient.context(paths)

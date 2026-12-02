@@ -12,7 +12,7 @@ enum AccountBridgeChecks {
               environment["NESTWORTHUI_DATABASE_PATH"] != nil,
               environment["NESTWORTHUI_SETTINGS_PATH"] != nil,
               let paths = LedgerPaths(environment: environment) else {
-            throw AccountCheckFailure(description: "Run with scripts/test-native-accounts to generate isolated ledgers.")
+            throw AccountCheckFailure(description: "Run with scripts/tests/test-native-accounts to generate isolated ledgers.")
         }
         defer { ManagementConnection.shared.close() }
         switch CommandLine.arguments[1] {

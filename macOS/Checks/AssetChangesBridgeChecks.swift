@@ -19,7 +19,7 @@ enum AssetChangesBridgeChecks {
         guard CommandLine.arguments.count == 2,
               environment["NESTWORTHUI_DATABASE_PATH"] != nil, environment["NESTWORTHUI_SETTINGS_PATH"] != nil,
               let paths = LedgerPaths(environment: environment) else {
-            throw AssetChangesCheckFailure(description: "Use scripts/test-native-asset-changes with isolated ledgers.")
+            throw AssetChangesCheckFailure(description: "Use scripts/tests/test-native-asset-changes with isolated ledgers.")
         }
         defer { ManagementConnection.shared.close() }
         let context = try await AssetChangesClient.context(paths)

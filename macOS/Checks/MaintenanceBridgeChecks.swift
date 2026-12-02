@@ -11,7 +11,7 @@ enum MaintenanceBridgeChecks {
         guard CommandLine.arguments.count == 2,
               environment["NESTWORTHUI_DATABASE_PATH"] != nil, environment["NESTWORTHUI_SETTINGS_PATH"] != nil,
               let paths = LedgerPaths(environment: environment) else {
-            throw MaintenanceCheckFailure(description: "Use scripts/test-native-maintenance with isolated synthetic ledgers.")
+            throw MaintenanceCheckFailure(description: "Use scripts/tests/test-native-maintenance with isolated synthetic ledgers.")
         }
         defer { ManagementConnection.shared.close() }
         switch CommandLine.arguments[1] {

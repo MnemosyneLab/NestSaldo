@@ -19,5 +19,5 @@ Wails references are DataHealthPage, SnapshotRepair, MarketDataPage,
 QuoteHistorySheet, FocusedRepair, and ManualQuoteEntry. Gio corroborates
 reviewed repair, explicit cancellation and partial completion. Native and
 Wails QA use separate synthetic ledgers because their database formats and
-application identities differ. See [Native Data Maintenance QA](development.md#native-data-maintenance-qa)
+application identities differ. See [Native Data Maintenance QA](../development.md#native-data-maintenance-qa)
 for the reusable local checks.

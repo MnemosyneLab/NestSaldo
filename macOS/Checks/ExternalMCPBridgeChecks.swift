@@ -9,7 +9,7 @@ private struct CheckFailure: Error, CustomStringConvertible {
 enum ExternalMCPBridgeChecks {
     static func main() async throws {
         guard CommandLine.arguments.count == 2, let paths = LedgerPaths(environment: ProcessInfo.processInfo.environment) else {
-            throw CheckFailure("Run scripts/test-native-external-mcp with a fresh synthetic ledger")
+            throw CheckFailure("Run scripts/tests/test-native-external-mcp with a fresh synthetic ledger")
         }
         let database = URL(filePath: paths.database).standardizedFileURL
         let preferences = URL(filePath: paths.settings).standardizedFileURL

@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd -P)"
-process="$root/scripts/native-overview-qa-process.swift"
+root="$(cd "$(dirname "$0")/../.." && pwd -P)"
+process="$root/scripts/qa/native-overview-qa-process.swift"
 if [[ -z "${NESTWORTHUI_QA_RUN_OWNER:-}" ]]; then exec "$process" lock "$0" "$@"; fi
 derived="${1:?usage: test-native-onboarding DERIVED_DATA [all|create|startup-error|recovery|localization] [SYNTHETIC_ARCHIVE]}"
 scope="${2:-all}"
@@ -16,7 +16,7 @@ echo "Onboarding QA evidence: $run"
 
 archive=""
 if [[ "$scope" == all || "$scope" == recovery ]]; then
-    source="${3:?pass the Verified.nestworthui-backup fixture from scripts/test-native-local-data}"
+    source="${3:?pass the Verified.nestworthui-backup fixture from scripts/tests/test-native-local-data}"
     [[ -f "$source" && ! -L "$source" ]]
     source="$(cd "$(dirname "$source")" && pwd -P)/$(basename "$source")"
     case "$source" in
