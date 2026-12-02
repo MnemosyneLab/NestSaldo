@@ -57,15 +57,10 @@ struct DirectoryScreen: View {
             if let paths {
                 VStack(alignment: .leading, spacing: 14) {
                     Text(strings.directory("description")).font(.subheadline).foregroundStyle(.secondary)
-                    Picker(strings.text(.directory), selection: $navigation.kind) {
-                        ForEach(DirectoryKind.allCases, id: \.self) { item in
-                            Text(strings.directory("kind." + item.rawValue)).tag(item)
-                        }
+                    GlassSegmentedPicker(title: strings.text(.directory), selection: $navigation.kind,
+                                         options: DirectoryKind.allCases, accessibilityID: "directory-kind") {
+                        strings.directory("kind." + $0.rawValue)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .accessibilityLabel(strings.text(.directory))
-                    .accessibilityIdentifier("directory-kind")
                     .disabled(mutating)
                     feedback
                     if let data = currentData {

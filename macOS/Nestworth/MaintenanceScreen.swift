@@ -268,15 +268,11 @@ struct MaintenanceScreen: View {
                         statusRow(notice, tone: .warning, symbol: "info.circle")
                             .accessibilityIdentifier("maintenance-notice")
                     }
-                    Picker(strings.maintenance("areas"), selection: $navigation.tab) {
-                        ForEach(MaintenanceNavigation.Tab.allCases, id: \.self) { tab in
-                            Text(strings.maintenance("tab." + tab.rawValue)).tag(tab)
-                        }
+                    GlassSegmentedPicker(title: strings.maintenance("areas"), selection: $navigation.tab,
+                                         options: MaintenanceNavigation.Tab.allCases,
+                                         accessibilityID: "maintenance-tabs") {
+                        strings.maintenance("tab." + $0.rawValue)
                     }
-                    .labelsHidden()
-                    .accessibilityLabel(strings.maintenance("areas"))
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("maintenance-tabs")
 
                     switch navigation.tab {
                     case .health: healthTable(paths)

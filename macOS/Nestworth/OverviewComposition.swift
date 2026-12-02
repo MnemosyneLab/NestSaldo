@@ -15,13 +15,11 @@ struct OverviewComposition: View {
             VStack(alignment: .leading, spacing: 11) {
                 Text(strings.catalog("catalog.overview.compositionTitle"))
                     .font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                Picker(strings.catalog("catalog.overview.compositionTitle"), selection: $side) {
-                    ForEach(OverviewCompositionSide.allCases, id: \.self) { side in
-                        Text(strings.text(side.title)).tag(side)
-                    }
+                GlassSegmentedPicker(title: strings.catalog("catalog.overview.compositionTitle"), selection: $side,
+                                     options: OverviewCompositionSide.allCases,
+                                     accessibilityID: "overview-composition-side") {
+                    strings.text($0.title)
                 }
-                .pickerStyle(.segmented).labelsHidden()
-                .accessibilityIdentifier("overview-composition-side")
                 if let qualifier = value.qualifier {
                     Label(strings.text(qualifier), systemImage: "info.circle")
                         .font(.caption).foregroundStyle(.secondary)

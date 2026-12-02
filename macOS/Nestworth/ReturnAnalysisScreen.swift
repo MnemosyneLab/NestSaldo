@@ -407,16 +407,10 @@ struct ReturnAnalysisScreen: View {
     }
 
     private var modePicker: some View {
-        Picker(strings.performance("view"), selection: $navigation.mode) {
-            ForEach(ReturnAnalysisNavigation.Mode.allCases, id: \.self) { mode in
-                Text(strings.performance("mode." + mode.rawValue)).tag(mode)
-                    .accessibilityIdentifier("return-analysis-mode-" + mode.rawValue)
-            }
+        GlassSegmentedPicker(title: strings.performance("view"), selection: $navigation.mode,
+                             options: ReturnAnalysisNavigation.Mode.allCases, accessibilityID: "return-analysis-mode") {
+            strings.performance("mode." + $0.rawValue)
         }
-        .labelsHidden()
-        .accessibilityLabel(strings.performance("view"))
-        .pickerStyle(.segmented)
-        .accessibilityIdentifier("return-analysis-mode")
         .id("return-views")
     }
 

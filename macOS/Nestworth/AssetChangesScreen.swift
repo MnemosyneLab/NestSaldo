@@ -511,16 +511,10 @@ struct AssetChangesScreen: View {
 
     @ViewBuilder
     private func views(_ paths: LedgerPaths, query: AssetChangesQuery, context: AssetChangesContext) -> some View {
-        Picker(strings.asset("view"), selection: $navigation.mode) {
-            ForEach(AssetChangesNavigation.Mode.allCases, id: \.self) { mode in
-                Text(strings.asset("mode." + mode.rawValue)).tag(mode)
-                    .accessibilityIdentifier("asset-changes-mode-" + mode.rawValue)
-            }
+        GlassSegmentedPicker(title: strings.asset("view"), selection: $navigation.mode,
+                             options: AssetChangesNavigation.Mode.allCases, accessibilityID: "asset-changes-mode") {
+            strings.asset("mode." + $0.rawValue)
         }
-        .labelsHidden()
-        .pickerStyle(.segmented)
-        .accessibilityLabel(strings.asset("view"))
-        .accessibilityIdentifier("asset-changes-mode")
         .id("asset-changes-views")
 
         switch navigation.mode {
