@@ -556,6 +556,10 @@ func TestHistoricalSeriesMarketCloseAndCoverageEquivalence(t *testing.T) {
 		InstrumentQuoteFacts:      []domain.InstrumentQuote{quote("180", "2026-09-08", cutoff.Add(-20*time.Hour))},
 		InstrumentHistoryCoverage: []domain.InstrumentHistoryCoverage{{InstrumentID: instrumentID, ProviderKey: provider, BindingRevision: 1, SourcePolicyVersion: string(PriceBasisYahooClose), CloseMarketDates: []string{"2026-09-08"}, UnverifiedDates: []string{"2026-09-09"}}},
 	}
+	location, err := time.LoadLocation(batch.Origin.Timezone)
+	if err != nil {
+		t.Fatal(err)
+	}
 	checkSeries := func() {
 		t.Helper()
 		index, err := indexHistoricalSeries(ctx, &batch)
@@ -566,7 +570,7 @@ func TestHistoricalSeriesMarketCloseAndCoverageEquivalence(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		point, state, _, selected, err := s.historicalSeriesPoint(ctx, portfolio, index, "2026-09-09", cutoff, "", 12*time.Hour, nil)
+		point, state, _, selected, err := s.historicalSeriesPoint(ctx, portfolio, index, "2026-09-09", cutoff, "", 12*time.Hour, nil, location)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -577,7 +581,7 @@ func TestHistoricalSeriesMarketCloseAndCoverageEquivalence(t *testing.T) {
 		if !reflect.DeepEqual(point.NetWorth, original.NetWorth) || state.KnownAssets != original.KnownAssets || point.AssetsComplete != original.Complete {
 			t.Fatalf("series resolver differs: %+v / %+v", point, original)
 		}
-		endpoint, err := s.historicalSeriesEndpoint(ctx, &batch, selected, index, "2026-09-09", cutoff, "", 12*time.Hour)
+		endpoint, err := s.historicalSeriesEndpoint(ctx, &batch, selected, index, "2026-09-09", cutoff, "", 12*time.Hour, location)
 		if err != nil || !reflect.DeepEqual(rows, endpoint) {
 			t.Fatalf("endpoint provenance differs: %v", err)
 		}

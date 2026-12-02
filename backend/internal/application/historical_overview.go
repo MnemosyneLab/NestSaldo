@@ -255,12 +255,20 @@ func (s *Service) historicalOverviewSide(ctx context.Context, batch *domain.Hist
 // projects accounts only after complete replay; source evidence for current
 // state comes from the actual current observations, never replay baselines.
 func (s *Service) historicalOverviewPortfolio(ctx context.Context, batch *domain.HistoricalSnapshotBatch, portfolio domain.PortfolioSnapshot, date string, cutoff time.Time, current bool, fxProvider string, ttl time.Duration) (HistoricalOverviewState, []HistoricalOverviewRow, error) {
-	return s.historicalOverviewPortfolioWithSelections(ctx, batch, portfolio, date, cutoff, current, fxProvider, ttl, nil)
+	origin := portfolio.Origin
+	if batch != nil {
+		origin = &batch.Origin
+	}
+	location, err := displayLedgerLocation(origin)
+	if err != nil {
+		return HistoricalOverviewState{}, nil, err
+	}
+	return s.historicalOverviewPortfolioWithSelections(ctx, batch, portfolio, date, cutoff, current, fxProvider, ttl, nil, location)
 }
 
 // Series endpoints consume the same capture-local selections as their points.
 // Other overview callers resolve directly from the complete portfolio facts.
-func (s *Service) historicalOverviewPortfolioWithSelections(ctx context.Context, batch *domain.HistoricalSnapshotBatch, portfolio domain.PortfolioSnapshot, date string, cutoff time.Time, current bool, fxProvider string, ttl time.Duration, selections map[domain.InstrumentID]historicalInstrumentSelection) (HistoricalOverviewState, []HistoricalOverviewRow, error) {
+func (s *Service) historicalOverviewPortfolioWithSelections(ctx context.Context, batch *domain.HistoricalSnapshotBatch, portfolio domain.PortfolioSnapshot, date string, cutoff time.Time, current bool, fxProvider string, ttl time.Duration, selections map[domain.InstrumentID]historicalInstrumentSelection, location *time.Location) (HistoricalOverviewState, []HistoricalOverviewRow, error) {
 	valuation := NewValuationService(s.repository, func() time.Time { return cutoff })
 	valuation.readContext = ctx
 	valuation.historicalInstrumentSelections = selections
@@ -268,6 +276,10 @@ func (s *Service) historicalOverviewPortfolioWithSelections(ctx context.Context,
 	valuation.SetQuoteCacheTTL(func() time.Duration { return ttl })
 	valuation.SetHistorical(!current)
 	valuation.SetHistoricalMarketDate(date)
+	targetDate := date
+	if current {
+		targetDate = cutoff.In(location).Format(time.DateOnly)
+	}
 	// Value retained archived rows for inspection, but never count them. Copy
 	// slices first: both sides must continue to share immutable batch inputs.
 	valuedPortfolio := portfolio
@@ -296,7 +308,8 @@ func (s *Service) historicalOverviewPortfolioWithSelections(ctx context.Context,
 		instruments[i.ID] = i
 	}
 	state := HistoricalOverviewState{Date: date, CutoffAt: cutoff.UTC().Format(time.RFC3339Nano), Current: current, Currency: portfolio.Household.BaseCurrency.String(), Complete: true}
-	var displayAssets, displayDebts displayAccumulator
+	displayAssets := displayAccumulator{ledgerLocation: location}
+	displayDebts := displayAccumulator{ledgerLocation: location}
 	assets, debts := decimal.Zero, decimal.Zero
 	assetComplete, debtComplete := true, true
 	classes, currencies := map[string]decimal.Decimal{}, map[string]decimal.Decimal{}
@@ -316,7 +329,7 @@ func (s *Service) historicalOverviewPortfolioWithSelections(ctx context.Context,
 		}
 		parentIndex := len(rows)
 		rows = append(rows, HistoricalOverviewRow{Key: parentKey, AccountID: parentKey, Kind: "account", Name: a.Name, Role: string(a.BalanceSheetRole)})
-		var displayAccount displayAccumulator
+		displayAccount := displayAccumulator{ledgerLocation: location}
 		accountSum := decimal.Zero
 		for componentIndex, component := range account.Components {
 			if err := ctx.Err(); err != nil {
@@ -371,8 +384,8 @@ func (s *Service) historicalOverviewPortfolioWithSelections(ctx context.Context,
 				cell.MissingDetails = append(cell.MissingDetails, detail)
 			}
 			cell.Complete = cell.Complete && len(cell.Missing) == 0
-			var displayLeaf displayAccumulator
-			if err := displayLeaf.add(component, valuedAccount.componentMissing[componentIndex], date, current); err != nil {
+			displayLeaf := displayAccumulator{ledgerLocation: location}
+			if err := displayLeaf.add(component, valuedAccount.componentMissing[componentIndex], targetDate, current); err != nil {
 				return HistoricalOverviewState{}, nil, err
 			}
 			cell.DisplayValuation, err = displayLeaf.amount(portfolio.Household.BaseCurrency, false)
@@ -380,7 +393,7 @@ func (s *Service) historicalOverviewPortfolioWithSelections(ctx context.Context,
 				return HistoricalOverviewState{}, nil, err
 			}
 			if !componentArchived && a.ArchivedAt == nil {
-				if err := displayAccount.add(component, valuedAccount.componentMissing[componentIndex], date, current); err != nil {
+				if err := displayAccount.add(component, valuedAccount.componentMissing[componentIndex], targetDate, current); err != nil {
 					return HistoricalOverviewState{}, nil, err
 				}
 				if included {
@@ -388,7 +401,7 @@ func (s *Service) historicalOverviewPortfolioWithSelections(ctx context.Context,
 					if a.IsLiability() {
 						target = &displayDebts
 					}
-					if err := target.add(component, valuedAccount.componentMissing[componentIndex], date, current); err != nil {
+					if err := target.add(component, valuedAccount.componentMissing[componentIndex], targetDate, current); err != nil {
 						return HistoricalOverviewState{}, nil, err
 					}
 				}

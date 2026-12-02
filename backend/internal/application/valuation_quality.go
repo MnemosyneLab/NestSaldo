@@ -1,18 +1,20 @@
 package application
 
 import (
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/shopspring/decimal"
 	"sort"
 	"time"
+
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/shopspring/decimal"
 )
 
 // One entry per included leaf, irrespective of missing-reason count. Project
 // the existing exact amounts; never select quotes or feed the return kernel.
 type displayAccumulator struct {
-	quality   domain.ValuationQuality
-	sum       decimal.Decimal
-	uncertain bool
+	ledgerLocation *time.Location
+	quality        domain.ValuationQuality
+	sum            decimal.Decimal
+	uncertain      bool
 }
 
 // omitUnknown counts a cash sleeve historical replay could not materialize.
@@ -61,13 +63,7 @@ func (a *displayAccumulator) add(c domain.ValuationComponent, missing []domain.M
 		if current && e.Source != domain.QuoteSourceManual && e.Freshness != domain.FreshnessManual && !e.ClosedCarry {
 			provisional = true
 		}
-		date := e.EffectiveDate
-		if date == "" && !e.ValueEffectiveAt.IsZero() {
-			date = e.ValueEffectiveAt.Format("2006-01-02")
-		}
-		if date == "" && !e.QuotedAt.IsZero() {
-			date = e.QuotedAt.Format("2006-01-02")
-		}
+		date := valuationEvidenceDate(e, a.ledgerLocation)
 		if date != "" {
 			if current {
 				dates := &a.quality.PriceReferenceDates
@@ -125,6 +121,26 @@ func (a *displayAccumulator) add(c domain.ValuationComponent, missing []domain.M
 	}
 	return nil
 }
+
+// Keep market dates assigned by their source. If only an instant is known,
+// report its ledger reference day without inferring a trading session.
+func valuationEvidenceDate(e *domain.QuoteEvidenceView, ledgerLocation *time.Location) string {
+	if e.EffectiveDate != "" {
+		return e.EffectiveDate
+	}
+	at := e.ValueEffectiveAt
+	if at.IsZero() {
+		at = e.QuotedAt
+	}
+	if at.IsZero() {
+		return ""
+	}
+	if ledgerLocation != nil {
+		at = at.In(ledgerLocation)
+	}
+	return at.Format(time.DateOnly)
+}
+
 func (a displayAccumulator) amount(currency domain.CurrencyCode, signed bool) (domain.ValuationAmount, error) {
 	q := a.quality
 	q.Availability = domain.ValuationFull
@@ -223,11 +239,15 @@ func householdDisplay(assets, liabilities displayAccumulator, currency domain.Cu
 	net, err := n.amount(currency, true)
 	return domain.HouseholdDisplayValuation{Assets: a, Liabilities: l, NetWorth: net}, err
 }
-func displayDate(p domain.PortfolioSnapshot, now time.Time) (string, error) {
-	if p.Origin == nil {
-		return "", missingHistoryOrigin()
+func displayLedgerLocation(origin *domain.HistoryOrigin) (*time.Location, error) {
+	if origin == nil {
+		return nil, missingHistoryOrigin()
 	}
-	location, err := time.LoadLocation(p.Origin.Timezone)
+	return time.LoadLocation(origin.Timezone)
+}
+
+func displayDate(p domain.PortfolioSnapshot, now time.Time) (string, error) {
+	location, err := displayLedgerLocation(p.Origin)
 	if err != nil {
 		return "", err
 	}
@@ -239,8 +259,9 @@ func coverageOnlySnapshotItem(item domain.DailyValuationSnapshotItem) bool {
 	return !item.Complete && snapshotItemBaseAmountString(item) != "" && item.MissingReason != nil && *item.MissingReason == snapshotHistoryCoverageMissingReason
 }
 
-func currentHouseholdDisplay(accounts []domain.AccountValuation, p domain.PortfolioSnapshot, date string) (domain.HouseholdDisplayValuation, error) {
-	var assets, liabilities displayAccumulator
+func currentHouseholdDisplay(accounts []domain.AccountValuation, p domain.PortfolioSnapshot, date string, location *time.Location) (domain.HouseholdDisplayValuation, error) {
+	assets := displayAccumulator{ledgerLocation: location}
+	liabilities := displayAccumulator{ledgerLocation: location}
 	for _, account := range accounts {
 		if !domain.AccountEligibleForNetWorth(account.Account) {
 			continue
@@ -258,11 +279,12 @@ func currentHouseholdDisplay(accounts []domain.AccountValuation, p domain.Portfo
 	return householdDisplay(assets, liabilities, p.Household.BaseCurrency)
 }
 func currentPortfolioDisplay(accounts []domain.AccountValuation, p domain.PortfolioSnapshot, now time.Time) (domain.ValuationAmount, error) {
-	var a displayAccumulator
-	date, err := displayDate(p, now)
+	location, err := displayLedgerLocation(p.Origin)
 	if err != nil {
 		return domain.ValuationAmount{}, err
 	}
+	date := now.In(location).Format(time.DateOnly)
+	a := displayAccumulator{ledgerLocation: location}
 	for _, account := range accounts {
 		for _, c := range account.Components {
 			if c.InstrumentID == nil {
@@ -286,6 +308,7 @@ type balanceDisplayValue struct {
 	exact decimal.Decimal
 }
 type snapshotDisplayEvidence struct {
+	ledgerLocation      *time.Location
 	balances            map[balanceDisplayKey]balanceDisplayValue
 	priceBasis, fxBasis map[string][]string
 	prices, fx          map[string]domain.QuoteEvidenceView
@@ -414,7 +437,9 @@ func snapshotDisplayItem(item domain.DailyValuationSnapshotItem, e snapshotDispl
 	return c, missing, false
 }
 func snapshotDisplay(snapshot domain.DailyValuationSnapshot, e snapshotDisplayEvidence) (domain.HouseholdDisplayValuation, domain.ValuationAmount, error) {
-	var a, l, p displayAccumulator
+	a := displayAccumulator{ledgerLocation: e.ledgerLocation}
+	l := displayAccumulator{ledgerLocation: e.ledgerLocation}
+	p := displayAccumulator{ledgerLocation: e.ledgerLocation}
 	if snapshot.ID == "" {
 		unknown := domain.ValuationAmount{Currency: snapshot.Currency, Quality: domain.ValuationQuality{Availability: domain.ValuationNone, Coverage: domain.CoverageUnavailable, Reasons: []domain.ValuationReason{domain.ReasonEvidenceUnavailable}}}
 		return domain.HouseholdDisplayValuation{Assets: unknown, Liabilities: unknown, NetWorth: unknown}, unknown, nil
