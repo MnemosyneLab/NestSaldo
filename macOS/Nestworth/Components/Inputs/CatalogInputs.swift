@@ -336,6 +336,7 @@ struct LedgerCivilDateField: View {
 }
 
 struct LedgerDateRangePicker: View {
+    @Environment(\.compactPageActions) private var compactPageActions
     struct Shortcut: Identifiable {
         let id, title: String
         let range: LedgerDayRange
@@ -366,7 +367,11 @@ struct LedgerDateRangePicker: View {
             editShortcut = selectedShortcut?.wrappedValue
             presented = true
         } label: {
-            Label(selection.map(label) ?? strings.catalog("catalog.inputChooseDates"), systemImage: "calendar")
+            if compactPageActions {
+                Label(title, systemImage: "calendar").labelStyle(.iconOnly)
+            } else {
+                Label(selection.map(label) ?? strings.catalog("catalog.inputChooseDates"), systemImage: "calendar")
+            }
         }
         .accessibilityIdentifier(accessibilityID)
         .accessibilityLabel(title)

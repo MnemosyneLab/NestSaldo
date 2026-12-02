@@ -78,6 +78,14 @@ struct InvestmentsScreen: View {
     @State private var activityFailed = false
     @State private var revision = 0
     @State private var activityRevision = 0
+    private struct FilterDraft {
+        var search = ""
+        var accountID: String?
+        var includeClosed = false
+        var sort = InvestmentNavigation.Sort.value
+    }
+
+    @State private var filterDraft = FilterDraft()
     @State private var filtersOpen = false
     @State private var addInstrument = false
     @State private var entry: Entry?
@@ -126,11 +134,16 @@ struct InvestmentsScreen: View {
                                  detail: strings.text(.ledgerUnconfiguredDetail)) {}
             }
         }
+        .mainPage(strings: strings, filters: navigation.showDetail ? [] : appliedFilters, clearFilters: clearFilters) {
+            if paths != nil && !navigation.showDetail {
+                filterButton
+                recordButton
+            }
+        }
     }
 
     private func investments(_ paths: LedgerPaths, compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            controls
             if let page {
                 summary(page.summary)
                 if listFailed {
@@ -140,7 +153,7 @@ struct InvestmentsScreen: View {
                     }
                 }
                 if filtered.isEmpty {
-                    ProductStateView(title: strings.investment(page.holdings.isEmpty ? "empty" : "noMatches"), symbol: "chart.pie",
+                    ProductStateView(title: strings.investment(appliedFilters.isEmpty ? "empty" : "noMatches"), symbol: "chart.pie",
                                      detail: strings.investment(page.holdings.isEmpty ? "empty.detail" : "noMatches.detail"),
                                      titleID: "investments-empty") {}
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -165,16 +178,6 @@ struct InvestmentsScreen: View {
 #endif
     }
 
-    private var controls: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack { recordButton; Spacer(); search; filterButton }
-            VStack(alignment: .leading, spacing: 9) {
-                HStack { recordButton; Spacer(); filterButton }
-                search
-            }
-        }
-    }
-
     private var recordButton: some View {
         Menu {
             Button(strings.investment("entry.title")) { entry = Entry(accountID: navigation.accountID) }
@@ -182,46 +185,85 @@ struct InvestmentsScreen: View {
             Button(strings.investment("newInstrument")) { addInstrument = true }
                 .accessibilityIdentifier("investments-new-instrument")
         } label: {
-            Label(strings.investment("add"), systemImage: "plus")
+            PageActionLabel(title: strings.investment("add"), symbol: "plus")
         }
         .menuStyle(.borderedButton)
         .disabled(options == nil)
+        .help(strings.investment("add"))
         .accessibilityIdentifier("investments-add")
     }
 
     private var search: some View {
-        TextField(strings.investment("search"), text: $navigation.search)
+        TextField(strings.investment("search"), text: $filterDraft.search)
             .textFieldStyle(.roundedBorder)
             .frame(maxWidth: 270)
             .accessibilityIdentifier("investments-search")
     }
 
     private var filterButton: some View {
-        Button { filtersOpen.toggle() } label: {
-            Label(strings.account("filters"), systemImage: "line.3.horizontal.decrease")
+        PageFilterButton(strings: strings, count: appliedFilters.count, id: "investments-filters") {
+            filterDraft = FilterDraft(search: navigation.search, accountID: navigation.accountID,
+                                      includeClosed: navigation.includeClosed, sort: navigation.sort)
+            filtersOpen = true
         }
-        .accessibilityIdentifier("investments-filters")
-        .popover(isPresented: $filtersOpen) {
+        .popover(isPresented: $filtersOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 11) {
+                search
                 if let options {
                     EntitySearchPicker(title: strings.ledger("account"), options: options.accounts.filter { $0.account.holdings }.map {
                         EntitySearchOption(id: $0.account.id, title: $0.account.name,
                                            detail: $0.institutionName ?? strings.account("type." + $0.account.accountType))
-                    }, selection: $navigation.accountID, strings: strings, accessibilityID: "investments-account-filter",
+                    }, selection: $filterDraft.accountID, strings: strings, accessibilityID: "investments-account-filter",
                        emptySelectionTitle: strings.ledger("allAccounts"))
                 }
-                Toggle(strings.investment("showClosed"), isOn: $navigation.includeClosed)
+                Toggle(strings.investment("showClosed"), isOn: $filterDraft.includeClosed)
                     .accessibilityIdentifier("investments-show-closed")
-                Picker(strings.investment("sort"), selection: $navigation.sort) {
+                Picker(strings.investment("sort"), selection: $filterDraft.sort) {
                     ForEach(InvestmentNavigation.Sort.allCases, id: \.self) { item in
                         Text(strings.investment("sort." + item.rawValue)).tag(item)
                     }
                 }
                 .accessibilityIdentifier("investments-sort")
+                Divider()
+                PageFilterFormActions(strings: strings, cancel: { filtersOpen = false }) {
+                    navigation.search = filterDraft.search
+                    navigation.accountID = filterDraft.accountID
+                    navigation.includeClosed = filterDraft.includeClosed
+                    navigation.sort = filterDraft.sort
+                    filtersOpen = false
+                }
             }
             .padding(14)
             .frame(width: 270)
         }
+    }
+
+    private var appliedFilters: [AppliedPageFilter] {
+        var result: [AppliedPageFilter] = []
+        let search = navigation.search.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !search.isEmpty {
+            result.append(.init(id: "search", label: strings.catalog("catalog.pageFilter.search"), value: search) {
+                navigation.search = ""
+            })
+        }
+        if let id = navigation.accountID {
+            let fallback = options?.accounts.first(where: { $0.account.id == id })?.account.name ?? strings.text(.unavailable)
+            result.append(.init(id: "account", label: strings.ledger("account"),
+                                value: options?.disambiguatedAccount(id, fallback: fallback) ?? fallback) {
+                navigation.accountID = nil
+            })
+        }
+        if navigation.includeClosed {
+            result.append(.init(id: "closed", label: strings.investment("showClosed"),
+                                value: strings.catalog("catalog.pageFilter.enabled")) { navigation.includeClosed = false })
+        }
+        return result
+    }
+
+    private func clearFilters() {
+        navigation.search = ""
+        navigation.accountID = nil
+        navigation.includeClosed = false
     }
 
     private var filtered: [InvestmentRow] {

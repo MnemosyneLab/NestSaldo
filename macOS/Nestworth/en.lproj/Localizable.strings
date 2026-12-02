@@ -1868,3 +1868,12 @@
 "catalog.overview.composition.shareBasis" = "Shares use the sum of valued categories for this side.";
 "catalog.overview.trendUnavailableGaps" = "Gaps mark days without a usable net worth estimate.";
 "catalog.overview.trendProvisionalLinks" = "Diamonds mark provisional estimates. Dashed lines touch provisional estimates.";
+
+"catalog.pageFilter.active" = "Filters, %1$@ applied";
+"catalog.pageFilter.condition" = "%1$@: %2$@";
+"catalog.pageFilter.remove" = "Remove filter %1$@";
+"catalog.pageFilter.clearAll" = "Clear All Filters";
+"catalog.pageFilter.search" = "Search";
+"catalog.pageFilter.enabled" = "On";
+"catalog.pageFilter.disabled" = "Off";
+"catalog.pageFilter.moreActions" = "More Actions";

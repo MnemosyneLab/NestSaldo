@@ -4,12 +4,12 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 process="$root/scripts/qa/native-overview-qa-process.swift"
 if [[ -z "${NESTWORTHUI_QA_RUN_OWNER:-}" ]]; then exec "$process" lock "$0" "$@"; fi
-app="${1:?usage: launch-native-overview-qa APP_PATH SEED_DIRECTORY [system|light|dark|saved] [normal|narrow]}"
+app="${1:?usage: launch-native-overview-qa APP_PATH SEED_DIRECTORY [system|light|dark|saved] [normal|narrow|short]}"
 seed="${2:?pass a directory created by native-overview-qa-seed}"
 appearance="${3:-saved}"
 window="${4:-normal}"
 case "$appearance" in saved) appearance="" ;; system|light|dark) ;; *) exit 2 ;; esac
-case "$window" in normal|narrow) ;; *) exit 2 ;; esac
+case "$window" in normal|narrow|short) ;; *) exit 2 ;; esac
 contrast="${NESTWORTHUI_QA_CONTRAST:-}"
 case "$contrast" in ""|increased) ;; *) exit 2 ;; esac
 

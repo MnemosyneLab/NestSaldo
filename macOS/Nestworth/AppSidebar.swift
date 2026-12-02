@@ -45,6 +45,7 @@ struct AppSidebar: View {
 
             HStack(spacing: 0) {
                 Color.clear.frame(width: mode.reservedWidth)
+                    .animation(sidebarAnimation, value: mode.reservedWidth)
                 contentSurface(docked: mode == .docked)
             }
             .background {
@@ -70,6 +71,7 @@ struct AppSidebar: View {
                 sidebar(collapsed: mode == .rail)
                     .disabled(windowPreferences.interactionBusy)
                     .frame(width: mode.sidebarWidth)
+                    .animation(sidebarAnimation, value: mode.sidebarWidth)
                     .clipped()
                     .background {
                         if mode == .overlay {
@@ -77,9 +79,7 @@ struct AppSidebar: View {
                         }
                     }
             }
-            .animation(sidebarAnimation, value: sidebarCollapsed)
-            .animation(narrow ? sidebarAnimation : nil, value: narrowExpanded)
-            .toolbarBackgroundVisibility(mode == .docked ? .hidden : .visible, for: .windowToolbar)
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .toolbar {
                 ToolbarItem(placement: .navigation) {
                     let title = strings.text(mode == .rail ? .expandSidebar : .collapseSidebar)
@@ -125,16 +125,8 @@ struct AppSidebar: View {
 
     private func contentSurface(docked: Bool) -> some View {
         let radius: CGFloat = 12
-        return VStack(alignment: .leading, spacing: 0) {
-            Text(strings.text(selection.title))
-                .font(.title2.weight(.semibold))
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("page-title")
-                .padding(.horizontal, MainPageLayout.inset)
-                .padding(.top, 10)
-            detail
-        }
+        return detail
+            .environment(\.mainPageTitle, strings.text(selection.title))
             .keyframeAnimator(initialValue: 1.0, trigger: selection) { content, opacity in
                 content.opacity(opacity)
             } keyframes: { _ in
@@ -181,29 +173,32 @@ struct AppSidebar: View {
         VStack(spacing: 0) {
             GeometryReader { viewport in
                 ScrollView {
-                    ZStack(alignment: .topLeading) {
-                        VStack(alignment: .leading, spacing: 14) {
-                            brand(collapsed: collapsed)
-                            rows([.overview, .accounts, .liquidity, .investments], collapsed: collapsed)
-                            group(.activity, pages: [.reviews, .transactions], collapsed: collapsed)
-                            group(.insights, pages: [.assetHistory, .returns, .assetChanges], collapsed: collapsed)
+                    VStack(alignment: .leading, spacing: 14) {
+                        brand(collapsed: collapsed)
+                        rows([.overview, .accounts, .liquidity, .investments], collapsed: collapsed)
+                        group(.activity, pages: [.reviews, .transactions], collapsed: collapsed)
+                        group(.insights, pages: [.assetHistory, .returns, .assetChanges], collapsed: collapsed)
 
-                            Spacer(minLength: 6)
+                        Spacer(minLength: 6)
 
-                            group(.manage, pages: [.directory, .maintenance, .componentPreview, .settings], collapsed: collapsed)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 12)
-                        .frame(minHeight: viewport.size.height)
-
-                        if let frame = rowFrames[drag?.source ?? selection] {
+                        group(.manage, pages: [.directory, .maintenance, .componentPreview, .settings], collapsed: collapsed)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 12)
+                    .frame(minHeight: viewport.size.height)
+                    .background(alignment: .topLeading) {
+                        if (drag == nil || reduceTransparency), let frame = rowFrames[drag?.source ?? selection] {
                             selectionGlass(in: frame)
-                                .layoutPriority(-1)
-                                .zIndex(drag != nil && !reduceTransparency ? 1 : -1)
+                        }
+                    }
+                    .overlay(alignment: .topLeading) {
+                        if !reduceTransparency, let drag, let frame = rowFrames[drag.source] {
+                            selectionGlass(in: frame)
                         }
                     }
                     .coordinateSpace(.named(navigationSpace))
                 }
+                .scrollBounceBehavior(.basedOnSize)
                 .onScrollGeometryChange(for: CGRect.self) { $0.visibleRect } action: { _, rect in
                     visibleNavigation = rect
                 }
@@ -214,6 +209,7 @@ struct AppSidebar: View {
 
             preferences(collapsed: collapsed)
                 .disabled(windowPreferences.savingShortcut)
+                .frame(height: 79, alignment: .bottom)
         }
     }
 
@@ -293,8 +289,10 @@ struct AppSidebar: View {
                               onMarketChanged: { overviewNavigation.load(paths) })
         case .settings:
             NativeSettingsScreen(paths: paths, strings: strings, section: $settingsSection)
+                .mainPage(strings: strings)
         case .directory:
             DirectoryScreen(paths: paths, strings: strings, openAccount: openAccount, navigation: directoryNavigation)
+                .mainPage(strings: strings)
         case .componentPreview:
             ComponentPreviewScreen(strings: strings, navigation: previewNavigation)
         default:
@@ -303,6 +301,7 @@ struct AppSidebar: View {
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("page-placeholder")
                 .padding(MainPageLayout.inset)
+                .mainPage(strings: strings)
         }
     }
 
@@ -588,13 +587,15 @@ struct AppSidebar: View {
 
     private func group(_ title: AppText, pages: [SidebarPage], collapsed: Bool) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            if !collapsed {
-                Text(strings.text(title))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 9)
-                    .accessibilityAddTraits(.isHeader)
-            }
+            Text(strings.text(title))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 9)
+                .opacity(collapsed ? 0 : 1)
+                .accessibilityHidden(collapsed)
+                .accessibilityAddTraits(.isHeader)
             rows(pages, collapsed: collapsed)
         }
     }

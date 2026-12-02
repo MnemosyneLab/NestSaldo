@@ -166,17 +166,13 @@ struct OverviewScreen: View {
         .task(id: navigation.range) { navigation.load(paths) }
         .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in refresh() }
         .onDisappear { navigation.cancel() }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    refresh()
-                } label: {
-                    Label(copy("refresh"), systemImage: "arrow.clockwise")
-                }
-                .help(copy("refresh"))
-                .disabled(navigation.refreshing || paths == nil)
-                .accessibilityIdentifier("overview-refresh")
+        .mainPage(strings: strings) {
+            Button(action: refresh) {
+                PageActionLabel(title: copy("refresh"), symbol: "arrow.clockwise", iconOnly: true)
             }
+            .help(copy("refresh"))
+            .disabled(navigation.refreshing || paths == nil)
+            .accessibilityIdentifier("overview-refresh")
         }
     }
 

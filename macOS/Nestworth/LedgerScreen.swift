@@ -128,6 +128,12 @@ struct LedgerScreen: View {
     @State private var editor: Editor?
     @State private var reversal: Reversal?
     @State private var investmentAmendment: InvestmentAmendment?
+    private struct FilterDraft {
+        var accountID, instrumentID, kind: String?
+        var range: LedgerDayRange?
+    }
+
+    @State private var filterDraft = FilterDraft()
     @State private var filtersOpen = false
     @FocusState private var focusedActivity: String?
 
@@ -222,14 +228,16 @@ struct LedgerScreen: View {
                                  detail: strings.text(.ledgerUnconfiguredDetail)) {}
             }
         }
+        .mainPage(strings: strings, filters: appliedFilters, clearFilters: clearFilters) {
+            if paths != nil {
+                filters
+                addButton
+            }
+        }
     }
 
     private func recordsSurface(_ paths: LedgerPaths, compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            ViewThatFits(in: .horizontal) {
-                HStack { addButton; Spacer(); filters }
-                VStack(alignment: .leading, spacing: 8) { addButton; filters }
-            }
             if !ready && !failed {
                 ProgressView(strings.ledger("loading")).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if activities.isEmpty {
@@ -277,36 +285,36 @@ struct LedgerScreen: View {
         Button {
             editor = Editor(accountID: navigation.accountID, suggestedKind: nil, intent: .record)
         } label: {
-            Label(strings.ledger("entry.record"), systemImage: "plus")
+            PageActionLabel(title: strings.ledger("entry.record"), symbol: "plus")
         }
-        .buttonStyle(.borderedProminent)
+        .help(strings.ledger("entry.record"))
         .disabled(options == nil)
         .accessibilityIdentifier("ledger-new")
     }
 
     private var filters: some View {
-        Button { filtersOpen.toggle() } label: {
-            Label(strings.account("filters"), systemImage: filter == LedgerFilter()
-                  ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+        PageFilterButton(strings: strings, count: appliedFilters.count, id: "ledger-filters") {
+            filterDraft = FilterDraft(accountID: navigation.accountID, instrumentID: navigation.instrumentID,
+                                      kind: navigation.activityKind, range: navigation.range)
+            filtersOpen = true
         }
-        .accessibilityIdentifier("ledger-filters")
-        .popover(isPresented: $filtersOpen) {
+        .popover(isPresented: $filtersOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
                 if let options {
                     let accounts = options.accounts.map {
                         EntitySearchOption(id: $0.account.id, title: $0.account.name,
                                            detail: $0.institutionName ?? strings.account("type." + $0.account.accountType))
                     }
-                    EntitySearchPicker(title: strings.ledger("account"), options: accounts, selection: $navigation.accountID,
+                    EntitySearchPicker(title: strings.ledger("account"), options: accounts, selection: $filterDraft.accountID,
                                        strings: strings, accessibilityID: "ledger-filter-account",
                                        emptySelectionTitle: strings.ledger("allAccounts"))
                     if let instruments = options.instruments, !instruments.isEmpty {
                         EntitySearchPicker(title: strings.ledger("instrument"), options: instruments.map {
                             EntitySearchOption(id: $0.id, title: $0.name, detail: "")
-                        }, selection: $navigation.instrumentID, strings: strings, accessibilityID: "ledger-filter-instrument",
+                        }, selection: $filterDraft.instrumentID, strings: strings, accessibilityID: "ledger-filter-instrument",
                            emptySelectionTitle: strings.ledger("allInstruments"))
                     }
-                    Picker(strings.ledger("kind"), selection: $navigation.activityKind) {
+                    Picker(strings.ledger("kind"), selection: $filterDraft.kind) {
                         Text(strings.ledger("allKinds")).tag(nil as String?)
                         ForEach(options.activityKinds, id: \.self) { kind in
                             Text(strings.ledgerLabel("kind", kind)).tag(Optional(kind))
@@ -314,22 +322,57 @@ struct LedgerScreen: View {
                     }
                     .accessibilityIdentifier("ledger-filter-kind")
                     if let calendar = options.calendar, let today = calendar.day(options.today) {
-                        LedgerDateRangePicker(title: strings.ledger("date"), selection: $navigation.range,
+                        LedgerDateRangePicker(title: strings.ledger("date"), selection: $filterDraft.range,
                                               dates: calendar, referenceDay: today, strings: strings,
                                               accessibilityID: "ledger-filter-dates")
                     }
                 }
-                Button(strings.account("clearFilters")) {
-                    navigation.accountID = nil
-                    navigation.instrumentID = nil
-                    navigation.activityKind = nil
-                    navigation.range = nil
+                Divider()
+                PageFilterFormActions(strings: strings, cancel: { filtersOpen = false }) {
+                    navigation.accountID = filterDraft.accountID
+                    navigation.instrumentID = filterDraft.instrumentID
+                    navigation.activityKind = filterDraft.kind
+                    navigation.range = filterDraft.range
+                    filtersOpen = false
                 }
-                .disabled(filter == LedgerFilter())
             }
             .padding(14)
             .frame(width: 275)
         }
+    }
+
+    private var appliedFilters: [AppliedPageFilter] {
+        var result: [AppliedPageFilter] = []
+        if let id = navigation.accountID {
+            let fallback = options?.accounts.first(where: { $0.account.id == id })?.account.name ?? strings.text(.unavailable)
+            result.append(.init(id: "account", label: strings.ledger("account"),
+                                value: options?.disambiguatedAccount(id, fallback: fallback) ?? fallback) {
+                navigation.accountID = nil
+            })
+        }
+        if let id = navigation.instrumentID {
+            let name = options?.instruments?.first(where: { $0.id == id })?.name ?? strings.text(.unavailable)
+            result.append(.init(id: "instrument", label: strings.ledger("instrument"), value: name) {
+                navigation.instrumentID = nil
+            })
+        }
+        if let kind = navigation.activityKind {
+            result.append(.init(id: "kind", label: strings.ledger("kind"), value: strings.ledgerLabel("kind", kind)) {
+                navigation.activityKind = nil
+            })
+        }
+        if let from = filter.fromLocalDate, let to = filter.toLocalDate {
+            result.append(.init(id: "dates", label: strings.ledger("date"),
+                                value: strings.assetPeriod(.init(from: from, to: to))) { navigation.range = nil })
+        }
+        return result
+    }
+
+    private func clearFilters() {
+        navigation.accountID = nil
+        navigation.instrumentID = nil
+        navigation.activityKind = nil
+        navigation.range = nil
     }
 
     private func activityTable(compact: Bool) -> some View {

@@ -10,7 +10,7 @@ struct NestworthApp: App {
     @StateObject private var preferences: WindowPreferences
     @State private var settingsRequest = 0
     private let paths: LedgerPaths?
-    private let narrow: Bool
+    private let qaWindowSize: String?
     private let systemAppearanceForQA: NSAppearance.Name?
     private let increasedContrastForQA: Bool
 
@@ -28,7 +28,7 @@ struct NestworthApp: App {
         systemAppearanceForQA = nil
         increasedContrastForQA = false
 #endif
-        narrow = environment["NESTWORTHUI_QA_WINDOW"] == "narrow"
+        qaWindowSize = Self.isQABuild ? environment["NESTWORTHUI_QA_WINDOW"] : nil
         _preferences = StateObject(wrappedValue: WindowPreferences(environment: environment))
     }
 
@@ -100,7 +100,8 @@ struct NestworthApp: App {
                     .frame(minWidth: 400, minHeight: 460)
             }
         }
-        .defaultSize(width: narrow ? 480 : 1050, height: narrow ? 1070 : 790)
+        .defaultSize(width: qaWindowSize == "narrow" || qaWindowSize == "short" ? 480 : 1050,
+                     height: qaWindowSize == "short" ? 610 : qaWindowSize == "narrow" ? 1070 : 790)
         .commands {
             CommandGroup(replacing: .appSettings) {
                 Button(strings.text(.settings) + "…") { settingsRequest += 1 }

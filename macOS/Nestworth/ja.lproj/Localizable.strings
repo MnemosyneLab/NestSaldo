@@ -1865,3 +1865,12 @@
 "catalog.overview.composition.shareBasis" = "構成比は、この側の評価済み項目の合計を基準にしています。";
 "catalog.overview.trendUnavailableGaps" = "純資産の有効な評価額がない日は線が途切れます。";
 "catalog.overview.trendProvisionalLinks" = "ひし形は暫定評価を示し、暫定評価を含む区間は破線で示します。";
+
+"catalog.pageFilter.active" = "フィルター、%1$@ 件を適用中";
+"catalog.pageFilter.condition" = "%1$@：%2$@";
+"catalog.pageFilter.remove" = "フィルターを解除 %1$@";
+"catalog.pageFilter.clearAll" = "すべてのフィルターを解除";
+"catalog.pageFilter.search" = "検索";
+"catalog.pageFilter.enabled" = "オン";
+"catalog.pageFilter.disabled" = "オフ";
+"catalog.pageFilter.moreActions" = "その他の操作";

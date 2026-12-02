@@ -233,45 +233,20 @@ struct WealthHistoryScreen: View {
                                  detail: strings.text(.ledgerUnconfiguredDetail)) {}
             }
         }
-        .toolbar {
-            if let context = navigation.context {
-                ToolbarItemGroup(placement: .primaryAction) {
-                    if let dates = context.dates, let bounds = calendarBounds(context, dates: dates) {
-                        LedgerDateRangePicker(title: strings.history("trendRange"), selection: chartRange(dates), dates: dates,
-                                              referenceDay: bounds.upperBound, strings: strings, accessibilityID: "history-range",
-                                              allowedDays: bounds,
-                                              rangeHint: strings.history("rangeLimit", strings.count(context.maxSeriesDays)),
-                                              maximumDays: context.maxSeriesDays)
-                    }
-                    Menu {
-                        Picker(strings.history("compositionDimension"), selection: $navigation.dimension) {
-                            dimensionControls
-                        }
-                        if navigation.comparison != nil, navigation.day != "current" {
-                            Toggle(strings.history("changesOnly"), isOn: $navigation.changesOnly)
-                        }
-                        if navigation.category != nil {
-                            Button(strings.history("clearCategory")) { navigation.category = nil }
-                        }
-                        if let range = navigation.range {
-                            Button(strings.asset("openPeriodChanges")) { openAssetChanges(range, nil) }
-                                .accessibilityIdentifier("wealth-history-open-asset-changes")
-                        }
-                    } label: {
-                        Label(strings.history("filters"), systemImage: "line.3.horizontal.decrease")
-                    }
-                    .help(strings.history("filters"))
-                    .accessibilityIdentifier("history-filters")
+        .mainPage(strings: strings) {
+            if let context = navigation.context, context.closedDays != nil {
+                PageActionLayout { compact in
+                    primaryDateControls(context, compact: compact)
+                    comparisonControls(context)
+                    moreDateActions(context, compact: compact)
                 }
             }
-            ToolbarItem(placement: .primaryAction) {
-                Button { revision += 1 } label: {
-                    Label(strings.history("refresh"), systemImage: "arrow.clockwise")
-                }
-                .help(strings.history("refresh"))
-                .disabled(paths == nil || refreshing)
-                .accessibilityIdentifier("history-refresh")
+            Button { revision += 1 } label: {
+                PageActionLabel(title: strings.history("refresh"), symbol: "arrow.clockwise", iconOnly: true)
             }
+            .help(strings.history("refresh"))
+            .disabled(paths == nil || refreshing)
+            .accessibilityIdentifier("history-refresh")
         }
         .sheet(item: $inspection, onDismiss: {
             let action = afterInspection
@@ -296,8 +271,10 @@ struct WealthHistoryScreen: View {
                         .buttonStyle(.link)
                         .accessibilityIdentifier("wealth-history-back-to-changes")
                     }
-                    dateControls(context)
-                    summary
+                    if context.closedDays == nil {
+                        Text(strings.history("noClosed")).font(.callout).foregroundStyle(.secondary)
+                    }
+                    summary.id("history-date-controls")
                     trend(context)
                     if let visibleOverview {
                         if let value = visibleOverview.reconciliation, visibleOverview.right?.current == false {
@@ -318,67 +295,69 @@ struct WealthHistoryScreen: View {
         .accessibilityIdentifier("wealth-history-page")
     }
 
-    private func dateControls(_ context: WealthHistoryContext) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    primaryDateControls(context)
-                    Spacer(minLength: 8)
-                    comparisonControls(context)
-                }
-                VStack(alignment: .leading, spacing: 7) {
-                    HStack(spacing: 7) { primaryDateControls(context) }
-                    HStack(spacing: 7) { comparisonControls(context) }
-                }
-            }
-            if context.closedDays == nil {
-                Text(strings.history("noClosed")).font(.callout).foregroundStyle(.secondary)
-            }
-        }
-        .id("history-date-controls")
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
     @ViewBuilder
-    private func primaryDateControls(_ context: WealthHistoryContext) -> some View {
-        if let days = context.closedDays {
-            if let dates = context.dates {
+    private func primaryDateControls(_ context: WealthHistoryContext, compact: Bool) -> some View {
+        if let days = context.closedDays, let dates = context.dates {
+            if !compact {
                 Button { stepDay(-1, context: context, dates: dates) } label: {
-                    Image(systemName: "chevron.left")
+                    PageActionLabel(title: strings.history("previousDay"), symbol: "chevron.left", iconOnly: true)
                 }
                 .disabled(navigation.day == days.lowerBound)
                 .help(strings.history("previousDay"))
-                .accessibilityLabel(strings.history("previousDay"))
                 .accessibilityIdentifier("history-previous-day")
-
-                Button {
-                    draftDay = navigation.day.flatMap(dates.day) ?? dates.day(context.lastClosedDate)
-                    editingDate = true
-                } label: {
-                    Label(dateLabel(navigation.day, context: context), systemImage: "calendar")
-                }
-                .accessibilityLabel(strings.history("valuationDay"))
-                .accessibilityValue(dateLabel(navigation.day, context: context))
-                .accessibilityIdentifier("history-selected-day")
-                .popover(isPresented: $editingDate, arrowEdge: .bottom) {
-                    datePopover(context, dates: dates, compare: false)
-                }
-
+            }
+            Button {
+                draftDay = navigation.day.flatMap(dates.day) ?? dates.day(context.lastClosedDate)
+                editingDate = true
+            } label: {
+                PageActionLabel(title: dateLabel(navigation.day, context: context), symbol: "calendar")
+            }
+            .help(strings.history("valuationDay"))
+            .accessibilityLabel(strings.history("valuationDay"))
+            .accessibilityValue(dateLabel(navigation.day, context: context))
+            .accessibilityIdentifier("history-selected-day")
+            .popover(isPresented: $editingDate, arrowEdge: .bottom) {
+                datePopover(context, dates: dates, compare: false)
+            }
+            if !compact {
                 Button { stepDay(1, context: context, dates: dates) } label: {
-                    Image(systemName: "chevron.right")
+                    PageActionLabel(title: strings.history("nextDay"), symbol: "chevron.right", iconOnly: true)
                 }
                 .disabled(navigation.day == "current")
                 .help(strings.history("nextDay"))
-                .accessibilityLabel(strings.history("nextDay"))
                 .accessibilityIdentifier("history-next-day")
+            }
+        }
+    }
+
+    private func moreDateActions(_ context: WealthHistoryContext, compact: Bool) -> some View {
+        Menu {
+            if compact, let dates = context.dates, let days = context.closedDays {
+                Button(strings.history("previousDay")) { stepDay(-1, context: context, dates: dates) }
+                    .disabled(navigation.day == days.lowerBound)
+                    .accessibilityIdentifier("history-previous-day")
+                Button(strings.history("nextDay")) { stepDay(1, context: context, dates: dates) }
+                    .disabled(navigation.day == "current")
+                    .accessibilityIdentifier("history-next-day")
             }
             Button(strings.history("today")) { navigation.selectDay("current") }
                 .disabled(navigation.day == "current")
                 .accessibilityIdentifier("history-today")
-        } else {
-            Label(dateLabel("current", context: context), systemImage: "calendar")
-                .font(.headline)
+            if let comparison = navigation.comparison, comparison != "current" {
+                Button(strings.history("swapDays")) { navigation.swapDays() }
+                    .accessibilityIdentifier("history-swap-days")
+            }
+            if let range = navigation.range {
+                Button(strings.asset("openPeriodChanges")) { openAssetChanges(range, nil) }
+                    .accessibilityIdentifier("wealth-history-open-asset-changes")
+            }
+        } label: {
+            PageActionLabel(title: strings.catalog("catalog.pageFilter.moreActions"), symbol: "ellipsis", iconOnly: true)
         }
+        .menuIndicator(.hidden)
+        .menuStyle(.borderedButton)
+        .help(strings.catalog("catalog.pageFilter.moreActions"))
+        .accessibilityIdentifier("history-more-actions")
     }
 
     @ViewBuilder
@@ -395,20 +374,16 @@ struct WealthHistoryScreen: View {
                     Button(strings.history("removeComparison")) { navigation.comparison = nil }
                 }
             } label: {
-                Label(navigation.comparison.map { dateLabel($0, context: context) } ?? strings.history("compare"),
-                      systemImage: "calendar.badge.plus")
+                PageActionLabel(title: navigation.comparison.map { dateLabel($0, context: context) } ?? strings.history("compare"),
+                                symbol: "calendar.badge.plus")
             }
+            .menuStyle(.borderedButton)
+            .help(strings.history("compare"))
             .accessibilityLabel(strings.history("compare"))
             .accessibilityValue(navigation.comparison.map { dateLabel($0, context: context) } ?? "")
             .accessibilityIdentifier("history-comparison")
             .popover(isPresented: $editingComparison, arrowEdge: .bottom) {
                 datePopover(context, dates: dates, compare: true)
-            }
-            if let comparison = navigation.comparison, comparison != "current" {
-                Button { navigation.swapDays() } label: { Image(systemName: "arrow.left.arrow.right") }
-                    .help(strings.history("swapDays"))
-                    .accessibilityLabel(strings.history("swapDays"))
-                    .accessibilityIdentifier("history-swap-days")
             }
         }
     }
@@ -548,6 +523,13 @@ struct WealthHistoryScreen: View {
 
     @ViewBuilder
     private func trend(_ context: WealthHistoryContext) -> some View {
+        if let dates = context.dates, let bounds = calendarBounds(context, dates: dates) {
+            LedgerDateRangePicker(title: strings.history("trendRange"), selection: chartRange(dates), dates: dates,
+                                  referenceDay: bounds.upperBound, strings: strings, accessibilityID: "history-range",
+                                  allowedDays: bounds, rangeHint: strings.history("rangeLimit", strings.count(context.maxSeriesDays)),
+                                  maximumDays: context.maxSeriesDays)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
         if let visibleSeries {
             WealthHistoryTrend(series: visibleSeries, selectedDay: Binding {
                 navigation.day == "current" ? nil : navigation.day

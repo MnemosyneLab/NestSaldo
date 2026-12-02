@@ -1868,3 +1868,12 @@
 "catalog.overview.composition.shareBasis" = "占比以本侧已估值分项的合计为分母。";
 "catalog.overview.trendUnavailableGaps" = "缺口表示当天没有可用的净资产估值。";
 "catalog.overview.trendProvisionalLinks" = "菱形表示暂定估值，连接暂定点的线段用虚线。";
+
+"catalog.pageFilter.active" = "筛选，已应用 %1$@ 项";
+"catalog.pageFilter.condition" = "%1$@：%2$@";
+"catalog.pageFilter.remove" = "移除筛选 %1$@";
+"catalog.pageFilter.clearAll" = "清除全部筛选";
+"catalog.pageFilter.search" = "搜索";
+"catalog.pageFilter.enabled" = "开启";
+"catalog.pageFilter.disabled" = "关闭";
+"catalog.pageFilter.moreActions" = "更多操作";

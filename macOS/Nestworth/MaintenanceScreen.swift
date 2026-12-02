@@ -258,7 +258,6 @@ struct MaintenanceScreen: View {
         Group {
             if let paths {
                 VStack(alignment: .leading, spacing: 12) {
-                    toolbar(paths)
                     healthSummary
                     if navigation.job != nil || navigation.snapshot != nil {
                         progress(paths)
@@ -321,34 +320,36 @@ struct MaintenanceScreen: View {
                                  detail: strings.text(.ledgerUnconfiguredDetail)) {}
             }
         }
+        .mainPage(strings: strings) {
+            if let paths { pageActions(paths) }
+        }
     }
 
-    private func toolbar(_ paths: LedgerPaths) -> some View {
-        HStack(spacing: 8) {
-            Button { navigation.refresh(paths); navigation.watch(paths) } label: {
-                Label(strings.maintenance("rescan"), systemImage: "arrow.clockwise")
-            }
-            .help(strings.maintenance("rescan"))
-            .disabled(navigation.checking)
-            .accessibilityIdentifier("maintenance-rescan")
-            Spacer(minLength: 0)
-            Menu {
-                Button(strings.maintenance("previewLatest")) {
-                    openReview(.market(MarketSyncRequest(scope: "repair_all", latestOnly: true)))
-                }
-                .accessibilityIdentifier("maintenance-review-latest")
-                Button(strings.maintenance("previewRepair")) { openReview(.market(MarketSyncRequest(scope: "repair_all"))) }
-                    .accessibilityIdentifier("maintenance-review-repair")
-                Button(strings.maintenance("previewForce")) {
-                    openReview(.market(MarketSyncRequest(scope: "repair_all", forceRecheck: true, latestOnly: true)))
-                }
-                .accessibilityIdentifier("maintenance-review-force")
-            } label: {
-                Label(strings.maintenance("updateActions"), systemImage: "wrench.and.screwdriver")
-            }
-            .menuStyle(.borderedButton)
-            .accessibilityIdentifier("maintenance-actions")
+    @ViewBuilder
+    private func pageActions(_ paths: LedgerPaths) -> some View {
+        Button { navigation.refresh(paths); navigation.watch(paths) } label: {
+            PageActionLabel(title: strings.maintenance("rescan"), symbol: "arrow.clockwise", iconOnly: true)
         }
+        .help(strings.maintenance("rescan"))
+        .disabled(navigation.checking)
+        .accessibilityIdentifier("maintenance-rescan")
+        Menu {
+            Button(strings.maintenance("previewLatest")) {
+                openReview(.market(MarketSyncRequest(scope: "repair_all", latestOnly: true)))
+            }
+            .accessibilityIdentifier("maintenance-review-latest")
+            Button(strings.maintenance("previewRepair")) { openReview(.market(MarketSyncRequest(scope: "repair_all"))) }
+                .accessibilityIdentifier("maintenance-review-repair")
+            Button(strings.maintenance("previewForce")) {
+                openReview(.market(MarketSyncRequest(scope: "repair_all", forceRecheck: true, latestOnly: true)))
+            }
+            .accessibilityIdentifier("maintenance-review-force")
+        } label: {
+            PageActionLabel(title: strings.maintenance("updateActions"), symbol: "wrench.and.screwdriver")
+        }
+        .menuStyle(.borderedButton)
+        .help(strings.maintenance("updateActions"))
+        .accessibilityIdentifier("maintenance-actions")
     }
 
     private var healthSummary: some View {

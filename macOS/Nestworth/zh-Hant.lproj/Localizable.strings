@@ -1868,3 +1868,12 @@
 "catalog.overview.composition.shareBasis" = "佔比以本側已估值分項的合計為分母。";
 "catalog.overview.trendUnavailableGaps" = "缺口表示當天沒有可用的淨資產估值。";
 "catalog.overview.trendProvisionalLinks" = "菱形表示暫定估值，連接暫定點的線段用虛線。";
+
+"catalog.pageFilter.active" = "篩選，已套用 %1$@ 項";
+"catalog.pageFilter.condition" = "%1$@：%2$@";
+"catalog.pageFilter.remove" = "移除篩選 %1$@";
+"catalog.pageFilter.clearAll" = "清除所有篩選";
+"catalog.pageFilter.search" = "搜尋";
+"catalog.pageFilter.enabled" = "開啟";
+"catalog.pageFilter.disabled" = "關閉";
+"catalog.pageFilter.moreActions" = "更多操作";
