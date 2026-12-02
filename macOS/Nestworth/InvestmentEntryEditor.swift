@@ -340,7 +340,7 @@ struct InvestmentEntryEditor: View {
                     }
                     if correction == nil {
                         LabeledContent(strings.investment("entry.available")) {
-                            Text(exact(selected.quantity, suffix: quantityUnit)).monospacedDigit()
+                            Text(MoneyText.quantity(selected.quantity, unit: quantityUnit, strings: strings)).monospacedDigit()
                         }
                         .accessibilityIdentifier("investment-entry-available-quantity")
                     }
@@ -558,13 +558,13 @@ struct InvestmentEntryEditor: View {
                 let endpointLabel = endpoint.target == "account_cash"
                     ? strings.ledger("entry.cashAccount") : strings.investment("entry.holding")
                 let heading = account.isEmpty ? endpointLabel : strings.text(.joinedDetails, account, endpointLabel)
-                let suffix = endpoint.currency ?? quantityUnit
+                let currency = endpoint.currency
                 VStack(alignment: .leading, spacing: 5) {
                     Text(heading)
                         .font(.subheadline.weight(.semibold))
-                    fact(strings.ledger("entry.before"), exact(endpoint.before, suffix: suffix))
-                    fact(strings.ledger("entry.delta"), exact(endpoint.delta, suffix: suffix))
-                    fact(strings.ledger("entry.after"), exact(endpoint.after, suffix: suffix))
+                    fact(strings.ledger("entry.before"), amount(endpoint.before, currency: currency))
+                    fact(strings.ledger("entry.delta"), amount(endpoint.delta, currency: currency))
+                    fact(strings.ledger("entry.after"), amount(endpoint.after, currency: currency))
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -577,28 +577,28 @@ struct InvestmentEntryEditor: View {
 
     @ViewBuilder private func reviewFacts(_ preview: LedgerPreview) -> some View {
         if let quantity = preview.effects.compactMap(\.quantity).first {
-            fact(strings.investment("entry.quantity"), exact(quantity, suffix: quantityUnit), id: "investment-entry-review-quantity")
+            fact(strings.investment("entry.quantity"), MoneyText.quantity(quantity, unit: quantityUnit, strings: strings), id: "investment-entry-review-quantity")
         }
         if draft.operation.isTrade, let gross = preview.effects.first(where: { $0.role == "principal" })?.money {
             fact(strings.investment(draft.operation == .buy ? "entry.purchaseAmount" : "entry.saleProceeds"),
-                 exact(gross.amount, suffix: gross.currency), id: "investment-entry-review-gross")
+                 MoneyText.format(gross.amount, currency: gross.currency, strings: strings), id: "investment-entry-review-gross")
             if let fee = preview.effects.first(where: { $0.role == "fee" })?.money {
-                fact(strings.ledger("entry.reviewFee"), exact(fee.amount, suffix: fee.currency), id: "investment-entry-review-fee")
+                fact(strings.ledger("entry.reviewFee"), MoneyText.format(fee.amount, currency: fee.currency, strings: strings), id: "investment-entry-review-fee")
             }
             if correction == nil,
                let delta = preview.review?.first(where: { $0.target == "account_cash" && $0.currency == gross.currency })?.delta {
                 let net = draft.operation == .buy && delta.hasPrefix("-") ? String(delta.dropFirst()) : delta
                 fact(draft.operation == .buy ? strings.ledger("entry.sentTotal") : strings.investment("entry.netProceeds"),
-                     exact(net, suffix: gross.currency), id: "investment-entry-review-net")
+                     MoneyText.format(net, currency: gross.currency, strings: strings), id: "investment-entry-review-net")
             }
         } else if draft.operation == .dividend, let amount = preview.effects.first?.money {
-            fact(strings.ledger("entry.amount"), exact(amount.amount, suffix: amount.currency), id: "investment-entry-review-gross")
+            fact(strings.ledger("entry.amount"), MoneyText.format(amount.amount, currency: amount.currency, strings: strings), id: "investment-entry-review-gross")
         } else {
             Text(strings.investment("entry.nonCash")).font(.callout).foregroundStyle(.secondary)
         }
         if let price = preview.derivedUnitPrice {
             fact(strings.investment(draft.operation.isTrade ? "entry.unitPrice" : "entry.unitCost"),
-                 exact(price, suffix: currency), id: "investment-entry-review-cost")
+                 MoneyText.unitPrice(price, currency: currency, strings: strings), id: "investment-entry-review-cost")
         }
     }
 
@@ -612,10 +612,9 @@ struct InvestmentEntryEditor: View {
         .accessibilityIdentifier(id ?? "investment-entry-review-value")
     }
 
-    private func exact(_ value: String, suffix: String) -> String {
-        let value = value.replacingOccurrences(of: ".", with: strings.locale.decimalSeparator ?? ".")
-            .replacingOccurrences(of: "-", with: "−")
-        return suffix.isEmpty ? value : value + " " + suffix
+    private func amount(_ value: String, currency: String?) -> String {
+        currency.map { MoneyText.format(value, currency: $0, strings: strings) }
+            ?? MoneyText.quantity(value, unit: quantityUnit, strings: strings)
     }
 
     private func changeOperation(_ operation: InvestmentEntryOperation) {

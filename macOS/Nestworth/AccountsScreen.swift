@@ -470,8 +470,7 @@ struct AccountsScreen: View {
                 if let day = account.closedOn { LabeledContent(strings.account("closed"), value: strings.civilDate(day)) }
                 ForEach(detail.record.ownership) { share in
                     if let name = ownerName(share.memberId) {
-                        let percent = Decimal(share.shareBps) / Decimal(100)
-                        let text = percent.formatted(.number.locale(strings.locale)) + "%"
+                        let text = MoneyText.basisPoints(share.shareBps, strings: strings)
                         LabeledContent(name, value: text).monospacedDigit()
                     }
                 }

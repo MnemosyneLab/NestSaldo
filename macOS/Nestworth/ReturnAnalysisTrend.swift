@@ -73,7 +73,7 @@ struct ReturnAnalysisTrend: View {
         let title = rate ? strings.performance("dailyRate") : strings.performance("display." + result.display)
         if let bounds = chartBounds, data.contains(where: { $0.row.coordinate != nil }) {
             DailyTrendChart(points: data, dates: bounds, valueTitle: title, accessibilityTitle: title,
-                            strings: strings, selection: $selectedDay, accessibilityID: "return-trend-chart")
+                            strings: strings, selection: $selectedDay, accessibilityID: "return-trend-chart", percentageAxis: rate)
             Text(rate ? strings.performance("dailyRateExplanation") :
                 strings.performance("trendMonetaryAxis", result.amount?.currency ?? data.first?.row.amount?.currency ?? ""))
                 .font(.caption).foregroundStyle(.secondary)

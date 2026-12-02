@@ -557,7 +557,7 @@ struct LedgerEntryEditor: View {
             fact(conversion ? "entry.bought" : "entry.received", exact(received.amount, currency: received.currency),
                  identifier: "ledger-entry-review-received")
             if let rate = preview.derivedRate, sent.currency != received.currency {
-                fact("entry.rate", "1 \(sent.currency) = \(exact(rate, currency: received.currency))",
+                fact("entry.rate", MoneyText.exchangeRate(rate, base: sent.currency, quote: received.currency, strings: strings),
                      identifier: "ledger-entry-review-rate")
             }
         } else if let principal = preview.effects.first(where: { $0.role == "principal" })?.money {
@@ -582,9 +582,8 @@ struct LedgerEntryEditor: View {
     }
 
     private func exact(_ value: String, currency: String?) -> String {
-        let digits = value.replacingOccurrences(of: ".", with: strings.locale.decimalSeparator ?? ".")
-            .replacingOccurrences(of: "-", with: "−")
-        return currency.map { digits + " " + $0 } ?? digits
+        currency.map { MoneyText.format(value, currency: $0, strings: strings) }
+            ?? MoneyText.quantity(value, strings: strings)
     }
 
     private func kindLabel(_ kind: Kind) -> String { strings.ledger("kind." + kind.rawValue) }

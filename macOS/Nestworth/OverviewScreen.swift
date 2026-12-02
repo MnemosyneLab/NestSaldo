@@ -377,7 +377,7 @@ struct OverviewScreen: View {
         }
         return ChartPanel(title: strings.text(.trend), subtitle: coverageLabel(trend), rows: rows, strings: strings,
                           suppliedSelection: $navigation.selectedDay, suppliedDisclosure: $navigation.trendTable,
-                          itemHeading: strings.text(.chartDate), amountHeading: strings.text(.netWorth), formatsMoney: true,
+                          itemHeading: strings.text(.chartDate), amountHeading: strings.text(.netWorth),
                           dataColumns: trendColumns(rows, pointRecords)) { selection in
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {
@@ -399,7 +399,7 @@ struct OverviewScreen: View {
                 if shown.contains(where: { $0.row.coordinate != nil }) {
                     DailyTrendChart(points: shown, dates: dates, valueTitle: strings.text(.netWorth),
                                     accessibilityTitle: strings.text(.trendCurrency, page.overview.currency),
-                                    strings: strings, selection: selection, formatsAxis: true,
+                                    strings: strings, selection: selection,
                                     groupedDates: navigation.grain != .daily)
                 } else {
                     Label(strings.text(.trendEmpty), systemImage: "chart.xyaxis.line")
@@ -608,7 +608,7 @@ struct OverviewScreen: View {
         let hasValue = item.hasKnownValue != false
         let unavailable = strings.text(.notAvailableMark)
         let amount = hasValue ? MoneyText.format(item.amount, currency: currency, strings: strings) : unavailable
-        let share = (Decimal(item.shareBps) / 10_000).formatted(.percent.precision(.fractionLength(0...2)).locale(strings.locale))
+        let share = MoneyText.basisPoints(item.shareBps, strings: strings)
         let qualifier: AppText? = !hasValue ? .unavailable : (item.missingCount ?? 0) > 0 ? .knownAmount : nil
         return HStack(spacing: 8) {
             Text(label).lineLimit(1).help(label)

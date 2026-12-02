@@ -563,7 +563,12 @@ struct LedgerScreen: View {
             Text(note).textSelection(.enabled)
         }
         if let rate = activity.transactionFxRate {
-            exactRow(strings.ledger("entry.rate"), exactNumber(rate))
+            let effects = activity.effects
+            let base = effects.first(where: { $0.role == "transfer_from" })?.money?.currency
+            let quote = effects.first(where: { $0.role == "transfer_to" })?.money?.currency
+            let value = if let base, let quote { MoneyText.exchangeRate(rate, base: base, quote: quote, strings: strings) }
+                else { MoneyText.rate(rate, strings: strings) }
+            exactRow(strings.ledger("entry.rate"), value, raw: rate)
         }
         if !activity.effects.isEmpty {
             SectionPanel {
@@ -582,9 +587,9 @@ struct LedgerScreen: View {
                     ForEach(Array(resulting.enumerated()), id: \.offset) { _, point in
                         let label = options?.disambiguatedAccount(point.accountId, fallback: point.name) ?? point.name
                         if let amount = point.amount, let currency = point.currency {
-                            exactRow(label, exactAmount(Money(amount: amount, currency: currency)))
+                            exactRow(label, MoneyText.format(amount, currency: currency, strings: strings), raw: amount)
                         } else if let quantity = point.quantity {
-                            exactRow(label, exactNumber(quantity))
+                            exactRow(label, MoneyText.quantity(quantity, strings: strings), raw: quantity)
                         }
                     }
                 }
@@ -594,7 +599,10 @@ struct LedgerScreen: View {
 
     private func effectRow(_ effect: LedgerEffect) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            exactRow(strings.ledgerLabel("role", effect.role), effect.money.map(exactAmount) ?? effect.quantity.map(exactNumber) ?? strings.text(.notAvailableMark))
+            exactRow(strings.ledgerLabel("role", effect.role),
+                     effect.money?.display(strings) ?? effect.quantity.map { MoneyText.quantity($0, strings: strings) }
+                         ?? strings.text(.notAvailableMark),
+                     raw: effect.money?.exactDescription ?? effect.quantity)
             let holder = effect.holdingId.flatMap { id in options?.holdings?.first(where: { $0.id == id }) }
             if let id = effect.accountId ?? holder?.accountId, let name = options?.accountName(id) {
                 Button(options?.disambiguatedAccount(id, fallback: name) ?? name) { openAccount(id) }
@@ -609,11 +617,12 @@ struct LedgerScreen: View {
         }
     }
 
-    private func exactRow(_ title: String, _ value: String) -> some View {
+    private func exactRow(_ title: String, _ value: String, raw: String? = nil) -> some View {
         LabeledContent(title) {
             Text(value).monospacedDigit()
                 .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
+                .help(raw ?? value)
         }
     }
 
@@ -642,32 +651,15 @@ struct LedgerScreen: View {
             let exchange = activity.kind == "fx_conversion"
             return [
                 AmountLine(role: exchange ? strings.ledger("entry.sold") : strings.ledgerLabel("role", "transfer_from"),
-                           value: exactAmount(sent)),
+                           value: sent.display(strings)),
                 AmountLine(role: exchange ? strings.ledger("entry.bought") : strings.ledgerLabel("role", "transfer_to"),
-                           value: exactAmount(received))
+                           value: received.display(strings))
             ]
         }
-        let value = effects.compactMap(\.money).first.map(exactAmount)
-            ?? effects.compactMap(\.quantity).first.map(exactNumber)
+        let value = effects.compactMap(\.money).first?.display(strings)
+            ?? effects.compactMap(\.quantity).first.map { MoneyText.quantity($0, strings: strings) }
             ?? strings.text(.notAvailableMark)
         return [AmountLine(role: nil, value: value)]
-    }
-
-    private func exactAmount(_ money: Money) -> String {
-        exactNumber(money.amount) + " " + money.currency
-    }
-
-    private func exactNumber(_ value: String) -> String {
-        let negative = value.hasPrefix("-")
-        let pieces = (negative ? value.dropFirst() : value[...]).split(separator: ".", maxSplits: 1)
-        guard let whole = pieces.first else { return value }
-        var digits = negative ? "−" : ""
-        for (index, digit) in whole.enumerated() {
-            if index > 0 && (whole.count - index) % 3 == 0 { digits += strings.groupingSeparator }
-            digits.append(digit)
-        }
-        if pieces.count > 1 { digits += strings.decimalSeparator + String(pieces[1]) }
-        return digits
     }
 
     private func load(_ paths: LedgerPaths, query: Query) async {

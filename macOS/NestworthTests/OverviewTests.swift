@@ -2,15 +2,31 @@ import XCTest
 @testable import Nestworth
 
 final class OverviewTests: XCTestCase {
-    func testMoneyUsesExactCurrencyScaleAndTrimsZeros() {
-        XCTAssertEqual(MoneyText.format("120.0000", currency: "CNY"), "CN¥120")
-        XCTAssertEqual(MoneyText.format("-1234.2500", currency: "CNY"), "−CN¥1,234.25")
-        XCTAssertEqual(MoneyText.format("1.225", currency: "CNY"), "CN¥1.22")
-        XCTAssertEqual(MoneyText.format("1.235", currency: "CNY"), "CN¥1.24")
-        XCTAssertEqual(MoneyText.format("0.001", currency: "USD"), "US$0 · < +US$0.01")
-        XCTAssertEqual(MoneyText.format("99999999999999999999.995", currency: "USD"), "US$100,000,000,000,000,000,000")
-        XCTAssertEqual(MoneyText.format("101.50", currency: "JPY"), "JP¥102")
+    func testMoneyUsesCurrencyScaleAndRoundsTiesToEven() {
+        XCTAssertEqual(MoneyText.format("120.0000", currency: "CNY"), "CN¥\u{00A0}120.00")
+        XCTAssertEqual(MoneyText.format("-1234.2500", currency: "CNY"), "−CN¥\u{00A0}1,234.25")
+        XCTAssertEqual(MoneyText.format("1.225", currency: "CNY"), "CN¥\u{00A0}1.22")
+        XCTAssertEqual(MoneyText.format("1.235", currency: "CNY"), "CN¥\u{00A0}1.24")
+        XCTAssertEqual(MoneyText.format("0.001", currency: "USD"), "US$\u{00A0}0.001")
+        XCTAssertEqual(MoneyText.format("0.001254", currency: "USD"), "US$\u{00A0}0.0013")
+        XCTAssertEqual(MoneyText.format("0.000000000000999", currency: "USD"), "US$\u{00A0}1.0e−12")
+        XCTAssertEqual(MoneyText.format("99999999999999999999.995", currency: "USD"), "US$\u{00A0}100,000,000,000,000,000,000.00")
+        XCTAssertEqual(MoneyText.format("101.50", currency: "JPY"), "JP¥\u{00A0}102")
+        XCTAssertEqual(MoneyText.format("-0.00", currency: "KRW"), "₩\u{00A0}0")
         XCTAssertEqual(MoneyText.format("1x", currency: "USD"), "—")
+    }
+
+    func testSharedFinancialFormattingKeepsUnitsAndScaleSeparate() {
+        let format = AppLocalization(.english).withFormat(decimal: ",", grouping: "space", date: "iso", time: "24h")
+        XCTAssertEqual(MoneyText.format("1234.225", currency: "CNY", strings: format), "CN¥\u{00A0}1 234,22")
+        XCTAssertEqual(MoneyText.percentage("0.12345", strings: format), "0,12%")
+        XCTAssertEqual(MoneyText.ratio("0.12345", strings: format, signed: true), "+12,34%")
+        XCTAssertEqual(MoneyText.ratio("-0.000000012", strings: format), "−0,0000012%")
+        XCTAssertEqual(MoneyText.basisPoints(8333, strings: format), "83,33%")
+        XCTAssertEqual(MoneyText.rate("7.1234565", strings: format), "7,123456")
+        XCTAssertEqual(MoneyText.exchangeRate("7.100000", base: "USD", quote: "CNY", strings: format), "1\u{00A0}USD = 7,1\u{00A0}CNY")
+        XCTAssertEqual(MoneyText.unitPrice("123", currency: "JPY", strings: format), "123,00\u{00A0}JPY")
+        XCTAssertEqual(MoneyText.quantity("1.2345678901", strings: format), "1,2345678901")
     }
 
     func testIncompleteDaysSeparateVerifiedChartSegments() throws {

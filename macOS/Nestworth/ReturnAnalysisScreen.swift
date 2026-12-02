@@ -13,9 +13,8 @@ extension AppLocalization {
     }
 
     func performanceRate(_ ratio: String?) -> String {
-        let value = ReturnCalendarValue(amount: nil, amountStatus: .unavailable, ratio: ratio, ratedDays: 0, totalDays: 0)
-        guard let percentage = value.percentage else { return text(.notAvailableMark) }
-        return MoneyText.roundedPercentage(percentage, strings: self)
+        guard let ratio else { return text(.notAvailableMark) }
+        return MoneyText.ratio(ratio, strings: self, signed: true)
     }
 
     func performanceCoverage(_ rated: Int, _ total: Int) -> String {

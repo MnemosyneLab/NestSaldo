@@ -104,7 +104,7 @@ struct CategoryBarChart: View {
             AxisTick().foregroundStyle(palette.chartGrid)
             AxisValueLabel {
                 if let number = value.as(Double.self) {
-                    Text(number.formatted(.number.locale(strings.locale)) + (percent ? "%" : ""))
+                    Text(MoneyText.axis(number, strings: strings, percentage: percent))
                         .monospacedDigit().foregroundStyle(palette.chartText)
                 }
             }
@@ -179,7 +179,7 @@ struct CategoryDonutChart: View {
         .chartPlotInteractions(hover: $hover, detail: { proxy, location in
             guard let slice = slice(at: location, proxy: proxy, in: slices) else { return nil }
             let total = slices.reduce(0) { $0 + $1.sectorSize }
-            let share = (slice.sectorSize / total).formatted(.percent.precision(.fractionLength(0...2)).locale(strings.locale))
+            let share = MoneyText.axis(slice.sectorSize / total * 100, strings: strings, percentage: true)
             let row = slice.row.hoverDetail(strings)
             return .init(id: row.id, title: row.title, lines: [slice.row.hoverValue(strings), share, strings.text(slice.row.state.label)])
         }) { proxy, location in

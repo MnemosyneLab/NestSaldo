@@ -588,6 +588,16 @@ private struct MarketQuoteInspector: View {
                 }
             }
             .chartYScale(domain: .automatic(includesZero: false))
+            .chartYAxis {
+                AxisMarks { mark in
+                    AxisGridLine()
+                    AxisValueLabel {
+                        if let value = mark.as(Double.self) {
+                            Text(MoneyText.axis(value, strings: strings)).monospacedDigit()
+                        }
+                    }
+                }
+            }
             .foregroundStyle(Color.accentColor)
             .frame(height: 135)
             .environment(\.timeZone, catalog.calendar?.calendar.timeZone ?? .gmt)
@@ -601,7 +611,7 @@ private struct MarketQuoteInspector: View {
                                                            timezone: catalog.timezone, strings: strings)
                 let unit = point.currency ?? instrument?.quoteCurrency ?? target.quoteCurrency
                 return .init(id: String(nearest.id), title: date, lines: [
-                    [MarketPresentation.number(point.value, strings: strings), unit].compactMap { $0 }.joined(separator: " "),
+                    marketValue(point.value, currency: unit),
                     MarketPresentation.source(point.sourceKind, key: point.sourceKey, strings: strings)
                 ] + (point.delayed ? [strings.investment("delayed")] : []))
             })
@@ -611,6 +621,13 @@ private struct MarketQuoteInspector: View {
         }
     }
 
+    private func marketValue(_ value: String, currency: String?) -> String {
+        if case let .fx(base, quote) = target {
+            return MoneyText.exchangeRate(value, base: base, quote: quote, strings: strings)
+        }
+        return MoneyText.unitPrice(value, currency: currency, strings: strings)
+    }
+
     private func observations(_ observations: [MarketPoint]) -> some View {
         LazyVStack(alignment: .leading, spacing: 9) {
             Text(strings.maintenance("market.observations"))
@@ -618,9 +635,9 @@ private struct MarketQuoteInspector: View {
             ForEach(Array(observations.reversed().enumerated()), id: \.offset) { index, point in
                 let date = MarketPresentation.displayDate(point.effectiveDate, quotedAt: point.quotedAt, timezone: catalog.timezone, strings: strings)
                 let label = MarketPresentation.source(point.sourceKind, key: point.sourceKey, strings: strings)
-                let units = point.currency ?? instrument?.quoteCurrency ?? target.quoteCurrency ?? ""
+                let units = point.currency ?? instrument?.quoteCurrency ?? target.quoteCurrency
                 VStack(alignment: .leading, spacing: 5) {
-                    widthAwareFact(date, MarketPresentation.number(point.value, strings: strings) + (units.isEmpty ? "" : " " + units))
+                    widthAwareFact(date, marketValue(point.value, currency: units)).help(point.value)
                     Text([label, point.delayed ? strings.investment("delayed") : nil,
                           point.effectiveDate == nil ? nil : strings.historyTime(point.quotedAt, timezone: catalog.timezone)]
                         .compactMap { $0 }.joined(separator: " · "))
@@ -636,7 +653,7 @@ private struct MarketQuoteInspector: View {
             observations.reversed().map { point in
                 [MarketPresentation.displayDate(point.effectiveDate, quotedAt: point.quotedAt,
                                                 timezone: catalog.timezone, strings: strings),
-                 MarketPresentation.number(point.value, strings: strings),
+                 point.value,
                  point.currency ?? instrument?.quoteCurrency ?? target.quoteCurrency ?? "",
                  MarketPresentation.source(point.sourceKind, key: point.sourceKey, strings: strings),
                  point.delayed ? strings.investment("delayed") : ""]
@@ -973,22 +990,11 @@ enum MarketPresentation {
 
     static func quoteValue(_ quote: MarketQuote, target: MarketTarget, strings: AppLocalization) -> String {
         guard let value = quote.unitPrice ?? quote.rate ?? quote.value else { return strings.maintenance("market.noQuote") }
-        let digits = number(value, strings: strings)
         if case let .fx(base, counter) = target {
-            return "1 " + (quote.baseCurrency ?? base) + " = " + digits + " " + (quote.quoteCurrency ?? counter)
+            return MoneyText.exchangeRate(value, base: quote.baseCurrency ?? base, quote: quote.quoteCurrency ?? counter, strings: strings)
         }
-        return [digits, quote.currency].compactMap { $0 }.joined(separator: " ")
+        return MoneyText.unitPrice(value, currency: quote.currency, strings: strings)
     }
 
-    static func number(_ value: String, strings: AppLocalization) -> String {
-        let pieces = value.split(separator: ".", maxSplits: 1)
-        guard let whole = pieces.first else { return value }
-        var result = ""
-        for (index, digit) in whole.enumerated() {
-            if index > 0 && (whole.count - index) % 3 == 0 { result += strings.groupingSeparator }
-            result.append(digit)
-        }
-        if pieces.count > 1 { result += strings.decimalSeparator + String(pieces[1]) }
-        return result
-    }
+
 }

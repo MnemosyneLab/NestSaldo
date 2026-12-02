@@ -302,7 +302,7 @@ struct InvestmentsScreen: View {
         Table(filtered, selection: tableSelection) {
             TableColumn(strings.investment("instrument")) { row in instrumentCell(row) }
                 .width(min: 141, ideal: 180)
-            TableColumn(strings.investment("quantity")) { row in numberCell(row.amounts.quantity) }
+            TableColumn(strings.investment("quantity")) { row in numberCell(MoneyText.quantity(row.amounts.quantity, strings: strings)).help(row.amounts.quantity) }
                 .width(min: 62, ideal: 72)
             TableColumn(strings.investment("cost")) { row in moneyCell(row.amounts.totalCost) }
                 .width(min: 88, ideal: 96)
@@ -326,7 +326,7 @@ struct InvestmentsScreen: View {
                             Spacer(minLength: 10)
                             VStack(alignment: .trailing, spacing: 4) {
                                 Text(row.amounts.currentValue?.display(strings) ?? strings.text(.unavailable)).monospacedDigit()
-                                Text(row.amounts.quantity).font(.caption).foregroundStyle(.secondary)
+                                Text(MoneyText.quantity(row.amounts.quantity, strings: strings)).help(row.amounts.quantity).font(.caption).foregroundStyle(.secondary)
                             }
                             Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
                         }
@@ -369,7 +369,7 @@ struct InvestmentsScreen: View {
 
     private func weight(_ row: InvestmentRow) -> String {
         guard let basis = row.weightBps else { return strings.text(.notAvailableMark) }
-        return (Decimal(basis) / Decimal(100)).formatted(.number.locale(strings.locale)) + "%"
+        return MoneyText.basisPoints(basis, strings: strings)
     }
 
     private var instrumentDetail: some View {
@@ -439,7 +439,7 @@ struct InvestmentsScreen: View {
         if let row = detail.position, !row.holdings.isEmpty {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 10) {
-                    LabeledContent(strings.investment("quantity")) { numberCell(row.amounts.quantity) }
+                    LabeledContent(strings.investment("quantity")) { numberCell(MoneyText.quantity(row.amounts.quantity, strings: strings)).help(row.amounts.quantity) }
                     LabeledContent(strings.investment("cost")) { moneyCell(row.amounts.totalCost) }
                     LabeledContent(strings.investment("marketValue")) { moneyCell(row.amounts.currentValue) }
                     LabeledContent(strings.investment("gain")) { moneyCell(row.amounts.unrealizedGain) }
@@ -483,7 +483,7 @@ struct InvestmentsScreen: View {
                                 .accessibilityIdentifier("investment-position-actions-" + holding.id)
                             }
                         }
-                        LabeledContent(strings.investment("quantity")) { numberCell(holding.amounts.quantity) }
+                        LabeledContent(strings.investment("quantity")) { numberCell(MoneyText.quantity(holding.amounts.quantity, strings: strings)).help(holding.amounts.quantity) }
                         LabeledContent(strings.investment("marketValue")) { moneyCell(holding.amounts.currentValue) }
                     }
                 }
@@ -507,7 +507,8 @@ struct InvestmentsScreen: View {
             VStack(alignment: .leading, spacing: 11) {
                 if let quote = detail.latestQuote {
                     LabeledContent(strings.investment("latestQuote")) {
-                        Text(quote.unitPrice + " " + quote.currency).monospacedDigit()
+                        Text(MoneyText.unitPrice(quote.unitPrice, currency: quote.currency, strings: strings))
+                            .help(quote.unitPrice).monospacedDigit()
                     }
                     LabeledContent(strings.investment("quotedOn"),
                                    value: quote.effectiveDate.map(strings.civilDate) ?? strings.accountDate(quote.quotedAt))

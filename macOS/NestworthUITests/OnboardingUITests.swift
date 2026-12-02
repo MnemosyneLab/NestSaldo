@@ -251,7 +251,7 @@ final class OnboardingUITests: XCTestCase {
         confirm.click()
         assertOverview(app, summary: "net-worth")
         let worth = element(app, "net-worth")
-        XCTAssertTrue([worth.label, worth.value as? String ?? ""].joined(separator: " ").contains("CN¥115"))
+        XCTAssertTrue([worth.label, worth.value as? String ?? ""].joined(separator: " ").contains("CN¥\u{00A0}115.00"))
         try capture(app, "10-restored-overview")
     }
 

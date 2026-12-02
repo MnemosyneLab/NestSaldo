@@ -542,7 +542,7 @@ struct AssetChangesScreen: View {
                     }, selectable: { $0.kind == .change })
                     .accessibilityIdentifier("asset-changes-waterfall")
                     DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsWaterfallData) {
-                        FinancialChartDataTable(rows: steps.map(\.row), strings: strings, formatsMoney: true)
+                        FinancialChartDataTable(rows: steps.map(\.row), strings: strings)
                     }
                     .accessibilityIdentifier("asset-changes-waterfall-data-toggle")
                 } else {

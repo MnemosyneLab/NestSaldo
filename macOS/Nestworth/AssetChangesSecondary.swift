@@ -106,7 +106,7 @@ struct AssetChangesTrendView: View {
             DailyTrendChart(points: timeline.plot, dates: dateDomain, valueTitle: title,
                             accessibilityTitle: title, strings: strings,
                             selection: $selectedPeriod, accessibilityID: "asset-trend-chart",
-                            groupedDates: granularity != "day")
+                            percentageAxis: metric == "return_rate", groupedDates: granularity != "day")
         } else {
             Label(strings.asset("trendNoValues"), systemImage: "chart.xyaxis.line")
                 .foregroundStyle(.secondary)
