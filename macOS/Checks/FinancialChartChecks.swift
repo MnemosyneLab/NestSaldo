@@ -30,25 +30,32 @@ private enum FinancialChartChecks {
         precondition(NetWorthTrend.date("2026-11-31") == nil)
 
         let strings = AppLocalization(.english)
-        precondition(MoneyText.format("1.235", currency: "CNY", strings: strings) == "CN¥1.24")
+        precondition(MoneyText.format("1.235", currency: "CNY", strings: strings) == "CN¥\u{00a0}1.24")
         precondition(MoneyText.format(verified.amount, currency: verified.currency, strings: strings) ==
-                     "CN¥100,000,000,000,000,000,000")
-        precondition(MoneyText.percentage("-0.125", strings: strings) == "−0.125%")
-        precondition(MoneyText.percentage("-0.000", strings: strings) == "0.000%")
+                     "CN¥\u{00a0}100,000,000,000,000,000,000.00")
+        precondition(MoneyText.percentage("-0.125", strings: strings) == "−0.12%")
+        precondition(MoneyText.percentage("-0.000", strings: strings) == "0.00%")
         precondition(MoneyText.direction(of: "-0.00000000001") == -1)
 
         AssetWaterfallChecks.run()
         ReturnCalendarChecks.run()
         AssetSankeyChecks.run()
         checkCrowdedComposition(strings)
+        checkOverviewConnections()
 
         if let fixturePath = CommandLine.arguments.dropFirst().first {
             let root = URL(filePath: fixturePath, directoryHint: .isDirectory)
             let decoder = JSONDecoder()
+            let composition = root.appending(path: "composition.json")
+            if FileManager.default.fileExists(atPath: composition.path) {
+                let fixture = try decoder.decode(Evidence.self, from: Data(contentsOf: composition))
+                checkCompositionReadback(fixture.overview, strings: strings)
+            }
             let complete = try decoder.decode(Evidence.self, from: Data(contentsOf: root.appending(path: "complete.json")))
             let partial = try decoder.decode(Evidence.self, from: Data(contentsOf: root.appending(path: "partial.json")))
             precondition(complete.overview.displayValuation.netWorth.total?.amount == "115")
-            precondition(complete.trend.chartPoints.allSatisfy { $0.row.state == .verified })
+            precondition(complete.trend.chartPoints.dropLast().allSatisfy { $0.row.state == .verified })
+            precondition(complete.trend.chartPoints.last?.row.state == .provisional)
             precondition(partial.overview.displayValuation.netWorth.total == nil)
             precondition(partial.overview.displayValuation.netWorth.knownSubtotal?.amount == "115")
             precondition(partial.trend.chartPoints.contains {
@@ -63,37 +70,91 @@ private enum FinancialChartChecks {
             FinancialChartRow(id: id, label: id, amount: amount.map { Money(amount: $0, currency: "CNY") }, state: state)
         }
 
-        let assets = (1...7).map { row("asset-\($0)", "\($0).1234567800", state: $0 == 7 ? .provisional : .verified) }
-        let liabilities = (1...7).map { row("liability-\($0)", "-\($0).8765432100") }
+        let assets = (1...12).map { row("asset-\($0)", $0 == 12 ? "0.0001" : "\($0).1234567800",
+                                            state: $0 == 7 ? .provisional : .verified) }
+        let liabilities = [row("loan", "-1.06"), row("other_liability", "-5.3456")]
         let excluded = [
             row("zero", "0.000"),
-            row("known-asset", "50", state: .knownSubtotal),
-            row("known-liability", "-60", state: .knownSubtotal),
+            row("known-only", "50", state: .knownSubtotal),
             row("missing", nil, state: .missing),
-            row("unavailable-liability", "-90", state: .missing),
         ]
-        let mixed = zip(assets, liabilities).flatMap { [$0.0, $0.1] } + excluded
+        let mixed = assets + liabilities + excluded
         let cases: [(CategoryDonutSide, [FinancialChartRow])] = [(.assets, assets), (.liabilities, liabilities)]
         for (side, expected) in cases {
-            let crowded = CategoryDonutPlot(rows: mixed, side: side)
-            guard case .bars(let plotted) = crowded.presentation else {
-                preconditionFailure("Seven eligible categories must use the horizontal fallback.")
-            }
-            precondition(plotted.map(\.id) == expected.map(\.id))
-            precondition(plotted.map(\.amount) == expected.map(\.amount))
-            precondition(plotted.map(\.state) == expected.map(\.state))
-            precondition(crowded.zeroCount == 1 && crowded.unplottedCount == 11)
-            if side == .liabilities {
-                precondition(plotted.allSatisfy { ($0.coordinate ?? 0) < 0 && $0.amount?.display(strings).hasPrefix("−") == true })
-            }
-
-            let reduced = Array(expected.dropLast())
-            let compact = CategoryDonutPlot(rows: reduced + excluded, side: side)
-            guard case .sectors(let slices) = compact.presentation else {
-                preconditionFailure("Six eligible categories must fit in the donut.")
-            }
-            precondition(slices.map(\.id) == reduced.map(\.id))
-            precondition(slices.allSatisfy { $0.sectorSize > 0 })
+            let plot = CategoryDonutPlot(rows: mixed, side: side)
+            precondition(plot.slices.map(\.row.id) == expected.map(\.id))
+            precondition(plot.slices.map(\.row.amount) == expected.map(\.amount))
+            precondition(plot.slices.map(\.row.state) == expected.map(\.state))
+            precondition(plot.slices.allSatisfy { $0.sectorSize > 0 })
+            precondition(plot.zeroCount == 1 && plot.unplottedCount == mixed.count - 1 - expected.count)
         }
+
+        let empty = CategoryDonutPlot(rows: excluded, side: .assets)
+        precondition(empty.slices.isEmpty && empty.zeroCount == 1 && empty.unplottedCount == 2)
+        let table = OverviewCompositionTableData(rows: [
+            assetRow("Exact tiny", "0.0001", ratio: "0.000000372092"),
+            assetRow("Real zero", "0", ratio: "0"),
+            row("unknown", nil, state: .missing),
+        ], strings: strings)
+        let lines = table.tsv.split(separator: "\n")
+        precondition(lines.count == 4)
+        precondition(lines[0].split(separator: "\t").count == 4)
+        precondition(lines[1].contains("0.0001 CNY") && lines[1].contains("0.000037%"))
+        precondition(lines[2].contains("0 CNY") && lines[2].contains("0.00%"))
+        precondition(!lines[3].contains("0 CNY") && lines[3].contains(strings.text(.unavailable)))
+
+        func assetRow(_ label: String, _ amount: String, ratio: String) -> FinancialChartRow {
+            .init(id: label, label: label, amount: Money(amount: amount, currency: "CNY"), shareRatio: ratio)
+        }
+    }
+
+    private static func checkCompositionReadback(_ overview: Overview, strings: AppLocalization) {
+        let assets = OverviewCompositionSide.assets.categories(overview)
+        let debts = OverviewCompositionSide.liabilities.categories(overview)
+        precondition(assets.count == 10 && debts.count == 2)
+        precondition(assets.first { $0.key == "collectible" }?.amount == "0.0001")
+        precondition(assets.first { $0.key == "etf" }?.state == .provisional)
+        precondition(assets.first { $0.key == "receivable" }?.amount == "0")
+        let missing = assets.first { $0.key == "insurance" }
+        precondition(missing?.state == .missing && missing?.amount == nil && missing?.shareRatio == nil)
+        let other = debts.first { $0.key == "other_liability" }
+        precondition(other?.amount == "7.5" && other?.shareRatio == "0.6")
+        for language in [AppLanguage.english, .simplifiedChinese, .traditionalChinese, .japanese] {
+            let local = AppLocalization(language)
+            let row = other?.row(side: .liabilities, currency: "CNY", strings: local)
+            precondition(row?.label == local.catalog("catalog.history.category.other_liability"))
+            precondition(row?.label != local.text(.assetOther))
+        }
+        let rows = debts.map { $0.row(side: .liabilities, currency: "CNY", strings: strings) }
+        precondition(CategoryDonutPlot(rows: rows, side: .debtMagnitudes).slices.count == 2)
+    }
+
+    private static func checkOverviewConnections() {
+        let sample: [(String, ChartValueState)] = [
+            ("2026-11-23", .verified), ("2026-11-24", .verified),
+            ("2026-11-25", .provisional), ("2026-11-26", .provisional),
+            ("2026-11-27", .missing), ("2026-11-28", .verified),
+            ("2026-11-29", .knownSubtotal), ("2026-11-30", .provisional),
+            ("2026-12-02", .verified), ("2026-12-03", .provisional),
+            ("2026-12-04", .verified),
+        ]
+        let points = DailyChartPoint.make(sample.enumerated().map { index, entry in
+            .init(day: entry.0, amount: entry.1 == .missing ? nil : Money(amount: String(index), currency: "CNY"), state: entry.1)
+        })
+        let daily = OverviewTrendConnection.make(daily: points, shown: points)
+        precondition(daily.map(\.id) == [
+            "2026-11-23/2026-11-24", "2026-11-24/2026-11-25", "2026-11-25/2026-11-26",
+            "2026-12-02/2026-12-03", "2026-12-03/2026-12-04",
+        ])
+        precondition(daily.map(\.provisional) == [false, true, true, true, true])
+
+        let weekly = points.filter { ["2026-11-23", "2026-11-26", "2026-11-30", "2026-12-02", "2026-12-04"].contains($0.id) }
+        precondition(OverviewTrendConnection.make(daily: points, shown: weekly).map(\.id) ==
+                     ["2026-11-23/2026-11-26", "2026-12-02/2026-12-04"])
+        let days = (1...31).map { String(format: "2026-10-%02d", $0) } + ["2026-11-01"]
+        let monthBoundary = DailyChartPoint.make(days.map {
+            .init(day: $0, amount: Money(amount: "0", currency: "CNY"), state: .verified)
+        })
+        precondition(OverviewTrendConnection.make(daily: monthBoundary, shown: [monthBoundary[0], monthBoundary[31]]).count == 1)
     }
 }

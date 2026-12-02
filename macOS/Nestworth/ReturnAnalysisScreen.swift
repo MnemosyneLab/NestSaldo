@@ -270,24 +270,29 @@ struct ReturnAnalysisScreen: View {
                                  detail: strings.text(.ledgerUnconfiguredDetail)) {}
             }
         }
-        .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                if let context = navigation.context {
-                    rangePicker(context)
-                    Button { filtersOpen = true } label: {
-                        Label(strings.asset("filters"), systemImage: "line.3.horizontal.decrease")
-                    }
-                    .help(strings.asset("filters"))
-                    .accessibilityIdentifier("return-analysis-filters")
+        .mainPage(strings: strings, filters: appliedFilters, clearFilters: clearScopeFilters) {
+            if let context = navigation.context {
+                rangePicker(context)
+                PageFilterButton(strings: strings, count: appliedFilters.count, id: "return-analysis-filters") {
+                    filtersOpen = true
                 }
-                Button { revision += 1 } label: {
-                    Label(strings.performance("refresh"), systemImage: "arrow.clockwise")
-                }
-                .help(strings.performance("refresh"))
-                .disabled(paths == nil || loading)
-                .accessibilityIdentifier("return-analysis-refresh")
             }
+            Button { revision += 1 } label: {
+                PageActionLabel(title: strings.performance("refresh"), symbol: "arrow.clockwise", iconOnly: true)
+            }
+            .help(strings.performance("refresh"))
+            .disabled(paths == nil || loading)
+            .accessibilityIdentifier("return-analysis-refresh")
         }
+    }
+
+    private var appliedFilters: [AppliedPageFilter] {
+        guard let context = navigation.context?.catalog else { return [] }
+        return analysisPageFilters($navigation.query, context: context, strings: strings, cashTitle: strings.performance("includeCash"))
+    }
+
+    private func clearScopeFilters() {
+        navigation.query = AssetChangesQuery(from: navigation.query.from, to: navigation.query.to)
     }
 
     private func content(_ paths: LedgerPaths) -> some View {

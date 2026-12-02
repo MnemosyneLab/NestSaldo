@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 final class OverviewUITests: XCTestCase {
@@ -596,7 +597,10 @@ final class OverviewUITests: XCTestCase {
             app.popUpButtons["catalog-bars-orientation"].click()
             let vertical = localized.localizedString(forKey: "catalog.charts.vertical", value: nil, table: nil)
             app.menuItems[vertical].firstMatch.click()
-            bars.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.35)).hover()
+            let columns = app.descendants(matching: .any)["catalog-category-column-chart"].firstMatch
+            XCTAssertTrue(columns.waitForExistence(timeout: 5))
+            XCTAssertFalse(bars.exists)
+            columns.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.35)).hover()
             try expectHoverReadout(["CN¥"])
         }
     }
@@ -628,6 +632,56 @@ final class OverviewUITests: XCTestCase {
             previous.click()
             XCTAssertNotEqual(selected.value as? String, day)
         }
+    }
+
+    @MainActor
+    func testOverviewCompositionKeepsDonutAndCopiesAllRows() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        expandOverviewSection(app, "overview-composition-table-toggle")
+
+        let donut = app.descendants(matching: .any)["catalog-category-donut-chart"].firstMatch
+        XCTAssertTrue(donut.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["catalog-category-bar-chart"].firstMatch.exists)
+        label(app, "overview-composition-heading-0", contains: "Category")
+        label(app, "overview-composition-heading-1", contains: "Amount")
+        label(app, "overview-composition-heading-2", contains: "Share")
+        let assetKeys = ["property", "cash", "stock", "vehicle", "etf", "other_asset", "pension", "collectible", "receivable", "insurance"]
+        for key in assetKeys {
+            XCTAssertTrue(app.descendants(matching: .any)["overview-composition-row-" + key].firstMatch.exists)
+        }
+        label(app, "overview-composition-row-etf", contains: "Provisional")
+        label(app, "overview-composition-row-collectible", contains: "0.0001")
+        label(app, "overview-composition-row-collectible", contains: "0.000037%")
+        label(app, "overview-composition-row-receivable", contains: "0.00%")
+        label(app, "overview-composition-row-insurance", contains: "Unavailable")
+
+        let clipboard = NSPasteboard.general
+        let previous = (clipboard.pasteboardItems ?? []).map { source in
+            let item = NSPasteboardItem()
+            for type in source.types {
+                if let content = source.data(forType: type) { item.setData(content, forType: type) }
+            }
+            return item
+        }
+        let copy = app.buttons["overview-composition-copy"]
+        for _ in 0..<6 where !copy.isHittable {
+            app.scrollViews["overview-scroll"].coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.7))
+                .scroll(byDeltaX: 0, deltaY: -170)
+        }
+        XCTAssertTrue(copy.isHittable)
+        copy.click()
+        let copiedChange = clipboard.changeCount
+        defer {
+            if clipboard.changeCount == copiedChange {
+                clipboard.clearContents()
+                if !previous.isEmpty { clipboard.writeObjects(previous) }
+            }
+        }
+        let actual = try XCTUnwrap(clipboard.string(forType: .string))
+        XCTAssertEqual(actual.split(separator: "\n").count, assetKeys.count + 1)
+        XCTAssertTrue(actual.hasPrefix("Category\tAmount\tShare\t"))
+        XCTAssertTrue(actual.contains("0.0001 CNY\t0.000037%"))
     }
 
     @MainActor

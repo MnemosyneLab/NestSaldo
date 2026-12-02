@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct OverviewComposition: View {
@@ -5,14 +6,11 @@ struct OverviewComposition: View {
     let strings: AppLocalization
     @Binding var side: OverviewCompositionSide
     @State private var selection: String?
+    @State private var expanded = false
 
     var body: some View {
         let value = side.value(overview)
-        let items = side.items(overview)
-        let rows = items.map { item in
-            FinancialChartRow(id: item.key, label: label(item),
-                              amount: Money(amount: item.amount, currency: overview.currency))
-        }
+        let rows = side.categories(overview).map { $0.row(side: side, currency: overview.currency, strings: strings) }
         SectionPanel {
             VStack(alignment: .leading, spacing: 11) {
                 Text(strings.catalog("catalog.overview.compositionTitle"))
@@ -31,31 +29,146 @@ struct OverviewComposition: View {
                 if rows.isEmpty {
                     Text(strings.text(.compositionEmpty)).foregroundStyle(.secondary).padding(.vertical, 8)
                 } else {
-                    // Liabilities here use the Go debt magnitude, like the current
-                    // summary. The chart shows their distribution within debt.
-                    CategoryDonutChart(rows: rows, side: .assets, strings: strings, selection: $selection)
-                    DisclosureGroup(strings.catalog("catalog.charts.data")) {
-                        VStack(spacing: 0) {
-                            ForEach(rows) { row in
-                                LabeledContent(row.label, value: row.hoverValue(strings))
-                                    .monospacedDigit()
-                                    .padding(.horizontal, 6).padding(.vertical, 4)
-                                    .themedSelection(selection == row.id)
-                                    .accessibilityElement(children: .combine)
-                            }
-                        }
-                        .chartDataCopy(strings) { rows.map { [$0.label, $0.hoverValue(strings)] } }
+                    CategoryDonutChart(rows: rows, side: side.plotSide, strings: strings, selection: $selection)
+                    DisclosureGroup(isExpanded: $expanded) {
+                        CompositionTable(data: .init(rows: rows, strings: strings),
+                                         plot: .init(rows: rows, side: side.plotSide), selection: selection)
+                    } label: {
+                        Label(strings.catalog("catalog.charts.data"), systemImage: "tablecells")
+                            .accessibilityIdentifier("overview-composition-table-toggle")
                     }
                 }
             }
         }
         .onChange(of: side) { selection = nil }
+        .onChange(of: rows.map(\.id)) {
+            if let selection, !rows.contains(where: { $0.id == selection }) { self.selection = nil }
+        }
+    }
+}
+
+private struct CompositionTable: View {
+    let data: OverviewCompositionTableData
+    let plot: CategoryDonutPlot
+    let selection: String?
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        let colors = Dictionary(uniqueKeysWithValues: plot.slices.enumerated().map { ($0.element.id, $0.offset) })
+        VStack(alignment: .leading, spacing: 8) {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 0) {
+                GridRow {
+                    heading(0, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    heading(1, alignment: .trailing)
+                    heading(2, alignment: .trailing)
+                    copyButton
+                }
+                Divider().gridCellUnsizedAxes(.horizontal)
+                ForEach(data.rows) { row in
+                    GridRow {
+                        category(row, color: colors[row.id].map(palette.donutSeries))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        number(row.hoverValue(data.strings), heading: data.headings[1], id: "amount-" + row.id,
+                               help: row.amount?.exactDescription)
+                        number(data.share(row), heading: data.headings[2], id: "share-" + row.id)
+                        Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
+                    }
+                    .padding(.vertical, 6)
+                    .themedSelection(selection == row.id)
+                    if row.id != data.rows.last?.id {
+                        Divider().opacity(0.6).gridCellUnsizedAxes(.horizontal)
+                    }
+                }
+            }
+            .accessibilityRepresentation {
+                VStack {
+                    ForEach(Array(data.headings.enumerated()), id: \.offset) { index, title in
+                        Text(title)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(title)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("overview-composition-heading-\(index)")
+                    }
+                    copyButton
+                    ForEach(data.rows) { row in
+                        Color.clear
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(row.label)
+                            .accessibilityValue(accessibleValues(row))
+                            .accessibilityIdentifier("overview-composition-row-" + row.id)
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(data.strings.catalog("catalog.overview.compositionTitle"))
+                .accessibilityIdentifier("overview-composition-table")
+            }
+            Text(data.strings.catalog("catalog.overview.composition.shareBasis"))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: 490, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 8)
     }
 
-    private func label(_ item: OverviewBreakdown) -> String {
-        if side == .assets { return strings.text(AssetComposition.classLabel(item.key)) }
-        let localized = strings.account("type." + item.key)
-        return localized == "catalog.account.type." + item.key ? strings.text(.assetOther) : localized
+    private var copyButton: some View {
+        let title = data.strings.catalog("catalog.charts.copyData")
+        return Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(data.tsv, forType: .string)
+        } label: {
+            Label(title, systemImage: "document.on.document").labelStyle(.iconOnly)
+        }
+        .controlSize(.small)
+        .help(title)
+        .accessibilityIdentifier("overview-composition-copy")
+    }
+
+    private func accessibleValues(_ row: FinancialChartRow) -> String {
+        let strings = data.strings
+        let amount = row.amount?.display(strings) ?? strings.text(.unavailable)
+        let share = row.shareRatio == nil ? strings.text(.unavailable) : data.share(row)
+        return [strings.text(.labeledValue, data.headings[1], amount),
+                strings.text(.labeledValue, data.headings[2], share),
+                row.qualityText(strings)].joined(separator: " · ")
+    }
+
+    private func heading(_ index: Int, alignment: HorizontalAlignment) -> some View {
+        Text(data.headings[index])
+            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            .fixedSize(horizontal: true, vertical: false)
+            .gridColumnAlignment(alignment)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("overview-composition-heading-\(index)")
+    }
+
+    private func category(_ row: FinancialChartRow, color: Color?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            if let color {
+                Circle().fill(color).frame(width: 8, height: 8).accessibilityHidden(true)
+            } else {
+                Circle().strokeBorder(.secondary, lineWidth: 1).frame(width: 8, height: 8).accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.label).fixedSize(horizontal: false, vertical: true)
+                if row.state != .verified {
+                    Text(row.qualityText(data.strings))
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+
+    }
+
+    private func number(_ value: String, heading: String, id: String, help: String? = nil) -> some View {
+        Text(value)
+            .monospacedDigit()
+            .fixedSize(horizontal: true, vertical: false)
+            .help(help ?? value)
+            .accessibilityLabel(heading)
+            .accessibilityValue(value)
+            .accessibilityIdentifier("overview-composition-" + id)
     }
 }
 

@@ -73,6 +73,12 @@ struct ThemePalette {
         return Self.color(Self.secondarySeries[ordinal].resolve(dark: dark, increased: increasedContrast))
     }
 
+    func donutSeries(_ index: Int) -> Color {
+        if index == 0 { return series }
+        let shade = Self.donutShades[(index - 1) % Self.donutShades.count]
+        return Self.color(shade.resolve(dark: dark, increased: increasedContrast))
+    }
+
     private var dark: Bool { scheme == .dark }
 
     private struct Shades {
@@ -105,6 +111,25 @@ struct ThemePalette {
         Shades(light: 0x626234, dark: 0xC2C28A, highLight: 0x45451C, highDark: 0xE6E6B0),
         Shades(light: 0x6D5E92, dark: 0xC0B4E8, highLight: 0x4C3C6D, highDark: 0xDDCFF9),
         Shades(light: 0x8A5148, dark: 0xDEACA1, highLight: 0x632F26, highDark: 0xF7D2C9),
+    ]
+
+    private static let donutShades: [Shades] = [
+        Shades(light: 0xAE543D, dark: 0xF0977D, highLight: 0x823F2D, highDark: 0xF4B6A4),
+        Shades(light: 0x7753AF, dark: 0xB69AE8, highLight: 0x593E83, highDark: 0xCBB8EE),
+        Shades(light: 0x247C88, dark: 0x68C4CE, highLight: 0x1B5D66, highDark: 0x95D5DC),
+        Shades(light: 0xAD771E, dark: 0xEDBA55, highLight: 0x815916, highDark: 0xF2CE88),
+        Shades(light: 0xA34F78, dark: 0xEB97BD, highLight: 0x7A3B5A, highDark: 0xF1B6D0),
+        Shades(light: 0x526D9B, dark: 0x8EABDC, highLight: 0x3D5174, highDark: 0xAFC4E6),
+        Shades(light: 0x805D4D, dark: 0xCDA284, highLight: 0x604539, highDark: 0xDCBDA8),
+        Shades(light: 0x5D6E3D, dark: 0xB1C578, highLight: 0x45522D, highDark: 0xC8D6A0),
+        Shades(light: 0x805492, dark: 0xCE96D9, highLight: 0x603F6D, highDark: 0xDCB5E4),
+        Shades(light: 0x366A76, dark: 0x84ACB7, highLight: 0x284F58, highDark: 0xA8C4CC),
+        Shades(light: 0xAC5F31, dark: 0xDBA261, highLight: 0x814724, highDark: 0xE5BD90),
+        Shades(light: 0x785765, dark: 0xBA95A4, highLight: 0x5A414B, highDark: 0xCEB4BF),
+        Shades(light: 0x545B84, dark: 0xA6A7D5, highLight: 0x3F4463, highDark: 0xC0C1E1),
+        Shades(light: 0x9B434A, dark: 0xE78B94, highLight: 0x743237, highDark: 0xEEADB4),
+        Shades(light: 0x655A22, dark: 0xCBC182, highLight: 0x4B4319, highDark: 0xDAD3A7),
+        Shades(light: 0x7C526F, dark: 0xC98DB4, highLight: 0x5D3D53, highDark: 0xD9AFCA),
     ]
 
     private static func color(_ value: UInt32) -> Color {

@@ -296,7 +296,6 @@
 "catalog.charts.liabilitiesSubtitle" = "扇形の大きさは残高の絶対値で、詳細には負債の符号を表示します。";
 "catalog.charts.compositionSample" = "内訳サンプル";
 "catalog.charts.crowded" = "資産の分類を展開";
-"catalog.charts.compositionFallback" = "描画できる項目を横棒で表示します。";
 "catalog.charts.compositionExcluded" = "残高ゼロ %1$@ 件 · 表示可能な残高なし %2$@ 件";
 "catalog.charts.noSlices" = "表示できる残高がありません";
 "catalog.charts.mortgage" = "住宅ローン";
@@ -1854,3 +1853,22 @@
 "onboarding.group.members" = "メンバー";
 "onboarding.group.ledger" = "帳簿設定";
 "onboarding.group.household" = "世帯";
+
+"catalog.charts.noValues" = "表示できる値がありません";
+"catalog.overview.composition.category" = "分類";
+"catalog.overview.composition.amount" = "金額";
+"catalog.overview.composition.share" = "構成比";
+"catalog.overview.composition.shareBasis" = "構成比は、この側の評価済み項目の合計を基準にしています。";
+"catalog.overview.trendUnavailableGaps" = "純資産の有効な評価額がない日は線が途切れます。";
+"catalog.overview.trendProvisionalLinks" = "ひし形は暫定評価を示し、暫定評価を含む区間は破線で示します。";
+
+"catalog.pageFilter.active" = "フィルター、%1$@ 件を適用中";
+"catalog.pageFilter.condition" = "%1$@：%2$@";
+"catalog.pageFilter.remove" = "フィルターを解除 %1$@";
+"catalog.pageFilter.clearAll" = "すべてのフィルターを解除";
+"catalog.pageFilter.search" = "検索";
+"catalog.pageFilter.enabled" = "オン";
+"catalog.pageFilter.disabled" = "オフ";
+"catalog.pageFilter.moreActions" = "その他の操作";
+"catalog.investment.backToList" = "投資資産一覧に戻る";
+"catalog.account.backToList" = "口座一覧に戻る";
