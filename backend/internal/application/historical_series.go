@@ -200,7 +200,7 @@ func (s *Service) HistoricalOverviewSeries(ctx context.Context, from, to string)
 		if err != nil {
 			return HistoricalOverviewSeriesResult{}, err
 		}
-		point, state, continuity, selected, err := s.historicalSeriesPoint(ctx, portfolio, index, date, cutoff, provider, ttl, evidenceMemory)
+		point, state, continuity, selected, err := s.historicalSeriesPoint(ctx, portfolio, index, date, cutoff, provider, ttl, evidenceMemory, location)
 		if err != nil {
 			return HistoricalOverviewSeriesResult{}, err
 		}
@@ -218,7 +218,7 @@ func (s *Service) HistoricalOverviewSeries(ctx context.Context, from, to string)
 		previous = continuity
 		previousAvailable = point.Available
 		if date == from || date == to {
-			rows, err := s.historicalSeriesEndpoint(ctx, &batch, selected, index, date, cutoff, provider, ttl)
+			rows, err := s.historicalSeriesEndpoint(ctx, &batch, selected, index, date, cutoff, provider, ttl, location)
 			if err != nil {
 				return HistoricalOverviewSeriesResult{}, err
 			}
@@ -290,7 +290,7 @@ type seriesContinuity struct {
 
 // Resolve each instrument/pair once per day from the one prebuilt fact index.
 // Account valuation then sees only the selected immutable observations.
-func (s *Service) historicalSeriesPoint(ctx context.Context, portfolio domain.PortfolioSnapshot, index seriesIndex, date string, cutoff time.Time, provider string, ttl time.Duration, evidenceMemory seriesEvidenceMemory) (HistoricalSeriesPoint, HistoricalOverviewState, seriesContinuity, historicalSeriesPortfolio, error) {
+func (s *Service) historicalSeriesPoint(ctx context.Context, portfolio domain.PortfolioSnapshot, index seriesIndex, date string, cutoff time.Time, provider string, ttl time.Duration, evidenceMemory seriesEvidenceMemory, location *time.Location) (HistoricalSeriesPoint, HistoricalOverviewState, seriesContinuity, historicalSeriesPortfolio, error) {
 	p := historicalSeriesPortfolio{PortfolioSnapshot: portfolio, instrumentSelections: make(map[domain.InstrumentID]historicalInstrumentSelection, len(portfolio.Instruments))}
 	point := HistoricalSeriesPoint{Date: date, CutoffAt: cutoff.UTC().Format(time.RFC3339Nano), Available: true, Missing: []HistoricalSeriesMissing{}}
 	state := HistoricalOverviewState{Date: date, CutoffAt: point.CutoffAt, Currency: p.Household.BaseCurrency.String(), ByClass: []HistoricalOverviewAllocation{}, ByCurrency: []HistoricalOverviewAllocation{}}
@@ -357,7 +357,8 @@ func (s *Service) historicalSeriesPoint(ctx context.Context, portfolio domain.Po
 	for _, c := range p.CashValues {
 		cash[c.AccountID] = append(cash[c.AccountID], c)
 	}
-	var displayAssets, displayDebts displayAccumulator
+	displayAssets := displayAccumulator{ledgerLocation: location}
+	displayDebts := displayAccumulator{ledgerLocation: location}
 	assets, debts := decimal.Zero, decimal.Zero
 	for _, a := range p.Accounts {
 		if err := ctx.Err(); err != nil {
@@ -543,7 +544,7 @@ func seriesAccountPortfolio(p domain.PortfolioSnapshot, a domain.AccountRecord, 
 	p.InstrumentQuotes = quotes
 	return p
 }
-func (s *Service) historicalSeriesEndpoint(ctx context.Context, b *domain.HistoricalSnapshotBatch, p historicalSeriesPortfolio, index seriesIndex, date string, cutoff time.Time, provider string, ttl time.Duration) ([]HistoricalOverviewRow, error) {
+func (s *Service) historicalSeriesEndpoint(ctx context.Context, b *domain.HistoricalSnapshotBatch, p historicalSeriesPortfolio, index seriesIndex, date string, cutoff time.Time, provider string, ttl time.Duration, location *time.Location) ([]HistoricalOverviewRow, error) {
 	rows := []HistoricalOverviewRow{}
 	holdings := map[domain.AccountID][]domain.Holding{}
 	cash := map[domain.AccountID][]domain.AccountCashValue{}
@@ -559,7 +560,7 @@ func (s *Service) historicalSeriesEndpoint(ctx context.Context, b *domain.Histor
 		}
 		part := *b
 		part.Activities = index.activities[a.Account.ID]
-		_, accountRows, err := s.historicalOverviewPortfolioWithSelections(ctx, &part, seriesAccountPortfolio(p.PortfolioSnapshot, a, holdings[a.Account.ID], cash[a.Account.ID]), date, cutoff, false, provider, ttl, p.instrumentSelections)
+		_, accountRows, err := s.historicalOverviewPortfolioWithSelections(ctx, &part, seriesAccountPortfolio(p.PortfolioSnapshot, a, holdings[a.Account.ID], cash[a.Account.ID]), date, cutoff, false, provider, ttl, p.instrumentSelections, location)
 		if err != nil {
 			return nil, err
 		}

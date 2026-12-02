@@ -142,7 +142,7 @@ struct MaintenanceQuotes: View {
                             ForEach(instruments) { instrument in
                                 row(target: .instrument(instrument.id), title: MarketPresentation.instrumentName(instrument),
                                     detail: [instrument.symbol, instrument.quoteCurrency].compactMap { $0 }.joined(separator: " · "),
-                                    quote: instrument.currentQuote, source: instrument.quoteSource,
+                                    quote: instrument.currentQuote, source: instrument.quoteSource, timezone: catalog.timezone,
                                     state: instrument.archivedAt != nil ? strings.account("archived") :
                                         instrument.managedProductId != nil ? strings.maintenance("market.managed") : nil)
                                 .id(MarketTarget.instrument(instrument.id).id)
@@ -150,7 +150,8 @@ struct MaintenanceQuotes: View {
                         } else {
                             ForEach(pairs) { pair in
                                 row(target: pair.target, title: MarketPresentation.pairName(pair.target),
-                                    detail: nil, quote: pair.currentQuote, source: pair.sourceKind, state: nil)
+                                    detail: nil, quote: pair.currentQuote, source: pair.sourceKind,
+                                    timezone: catalog.timezone, state: nil)
                                 .id(pair.id)
                             }
                         }
@@ -164,11 +165,12 @@ struct MaintenanceQuotes: View {
     }
 
     private func row(target: MarketTarget, title: String, detail: String?, quote: MarketQuote?, source: String?,
-                     state: String?) -> some View {
+                     timezone: String, state: String?) -> some View {
         let latest = quote.map { MarketPresentation.quoteValue($0, target: target, strings: strings) }
             ?? strings.maintenance("market.noQuote")
         let rule = MarketPresentation.configuredSource(source, strings: strings)
         let quoteSource = quote.map { MarketPresentation.source($0.sourceKind, key: $0.sourceKey, strings: strings) }
+        let date = quote.map { MarketPresentation.displayDate($0.effectiveDate, quotedAt: $0.quotedAt, timezone: timezone, strings: strings) }
         return Button {
             newRateTarget = nil
             directSelection = true
@@ -178,12 +180,12 @@ struct MaintenanceQuotes: View {
                 HStack(spacing: 16) {
                     rowTitle(title, detail: detail, state: state)
                     Spacer(minLength: 12)
-                    rowLatest(latest, quote: quote, source: quoteSource ?? rule)
+                    rowLatest(latest, quote: quote, source: quoteSource ?? rule, date: date)
                     Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     rowTitle(title, detail: detail, state: state)
-                    rowLatest(latest, quote: quote, source: quoteSource ?? rule).frame(maxWidth: .infinity, alignment: .trailing)
+                    rowLatest(latest, quote: quote, source: quoteSource ?? rule, date: date).frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
             .padding(.horizontal, 10)
@@ -209,11 +211,10 @@ struct MaintenanceQuotes: View {
         }
     }
 
-    private func rowLatest(_ latest: String, quote: MarketQuote?, source: String) -> some View {
+    private func rowLatest(_ latest: String, quote: MarketQuote?, source: String, date: String?) -> some View {
         VStack(alignment: .trailing, spacing: 4) {
             Text(latest).monospacedDigit().multilineTextAlignment(.trailing)
                 .foregroundStyle(quote == nil ? .secondary : .primary)
-            let date = quote.map { MarketPresentation.displayDate($0.effectiveDate, quotedAt: $0.quotedAt, strings: strings) }
             Text([source, date, quote?.delayed == true ? strings.investment("delayed") : nil]
                 .compactMap { $0 }.joined(separator: " · "))
                 .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
@@ -413,7 +414,7 @@ private struct MarketQuoteInspector: View {
             if let date = quote.effectiveDate, !date.isEmpty {
                 widthAwareFact(strings.maintenance("market.effectiveDate"), strings.civilDate(date))
             }
-            widthAwareFact(strings.maintenance("market.observedAt"), strings.accountDate(quote.quotedAt))
+            widthAwareFact(strings.maintenance("market.observedAt"), strings.historyTime(quote.quotedAt, timezone: catalog.timezone))
             if quote.delayed {
                 Label(strings.investment("delayed"), systemImage: "clock").font(.callout).foregroundStyle(.secondary)
             }
@@ -534,13 +535,13 @@ private struct MarketQuoteInspector: View {
             Text(strings.maintenance("market.observations"))
                 .font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(Array(observations.reversed().enumerated()), id: \.offset) { index, point in
-                let date = MarketPresentation.displayDate(point.effectiveDate, quotedAt: point.quotedAt, strings: strings)
+                let date = MarketPresentation.displayDate(point.effectiveDate, quotedAt: point.quotedAt, timezone: catalog.timezone, strings: strings)
                 let label = MarketPresentation.source(point.sourceKind, key: point.sourceKey, strings: strings)
                 let units = point.currency ?? instrument?.quoteCurrency ?? target.quoteCurrency ?? ""
                 VStack(alignment: .leading, spacing: 5) {
                     widthAwareFact(date, MarketPresentation.number(point.value, strings: strings) + (units.isEmpty ? "" : " " + units))
                     Text([label, point.delayed ? strings.investment("delayed") : nil,
-                          point.effectiveDate == nil ? nil : strings.accountDate(point.quotedAt)]
+                          point.effectiveDate == nil ? nil : strings.historyTime(point.quotedAt, timezone: catalog.timezone)]
                         .compactMap { $0 }.joined(separator: " · "))
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -828,9 +829,9 @@ private enum MarketPresentation {
             (try? Date.ISO8601FormatStyle().parse(value))
     }
 
-    static func displayDate(_ effectiveDate: String?, quotedAt: String, strings: AppLocalization) -> String {
+    static func displayDate(_ effectiveDate: String?, quotedAt: String, timezone: String, strings: AppLocalization) -> String {
         if let effectiveDate, !effectiveDate.isEmpty { return strings.civilDate(effectiveDate) }
-        return strings.accountDate(quotedAt)
+        return strings.historyTime(quotedAt, timezone: timezone)
     }
 
     static func quoteValue(_ quote: MarketQuote, target: MarketTarget, strings: AppLocalization) -> String {

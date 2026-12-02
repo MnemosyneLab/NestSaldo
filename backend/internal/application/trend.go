@@ -305,6 +305,7 @@ func (s *Service) closedTrendWindow(ctx context.Context, trendRange domain.Trend
 			window.evidence = newSnapshotDisplayEvidence(domain.HistoricalSnapshotBatch{Portfolio: facts, InstrumentQuoteFacts: facts.InstrumentQuotes, FXQuoteFacts: facts.FXQuotes}, window.capturedAt, s.QuoteCacheTTL())
 		}
 	}
+	window.evidence.ledgerLocation = location
 	generationAfter, err := s.repository.DailySnapshotState(ctx, bootstrap.Household.ID)
 	if err != nil {
 		return nil, err
