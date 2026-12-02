@@ -110,7 +110,7 @@ ui_test() {
 
 readback() {
     python3 - "$1/ledger.sqlite3" "$2" "$run/archive.sqlite" <<'PY' | tee -a "$run/results/readback.txt"
-from datetime import datetime, time
+from datetime import datetime, time, timezone as utc_timezone
 from pathlib import Path
 import sqlite3
 import sys
@@ -132,17 +132,23 @@ with sqlite3.connect(database.as_uri() + read_only, uri=True) as db:
     timezone, started_at, created_at = db.execute("SELECT timezone, started_at, created_at FROM history_origins").fetchone()
     assert db.execute("SELECT count(*) FROM history_origins").fetchone()[0] == 1
     zone = ZoneInfo(timezone)
-    start = datetime.fromisoformat(started_at.replace("Z", "+00:00")).astimezone(zone)
+    start_utc = datetime.fromisoformat(started_at.replace("Z", "+00:00"))
+    start = start_utc.astimezone(zone)
     accounts = db.execute("SELECT count(*) FROM accounts").fetchone()[0]
     mcp = db.execute("SELECT count(*) FROM app_configuration WHERE key = 'mcp.connection'").fetchone()[0]
     assert mcp == 0
     if scenario in {"created", "timezone"}:
-        assert households == [("Synthetic Onboarding QA", "CNY")]
+        expected_household = "Synthetic Timezone QA" if scenario == "timezone" else "Synthetic Onboarding QA"
+        assert households == [(expected_household, "CNY")]
         assert members == [("Synthetic Owner",)] and accounts == 0
+        created_local = datetime.fromisoformat(created_at.replace("Z", "+00:00")).astimezone(zone)
         if scenario == "timezone":
             assert timezone == "Asia/Singapore"
+            expected_utc = datetime.combine(created_local.date(), time.min, tzinfo=zone).astimezone(utc_timezone.utc)
+            assert start_utc.utcoffset() == expected_utc.utcoffset()
+            assert start_utc == expected_utc, (start_utc, expected_utc)
         assert start.time() == time.min
-        assert start.date() == datetime.fromisoformat(created_at.replace("Z", "+00:00")).astimezone(zone).date()
+        assert start.date() == created_local.date()
     else:
         archive = Path(sys.argv[3])
         with sqlite3.connect(archive.as_uri() + "?mode=ro", uri=True) as original:
@@ -150,7 +156,7 @@ with sqlite3.connect(database.as_uri() + read_only, uri=True) as db:
             assert members == original.execute("SELECT name FROM members ORDER BY sort_order").fetchall()
             assert (timezone, started_at, created_at) == original.execute("SELECT timezone, started_at, created_at FROM history_origins").fetchone()
             assert accounts == original.execute("SELECT count(*) FROM accounts").fetchone()[0] == 4
-    print(f"{scenario} / {database.name}: {households}, {members}, {accounts} accounts, history {start.isoformat()} ({timezone}), MCP authorization absent, SQLite integrity ok")
+    print(f"{scenario} / {database.name}: {households}, {members}, {accounts} accounts, history {start.isoformat()} ({timezone}), stored {start_utc.isoformat()}, MCP authorization absent, SQLite integrity ok")
 PY
 }
 
@@ -161,7 +167,7 @@ if [[ "$scope" == all || "$scope" == create ]]; then
     readback "$run/created" created
 fi
 
-if [[ "$scope" == timezone ]]; then
+if [[ "$scope" == all || "$scope" == timezone ]]; then
     ui_test testCreateWithLedgerTimeZone "$run/timezone" timezone-create
     readback "$run/timezone" timezone
     ui_test testReopenWithReadOnlyLedgerTimeZone "$run/timezone" timezone-reopen
