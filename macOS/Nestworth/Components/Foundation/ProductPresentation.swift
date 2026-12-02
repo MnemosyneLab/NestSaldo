@@ -3,6 +3,8 @@ import SwiftUI
 enum MainPageLayout {
     static let maximumWidth: CGFloat = 1320
     static let inset: CGFloat = 20
+    static let compactWidth: CGFloat = 690
+    static let factsWidth: CGFloat = 410
 }
 
 struct FullWidthDisclosureStyle: DisclosureGroupStyle {
@@ -62,6 +64,26 @@ struct PageHeader<Actions: View>: View {
                 Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+struct DetailFactRow<Value: View>: View {
+    let label: String
+    @ViewBuilder var value: () -> Value
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(label).fixedSize()
+                Spacer(minLength: 0)
+                value().fixedSize(horizontal: true, vertical: false)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(label).foregroundStyle(.secondary)
+                value()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

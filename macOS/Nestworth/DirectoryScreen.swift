@@ -122,6 +122,14 @@ struct DirectoryScreen: View {
                                  detail: strings.text(.ledgerUnconfiguredDetail), titleID: "directory-unconfigured") {}
             }
         }
+        .mainPage(strings: strings, back: detailBack) {}
+    }
+
+    private var detailBack: PageBackAction? {
+        guard detailID != nil else { return nil }
+        return PageBackAction(title: strings.directory("back." + navigation.kind.rawValue), id: "directory-back") {
+            detailID = nil
+        }
     }
 
     @ViewBuilder private var feedback: some View {
@@ -227,12 +235,6 @@ struct DirectoryScreen: View {
     private func detail(entry: DirectoryEntry, paths: LedgerPaths) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Button {
-                    detailID = nil
-                } label: {
-                    Label(strings.directory("back." + navigation.kind.rawValue), systemImage: "chevron.backward")
-                }
-                .accessibilityIdentifier("directory-back")
                 SectionPanel {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
@@ -245,9 +247,13 @@ struct DirectoryScreen: View {
                         if entry.archived { archivedBadge } else {
                             StatusBadge(label: strings.directory("active"), symbol: "checkmark.circle", tone: .success)
                         }
-                        HStack { actions(entry, paths: paths, showDetails: false) }
+                        ViewThatFits(in: .horizontal) {
+                            HStack { actions(entry, paths: paths, showDetails: false) }
+                            VStack(alignment: .leading) { actions(entry, paths: paths, showDetails: false) }
+                        }
                             .disabled(mutating)
                     }
+                    .frame(maxWidth: MainPageLayout.factsWidth, alignment: .leading)
                 }
                 if navigation.kind == .institution {
                     DirectoryInstitutionAccounts(paths: paths, id: entry.id, strings: strings, openAccount: openAccount)

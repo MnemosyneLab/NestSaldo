@@ -118,14 +118,13 @@ struct ComponentPreviewScreen: View {
                 }
             }
         }
-        .toolbar {
-            ToolbarItem {
-                Button(strings.catalog("catalog.reset"), systemImage: "arrow.counterclockwise") {
-                    revision += 1
-                }
-                .disabled(active == nil)
-                .accessibilityIdentifier("catalog-reset")
+        .mainPage(strings: strings) {
+            Button { revision += 1 } label: {
+                PageActionLabel(title: strings.catalog("catalog.reset"), symbol: "arrow.counterclockwise", iconOnly: true)
             }
+            .help(strings.catalog("catalog.reset"))
+            .disabled(active == nil)
+            .accessibilityIdentifier("catalog-reset")
         }
     }
 

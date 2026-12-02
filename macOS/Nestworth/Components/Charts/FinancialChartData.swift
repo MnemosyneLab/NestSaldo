@@ -20,6 +20,16 @@ struct FinancialChartRow: Identifiable {
     let amount: Money?
     var state: ChartValueState = .verified
     var percentage: String? = nil
+    var shareRatio: String? = nil
+    var hasProvisionalValue = false
+
+    func qualityText(_ strings: AppLocalization) -> String {
+        let quality = strings.text(state.label)
+        if state == .partial && hasProvisionalValue {
+            return strings.text(.joinedDetails, quality, strings.text(.provisional))
+        }
+        return quality
+    }
 
     // Floating point is confined to plot geometry. Table/detail keep the input strings.
     var coordinate: Double? {
@@ -30,11 +40,11 @@ struct FinancialChartRow: Identifiable {
 }
 
 enum CategoryDonutSide {
-    case assets, liabilities
+    case assets, liabilities, debtMagnitudes
 
     fileprivate func sectorSize(_ value: Double) -> Double? {
         switch self {
-        case .assets: value > 0 ? value : nil
+        case .assets, .debtMagnitudes: value > 0 ? value : nil
         case .liabilities: value < 0 ? abs(value) : nil
         }
     }
@@ -47,22 +57,15 @@ struct CategoryDonutPlot {
         var id: String { row.id }
     }
 
-    enum Presentation {
-        case sectors([Slice])
-        case bars([FinancialChartRow])
-    }
-
-    let presentation: Presentation
+    let slices: [Slice]
     let zeroCount: Int
     let unplottedCount: Int
 
     init(rows: [FinancialChartRow], side: CategoryDonutSide) {
-        let slices = rows.compactMap { row -> Slice? in
+        slices = rows.compactMap { row -> Slice? in
             guard let coordinate = row.coordinate, let size = side.sectorSize(coordinate) else { return nil }
             return Slice(row: row, sectorSize: size)
         }
-        // Only sector geometry uses the magnitude. The fallback keeps each signed source row.
-        presentation = slices.count > 6 ? .bars(slices.map(\.row)) : .sectors(slices)
         zeroCount = rows.filter { $0.coordinate == 0 }.count
         unplottedCount = rows.count - zeroCount - slices.count
     }
@@ -102,6 +105,36 @@ struct DailyChartPoint: Identifiable {
 
     static func nearestID(to date: Date, in points: [Self]) -> String? {
         points.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }?.id
+    }
+}
+
+// Overview samples from the complete daily series. Omitted days used only
+// for weekly/monthly presentation are still checked for actual gaps.
+struct OverviewTrendConnection: Identifiable {
+    let start, end: DailyChartPoint
+    var id: String { start.id + "/" + end.id }
+    var provisional: Bool { start.row.state == .provisional || end.row.state == .provisional }
+
+    static func make(daily: [DailyChartPoint], shown: [DailyChartPoint]) -> [Self] {
+        let calendar = NetWorthTrend.civilCalendar
+        var runByID: [String: Int] = [:]
+        var run = 0
+        var previous: Date?
+        for point in daily {
+            guard point.row.coordinate != nil, point.row.state == .verified || point.row.state == .provisional else {
+                previous = nil
+                continue
+            }
+            if previous.flatMap({ calendar.date(byAdding: .day, value: 1, to: $0) }) != point.date {
+                run += 1
+            }
+            runByID[point.id] = run
+            previous = point.date
+        }
+        return zip(shown, shown.dropFirst()).compactMap { start, end in
+            guard let left = runByID[start.id], left == runByID[end.id], start.date < end.date else { return nil }
+            return Self(start: start, end: end)
+        }
     }
 }
 

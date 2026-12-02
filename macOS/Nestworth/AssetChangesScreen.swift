@@ -240,24 +240,29 @@ struct AssetChangesScreen: View {
                                  detail: strings.text(.ledgerUnconfiguredDetail)) {}
             }
         }
-        .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                if let context = navigation.context {
-                    rangePicker(context)
-                    Button { filtersOpen = true } label: {
-                        Label(strings.asset("filters"), systemImage: "line.3.horizontal.decrease")
-                    }
-                    .help(strings.asset("filters"))
-                    .accessibilityIdentifier("asset-changes-filters")
+        .mainPage(strings: strings, filters: appliedFilters, clearFilters: clearScopeFilters) {
+            if let context = navigation.context {
+                rangePicker(context)
+                PageFilterButton(strings: strings, count: appliedFilters.count, id: "asset-changes-filters") {
+                    filtersOpen = true
                 }
-                Button { revision += 1 } label: {
-                    Label(strings.asset("refresh"), systemImage: "arrow.clockwise")
-                }
-                .help(strings.asset("refresh"))
-                .disabled(paths == nil || loadingContext)
-                .accessibilityIdentifier("asset-changes-refresh")
             }
+            Button { revision += 1 } label: {
+                PageActionLabel(title: strings.asset("refresh"), symbol: "arrow.clockwise", iconOnly: true)
+            }
+            .help(strings.asset("refresh"))
+            .disabled(paths == nil || loadingContext)
+            .accessibilityIdentifier("asset-changes-refresh")
         }
+    }
+
+    private var appliedFilters: [AppliedPageFilter] {
+        guard let context = navigation.context else { return [] }
+        return analysisPageFilters($navigation.query, context: context, strings: strings)
+    }
+
+    private func clearScopeFilters() {
+        navigation.query = AssetChangesQuery(from: navigation.query.from, to: navigation.query.to)
     }
 
     private func content(_ paths: LedgerPaths) -> some View {
@@ -750,6 +755,49 @@ struct AssetChangesScreen: View {
             if !Task.isCancelled, navigation.readyQuery == query { reportError = error }
         }
     }
+}
+
+func analysisPageFilters(
+    _ query: Binding<AssetChangesQuery>, context: AssetChangesContext, strings: AppLocalization,
+    cashTitle: String? = nil
+) -> [AppliedPageFilter] {
+    let value = query.wrappedValue
+    var filters: [AppliedPageFilter] = []
+    if value.scopeKind != "household", let id = value.scopeId {
+        let label = strings.asset("scope." + value.scopeKind)
+        let name = value.scopeKind == "account" ? context.accountName(id) : context.instrumentName(id)
+        filters.append(.init(id: "scope", label: label, value: name ?? strings.text(.unavailable)) {
+            var changed = query.wrappedValue
+            changed.scopeKind = "household"
+            changed.scopeId = nil
+            query.wrappedValue = changed
+        })
+    }
+    if value.valuation != "base" {
+        filters.append(.init(id: "valuation", label: strings.asset("valuation"), value: strings.asset("nativeCurrency")) {
+            query.wrappedValue.valuation = "base"
+        })
+    }
+    if !value.includeCash {
+        filters.append(.init(id: "cash", label: cashTitle ?? strings.asset("includeCash"),
+                             value: strings.catalog("catalog.pageFilter.disabled")) {
+            query.wrappedValue.includeCash = true
+        })
+    }
+    for (key, path, name) in [
+        ("account", \AssetChangesQuery.accountId, value.accountId.flatMap(context.accountName)),
+        ("instrument", \AssetChangesQuery.instrumentId, value.instrumentId.flatMap(context.instrumentName)),
+        ("member", \AssetChangesQuery.memberId, context.members.first { $0.id == value.memberId }?.name),
+        ("currency", \AssetChangesQuery.currency, value.currency),
+        ("assetClass", \AssetChangesQuery.assetClass, value.assetClass.map(strings.assetClass)),
+    ] {
+        guard value[keyPath: path] != nil else { continue }
+        let label = strings.asset(key == "account" || key == "instrument" ? "scope." + key : key)
+        filters.append(.init(id: key, label: label, value: name ?? strings.text(.unavailable)) {
+            query.wrappedValue[keyPath: path] = nil
+        })
+    }
+    return filters
 }
 
 struct AssetChangesFilters: View {

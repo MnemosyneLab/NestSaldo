@@ -95,6 +95,8 @@ struct AccountsScreen: View {
     @State private var detailFailed = false
     @State private var revision = 0
     @State private var filtersOpen = false
+    @State private var filterDraft = LedgerAccountFilter()
+    @State private var searchDraft = ""
     @State private var editor: Editor?
     @State private var archiveTarget: LedgerAccount?
     @State private var archiving = false
@@ -138,16 +140,16 @@ struct AccountsScreen: View {
         Group {
             if let paths {
                 GeometryReader { geometry in
-                    let compact = geometry.size.width < 690
+                    let compact = geometry.size.width < MainPageLayout.compactWidth
                     if compact && navigation.showCompactDetail && navigation.selectedID != nil {
-                        detailPane(compact: true)
+                        detailPane
                     } else {
                         HStack(spacing: 0) {
                             listPane
                                 .frame(width: compact ? nil : min(340, max(270, geometry.size.width * 0.35)))
                             if !compact {
                                 Divider()
-                                detailPane(compact: false)
+                                detailPane
                             }
                         }
                     }
@@ -203,6 +205,28 @@ struct AccountsScreen: View {
                                  detail: strings.text(.ledgerUnconfiguredDetail)) {}
             }
         }
+        .mainPage(strings: strings, back: detailBack, filters: appliedFilters, clearFilters: clearFilters) {
+            if paths != nil {
+                PageFilterButton(strings: strings, count: appliedFilters.count, id: "accounts-filters") {
+                    filterDraft = navigation.filter
+                    searchDraft = navigation.query
+                    filtersOpen = true
+                }
+                .popover(isPresented: $filtersOpen, arrowEdge: .bottom) { filterPane }
+                Button { editor = Editor(record: nil) } label: {
+                    PageActionLabel(title: strings.account("new"), symbol: "plus")
+                }
+                .disabled(options == nil)
+                .help(strings.account("new"))
+                .accessibilityIdentifier("accounts-new")
+            }
+        }
+    }
+
+    private var detailBack: PageBackAction? {
+        guard navigation.showCompactDetail && navigation.selectedID != nil else { return nil }
+        return PageBackAction(title: strings.account("backToList"), id: "account-detail-back",
+                              belowWidth: MainPageLayout.compactWidth, action: showAccountList)
     }
 
     private var searchTerms: [Substring] { navigation.query.split(whereSeparator: \.isWhitespace) }
@@ -224,42 +248,6 @@ struct AccountsScreen: View {
 
     private var listPane: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Button {
-                editor = Editor(record: nil)
-            } label: {
-                Label(strings.account("new"), systemImage: "plus")
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(options == nil)
-            .accessibilityIdentifier("accounts-new")
-
-            HStack {
-                TextField(strings.account("search"), text: $navigation.query)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityIdentifier("accounts-search")
-                Button {
-                    filtersOpen.toggle()
-                } label: {
-                    Label(strings.account("filters"), systemImage: navigation.filter == LedgerAccountFilter()
-                          ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
-                        .labelStyle(.iconOnly)
-                }
-                .help(strings.account("filters"))
-                .accessibilityIdentifier("accounts-filters")
-                .popover(isPresented: $filtersOpen) { filterPane }
-            }
-            if !filterLabels.isEmpty {
-                HStack(alignment: .firstTextBaseline) {
-                    Label(filterLabels.joined(separator: " · "), systemImage: "line.3.horizontal.decrease")
-                        .font(.caption)
-                        .lineLimit(2)
-                        .help(filterLabels.joined(separator: " · "))
-                        .accessibilityIdentifier("accounts-active-filters")
-                    Spacer(minLength: 0)
-                    Button(strings.account("clearFilters")) { navigation.filter = LedgerAccountFilter() }
-                        .font(.caption)
-                }
-            }
             Toggle(strings.account("groupByInstitution"), isOn: $navigation.groupByInstitution)
                 .toggleStyle(.checkbox)
                 .accessibilityIdentifier("accounts-group-by-institution")
@@ -272,8 +260,8 @@ struct AccountsScreen: View {
                 ProgressView(strings.account("loading")).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if visibleRows.isEmpty {
                 ProductStateView(
-                    title: strings.account(rows.isEmpty && navigation.filter == LedgerAccountFilter() ? "empty" : "noMatches"),
-                    symbol: "tray", detail: strings.account(navigation.filter == LedgerAccountFilter() && rows.isEmpty ? "empty.detail" : "noMatches.detail"),
+                    title: strings.account(rows.isEmpty && appliedFilters.isEmpty ? "empty" : "noMatches"),
+                    symbol: "tray", detail: strings.account(appliedFilters.isEmpty && rows.isEmpty ? "empty.detail" : "noMatches.detail"),
                     titleID: "accounts-empty"
                 ) {}
             } else {
@@ -379,43 +367,79 @@ struct AccountsScreen: View {
         .accessibilityIdentifier("account-row-" + row.id)
     }
 
-    private var filterLabels: [String] {
-        let filter = navigation.filter
-        let ownership = filter.ownershipScope.map { strings.account($0) }
-        let type = filter.accountType.map { strings.account("type." + $0) }
-        return [
-            filter.includeArchived ? strings.account("showArchived") : nil,
-            options?.members.first { $0.id == filter.memberId }?.name,
-            options?.institutions.first { $0.id == filter.institutionId }?.name,
-            options?.groups.first { $0.id == filter.groupId }?.name,
-            type, ownership,
-        ].compactMap { $0 }
+    private var appliedFilters: [AppliedPageFilter] {
+        var result: [AppliedPageFilter] = []
+        let search = navigation.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !search.isEmpty {
+            result.append(.init(id: "search", label: strings.catalog("catalog.pageFilter.search"), value: search) {
+                navigation.query = ""
+            })
+        }
+        if navigation.filter.includeArchived {
+            result.append(.init(id: "archived", label: strings.account("showArchived"),
+                                value: strings.catalog("catalog.pageFilter.enabled")) { navigation.filter.includeArchived = false })
+        }
+        for (key, path, options) in [
+            ("member", \LedgerAccountFilter.memberId, options?.members),
+            ("institution", \LedgerAccountFilter.institutionId, options?.institutions),
+            ("group", \LedgerAccountFilter.groupId, options?.groups),
+        ] {
+            if let id = navigation.filter[keyPath: path] {
+                let name = options?.first(where: { $0.id == id })?.name ?? strings.text(.unavailable)
+                result.append(.init(id: key, label: strings.account(key), value: name) {
+                    navigation.filter[keyPath: path] = nil
+                })
+            }
+        }
+        if let type = navigation.filter.accountType {
+            result.append(.init(id: "type", label: strings.account("type"), value: strings.account("type." + type)) {
+                navigation.filter.accountType = nil
+            })
+        }
+        if let scope = navigation.filter.ownershipScope {
+            result.append(.init(id: "ownership", label: strings.account("ownership"), value: strings.account(scope)) {
+                navigation.filter.ownershipScope = nil
+            })
+        }
+        return result
+    }
+
+    private func clearFilters() {
+        navigation.query = ""
+        navigation.filter = LedgerAccountFilter()
     }
 
     private var filterPane: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Toggle(strings.account("showArchived"), isOn: $navigation.filter.includeArchived)
+            TextField(strings.account("search"), text: $searchDraft)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier("accounts-search")
+            Toggle(strings.account("showArchived"), isOn: $filterDraft.includeArchived)
                 .accessibilityIdentifier("accounts-show-archived")
             if let options {
-                filterEntity("member", entries: options.members, selection: $navigation.filter.memberId)
-                filterEntity("institution", entries: options.institutions, selection: $navigation.filter.institutionId)
-                filterEntity("group", entries: options.groups, selection: $navigation.filter.groupId)
-                Picker(strings.account("type"), selection: $navigation.filter.accountType) {
+                filterEntity("member", entries: options.members, selection: $filterDraft.memberId)
+                filterEntity("institution", entries: options.institutions, selection: $filterDraft.institutionId)
+                filterEntity("group", entries: options.groups, selection: $filterDraft.groupId)
+                Picker(strings.account("type"), selection: $filterDraft.accountType) {
                     Text(strings.account("all")).tag(nil as String?)
                     ForEach(options.accountTypes, id: \.self) { type in
                         Text(strings.account("type." + type)).tag(Optional(type))
                     }
                 }
                 .accessibilityIdentifier("accounts-filter-type")
-                Picker(strings.account("ownership"), selection: $navigation.filter.ownershipScope) {
+                Picker(strings.account("ownership"), selection: $filterDraft.ownershipScope) {
                     Text(strings.account("all")).tag(nil as String?)
                     Text(strings.account("sole")).tag(Optional("sole"))
                     Text(strings.account("shared")).tag(Optional("shared"))
                 }
                 .accessibilityIdentifier("accounts-filter-ownership")
             }
-            Button(strings.account("clearFilters")) { navigation.filter = LedgerAccountFilter() }
-                .disabled(navigation.filter == LedgerAccountFilter())
+            Divider()
+            PageFilterFormActions(strings: strings, cancel: { filtersOpen = false }) {
+                navigation.filter = filterDraft
+                navigation.query = searchDraft
+                filtersOpen = false
+            }
         }
         .padding(14)
         .frame(width: 290)
@@ -430,19 +454,8 @@ struct AccountsScreen: View {
         }
     }
 
-    private func detailPane(compact: Bool) -> some View {
+    private var detailPane: some View {
         VStack(spacing: 0) {
-            if compact {
-                HStack {
-                    Button(action: showAccountList) {
-                        Label(strings.text(.accounts), systemImage: "chevron.backward")
-                    }
-                    .accessibilityIdentifier("account-detail-back")
-                    Spacer()
-                }
-                .padding(.horizontal, 18).padding(.vertical, 10)
-                Divider()
-            }
             if outsideSelection && !navigation.openedDirectly {
                 ProductStateView(title: strings.account("outsideSelection"), symbol: "line.3.horizontal.decrease.circle",
                                  detail: strings.account("outsideSelection.detail"),
@@ -458,8 +471,8 @@ struct AccountsScreen: View {
                         }
                         accountDetail(selection)
                     }
-                    .padding(20)
-                    .frame(maxWidth: 780)
+                    .padding(MainPageLayout.inset)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .scrollTargetLayout()
                 }
                 .scrollPosition(id: $navigation.detailScrollID)
@@ -579,6 +592,7 @@ struct AccountsScreen: View {
                     Text(note).textSelection(.enabled)
                 }
             }
+            .frame(maxWidth: MainPageLayout.factsWidth, alignment: .leading)
         }
         .id("account-info")
     }
@@ -628,13 +642,12 @@ struct AccountsScreen: View {
                         .accessibilityIdentifier("account-value-date")
                 }
             }
+            .frame(maxWidth: MainPageLayout.factsWidth, alignment: .leading)
         }
     }
 
     private func amountRow(_ title: String, amount: Money?, partial: Bool = false, id: String = "") -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title)
-            Spacer(minLength: 4)
+        DetailFactRow(label: title) {
             VStack(alignment: .trailing, spacing: 3) {
                 Text(amount?.display(strings) ?? strings.text(.unavailable))
                     .monospacedDigit()

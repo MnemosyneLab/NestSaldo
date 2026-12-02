@@ -1307,6 +1307,7 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 	composition := overviewAssetComposition{paths: make(map[overviewAssetPathKey]domain.OverviewAssetPath)}
 	assetsByType := map[string]decimal.Decimal{}
 	liabilitiesByType := map[string]decimal.Decimal{}
+	assetCategories, debtCategories := overviewComposition{}, overviewComposition{}
 	member := newOverviewBreakdown()
 	institution := newOverviewBreakdown()
 	group := newOverviewBreakdown()
@@ -1347,18 +1348,6 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 			institutionLabels[valuation.Account.InstitutionID.String()] = valuation.InstitutionName
 		}
 		for _, component := range valuation.Components {
-			if !component.Available || component.BaseAmountExact == "" {
-				if isAsset {
-					composition.result.MissingCount++
-					coverage.MissingCount++
-				}
-				continue
-			}
-			coverage.HasKnownValue = true
-			amount, parseErr := decimal.NewFromString(component.BaseAmountExact)
-			if parseErr != nil {
-				return domain.OverviewResult{}, &domain.Error{Code: domain.ErrIntegrity, Field: "amount", Message: "stored valuation amount is invalid"}
-			}
 			var instrument *domain.Instrument
 			if component.InstrumentID != nil {
 				if found, ok := instruments[*component.InstrumentID]; ok {
@@ -1370,6 +1359,27 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 			class, classErr := domain.ClassifyAccountComponent(valuation.Account, instrument, cash)
 			if classErr != nil {
 				return domain.OverviewResult{}, classErr
+			}
+			if !class.MissingInstrument {
+				categories := assetCategories
+				if class.Role.IsLiability() {
+					categories = debtCategories
+				}
+				if err := categories.add(class.Bucket, component, result.ValuationReadDate, location); err != nil {
+					return domain.OverviewResult{}, err
+				}
+			}
+			if !component.Available || component.BaseAmountExact == "" {
+				if isAsset {
+					composition.result.MissingCount++
+					coverage.MissingCount++
+				}
+				continue
+			}
+			coverage.HasKnownValue = true
+			amount, parseErr := decimal.NewFromString(component.BaseAmountExact)
+			if parseErr != nil {
+				return domain.OverviewResult{}, &domain.Error{Code: domain.ErrIntegrity, Field: "amount", Message: "stored valuation amount is invalid"}
 			}
 			if isAsset {
 				composition.add(amount, class.Bucket, valuation.Account, institutionLabels)
@@ -1418,6 +1428,8 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 	}
 	result.NetWorth = result.Assets.Sub(result.Liabilities)
 	result.AssetComposition = composition.finish()
+	result.AssetCategories = assetCategories.finish()
+	result.DebtCategories = debtCategories.finish()
 	result.AssetsByType = makeBreakdown(assetsByType, result.Assets)
 	result.LiabilitiesByType = makeBreakdown(liabilitiesByType, result.Liabilities)
 	result.ByMember = member.finish(result.Assets, memberLabels)

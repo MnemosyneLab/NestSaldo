@@ -41,7 +41,7 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 		return Evidence{}, fmt.Errorf("an absolute path to a new QA directory is required")
 	}
 	switch scenario {
-	case "complete", "partial", "empty", "accounts-empty", "activity-page", "activity-funding", "investment-trades",
+	case "complete", "partial", "composition", "empty", "accounts-empty", "activity-page", "activity-funding", "investment-trades",
 		"maintenance-manual", "maintenance-blocked", "maintenance-snapshot", "wealth-boundary", "asset-changes", "asset-changes-balanced":
 	default:
 		return Evidence{}, fmt.Errorf("unknown native QA scenario %q", scenario)
@@ -84,7 +84,7 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 		}); err != nil {
 			return Evidence{}, err
 		}
-	case "complete", "partial", "activity-page", "activity-funding", "investment-trades",
+	case "complete", "partial", "composition", "activity-page", "activity-funding", "investment-trades",
 		"maintenance-manual", "maintenance-blocked", "maintenance-snapshot":
 		if err := populate(ctx, app, scenario, now); err != nil {
 			return Evidence{}, err
@@ -171,6 +171,22 @@ func populate(ctx context.Context, app *application.Service, scenario string, no
 	if _, err := addAccount("Credit card", "credit_card", "liability", "balance", "USD", "", "1"); err != nil {
 		return err
 	}
+	if scenario == "composition" {
+		for _, account := range []struct{ typ, role, tracking, amount string }{
+			{"other", "liability", "balance", "7.50"},
+			{"property", "asset", "manual_value", "70"},
+			{"vehicle", "asset", "manual_value", "31.5"},
+			{"collectible", "asset", "manual_value", "0.0001"},
+			{"pension", "asset", "manual_value", "12"},
+			{"other", "asset", "balance", "14"},
+			{"receivable", "asset", "balance", "0"},
+		} {
+			if _, err := addAccount("Synthetic "+account.typ+" "+account.role,
+				account.typ, account.role, account.tracking, "CNY", "", account.amount); err != nil {
+				return err
+			}
+		}
+	}
 	if scenario == "activity-funding" {
 		if _, err := addAccount("QA USD Cash", "bank_account", "asset", "balance", "USD", bank.ID.String(), "0"); err != nil {
 			return err
@@ -238,6 +254,32 @@ func populate(ctx context.Context, app *application.Service, scenario string, no
 		}
 	}
 	testfixture.SetClock(app, func() time.Time { return now })
+	if scenario == "composition" {
+		at := day.Add(time.Hour)
+		testfixture.SetClock(app, func() time.Time { return at })
+		if _, err := addAccount("Synthetic insurance without an FX rate", "insurance_policy", "asset", "manual_value", "EUR", "", "9"); err != nil {
+			return err
+		}
+		fund, err := testfixture.CreateInstrument(app, ctx, application.InstrumentInput{
+			Name: "Synthetic provisional ETF", Type: "etf", QuoteCurrency: "CNY", QuoteSource: "agent",
+		})
+		if err != nil {
+			return err
+		}
+		if _, err := testfixture.CreateHolding(app, ctx, application.HoldingInput{
+			AccountID: mixed.String(), InstrumentID: fund.ID.String(), Quantity: "1", UnitCost: "1",
+		}); err != nil {
+			return err
+		}
+		testfixture.SetClock(app, func() time.Time { return now })
+		if _, err := app.ImportAgentMarketData(ctx, "2a91aef9-1798-4ba9-bdda-c6aa6af7e39e",
+			application.AgentMarketDataInput{Items: []application.AgentMarketDataItem{{
+				InstrumentID: fund.ID.String(), Currency: "CNY", Value: "21.25", Kind: "latest",
+				QuotedAt: now.Add(-time.Minute).Format(time.RFC3339), SourceTitle: "Synthetic QA quote",
+			}}}); err != nil {
+			return err
+		}
+	}
 	if scenario == "maintenance-blocked" {
 		if _, _, err := addStock("Synthetic agent-only equity", "agent"); err != nil {
 			return err
