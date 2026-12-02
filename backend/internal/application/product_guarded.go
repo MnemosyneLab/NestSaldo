@@ -12,10 +12,6 @@ func productReviewedTimeError() error {
 	return &domain.Error{Code: domain.ErrValidation, Field: "reviewedAt", Message: "reviewed time is owned by the stored-plan service"}
 }
 
-func productReservationGUIError() error {
-	return &domain.Error{Code: domain.ErrUnresolvedReservationRelease, Message: "this operation changes reservations; resolve it in the GUI"}
-}
-
 // PreviewProductOperationGuarded serializes all dependencies with writes and
 // restore. The exact frozen command is returned as NormalizedJSON for storage.
 func (s *Service) PreviewProductOperationGuarded(ctx context.Context, command ProductCommand) (ProductOperationPreview, string, error) {
@@ -54,9 +50,6 @@ func validateGuardedProductCommand(command ProductCommand) error {
 	case domain.ProductOpOpen, domain.ProductOpRecordExisting, domain.ProductOpReceiveInterest, domain.ProductOpSettle, domain.ProductOpRenew, domain.ProductOpUndo:
 	default:
 		return &domain.Error{Code: domain.ErrValidation, Field: "kind", Message: "unsupported stored product operation"}
-	}
-	if command.Renew != nil && len(command.Renew.Settle.ReleaseReservationIDs) != 0 || command.Settle != nil && len(command.Settle.ReleaseReservationIDs) != 0 {
-		return productReservationGUIError()
 	}
 	_, _, err := normalizeProductCommand(command)
 	return err

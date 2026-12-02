@@ -13,7 +13,7 @@ time is actual commit time at the same UTC millisecond precision.
 
 Review the normalized frozen command and the before/after current value. A
 historical quote may leave today's value unchanged. An unknown before value
-means unknown netWorthDelta, never zero. No cash, quantity, cost or reservation
+means unknown netWorthDelta, never zero. No cash, quantity or cost
 effect occurs. Commit only the planId. The immutable receipt retains the
 original quote, operation and product IDs, amount and times across repeats,
 later observations and restart. Query `get_products` separately for today's

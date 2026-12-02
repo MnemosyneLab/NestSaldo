@@ -1,10 +1,11 @@
 # Architecture
 
 The macOS window calls typed Swift clients backed by a statically linked Go archive.
-Go startup holds the ledger's instance lock and reconciles pending restores
-before it returns a ready or verified empty state. An empty session can create
-a household and history origin or preview and install a native backup. The
-window reopens the ledger session after either operation before showing Overview.
+Go startup holds the ledger's instance lock, reconciles pending restores, and
+upgrades supported older ledgers before it checks whether onboarding is needed.
+An empty session can create a household and history origin or preview and install
+a native backup. The window reopens the ledger session after either operation
+before showing Overview.
 
 A ready management session attaches the Go settings store to the ledger.
 Directory edits, portfolio reads, backup, recovery and the optional loopback
@@ -23,9 +24,12 @@ the listener. The C ABI also offers a read-only handle for portfolio inspection.
 
 The Go baseline lives directly in this repository and evolves here. Its
 provenance and import scope are recorded in the [backend README](../backend/README.md).
-Use isolated synthetic data for native development. The native ledger starts at
-SQLite schema 1 with its own application ID.
-Local backup and restore require the native database identity and archive format.
+Use isolated synthetic data for native development. The native ledger uses SQLite schema 2 and retains its native application ID.
+Opening a schema-1 ledger upgrades it in a single verified transaction. Managed
+product terms move to product_access_terms. The native restore flow verifies a
+schema-1 archive and upgrades its private staging copy before installation.
+Retain the original archive if you need its historical data. New backups use
+schema 2 and the existing native archive format.
 
 A native backup includes the SQLite configuration and its provider credentials.
 On restore, the native host preserves the verified archive and safety copy.

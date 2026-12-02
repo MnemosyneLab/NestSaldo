@@ -74,7 +74,7 @@ func (m ProductTermsMutation) Validate() error {
 		return err
 	}
 	r := m.Receipt
-	for _, money := range []*Money{r.Policy.AccessibleAmountCap, r.Policy.NormalExitFee, r.Policy.EarlyFee, r.Policy.EarlyGrossAmount} {
+	for _, money := range []*Money{r.Policy.NormalExitFee, r.Policy.EarlyFee, r.Policy.EarlyGrossAmount} {
 		if money != nil && money.Currency() != r.Contract.Currency {
 			return &Error{Code: ErrValidation, Message: "product policy receipt amount must use the product currency"}
 		}
@@ -134,10 +134,9 @@ func (m productReceiptMoney) money() (Money, error) {
 
 type productTermsPolicyJSON struct {
 	LiquidityPolicy
-	AccessibleAmountCap *productReceiptMoney `json:"AccessibleAmountCap"`
-	NormalExitFee       *productReceiptMoney `json:"NormalExitFee"`
-	EarlyFee            *productReceiptMoney `json:"EarlyFee"`
-	EarlyGrossAmount    *productReceiptMoney `json:"EarlyGrossAmount"`
+	NormalExitFee    *productReceiptMoney `json:"NormalExitFee"`
+	EarlyFee         *productReceiptMoney `json:"EarlyFee"`
+	EarlyGrossAmount *productReceiptMoney `json:"EarlyGrossAmount"`
 }
 
 func receiptMoneyPtr(m *Money) *productReceiptMoney {
@@ -148,14 +147,14 @@ func receiptMoneyPtr(m *Money) *productReceiptMoney {
 	return &v
 }
 func termsPolicyJSON(p LiquidityPolicy) productTermsPolicyJSON {
-	return productTermsPolicyJSON{p, receiptMoneyPtr(p.AccessibleAmountCap), receiptMoneyPtr(p.NormalExitFee), receiptMoneyPtr(p.EarlyFee), receiptMoneyPtr(p.EarlyGrossAmount)}
+	return productTermsPolicyJSON{p, receiptMoneyPtr(p.NormalExitFee), receiptMoneyPtr(p.EarlyFee), receiptMoneyPtr(p.EarlyGrossAmount)}
 }
 func (p productTermsPolicyJSON) policy() (LiquidityPolicy, error) {
 	result := p.LiquidityPolicy
 	for _, field := range []struct {
 		raw    *productReceiptMoney
 		target **Money
-	}{{p.AccessibleAmountCap, &result.AccessibleAmountCap}, {p.NormalExitFee, &result.NormalExitFee}, {p.EarlyFee, &result.EarlyFee}, {p.EarlyGrossAmount, &result.EarlyGrossAmount}} {
+	}{{p.NormalExitFee, &result.NormalExitFee}, {p.EarlyFee, &result.EarlyFee}, {p.EarlyGrossAmount, &result.EarlyGrossAmount}} {
 		*field.target = nil
 		if field.raw != nil {
 			v, err := field.raw.money()

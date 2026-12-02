@@ -19,8 +19,8 @@ MCP configuration and skill discovery are separate.
 
 | Mode | Available operations |
 | --- | --- |
-| `read_only` | Financial context and frozen pages, current valuation, managed products/history, liquidity and upcoming-action reads, daily investment-review reads, historical overview/series, catalogs, history, analysis, market-data/audit reads, health scans, repair previews/status |
-| `read_write` | All reads plus directory maintenance, ledger previews and commits, quote imports and source selection, reconciliation, corrections, managed products, liquidity policies, data repair and investment-review management |
+| `read_only` | Financial context and frozen pages, current valuation, managed products/history and upcoming-action reads, daily investment-review reads, historical overview/series, catalogs, history, analysis, market-data/audit reads, health scans, repair previews/status |
+| `read_write` | All reads plus directory maintenance, ledger previews and commits, quote imports and source selection, reconciliation, corrections, managed products, data repair and investment-review management |
 
 Use the tools this client lists; do not rediscover before every call. Follow
 `nextCursor` if the client's tool list is paged. If a tool is absent, check the
@@ -50,10 +50,10 @@ certify old frozen comparisons.
 | Definitions | `list_members`, `list_institutions`, `list_groups`, `list_accounts`, `list_instruments`, `list_holdings` |
 | Definition maintenance | `create_member`, `update_member`; `create_institution`, `update_institution`; `create_group`, `update_group`; `create_account`, `update_account`, `archive_account`; `create_instrument`, `update_instrument`, `archive_instrument`. Member, institution and group archive is `archived` on the matching `update_*` tool |
 | Current state | `get_overview`, `get_account_valuations` |
-| Managed contracts/history and liquidity | `get_products`, `list_product_operations`, `get_liquidity_overview`, `get_upcoming_actions` |
+| Managed contracts, history and upcoming checks | `get_products`, `list_product_operations`, `get_upcoming_actions` |
 | Daily investment review v2 | `list_investment_review_rules`, `preview_investment_review_rule`, `list_investment_review_alerts`, `get_investment_review_alert`, `get_investment_review_coverage`, `list_investment_review_daily_evidence`, `list_investment_review_episode_history`, `list_investment_review_episode_events`, `list_investment_review_suppressions`. With `read_write`: `create_investment_review_rule`, `update_investment_review_rule`, `archive_investment_review_rule`, `acknowledge_investment_review_alert`, `set_investment_review_suppression`, `clear_investment_review_suppression`, `refresh_investment_reviews` |
 | Read-only historical view | `get_historical_overview` (`{date, compareTo}` or `{from, to}`) |
-| Previews (read_write) | `preview_batch`, `preview_correction`, `preview_reconciliation`, `preview_reconciliation_session`, `preview_product_operation`, `preview_product_terms`, `preview_product_valuation`, `preview_save_liquidity_policy`, `preview_reset_liquidity_policy` |
+| Previews (read_write) | `preview_batch`, `preview_correction`, `preview_reconciliation`, `preview_reconciliation_session`, `preview_product_operation`, `preview_product_terms`, `preview_product_valuation` |
 | Commit any preview (read_write) | `commit_plan` with the returned `planId`; the server reads the plan kind |
 | History and reports | `list_activities`, `get_activity`, `analyze_period`, `list_contributions`, `get_read_item` |
 | Quotes and audit | `get_market_data`, `compare_market_data_import`, `list_agent_market_data`, `import_market_data`, `set_fx_source` |
@@ -71,7 +71,7 @@ verified market information. Reads/previews usually take arguments directly;
 mutations take `operationId` and `input`. `commit_plan` may omit `operationId`; other writes still require it. Use UUIDs from successful receipts,
 not provisional IDs in a preview.
 
-Managed capabilities are managed_product_read, liquidity_read and, only with
+Managed capabilities are managed_product_read and, only with
 read_write, managed_product_lifecycle, managed_product_terms and
 managed_product_valuation. Daily investment-review reads are available in all
 modes. Rule, acknowledgement, suppression and explicit refresh tools also

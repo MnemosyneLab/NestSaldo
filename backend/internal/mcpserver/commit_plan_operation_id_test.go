@@ -1,12 +1,10 @@
 package mcpserver
 
 import (
-	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/agentcapability"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/liquidity"
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -220,52 +218,6 @@ func TestCommitPlanExplicitOperationIDUnchanged(t *testing.T) {
 	}
 	if _, err = fx.service.GetOperation(derived); err == nil || safeError(err).Code != "not_found" {
 		t.Fatalf("invalid omit consumed an operation: %v", err)
-	}
-}
-
-func TestCommitPlanOmittedLiquidityDoesNotReplayPending(t *testing.T) {
-	t.Parallel()
-	fx := newLedgerFixture(t)
-	c := ledgerSession(t, fx)
-	input := liquidity.SavePolicyRequest{Source: liquidity.SourceRefDTO{Kind: "account_value", AccountID: fx.checking}, Policy: ordinaryPolicy()}
-	plan := productDataPreviewHTTP(t, c, "preview_save_liquidity_policy", input)
-	planID := plan["planId"].(string)
-	derived, err := derivedCommitPlanOperationID(planID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	args := map[string]any{"input": map[string]any{"planId": planID}}
-	first := commitPlanData(t, c, args)
-	if first["id"] != derived || first["tool"] != "commit_save_liquidity_policy" {
-		t.Fatalf("omitted policy commit = %v", first)
-	}
-	if retry := commitPlanData(t, c, args); retry["id"] != derived {
-		t.Fatalf("omitted policy retry = %v", retry["id"])
-	}
-	before := policyOverview(t, c)
-	// A different explicit operationId on the used plan is still stale and
-	// must not write another revision.
-	if code := ledgerErrorCode(t, c, "commit_plan", map[string]any{"operationId": uuid.NewString(), "input": map[string]any{"planId": planID}}); code != "stale_preview" {
-		t.Fatalf("different explicit operationId = %s", code)
-	}
-	if !reflect.DeepEqual(before, policyOverview(t, c)) {
-		t.Fatal("stale explicit retry changed the policy")
-	}
-	if err = markOperationPending(t, fx, derived); err != nil {
-		t.Fatal(err)
-	}
-	if code := ledgerErrorCode(t, c, "commit_plan", args); code != "operation_outcome_unknown" {
-		t.Fatalf("pending omitted retry = %s", code)
-	}
-	unknown := call(t, c, "get_operation", IDInput{ID: derived}, false)["data"].(map[string]any)
-	if unknown["status"] != "unknown" || unknown["result"] != nil {
-		t.Fatalf("pending receipt = %v", unknown)
-	}
-	if !reflect.DeepEqual(before, policyOverview(t, c)) {
-		t.Fatal("pending omitted retry replayed the policy write")
-	}
-	if code := ledgerErrorCode(t, c, "commit_plan", map[string]any{"operationId": uuid.NewString(), "input": map[string]any{"planId": planID}}); code != "stale_preview" {
-		t.Fatalf("new operationId beside pending receipt = %s", code)
 	}
 }
 

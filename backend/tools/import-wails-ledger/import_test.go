@@ -37,6 +37,7 @@ func TestImportWailsFixtureAndRestoreNativeBackup(t *testing.T) {
 		report.FirstDay != "2026-01-02" || report.LastClosedDay != "2026-01-03" ||
 		report.SnapshotDays != 2 || report.IncompleteDays != 0 ||
 		report.ExcludedRows["daily_valuation_snapshots"] != 2 ||
+		report.ExcludedRows["liquidity_reservations"] != 1 ||
 		report.CopiedRows["activity_mutation_keys"] != 1 ||
 		report.ExcludedRows["app_configuration.agent_and_assistant"] != 3 ||
 		report.TransformedRows["investment_review_rule_priorities"] != 1 ||
@@ -54,6 +55,14 @@ func TestImportWailsFixtureAndRestoreNativeBackup(t *testing.T) {
 	}
 
 	db, pkg := restoreFixture(t, output)
+	assertScalar(t, db.SQL, `SELECT COUNT(*) FROM sqlite_schema
+		WHERE instr(lower(COALESCE(sql, '')), 'liquidity_reservations') > 0
+		   OR instr(lower(COALESCE(sql, '')), 'product_operation_reservations') > 0`, "0")
+	assertScalar(t, db.SQL, "PRAGMA integrity_check", "ok")
+	assertScalar(t, db.SQL, "SELECT COUNT(*) FROM pragma_foreign_key_check", "0")
+	if bytes.Contains(pkg.Database, []byte("Synthetic retired reservation")) {
+		t.Fatal("excluded reservation reached archive")
+	}
 	app := application.NewService(sqlite.NewRepository(db))
 	app.SetClock(fixtureClock)
 	boot, err := app.Bootstrap(t.Context())
@@ -136,7 +145,7 @@ func TestImportWailsFixtureAndRestoreNativeBackup(t *testing.T) {
 		}
 	}
 	assertScalar(t, db.SQL, "PRAGMA application_id", 0x4e575549)
-	assertScalar(t, db.SQL, "PRAGMA user_version", 1)
+	assertScalar(t, db.SQL, "PRAGMA user_version", nativeSchema)
 	assertScalar(t, db.SQL, "SELECT group_concat(severity,',') FROM (SELECT severity FROM investment_review_rules ORDER BY severity)", "p0,p1,p2")
 	archiveDBPath := filepath.Join(t.TempDir(), "archived.sqlite")
 	if err := backup.ExtractDatabase(pkg, archiveDBPath); err != nil {
@@ -183,7 +192,7 @@ func TestImportReadsUncheckpointedWAL(t *testing.T) {
 	assertScalar(t, writer, "PRAGMA journal_mode=WAL", "wal")
 	execSQL(t, writer, "PRAGMA wal_autocheckpoint=0")
 	execSQL(t, writer, "UPDATE members SET note='committed only in WAL' WHERE name='First owner'")
-	before, walBefore := readFile(t, source), readFile(t, source+"-wal")
+	before, walBefore, shmBefore := readFile(t, source), readFile(t, source+"-wal"), readFile(t, source+"-shm")
 	if bytes.Contains(before, []byte("committed only in WAL")) || !bytes.Contains(walBefore, []byte("committed only in WAL")) {
 		t.Fatal("fixture edit was not confined to the WAL")
 	}
@@ -193,6 +202,7 @@ func TestImportReadsUncheckpointedWAL(t *testing.T) {
 	}
 	assertSameBytes(t, source, before)
 	assertSameBytes(t, source+"-wal", walBefore)
+	assertSameBytes(t, source+"-shm", shmBefore)
 	db, _ := restoreFixture(t, output)
 	assertScalar(t, db.SQL, "SELECT note FROM members WHERE name='First owner'", "committed only in WAL")
 }

@@ -13,7 +13,7 @@ page reuses its existing valuation and chart components.
 | Composition | Assets and liabilities by type are separate. Wails and Gio use the Go allocation tree, with real institution and account paths and explicit coverage counts. | Reuse the native category chart and Sankey, with financial display values and an account path table. Retain true zero and missing counts. |
 | Breakdowns | Institution, account type, member and group use Go amounts and share basis points. Wails opens Accounts with the corresponding dimension. | Use one native breakdown section and open the matching Accounts filter. Account paths can also open the investment holdings view when applicable. |
 | Recent activity | Go provides the latest activities and display names. Wails and Gio group by ledger date and link to the ledger. | Retain a compact view of the latest activity and use the existing ledger destination. |
-| Available funds and upcoming checks | Wails calls separate liquidity and scheduled actions endpoints. | Show Go's unreserved funds for today and 30 days out plus upcoming counts from the same liquidity capture. Missing FX leaves a known subtotal. These read-only summaries have no dedicated page actions. |
+| Upcoming checks | Wails provides a scheduled actions endpoint. | Show upcoming counts and the household-local date range in a read-only summary. |
 
 The reference implementations are used for business coverage and drill-down
 behavior. Layout and interaction use the native app's existing theme and

@@ -21,14 +21,7 @@ source_dir=$(mktemp -d)
 unzip -p "/path/to/Wails.nestworth-backup" database.sqlite > "$source_dir/wails.sqlite"
 ```
 
-If using a Wails data directory directly, quit Wails and keep any
-`-wal` and `-shm` sidecars alongside the file under their original names. A
-copy of the main file alone can omit committed transactions. The importer opens
-the source with SQLite `mode=ro` and reads a single transaction snapshot,
-including committed WAL frames. SQLite may use or create WAL coordination
-sidecars when opening a WAL database. Use the backup snapshot when source
-directory metadata must be untouched. The command performs no source writes
-or checkpoints. [SQLite WAL behavior](https://sqlite.org/wal.html#read_only_databases)
+Close Wails before using its data directory directly. Keep any WAL file beside the database. The converter copies the main database and WAL into a private work directory and opens that copy with read-only SQLite. Committed WAL frames are included. The source DB, WAL, SHM, and backup archive remain untouched.
 
 `--output` names an absent directory under an existing parent. The command
 publishes only after the native validators, replay and archive writer succeed.
@@ -61,7 +54,7 @@ operation. The macOS interface has no Investment Review screen at this baseline.
 | --- | --- | --- | --- |
 | NestworthGo `main` | `b0734cd3f5d60a790c66c330aa23a1f6fa8f3cb6` | `application_id=0`, `user_version=23` | Format 1, `.nestworth-backup` |
 | NestworthGo `v0.3.11` | `2ff64c562af6a11afc7b32f501e78fffcf0f8fd3` | `application_id=0`, `user_version=23` | Format 1, `.nestworth-backup` |
-| NestworthUI `main` baseline, including #17 | `8b4c7548a1d295f70ebc8a049b77ae6728427ac3d3f30e4d9d2e5e1f1f2912cf` | `application_id=0x4e575549` (`NWUI`), `user_version=1` | Format 2, `.nestworthui-backup` |
+| NestworthUI destination schema | `8b4c7548a1d295f70ebc8a049b77ae6728427ac3d3f30e4d9d2e5e1f1f2912cf` | `application_id=0x4e575549` (`NWUI`), `user_version=2` | Format 2, `.nestworthui-backup` |
 
 The SQLite input contains a schema version and application ID, so the importer
 validates the audited layout and reports the Wails reference commit. It cannot
@@ -76,7 +69,7 @@ takes a SQLite file. The native restore consumes the format-2 archive.
 | Opening state, balances, holdings and costs | Preserve Starting Point components, account state and ownership observations, holding and instrument state, opening quantities and unit costs. Preserve balance, cash and holding baseline, event and replay rows. An absolute value update's event row is needed for historical replay. The native Go domain computes cost basis from opening cost, trade and position effects. |
 | Activities, trades, dividends, reversals and corrections | Preserve the activity, ordered effect, original/replacement link, and business mutation receipt IDs and contents. Copy decimal text exactly and check equality in SQLite. Duplicate event projections and broken projection links block conversion. |
 | Prices and FX | Preserve manual, provider and agent observations, revisions, preferences, bindings, observation slots, day status, and agent quote provenance and closures. Native valuation uses stored facts and the saved quote policy. Missing evidence remains visible as incomplete days in the report. |
-| Product and liquidity records, reconciliation | Preserve contracts, policies, operations, reservations, linked activities, terms mutation receipts, reconciliation sessions, evidence and account financial revisions. Omit in-flight desktop reconciliation previews. |
+| Product and reconciliation records | Preserve contracts, contractual access terms, operations, linked activities, terms mutation receipts, reconciliation sessions, evidence and account financial revisions. Drop ordinary access rules and reservation data, including obsolete release references in past operation evidence. Omit in-flight desktop reconciliation previews. |
 | Investment review | Copy current daily rules, condition versions, targets, suppressions, historical episode IDs, acknowledgements, events and mutation receipts. Fold the Wails priority override into native severity. With no override, `warning` becomes `p1` and `notice` becomes `p2`. Decode and validate all condition versions and semantic hashes before publishing with the native review engine. Rebuild results for current rule versions and keep episode audit history. |
 | Rebuildable state | Rebuild closed-day valuations, history snapshot bookkeeping, the financial source journal and epoch, and review inputs, results, evaluation state and temporal checkpoints. The report includes source row counts for retired projections and the new evaluation and snapshot counts. |
 | Private and obsolete data | Exclude keychain and sidecar settings, credentials, transport-specific AI/MCP authorization, plans and receipts, and unused legacy review migration and quarantine payloads. Reconstruct durable settings from the household, history timezone and saved quote policy with fresh presentation defaults. Historical agent quote facts remain available for valuation. |

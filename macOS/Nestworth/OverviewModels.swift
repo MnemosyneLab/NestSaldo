@@ -312,20 +312,10 @@ struct OverviewPage: Sendable {
 }
 
 struct OverviewOperatingSummary: Decodable, Sendable {
-    struct Funds: Decodable, Identifiable, Sendable {
-        let horizonOn, status: String
-        let fullUnreserved, knownUnreservedSubtotal: Money?
-        let unknownSourceCount: Int
-
-        var id: String { horizonOn }
-    }
-
     struct Upcoming: Decodable, Sendable {
         let attention, dataChecks, scheduled: Int
         let completeness, windowStartOn, windowEndOn: String
     }
 
-    let localDate: String
-    let liquidity: [Funds]
     let upcoming: Upcoming
 }

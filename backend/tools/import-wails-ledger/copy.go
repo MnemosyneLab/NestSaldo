@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
 )
@@ -39,6 +40,14 @@ func transformLedger(ctx context.Context, tx *sql.Tx, columns map[string][]colum
 			return err
 		}
 		report.CopiedRows[table] = rows
+		if table == "product_contracts" {
+			if err := copyProductAccessTerms(ctx, tx, report); err != nil {
+				return err
+			}
+		}
+	}
+	if err := sqlite.NormalizeLegacyProductOperationEvidence(ctx, tx); err != nil {
+		return fmt.Errorf("normalize product evidence: %w", err)
 	}
 
 	const productReceipts = " WHERE key GLOB 'product.terms-mutation.*'"
@@ -47,6 +56,9 @@ func transformLedger(ctx context.Context, tx *sql.Tx, columns map[string][]colum
 		return err
 	}
 	report.CopiedRows["app_configuration.product_terms_receipts"] = n
+	if err := sqlite.NormalizeLegacyProductTermsEvidence(ctx, tx); err != nil {
+		return fmt.Errorf("normalize product terms evidence: %w", err)
+	}
 	// Build the native durable subset from vetted fields. Never persist the
 	// original settings blob, even temporarily in the target.
 	durable, err := jsoncodec.Marshal(struct {
@@ -65,6 +77,35 @@ func transformLedger(ctx context.Context, tx *sql.Tx, columns map[string][]colum
 		SELECT household_id,created_at,? FROM main.history_origins`, domain.MarketDataResolverPolicy); err != nil {
 		return fmt.Errorf("initialize native snapshot state: %w", err)
 	}
+	return nil
+}
+
+func copyProductAccessTerms(ctx context.Context, tx *sql.Tx, report *Report) error {
+	const columns = "id, household_id, account_id, holding_id, access_kind, unlock_on, settlement_days, day_basis, receipt_on_override, normal_exit_fee, early_kind, early_settlement_days, early_day_basis, early_fee, early_amount_mode, early_gross_amount, confirmed_at, note, revision, created_at, updated_at"
+	from := `SELECT id, household_id, account_id, holding_id, access_kind, unlock_on, settlement_days, day_basis, receipt_on_override, normal_exit_fee, early_kind, early_settlement_days, early_day_basis, early_fee, early_amount_mode, early_gross_amount, confirmed_at, note, revision, created_at, updated_at FROM wails.liquidity_policies p
+		WHERE p.source_kind = 'holding' AND p.currency IS NULL
+		  AND EXISTS (SELECT 1 FROM main.product_contracts c WHERE c.holding_id = p.holding_id
+		    AND c.account_id=p.account_id AND c.household_id=p.household_id)`
+	to := "SELECT " + columns + " FROM main.product_access_terms"
+	result, err := tx.ExecContext(ctx, "INSERT INTO main.product_access_terms("+columns+") "+from)
+	if err != nil {
+		return err
+	}
+	for _, difference := range []string{from + " EXCEPT " + to, to + " EXCEPT " + from} {
+		if err := requireNoRows(ctx, tx, difference, "copied product access terms differ"); err != nil {
+			return err
+		}
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	var total int
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM wails.liquidity_policies").Scan(&total); err != nil {
+		return err
+	}
+	report.TransformedRows["product_access_terms"] = int(count)
+	report.ExcludedRows["ordinary_access_rules"] = total - int(count)
 	return nil
 }
 

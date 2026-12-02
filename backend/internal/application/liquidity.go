@@ -10,48 +10,6 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-func (s *Service) LiquidityOverview(ctx context.Context, query LiquidityOverviewQuery) (domain.LiquidityOverview, error) {
-	overview, _, _, err := s.prepareLiquidity(ctx, query, s.clock())
-	return overview, err
-}
-
-// prepareLiquidity captures one repository snapshot and uses request-local valuation
-// configuration. Neither the shared clock nor its provider/TTL callbacks are mutated.
-func (s *Service) prepareLiquidity(ctx context.Context, query LiquidityOverviewQuery, asOf time.Time) (domain.LiquidityOverview, domain.LiquiditySnapshot, []domain.LiquiditySource, error) {
-	snapshot, err := s.repository.ReadLiquiditySnapshot(ctx)
-	if err != nil {
-		return domain.LiquidityOverview{}, snapshot, nil, err
-	}
-	if snapshot.Portfolio.Household == nil {
-		return domain.LiquidityOverview{}, snapshot, nil, onboardingRequired()
-	}
-	if snapshot.Portfolio.Origin == nil {
-		return domain.LiquidityOverview{}, snapshot, nil, missingHistoryOrigin()
-	}
-	valuation := *s.valuation
-	valuation.now = func() time.Time { return asOf }
-	valuation.readContext = ctx
-	provider, ttl := valuation.providerKey(), valuation.quoteTTL()
-	valuation.fxProviderKey = func() string { return provider }
-	valuation.quoteCacheTTL = func() time.Duration { return ttl }
-	sources, err := s.liquiditySourcesWithValuation(snapshot, &valuation)
-	if err != nil {
-		return domain.LiquidityOverview{}, snapshot, nil, err
-	}
-	convert := func(amount decimal.Decimal, currency domain.CurrencyCode) (*decimal.Decimal, bool, error) {
-		return valuation.ConvertExactAmount(snapshot.Portfolio, amount, currency)
-	}
-	overview, err := domain.EvaluateLiquidity(domain.LiquidityQuery{
-		AsOf: asOf, Timezone: snapshot.Portfolio.Origin.Timezone, BaseCurrency: snapshot.Portfolio.Household.BaseCurrency,
-		CustomHorizonOn: query.CustomHorizonOn, IncludeEarlyWithdrawal: query.IncludeEarlyWithdrawal,
-	}, sources, snapshot.Reservations, convert)
-	return overview, snapshot, sources, err
-}
-
-func (v *ValuationService) ConvertAmount(snapshot domain.PortfolioSnapshot, amount domain.Money) (*decimal.Decimal, bool, error) {
-	return v.ConvertExactAmount(snapshot, amount.Amount(), amount.Currency())
-}
-
 func (v *ValuationService) ConvertExactAmount(snapshot domain.PortfolioSnapshot, amount decimal.Decimal, currency domain.CurrencyCode) (*decimal.Decimal, bool, error) {
 	if snapshot.Household == nil {
 		return nil, false, nil
@@ -92,25 +50,27 @@ func (s *Service) liquiditySourcesWithValuation(snapshot domain.LiquiditySnapsho
 	for _, instrument := range snapshot.Portfolio.Instruments {
 		instrumentsByID[instrument.ID] = instrument
 	}
-	accountsByID := map[domain.AccountID]domain.Account{}
-	for _, record := range snapshot.Portfolio.Accounts {
-		accountsByID[record.Account.ID] = record.Account
-	}
 	sources := []domain.LiquiditySource{}
 	for _, account := range valued {
 		for _, component := range account.Components {
-			source, err := liquiditySourceFromComponent(account, component, contractsByHolding, policiesByKey, holdingsByID, instrumentsByID)
+			if component.HoldingID == nil {
+				continue
+			}
+			contract, ok := contractsByHolding[*component.HoldingID]
+			if !ok {
+				continue
+			}
+			source, err := liquiditySourceFromComponent(account, component, contract, policiesByKey, holdingsByID, instrumentsByID)
 			if err != nil {
 				return nil, err
 			}
 			sources = append(sources, source)
 		}
 	}
-	_ = accountsByID
 	return sources, nil
 }
 
-func liquiditySourceFromComponent(account domain.AccountValuation, component domain.ValuationComponent, contracts map[domain.HoldingID]domain.ProductContract, policies map[string]domain.LiquidityPolicy, holdings map[domain.HoldingID]domain.Holding, instruments map[domain.InstrumentID]domain.Instrument) (domain.LiquiditySource, error) {
+func liquiditySourceFromComponent(account domain.AccountValuation, component domain.ValuationComponent, contract domain.ProductContract, policies map[string]domain.LiquidityPolicy, holdings map[domain.HoldingID]domain.Holding, instruments map[domain.InstrumentID]domain.Instrument) (domain.LiquiditySource, error) {
 	source := domain.LiquiditySource{
 		AccountID: account.Account.ID, DisplayName: account.Account.Name, NativeCurrency: component.NativeCurrency,
 		IncludeInNetWorth: account.Account.IncludeInNetWorth, Archived: account.Account.ArchivedAt != nil,
@@ -132,29 +92,17 @@ func liquiditySourceFromComponent(account domain.AccountValuation, component dom
 		source.CurrentNativeValue = &money
 		source.CurrentNativeAmount = component.NativeAmount
 	}
-	if component.HoldingID != nil {
-		source.Ref = domain.HoldingSourceRef(account.Account.ID, *component.HoldingID)
-		if holding, ok := holdings[*component.HoldingID]; ok {
-			source.QuantityZero = holding.Quantity.IsZero()
-			if instrument, ok := instruments[holding.InstrumentID]; ok {
-				source.DisplayName = domain.InstrumentDisplayLabel(instrument.Name, pointerText(instrument.Symbol), instrument.ShortName)
-				kind := instrument.Type
-				source.InstrumentType = &kind
-			}
-		}
-		if contract, ok := contracts[*component.HoldingID]; ok {
-			copy := contract
-			source.Managed = true
-			source.Contract = &copy
-			source.ProductID = &copy.ID
-			source.DisplayName = domain.InstrumentDisplayLabel(contract.Name, component.InstrumentSymbol, contract.ShortName)
-		}
-	} else if account.Account.TrackingMode == domain.TrackingHoldings {
-		source.Ref = domain.AccountCashSourceRef(account.Account.ID, component.NativeCurrency)
-		source.DisplayName = account.Account.Name + " cash"
-	} else {
-		source.Ref = domain.AccountValueSourceRef(account.Account.ID)
+	source.Ref = domain.HoldingSourceRef(account.Account.ID, contract.HoldingID)
+	holding := holdings[contract.HoldingID]
+	source.QuantityZero = holding.Quantity.IsZero()
+	if instrument, ok := instruments[holding.InstrumentID]; ok {
+		kind := instrument.Type
+		source.InstrumentType = &kind
 	}
+	source.Managed = true
+	source.Contract = &contract
+	source.ProductID = &contract.ID
+	source.DisplayName = domain.InstrumentDisplayLabel(contract.Name, component.InstrumentSymbol, contract.ShortName)
 	if policy, ok := policies[source.Ref.Key()]; ok {
 		copy := policy
 		source.ExplicitPolicy = &copy
@@ -302,11 +250,10 @@ func (s *Service) productDetail(ctx context.Context, householdID domain.Househol
 // productDetailMaterialization lives only for one response. All facts come from
 // the same repository transaction, and valuation runs once with fixed read settings.
 type productDetailMaterialization struct {
-	policies     map[string]domain.LiquidityPolicy
-	reservations map[string][]domain.LiquidityReservation
-	components   map[domain.HoldingID]domain.ValuationComponent
-	symbols      map[domain.InstrumentID]string
-	localDate    string
+	policies   map[string]domain.LiquidityPolicy
+	components map[domain.HoldingID]domain.ValuationComponent
+	symbols    map[domain.InstrumentID]string
+	localDate  string
 }
 
 func (s *Service) materializeProductDetails(ctx context.Context, snapshot domain.LiquiditySnapshot, asOf time.Time) (productDetailMaterialization, error) {
@@ -314,10 +261,9 @@ func (s *Service) materializeProductDetails(ctx context.Context, snapshot domain
 		return productDetailMaterialization{}, missingHistoryOrigin()
 	}
 	result := productDetailMaterialization{
-		policies:     make(map[string]domain.LiquidityPolicy, len(snapshot.Policies)),
-		reservations: make(map[string][]domain.LiquidityReservation),
-		components:   make(map[domain.HoldingID]domain.ValuationComponent, len(snapshot.Portfolio.Holdings)),
-		symbols:      make(map[domain.InstrumentID]string, len(snapshot.Portfolio.Instruments)),
+		policies:   make(map[string]domain.LiquidityPolicy, len(snapshot.Policies)),
+		components: make(map[domain.HoldingID]domain.ValuationComponent, len(snapshot.Portfolio.Holdings)),
+		symbols:    make(map[domain.InstrumentID]string, len(snapshot.Portfolio.Instruments)),
 	}
 	valuation := *s.valuation
 	valuation.now = func() time.Time { return asOf }
@@ -342,12 +288,6 @@ func (s *Service) materializeProductDetails(ctx context.Context, snapshot domain
 			result.policies[key] = policy
 		}
 	}
-	for _, reservation := range snapshot.Reservations {
-		if reservation.Active() {
-			key := reservation.Source.Key()
-			result.reservations[key] = append(result.reservations[key], reservation)
-		}
-	}
 	for _, instrument := range snapshot.Portfolio.Instruments {
 		if _, exists := result.symbols[instrument.ID]; !exists {
 			result.symbols[instrument.ID] = pointerText(instrument.Symbol)
@@ -360,10 +300,6 @@ func (s *Service) materializeProductDetails(ctx context.Context, snapshot domain
 func (m productDetailMaterialization) detail(contract domain.ProductContract) (ProductDetail, error) {
 	key := domain.HoldingSourceRef(contract.AccountID, contract.HoldingID).Key()
 	policy := m.policies[key]
-	active := m.reservations[key]
-	if active == nil {
-		active = []domain.LiquidityReservation{}
-	}
 	var current *domain.Money
 	if component, ok := m.components[contract.HoldingID]; ok {
 		money, err := displayNativeValuation(component.NativeAmount, component.NativeCurrency)
@@ -388,210 +324,8 @@ func (m productDetailMaterialization) detail(contract domain.ProductContract) (P
 	}
 	return ProductDetail{
 		Symbol: m.symbols[contract.InstrumentID], Contract: contract, Policy: policy, CurrentValue: current, DisplayState: display,
-		Reservations: active, PredecessorID: contract.RenewedFromID, PermittedActions: actions, DisabledReasons: disabled,
+		PredecessorID: contract.RenewedFromID, PermittedActions: actions, DisabledReasons: disabled,
 	}, nil
-}
-
-func (s *Service) SaveLiquidityPolicy(ctx context.Context, input SavePolicyInput) (domain.LiquidityPolicy, error) {
-	ctx, unlock, err := s.beginLedgerWrite(ctx)
-	if err != nil {
-		return domain.LiquidityPolicy{}, err
-	}
-	defer unlock()
-	policy, err := s.prepareLiquidityPolicy(ctx, input)
-	if err != nil {
-		return domain.LiquidityPolicy{}, err
-	}
-	if err := s.repository.SaveLiquidityPolicy(ctx, policy); err != nil {
-		return domain.LiquidityPolicy{}, err
-	}
-	return policy, nil
-}
-
-// prepareLiquidityPolicy is shared by GUI save and MCP preview. It has no writes.
-func (s *Service) prepareLiquidityPolicy(ctx context.Context, input SavePolicyInput) (domain.LiquidityPolicy, error) {
-	household, err := s.requireHousehold(ctx)
-	if err != nil {
-		return domain.LiquidityPolicy{}, err
-	}
-	if err := input.Source.Validate(); err != nil {
-		return domain.LiquidityPolicy{}, err
-	}
-	if input.Source.HoldingID != nil {
-		if product, err := s.repository.ProductByHolding(ctx, *input.Source.HoldingID); err != nil {
-			return domain.LiquidityPolicy{}, err
-		} else if product != nil {
-			return domain.LiquidityPolicy{}, &domain.Error{Code: domain.ErrManagedPosition, Field: "source", Message: "managed product policy is updated with contract terms"}
-		}
-	}
-	existing, err := s.policyBySource(ctx, household.ID, input.Source)
-	if err != nil {
-		return domain.LiquidityPolicy{}, err
-	}
-	currency, err := s.liquiditySourceCurrency(ctx, household.ID, input.Source)
-	if err != nil {
-		return domain.LiquidityPolicy{}, err
-	}
-	policy, err := policyFromInput(household.ID, input.Source, input.Policy, currency, false, s.clock())
-	if err != nil {
-		return domain.LiquidityPolicy{}, err
-	}
-	if existing == nil {
-		if input.ExpectedRevision != 0 {
-			return domain.LiquidityPolicy{}, &domain.Error{Code: domain.ErrRevisionConflict, Field: "expectedRevision", Message: "policy does not exist"}
-		}
-		return policy, nil
-	}
-	if input.ExpectedRevision != existing.Revision {
-		return domain.LiquidityPolicy{}, &domain.Error{Code: domain.ErrRevisionConflict, Field: "expectedRevision", Message: "policy revision does not match"}
-	}
-	policy.ID = existing.ID
-	policy.CreatedAt = existing.CreatedAt
-	policy.Revision = existing.Revision + 1
-	return policy, nil
-}
-
-func (s *Service) ResetLiquidityPolicy(ctx context.Context, source domain.LiquiditySourceRef, expectedRevision int) error {
-	ctx, unlock, err := s.beginLedgerWrite(ctx)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	existing, err := s.prepareLiquidityPolicyReset(ctx, source, expectedRevision)
-	if err != nil {
-		return err
-	}
-	return s.repository.DeleteLiquidityPolicy(ctx, existing.ID, expectedRevision)
-}
-
-func (s *Service) prepareLiquidityPolicyReset(ctx context.Context, source domain.LiquiditySourceRef, expectedRevision int) (domain.LiquidityPolicy, error) {
-	household, err := s.requireHousehold(ctx)
-	if err != nil {
-		return domain.LiquidityPolicy{}, err
-	}
-	if source.HoldingID != nil {
-		if product, err := s.repository.ProductByHolding(ctx, *source.HoldingID); err != nil {
-			return domain.LiquidityPolicy{}, err
-		} else if product != nil {
-			return domain.LiquidityPolicy{}, &domain.Error{Code: domain.ErrManagedPosition, Field: "source", Message: "managed product policy cannot be reset"}
-		}
-	}
-	existing, err := s.policyBySource(ctx, household.ID, source)
-	if err != nil {
-		return domain.LiquidityPolicy{}, err
-	}
-	if existing == nil {
-		return domain.LiquidityPolicy{}, &domain.Error{Code: domain.ErrNotFound, Field: "source", Message: "policy was not found"}
-	}
-	if expectedRevision != existing.Revision {
-		return domain.LiquidityPolicy{}, &domain.Error{Code: domain.ErrRevisionConflict, Field: "expectedRevision", Message: "policy revision does not match"}
-	}
-	return *existing, nil
-}
-
-func (s *Service) SaveLiquidityReservation(ctx context.Context, input SaveReservationInput) (domain.LiquidityReservation, error) {
-	ctx, unlock, err := s.beginLedgerWrite(ctx)
-	if err != nil {
-		return domain.LiquidityReservation{}, err
-	}
-	defer unlock()
-	household, err := s.requireHousehold(ctx)
-	if err != nil {
-		return domain.LiquidityReservation{}, err
-	}
-	if err := input.Source.Validate(); err != nil {
-		return domain.LiquidityReservation{}, err
-	}
-	currency, err := s.liquiditySourceCurrency(ctx, household.ID, input.Source)
-	if err != nil {
-		return domain.LiquidityReservation{}, err
-	}
-	amount, err := parseRequiredMoney("amount", input.Amount, currency)
-	if err != nil {
-		return domain.LiquidityReservation{}, err
-	}
-	now := s.clock()
-	if input.ID == nil {
-		if input.ExpectedRevision != 0 {
-			return domain.LiquidityReservation{}, &domain.Error{Code: domain.ErrRevisionConflict, Field: "expectedRevision", Message: "reservation does not exist"}
-		}
-		reservation := domain.LiquidityReservation{
-			ID: domain.NewLiquidityReservationID(), HouseholdID: household.ID, Source: input.Source,
-			Label: input.Label, Amount: amount, Currency: amount.Currency(), Revision: 1, CreatedAt: now, UpdatedAt: now,
-		}
-		if err := reservation.Validate(); err != nil {
-			return domain.LiquidityReservation{}, err
-		}
-		if err := s.repository.SaveLiquidityReservation(ctx, reservation); err != nil {
-			return domain.LiquidityReservation{}, err
-		}
-		return reservation, nil
-	}
-	reservations, err := s.repository.ListLiquidityReservations(ctx, household.ID, true)
-	if err != nil {
-		return domain.LiquidityReservation{}, err
-	}
-	var current *domain.LiquidityReservation
-	for index := range reservations {
-		if reservations[index].ID == *input.ID {
-			current = &reservations[index]
-			break
-		}
-	}
-	if current == nil {
-		return domain.LiquidityReservation{}, &domain.Error{Code: domain.ErrNotFound, Message: "reservation was not found"}
-	}
-	if current.Revision != input.ExpectedRevision {
-		return domain.LiquidityReservation{}, &domain.Error{Code: domain.ErrRevisionConflict, Field: "expectedRevision", Message: "reservation revision does not match"}
-	}
-	current.Label = input.Label
-	current.Amount = amount
-	current.UpdatedAt = now
-	current.Revision++
-	if err := current.Validate(); err != nil {
-		return domain.LiquidityReservation{}, err
-	}
-	if err := s.repository.SaveLiquidityReservation(ctx, *current); err != nil {
-		return domain.LiquidityReservation{}, err
-	}
-	return *current, nil
-}
-
-func (s *Service) ReleaseLiquidityReservation(ctx context.Context, id domain.LiquidityReservationID, expectedRevision int) (domain.LiquidityReservation, error) {
-	ctx, unlock, err := s.beginLedgerWrite(ctx)
-	if err != nil {
-		return domain.LiquidityReservation{}, err
-	}
-	defer unlock()
-	household, err := s.requireHousehold(ctx)
-	if err != nil {
-		return domain.LiquidityReservation{}, err
-	}
-	reservations, err := s.repository.ListLiquidityReservations(ctx, household.ID, true)
-	if err != nil {
-		return domain.LiquidityReservation{}, err
-	}
-	var current *domain.LiquidityReservation
-	for index := range reservations {
-		if reservations[index].ID == id {
-			current = &reservations[index]
-			break
-		}
-	}
-	if current == nil {
-		return domain.LiquidityReservation{}, &domain.Error{Code: domain.ErrNotFound, Message: "reservation was not found"}
-	}
-	if current.Revision != expectedRevision {
-		return domain.LiquidityReservation{}, &domain.Error{Code: domain.ErrRevisionConflict, Field: "expectedRevision", Message: "reservation revision does not match"}
-	}
-	now := s.clock()
-	current.ReleasedAt = &now
-	current.UpdatedAt = now
-	current.Revision++
-	if err := s.repository.SaveLiquidityReservation(ctx, *current); err != nil {
-		return domain.LiquidityReservation{}, err
-	}
-	return *current, nil
 }
 
 func (s *Service) UpdateProductTerms(ctx context.Context, input UpdateProductTermsInput) (ProductDetail, error) {
@@ -727,49 +461,12 @@ func (s *Service) prepareProductTerms(ctx context.Context, input UpdateProductTe
 		if sameMoneyValue(policy.EarlyGrossAmount, oldPolicy.EarlyGrossAmount) {
 			policy.EarlyGrossAmount = oldPolicy.EarlyGrossAmount
 		}
-		if sameMoneyValue(policy.AccessibleAmountCap, oldPolicy.AccessibleAmountCap) {
-			policy.AccessibleAmountCap = oldPolicy.AccessibleAmountCap
-		}
 		if !reflect.DeepEqual(candidate, before) || !reflect.DeepEqual(policy, oldPolicy) {
 			return preparedProductTerms{}, &domain.Error{Code: domain.ErrConflict, Field: "terms", Message: "closed contracts only accept name and note edits"}
 		}
 		policy = oldPolicy
 	}
 	return preparedProductTerms{before: before, contract: contract, policy: policy, expectedPolicyRevision: expectedPolicyRevision}, nil
-}
-
-func (s *Service) liquiditySourceCurrency(ctx context.Context, householdID domain.HouseholdID, source domain.LiquiditySourceRef) (domain.CurrencyCode, error) {
-	switch source.Kind {
-	case domain.SourceAccountCash:
-		if source.Currency == nil {
-			return "", &domain.Error{Code: domain.ErrValidation, Field: "currency", Message: "is required for an account cash source"}
-		}
-		return *source.Currency, nil
-	case domain.SourceAccountValue:
-		record, err := s.repository.AccountRecord(ctx, householdID, source.AccountID)
-		if err != nil {
-			return "", err
-		}
-		return record.Account.DefaultCurrency, nil
-	case domain.SourceHolding:
-		if source.HoldingID == nil {
-			return "", &domain.Error{Code: domain.ErrValidation, Field: "holdingId", Message: "is required for a holding source"}
-		}
-		holding, err := s.repository.Holding(ctx, *source.HoldingID)
-		if err != nil {
-			return "", err
-		}
-		if holding.AccountID != source.AccountID {
-			return "", &domain.Error{Code: domain.ErrValidation, Field: "accountId", Message: "does not own this holding"}
-		}
-		instrument, err := s.repository.Instrument(ctx, householdID, holding.InstrumentID)
-		if err != nil {
-			return "", err
-		}
-		return instrument.QuoteCurrency, nil
-	default:
-		return "", &domain.Error{Code: domain.ErrValidation, Field: "sourceKind", Message: "is not a supported liquidity source"}
-	}
 }
 
 func (s *Service) policyBySource(ctx context.Context, householdID domain.HouseholdID, source domain.LiquiditySourceRef) (*domain.LiquidityPolicy, error) {
@@ -784,14 +481,6 @@ func (s *Service) policyBySource(ctx context.Context, householdID domain.Househo
 		}
 	}
 	return nil, nil
-}
-
-func (s *Service) ListLiquidityReservations(ctx context.Context) ([]domain.LiquidityReservation, error) {
-	household, err := s.requireHousehold(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return s.repository.ListLiquidityReservations(ctx, household.ID, true)
 }
 
 func sameMoneyValue(a, b *domain.Money) bool {

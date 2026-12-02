@@ -160,23 +160,15 @@ func TestProductHTTPDataPermissionsSchemaAndValidation(t *testing.T) {
 	if code := ledgerErrorCode(t, c, "preview_product_terms", bad); code != "conflict" {
 		t.Fatal(code)
 	}
-	bad = productTermsInput(deposit, 1, "term_deposit")
-	bad.Policy.AccessibleAmountCap = productString("100")
-	if code := ledgerErrorCode(t, c, "preview_product_terms", bad); code == "" {
-		t.Fatal("managed cap accepted")
-	}
+
 }
 
-func TestProductHTTPTermsPreviewCommitReceiptAndReservations(t *testing.T) {
+func TestProductHTTPTermsPreviewCommitReceipt(t *testing.T) {
 	t.Parallel()
 	fx, db, _ := newPersistentProductFixture(t, func() time.Time { return time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC) })
 	c := ledgerSession(t, fx)
 	id, opened := productDataSeed(t, fx, c, "term_deposit")
 	before, err := fx.app.Product(t.Context(), domain.ProductContractID(id))
-	if err != nil {
-		t.Fatal(err)
-	}
-	reserve, err := fx.app.SaveLiquidityReservation(t.Context(), application.SaveReservationInput{Source: domain.HoldingSourceRef(before.Contract.AccountID, before.Contract.HoldingID), Label: "Held for goal", Amount: "100"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +187,7 @@ func TestProductHTTPTermsPreviewCommitReceiptAndReservations(t *testing.T) {
 		t.Fatal(err)
 	}
 	productJSONEqual(t, result["product"], liquidity.FromProductDetail(current).Product)
-	if current.Contract.Revision != 2 || current.Policy.Revision != 2 || len(current.Reservations) != 1 || current.Reservations[0].Revision != reserve.Revision {
+	if current.Contract.Revision != 2 || current.Policy.Revision != 2 {
 		t.Fatal(current)
 	}
 	if batchCash(t, c, fx.brokerage) != "0" || ledgerActivityCount(t, fx.app) != 1 {
@@ -727,7 +719,7 @@ func TestProductHTTPTermsSameRevisionFactsIntegrity(t *testing.T) {
 			if field == "contract" {
 				_, err = db.SQL.Exec(`UPDATE product_contracts SET name='Different valid financial row' WHERE id=?`, id)
 			} else {
-				_, err = db.SQL.Exec(`UPDATE liquidity_policies SET note='Different valid policy row' WHERE source_kind='holding'`)
+				_, err = db.SQL.Exec(`UPDATE product_access_terms SET note='Different valid policy row'`)
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -767,7 +759,7 @@ func TestProductHTTPTermsPolicyMoneyRecoveryMatrix(t *testing.T) {
 				posted := productCommitHTTP(t, c, opened["planId"].(string), uuid.NewString())
 				id := posted["productIds"].([]any)[0].(string)
 				in := productTermsInput(id, 1, kind)
-				want := map[string]*string{"normalExitFee": nil, "earlyFee": nil, "earlyGrossAmount": nil, "accessibleAmountCap": nil}
+				want := map[string]*string{"normalExitFee": nil, "earlyFee": nil, "earlyGrossAmount": nil}
 				if variant != "null" {
 					normal, early, gross := "10.50", "2.75", "980.25"
 					if variant == "zero" {

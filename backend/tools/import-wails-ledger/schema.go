@@ -29,8 +29,8 @@ var copiedTables = strings.Fields(`
 	instrument_observation_slots fx_observation_slots market_data_day_status
 	agent_quote_batches agent_quote_records agent_instrument_closures
 	activity_mutation_keys change_batch_mutation_keys
-	product_operations product_contracts liquidity_policies liquidity_reservations
-	product_operation_products product_operation_activities product_operation_reservations
+	product_operations product_contracts
+	product_operation_products product_operation_activities
 	reconciliation_sessions reconciliation_accounts reconciliation_items reconciliation_receipts reconciliation_links
 	account_financial_revisions reconciliation_financial_changes
 	investment_review_rule_versions investment_review_rule_targets investment_review_suppressions
@@ -51,6 +51,9 @@ var transformedTables = strings.Fields(`
 `)
 
 var wailsOnlyColumns = map[string]string{
+	"liquidity_policies":                  "id household_id source_kind account_id holding_id currency access_kind unlock_on settlement_days day_basis receipt_on_override accessible_amount_cap normal_exit_fee early_kind early_settlement_days early_day_basis early_fee early_amount_mode early_gross_amount confirmed_at note revision created_at updated_at",
+	"liquidity_reservations":              "id household_id source_kind account_id holding_id currency label amount revision created_at updated_at released_at",
+	"product_operation_reservations":      "operation_id reservation_id previous_released_at resulting_released_at resulting_revision",
 	"investment_review_rule_priorities":   "rule_id priority",
 	"investment_review_legacy_state":      "household_id source_key raw_json raw_sha256 migration_version status error imported_at",
 	"investment_review_legacy_quarantine": "source_key raw_json raw_sha256 migration_version reason imported_at",
@@ -174,12 +177,21 @@ func inspectSource(ctx context.Context, tx *sql.Tx, report *Report) (map[string]
 	if err != nil {
 		return nil, err
 	}
+	access, err := tableColumns(ctx, tx, "main", "product_access_terms")
+	if err != nil {
+		return nil, err
+	}
+	want := strings.Fields("id household_id account_id holding_id access_kind unlock_on settlement_days day_basis receipt_on_override normal_exit_fee early_kind early_settlement_days early_day_basis early_fee early_amount_mode early_gross_amount confirmed_at note revision created_at updated_at")
+	if !nativeTables["product_access_terms"] || len(access) != len(want) || !sameColumnNames(access, want) {
+		return nil, errors.New("unexpected native product access schema")
+	}
+	columns["product_access_terms"] = access
 	for table := range nativeTables {
 		if _, ok := columns[table]; !ok {
 			return nil, fmt.Errorf("unclassified native table or view %s", table)
 		}
 	}
-	for _, table := range append(append([]string{}, rebuiltTables...), "investment_review_legacy_state", "investment_review_legacy_quarantine") {
+	for _, table := range append(append([]string{}, rebuiltTables...), "investment_review_legacy_state", "investment_review_legacy_quarantine", "liquidity_reservations", "product_operation_reservations") {
 		var count int
 		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM wails."+identifier(table)).Scan(&count); err != nil {
 			return nil, err

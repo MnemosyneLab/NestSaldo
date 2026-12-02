@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/google/uuid"
 )
 
@@ -17,13 +16,8 @@ func TestSkillScaleExamplesActualCalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	holding, err := fx.app.CreateHolding(t.Context(), application.HoldingInput{AccountID: fx.brokerage, InstrumentID: fund.ID.String(), Quantity: "10", UnitCost: "1"})
+	_, err = fx.app.CreateHolding(t.Context(), application.HoldingInput{AccountID: fx.brokerage, InstrumentID: fund.ID.String(), Quantity: "10", UnitCost: "1"})
 	if err != nil {
-		t.Fatal(err)
-	}
-	source := domain.HoldingSourceRef(domain.AccountID(fx.brokerage), holding.ID)
-	zero, calendar := 0, "calendar"
-	if _, err := fx.app.SaveLiquidityPolicy(t.Context(), application.SavePolicyInput{Source: source, Policy: application.ProductPolicyInput{AccessKind: "on_request", SettlementDays: &zero, DayBasis: &calendar, EarlyKind: "not_allowed"}}); err != nil {
 		t.Fatal(err)
 	}
 	testfixture.SetClock(fx.app, func() time.Time { return time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC) })
@@ -36,17 +30,6 @@ func TestSkillScaleExamplesActualCalls(t *testing.T) {
 	}
 	c := ledgerSession(t, fx)
 	values := map[string]string{"instrumentId": fund.ID.String()}
-	cap := scaleCapture(t, c, "get_liquidity_overview", skillExample(t, "product-pages", "scale-liquidity-funds", nil))
-	if len(scaleSection(t, c, cap, "sources")) != 1 {
-		t.Fatal("fund/explicit/sort example failed")
-	}
-	scaleSection(t, c, cap, "unresolvedReservations")
-	unconfigured := scaleCapture(t, c, "get_liquidity_overview", skillExample(t, "product-pages", "scale-liquidity-unconfigured", nil))
-	for _, v := range scaleSection(t, c, unconfigured, "sources") {
-		if v.(map[string]any)["hasRule"] != false {
-			t.Fatal("unconfigured example")
-		}
-	}
 	for _, view := range []string{"current", "coverage", "history"} {
 		cap := scaleCapture(t, c, "get_market_data", skillExample(t, "market-read-pages", "scale-market-"+view, values))
 		for _, raw := range scaleSection(t, c, cap, "targets") {

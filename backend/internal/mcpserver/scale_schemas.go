@@ -11,7 +11,7 @@ func scaleReadSchema[I any](name string) *jsonschema.Schema {
 		"scan_data_health": {}, "preview_data_repair": {}, "get_data_repair_job": {},
 		"list_members": {}, "list_institutions": {}, "list_groups": {}, "list_accounts": {}, "list_holdings": {},
 		"get_historical_overview": {}, "get_account_valuations": {},
-		"get_liquidity_overview": {"sourceKey", "displayName", "instrumentType", "accessKind", "policyOrigin", "normalReceiptOn", "currentValueBase", "availableBase"}, "get_products": {"startOn", "maturityOn", "displayName", "state"}, "list_instruments": {"displayName", "name", "type", "updatedAt", "id"}, "get_upcoming_actions": {"priority", "sortOn", "displayName"}, "list_agent_market_data": {"createdAt", "observationDate", "operation"}, "get_market_data": {"targetKey", "displayName"}, "compare_market_data_import": {}, "get_read_page": {}, "get_read_item": {}}
+		"get_products": {"startOn", "maturityOn", "displayName", "state"}, "list_instruments": {"displayName", "name", "type", "updatedAt", "id"}, "get_upcoming_actions": {"priority", "sortOn", "displayName"}, "list_agent_market_data": {"createdAt", "observationDate", "operation"}, "get_market_data": {"targetKey", "displayName"}, "compare_market_data_import": {}, "get_read_page": {}, "get_read_item": {}}
 	sortFields, ok := fields[name]
 	if !ok {
 		return nil
@@ -75,12 +75,6 @@ func scaleReadSchema[I any](name string) *jsonschema.Schema {
 	if filter != nil {
 		enums := map[string][]string{}
 		switch name {
-		case "get_liquidity_overview":
-			types := []string{}
-			for _, t := range domain.AllInstrumentTypes() {
-				types = append(types, string(t))
-			}
-			enums = map[string][]string{"sourceKinds": {"account_value", "account_cash", "holding"}, "instrumentTypes": types, "accessKinds": {"on_request", "on_date", "unknown", "excluded"}, "policyOrigins": {"assumed", "explicit", "contract"}, "earlyKinds": {"allowed", "not_allowed", "unknown"}}
 		case "get_products":
 			kinds := []string{}
 			for _, k := range domain.AllProductKinds() {
@@ -94,7 +88,7 @@ func scaleReadSchema[I any](name string) *jsonschema.Schema {
 			}
 			enums = map[string][]string{"types": types}
 		case "get_upcoming_actions":
-			enums = map[string][]string{"kinds": {"reservation_unresolved", "reservation_shortfall", "source_access", "product_schedule"}, "groups": {"attention", "scheduled", "eligible"}}
+			enums = map[string][]string{"kinds": {"product_schedule"}, "groups": {"attention", "scheduled", "eligible"}}
 		case "list_agent_market_data":
 			enums = map[string][]string{"operations": {string(domain.AgentQuoteAppend), string(domain.AgentQuoteCorrect), string(domain.AgentQuoteRetract)}, "observationKinds": {"latest", "close", "nav", "closed", "daily_reference"}}
 		}

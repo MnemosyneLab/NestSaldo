@@ -653,22 +653,6 @@ struct OverviewScreen: View {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(copy("operatingSummary")).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                    ForEach(value.liquidity) { bucket in
-                        let key = bucket.horizonOn == value.localDate ? copy("liquidityToday") :
-                            copy("liquidityLater", strings.civilDate(bucket.horizonOn))
-                        let amount = bucket.fullUnreserved ?? bucket.knownUnreservedSubtotal
-                        let qualifier: AppText? = amount == nil ? .unavailable :
-                            bucket.fullUnreserved == nil ? .knownAmount :
-                            bucket.status == "complete" ? nil : .provisional
-                        LabeledContent(key) {
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text(amount?.display(strings) ?? strings.text(.notAvailableMark)).monospacedDigit()
-                                if let qualifier { Text(strings.text(qualifier)).font(.caption).foregroundStyle(.secondary) }
-                            }
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                    Divider()
                     Text(dateLabel(value.upcoming.windowStartOn, value.upcoming.windowEndOn))
                         .font(.caption).foregroundStyle(.secondary)
                     let upcoming = value.upcoming

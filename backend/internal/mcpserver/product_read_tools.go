@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"sort"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/liquidity"
@@ -33,7 +32,6 @@ type productReadSummary struct {
 	State            string `json:"state"`
 	DisplayState     string `json:"displayState"`
 	Revision         int    `json:"revision"`
-	ReservationCount int    `json:"reservationCount"`
 }
 
 func compareReadText(a, b string, direction string) int {
@@ -78,9 +76,7 @@ func (s *Service) pagedProducts(ctx context.Context, g uint64, in ProductReadInp
 	if err := validateReadSort(&order, []string{"startOn", "maturityOn", "displayName", "state"}, "startOn", "desc"); err != nil {
 		return ReadEnvelope{}, err
 	}
-	if order.HorizonOn != "" {
-		return ReadEnvelope{}, fail("validation", "product sort does not accept horizonOn")
-	}
+
 	return s.buildRead(ctx, g, in.Limit, func(ctx context.Context) (readCapture, error) {
 		adapter := liquidity.NewService(s.app)
 		var products []liquidity.ProductDetailDTO
@@ -139,34 +135,19 @@ func (s *Service) pagedProducts(ctx context.Context, g uint64, in ProductReadInp
 		sections := map[string][]json.RawMessage{}
 		for _, v := range selected {
 			p := v.Product
-			rows = append(rows, productReadSummary{p.ID, p.AccountID, p.HoldingID, p.InstrumentID, p.Kind, p.Name, p.ShortName, p.Symbol, p.Currency, p.Principal, p.CurrentValue, p.CurrentCostBasis, p.State, p.DisplayState, p.Revision, len(v.Reservations)})
-			sort.SliceStable(v.Reservations, func(i, j int) bool {
-				a, b := v.Reservations[i], v.Reservations[j]
-				at, _ := time.Parse(time.RFC3339Nano, a.CreatedAt)
-				bt, _ := time.Parse(time.RFC3339Nano, b.CreatedAt)
-				if !at.Equal(bt) {
-					return at.Before(bt)
-				}
-				return a.ID < b.ID
-			})
-			raw, err := readRows(v.Reservations)
-			if err != nil {
-				return readCapture{}, err
-			}
-			sections["reservations/"+p.ID] = raw
-			details[p.ID] = map[string]any{"product": p, "permittedActions": v.PermittedActions, "disabledReasons": v.DisabledReasons, "reservationCount": len(v.Reservations)}
+			rows = append(rows, productReadSummary{p.ID, p.AccountID, p.HoldingID, p.InstrumentID, p.Kind, p.Name, p.ShortName, p.Symbol, p.Currency, p.Principal, p.CurrentValue, p.CurrentCostBasis, p.State, p.DisplayState, p.Revision})
+			details[p.ID] = map[string]any{"product": p, "permittedActions": v.PermittedActions, "disabledReasons": v.DisabledReasons}
 		}
 		raw, err := readRows(rows)
 		if err != nil {
 			return readCapture{}, err
 		}
-		sections["products"] = raw
 		summary := map[string]any{"totalProductCount": total, "matchedProductCount": len(rows), "productsScope": "filtered"}
-		initial := []string{"products"}
 		if in.View == "detail" {
 			summary["detail"] = details[id.String()]
-			initial = []string{"reservations/" + id.String()}
+		} else {
+			sections["products"] = raw
 		}
-		return readCapture{InitialSections: initial, Kind: "products", Query: map[string]any{"accountId": in.AccountID, "includeClosed": in.IncludeClosed, "filter": f, "sort": order, "id": id, "view": in.View}, Summary: summary, Sections: sections, Details: details}, nil
+		return readCapture{Kind: "products", Query: map[string]any{"accountId": in.AccountID, "includeClosed": in.IncludeClosed, "filter": f, "sort": order, "id": id, "view": in.View}, Summary: summary, Sections: sections, Details: details}, nil
 	})
 }

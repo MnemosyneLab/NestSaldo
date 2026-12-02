@@ -8,7 +8,6 @@
 "manage" = "Manage";
 "overview" = "Overview";
 "accounts" = "Accounts";
-"availableFunds" = "Available funds";
 "investmentAssets" = "Investment assets";
 "tasks" = "Tasks & checks";
 "ledgerActivity" = "Ledger activity";
@@ -847,7 +846,6 @@
 "catalog.account.product.gross" = "Gross proceeds";
 "catalog.account.product.receivedInterest" = "Interest received";
 "catalog.account.product.remaining" = "Remaining interest";
-"catalog.account.product.releaseReservations" = "Release the listed reservations with this receipt.";
 "catalog.account.product.fee" = "Fee (optional)";
 "catalog.account.product.transactionTime" = "Transaction Time";
 "catalog.account.product.transactionDate" = "Set transaction date";
@@ -1826,10 +1824,8 @@
 "catalog.overview.unassignedGroup" = "No group";
 "catalog.overview.recent" = "Recent activity";
 "catalog.overview.noRecent" = "No recent activity.";
-"catalog.overview.operatingSummary" = "Available funds and upcoming checks";
-"catalog.overview.operatingUnavailable" = "Couldn’t load funds and upcoming checks.";
-"catalog.overview.liquidityToday" = "Unreserved today";
-"catalog.overview.liquidityLater" = "Unreserved by %@";
+"catalog.overview.operatingSummary" = "Upcoming checks";
+"catalog.overview.operatingUnavailable" = "Couldn’t load upcoming checks.";
 "catalog.overview.checks" = "%@ data checks";
 "catalog.overview.attentionCount" = "%@ need attention";
 "catalog.overview.scheduledCount" = "%@ scheduled";

@@ -11,29 +11,21 @@ import (
 // ProductContractID identifies one managed term deposit or locked product.
 type ProductContractID string
 type LiquidityPolicyID string
-type LiquidityReservationID string
 type ProductOperationID string
 
-func NewProductContractID() ProductContractID { return ProductContractID(newID()) }
-func NewLiquidityPolicyID() LiquidityPolicyID { return LiquidityPolicyID(newID()) }
-func NewLiquidityReservationID() LiquidityReservationID {
-	return LiquidityReservationID(newID())
-}
+func NewProductContractID() ProductContractID   { return ProductContractID(newID()) }
+func NewLiquidityPolicyID() LiquidityPolicyID   { return LiquidityPolicyID(newID()) }
 func NewProductOperationID() ProductOperationID { return ProductOperationID(newID()) }
 
-func (id ProductContractID) String() string      { return string(id) }
-func (id LiquidityPolicyID) String() string      { return string(id) }
-func (id LiquidityReservationID) String() string { return string(id) }
-func (id ProductOperationID) String() string     { return string(id) }
+func (id ProductContractID) String() string  { return string(id) }
+func (id LiquidityPolicyID) String() string  { return string(id) }
+func (id ProductOperationID) String() string { return string(id) }
 
 func ParseProductContractID(value string) (ProductContractID, error) {
 	return parseID[ProductContractID](value, "productId")
 }
 func ParseLiquidityPolicyID(value string) (LiquidityPolicyID, error) {
 	return parseID[LiquidityPolicyID](value, "policyId")
-}
-func ParseLiquidityReservationID(value string) (LiquidityReservationID, error) {
-	return parseID[LiquidityReservationID](value, "reservationId")
 }
 func ParseProductOperationID(value string) (ProductOperationID, error) {
 	return parseID[ProductOperationID](value, "operationId")

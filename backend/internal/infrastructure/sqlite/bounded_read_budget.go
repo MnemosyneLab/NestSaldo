@@ -23,10 +23,8 @@ func checkReadTableBudget(ctx context.Context, q queryer, table, predicate strin
 		expression = "512+length(CAST(source_title AS BLOB))+length(CAST(source_url AS BLOB))"
 	case "instruments":
 		expression = "256+length(CAST(name AS BLOB))+length(CAST(short_name AS BLOB))+COALESCE(length(CAST(note AS BLOB)),0)"
-	case "liquidity_policies":
+	case "product_access_terms":
 		expression = "512+COALESCE(length(CAST(note AS BLOB)),0)"
-	case "liquidity_reservations":
-		expression = "512+length(CAST(label AS BLOB))"
 	case "product_contracts":
 		expression = "1024+length(CAST(name AS BLOB))+COALESCE(length(CAST(note AS BLOB)),0)"
 	}

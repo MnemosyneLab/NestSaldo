@@ -153,29 +153,22 @@ struct AccountProduct: Decodable, Sendable, Identifiable {
         let accessKind, earlyKind: String
         let unlockOn, dayBasis, receiptOnOverride, earlyDayBasis, earlyAmountMode, note: String?
         let settlementDays, earlySettlementDays: Int?
-        let accessibleAmountCap, normalExitFee, earlyFee, earlyGrossAmount: Money?
+        let normalExitFee, earlyFee, earlyGrossAmount: Money?
 
         var input: ProductPolicy {
             ProductPolicy(accessKind: accessKind, earlyKind: earlyKind,
                           unlockOn: unlockOn, dayBasis: dayBasis, receiptOnOverride: receiptOnOverride,
                           earlyDayBasis: earlyDayBasis, earlyAmountMode: earlyAmountMode, note: note,
                           settlementDays: settlementDays, earlySettlementDays: earlySettlementDays,
-                          accessibleAmountCap: accessibleAmountCap?.amount, normalExitFee: normalExitFee?.amount,
+                          normalExitFee: normalExitFee?.amount,
                           earlyFee: earlyFee?.amount, earlyGrossAmount: earlyGrossAmount?.amount)
         }
     }
 }
 
 struct AccountProductDetail: Decodable, Sendable, Identifiable {
-    struct Reservation: Decodable, Sendable, Identifiable {
-        let id, label: String
-        let amount: Money
-        let releasedAt: String?
-    }
-
     let product: AccountProduct
     let permittedActions: [String]
-    let reservations: [Reservation]
     var id: String { product.id }
 }
 
@@ -208,7 +201,6 @@ struct ProductPolicy: Encodable, Sendable {
     var receiptOnOverride, earlyDayBasis, earlyAmountMode, note: String?
     var settlementDays: Int? = 0
     var earlySettlementDays: Int?
-    var accessibleAmountCap: String?
     var normalExitFee: String? = "0"
     var earlyFee, earlyGrossAmount: String?
 }
@@ -241,7 +233,6 @@ struct ProductCommand: Encodable, Sendable {
         let productId: String
         var returnedPrincipal, interest, grossProceeds, fee: String?
         var effectiveLocalDate, effectiveLocalTime: String?
-        let releaseReservationIds: [String]
     }
     struct Undo: Encodable, Sendable { let operationId: String }
 }
@@ -250,7 +241,6 @@ struct ProductOperationPreview: Decodable, Sendable {
     let reviewedStateHash, localDate: String
     let cashBefore, cashAfter: [Money]
     let productBefore, productAfter, netWorthDelta: Money?
-    let reservationReleaseDetails: [AccountProductDetail.Reservation]
     let warnings, assumptions, missingFields: [String]?
 }
 

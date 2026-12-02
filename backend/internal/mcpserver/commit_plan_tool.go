@@ -18,7 +18,7 @@ import (
 // the atomic idempotency key. An omitted or blank operationId is replaced by
 // derivedCommitPlanOperationID before any receipt is read or written. A
 // non-blank value is explicit and follows the existing UUID, retry, conflict
-// and liquidity rules unchanged.
+// and product rules unchanged.
 type CommitPlanRequest struct {
 	OperationID string            `json:"operationId,omitempty" jsonschema:"Optional. Omit to derive a UUID v5 from the canonical planId. An explicit UUID is stored and retried unchanged."`
 	Input       CommitChangeInput `json:"input"`
@@ -55,9 +55,7 @@ func commitPlanOperationID(operationID, planID string) (string, error) {
 type commitPlanRoute struct {
 	receiptTool string
 	// recoverable follows the original per-kind choice. Ledger and managed
-	// product plans commit the business write and idempotency key together;
-	// liquidity-policy writes do not, so they never replay a pending or unknown
-	// receipt.
+	// product plans commit the business write and idempotency key together.
 	recoverable bool
 	run         func(*Service, context.Context, CommitChangeInput) (any, error)
 	mapError    func(error) error
@@ -68,16 +66,10 @@ var commitPlanRoutes = map[string]commitPlanRoute{
 	"batch":                  {receiptTool: "commit_batch", recoverable: true, run: (*Service).commitBatch},
 	"correction":             {receiptTool: "commit_correction", recoverable: true, run: (*Service).commitCorrection},
 	"reconciliation":         {receiptTool: "commit_reconciliation", recoverable: true, run: (*Service).commitReconciliation},
-	"product_operation":      {receiptTool: "commit_product_operation", recoverable: true, run: (*Service).commitProductOperation, mapError: productWriteError},
+	"product_operation":      {receiptTool: "commit_product_operation", recoverable: true, run: (*Service).commitProductOperation},
 	"product_terms":          {receiptTool: "commit_product_terms", recoverable: true, run: (*Service).commitProductTerms},
 	"product_valuation":      {receiptTool: "commit_product_valuation", recoverable: true, run: (*Service).commitProductValuation},
 	"reconciliation_session": {receiptTool: "commit_reconciliation_session", recoverable: true, run: (*Service).commitReconciliationSession},
-	"liquidity_policy_save": {receiptTool: "commit_save_liquidity_policy", run: func(s *Service, ctx context.Context, in CommitChangeInput) (any, error) {
-		return s.commitLiquidityPolicy(ctx, in, false)
-	}},
-	"liquidity_policy_reset": {receiptTool: "commit_reset_liquidity_policy", run: func(s *Service, ctx context.Context, in CommitChangeInput) (any, error) {
-		return s.commitLiquidityPolicy(ctx, in, true)
-	}},
 }
 
 func (s *Service) commitPlanTool(server *toolSet) {
@@ -87,7 +79,7 @@ func (s *Service) commitPlanTool(server *toolSet) {
 		Description: "Commit a stored preview with input.planId. operationId is optional only on this tool: omit it and the server derives UUID v5 from the canonical planId under namespace f1f65af0-bbb8-5d57-af9c-b624de715dcb (lowercase hyphenated plan UUID as name). An explicit operationId is stored and retried unchanged. planId is the atomic idempotency key. " +
 			"The same operationId and input return the saved receipt; a different input conflicts and does not post, including when a derived id already belongs to another explicit call or tool. The receipt tool names the plan kind. " +
 			"Ledger, correction and managed-product plans deduplicate by planId and can recover with another operationId after expiry. Batch and reconciliation plans can recover from their own database receipts if the plan file is gone. " +
-			"Uncommitted stale or expired previews are rejected. Liquidity save/reset do not replay: a different explicit operationId on a used plan returns stale_preview, and pending or unknown receipts are not replayed. Missing plans without evidence return operation_outcome_unknown. " +
+			"Uncommitted stale or expired previews are rejected. Missing plans without evidence return operation_outcome_unknown. " +
 			"If unclear, locally derive the omitted ID without resubmitting, call get_operation with that ID and read current data before a fresh preview. Unknown outcomes do not authorize blind retries.",
 		Effect: agentcapability.Write, Annotations: &agentcapability.Annotations{IdempotentHint: true, OpenWorldHint: &closed},
 	}, func(ctx context.Context, in CommitPlanRequest) (Response, error) {

@@ -8,7 +8,6 @@
 "manage" = "管理";
 "overview" = "概览";
 "accounts" = "账户";
-"availableFunds" = "可用资金";
 "investmentAssets" = "投资资产";
 "tasks" = "待办核查";
 "ledgerActivity" = "账务记录";
@@ -847,7 +846,6 @@
 "catalog.account.product.gross" = "到账总额";
 "catalog.account.product.receivedInterest" = "实际到账利息";
 "catalog.account.product.remaining" = "剩余利息";
-"catalog.account.product.releaseReservations" = "确认到账时解除所列预留。";
 "catalog.account.product.fee" = "手续费（可选）";
 "catalog.account.product.transactionTime" = "交易时间";
 "catalog.account.product.transactionDate" = "设置交易日期";
@@ -1826,10 +1824,8 @@
 "catalog.overview.unassignedGroup" = "未分组";
 "catalog.overview.recent" = "最近账务记录";
 "catalog.overview.noRecent" = "没有最近的账务记录。";
-"catalog.overview.operatingSummary" = "可用资金与待核查事项";
-"catalog.overview.operatingUnavailable" = "无法读取可用资金和待核查事项。";
-"catalog.overview.liquidityToday" = "今日未预留资金";
-"catalog.overview.liquidityLater" = "截至 %@ 的未预留资金";
+"catalog.overview.operatingSummary" = "待核查事项";
+"catalog.overview.operatingUnavailable" = "无法读取待核查事项。";
 "catalog.overview.checks" = "%@ 项数据待核查";
 "catalog.overview.attentionCount" = "%@ 项需要关注";
 "catalog.overview.scheduledCount" = "%@ 项已排期";

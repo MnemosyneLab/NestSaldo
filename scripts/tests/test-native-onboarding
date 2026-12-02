@@ -126,7 +126,7 @@ with sqlite3.connect(database.as_uri() + read_only, uri=True) as db:
     assert db.execute("PRAGMA quick_check").fetchall() == [("ok",)]
     assert db.execute("PRAGMA foreign_key_check").fetchall() == []
     assert db.execute("PRAGMA application_id").fetchone()[0] == 0x4E575549
-    assert db.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 2
     households = db.execute("SELECT name, base_currency FROM households").fetchall()
     members = db.execute("SELECT name FROM members ORDER BY sort_order").fetchall()
     timezone, started_at, created_at = db.execute("SELECT timezone, started_at, created_at FROM history_origins").fetchone()

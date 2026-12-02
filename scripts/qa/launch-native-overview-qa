@@ -34,7 +34,7 @@ wal = Path(str(db) + "-wal")
 read_only = "?mode=ro" if wal.exists() and wal.stat().st_size else "?mode=ro&immutable=1"
 with sqlite3.connect(db.as_uri() + read_only, uri=True) as conn:
     assert conn.execute("PRAGMA application_id").fetchone()[0] == 0x4E575549
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
     marker = conn.execute("SELECT value FROM app_configuration WHERE key = 'qa.native_overview'").fetchone()
     assert marker is not None
     scenario = json.loads(marker[0])

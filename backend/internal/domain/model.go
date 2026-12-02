@@ -62,7 +62,6 @@ const (
 	ErrRevisionConflict             ErrorCode = "revision_conflict"
 	ErrManagedPosition              ErrorCode = "managed_position_conflict"
 	ErrUnsupportedPartialOperation  ErrorCode = "unsupported_partial_operation"
-	ErrUnresolvedReservationRelease ErrorCode = "unresolved_reservation_release"
 	ErrReceiptPending               ErrorCode = "receipt_pending"
 	ErrUnsafeUndo                   ErrorCode = "unsafe_undo"
 )

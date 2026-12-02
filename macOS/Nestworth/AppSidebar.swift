@@ -167,7 +167,7 @@ struct AppSidebar: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         brand(collapsed: collapsed)
-                        rows([.overview, .accounts, .liquidity, .investments], collapsed: collapsed)
+                        rows([.overview, .accounts, .investments], collapsed: collapsed)
                         group(.activity, pages: [.reviews, .transactions], collapsed: collapsed)
                         group(.insights, pages: [.assetHistory, .returns, .assetChanges], collapsed: collapsed)
 
@@ -726,7 +726,7 @@ private struct SidebarLabelStyle: LabelStyle {
 }
 
 private enum SidebarPage: String {
-    case overview, accounts, liquidity, investments
+    case overview, accounts, investments
     case reviews, transactions
     case assetHistory, returns, assetChanges
     case directory, maintenance, componentPreview, settings
@@ -735,7 +735,6 @@ private enum SidebarPage: String {
         switch self {
         case .overview: .overview
         case .accounts: .accounts
-        case .liquidity: .availableFunds
         case .investments: .investmentAssets
         case .reviews: .tasks
         case .transactions: .ledgerActivity
@@ -753,7 +752,6 @@ private enum SidebarPage: String {
         switch self {
         case .overview: "house"
         case .accounts: "wallet.bifold"
-        case .liquidity: "banknote"
         case .investments: "chart.pie"
         case .reviews: "checklist"
         case .transactions: "list.bullet.rectangle"

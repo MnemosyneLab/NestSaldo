@@ -8,7 +8,6 @@
 "manage" = "管理";
 "overview" = "概要";
 "accounts" = "口座";
-"availableFunds" = "利用可能資金";
 "investmentAssets" = "投資資産";
 "tasks" = "タスクと確認";
 "ledgerActivity" = "取引履歴";
@@ -847,7 +846,6 @@
 "catalog.account.product.gross" = "受取総額";
 "catalog.account.product.receivedInterest" = "受取利息";
 "catalog.account.product.remaining" = "残りの利息";
-"catalog.account.product.releaseReservations" = "この入金の確認と同時に、表示した取り置きを解除します。";
 "catalog.account.product.fee" = "手数料（任意）";
 "catalog.account.product.transactionTime" = "取引時刻";
 "catalog.account.product.transactionDate" = "取引日を設定";
@@ -1823,10 +1821,8 @@
 "catalog.overview.unassignedGroup" = "グループ未設定";
 "catalog.overview.recent" = "最近の取引";
 "catalog.overview.noRecent" = "最近の取引はありません。";
-"catalog.overview.operatingSummary" = "利用可能資金と確認事項";
-"catalog.overview.operatingUnavailable" = "利用可能資金と確認事項を読み込めませんでした。";
-"catalog.overview.liquidityToday" = "本日の未確保資金";
-"catalog.overview.liquidityLater" = "%@ までの未確保資金";
+"catalog.overview.operatingSummary" = "確認事項";
+"catalog.overview.operatingUnavailable" = "確認事項を読み込めませんでした。";
 "catalog.overview.checks" = "データ確認 %@ 件";
 "catalog.overview.attentionCount" = "要確認 %@ 件";
 "catalog.overview.scheduledCount" = "予定 %@ 件";

@@ -21,7 +21,6 @@ type ProductTermsInput struct {
 }
 
 type ProductPolicyInput struct {
-	AccessibleAmountCap *string `json:"accessibleAmountCap"`
 	AccessKind          string  `json:"accessKind"`
 	UnlockOn            *string `json:"unlockOn"`
 	SettlementDays      *int    `json:"settlementDays"`
@@ -72,15 +71,14 @@ type ReceiveInterestCommand struct {
 }
 
 type SettleProductCommand struct {
-	EffectiveLocalDate    string   `json:"effectiveLocalDate,omitempty"`
-	EffectiveLocalTime    string   `json:"effectiveLocalTime,omitempty"`
-	ProductID             string   `json:"productId"`
-	ReturnedPrincipal     *string  `json:"returnedPrincipal"`
-	Interest              *string  `json:"interest"`
-	GrossProceeds         *string  `json:"grossProceeds"`
-	Fee                   *string  `json:"fee"`
-	EffectiveAt           string   `json:"effectiveAt"`
-	ReleaseReservationIDs []string `json:"releaseReservationIds"`
+	EffectiveLocalDate string  `json:"effectiveLocalDate,omitempty"`
+	EffectiveLocalTime string  `json:"effectiveLocalTime,omitempty"`
+	ProductID          string  `json:"productId"`
+	ReturnedPrincipal  *string `json:"returnedPrincipal"`
+	Interest           *string `json:"interest"`
+	GrossProceeds      *string `json:"grossProceeds"`
+	Fee                *string `json:"fee"`
+	EffectiveAt        string  `json:"effectiveAt"`
 }
 
 type RenewProductCommand struct {
@@ -109,26 +107,24 @@ type ProductCommand struct {
 }
 
 type ProductOperationPreview struct {
-	EffectiveAt               time.Time
-	NetWorthDelta             *domain.SignedMoney
-	ReservationReleaseDetails []domain.LiquidityReservation
-	Kind                      domain.ProductOperationKind
-	NormalizedJSON            string
-	PayloadSHA256             string
-	ReviewedStateHash         string
-	LocalDate                 string
-	Timezone                  string
-	Warnings                  []string
-	Assumptions               []string
-	MissingFields             []string
-	Activities                []domain.ChangePreview
-	CashBefore                []domain.Money
-	CashAfter                 []domain.Money
-	ProductBefore             *domain.Money
-	ProductAfter              *domain.Money
-	NetWorthKnown             bool
-	ReservationReleases       []domain.LiquidityReservationID
-	DraftProductIDs           []domain.ProductContractID
+	EffectiveAt       time.Time
+	NetWorthDelta     *domain.SignedMoney
+	Kind              domain.ProductOperationKind
+	NormalizedJSON    string
+	PayloadSHA256     string
+	ReviewedStateHash string
+	LocalDate         string
+	Timezone          string
+	Warnings          []string
+	Assumptions       []string
+	MissingFields     []string
+	Activities        []domain.ChangePreview
+	CashBefore        []domain.Money
+	CashAfter         []domain.Money
+	ProductBefore     *domain.Money
+	ProductAfter      *domain.Money
+	NetWorthKnown     bool
+	DraftProductIDs   []domain.ProductContractID
 }
 
 type ProductOperationReceipt struct {
@@ -156,30 +152,10 @@ type ProductDetail struct {
 	CurrentValue     *domain.Money
 	CurrentCostBasis *domain.Money
 	DisplayState     domain.ProductDisplayState
-	Reservations     []domain.LiquidityReservation
 	PredecessorID    *domain.ProductContractID
 	SuccessorID      *domain.ProductContractID
 	PermittedActions []string
 	DisabledReasons  map[string]string
-}
-
-type LiquidityOverviewQuery struct {
-	CustomHorizonOn        *string
-	IncludeEarlyWithdrawal bool
-}
-
-type SavePolicyInput struct {
-	Source           domain.LiquiditySourceRef
-	ExpectedRevision int
-	Policy           ProductPolicyInput
-}
-
-type SaveReservationInput struct {
-	ID               *domain.LiquidityReservationID
-	Source           domain.LiquiditySourceRef
-	ExpectedRevision int
-	Label            string
-	Amount           string
 }
 
 type UpdateProductTermsInput struct {
@@ -191,13 +167,12 @@ type UpdateProductTermsInput struct {
 }
 
 type productReceiptEvidence struct {
-	Receipt            ProductOperationReceipt       `json:"receipt"`
-	BeforeContracts    []domain.ProductContract      `json:"beforeContracts"`
-	AfterContracts     []domain.ProductContract      `json:"afterContracts"`
-	BeforePolicies     []domain.LiquidityPolicy      `json:"beforePolicies"`
-	AfterPolicies      []domain.LiquidityPolicy      `json:"afterPolicies"`
-	BeforeReservations []domain.LiquidityReservation `json:"beforeReservations"`
-	CommandSHA         string                        `json:"commandSha"`
-	ReviewedStateHash  string                        `json:"reviewedStateHash"`
-	LocalDate          string                        `json:"localDate"`
+	Receipt           ProductOperationReceipt  `json:"receipt"`
+	BeforeContracts   []domain.ProductContract `json:"beforeContracts"`
+	AfterContracts    []domain.ProductContract `json:"afterContracts"`
+	BeforePolicies    []domain.LiquidityPolicy `json:"beforePolicies"`
+	AfterPolicies     []domain.LiquidityPolicy `json:"afterPolicies"`
+	CommandSHA        string                   `json:"commandSha"`
+	ReviewedStateHash string                   `json:"reviewedStateHash"`
+	LocalDate         string                   `json:"localDate"`
 }

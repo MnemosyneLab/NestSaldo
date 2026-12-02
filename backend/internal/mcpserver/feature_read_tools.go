@@ -53,7 +53,7 @@ func (s *Service) pagedUpcoming(ctx context.Context, g uint64, in UpcomingReadIn
 			return ReadEnvelope{}, e
 		}
 	}
-	if e := validateReadValues(f.Kinds, []string{"reservation_unresolved", "reservation_shortfall", "source_access", "product_schedule"}, false); e != nil {
+	if e := validateReadValues(f.Kinds, []string{"product_schedule"}, false); e != nil {
 		return ReadEnvelope{}, e
 	}
 	if e := validateReadValues(f.Groups, []string{"attention", "scheduled", "eligible"}, false); e != nil {
@@ -66,9 +66,7 @@ func (s *Service) pagedUpcoming(ctx context.Context, g uint64, in UpcomingReadIn
 	if e := validateReadSort(&order, []string{"priority", "sortOn", "displayName"}, "priority", "desc"); e != nil {
 		return ReadEnvelope{}, e
 	}
-	if order.HorizonOn != "" {
-		return ReadEnvelope{}, fail("validation", "upcoming sort does not accept horizonOn")
-	}
+
 	return s.buildRead(ctx, g, in.Limit, func(ctx context.Context) (readCapture, error) {
 		captured, err := s.app.UpcomingActionsRead(ctx)
 		if err != nil {

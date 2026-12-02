@@ -1,7 +1,6 @@
 package mcpserver
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -130,7 +129,7 @@ func TestProductHTTPInterestAndSettlementUndoPreserveDietzAndAttribution(t *test
 	}
 }
 
-func TestProductHTTPExistingUndoWithActiveReservationRequiresGUI(t *testing.T) {
+func TestProductHTTPUndoOpeningAndExistingPosition(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{"open", "record_existing"} {
 		t.Run(kind, func(t *testing.T) {
@@ -148,26 +147,16 @@ func TestProductHTTPExistingUndoWithActiveReservationRequiresGUI(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			reserve, err := fx.app.SaveLiquidityReservation(t.Context(), application.SaveReservationInput{Source: domain.HoldingSourceRef(product.Contract.AccountID, product.Contract.HoldingID), Label: "Cannot silently release", Amount: "100"})
-			if err != nil {
-				t.Fatal(err)
-			}
 			count := ledgerActivityCount(t, fx.app)
-			status, raw := productHTTP(t, fx.service, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": "preview_product_operation", "arguments": ProductOperationInput{Kind: "undo", Undo: &application.UndoProductCommand{OperationID: posted["operationId"].(string)}}}}, "")
-			if status != 200 || !containsProductReservationGUIError(raw) {
-				t.Fatalf("missing GUI recovery contract: %s", raw)
+			undo := productPlanHTTP(t, c, ProductOperationInput{Kind: "undo", Undo: &application.UndoProductCommand{OperationID: posted["operationId"].(string)}})
+			if ledgerActivityCount(t, fx.app) != count {
+				t.Fatal("undo preview changed activities")
 			}
+			productCommitHTTP(t, c, undo["planId"].(string), uuid.NewString())
 			current, err := fx.app.Product(t.Context(), product.Contract.ID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if current.Contract.Revision != product.Contract.Revision || current.Contract.State != domain.ProductStateOpen || len(current.Reservations) != 1 || current.Reservations[0].Revision != reserve.Revision || ledgerActivityCount(t, fx.app) != count {
-				t.Fatal("rejected undo changed facts", current)
+			if err != nil || current.Contract.Revision != product.Contract.Revision+1 || current.Contract.State != domain.ProductStateCancelled || ledgerActivityCount(t, fx.app) != count+1 {
+				t.Fatal("undo did not post the inverse activity and cancel the product", current, err)
 			}
 		})
 	}
-}
-
-func containsProductReservationGUIError(raw []byte) bool {
-	return strings.Contains(string(raw), "unresolved_reservation_release") && strings.Contains(string(raw), "GUI")
 }

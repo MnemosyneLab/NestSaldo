@@ -6,7 +6,7 @@ import (
 )
 
 func TestReviewCertifiedSchemaRequiresCompleteCompiledContract(t *testing.T) {
-	for _, change := range []string{"none", "index", "table", "view", "sqlite-prefix", "predicate", "table-fk"} {
+	for _, change := range []string{"none", "index", "table", "view", "sqlite-prefix", "predicate", "product-terms-index", "table-fk"} {
 		t.Run(change, func(t *testing.T) {
 			db, err := Open(":memory:")
 			if err != nil {
@@ -14,11 +14,12 @@ func TestReviewCertifiedSchemaRequiresCompleteCompiledContract(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = db.Close() })
 			statements := map[string][]string{
-				"index":         {`CREATE INDEX synthetic_extra ON review_temporal_checkpoints(evaluated_at)`},
-				"table":         {`CREATE TABLE synthetic_extra(id TEXT PRIMARY KEY)`},
-				"view":          {`CREATE VIEW synthetic_extra AS SELECT * FROM review_temporal_checkpoints`},
-				"sqlite-prefix": {`CREATE TABLE sqliteXextra(id TEXT PRIMARY KEY)`},
-				"predicate":     {`DROP INDEX ux_investment_review_open_episode`, `CREATE UNIQUE INDEX ux_investment_review_open_episode ON investment_review_episodes(rule_id,instrument_id,position_epoch_id) WHERE resolved_at IS NOT NULL`},
+				"index":               {`CREATE INDEX synthetic_extra ON review_temporal_checkpoints(evaluated_at)`},
+				"table":               {`CREATE TABLE synthetic_extra(id TEXT PRIMARY KEY)`},
+				"view":                {`CREATE VIEW synthetic_extra AS SELECT * FROM review_temporal_checkpoints`},
+				"sqlite-prefix":       {`CREATE TABLE sqliteXextra(id TEXT PRIMARY KEY)`},
+				"product-terms-index": {`DROP INDEX ux_product_access_terms_holding`, `CREATE UNIQUE INDEX ux_product_access_terms_holding ON product_access_terms(holding_id) WHERE holding_id IS NOT NULL`},
+				"predicate":           {`DROP INDEX ux_investment_review_open_episode`, `CREATE UNIQUE INDEX ux_investment_review_open_episode ON investment_review_episodes(rule_id,instrument_id,position_epoch_id) WHERE resolved_at IS NOT NULL`},
 			}
 			if change == "table-fk" {
 				var definition string

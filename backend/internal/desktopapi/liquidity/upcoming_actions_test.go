@@ -22,16 +22,16 @@ func TestUpcomingWireArraysNullAndMoney(t *testing.T) {
 	if e = jsoncodec.Unmarshal(b, &wire); e != nil {
 		t.Fatal(e)
 	}
-	if wire["schemaVersion"] != "upcoming-actions/1" || wire["dataChecks"] == nil || wire["scopeWarnings"] == nil {
+	if wire["schemaVersion"] != "upcoming-actions/2" || wire["dataChecks"] == nil || wire["scopeWarnings"] == nil {
 		t.Fatal(string(b))
 	}
 	item := wire["items"].([]any)[0].(map[string]any)
-	for _, k := range []string{"reservationIds", "reservationLabels", "reasonCodes", "assumptions", "targets"} {
+	for _, k := range []string{"reasonCodes", "assumptions", "targets"} {
 		if item[k] == nil {
 			t.Fatalf("null %s", k)
 		}
 	}
-	for _, k := range []string{"anchorOn", "maturityOn", "eligibilityOn", "estimatedReceiptOn", "referenceOn", "productId", "productKind", "sourceRef", "requestedReserve"} {
+	for _, k := range []string{"anchorOn", "maturityOn", "eligibilityOn", "estimatedReceiptOn", "productId", "productKind", "sourceRef"} {
 		if item[k] != nil {
 			t.Fatalf("unknown %s was not null", k)
 		}

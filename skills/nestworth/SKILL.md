@@ -21,10 +21,9 @@ Read only the reference for the request.
 | Add or edit accounts, members, institutions, groups, instruments | `list_*` first, then create/update | [Accounts and instruments](references/accounts-and-instruments.md) |
 | Record buys, sells, dividends, existing holdings, transfers, statement batches | `preview_batch` | [Positions and trades](references/positions-and-trades.md) |
 | Income, spending, interest, transfers, currency exchange, borrowing | `preview_batch` | [Cash and debt](references/cash-and-debt.md) |
-| Read managed deposits, history or liquidity | `get_products`, `get_liquidity_overview` | [Products](references/products.md) |
+| Read managed deposits and history | `get_products`, `list_product_operations` | [Products](references/products.md) |
 | Record a completed managed-product fact | `preview_product_operation` | [Product lifecycle](references/product-lifecycle.md) |
 | Edit managed terms or a locked-product value | `preview_product_terms`, `preview_product_valuation` | [Terms](references/product-terms.md), [value](references/product-valuation.md) |
-| Ordinary liquidity access rules | `preview_save_liquidity_policy` | [Liquidity policy](references/liquidity-policy.md) |
 | Reconcile a balance, fix or undo a record | `preview_reconciliation`, `preview_correction` | [Reconciliation and corrections](references/reconciliation-and-corrections.md) |
 | Prices, fund NAV, FX | `get_market_data`, `import_market_data` | [Market data](references/market-data.md) |
 | Missing or stale data | `scan_data_health` | [Data health](references/data-health.md) |
@@ -53,7 +52,7 @@ Read only the reference for the request.
 | Write interrupted, pending or unknown | `get_operation` and read the actual state; retry only with the same `operationId` and input. See [recovery.md](references/recovery.md) |
 | Data gaps after an import | `scan_data_health`; a successful import is not complete data |
 
-Use the App itself for setup, history starting-point changes, backups, restores and reservation changes. Managed products use their own preview/commit pairs, never general trades. Daily investment reviews never create sell recommendations or ledger entries. These boundaries are detailed in [products.md](references/products.md) and [analysis.md](references/analysis.md).
+Use the App itself for setup, history starting-point changes, backups and restores. Managed products use their own preview/commit pairs, never general trades. Daily investment reviews never create sell recommendations or ledger entries. These boundaries are detailed in [products.md](references/products.md) and [analysis.md](references/analysis.md).
 
 ## Example requests
 

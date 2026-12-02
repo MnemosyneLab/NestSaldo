@@ -100,9 +100,7 @@ func (s *Service) readMarketDataBatch(ctx context.Context, g uint64, in MarketBa
 	if err := validateReadSort(&order, []string{"targetKey", "displayName"}, "targetKey", "asc"); err != nil {
 		return nil, err
 	}
-	if order.HorizonOn != "" {
-		return nil, fail("validation", "market sort does not accept horizonOn")
-	}
+
 	history := ReadSort{}
 	if in.HistorySort != nil {
 		history = *in.HistorySort
@@ -112,9 +110,7 @@ func (s *Service) readMarketDataBatch(ctx context.Context, g uint64, in MarketBa
 		if history.Direction != "" && history.Direction != "asc" && history.Direction != "desc" {
 			return nil, fail("validation", "invalid history sort direction")
 		}
-		if history.HorizonOn != "" {
-			return nil, fail("validation", "history sort does not accept horizonOn")
-		}
+
 	}
 	return s.buildRead(ctx, g, in.Limit, func(ctx context.Context) (readCapture, error) {
 		r, err := s.app.ReadMarketDataBatch(ctx, request)

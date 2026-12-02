@@ -99,8 +99,8 @@ func TestHTTPDiscoveryAndReadOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(listed.Tools) != 45 {
-		t.Fatalf("tools=%d", len(listed.Tools))
+	if want := len(loadDiscoveryContract(t)[ReadOnly]); len(listed.Tools) != want {
+		t.Fatalf("discovered %d read-only tools, want %d", len(listed.Tools), want)
 	}
 	for _, tool := range listed.Tools {
 		if strings.HasPrefix(tool.Name, "create_") {

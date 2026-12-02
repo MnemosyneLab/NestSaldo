@@ -6,8 +6,20 @@ import (
 	"strings"
 )
 
-func verifyReconciliationSchema(ctx context.Context, query schemaQuery) error {
+func reconciliationSchemaWithProductTriggers() ([]byte, error) {
 	raw, err := schemaFS.ReadFile("reconciliation_schema.sql")
+	if err != nil {
+		return nil, err
+	}
+	triggers, err := schemaFS.ReadFile("product_access_triggers.sql")
+	if err != nil {
+		return nil, err
+	}
+	return append(raw, triggers...), nil
+}
+
+func verifyReconciliationSchema(ctx context.Context, query schemaQuery) error {
+	raw, err := reconciliationSchemaWithProductTriggers()
 	if err != nil {
 		return err
 	}
