@@ -83,7 +83,8 @@ struct ChartPanel<Plot: View>: View {
     }
 
     private var dataTable: some View {
-        Table(rows, selection: selection) {
+        let hasDataColumns = !dataColumns.isEmpty
+        return Table(rows, selection: selection) {
             TableColumn(itemHeading ?? strings.catalog("catalog.charts.item")) { row in
                 Text(row.label)
                     .accessibilityIdentifier("chart-row-" + row.id)
@@ -104,7 +105,7 @@ struct ChartPanel<Plot: View>: View {
             }.width(min: 75, ideal: 90)
         }
         .frame(height: min(240, CGFloat(rows.count * 26 + 32)))
-        .onGeometryChange(for: Bool.self) { !dataColumns.isEmpty && $0.size.width >= 590 } action: { wideTable = $0 }
+        .onGeometryChange(for: Bool.self) { hasDataColumns && $0.size.width >= 590 } action: { wideTable = $0 }
         .accessibilityIdentifier("chart-data-table")
     }
 
