@@ -297,7 +297,6 @@
 "catalog.charts.liabilitiesSubtitle" = "環形面積使用餘額絕對值，明細保留負債符號。";
 "catalog.charts.compositionSample" = "組成範例";
 "catalog.charts.crowded" = "展開資產類別";
-"catalog.charts.compositionFallback" = "橫條圖顯示可繪製的類別。";
 "catalog.charts.compositionExcluded" = "%1$@ 個零餘額 · %2$@ 個暫無可繪製餘額";
 "catalog.charts.noSlices" = "沒有可繪製的餘額";
 "catalog.charts.mortgage" = "房貸";
@@ -1861,3 +1860,11 @@
 "onboarding.group.members" = "成員";
 "onboarding.group.ledger" = "帳本設定";
 "onboarding.group.household" = "家庭";
+
+"catalog.charts.noValues" = "尚無可繪製的數值";
+"catalog.overview.composition.category" = "類別";
+"catalog.overview.composition.amount" = "金額";
+"catalog.overview.composition.share" = "佔比";
+"catalog.overview.composition.shareBasis" = "佔比以本側已估值分項的合計為分母。";
+"catalog.overview.trendUnavailableGaps" = "缺口表示當天沒有可用的淨資產估值。";
+"catalog.overview.trendProvisionalLinks" = "菱形表示暫定估值，連接暫定點的線段用虛線。";

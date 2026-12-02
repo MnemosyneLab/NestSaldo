@@ -95,20 +95,6 @@ enum OverviewGrain: String, CaseIterable {
     case daily, weekly, monthly
 }
 
-enum OverviewCompositionSide: String, CaseIterable {
-    case assets, liabilities
-
-    var title: AppText { self == .assets ? .assets : .liabilities }
-
-    func items(_ overview: Overview) -> [OverviewBreakdown] {
-        self == .assets ? overview.assetsByType : overview.liabilitiesByType
-    }
-
-    func value(_ overview: Overview) -> Valuation {
-        self == .assets ? overview.displayValuation.assets : overview.displayValuation.liabilities
-    }
-}
-
 enum OverviewBreakdownDimension: String, CaseIterable {
     case institution, accountType, member, group
 
@@ -400,18 +386,21 @@ struct OverviewScreen: View {
                     DailyTrendChart(points: shown, dates: dates, valueTitle: strings.text(.netWorth),
                                     accessibilityTitle: strings.text(.trendCurrency, page.overview.currency),
                                     strings: strings, selection: selection,
-                                    groupedDates: navigation.grain != .daily)
+                                    groupedDates: navigation.grain != .daily,
+                                    overviewConnections: OverviewTrendConnection.make(daily: all, shown: shown))
                 } else {
                     Label(strings.text(.trendEmpty), systemImage: "chart.xyaxis.line")
                         .foregroundStyle(.secondary).padding(.vertical, 22)
                         .accessibilityIdentifier("trend-unavailable")
                 }
-                Text(all.contains(where: { $0.row.coordinate == nil }) ? strings.text(.trendGaps) :
-                     copy("valuesInCurrency", page.overview.currency))
+                let hasGaps = all.contains { $0.row.coordinate == nil } || zip(all, all.dropFirst()).contains {
+                    NetWorthTrend.civilCalendar.date(byAdding: .day, value: 1, to: $0.date) != $1.date
+                }
+                Text(hasGaps ? copy("trendUnavailableGaps") : copy("valuesInCurrency", page.overview.currency))
                     .font(.caption).foregroundStyle(.secondary)
                     .accessibilityIdentifier("trend-caption")
                 if all.contains(where: { $0.row.state == .provisional && $0.row.coordinate != nil }) {
-                    Label(strings.catalog("catalog.charts.provisionalLegend"), systemImage: "diamond.fill")
+                    Label(copy("trendProvisionalLinks"), systemImage: "diamond.fill")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

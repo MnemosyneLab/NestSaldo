@@ -17,6 +17,15 @@ struct CategoryBarChart: View {
     var body: some View {
         let categories = rows.map(\.id)
         let labels = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0.label) })
+        if rows.contains(where: { $0.coordinate != nil }) {
+            orientedChart(categories: categories, labels: labels)
+        } else {
+            ContentUnavailableView(strings.catalog("catalog.charts.noValues"), systemImage: "chart.bar")
+        }
+    }
+
+    @ViewBuilder
+    private func orientedChart(categories: [String], labels: [String: String]) -> some View {
         switch orientation {
         case .horizontal:
             chart
@@ -43,7 +52,7 @@ struct CategoryBarChart: View {
                     selection = row(at: proxy.value(atX: location.x, as: String.self))?.id
                 }
                 .frame(height: 205)
-                .accessibilityIdentifier("catalog-category-bar-chart")
+                .accessibilityIdentifier("catalog-category-column-chart")
         }
     }
 
@@ -139,22 +148,16 @@ struct CategoryDonutChart: View {
     var body: some View {
         let plot = CategoryDonutPlot(rows: rows, side: side)
         VStack(alignment: .leading, spacing: 10) {
-            switch plot.presentation {
-            case .sectors(let slices) where slices.isEmpty:
+            if plot.slices.isEmpty {
                 ContentUnavailableView(strings.catalog("catalog.charts.noSlices"), systemImage: "chart.pie")
-            case .bars(let eligibleRows):
-                Text(strings.catalog("catalog.charts.compositionFallback"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                CategoryBarChart(rows: eligibleRows, orientation: .horizontal, strings: strings, selection: $selection)
-            case .sectors(let slices):
-                sectors(slices)
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) { legend(slices) }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 125), alignment: .leading)], alignment: .leading) {
-                        legend(slices)
-                    }
+            } else {
+                sectors(plot.slices)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 125, maximum: 178), spacing: 10, alignment: .leading)],
+                          alignment: .leading, spacing: 10) {
+                    legend(plot.slices)
                 }
+                .frame(maxWidth: 620, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
             }
             if plot.zeroCount > 0 || plot.unplottedCount > 0 {
                 Text(strings.catalog("catalog.charts.compositionExcluded",
@@ -168,9 +171,8 @@ struct CategoryDonutChart: View {
     private func sectors(_ slices: [Slice]) -> some View {
         Chart(Array(slices.enumerated()), id: \.element.id) { index, slice in
             SectorMark(angle: .value(strings.text(.composition), slice.sectorSize),
-                       innerRadius: .ratio(0.60), angularInset: 1.4)
-                .cornerRadius(3)
-                .foregroundStyle(CategoryChartStyle.tint(slice.row, color: palette.categorySeries(index),
+                       innerRadius: .ratio(0.60))
+                .foregroundStyle(CategoryChartStyle.tint(slice.row, color: palette.donutSeries(index),
                                                          selection: hover?.detail.id ?? selection))
                 .accessibilityLabel(slice.row.label)
                 .accessibilityValue(CategoryChartStyle.valueLabel(slice.row, strings: strings))
@@ -178,10 +180,10 @@ struct CategoryDonutChart: View {
         .frame(height: 200)
         .chartPlotInteractions(hover: $hover, detail: { proxy, location in
             guard let slice = slice(at: location, proxy: proxy, in: slices) else { return nil }
-            let total = slices.reduce(0) { $0 + $1.sectorSize }
-            let share = MoneyText.axis(slice.sectorSize / total * 100, strings: strings, percentage: true)
-            let row = slice.row.hoverDetail(strings)
-            return .init(id: row.id, title: row.title, lines: [slice.row.hoverValue(strings), share, strings.text(slice.row.state.label)])
+            let row = slice.row
+            let share = row.shareRatio.map { MoneyText.ratio($0, strings: strings) }
+            return .init(id: row.id, title: row.label,
+                         lines: [row.hoverValue(strings), share, row.qualityText(strings)].compactMap { $0 })
         }) { proxy, location in
             if let slice = slice(at: location, proxy: proxy, in: slices) { selection = slice.id }
         }
@@ -193,28 +195,40 @@ struct CategoryDonutChart: View {
             Button {
                 selection = selection == slice.id ? nil : slice.id
             } label: {
-                Label {
-                    HStack(spacing: 4) {
-                        Text(slice.row.label).lineLimit(1)
-                        if slice.row.state == .provisional {
-                            Image(systemName: "clock")
-                                .help(strings.text(.provisional))
-                                .accessibilityHidden(true)
-                        }
-                    }
-                } icon: {
+                HStack(alignment: .top, spacing: 6) {
                     Circle()
-                        .fill(CategoryChartStyle.tint(slice.row, color: palette.categorySeries(index), selection: hover?.detail.id ?? selection))
+                        .fill(palette.donutSeries(index))
                         .frame(width: 8, height: 8)
+                        .padding(.top, 4)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(slice.row.label)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(slice.row.hoverValue(strings))
+                            .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    if slice.row.state == .partial || slice.row.state == .provisional {
+                        Image(systemName: slice.row.state == .partial ? "exclamationmark.circle" : "clock")
+                            .font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
+                    }
                 }
+                .padding(3)
+                .themedSelection(selection == slice.id)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(slice.row.label)
+            .help(legendDetail(slice.row))
             .accessibilityLabel(slice.row.label)
-            .accessibilityValue(CategoryChartStyle.valueLabel(slice.row, strings: strings))
+            .accessibilityValue(legendDetail(slice.row))
             .accessibilityAddTraits(selection == slice.id ? .isSelected : [])
             .accessibilityIdentifier("catalog-chart-legend-\(slice.id)")
         }
+    }
+
+    private func legendDetail(_ row: FinancialChartRow) -> String {
+        let share = row.shareRatio.map { MoneyText.ratio($0, strings: strings) }
+        return [row.amount?.exactDescription, share, row.qualityText(strings)]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 
     private func slice(at location: CGPoint, proxy: ChartProxy, in slices: [Slice]) -> Slice? {
@@ -224,13 +238,9 @@ struct CategoryDonutChart: View {
         guard distance > radius * 0.6, distance < radius,
               let angle = proxy.value(atAngle: proxy.angle(at: location), as: Double.self), angle >= 0 else { return nil }
         var end = 0.0
-        let gap = slices.count > 1 ? slices.reduce(0) { $0 + $1.sectorSize } * 1.4 / (2 * .pi * distance) : 0
         for slice in slices {
-            let start = end
             end += slice.sectorSize
-            if angle <= end {
-                return angle - start >= gap && end - angle >= gap ? slice : nil
-            }
+            if angle <= end { return slice }
         }
         return nil
     }
@@ -238,13 +248,15 @@ struct CategoryDonutChart: View {
 
 private enum CategoryChartStyle {
     static func tint(_ row: FinancialChartRow, color: Color, selection: String?) -> Color {
-        let qualityOpacity = row.state == .provisional ? 0.58 : 1
+        let qualityOpacity = row.state == .provisional ? 0.76 : 1
         return color.opacity(qualityOpacity * (selection == nil || selection == row.id ? 1 : 0.32))
     }
 
     static func valueLabel(_ row: FinancialChartRow, strings: AppLocalization) -> String {
         let value = row.percentage.map { MoneyText.percentage($0, strings: strings) } ?? row.amount?.display(strings) ?? strings.text(.unavailable)
-        if row.state == .provisional { return strings.text(.joinedDetails, value, strings.text(.provisional)) }
+        if row.state == .provisional || row.state == .partial {
+            return strings.text(.joinedDetails, value, row.qualityText(strings))
+        }
         return value
     }
 }

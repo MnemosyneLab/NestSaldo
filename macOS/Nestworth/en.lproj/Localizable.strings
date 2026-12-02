@@ -297,7 +297,6 @@
 "catalog.charts.liabilitiesSubtitle" = "Sector sizes show absolute balances. Details retain the liability sign.";
 "catalog.charts.compositionSample" = "Composition sample";
 "catalog.charts.crowded" = "Expanded asset categories";
-"catalog.charts.compositionFallback" = "Plottable categories are shown as horizontal bars.";
 "catalog.charts.compositionExcluded" = "%1$@ zero balances · %2$@ without a plottable balance";
 "catalog.charts.noSlices" = "No balances to plot";
 "catalog.charts.mortgage" = "Mortgage";
@@ -1861,3 +1860,11 @@
 "onboarding.group.members" = "Members";
 "onboarding.group.ledger" = "Ledger settings";
 "onboarding.group.household" = "Household";
+
+"catalog.charts.noValues" = "No values to plot";
+"catalog.overview.composition.category" = "Category";
+"catalog.overview.composition.amount" = "Amount";
+"catalog.overview.composition.share" = "Share";
+"catalog.overview.composition.shareBasis" = "Shares use the sum of valued categories for this side.";
+"catalog.overview.trendUnavailableGaps" = "Gaps mark days without a usable net worth estimate.";
+"catalog.overview.trendProvisionalLinks" = "Diamonds mark provisional estimates. Dashed lines touch provisional estimates.";

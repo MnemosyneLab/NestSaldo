@@ -73,7 +73,11 @@ struct DonutChartExample: View {
     @State private var sample: Sample = .assets
 
     var body: some View {
-        let rows = sampleRows
+        let rows = sampleRows.map { source in
+            var row = source
+            row.shareRatio = sampleShares[row.id]
+            return row
+        }
         VStack(alignment: .leading, spacing: 12) {
             Picker(strings.catalog("catalog.charts.compositionSample"), selection: $sample) {
                 Text(strings.text(.assets)).tag(Sample.assets)
@@ -94,6 +98,36 @@ struct DonutChartExample: View {
         }
     }
 
+    // Authoritative sample fractions for the same valued inputs shown below.
+    private var sampleShares: [String: String] {
+        switch sample {
+        case .assets: [
+                "cash": "0.48252773763787392381",
+                "stock": "0.32848223178729212269",
+                "bond": "0.12733370854332784101",
+                "metal": "0.061656322031506112487",
+                "receivable": "0E+4",
+            ]
+        case .expanded: [
+                "cash": "0.36682432640354629455",
+                "stock": "0.24971678105132259530",
+                "bond": "0.096800863912046938841",
+                "metal": "0.046871997262675359860",
+                "receivable": "0E+4",
+                "pension": "0.095781907449814865800",
+                "property": "0.071326952356245112830",
+                "etf": "0.053316896886293221840",
+                "collectible": "0.019360172782409387768",
+                "fund": "0.00000010189564622320730404",
+            ]
+        case .liabilities: [
+                "mortgage": "0.80154632555033263980",
+                "creditCard": "0.19845367444966736020",
+                "autoLoan": "0E+3",
+            ]
+        }
+    }
+
     private var sampleRows: [FinancialChartRow] {
         switch sample {
         case .assets: assetRows
@@ -110,7 +144,7 @@ struct DonutChartExample: View {
                 asset("property", title: .assetProperty, amount: "70"),
                 asset("etf", title: .assetETF, amount: "52.325"),
                 asset("collectible", title: .assetCollectible, amount: "19"),
-                asset("fund", title: .assetFund, amount: "9")
+                asset("fund", title: .assetFund, amount: "0.0001")
             ]
         }
     }

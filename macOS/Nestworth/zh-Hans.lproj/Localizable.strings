@@ -297,7 +297,6 @@
 "catalog.charts.liabilitiesSubtitle" = "环形面积使用余额绝对值，明细保留负债符号。";
 "catalog.charts.compositionSample" = "构成样例";
 "catalog.charts.crowded" = "展开资产类别";
-"catalog.charts.compositionFallback" = "横条图显示可绘制的类别。";
 "catalog.charts.compositionExcluded" = "%1$@ 个零余额 · %2$@ 个暂无可绘制余额";
 "catalog.charts.noSlices" = "没有可绘制的余额";
 "catalog.charts.mortgage" = "房贷";
@@ -1861,3 +1860,11 @@
 "onboarding.group.members" = "成员";
 "onboarding.group.ledger" = "账本设置";
 "onboarding.group.household" = "家庭";
+
+"catalog.charts.noValues" = "暂无可绘制的数值";
+"catalog.overview.composition.category" = "类别";
+"catalog.overview.composition.amount" = "金额";
+"catalog.overview.composition.share" = "占比";
+"catalog.overview.composition.shareBasis" = "占比以本侧已估值分项的合计为分母。";
+"catalog.overview.trendUnavailableGaps" = "缺口表示当天没有可用的净资产估值。";
+"catalog.overview.trendProvisionalLinks" = "菱形表示暂定估值，连接暂定点的线段用虚线。";

@@ -11,6 +11,7 @@ struct DailyTrendChart: View {
     var accessibilityID = "net-worth-chart"
     var percentageAxis = false
     var groupedDates = false
+    var overviewConnections: [OverviewTrendConnection]? = nil
     @State private var hover: ChartHover?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.themePalette) private var palette
@@ -30,9 +31,16 @@ struct DailyTrendChart: View {
             let highlightedDate = hoveringDate ?? points.first(where: { $0.id == selection })?.date
 
             Chart {
+                ForEach(overviewConnections ?? []) { edge in
+                    overviewLine(edge, color: edge.provisional ? ProductTone.warning.color(in: colorScheme) : palette.series)
+                }
                 ForEach(Array(points.enumerated()), id: \.offset) { _, point in
                     if let value = point.row.coordinate {
-                        if point.row.state == .verified {
+                        if point.row.state == .verified, overviewConnections != nil {
+                            let mark = PointMark(x: .value(strings.text(.chartDate), point.date), y: .value(valueTitle, value))
+                                .symbol(.circle).symbolSize(20).foregroundStyle(palette.series)
+                            accessible(mark, point)
+                        } else if point.row.state == .verified {
                             let mark = LineMark(x: .value(strings.text(.chartDate), point.date), y: .value(valueTitle, value),
                                      series: .value(strings.text(.chartSegment), point.segment))
                                 .lineStyle(StrokeStyle(lineWidth: 2.25, lineCap: .round))
@@ -121,6 +129,21 @@ struct DailyTrendChart: View {
         .frame(height: 205)
         .onChange(of: dates) { hover = nil }
         .onChange(of: valueTitle) { hover = nil }
+    }
+
+    @ChartContentBuilder
+    private func overviewLine(_ edge: OverviewTrendConnection, color: Color) -> some ChartContent {
+        if let start = edge.start.row.coordinate, let end = edge.end.row.coordinate {
+            Plot {
+                LineMark(x: .value(strings.text(.chartDate), edge.start.date), y: .value(valueTitle, start),
+                         series: .value(strings.text(.chartSegment), edge.id))
+                LineMark(x: .value(strings.text(.chartDate), edge.end.date), y: .value(valueTitle, end),
+                         series: .value(strings.text(.chartSegment), edge.id))
+            }
+            .lineStyle(StrokeStyle(lineWidth: 2.25, lineCap: .round, dash: edge.provisional ? [5, 4] : []))
+            .foregroundStyle(color)
+            .accessibilityHidden(true)
+        }
     }
 
     @ChartContentBuilder
