@@ -2,7 +2,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
-kind="${1:?expected accounts, activity, investments, maintenance, wealth-history, asset-changes, directory, local-data, preferences or external-mcp}"
+kind="${1:?expected accounts, activity, investments, maintenance, wealth-history, asset-changes, return-analysis, directory, local-data, preferences or external-mcp}"
 app="$root/macOS/Nestworth"
 scenarios=(complete empty)
 mutation_scenario=complete
@@ -38,6 +38,11 @@ case "$kind" in
         source=AssetChangesBridgeChecks
         clients=("$app/AssetChangesClient.swift" "$app/WealthHistoryClient.swift" "$app/MaintenanceClient.swift")
         scenarios=(asset-changes asset-changes-balanced partial accounts-empty)
+        cases=("${scenarios[@]}") ;;
+    return-analysis)
+        source=ReturnAnalysisBridgeChecks
+        clients=("$app/ReturnAnalysisClient.swift" "$app/AssetChangesClient.swift" "$app/WealthHistoryClient.swift" "$app/MaintenanceClient.swift")
+        scenarios=(asset-changes-balanced partial wealth-boundary accounts-empty)
         cases=("${scenarios[@]}") ;;
     directory)
         source=DirectoryBridgeChecks
@@ -110,7 +115,7 @@ run_checks() {
     digest_scope=""
     case "$kind" in
         wealth-history) digest_scope=all ;;
-        asset-changes) digest_scope=source ;;
+        asset-changes|return-analysis) digest_scope=source ;;
     esac
     for check in "${cases[@]}"; do
         scenario="$mutation_scenario"

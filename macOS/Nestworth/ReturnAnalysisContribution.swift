@@ -1,0 +1,455 @@
+import SwiftUI
+
+struct ReturnContributionSelection: Equatable {
+    var returnType = "total_return"
+    var groupBy = "instrument"
+    var ordering = "amount_desc"
+    var direction = "all"
+    var limit = 10
+    var search = ""
+    var row: String?
+}
+
+struct ReturnAnalysisContribution: View {
+    let paths: LedgerPaths
+    let query: AssetChangesQuery
+    let strings: AppLocalization
+    let catalog: AssetChangesContext
+    let revision: Int
+    @Binding var selection: ReturnContributionSelection
+    let openLedger: (ReturnAnalysisContributionItem.HistoryHint) -> Void
+
+    private struct Request: Equatable {
+        let query: AssetChangesQuery
+        let type, group, sort: String
+        let revision, retry: Int
+    }
+
+    private struct Detail: Identifiable {
+        let row: ReturnAnalysisContributionRow
+        let type, group: String
+        var id: String { row.key }
+    }
+
+    @State private var loaded: Request?
+    @State private var result: ReturnAnalysisContributionResult?
+    @State private var failed: Request?
+    @State private var retry = 0
+    @State private var detail: Detail?
+    @State private var pendingLedger: ReturnAnalysisContributionItem.HistoryHint?
+
+    private let types = ["total_return", "realized", "dividend_interest"]
+    private var groups: [String] {
+        selection.returnType == "realized" ? ["instrument", "account"] : ["instrument", "account", "currency", "asset_class"]
+    }
+    private var ordering: [String] {
+        selection.returnType == "total_return"
+            ? ["amount_desc", "amount_asc", "rate_desc", "rate_asc", "name_asc"]
+            : ["amount_desc", "amount_asc", "name_asc"]
+    }
+    private var request: Request {
+        Request(query: query, type: selection.returnType, group: selection.groupBy, sort: selection.ordering,
+                revision: revision, retry: retry)
+    }
+
+    var body: some View {
+        let request = request
+        SectionPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(strings.performance("contributionTitle")).font(.headline).accessibilityAddTraits(.isHeader)
+                choices
+                if loaded == request, let result {
+                    content(result)
+                } else if failed == request {
+                    ReturnAnalysisRetry(title: strings.performance("contributionError"), strings: strings) { retry += 1 }
+                } else {
+                    ProgressView(strings.performance("loading")).frame(maxWidth: .infinity, minHeight: 120)
+                }
+            }
+        }
+        .id("return-contribution")
+        .accessibilityIdentifier("return-contribution-view")
+        .task(id: request) { await load(request) }
+        .sheet(item: $detail, onDismiss: {
+            if let pendingLedger {
+                self.pendingLedger = nil
+                openLedger(pendingLedger)
+            }
+        }) { detail in
+            ReturnContributionInspector(paths: paths, query: query, type: detail.type, group: detail.group, row: detail.row,
+                                        strings: strings, catalog: catalog, dismiss: { self.detail = nil },
+                                        openLedger: { hint in
+                                            pendingLedger = hint
+                                            self.detail = nil
+                                        })
+        }
+    }
+
+    private var choices: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 15) { typePicker.fixedSize(); groupPicker.fixedSize(); orderPicker.fixedSize() }
+            VStack(alignment: .leading, spacing: 7) { typePicker; groupPicker; orderPicker }
+        }
+    }
+
+    private var typePicker: some View {
+        Picker(strings.performance("returnType"), selection: Binding {
+            selection.returnType
+        } set: { type in
+            var updated = selection
+            updated.returnType = type
+            if type == "realized", !["instrument", "account"].contains(updated.groupBy) { updated.groupBy = "instrument" }
+            if type != "total_return", updated.ordering.hasPrefix("rate_") { updated.ordering = "amount_desc" }
+            updated.row = nil
+            selection = updated
+        }) {
+            ForEach(types, id: \.self) { type in Text(strings.performance("type." + type)).tag(type) }
+        }
+        .accessibilityIdentifier("return-contribution-type")
+    }
+
+    private var groupPicker: some View {
+        Picker(strings.performance("groupBy"), selection: $selection.groupBy) {
+            ForEach(groups, id: \.self) { group in Text(strings.performance("group." + group)).tag(group) }
+        }
+        .onChange(of: selection.groupBy) { selection.row = nil }
+        .accessibilityIdentifier("return-contribution-group")
+    }
+
+    private var orderPicker: some View {
+        Picker(strings.performance("sort"), selection: $selection.ordering) {
+            ForEach(ordering, id: \.self) { sort in Text(strings.performance("sort." + sort)).tag(sort) }
+        }
+        .accessibilityIdentifier("return-contribution-sort")
+    }
+
+    @ViewBuilder
+    private func content(_ result: ReturnAnalysisContributionResult) -> some View {
+        let rows = result.rows ?? []
+        let orderedRanks = rankedRows(rows.filter(directionMatches))
+        let ranked = orderedRanks.prefix(selection.limit == 0 ? orderedRanks.count : selection.limit)
+        let table = rows.filter(searchMatches)
+        let scale = ranked.compactMap { $0.amount.flatMap { Double($0.amount) } }
+            .filter(\.isFinite).map(abs).max() ?? 0
+
+        if result.status != "ok" || result.summary.amountStatus != "complete" {
+            let label = selection.returnType == "realized" && query.memberId != nil
+                ? strings.performance("realizedMemberUnavailable")
+                : strings.performanceAmountStatus(result.summary.amountStatus)
+            Label(label, systemImage: "exclamationmark.circle")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+        if result.valuationForced != nil {
+            Text(strings.performance("forcedValuation")).font(.caption).foregroundStyle(.secondary)
+        }
+        HStack(spacing: 14) {
+            LabeledContent(strings.performance("contributionTotal")) {
+                Text(strings.assetAmount(result.summary.total, signed: true)).monospacedDigit().fontWeight(.semibold)
+            }
+            if selection.returnType == "total_return" {
+                Text(strings.performanceCoverage(result.ratedDays, result.totalDays))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityIdentifier("return-contribution-total")
+        if let positive = result.summary.positive, let negative = result.summary.negative {
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    LabeledContent(strings.performance("direction.positive"), value: strings.assetAmount(positive, signed: true))
+                    LabeledContent(strings.performance("direction.negative"), value: strings.assetAmount(negative, signed: true))
+                }
+                VStack(alignment: .leading, spacing: 5) {
+                    LabeledContent(strings.performance("direction.positive"), value: strings.assetAmount(positive, signed: true))
+                    LabeledContent(strings.performance("direction.negative"), value: strings.assetAmount(negative, signed: true))
+                }
+            }
+            .font(.caption).monospacedDigit()
+            .foregroundStyle(.secondary)
+        }
+        if !rows.isEmpty {
+            contributionControls
+        }
+        if !ranked.isEmpty {
+            VStack(spacing: 5) {
+                ForEach(ranked) { row in
+                    rankingRow(row, scale: scale)
+                }
+            }
+            .accessibilityIdentifier("return-contribution-ranking")
+        } else {
+            Text(strings.performance("contributionEmpty"))
+                .font(.callout).foregroundStyle(.secondary)
+        }
+        if !(result.rows ?? []).isEmpty {
+            DisclosureGroup(strings.catalog("catalog.charts.data")) {
+                TextField(strings.performance("search"), text: $selection.search)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("return-contribution-search")
+                LazyVStack(spacing: 0) {
+                    ForEach(table) { row in
+                        if row.id != table.first?.id { Divider().accessibilityHidden(true) }
+                        Button { open(row) } label: {
+                            tableRow(row)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selection.row == row.id ? .isSelected : [])
+                        .accessibilityIdentifier("return-contribution-table-" + row.id)
+                    }
+                }
+                if table.isEmpty {
+                    Text(strings.performance("noMatches")).font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityIdentifier("return-contribution-table")
+        }
+    }
+
+    private var contributionControls: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                directionPicker.fixedSize()
+                Spacer(minLength: 6)
+                limitPicker.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 6) { directionPicker; limitPicker }
+        }
+    }
+
+    private var directionPicker: some View {
+        Picker(strings.performance("direction"), selection: $selection.direction) {
+            ForEach(["all", "positive", "negative"], id: \.self) { key in
+                Text(strings.performance("direction." + key)).tag(key)
+            }
+        }
+        .accessibilityIdentifier("return-contribution-direction")
+    }
+
+    private var limitPicker: some View {
+        Picker(strings.performance("rankLimit"), selection: $selection.limit) {
+            Text(strings.performance("topCount", strings.count(10))).tag(10)
+            Text(strings.performance("topCount", strings.count(20))).tag(20)
+            Text(strings.performance("direction.all")).tag(0)
+        }
+        .accessibilityIdentifier("return-contribution-limit")
+    }
+
+    private func rankingRow(_ row: ReturnAnalysisContributionRow, scale: Double) -> some View {
+        Button { open(row) } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                tableRow(row)
+                if let amount = row.amount, let number = Double(amount.amount), number.isFinite && scale > 0 {
+                    ContributionBar(value: number, scale: scale)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, 5).padding(.vertical, 2)
+            .background(selection.row == row.id ? Color.accentColor.opacity(0.12) : Color.clear, in: .rect(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selection.row == row.id ? .isSelected : [])
+        .accessibilityIdentifier("return-contribution-row-" + row.id)
+    }
+
+    private func tableRow(_ row: ReturnAnalysisContributionRow) -> some View {
+        let label = contributionName(row.key, label: row.label, group: selection.groupBy, catalog: catalog, strings: strings)
+        return HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Text(label).lineLimit(2).help(label)
+            Spacer(minLength: 7)
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(strings.assetAmount(row.amount, signed: true)).monospacedDigit()
+                    .help(row.amount.map { $0.amount + " " + $0.currency } ?? strings.text(.unavailable))
+                if selection.returnType == "total_return" {
+                    Text(strings.performanceRate(row.rate))
+                        .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        .help(row.rate ?? strings.performanceRateReason(row.rateMissingReason, rated: row.ratedDays, total: row.totalDays))
+                }
+            }
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+    }
+
+    private func rankedRows(_ rows: [ReturnAnalysisContributionRow]) -> [ReturnAnalysisContributionRow] {
+        let locale = Locale(identifier: "en_US_POSIX")
+        // Ranking orders the existing signed amounts by magnitude. Swift does
+        // not produce totals, ratios, or derived contributions from these rows.
+        return rows.enumerated().map { index, row in
+            let amount = row.amount.flatMap { Decimal(string: $0.amount, locale: locale) }
+            return (row: row, index: index, magnitude: amount.map { $0.magnitude })
+        }.sorted {
+            switch ($0.magnitude, $1.magnitude) {
+            case let (left?, right?) where left != right: left > right
+            case (_?, nil): true
+            case (nil, _?): false
+            default: $0.index < $1.index
+            }
+        }.map(\.row)
+    }
+
+    private func directionMatches(_ row: ReturnAnalysisContributionRow) -> Bool {
+        if selection.direction == "all" { return true }
+        guard let amount = row.amount else { return false }
+        let sign = MoneyText.direction(of: amount.amount)
+        return selection.direction == "positive" ? sign > 0 : sign < 0
+    }
+
+    private func searchMatches(_ row: ReturnAnalysisContributionRow) -> Bool {
+        let terms = selection.search.split(whereSeparator: \.isWhitespace)
+        let label = contributionName(row.key, label: row.label, group: selection.groupBy, catalog: catalog, strings: strings)
+        return terms.allSatisfy { label.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive], locale: strings.locale) != nil }
+    }
+
+    private func open(_ row: ReturnAnalysisContributionRow) {
+        selection.row = row.id
+        detail = Detail(row: row, type: selection.returnType, group: selection.groupBy)
+    }
+
+    private func load(_ request: Request) async {
+        failed = nil
+        do {
+            let response = try await ReturnAnalysisClient.contribution(paths, request.query, returnType: request.type,
+                                                                      groupBy: request.group, ordering: request.sort)
+            try Task.checkCancellation()
+            guard self.request == request else { return }
+            result = response
+            loaded = request
+        } catch {
+            if !Task.isCancelled, self.request == request { failed = request }
+        }
+    }
+}
+
+private struct ContributionBar: View {
+    let value, scale: Double
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        GeometryReader { geometry in
+            let half = geometry.size.width / 2
+            let width = CGFloat(abs(value) / scale) * half
+            let tone: ProductTone = value < 0 ? .loss : value == 0 ? .neutral : .success
+            ZStack(alignment: .leading) {
+                Rectangle().fill(.secondary.opacity(0.4)).frame(width: 1, height: 10).offset(x: half)
+                Capsule().fill(tone.color(in: colorScheme)).frame(width: max(2, width), height: 5)
+                    .offset(x: value < 0 ? half - width : half)
+            }
+        }
+        .frame(height: 10)
+    }
+}
+
+private struct ReturnContributionInspector: View {
+    let paths: LedgerPaths
+    let query: AssetChangesQuery
+    let type, group: String
+    let row: ReturnAnalysisContributionRow
+    let strings: AppLocalization
+    let catalog: AssetChangesContext
+    let dismiss: () -> Void
+    let openLedger: (ReturnAnalysisContributionItem.HistoryHint) -> Void
+
+    @State private var detail: ReturnAnalysisContributionItem?
+    @State private var failure = false
+    @State private var revision = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PageHeader(title: contributionName(row.key, label: row.label, group: group, catalog: catalog, strings: strings),
+                       subtitle: strings.assetPeriod(query.range)) {
+                Button(strings.history("done"), action: dismiss).keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("return-contribution-close")
+            }
+            .padding(16)
+            Divider()
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 9) {
+                    if let detail {
+                        display(detail)
+                    } else if failure {
+                        ReturnAnalysisRetry(title: strings.performance("contributionError"), strings: strings) { revision += 1 }
+                    } else {
+                        ProgressView(strings.performance("loading"))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+            }
+            if let detail, !detail.historyHint.from.isEmpty, !detail.historyHint.to.isEmpty {
+                Divider()
+                VStack(alignment: .leading, spacing: 5) {
+                    if query.assetClass != nil || query.currency != nil || query.memberId != nil || group == "currency" || group == "asset_class" {
+                        Text(strings.performance("relatedLedgerWarning")).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Button(strings.performance("relatedLedger")) { openLedger(detail.historyHint) }
+                        .accessibilityIdentifier("return-contribution-open-ledger")
+                }
+                .padding(16)
+            }
+        }
+        .frame(minWidth: 345, idealWidth: 515, maxWidth: 565, minHeight: 325, idealHeight: 500, maxHeight: 595)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("return-contribution-inspector")
+        .task(id: revision) { await load() }
+    }
+
+    private func display(_ item: ReturnAnalysisContributionItem) -> some View {
+        Group {
+            LabeledContent(strings.performance("returnAmount"), value: strings.assetAmount(item.amount, signed: true))
+            if type == "total_return" {
+                LabeledContent(strings.performance("returnRate"), value: strings.performanceRate(item.rate))
+                    .help(item.rate ?? strings.text(.unavailable))
+                Text(strings.performanceCoverage(item.ratedDays, item.totalDays))
+                    .font(.caption).foregroundStyle(.secondary)
+                if item.rate == nil {
+                    Text(strings.performanceRateReason(item.rateMissingReason, rated: item.ratedDays, total: item.totalDays))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if item.status != "ok" {
+                Text(strings.text(item.available ? .partial : .unavailable)).font(.caption).foregroundStyle(.secondary)
+            }
+            amounts(item.components, title: "components")
+            amounts(item.byAccount, title: "byAccount")
+        }
+        .monospacedDigit()
+    }
+
+    @ViewBuilder
+    private func amounts(_ values: [ReturnAnalysisContributionItem.Component]?, title: String) -> some View {
+        if let values, !values.isEmpty {
+            Text(strings.performance(title)).font(.headline).accessibilityAddTraits(.isHeader)
+            ForEach(values) { value in
+                let name = value.accountId.flatMap(catalog.accountName)
+                    ?? value.instrumentId.flatMap(catalog.instrumentName)
+                    ?? strings.performanceLabel("component", value.key, fallback: value.currency ?? strings.performance("otherComponent"))
+                LabeledContent(name, value: strings.assetAmount(value.amount, signed: true))
+            }
+        }
+    }
+
+    private func load() async {
+        failure = false
+        do {
+            let result = try await ReturnAnalysisClient.contributionItem(paths, query, returnType: type,
+                                                                       groupBy: group, groupKey: row.key)
+            try Task.checkCancellation()
+            detail = result
+        } catch {
+            if !Task.isCancelled { failure = true }
+        }
+    }
+}
+
+private func contributionName(_ key: String, label: String, group: String, catalog: AssetChangesContext,
+                              strings: AppLocalization) -> String {
+    if key == "cash" { return strings.asset("cash") }
+    if key.hasPrefix("cash:") { return strings.asset("currencyCash", String(key.dropFirst(5))) }
+    switch group {
+    case "instrument": return catalog.instrumentName(key) ?? strings.asset("unknownInstrument")
+    case "account": return catalog.accountName(key) ?? strings.asset("unknownAccount")
+    case "asset_class": return strings.assetClass(key)
+    default: return label
+    }
+}

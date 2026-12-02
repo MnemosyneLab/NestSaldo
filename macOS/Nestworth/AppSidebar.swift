@@ -17,6 +17,7 @@ struct AppSidebar: View {
     @StateObject private var maintenanceNavigation = MaintenanceNavigation()
     @StateObject private var historyNavigation = WealthHistoryNavigation()
     @StateObject private var assetChangesNavigation = AssetChangesNavigation()
+    @StateObject private var returnNavigation = ReturnAnalysisNavigation()
     @State private var marketSettingsRequested = false
     @State private var narrowExpanded = false
     @Namespace private var navigationSpace
@@ -95,7 +96,7 @@ struct AppSidebar: View {
             }
             .onChange(of: narrow) { dismissOverlay() }
         }
-        .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory || selection == .accounts || selection == .transactions || selection == .investments || selection == .assetHistory || selection == .assetChanges))
+        .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory || selection == .accounts || selection == .transactions || selection == .investments || selection == .assetHistory || selection == .assetChanges || selection == .returns))
         .containerBackground(windowMaterial, for: .window)
         .onChange(of: settingsRequest) {
             selection = .settings
@@ -256,7 +257,13 @@ struct AppSidebar: View {
         case .assetChanges:
             AssetChangesScreen(paths: paths, strings: strings, navigation: assetChangesNavigation,
                                 openLedger: openAssetChangesLedger, openWealthHistory: openWealthHistoryFromChanges,
-                                returnToHistory: showWealthHistory, openMaintenance: openAssetChangesMaintenance)
+                                returnToHistory: showWealthHistory, openMaintenance: openAssetChangesMaintenance,
+                                openReturns: openReturnsFromChanges, returnToReturns: showReturns)
+        case .returns:
+            ReturnAnalysisScreen(paths: paths, strings: strings, weekStart: windowPreferences.saved?.weekStart ?? "monday",
+                                 navigation: returnNavigation, openAssetChanges: openChangesFromReturns,
+                                 returnToAssetChanges: showAssetChanges, openLedger: openReturnsLedger,
+                                 openMaintenance: openAssetChangesMaintenance)
         case .maintenance:
             MaintenanceScreen(paths: paths, strings: strings, navigation: maintenanceNavigation,
                               openMarketSettings: openMarketSettings, openAccount: openAccount,
@@ -273,6 +280,30 @@ struct AppSidebar: View {
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("page-placeholder")
         }
+    }
+
+    private func showReturns() {
+        selection = .returns
+        dismissOverlay()
+    }
+
+    private func openReturnsFromChanges(_ handoff: ReturnAnalysisNavigation.Handoff) {
+        returnNavigation.open(handoff)
+        showReturns()
+    }
+
+    private func openChangesFromReturns(_ query: AssetChangesQuery) {
+        assetChangesNavigation.openFromReturns(query)
+        showAssetChanges()
+    }
+
+    private func openReturnsLedger(_ hint: ReturnAnalysisContributionItem.HistoryHint) {
+        guard let range = returnNavigation.context?.catalog.localRange(.init(from: hint.from, to: hint.to)) else { return }
+        let kinds = hint.kinds ?? []
+        ledgerNavigation.openHistory(account: hint.accountId, instrument: hint.instrumentId,
+                                     range: range, kind: kinds.count == 1 ? kinds.first : nil)
+        selection = .transactions
+        dismissOverlay()
     }
 
     private func showAssetChanges() {
