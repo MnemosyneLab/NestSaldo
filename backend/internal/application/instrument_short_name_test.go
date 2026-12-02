@@ -136,6 +136,66 @@ func TestShortNameEditsPreserveIdentityAndProjections(t *testing.T) {
 	}
 }
 
+func TestInstrumentMetadataEditsReturnPersistedProviderBinding(t *testing.T) {
+	s, ctx, bootstrap, clock := newOnboardedService(t, "instrument-binding-edits", nil)
+	if _, err := s.CaptureSyntheticOrigin(ctx, "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	boundAt := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
+	clock(boundAt)
+	created, err := s.CreateInstrument(ctx, InstrumentInput{Name: "Synthetic binding", Type: "stock",
+		QuoteCurrency: "CNY", QuoteSource: "provider", ProviderKey: "yahoo_finance", ProviderSymbol: "QA_OLD"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertBinding := func(item domain.Instrument, revision int, effective time.Time) {
+		t.Helper()
+		if item.ProviderBindingRevision != revision || !item.ProviderBindingEffectiveFrom.Equal(effective) {
+			t.Fatalf("binding = %d at %s, want %d at %s", item.ProviderBindingRevision, item.ProviderBindingEffectiveFrom, revision, effective)
+		}
+	}
+
+	clock(boundAt.Add(time.Hour))
+	renamed, err := s.UpdateInstrument(ctx, created.ID, InstrumentInput{ShortName: strPtr("Alias")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertBinding(renamed, 1, boundAt)
+
+	clock(boundAt.Add(2 * time.Hour))
+	manual, err := s.UpdateInstrument(ctx, created.ID, InstrumentInput{QuoteSource: "manual"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertBinding(manual, 1, boundAt)
+
+	clock(boundAt.Add(3 * time.Hour))
+	receipt, err := s.UpdateInstrumentsBatch(ctx, InstrumentMetadataBatchInput{Items: []domain.InstrumentMetadataUpdate{{
+		ID: created.ID.String(), ExpectedMetadataVersion: domain.InstrumentMetadataVersion(manual, false),
+		Changes: domain.InstrumentMetadataChanges{ShortName: []byte(`"Batch alias"`)},
+	}}})
+	if err != nil || receipt.ChangedCount != 1 {
+		t.Fatalf("batch receipt: %+v %v", receipt, err)
+	}
+	batched, err := s.repository.Instrument(ctx, bootstrap.Household.ID, created.ID)
+	if err != nil || batched.ShortName != "Batch alias" {
+		t.Fatalf("batch readback: %+v %v", batched, err)
+	}
+	assertBinding(batched, 1, boundAt)
+
+	reboundAt := boundAt.Add(4 * time.Hour)
+	clock(reboundAt)
+	rebound, err := s.UpdateInstrument(ctx, created.ID, InstrumentInput{QuoteSource: "provider", ProviderSymbol: "QA_NEW"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertBinding(rebound, 2, reboundAt)
+	stored, err := s.repository.Instrument(ctx, bootstrap.Household.ID, created.ID)
+	if err != nil || !reflect.DeepEqual(rebound, stored) {
+		t.Fatalf("updated instrument differs from readback: returned %+v, stored %+v, err %v", rebound, stored, err)
+	}
+}
+
 func TestManagedShortNameUsesContractEditAndSurvivesReload(t *testing.T) {
 	s, ctx := newProductTestService(t, time.Date(2026, 9, 20, 4, 0, 0, 0, time.UTC))
 	account := seedHoldingsCash(t, s, ctx, "150000.01")

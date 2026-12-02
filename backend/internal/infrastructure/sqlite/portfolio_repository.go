@@ -133,8 +133,8 @@ func (r *Repository) CreateInstrumentWithObservation(ctx context.Context, instru
 	})
 }
 
-func (r *Repository) UpdateInstrument(ctx context.Context, instrument domain.Instrument) error {
-	return r.database.WithTx(ctx, func(tx *sql.Tx) error {
+func (r *Repository) UpdateInstrument(ctx context.Context, instrument domain.Instrument) (domain.Instrument, error) {
+	return r.updateInstrumentAndRead(ctx, instrument, func(tx *sql.Tx) error {
 		if err := validateInstrumentBinding(instrument); err != nil {
 			return err
 		}
@@ -149,8 +149,8 @@ func (r *Repository) UpdateInstrument(ctx context.Context, instrument domain.Ins
 	})
 }
 
-func (r *Repository) UpdateInstrumentWithObservation(ctx context.Context, instrument domain.Instrument, observation domain.InstrumentPreferenceObservation) error {
-	return r.database.WithTx(ctx, func(tx *sql.Tx) error {
+func (r *Repository) UpdateInstrumentWithObservation(ctx context.Context, instrument domain.Instrument, observation domain.InstrumentPreferenceObservation) (domain.Instrument, error) {
+	return r.updateInstrumentAndRead(ctx, instrument, func(tx *sql.Tx) error {
 		if err := validateInstrumentBinding(instrument); err != nil {
 			return err
 		}
@@ -171,10 +171,31 @@ func (r *Repository) UpdateInstrumentWithObservation(ctx context.Context, instru
 	})
 }
 
-func (r *Repository) Instrument(ctx context.Context, householdID domain.HouseholdID, id domain.InstrumentID) (domain.Instrument, error) {
-	statement := `SELECT i.id, i.household_id, i.name, i.short_name, i.instrument_type, i.quote_currency, i.symbol, i.market_code, i.country_code, i.isin, i.note, i.icon_key, i.sort_order, i.quote_source, i.provider_key, i.provider_symbol, i.metal_template, i.quantity_unit, i.created_at, i.updated_at, i.archived_at, COALESCE(b.binding_revision, 0), b.effective_from FROM instruments i LEFT JOIN instrument_provider_bindings b ON b.instrument_id = i.id AND b.provider_key = i.provider_key AND b.enabled = 1 WHERE i.id = ? AND i.household_id = ?`
-	row := r.database.SQL.QueryRowContext(ctx, statement, id.String(), householdID.String())
+func (r *Repository) updateInstrumentAndRead(ctx context.Context, instrument domain.Instrument, write func(*sql.Tx) error) (domain.Instrument, error) {
+	var saved domain.Instrument
+	err := r.database.WithTx(ctx, func(tx *sql.Tx) error {
+		if err := write(tx); err != nil {
+			return err
+		}
+		var err error
+		saved, err = instrumentQuery(ctx, tx, instrument.HouseholdID, instrument.ID.String())
+		return err
+	})
+	if err != nil {
+		return domain.Instrument{}, err
+	}
+	return saved, nil
+}
+
+const instrumentSelect = `SELECT i.id, i.household_id, i.name, i.short_name, i.instrument_type, i.quote_currency, i.symbol, i.market_code, i.country_code, i.isin, i.note, i.icon_key, i.sort_order, i.quote_source, i.provider_key, i.provider_symbol, i.metal_template, i.quantity_unit, i.created_at, i.updated_at, i.archived_at, COALESCE(b.binding_revision, 0), b.effective_from FROM instruments i LEFT JOIN instrument_provider_bindings b ON b.instrument_id = i.id AND b.provider_key = i.provider_key AND b.enabled = 1`
+
+func instrumentQuery(ctx context.Context, query queryer, householdID domain.HouseholdID, id string) (domain.Instrument, error) {
+	row := query.QueryRowContext(ctx, instrumentSelect+` WHERE i.id = ? AND i.household_id = ?`, id, householdID.String())
 	return scanInstrumentColumns(row)
+}
+
+func (r *Repository) Instrument(ctx context.Context, householdID domain.HouseholdID, id domain.InstrumentID) (domain.Instrument, error) {
+	return instrumentQuery(ctx, r.database.SQL, householdID, id.String())
 }
 
 func (r *Repository) ListInstruments(ctx context.Context, householdID domain.HouseholdID, includeArchived bool) ([]domain.Instrument, error) {
@@ -787,7 +808,7 @@ func nullableTime(value *time.Time) any {
 }
 
 func listInstrumentsQuery(ctx context.Context, query queryer, householdID domain.HouseholdID, includeArchived bool) ([]domain.Instrument, error) {
-	statement := `SELECT i.id, i.household_id, i.name, i.short_name, i.instrument_type, i.quote_currency, i.symbol, i.market_code, i.country_code, i.isin, i.note, i.icon_key, i.sort_order, i.quote_source, i.provider_key, i.provider_symbol, i.metal_template, i.quantity_unit, i.created_at, i.updated_at, i.archived_at, COALESCE(b.binding_revision, 0), b.effective_from FROM instruments i LEFT JOIN instrument_provider_bindings b ON b.instrument_id = i.id AND b.provider_key = i.provider_key AND b.enabled = 1 WHERE i.household_id = ?`
+	statement := instrumentSelect + ` WHERE i.household_id = ?`
 	if !includeArchived {
 		statement += ` AND i.archived_at IS NULL`
 	}
