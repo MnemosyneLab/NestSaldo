@@ -1123,6 +1123,7 @@
 "catalog.investment.range.all" = "すべての日付";
 "catalog.investment.quote.manual" = "手入力価格";
 "catalog.investment.quote.provider" = "相場情報サービス";
+"catalog.investment.quote.agent" = "エージェント提供価格";
 "catalog.investment.quote.import" = "インポート価格";
 "catalog.investment.quote.derived" = "算出価格";
 "catalog.investment.openLedger" = "帳務記録を開く";

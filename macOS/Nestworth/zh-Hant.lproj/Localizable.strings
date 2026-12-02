@@ -1123,6 +1123,7 @@
 "catalog.investment.range.all" = "全部日期";
 "catalog.investment.quote.manual" = "手動報價";
 "catalog.investment.quote.provider" = "行情服務";
+"catalog.investment.quote.agent" = "代理輸入報價";
 "catalog.investment.quote.import" = "匯入的報價";
 "catalog.investment.quote.derived" = "推算報價";
 "catalog.investment.openLedger" = "開啟帳務紀錄";

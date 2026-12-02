@@ -1123,6 +1123,7 @@
 "catalog.investment.range.all" = "All dates";
 "catalog.investment.quote.manual" = "Manual quote";
 "catalog.investment.quote.provider" = "Market data provider";
+"catalog.investment.quote.agent" = "Agent-supplied quote";
 "catalog.investment.quote.import" = "Imported quote";
 "catalog.investment.quote.derived" = "Derived quote";
 "catalog.investment.openLedger" = "Open Ledger Activity";
