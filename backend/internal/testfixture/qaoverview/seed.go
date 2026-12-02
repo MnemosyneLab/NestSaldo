@@ -29,7 +29,7 @@ type Evidence struct {
 	Scenario     string                                `json:"scenario"`
 	Database     string                                `json:"database"`
 	Settings     string                                `json:"settings"`
-	Overview     portfolio.OverviewDTO                 `json:"overview"`
+	Overview     portfolio.NativeOverviewDTO           `json:"overview"`
 	Trend        portfolio.NetWorthTrendDTO            `json:"trend"`
 	Health       *marketdata.MarketDataHealthReportDTO `json:"health,omitempty"`
 	AssetChanges *AssetChangesEvidence                 `json:"assetChanges,omitempty"`
@@ -101,7 +101,7 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 		result.Health = &dto
 	}
 	service := portfolio.NewService(app)
-	result.Overview, err = service.Overview(ctx, account.AccountFilterRequest{})
+	result.Overview, err = service.NativeOverview(ctx, account.AccountFilterRequest{})
 	if err != nil {
 		return Evidence{}, err
 	}

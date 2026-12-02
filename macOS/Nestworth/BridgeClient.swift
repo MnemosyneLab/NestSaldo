@@ -91,21 +91,25 @@ enum BridgeClient {
         try await ManagementConnection.shared.perform(paths: paths, operation)
     }
 
-    static func load(paths: LedgerPaths) async throws -> OverviewPage {
+    static func load(paths: LedgerPaths, range: ClosedRange<String>? = nil) async throws -> OverviewPage {
         // The window's ledger session owns the active FX route and quote TTL.
         // Read the portfolio with that configuration, including after a preference change.
         try await withManagement(paths: paths) { handle in
-            try readPage(handle: handle)
+            let overview: Overview = try read { nw_overview(handle, $0) }
+            guard overview.accountCount > 0 else { return OverviewPage(overview: overview, trend: nil, trendFailed: false) }
+            let defaultRange = overview.trendPresets?.first { $0.key == "1m" }.map { "\($0.from):\($0.to)" }
+            let query = range.map { "\($0.lowerBound):\($0.upperBound)" } ?? defaultRange ?? "30d"
+            let trend: NetWorthTrend? = try? withText(query) { request in
+                try read { nw_net_worth_trend(handle, request, $0) }
+            }
+            return OverviewPage(overview: overview, trend: trend, trendFailed: trend == nil)
         }
     }
 
-    private static func readPage(handle: UInt64) throws -> OverviewPage {
-        let overview: Overview = try read { nw_overview(handle, $0) }
-        guard overview.accountCount > 0 else { return OverviewPage(overview: overview, trend: nil) }
-        let trend: NetWorthTrend = try withText("30d") { range in
-            try read { nw_net_worth_trend(handle, range, $0) }
+    static func loadOverviewOperatingSummary(paths: LedgerPaths) async throws -> OverviewOperatingSummary {
+        try await withManagement(paths: paths) { handle in
+            try read { nw_overview_summaries(handle, $0) }
         }
-        return OverviewPage(overview: overview, trend: trend)
     }
 
     static func read<T: Decodable>(_ operation: (UnsafeMutablePointer<nw_buffer>) -> Int32) throws -> T {

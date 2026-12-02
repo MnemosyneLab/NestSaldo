@@ -2,11 +2,17 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
-kind="${1:?expected accounts, activity, investments, maintenance, wealth-history, asset-changes, return-analysis, directory, local-data, preferences, themes or external-mcp}"
+kind="${1:?expected overview, accounts, activity, investments, maintenance, wealth-history, asset-changes, return-analysis, directory, local-data, preferences, themes or external-mcp}"
 app="$root/macOS/Nestworth"
 scenarios=(complete empty)
 mutation_scenario=complete
 case "$kind" in
+    overview)
+        source=OverviewBridgeChecks
+        clients=("$app/MaintenanceClient.swift")
+        scenarios=(complete partial accounts-empty maintenance-manual)
+        mutation_scenario=maintenance-manual
+        cases=(complete partial accounts-empty maintenance-manual reopen) ;;
     accounts)
         source=AccountBridgeChecks
         clients=("$app/AccountClient.swift" "$app/DirectoryClient.swift")

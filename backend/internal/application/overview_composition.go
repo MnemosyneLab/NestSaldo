@@ -63,21 +63,21 @@ func (c *overviewAssetComposition) finish() domain.OverviewAssetComposition {
 	const rootID = "assets"
 	out.Nodes = []domain.OverviewAssetNode{{ID: rootID, Kind: "total", Amount: out.Positive}}
 	indices := make(map[string]int)
-	addNode := func(id, parent, kind, key string, amount decimal.Decimal) {
+	addNode := func(id, parent, kind, key, label string, amount decimal.Decimal) {
 		if index, ok := indices[id]; ok {
 			out.Nodes[index].Amount = out.Nodes[index].Amount.Add(amount)
 			return
 		}
 		indices[id] = len(out.Nodes)
-		out.Nodes = append(out.Nodes, domain.OverviewAssetNode{ID: id, ParentID: parent, Kind: kind, Key: key, Amount: amount})
+		out.Nodes = append(out.Nodes, domain.OverviewAssetNode{ID: id, ParentID: parent, Kind: kind, Key: key, Label: label, Amount: amount})
 	}
 	for _, path := range out.Paths {
 		classID := rootID + "/" + path.AssetClass
 		institutionID := classID + "/institution:" + path.InstitutionID
 		accountID := institutionID + "/account:" + path.AccountID
-		addNode(classID, rootID, "assetClass", path.AssetClass, path.Amount)
-		addNode(institutionID, classID, "institution", path.InstitutionID, path.Amount)
-		addNode(accountID, institutionID, "account", path.AccountID, path.Amount)
+		addNode(classID, rootID, "assetClass", path.AssetClass, "", path.Amount)
+		addNode(institutionID, classID, "institution", path.InstitutionID, path.InstitutionName, path.Amount)
+		addNode(accountID, institutionID, "account", path.AccountID, path.AccountName, path.Amount)
 	}
 	slices.SortFunc(out.Paths, func(a, b domain.OverviewAssetPath) int {
 		return cmp.Or(b.Amount.Cmp(a.Amount), cmp.Compare(a.AssetClass, b.AssetClass), cmp.Compare(a.AccountID, b.AccountID))

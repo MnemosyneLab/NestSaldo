@@ -27,4 +27,5 @@ type OverviewAssetPath struct {
 type OverviewAssetNode struct {
 	ID, ParentID, Kind, Key string
 	Amount                  decimal.Decimal
+	Label                   string `json:"-"`
 }

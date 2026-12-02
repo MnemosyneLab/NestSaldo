@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
@@ -13,6 +14,7 @@ func (s *Service) UpcomingActions(ctx context.Context) (domain.UpcomingActions, 
 
 type UpcomingActionsReadResult struct {
 	Actions          domain.UpcomingActions
+	Liquidity        domain.LiquidityOverview
 	SourceAccountIDs map[string]string
 }
 
@@ -31,5 +33,5 @@ func (s *Service) UpcomingActionsRead(ctx context.Context) (UpcomingActionsReadR
 	for _, source := range sources {
 		ids[source.Ref.Key()] = source.AccountID.String()
 	}
-	return UpcomingActionsReadResult{Actions: actions, SourceAccountIDs: ids}, nil
+	return UpcomingActionsReadResult{Actions: actions, Liquidity: overview, SourceAccountIDs: ids}, nil
 }

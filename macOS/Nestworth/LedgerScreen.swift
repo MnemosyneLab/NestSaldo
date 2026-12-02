@@ -62,6 +62,17 @@ final class LedgerNavigation: ObservableObject {
         selection = id
         showDetail = true
     }
+
+    func showAll() {
+        accountID = nil
+        instrumentID = nil
+        range = nil
+        activityKind = nil
+        selection = nil
+        showDetail = false
+        createRequest = nil
+        scrollID = nil
+    }
 }
 
 struct LedgerScreen: View {

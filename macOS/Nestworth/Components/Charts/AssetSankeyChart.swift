@@ -4,6 +4,7 @@ struct AssetSankeyChart: View {
     let data: AssetSankeyData
     let strings: AppLocalization
     @Binding var selection: String?
+    var formatsMoney = false
     @Environment(\.themePalette) private var palette
     @State private var viewportWidth: CGFloat = AssetSankeyLayout.width
 
@@ -80,7 +81,8 @@ struct AssetSankeyChart: View {
         let label = data.labels[mark.id] ?? mark.node.label
         let exact = data.rowsByID[mark.id]
         let selected = selection == mark.id
-        let amount = exact?.amount.map { $0.amount + " " + $0.currency } ?? strings.text(.unavailable)
+        let amount = exact?.amount.map { formatsMoney ? $0.display(strings) : $0.amount + " " + $0.currency }
+            ?? strings.text(.unavailable)
         let spokenValue = amount + " · " + strings.text(mark.node.state.label)
         return Button {
             selection = mark.id
@@ -92,7 +94,7 @@ struct AssetSankeyChart: View {
                 .font(.caption.weight(selected ? .bold : .medium))
                 .padding(.horizontal, 4)
                 .padding(.vertical, 2)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 3))
+                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 3))
                 .overlay {
                     if selected { RoundedRectangle(cornerRadius: 3).strokeBorder(palette.selectionOutline, lineWidth: 1) }
                 }

@@ -44,6 +44,7 @@ final class WealthHistoryNavigation: ObservableObject {
 
     private var ledger: LedgerPaths?
     private var pendingChanges: (day: String, range: WealthHistoryRange)?
+    private var pendingOverview: (day: String, range: WealthHistoryRange?)?
 
     var request: WealthHistoryRequest? {
         day.map { .init(date: $0, compareTo: $0 == "current" ? nil : comparison) }
@@ -78,16 +79,48 @@ final class WealthHistoryNavigation: ObservableObject {
             self.pendingChanges = nil
             applyChanges(pendingChanges.day, range: pendingChanges.range, context: updated)
         }
+        if let pendingOverview {
+            self.pendingOverview = nil
+            applyOverview(pendingOverview.day, range: pendingOverview.range, context: updated)
+        }
         if let range, days?.contains(range.from) == true, days?.contains(range.to) == true { return }
         range = updated.defaultRange
     }
 
     func openFromChanges(_ day: String, range: WealthHistoryRange) {
+        pendingOverview = nil
         canReturnToChanges = true
         if let context, context.closedDays?.contains(day) == true {
             applyChanges(day, range: range, context: context)
         } else {
             pendingChanges = (day, range)
+        }
+    }
+
+    func openFromOverview(_ day: String, range: WealthHistoryRange?) {
+        pendingChanges = nil
+        pendingOverview = nil
+        canReturnToChanges = false
+        if let context, day == "current" || context.closedDays?.contains(day) == true {
+            applyOverview(day, range: range, context: context)
+        } else {
+            pendingOverview = (day, range)
+        }
+    }
+
+    private func applyOverview(_ day: String, range: WealthHistoryRange?, context: WealthHistoryContext) {
+        let bounds = context.closedDays
+        if let bounds, let endpoint = day == "current" ? bounds.upperBound : (bounds.contains(day) ? day : nil) {
+            let start = max(bounds.lowerBound, range?.from ?? endpoint)
+            let end = min(bounds.upperBound, range?.to ?? endpoint)
+            let clipped = start <= end ? WealthHistoryRange(from: start, to: end) : .init(from: endpoint, to: endpoint)
+            applyChanges(endpoint, range: clipped, context: context)
+        }
+        if day == "current" {
+            self.day = day
+            comparison = nil
+            category = nil
+            scrollID = "history-date-controls"
         }
     }
 

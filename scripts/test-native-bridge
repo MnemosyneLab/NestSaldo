@@ -11,13 +11,31 @@ xcrun --sdk macosx clang -arch arm64 -Wall -Wextra -Werror \
     -framework CoreFoundation -framework Security -o "$build/bridge-test"
 
 python3 - "$run" "$build/bridge-test" <<'PY'
+from datetime import datetime
 import hashlib
 import json
 from pathlib import Path
 import subprocess
 import sys
+from zoneinfo import ZoneInfo
 
 run, command = map(Path, sys.argv[1:])
+def validate_live_read(overview, trend):
+    # The seed and the ABI sample the same facts at different real instants.
+    # Keep closed cutoff dates and the rest of the DTO in the exact comparison.
+    instant = overview.pop("valuationReadAt", None)
+    if instant is not None:
+        zone = ZoneInfo(overview["valuationTimezone"])
+        read_at = datetime.fromisoformat(instant.replace("Z", "+00:00"))
+        assert read_at.tzinfo is not None
+        assert str(read_at.astimezone(zone).date()) == overview["valuationReadDate"]
+    for point in trend["points"]:
+        cutoff = point.pop("cutoffAt", None) if point["current"] else None
+        if cutoff is not None:
+            instant = datetime.fromisoformat(cutoff.replace("Z", "+00:00"))
+            assert instant.tzinfo is not None
+            assert str(instant.astimezone(ZoneInfo(trend["valuationTimezone"])).date()) == point["localDate"]
+
 for scenario in ("complete", "partial", "empty"):
     expected = json.loads((run / (scenario + ".json")).read_text())
     paths = [run / scenario / name for name in ("ledger.sqlite3", "preferences.json")]
@@ -25,6 +43,8 @@ for scenario in ("complete", "partial", "empty"):
     before = [hashlib.sha256(path.read_bytes()).hexdigest() for path in paths]
     lines = subprocess.check_output([command, *paths], text=True).splitlines()
     actual, trend = map(json.loads, lines)
+    validate_live_read(expected["overview"], expected["trend"])
+    validate_live_read(actual, trend)
     assert actual == expected["overview"], scenario + " overview differs from native Go DTO"
     assert trend == expected["trend"], scenario + " trend differs from native Go DTO"
     assert before == [hashlib.sha256(path.read_bytes()).hexdigest() for path in paths]
