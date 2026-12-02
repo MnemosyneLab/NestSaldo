@@ -14,18 +14,6 @@ struct LedgerDateField: View {
     var allowsClear = false
     var showsInlineEditor = false
 
-    @State private var opening: Opening?
-    @State private var keyboardFocusRequest: UUID?
-    @State private var returningFocus: UUID?
-    @FocusState private var triggerFocused: Bool
-
-    private struct Opening: Identifiable {
-        let id = UUID()
-        let referenceDay: Date
-        let selection: Date?
-        let sourceWindow: NSWindow?
-    }
-
     private var bounds: PickerDayBounds {
         PickerDayBounds(calendar: dates.calendar, lowerBound: lowerBound, upperBound: upperBound)
     }
@@ -52,78 +40,43 @@ struct LedgerDateField: View {
                     )
                     .fixedSize()
                 }
-                Button {
-                    triggerFocused = false
-                    keyboardFocusRequest = nil
-                    opening = Opening(referenceDay: dates.calendar.startOfDay(for: clock()),
-                                      selection: selection, sourceWindow: NSApp.keyWindow)
-                } label: {
-                    if showsInlineEditor, selection != nil {
-                        Image(systemName: "calendar")
-                    } else {
-                        Label(display, systemImage: "calendar")
-                    }
-                }
-                .focused($triggerFocused)
-                .help(strings.catalog("catalog.inputChooseDate"))
-                .accessibilityIdentifier(showsInlineEditor && selection != nil ? accessibilityID + "-calendar" : accessibilityID)
-                .accessibilityLabel(showsInlineEditor && selection != nil ? strings.catalog("catalog.inputChooseDate") : title)
-                .accessibilityValue(display)
-                .popover(item: $opening, arrowEdge: .bottom) { day in
-                    VStack(alignment: .leading, spacing: 10) {
-                        LedgerCalendarMonthPicker(
-                            dates: dates, locale: strings.locale, referenceDay: day.referenceDay,
-                            initialDay: bounds.clamp(day.selection ?? day.referenceDay), allowedDays: bounds.closedRange,
-                            selection: day.selection.map(dates.singleDay),
-                            previousMonthLabel: strings.catalog("catalog.inputPreviousMonth"),
-                            nextMonthLabel: strings.catalog("catalog.inputNextMonth"),
-                            onSelect: { chosen in
-                                selection = chosen
-                                close(day)
-                            },
-                            keyboardFocusRequest: keyboardFocusRequest
-                        )
-                        if allowsClear, day.selection != nil {
-                            Button(strings.catalog("catalog.inputClear")) {
-                                selection = nil
-                                close(day)
+                let iconOnly = showsInlineEditor && selection != nil
+                let chooseDate = strings.catalog("catalog.inputChooseDate")
+                LedgerCalendarPopoverTrigger(title: display, label: iconOnly ? chooseDate : title, value: display,
+                                             accessibilityID: iconOnly ? accessibilityID + "-calendar" : accessibilityID,
+                                             iconOnly: iconOnly, help: chooseDate) { popover in
+                    let referenceDay = dates.calendar.startOfDay(for: clock())
+                    let original = selection
+                    return AnyView(
+                        VStack(alignment: .leading, spacing: 10) {
+                            LedgerCalendarMonthPicker(
+                                dates: dates, locale: strings.locale, referenceDay: referenceDay,
+                                initialDay: bounds.clamp(original ?? referenceDay), allowedDays: bounds.closedRange,
+                                selection: original.map(dates.singleDay),
+                                previousMonthLabel: strings.catalog("catalog.inputPreviousMonth"),
+                                nextMonthLabel: strings.catalog("catalog.inputNextMonth"),
+                                onSelect: { chosen in
+                                    selection = chosen
+                                    popover.close()
+                                },
+                                popover: popover
+                            )
+                            if allowsClear, original != nil {
+                                Button(strings.catalog("catalog.inputClear")) {
+                                    selection = nil
+                                    popover.close()
+                                }
+                                .accessibilityIdentifier(accessibilityID + "-clear")
                             }
-                            .accessibilityIdentifier(accessibilityID + "-clear")
                         }
-                    }
-                    .padding(12)
-                    .frame(width: 285)
-                    .background {
-                        LedgerCalendarPopoverKeyboard(sourceWindow: day.sourceWindow,
-                                                      focusCalendar: { keyboardFocusRequest = UUID() },
-                                                      cancel: { close(day) })
-                            .accessibilityHidden(true)
-                    }
-                    .focusSection()
-                    .onExitCommand { close(day) }
-                    .onDisappear { restoreTrigger(after: day) }
+                        .padding(12)
+                        .frame(width: 285)
+                        .focusSection()
+                        .onExitCommand(perform: popover.close)
+                    )
                 }
             }
             .disabled(!bounds.isValid)
-        }
-    }
-
-    private func close(_ day: Opening) {
-        guard opening?.id == day.id else { return }
-        returningFocus = day.id
-        opening = nil
-    }
-
-    private func restoreTrigger(after day: Opening) {
-        guard returningFocus == day.id else { return }
-        returningFocus = nil
-        DispatchQueue.main.async {
-            guard opening == nil else { return }
-            if let window = day.sourceWindow, window.isVisible {
-                if !window.isKeyWindow { window.makeKey() }
-                window.makeFirstResponder(nil)
-            }
-            triggerFocused = true
         }
     }
 }

@@ -12,9 +12,10 @@ struct LedgerCalendarMonthPicker: View {
     let previousMonthLabel: String
     let nextMonthLabel: String
     let onSelect: (Date) -> Void
-    var keyboardFocusRequest: UUID? = nil
+    var popover: LedgerCalendarPopoverSession? = nil
 
     @State private var visibleDay: Date?
+    @State private var nativeFocused = false
     @State private var requestedFocus: Date?
     @FocusState private var focusedDay: Date?
     @Environment(\.themePalette) private var palette
@@ -22,10 +23,12 @@ struct LedgerCalendarMonthPicker: View {
 
     private let columns = Array(repeating: GridItem(.flexible(minimum: 22), spacing: 2), count: 7)
     private var bounds: ClosedRange<Date>? { dates.dayBounds(allowedDays) }
+    private var activeDay: Date { clampedDay(visibleDay ?? initialDay) }
 
     var body: some View {
         let firstFocus = clampedDay(initialDay)
-        if let month = dates.month(containing: clampedDay(visibleDay ?? firstFocus), locale: locale) {
+        let cursor = activeDay
+        if let month = dates.month(containing: cursor, locale: locale) {
             let dayFormatter = formatter(template: "yMMMMEEEEd")
             VStack(spacing: 6) {
                 HStack(spacing: 4) {
@@ -47,7 +50,7 @@ struct LedgerCalendarMonthPicker: View {
                     }
                     ForEach(month.days.indices, id: \.self) { index in
                         if let day = month.days[index] {
-                            dayButton(day, spokenDate: dayFormatter.string(from: day))
+                            dayButton(day, spokenDate: dayFormatter.string(from: day), cursor: cursor)
                         } else {
                             Color.clear
                                 .frame(height: 26)
@@ -65,8 +68,15 @@ struct LedgerCalendarMonthPicker: View {
                 visibleDay = clampedDay(day)
                 if focusedDay != nil { requestedFocus = visibleDay }
             }
-            .onChange(of: keyboardFocusRequest, initial: true) { _, request in
-                if request != nil { requestedFocus = clampedDay(visibleDay ?? firstFocus) }
+            .background {
+                if let popover {
+                    LedgerCalendarPopoverKeyboard(
+                        session: popover, dateLabel: dayFormatter.string(from: cursor),
+                        focusChanged: { nativeFocused = $0 },
+                        move: { moveFocus(from: activeDay, by: $0) },
+                        select: { onSelect(activeDay) }
+                    )
+                }
             }
             .task(id: requestedFocus) {
                 guard let requestedFocus else { return }
@@ -78,13 +88,21 @@ struct LedgerCalendarMonthPicker: View {
         }
     }
 
-    private func dayButton(_ day: Date, spokenDate: String) -> some View {
+    @ViewBuilder
+    private func dayButton(_ day: Date, spokenDate: String, cursor: Date) -> some View {
         let isEndpoint = selection.map { day == $0.start || day == $0.end } ?? false
         let isInRange = selection.map { ($0.start...$0.end).contains(day) } ?? false
         let isReferenceDay = dates.calendar.isDate(day, inSameDayAs: referenceDay)
         let enabled = isEnabled && (bounds?.contains(day) ?? true)
         let outline = RoundedRectangle(cornerRadius: 5)
-        return Button { onSelect(day) } label: {
+        let focused = popover == nil ? focusedDay == day : nativeFocused && cursor == day
+        let button = Button {
+            if let popover {
+                visibleDay = day
+                popover.calendar?.takeFocus()
+            }
+            onSelect(day)
+        } label: {
             Text(dates.calendar.component(.day, from: day), format: .number.locale(locale))
                 .font(.callout.monospacedDigit().weight(isEndpoint || isReferenceDay ? .semibold : .regular))
                 .foregroundStyle(dayTextColor(endpoint: isEndpoint, enabled: enabled))
@@ -92,8 +110,8 @@ struct LedgerCalendarMonthPicker: View {
                 .background(isEndpoint && enabled ? palette.primaryFill : isInRange ? palette.selectionFill : .clear,
                             in: outline)
                 .overlay {
-                    if (isReferenceDay && !isEndpoint && enabled) || focusedDay == day {
-                        outline.strokeBorder(palette.selectionOutline, lineWidth: focusedDay == day ? 2 : 1)
+                    if (isReferenceDay && !isEndpoint && enabled) || focused {
+                        outline.strokeBorder(palette.selectionOutline, lineWidth: focused ? 2 : 1)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
@@ -102,27 +120,32 @@ struct LedgerCalendarMonthPicker: View {
         }
         .buttonStyle(.borderless)
         .disabled(!enabled)
-        .focused($focusedDay, equals: day)
         .accessibilityLabel(spokenDate)
         .accessibilityIdentifier("ledger-calendar-day-" + dates.label(day))
         .accessibilityAddTraits(isInRange ? .isSelected : [])
-        .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow], phases: [.down, .repeat]) { press in
-            guard enabled, press.modifiers.isEmpty else { return .ignored }
-            let offset: Int
-            switch press.key {
-            case .leftArrow: offset = -1
-            case .rightArrow: offset = 1
-            case .upArrow: offset = -7
-            case .downArrow: offset = 7
-            default: return .ignored
-            }
-            moveFocus(from: day, by: offset)
-            return .handled
-        }
-        .onKeyPress(.return, phases: .down) { press in
-            guard enabled, press.modifiers.isEmpty else { return .ignored }
-            onSelect(day)
-            return .handled
+        if popover != nil {
+            button.focusable(false)
+        } else {
+            button
+                .focused($focusedDay, equals: day)
+                .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow], phases: [.down, .repeat]) { press in
+                    guard enabled, press.modifiers.isEmpty else { return .ignored }
+                    let offset: Int
+                    switch press.key {
+                    case .leftArrow: offset = -1
+                    case .rightArrow: offset = 1
+                    case .upArrow: offset = -7
+                    case .downArrow: offset = 7
+                    default: return .ignored
+                    }
+                    moveFocus(from: day, by: offset)
+                    return .handled
+                }
+                .onKeyPress(.return, phases: .down) { press in
+                    guard enabled, press.modifiers.isEmpty else { return .ignored }
+                    onSelect(day)
+                    return .handled
+                }
         }
     }
 
@@ -156,7 +179,7 @@ struct LedgerCalendarMonthPicker: View {
         let target = clampedDay(moved)
         guard target != day else { return }
         visibleDay = target
-        requestedFocus = target
+        if popover == nil { requestedFocus = target }
     }
 
     private func clampedDay(_ day: Date) -> Date {
@@ -175,44 +198,253 @@ struct LedgerCalendarMonthPicker: View {
     }
 }
 
-// A SwiftUI popover containing only buttons can leave its source window's
-// AppKit field editor in charge of the keyboard. Scope the handoff and event
-// guard to these two date popovers and to the window that opened them.
+// The two date-only popovers own their AppKit trigger and close lifecycle so
+// the source window can restore the actual responder after the popover closes.
+struct LedgerCalendarPopoverTrigger: NSViewRepresentable {
+    let title: String
+    let label: String
+    let value: String
+    let accessibilityID: String
+    let iconOnly: Bool
+    var help: String? = nil
+    let content: (LedgerCalendarPopoverSession) -> AnyView
+
+    func makeCoordinator() -> Coordinator { Coordinator(owner: self) }
+
+    func makeNSView(context: Context) -> Trigger {
+        let button = Trigger(frame: .zero)
+        button.bezelStyle = .rounded
+        button.setButtonType(.momentaryPushIn)
+        button.image = NSImage(systemSymbolName: "calendar", accessibilityDescription: nil)
+        button.target = context.coordinator
+        button.action = #selector(Coordinator.activate(_:))
+        return button
+    }
+
+    func updateNSView(_ button: Trigger, context: Context) {
+        context.coordinator.owner = self
+        context.coordinator.environment = context.environment
+        let displayedTitle = iconOnly ? "" : title
+        if button.title != displayedTitle { button.title = displayedTitle }
+        button.imagePosition = iconOnly ? .imageOnly : .imageLeading
+        button.toolTip = help
+        if button.isEnabled != context.environment.isEnabled { button.isEnabled = context.environment.isEnabled }
+        button.setAccessibilityIdentifier(accessibilityID)
+        button.setAccessibilityLabel(label)
+        button.setAccessibilityValue(value)
+    }
+
+    static func dismantleNSView(_ button: Trigger, coordinator: Coordinator) {
+        coordinator.tearDown()
+    }
+
+    final class Trigger: NSButton {
+        override var acceptsFirstResponder: Bool { isEnabled }
+
+        override func keyDown(with event: NSEvent) {
+            if event.keyCode == 49, calendarKeyModifiers(event).isEmpty { // Space
+                if !event.isARepeat { performClick(nil) }
+                return
+            }
+            super.keyDown(with: event)
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, NSPopoverDelegate {
+        var owner: LedgerCalendarPopoverTrigger
+        var environment = EnvironmentValues()
+
+        private var popover: NSPopover?
+        private var session: LedgerCalendarPopoverSession?
+        private weak var trigger: Trigger?
+        private var returnFocusOnClose = false
+        private var presentationID = UUID()
+
+        init(owner: LedgerCalendarPopoverTrigger) { self.owner = owner }
+
+        @objc func activate(_ button: Trigger) {
+            if let popover, popover.isShown {
+                session?.close()
+                return
+            }
+            guard let source = button.window, button.isEnabled else { return }
+            let popover = NSPopover()
+            let session = LedgerCalendarPopoverSession(sourceWindow: source)
+            session.close = { [weak self, weak popover] in
+                guard let self, let popover, self.popover === popover else { return }
+                self.returnFocusOnClose = true
+                popover.performClose(nil)
+            }
+
+            let view = owner.content(session)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGSize.self, of: { $0.size }) { [weak popover] size in
+                    guard let popover, size.width > 0, size.height > 0, popover.contentSize != size else { return }
+                    popover.contentSize = size
+                }
+                .environment(\.themePalette, environment.themePalette)
+                .environment(\.colorScheme, environment.colorScheme)
+                .environment(\.locale, environment.locale)
+                .environment(\.calendar, environment.calendar)
+                .environment(\.timeZone, environment.timeZone)
+                .tint(environment.themePalette.accent)
+            let hosting = NSHostingController(rootView: view)
+            popover.behavior = .transient
+            popover.contentViewController = hosting
+            popover.contentSize = hosting.view.fittingSize
+            popover.delegate = self
+            self.popover = popover
+            self.session = session
+            trigger = button
+            returnFocusOnClose = false
+            presentationID = UUID()
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .maxY)
+        }
+
+        func popoverDidShow(_ notification: Notification) {
+            guard (notification.object as? NSPopover) === popover else { return }
+            session?.calendar?.takeFocus()
+        }
+
+        func popoverDidClose(_ notification: Notification) {
+            guard (notification.object as? NSPopover) === popover else { return }
+            let sourceWindow = session?.sourceWindow
+            let button = trigger
+            let closedID = presentationID
+            let restore = returnFocusOnClose
+            popover = nil
+            session = nil
+            trigger = nil
+            returnFocusOnClose = false
+            guard restore else { return }
+            // Wait for AppKit to finish its close dispatch before overriding
+            // the old responder it may have saved when this popover opened.
+            DispatchQueue.main.async { [weak self, weak sourceWindow, weak button] in
+                guard let self, self.presentationID == closedID, self.popover == nil,
+                      let sourceWindow, sourceWindow.isVisible, let button,
+                      button.window === sourceWindow, button.isEnabled, !button.isHiddenOrHasHiddenAncestor else { return }
+                if !sourceWindow.isKeyWindow { sourceWindow.makeKey() }
+                if sourceWindow.firstResponder !== button { sourceWindow.makeFirstResponder(button) }
+            }
+        }
+
+        func tearDown() {
+            returnFocusOnClose = false
+            popover?.close()
+        }
+    }
+}
+
+@MainActor
+final class LedgerCalendarPopoverSession {
+    weak var sourceWindow: NSWindow?
+    weak var calendar: LedgerCalendarPopoverKeyboard.CalendarButton?
+    var close: () -> Void = {}
+
+    init(sourceWindow: NSWindow) { self.sourceWindow = sourceWindow }
+}
+
+@MainActor
+private func calendarKeyModifiers(_ event: NSEvent) -> NSEvent.ModifierFlags {
+    event.modifierFlags.intersection([.command, .control, .option, .shift])
+}
+
+// One native keyboard and AX control for the currently active date. The SwiftUI
+// day cells keep their original drawing and click/VoiceOver actions.
 struct LedgerCalendarPopoverKeyboard: NSViewRepresentable {
-    let sourceWindow: NSWindow?
-    let focusCalendar: () -> Void
-    let cancel: () -> Void
+    let session: LedgerCalendarPopoverSession
+    let dateLabel: String
+    let focusChanged: (Bool) -> Void
+    let move: (Int) -> Void
+    let select: () -> Void
 
-    func makeNSView(context: Context) -> Scope {
-        Scope(owner: self)
+    func makeNSView(context: Context) -> CalendarButton {
+        CalendarButton(owner: self)
     }
 
-    func updateNSView(_ view: Scope, context: Context) {
+    func updateNSView(_ view: CalendarButton, context: Context) {
         view.owner = self
+        view.setAccessibilityLabel(dateLabel)
     }
 
-    static func dismantleNSView(_ view: Scope, coordinator: ()) {
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: CalendarButton, context: Context) -> CGSize? {
+        guard let width = proposal.width, let height = proposal.height, width.isFinite, height.isFinite else { return nil }
+        return CGSize(width: width, height: height)
+    }
+
+    static func dismantleNSView(_ view: CalendarButton, coordinator: ()) {
         view.stop()
     }
 
-    final class Scope: NSView {
+    final class CalendarButton: NSButton {
         var owner: LedgerCalendarPopoverKeyboard
         private var monitor: Any?
 
         init(owner: LedgerCalendarPopoverKeyboard) {
             self.owner = owner
             super.init(frame: .zero)
+            title = ""
+            isBordered = false
+            focusRingType = .none
+            setButtonType(.momentaryPushIn)
+            target = self
+            action = #selector(selectDay)
+            setAccessibilityElement(true)
+            setAccessibilityIdentifier("ledger-calendar-active-day")
+            setAccessibilityLabel(owner.dateLabel)
         }
 
         required init?(coder: NSCoder) { nil }
 
         override var acceptsFirstResponder: Bool { true }
-        override var canBecomeKeyView: Bool { false }
+
+        // This control represents keyboard focus for the grid. Pointer clicks
+        // still go to each visible day cell.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func becomeFirstResponder() -> Bool {
+            let accepted = super.becomeFirstResponder()
+            reportFocus()
+            return accepted
+        }
+
+        override func resignFirstResponder() -> Bool {
+            let resigned = super.resignFirstResponder()
+            reportFocus()
+            return resigned
+        }
+
+        override func keyDown(with event: NSEvent) {
+            guard calendarKeyModifiers(event).isEmpty else {
+                super.keyDown(with: event)
+                return
+            }
+            switch event.keyCode {
+            case 123: owner.move(-1) // Left
+            case 124: owner.move(1)  // Right
+            case 125: owner.move(7)  // Down
+            case 126: owner.move(-7) // Up
+            case 36, 49, 76: // Return, Space, keypad Enter
+                if !event.isARepeat { performClick(nil) }
+            default: super.keyDown(with: event)
+            }
+        }
+
+        @objc private func selectDay() { owner.select() }
+
+        private func reportFocus() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.owner.focusChanged(self.window?.firstResponder === self)
+            }
+        }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             stop()
             guard let window else { return }
+            owner.session.calendar = self
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 let shouldDeliver = MainActor.assumeIsolated {
                     guard let self else { return true }
@@ -222,7 +454,7 @@ struct LedgerCalendarPopoverKeyboard: NSViewRepresentable {
             }
             DispatchQueue.main.async { [weak self, weak window] in
                 guard let self, let window, self.window === window, self.monitor != nil else { return }
-                self.focus(in: window)
+                self.takeFocus()
             }
         }
 
@@ -231,34 +463,34 @@ struct LedgerCalendarPopoverKeyboard: NSViewRepresentable {
                 NSEvent.removeMonitor(monitor)
                 self.monitor = nil
             }
+            if owner.session.calendar === self { owner.session.calendar = nil }
         }
 
-        private func focus(in window: NSWindow) {
+        func takeFocus() {
+            guard let window, window.isVisible else { return }
             if !window.isKeyWindow { window.makeKey() }
-            window.makeFirstResponder(self)
-            owner.focusCalendar()
+            if window.firstResponder !== self { window.makeFirstResponder(self) }
         }
 
         private func shouldDeliver(_ event: NSEvent) -> Bool {
+            let source = owner.session.sourceWindow
             guard let window, window.isVisible, let eventWindow = event.window ?? NSApp.keyWindow,
-                  eventWindow === window || eventWindow === owner.sourceWindow else { return true }
-            let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+                  eventWindow === window || eventWindow === source else { return true }
+            let modifiers = calendarKeyModifiers(event)
             if event.keyCode == 53, modifiers.isEmpty { // Escape
-                owner.cancel()
+                owner.session.close()
                 return false
             }
-            if eventWindow !== window || (window === owner.sourceWindow && window.firstResponder is NSTextView) {
-                // A date-only popover has no text editor. If a key was still
-                // delivered to the source editor, reclaim focus before it can edit.
-                focus(in: window)
+            if eventWindow !== window || (window === source && window.firstResponder is NSTextView) {
+                takeFocus()
                 return false
             }
             if event.keyCode == 48, modifiers.isEmpty || modifiers == .shift { // Tab or Shift-Tab
                 DispatchQueue.main.async { [weak self, weak window] in
                     guard let self, let window, self.window === window, self.monitor != nil else { return }
-                    if self.owner.sourceWindow?.isKeyWindow == true &&
-                        (self.owner.sourceWindow !== window || window.firstResponder is NSTextView) {
-                        self.focus(in: window)
+                    let source = self.owner.session.sourceWindow
+                    if source?.isKeyWindow == true && (source !== window || window.firstResponder is NSTextView) {
+                        self.takeFocus()
                     }
                 }
             }
@@ -289,52 +521,16 @@ struct LedgerDateRangePicker: View {
     var selectedShortcut: Binding<String?>? = nil
     var allowsClearing = true
 
-    @State private var opening: LedgerDateRangeOpening?
-    @State private var returningFocus: UUID?
-    @FocusState private var triggerFocused: Bool
-
     var body: some View {
-        Button {
-            triggerFocused = false
-            opening = LedgerDateRangeOpening(range: selection, shortcut: selectedShortcut?.wrappedValue,
-                                             referenceDay: referenceDay, sourceWindow: NSApp.keyWindow)
-        } label: {
-            if compactPageActions {
-                Label(title, systemImage: "calendar").labelStyle(.iconOnly)
-            } else {
-                Label(selection.map(label) ?? strings.catalog("catalog.inputChooseDates"), systemImage: "calendar")
-            }
-        }
-        .focused($triggerFocused)
-        .accessibilityIdentifier(accessibilityID)
-        .accessibilityLabel(title)
-        .accessibilityValue(selection.map(label) ?? strings.catalog("catalog.inputNone"))
-        .popover(item: $opening, arrowEdge: .bottom) { opening in
-            LedgerDateRangeEditor(opening: opening, selection: $selection, dates: dates, strings: strings,
-                                  accessibilityID: accessibilityID, allowedDays: allowedDays, rangeHint: rangeHint,
-                                  maximumDays: maximumDays, shortcuts: shortcuts, selectedShortcut: selectedShortcut,
-                                  allowsClearing: allowsClearing, dismiss: { close(opening) })
-                .id(opening.id)
-                .onDisappear { restoreTrigger(after: opening) }
-        }
-    }
-
-    private func close(_ item: LedgerDateRangeOpening) {
-        guard opening?.id == item.id else { return }
-        returningFocus = item.id
-        opening = nil
-    }
-
-    private func restoreTrigger(after item: LedgerDateRangeOpening) {
-        guard returningFocus == item.id else { return }
-        returningFocus = nil
-        DispatchQueue.main.async {
-            guard opening == nil else { return }
-            if let window = item.sourceWindow, window.isVisible {
-                if !window.isKeyWindow { window.makeKey() }
-                window.makeFirstResponder(nil)
-            }
-            triggerFocused = true
+        LedgerCalendarPopoverTrigger(title: selection.map(label) ?? strings.catalog("catalog.inputChooseDates"),
+                                     label: title, value: selection.map(label) ?? strings.catalog("catalog.inputNone"),
+                                     accessibilityID: accessibilityID, iconOnly: compactPageActions) { popover in
+            let opening = LedgerDateRangeOpening(range: selection, shortcut: selectedShortcut?.wrappedValue,
+                                                referenceDay: referenceDay)
+            return AnyView(LedgerDateRangeEditor(opening: opening, selection: $selection, dates: dates, strings: strings,
+                                                 accessibilityID: accessibilityID, allowedDays: allowedDays, rangeHint: rangeHint,
+                                                 maximumDays: maximumDays, shortcuts: shortcuts, selectedShortcut: selectedShortcut,
+                                                 allowsClearing: allowsClearing, popover: popover))
         }
     }
 
@@ -345,12 +541,10 @@ struct LedgerDateRangePicker: View {
     }
 }
 
-private struct LedgerDateRangeOpening: Identifiable {
-    let id = UUID()
+private struct LedgerDateRangeOpening {
     let range: LedgerDayRange?
     let shortcut: String?
     let referenceDay: Date
-    let sourceWindow: NSWindow?
 }
 
 private struct LedgerDateRangeEditor: View {
@@ -365,7 +559,7 @@ private struct LedgerDateRangeEditor: View {
     let shortcuts: [LedgerDateRangePicker.Shortcut]?
     let selectedShortcut: Binding<String?>?
     let allowsClearing: Bool
-    let dismiss: () -> Void
+    let popover: LedgerCalendarPopoverSession
 
     private struct Edit {
         let range: LedgerDayRange
@@ -376,7 +570,6 @@ private struct LedgerDateRangeEditor: View {
     @State private var anchor: Date?
     @State private var initialCalendarDay: Date?
     @State private var calendarRevision = 0
-    @State private var keyboardFocusRequest: UUID?
 
     private var bounds: ClosedRange<Date>? { dates.dayBounds(allowedDays) }
 
@@ -401,7 +594,7 @@ private struct LedgerDateRangeEditor: View {
                                       selection: draft,
                                       previousMonthLabel: strings.catalog("catalog.inputPreviousMonth"),
                                       nextMonthLabel: strings.catalog("catalog.inputNextMonth"),
-                                      onSelect: pick, keyboardFocusRequest: keyboardFocusRequest)
+                                      onSelect: pick, popover: popover)
                 .id(calendarRevision)
             draftDates
             HStack(spacing: 6) {
@@ -419,20 +612,20 @@ private struct LedgerDateRangeEditor: View {
                     Button(strings.catalog("catalog.inputClear")) {
                         selectedShortcut?.wrappedValue = nil
                         selection = nil
-                        dismiss()
+                        popover.close()
                     }
                     .accessibilityIdentifier(accessibilityID + "-clear")
                 }
                 Spacer(minLength: 0)
                 Button(strings.catalog("catalog.cancel"), role: .cancel) {
-                    dismiss()
+                    popover.close()
                 }
                 .keyboardShortcut(.cancelAction)
                 .accessibilityIdentifier(accessibilityID + "-cancel")
                 Button(strings.catalog("catalog.inputApply")) {
                     selection = draft
                     selectedShortcut?.wrappedValue = editShortcut
-                    dismiss()
+                    popover.close()
                 }
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier(accessibilityID + "-apply")
@@ -444,13 +637,8 @@ private struct LedgerDateRangeEditor: View {
         .environment(\.calendar, dates.calendar)
         .environment(\.timeZone, dates.calendar.timeZone)
         .environment(\.locale, strings.locale)
-        .background {
-            LedgerCalendarPopoverKeyboard(sourceWindow: opening.sourceWindow,
-                                          focusCalendar: { keyboardFocusRequest = UUID() }, cancel: dismiss)
-                .accessibilityHidden(true)
-        }
         .focusSection()
-        .onExitCommand(perform: dismiss)
+        .onExitCommand(perform: popover.close)
     }
 
     private var draftDates: some View {

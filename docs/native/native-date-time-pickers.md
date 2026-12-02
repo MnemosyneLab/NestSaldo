@@ -92,11 +92,50 @@ scripts/qa/native-overview-qa-process.swift lock /bin/bash -c '
     complete zh-Hans zh-Hant ja theme-system-light theme-system-dark \
     activity-funding-narrow maintenance-manual wealth-boundary-narrow
 '
-scripts/tests/test-native-onboarding "$PWD/.build/native-accounts" timezone
 ```
 
-Run the focused first-open and clock regressions against a fresh complete
-fixture, using the same fixed DerivedData and shared Go caches:
+### Manual keyboard focus retest
+
+Build the commit under test into the same fixed QA bundle. In the locked
+interactive command above, run only a fresh English `complete` case for this
+retest. Open **Component Preview → Forms → Date and Time Pickers** and enter
+`Date and Time Pickers` in Catalog search. Click the standalone seconds field
+and press Up. Confirm `58 → 59` to establish that the background clock was
+receiving keys before the popover opened. Repeat the check before the range
+cases and confirm `59 → 00`.
+
+In each open popover, cycle Tab and Shift-Tab across the first and last
+available controls. Check that focus stays in the popover. After each close
+path below, press Space without clicking or tabbing. The same trigger must
+reopen, and the background query and seconds must still match their recorded
+values. Close the replay before switching controls.
+
+| Close path | Physical input and expected result |
+| --- | --- |
+| Single date, Escape | From March 9, return to the active calendar day after the Tab round trip, then press Up. The active day becomes March 2. Escape preserves the committed March 9. |
+| Single date, mouse selection | Reopen and click March 10. The popover closes and the selection becomes March 10. |
+| Single date, keyboard selection | Reopen on March 10. Up moves to March 3 and Return commits March 3 and closes the popover. |
+| Range, Escape | Open February 27–March 1. Up moves from February 27 to February 20. Return puts February 20 in both draft endpoints. Escape preserves February 27–March 1. |
+| Range, Apply | Reopen, select February 20 and 21, then click Apply. The popover closes and the committed range becomes February 20–21. |
+
+As a comparison, open the combined field on March 7 at `02:30:45`. Up crosses
+into February 28, while Escape preserves the committed date and time. Space
+reopens the combined trigger.
+
+For supporting AX evidence, start a passive observer scoped to the verified QA
+PID and keep the app frontmost while pressing keys. Sample `AXFocusedWindow`
+and `AXFocusedUIElement` with the focused role, identifier, value and parent
+chain. Look for `ledger-calendar-active-day` while a calendar day has focus and
+the matching `preview-date`, `preview-date-range` or `preview-date-time` after
+closing. If AX exposes a container, use the date selected by Return and
+the keyboard-only Space reopen to verify the responder handoff. Record
+background protection, foreground selection and trigger restoration separately.
+
+### Existing XCUITest regressions
+
+The focused first-open and clock suite uses a fresh complete fixture, the same
+fixed DerivedData and the shared Go caches. Use the manual section above for
+the current responder retest:
 
 ```sh
 mkdir -p .local/native-overview
@@ -117,6 +156,14 @@ date picker, and drives Tab, Shift-Tab, Up and Return from the keyboard.
 It verifies the foreground calendar selection, keeps the background seconds
 unchanged, and reopens the same trigger directly from the keyboard after
 selection or Escape.
+
+The onboarding timezone regression uses the same DerivedData:
+
+```sh
+scripts/tests/test-native-onboarding "$PWD/.build/native-accounts" timezone
+```
+
+### Broader manual checks
 
 The interactive runner verifies the QA bundle and fixture ownership and asks for
 `pass`, `fail`, or `skip` before closing each owned process. Record the commit,
