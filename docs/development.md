@@ -122,8 +122,9 @@ UI scenarios. Use the same signed QA build and window size when comparing
 table sizes. Record the sample size, filter, native scroll, and sampled peak
 and idle RSS. Include whether the figures are for a Debug or Release build.
 
-The catalog includes three financial chart previews with selectable native
-controls and an exact-value data table.
+The catalog includes financial chart previews with hover readouts and
+independent, copyable data tables. Clicks still select a date or open
+the corresponding detail when the chart supports drill-down.
 
 - **Asset change waterfall** preserves the supplied opening, ordered changes,
   group subtotals and closing balance. Its partial sample includes a real zero
@@ -142,9 +143,15 @@ Simplified Chinese, Traditional Chinese and Japanese:
 scripts/tests/test-native-overview "$qa_run" "$PWD/.build/native-overview" charts
 ```
 
-For a targeted run, replace `charts` with `waterfall`, `calendar` or `sankey`.
+For a targeted run, replace `charts` with `hover`, `waterfall`, `calendar` or `sankey`.
+The English `hover` cases cover bars, trend gaps, the donut center and the
+selected date in Wealth History.
 An optional fourth argument selects `en`, `zh-Hans`, `zh-Hant` or `ja`.
-Original window captures are written to the run’s `screenshots/` directory.
+Window captures are written to the run’s `screenshots/` directory. If the
+host fails to capture WindowServer screenshots in XCTest, set
+`NESTWORTHUI_QA_SKIP_SCREENSHOTS=1`. The hover assertions then still run and
+the isolated QA app writes view-cache captures. Such captures do not
+represent all compositor effects.
 
 Investment Assets and Market Data Maintenance will use an
 import review when their file inputs and validation results are available.
@@ -161,6 +168,10 @@ each have a write case and a separate process that verifies the saved state.
 scripts/tests/test-native-overview "$qa_run" "$PWD/.build/native-overview" directory
 scripts/tests/test-native-overview "$qa_run" "$PWD/.build/native-overview" settings
 ```
+
+Run the `appearance` scope on a fresh fixture to check immediate appearance
+and accent changes while a date format edit is pending. Its second launch
+verifies the saved choices in a narrow window.
 
 Use `NESTWORTHUI_QA_ONLY_CASE` to repeat one UI method and retain earlier logs
 and result bundles. The QA launcher uses the saved appearance by default. An explicit `system`,

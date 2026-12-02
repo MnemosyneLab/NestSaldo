@@ -32,16 +32,6 @@ struct WealthHistoryTrend: View {
                         .accessibilityIdentifier("wealth-history-trend-empty")
                 }
 
-                if let selection = days.first(where: { $0.point.date == selectedDay }) {
-                    dayValue(selection)
-                        .padding(.vertical, 7)
-                        .padding(.horizontal, 9)
-                        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 8))
-                        .textSelection(.enabled)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("wealth-history-trend-selection")
-                }
-
                 if !days.isEmpty {
                     DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsDailyValues) {
                         VStack(spacing: 0) {
@@ -53,6 +43,12 @@ struct WealthHistoryTrend: View {
                         .padding(.top, 5)
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("wealth-history-trend-table")
+                        .chartDataCopy(strings) {
+                            days.map { day in
+                                [strings.civilDate(day.id), day.amount?.display(strings) ?? strings.text(.notAvailableMark),
+                                 dayStatus(day)]
+                            }
+                        }
                     }
                     .accessibilityIdentifier("wealth-history-trend-table-toggle")
                 }

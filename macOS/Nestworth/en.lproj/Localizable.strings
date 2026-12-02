@@ -264,7 +264,7 @@
 "catalog.ledger.done" = "Done";
 
 "catalog.charts.data" = "Data Table";
-"catalog.charts.clearSelection" = "Clear Selection";
+"catalog.charts.copyData" = "Copy Data";
 "catalog.charts.item" = "Item";
 "catalog.charts.value" = "Exact Value";
 "catalog.charts.quality" = "Quality";

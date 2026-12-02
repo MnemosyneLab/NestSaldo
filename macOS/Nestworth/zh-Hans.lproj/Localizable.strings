@@ -264,7 +264,7 @@
 "catalog.ledger.done" = "完成";
 
 "catalog.charts.data" = "数据表";
-"catalog.charts.clearSelection" = "清除选择";
+"catalog.charts.copyData" = "复制数据";
 "catalog.charts.item" = "项目";
 "catalog.charts.value" = "精确值";
 "catalog.charts.quality" = "质量";

@@ -263,7 +263,9 @@ private struct MarketQuoteInspector: View {
         let id: Int
         let date: Date
         let value: Double
+        let observation: MarketPoint
     }
+    @State private var chartHover: ChartHover?
 
     @Environment(\.dismiss) private var dismiss
     @FocusState private var amountFocused: Bool
@@ -562,17 +564,48 @@ private struct MarketQuoteInspector: View {
             guard let value = Double(point.value), value.isFinite,
                   let day = point.effectiveDate.flatMap({ catalog.calendar?.day($0) }) ?? MarketPresentation.instant(point.quotedAt)
             else { return nil }
-            return PlotPoint(id: index, date: day, value: value)
+            return PlotPoint(id: index, date: day, value: value, observation: point)
         }
         if points.count > 1 {
-            Chart(points) { point in
-                LineMark(x: .value(strings.text(.chartDate), point.date),
-                         y: .value(strings.maintenance("market.value"), point.value))
+            let calendar = catalog.calendar ?? LedgerCalendar(timeZone: .gmt)
+            let days = Dictionary(grouping: points) { point in
+                point.observation.effectiveDate ?? calendar.label(point.date)
+            }
+            let hoverPoint = points.first { String($0.id) == chartHover?.detail.id }
+            Chart {
+                ForEach(points) { point in
+                    LineMark(x: .value(strings.text(.chartDate), point.date),
+                             y: .value(strings.maintenance("market.value"), point.value))
+                }
+                if let hoverPoint {
+                    RuleMark(x: .value(strings.text(.chartDate), hoverPoint.date))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                        .accessibilityHidden(true)
+                    PointMark(x: .value(strings.text(.chartDate), hoverPoint.date),
+                              y: .value(strings.maintenance("market.value"), hoverPoint.value))
+                        .symbolSize(70)
+                        .accessibilityHidden(true)
+                }
             }
             .chartYScale(domain: .automatic(includesZero: false))
             .foregroundStyle(Color.accentColor)
             .frame(height: 135)
             .environment(\.timeZone, catalog.calendar?.calendar.timeZone ?? .gmt)
+            .chartPlotInteractions(hover: $chartHover, detail: { proxy, location in
+                guard let instant = proxy.value(atX: location.x, as: Date.self),
+                      let nearest = days[calendar.label(instant)]?.min(by: {
+                          abs($0.date.timeIntervalSince(instant)) < abs($1.date.timeIntervalSince(instant))
+                      }) else { return nil }
+                let point = nearest.observation
+                let date = MarketPresentation.displayDate(point.effectiveDate, quotedAt: point.quotedAt,
+                                                           timezone: catalog.timezone, strings: strings)
+                let unit = point.currency ?? instrument?.quoteCurrency ?? target.quoteCurrency
+                return .init(id: String(nearest.id), title: date, lines: [
+                    [MarketPresentation.number(point.value, strings: strings), unit].compactMap { $0 }.joined(separator: " "),
+                    MarketPresentation.source(point.sourceKind, key: point.sourceKey, strings: strings)
+                ] + (point.delayed ? [strings.investment("delayed")] : []))
+            })
+            .onChange(of: points.map(\.date)) { chartHover = nil }
             .accessibilityLabel(strings.maintenance("market.chart"))
             .accessibilityIdentifier("maintenance-market-chart")
         }
@@ -599,6 +632,16 @@ private struct MarketQuoteInspector: View {
             }
         }
         .accessibilityIdentifier("maintenance-market-observations")
+        .chartDataCopy(strings) {
+            observations.reversed().map { point in
+                [MarketPresentation.displayDate(point.effectiveDate, quotedAt: point.quotedAt,
+                                                timezone: catalog.timezone, strings: strings),
+                 MarketPresentation.number(point.value, strings: strings),
+                 point.currency ?? instrument?.quoteCurrency ?? target.quoteCurrency ?? "",
+                 MarketPresentation.source(point.sourceKind, key: point.sourceKey, strings: strings),
+                 point.delayed ? strings.investment("delayed") : ""]
+            }
+        }
     }
 
     private var manualEditor: some View {

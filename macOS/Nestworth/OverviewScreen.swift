@@ -399,7 +399,8 @@ struct OverviewScreen: View {
                 if shown.contains(where: { $0.row.coordinate != nil }) {
                     DailyTrendChart(points: shown, dates: dates, valueTitle: strings.text(.netWorth),
                                     accessibilityTitle: strings.text(.trendCurrency, page.overview.currency),
-                                    strings: strings, selection: selection, formatsAxis: true)
+                                    strings: strings, selection: selection, formatsAxis: true,
+                                    groupedDates: navigation.grain != .daily)
                 } else {
                     Label(strings.text(.trendEmpty), systemImage: "chart.xyaxis.line")
                         .foregroundStyle(.secondary).padding(.vertical, 22)
@@ -413,9 +414,6 @@ struct OverviewScreen: View {
                     Label(strings.catalog("catalog.charts.provisionalLegend"), systemImage: "diamond.fill")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                if let id = selection.wrappedValue, let point = pointRecords[id] {
-                    pointDetails(point, timezone: trend?.valuationTimezone)
-                }
             }
             HStack {
                 Button {
@@ -426,6 +424,13 @@ struct OverviewScreen: View {
                     Label(strings.text(.wealthHistory), systemImage: "calendar")
                 }
                 .accessibilityIdentifier("overview-open-wealth-history")
+                if let id = selection.wrappedValue, let point = pointRecords[id],
+                   point.current != true && point.verifiedAmount == nil {
+                    Button(copy("dayGap")) {
+                        openMaintenance(nil, WealthHistoryRange(from: point.localDate, to: point.localDate))
+                    }
+                    .accessibilityIdentifier("overview-day-gap")
+                }
                 if let range = closedTrendRange(trend), let gaps = trend?.historicalCoverage?.missingDays, gaps > 0 {
                     Button(copy("periodGaps")) { openMaintenance(nil, range) }
                         .accessibilityIdentifier("overview-period-gaps")
@@ -513,37 +518,6 @@ struct OverviewScreen: View {
                 points[row.id].map { (row.id, valuationText($0.displayValuation.liabilities)) }
             })),
         ]
-    }
-
-    private func pointDetails(_ point: NetWorthTrend.Point, timezone: String?) -> some View {
-        let state: String = switch (point.current == true, point.status) {
-        case (true, _): copy("todayEstimate")
-        case (false, "complete") where point.verifiedAmount != nil: copy("closedSnapshot")
-        case (false, "missing"): copy("missingSnapshot")
-        default: copy("unverifiedSnapshot")
-        }
-        return VStack(alignment: .leading, spacing: 6) {
-            Label(state, systemImage: point.current == true ? "clock" : "calendar")
-                .font(.caption.weight(.medium))
-                .accessibilityIdentifier("overview-trend-selected-status")
-                .help(point.cutoffAt.flatMap { cutoff in timezone.map { strings.historyTime(cutoff, timezone: $0) } } ?? state)
-            HStack(spacing: 14) {
-                amountDetail(.assets, point.displayValuation.assets)
-                amountDetail(.liabilities, point.displayValuation.liabilities)
-            }
-            if point.current != true && point.verifiedAmount == nil {
-                Button(copy("dayGap")) {
-                    openMaintenance(nil, WealthHistoryRange(from: point.localDate, to: point.localDate))
-                }
-                .accessibilityIdentifier("overview-day-gap")
-            }
-        }
-    }
-
-    private func amountDetail(_ key: AppText, _ value: Valuation) -> some View {
-        LabeledContent(strings.text(key), value: valuationText(value))
-            .monospacedDigit()
-            .font(.caption)
     }
 
     private func valuationText(_ value: Valuation) -> String {

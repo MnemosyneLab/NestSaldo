@@ -40,7 +40,7 @@ struct ReturnCalendarChart: View {
             let entries = observations
             ChartPanel(title: yearView ? String(data.year) : month.map { monthLabel($0.id) } ?? strings.catalog("catalog.calendar.month"),
                        subtitle: metricLabel,
-                       rows: entries.map { $0.value.row(id: $0.id, metric: metric) }, strings: strings) { selection in
+                       rows: entries.map { $0.value.row(id: $0.id, metric: metric) }, strings: strings) { _ in
                 VStack(alignment: .leading, spacing: 12) {
                     if let summary = yearView ? data.summary : month?.summary {
                         details(summary)
@@ -49,25 +49,11 @@ struct ReturnCalendarChart: View {
                     if yearView {
                         let months = Dictionary(uniqueKeysWithValues: data.months.map { ($0.id, $0.summary) })
                         ReturnCalendarGrid(period: .year(data.year), values: months, metric: metric, strings: strings,
-                                           selected: selection.wrappedValue, canOpen: { months[$0] != nil },
-                                           onSelect: { selection.wrappedValue = $0 })
+                                           selected: nil, canOpen: { months[$0] != nil },
+                                           onSelect: { chosenMonth = $0; yearView = false })
                     } else if let month {
                         ReturnCalendarGrid(period: .month(month.id), values: month.days, metric: metric, strings: strings,
-                                           selected: selection.wrappedValue, canOpen: { month.days[$0] != nil },
-                                           onSelect: { selection.wrappedValue = $0 })
-                    }
-                    if let entry = entries.first(where: { $0.id == selection.wrappedValue }) {
-                        Divider()
-                        Text(verbatim: entry.id).font(.headline)
-                        details(entry.value)
-                            .accessibilityIdentifier("calendar-selected-detail")
-                        if yearView {
-                            Button(strings.catalog("catalog.calendar.openMonth")) {
-                                chosenMonth = entry.id
-                                yearView = false
-                            }
-                            .accessibilityIdentifier("calendar-open-month")
-                        }
+                                           selected: nil, canOpen: { _ in false }, onSelect: { _ in })
                     }
                 }
             }
@@ -135,7 +121,7 @@ struct ReturnCalendarChart: View {
 }
 
 struct ReturnCalendarGrid: View {
-    enum Period {
+    enum Period: Equatable {
         case month(String)
         case year(Int)
     }
@@ -155,12 +141,20 @@ struct ReturnCalendarGrid: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.themePalette) private var palette
+    @Namespace private var hoverSpace
+    @State private var hover: ChartHover?
 
     var body: some View {
-        switch period {
-        case .month(let month): monthGrid(month)
-        case .year(let year): yearGrid(year)
+        Group {
+            switch period {
+            case .month(let month): monthGrid(month)
+            case .year(let year): yearGrid(year)
+            }
         }
+        .coordinateSpace(name: hoverSpace)
+        .chartHoverCard(hover)
+        .onChange(of: period) { hover = nil }
+        .onChange(of: metric) { hover = nil }
     }
 
     static func monthLabel(_ id: String, strings: AppLocalization, includeYear: Bool = true) -> String {
@@ -219,43 +213,61 @@ struct ReturnCalendarGrid: View {
         let shown = digits.map { (sign == 1 ? "+" : "") + $0.replacingOccurrences(of: ".", with: strings.decimalSeparator)
             + (metric == .rate ? "%" : "") } ?? strings.text(.notAvailableMark)
         let isSelected = id == selected
+        let isHovered = id == hover?.detail.id
         let inRange = range.map { id >= $0.from && id <= $0.to } ?? false
         let shape = RoundedRectangle(cornerRadius: 6)
-        return Button {
-            onSelect(id)
-        } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 1) {
-                    Text(label).lineLimit(1).foregroundStyle(dimmed ? palette.chartText : Color.primary)
-                    Spacer(minLength: 0)
-                    if open { Image(systemName: "clock").imageScale(.small).foregroundStyle(palette.chartText) }
-                    else if row?.state == .partial { Image(systemName: "circle.lefthalf.filled") }
-                }
-                .font(.caption)
-                ViewThatFits(in: .horizontal) {
-                    Text(verbatim: shown).fixedSize()
-                    Text(verbatim: compact)
-                }
-                .font(.caption.weight(.semibold)).monospacedDigit()
-                .foregroundStyle(color)
+        let contents = VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 1) {
+                Text(label).lineLimit(1).foregroundStyle(dimmed ? palette.chartText : Color.primary)
+                Spacer(minLength: 0)
+                if open { Image(systemName: "clock").imageScale(.small).foregroundStyle(palette.chartText) }
+                else if row?.state == .partial { Image(systemName: "circle.lefthalf.filled") }
             }
-            .padding(.horizontal, 5)
-            .padding(.vertical, 4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(color.opacity(value == nil ? 0.04 : 0.12), in: shape)
-            .overlay {
-                if isSelected || inRange {
-                    shape.strokeBorder(palette.selectionOutline.opacity(isSelected ? 1 : 0.32), lineWidth: isSelected ? 2 : 1)
-                }
+            .font(.caption)
+            ViewThatFits(in: .horizontal) {
+                Text(verbatim: shown).fixedSize()
+                Text(verbatim: compact)
             }
-            .contentShape(shape)
+            .font(.caption.weight(.semibold)).monospacedDigit()
+            .foregroundStyle(color)
         }
-        .buttonStyle(.plain)
-        .disabled(!canOpen(id))
+        .padding(.horizontal, 5)
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(color.opacity(value == nil ? 0.04 : 0.12), in: shape)
+        .overlay {
+            if isHovered || isSelected || inRange {
+                shape.strokeBorder(palette.selectionOutline.opacity(isHovered || isSelected ? 1 : 0.32),
+                                   lineWidth: isHovered || isSelected ? 2 : 1)
+            }
+        }
+        .contentShape(shape)
+        return Group {
+            if canOpen(id) {
+                Button { onSelect(id) } label: { contents }.buttonStyle(.plain)
+            } else {
+                contents.accessibilityElement(children: .ignore)
+            }
+        }
         .accessibilityLabel(cellDescription(id, value: value))
-        .help(cellDescription(id, value: value))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("calendar-cell-" + id)
+        .chartItemHover(cellHover(id, value: value), in: hoverSpace, hover: $hover)
+    }
+
+    private func cellHover(_ id: String, value: ReturnCalendarValue?) -> ChartHoverDetail {
+        let title = id.count == 7 ? Self.monthLabel(id, strings: strings) : strings.civilDate(id)
+        guard let value else {
+            let status = id == ledgerToday ? openDayTitle : nil
+            return .init(id: id, title: title, lines: [status ?? strings.catalog("catalog.calendar.noObservation")])
+        }
+        let amount = value.row(id: id, metric: .amount)
+        let rate = value.row(id: id, metric: .rate)
+        return .init(id: id, title: title, lines: [
+            strings.text(.labeledValue, strings.catalog("catalog.calendar.amount"), amount.hoverValue(strings)),
+            strings.text(.labeledValue, strings.catalog("catalog.calendar.rate"), rate.hoverValue(strings)),
+            strings.text((metric == .rate ? rate : amount).state.label)
+        ])
     }
 
     private func cellDescription(_ id: String, value: ReturnCalendarValue?) -> String {

@@ -10,6 +10,8 @@ struct DailyTrendChart: View {
     @Binding var selection: String?
     var accessibilityID = "net-worth-chart"
     var formatsAxis = false
+    var groupedDates = false
+    @State private var hover: ChartHover?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.themePalette) private var palette
 
@@ -23,9 +25,12 @@ struct DailyTrendChart: View {
                 NetWorthTrend.civilCalendar.component(.year, from: dates.upperBound)
             let format = distinctYears ? monthDay.year(.twoDigits) : monthDay
             let ticks = NetWorthTrend.axisDates(in: dates, maximumCount: compact ? 3 : 5)
+            let byDay = Dictionary(grouping: points, by: \.date)
+            let hoveringDate = hover.flatMap { NetWorthTrend.date($0.detail.id) }
+            let highlightedDate = hoveringDate ?? points.first(where: { $0.id == selection })?.date
 
             Chart {
-                ForEach(points) { point in
+                ForEach(Array(points.enumerated()), id: \.offset) { _, point in
                     if let value = point.row.coordinate {
                         if point.row.state == .verified {
                             let mark = LineMark(x: .value(strings.text(.chartDate), point.date), y: .value(valueTitle, value),
@@ -45,17 +50,44 @@ struct DailyTrendChart: View {
                         }
                     }
                 }
-                if let point = points.first(where: { $0.id == selection }) {
-                    RuleMark(x: .value(strings.text(.chartDate), point.date))
+                if let highlightedDate {
+                    RuleMark(x: .value(strings.text(.chartDate), highlightedDate))
                         .foregroundStyle(palette.selectionOutline)
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                         .accessibilityHidden(true)
+                }
+                if let hoveringDate {
+                    ForEach(Array((byDay[hoveringDate] ?? []).enumerated()), id: \.offset) { _, point in
+                        if let value = point.row.coordinate {
+                            PointMark(x: .value(strings.text(.chartDate), hoveringDate), y: .value(valueTitle, value))
+                                .foregroundStyle(point.row.state == .verified ? palette.series : ProductTone.warning.color(in: colorScheme))
+                                .symbol(.circle)
+                                .symbolSize(72)
+                                .accessibilityHidden(true)
+                        }
+                    }
                 }
             }
             .environment(\.timeZone, NetWorthTrend.civilTimeZone)
             .chartXScale(domain: dates)
             .chartYScale(domain: .automatic(includesZero: false))
-            .onChartPlotTap { proxy, location in
+            .chartPlotInteractions(hover: $hover, detail: { proxy, location in
+                guard let date = proxy.value(atX: location.x, as: Date.self) else { return nil }
+                let civil = LedgerCalendar(timeZone: NetWorthTrend.civilTimeZone)
+                let closest = groupedDates ? byDay.keys.min {
+                    abs($0.timeIntervalSince(date)) < abs($1.timeIntervalSince(date))
+                } : nil
+                let day = closest ?? NetWorthTrend.civilCalendar.startOfDay(for: date.addingTimeInterval(43_200))
+                guard dates.contains(day) else { return nil }
+                let id = civil.label(day)
+                let matched = byDay[day] ?? []
+                let lines = matched.map { point in
+                    let readout = strings.text(.joinedDetails, point.row.hoverValue(strings), strings.text(point.row.state.label))
+                    return matched.count == 1 ? readout : strings.text(.labeledValue, point.row.label, readout)
+                }
+                return ChartHoverDetail(id: id, title: strings.civilDate(id),
+                                        lines: lines.isEmpty ? [strings.text(.unavailable)] : lines)
+            }) { proxy, location in
                 guard let date = proxy.value(atX: location.x, as: Date.self) else { return }
                 selection = DailyChartPoint.nearestID(to: date, in: points)
             }
@@ -91,6 +123,8 @@ struct DailyTrendChart: View {
             .accessibilityIdentifier(accessibilityID)
         }
         .frame(height: 205)
+        .onChange(of: dates) { hover = nil }
+        .onChange(of: valueTitle) { hover = nil }
     }
 
     @ChartContentBuilder

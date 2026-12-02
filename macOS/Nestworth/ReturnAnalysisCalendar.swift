@@ -39,6 +39,7 @@ struct ReturnAnalysisCalendar: View {
     @State private var page: CalendarPage?
     @State private var failure: Request?
     @State private var retry = 0
+    @State private var showsData = false
 
     private var request: Request {
         Request(paths: paths, query: query, cursor: month.isEmpty ? context.defaultMonth : month,
@@ -166,6 +167,20 @@ struct ReturnAnalysisCalendar: View {
             })
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("return-calendar-grid")
+
+            if !values.isEmpty {
+                DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsData) {
+                    let rows = values.sorted { $0.key < $1.key }.map { id, value in
+                        let row = value.row(id: id, metric: metric)
+                        let label = request.yearView ? ReturnCalendarGrid.monthLabel(id, strings: strings) : strings.civilDate(id)
+                        return FinancialChartRow(id: id, label: label, amount: row.amount,
+                                                 state: row.state, percentage: row.percentage)
+                    }
+                    FinancialChartDataTable(rows: rows, strings: strings, itemHeading: strings.text(.chartDate),
+                                            formatsMoney: true)
+                }
+                .accessibilityIdentifier("return-calendar-data-toggle")
+            }
 
             if let result = page.grid, !result.currency.isEmpty {
                 Text(strings.performance("calendarValuedIn", result.currency))

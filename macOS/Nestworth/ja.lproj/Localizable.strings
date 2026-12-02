@@ -264,7 +264,7 @@
 "catalog.ledger.done" = "完了";
 
 "catalog.charts.data" = "データ表";
-"catalog.charts.clearSelection" = "選択を解除";
+"catalog.charts.copyData" = "データをコピー";
 "catalog.charts.item" = "項目";
 "catalog.charts.value" = "正確な値";
 "catalog.charts.quality" = "品質";

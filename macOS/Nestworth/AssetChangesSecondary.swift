@@ -105,7 +105,8 @@ struct AssetChangesTrendView: View {
             Text(title).font(.caption.weight(.medium)).foregroundStyle(.secondary)
             DailyTrendChart(points: timeline.plot, dates: dateDomain, valueTitle: title,
                             accessibilityTitle: title, strings: strings,
-                            selection: $selectedPeriod, accessibilityID: "asset-trend-chart")
+                            selection: $selectedPeriod, accessibilityID: "asset-trend-chart",
+                            groupedDates: granularity != "day")
         } else {
             Label(strings.asset("trendNoValues"), systemImage: "chart.xyaxis.line")
                 .foregroundStyle(.secondary)
@@ -126,18 +127,10 @@ struct AssetChangesTrendView: View {
                 }
             }
         }
-        if let selectedPeriod, let entry = timeline.entries.first(where: { $0.id == selectedPeriod }) {
-            VStack(alignment: .leading, spacing: 5) {
-                entryLabel(entry)
-                if granularity == "day", entry.point?.available == true, context.calendar?.day(entry.id) != nil {
-                    Button(strings.asset("openWealthDay")) { openWealthDay(entry.id) }
-                        .accessibilityIdentifier("asset-trend-open-wealth-day")
-                }
-            }
-            .padding(8)
-            .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 8))
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("asset-trend-selected")
+        if granularity == "day", let id = selectedPeriod, context.calendar?.day(id) != nil,
+           timeline.entries.contains(where: { $0.id == id && $0.point?.available == true }) {
+            Button(strings.text(.labeledValue, strings.asset("openWealthDay"), strings.civilDate(id))) { openWealthDay(id) }
+                .accessibilityIdentifier("asset-trend-open-wealth-day")
         }
         if !timeline.entries.isEmpty {
             DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsData) {
@@ -155,6 +148,11 @@ struct AssetChangesTrendView: View {
                     }
                 }
                 .padding(.top, 7)
+                .chartDataCopy(strings) {
+                    timeline.entries.map { entry in
+                        [entry.row.label, entry.row.hoverValue(strings), strings.text(entry.row.state.label)]
+                    }
+                }
             }
             .accessibilityIdentifier("asset-trend-data-toggle")
         }

@@ -181,6 +181,7 @@ struct AssetChangesScreen: View {
     @State private var reportRevision = 0
     @State private var loadingContext = false
     @State private var filtersOpen = false
+    @State private var showsWaterfallData = false
     @State private var inspection: Inspection?
     @State private var afterSheet: (() -> Void)?
 
@@ -540,6 +541,10 @@ struct AssetChangesScreen: View {
                         openDriver(row, query: query)
                     }, selectable: { $0.kind == .change })
                     .accessibilityIdentifier("asset-changes-waterfall")
+                    DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsWaterfallData) {
+                        FinancialChartDataTable(rows: steps.map(\.row), strings: strings, formatsMoney: true)
+                    }
+                    .accessibilityIdentifier("asset-changes-waterfall-data-toggle")
                 } else {
                     contributionRows(groups, rows: rows, query: query)
                 }
