@@ -35,25 +35,29 @@ enum ExternalMCPBridgeChecks {
         switch CommandLine.arguments[1] {
         case "enable":
             let initial = try await ExternalMCPClient.status(paths)
-            try require(!initial.running && initial.mode == .readOnly, "new fixture must start with MCP off")
+            try require(!initial.enabled && !initial.running && !initial.authorized && initial.mode == .readOnly, "new fixture must start with MCP off")
             try await requireDisabledConnection(paths)
             let empty = try await ExternalMCPClient.recent(paths)
             try require(empty.isEmpty, "fresh fixture contained external operations")
-            let status = try await ExternalMCPClient.configure(paths, access: .readOnly)
-            try require(status.running && status.mode == .readOnly, "enable read-only access")
+            let grant = try await ExternalMCPClient.manage(paths, .issue(.readOnly))
+            try require(grant.authorized && !grant.enabled && !grant.running && !grant.configurationAvailable,
+                        "issuing read-only authorization must not start the server")
+            let status = try await ExternalMCPClient.manage(paths, .service(true))
+            try require(status.running && status.authorized && status.configurationAvailable && status.mode == .readOnly,
+                        "start with the previously created authorization")
             try await assertRunning(paths, status: status)
             print("Enabled read-only MCP through the Swift/C/Go bridge. Connection authenticated; receipts were empty.")
         case "change":
             let resumed = try await ExternalMCPClient.status(paths)
             try require(resumed.running && resumed.mode == .readOnly, "read-only preference failed to resume")
             let previous = try await connection(paths)
-            let changed = try await ExternalMCPClient.configure(paths, access: .readWrite)
+            let changed = try await ExternalMCPClient.manage(paths, .permission(.readWrite))
             try require(changed.running && changed.mode == .readWrite && changed.instanceId == resumed.instanceId,
                         "permission change lost the instance or mode")
             let updated = try await connection(paths)
-            try require(updated.headers["Authorization"] != previous.headers["Authorization"], "credential did not rotate")
-            let revoked = try await initialize(previous)
-            try require(revoked == 401, "old credential still had access")
+            try require(updated.url == previous.url && updated.headers == previous.headers,
+                        "permission change altered existing client configuration")
+            try require(try await initialize(previous) == 200, "existing credential lost access")
             try await assertRunning(paths, status: changed)
             let initialRevision = try await ExternalMCPClient.revision(paths)
             let operationID = UUID().uuidString.lowercased()
@@ -69,21 +73,42 @@ enum ExternalMCPBridgeChecks {
             let receipts = try await ExternalMCPClient.recent(paths)
             try require(receipts.count == 1 && receipts[0].id == operationID && receipts[0].tool == "create_group"
                         && receipts[0].status == "succeeded", "missing successful client write receipt")
-            print("Fresh process resumed read-only MCP. Changing to read/write rotated the token; a synthetic write produced its activity receipt.")
+            print("Fresh process resumed read-only MCP. Changing to read/write preserved the endpoint and token; a synthetic write produced its activity receipt.")
         case "disable":
             let before = try await ExternalMCPClient.status(paths)
             try require(before.running && before.mode == .readWrite, "read/write permission failed to resume")
             let receipts = try await ExternalMCPClient.recent(paths)
             try require(receipts.count == 1 && receipts[0].tool == "create_group", "receipt did not survive restart")
-            let stopped = try await ExternalMCPClient.configure(paths, access: nil)
-            try require(!stopped.running && stopped.endpoint.isEmpty, "disable left an active endpoint")
-            try await requireDisabledConnection(paths)
-            print("Fresh process resumed read/write mode. Disabling cleared the endpoint and withheld connection credentials.")
+            let previous = try await connection(paths)
+            let stopped = try await ExternalMCPClient.manage(paths, .service(false))
+            try require(!stopped.enabled && !stopped.running && stopped.authorized && stopped.configurationAvailable,
+                        "stopping must retain authorization")
+            let retained = try await connection(paths)
+            try require(retained.url == previous.url && retained.headers == previous.headers,
+                        "stopping changed connection configuration")
+            print("Stopping the service retained its endpoint and token.")
         case "off":
             let state = try await ExternalMCPClient.status(paths)
-            try require(!state.running && state.endpoint.isEmpty, "disabled connection restarted")
+            try require(!state.enabled && !state.running && state.authorized && state.mode == .readWrite,
+                        "the offline authorization did not survive a restart")
+            let previous = try await connection(paths)
+            let running = try await ExternalMCPClient.manage(paths, .service(true))
+            let oldCode = try await initialize(previous)
+            try require(running.endpoint == previous.url.absoluteString && oldCode == 200,
+                        "existing credentials did not reconnect")
+            let rotated = try await ExternalMCPClient.manage(paths, .issue(.readWrite))
+            let current = try await connection(paths)
+            try require(rotated.running && previous.url == current.url && previous.headers != current.headers,
+                        "rotation changed the endpoint or failed to replace the token")
+            try require(try await initialize(previous) == 401, "previous token retained access")
+            try require(try await initialize(current) == 200, "new token could not connect")
+            let revoked = try await ExternalMCPClient.manage(paths, .revoke)
+            try require(revoked.running && revoked.enabled && !revoked.authorized && !revoked.configurationAvailable,
+                        "revocation stopped the service or kept credentials")
+            try require(try await initialize(current) == 401, "revoked token retained access")
             try await requireDisabledConnection(paths)
-            print("Fresh process preserved disabled state.")
+            _ = try await ExternalMCPClient.manage(paths, .service(false))
+            print("Fresh process retained offline authorization. Restart reused the configuration, and rotate/revoke took effect on the active listener.")
         default: throw CheckFailure("Unknown test phase")
         }
     }

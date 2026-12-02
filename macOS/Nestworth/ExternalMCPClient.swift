@@ -6,7 +6,7 @@ enum ExternalMCPAccess: String, CaseIterable, Decodable {
 }
 
 struct ExternalMCPStatus: Decodable {
-    let running: Bool
+    let enabled, running, authorized, configurationAvailable: Bool
     let mode: ExternalMCPAccess
     let endpoint: String
     let instanceId: String
@@ -39,14 +39,27 @@ enum ExternalMCPClient {
         }
     }
 
-    static func configure(_ paths: LedgerPaths, access: ExternalMCPAccess?) async throws -> ExternalMCPStatus {
-        let value: UInt8 = switch access {
-        case .readOnly: UInt8(NW_MCP_READ_ONLY)
-        case .readWrite: UInt8(NW_MCP_READ_WRITE)
-        case nil: UInt8(NW_MCP_DISABLE)
+    enum Change: Sendable {
+        case service(Bool)
+        case issue(ExternalMCPAccess)
+        case revoke
+        case permission(ExternalMCPAccess)
+    }
+
+    static func manage(_ paths: LedgerPaths, _ change: Change) async throws -> ExternalMCPStatus {
+        let (action, access): (Int32, ExternalMCPAccess?) = switch change {
+        case .service(let enabled): (enabled ? NW_MCP_START_SERVICE : NW_MCP_STOP_SERVICE, nil)
+        case .issue(let access): (NW_MCP_ISSUE_AUTHORIZATION, access)
+        case .revoke: (NW_MCP_REVOKE_AUTHORIZATION, nil)
+        case .permission(let access): (NW_MCP_CHANGE_PERMISSION, access)
+        }
+        let permission: Int32 = switch access {
+        case .readOnly: NW_MCP_READ_ONLY
+        case .readWrite: NW_MCP_READ_WRITE
+        case nil: 0
         }
         return try await BridgeClient.withManagement(paths: paths) { session in
-            try BridgeClient.read { nw_mcp_configure(session, value, $0) }
+            try BridgeClient.read { nw_mcp_manage(session, UInt8(action), UInt8(permission), $0) }
         }
     }
 

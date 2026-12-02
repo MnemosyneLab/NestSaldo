@@ -17,6 +17,8 @@
 - Keep local backups and market-price retrieval for configured instruments.
 - Adopt a Liquid Glass navigation sidebar and improve trend date labels
   in compact macOS windows.
+- Separate external MCP authorization from the local service switch. Changing
+  permissions or stopping the service keeps existing client credentials.
 
 ### Removed
 

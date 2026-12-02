@@ -119,6 +119,7 @@ func (c *financialContextCache) active(g uint64) bool {
 // already owns application write locks; draining an MCP write here deadlocks.
 // The HTTP generation fence rejects further requests without reading SQLite.
 func (s *Service) RevokeForRestore(context.Context) error {
+	s.restoreRevoked.Store(true)
 	s.contexts.revoke()
 	if s.reads != nil {
 		s.reads.revoke()

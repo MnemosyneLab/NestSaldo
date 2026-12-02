@@ -105,6 +105,7 @@ type ReviewV2ClearSuppressionInput struct {
 // Daily investment review tools use the V2 rule projection. Read tools return
 // only the last complete publication and leave the database untouched.
 func (s *Service) reviewV2Tools(server *toolSet, mode string) {
+	generation := s.contextGeneration
 	readTool(server, "list_investment_review_rules", "Page live daily rules (1\u2013100, byte-aware). Follow page.nextCursor with get_read_page, even after a short page. Rules are reminders, not sell recommendations.", func(ctx context.Context, in ReviewV2PageInput) (any, error) {
 		return fitLiveReadPage(ctx, s.app, reviewPageLimit(in.PageSize), func(ctx context.Context, size int) ([]domain.ReviewRule, error) {
 			return s.app.ListReviewRulesV2(ctx, in.Cursor, size)
@@ -115,7 +116,7 @@ func (s *Service) reviewV2Tools(server *toolSet, mode string) {
 		if err != nil {
 			return nil, err
 		}
-		return s.buildRead(ctx, s.contextGeneration, in.Limit, func(ctx context.Context) (readCapture, error) {
+		return s.buildRead(ctx, generation, in.Limit, func(ctx context.Context) (readCapture, error) {
 			preview, err := s.app.PreviewReviewRuleV2(ctx, spec, in.InstrumentID, in.LatestClosedOn, in.ExpectedSourceToken)
 			if err != nil {
 				return readCapture{}, err

@@ -56,6 +56,37 @@ func nw_mcp_configure(handle C.uint64_t, access C.uint8_t, out *C.nw_buffer) C.i
 	})
 }
 
+//export nw_mcp_manage
+func nw_mcp_manage(handle C.uint64_t, action, access C.uint8_t, out *C.nw_buffer) C.int32_t {
+	return respond(out, func() (any, error) {
+		return withManagement(handle, func(s *managementSession) (any, error) {
+			service := agent.NewService(s.mcp)
+			switch action {
+			case C.NW_MCP_START_SERVICE, C.NW_MCP_STOP_SERVICE:
+				return service.SetEnabled(action == C.NW_MCP_START_SERVICE)
+			case C.NW_MCP_REVOKE_AUTHORIZATION:
+				return service.RevokeAuthorization()
+			case C.NW_MCP_ISSUE_AUTHORIZATION, C.NW_MCP_CHANGE_PERMISSION:
+				var mode string
+				switch access {
+				case C.NW_MCP_READ_ONLY:
+					mode = mcpserver.ReadOnly
+				case C.NW_MCP_READ_WRITE:
+					mode = mcpserver.ReadWrite
+				default:
+					return nil, failure("validation", "access", "unsupported MCP permission")
+				}
+				if action == C.NW_MCP_ISSUE_AUTHORIZATION {
+					return service.IssueAuthorization(mode)
+				}
+				return service.SetPermission(mode)
+			default:
+				return nil, failure("validation", "action", "unsupported MCP action")
+			}
+		})
+	})
+}
+
 //export nw_mcp_connection
 func nw_mcp_connection(handle C.uint64_t, out *C.nw_buffer) C.int32_t {
 	return respond(out, func() (any, error) {
