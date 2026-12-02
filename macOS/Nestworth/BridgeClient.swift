@@ -36,7 +36,6 @@ struct LedgerStartup: Decodable, Sendable {
         let currency: String
         let timezone: String
         let calendar: LedgerCalendar
-        let today: Date
     }
 
     func setup() throws -> Setup {
@@ -44,9 +43,9 @@ struct LedgerStartup: Decodable, Sendable {
               supportedCurrencies.contains(defaultCurrency), let zone = TimeZone(identifier: timezone),
               let historyStartDate else { throw LedgerFailure.invalidResponse }
         let calendar = LedgerCalendar(timeZone: zone)
-        guard let today = calendar.day(historyStartDate) else { throw LedgerFailure.invalidResponse }
+        guard calendar.day(historyStartDate) != nil else { throw LedgerFailure.invalidResponse }
         return Setup(currencies: supportedCurrencies, currency: defaultCurrency, timezone: timezone,
-                     calendar: calendar, today: today)
+                     calendar: calendar)
     }
 }
 

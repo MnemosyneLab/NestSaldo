@@ -27,6 +27,24 @@ final class OnboardingUITests: XCTestCase {
         try app.windows.firstMatch.screenshot().pngRepresentation.write(to: output, options: .atomic)
     }
 
+    @MainActor private func chooseTimeZone(_ id: String, in app: XCUIApplication) {
+        let timezone = app.buttons["onboarding-timezone"]
+        XCTAssertTrue(timezone.exists)
+        XCTAssertNotNil(timezone.value as? String)
+        timezone.click()
+        let search = app.searchFields["onboarding-timezone-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        let city = String(id.split(separator: "/").last ?? "")
+        search.click()
+        search.typeText(city)
+        XCTAssertEqual(search.value as? String, city, app.debugDescription)
+        let zone = app.buttons["onboarding-timezone-row-" + id]
+        XCTAssertTrue(zone.waitForExistence(timeout: 5), app.debugDescription)
+        zone.click()
+        app.buttons["onboarding-timezone-choose"].click()
+        XCTAssertTrue((timezone.value as? String)?.contains(id) == true)
+    }
+
     @MainActor private func assertOverview(_ app: XCUIApplication, summary: String) {
         let overview = app.buttons["sidebar-overview"]
         XCTAssertTrue(overview.waitForExistence(timeout: 12))
@@ -87,6 +105,54 @@ final class OnboardingUITests: XCTestCase {
         defer { app.terminate() }
         assertOverview(app, summary: "overview-empty")
         try capture(app, "05-reopened-overview")
+    }
+
+    @MainActor func testCreateWithLedgerTimeZone() throws {
+        let app = try start()
+        defer { app.terminate() }
+        let create = app.buttons["onboarding-create"]
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        create.click()
+        let household = app.textFields["onboarding-household"]
+        XCTAssertTrue(household.waitForExistence(timeout: 6))
+        household.click()
+        household.typeText("Synthetic Onboarding QA")
+        let owner = app.textFields["onboarding-member-0"]
+        owner.click()
+        owner.typeText("Synthetic Owner")
+        let submit = app.buttons["onboarding-submit"]
+        let day = app.staticTexts["onboarding-history-date"]
+        chooseTimeZone("Pacific/Kiritimati", in: app)
+        let eastToday = day.label
+        chooseTimeZone("Pacific/Honolulu", in: app)
+        XCTAssertNotEqual(day.label, eastToday)
+        chooseTimeZone("Pacific/Kiritimati", in: app)
+        XCTAssertEqual(day.label, eastToday)
+        app.buttons["onboarding-choose-start-date"].click()
+        chooseTimeZone("Pacific/Honolulu", in: app)
+        let future = element(app, "onboarding-history-future")
+        XCTAssertTrue(future.waitForExistence(timeout: 5))
+        XCTAssertTrue(future.label.contains(eastToday))
+        XCTAssertFalse(submit.isEnabled)
+        app.buttons["onboarding-use-today"].click()
+        XCTAssertFalse(future.exists)
+        XCTAssertTrue(submit.isEnabled)
+        chooseTimeZone("Asia/Singapore", in: app)
+        XCTAssertTrue(day.exists)
+        app.buttons["onboarding-choose-start-date"].click()
+        submit.click()
+        assertOverview(app, summary: "overview-empty")
+    }
+
+    @MainActor func testReopenWithReadOnlyLedgerTimeZone() throws {
+        let app = try start()
+        defer { app.terminate() }
+        assertOverview(app, summary: "overview-empty")
+        app.buttons["sidebar-settings"].click()
+        let timezone = app.staticTexts["settings-timezone"]
+        XCTAssertTrue(timezone.waitForExistence(timeout: 8))
+        XCTAssertEqual(timezone.label, "Asia/Singapore")
+        XCTAssertFalse(app.buttons["settings-timezone"].exists)
     }
 
     @MainActor func testUnreadableLedgerShowsStartupError() throws {

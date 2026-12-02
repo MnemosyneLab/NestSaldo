@@ -580,14 +580,11 @@ private struct MarketQuoteInspector: View {
                 ))
                 .accessibilityIdentifier("maintenance-market-manual-date-toggle")
                 if quoteDate != nil {
-                    DatePicker(strings.maintenance("market.effectiveDate"), selection: Binding(
+                    LedgerCivilDateField(title: strings.maintenance("market.effectiveDate"), date: Binding(
                         get: { quoteDate ?? today }, set: { quoteDate = $0 }
-                    ), in: ...today, displayedComponents: .date)
-                    .environment(\.calendar, calendar.calendar)
-                    .environment(\.timeZone, calendar.calendar.timeZone)
-                    .accessibilityIdentifier("maintenance-market-manual-date")
+                    ), bounds: .distantPast...today, dates: calendar, locale: strings.locale,
+                       accessibilityID: "maintenance-market-manual-date")
                 }
-                Text(catalog.timezone).font(.caption).foregroundStyle(.secondary)
             }
             if !target.isFX {
                 Toggle(strings.investment("delayed"), isOn: $delayed)
@@ -789,7 +786,7 @@ private extension MarketTarget {
     var quoteCurrency: String? { if case let .fx(_, quote) = self { return quote }; return nil }
 }
 
-private enum MarketPresentation {
+enum MarketPresentation {
     static func instrumentName(_ instrument: MarketInstrument) -> String {
         if let shortName = instrument.shortName, !shortName.isEmpty { return shortName }
         return instrument.name

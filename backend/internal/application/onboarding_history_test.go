@@ -12,16 +12,20 @@ import (
 )
 
 func TestCompleteOnboardingCreatesEmptyHistoryAndRecordsAfterReopen(t *testing.T) {
-	now := time.Date(2026, 11, 21, 17, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		name, timezone, day string
 		start               time.Time
 	}{
 		{"default", "", "", time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC)},
 		{"cross local midnight", "Asia/Singapore", "", time.Date(2026, 11, 21, 16, 0, 0, 0, time.UTC)},
+		{"explicit Singapore date", "Asia/Singapore", "2026-12-02", time.Date(2026, 12, 1, 16, 0, 0, 0, time.UTC)},
 		{"earlier date", "Asia/Singapore", "2026-11-20", time.Date(2026, 11, 19, 16, 0, 0, 0, time.UTC)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			now := time.Date(2026, 11, 21, 17, 0, 0, 0, time.UTC)
+			if tc.day == "2026-12-02" {
+				now = time.Date(2026, 12, 1, 17, 0, 0, 0, time.UTC)
+			}
 			ctx := t.Context()
 			path := filepath.Join(t.TempDir(), "synthetic-ledger.db")
 			db, err := sqlite.Open(path)
@@ -127,7 +131,8 @@ func TestCompleteOnboardingCreatesEmptyHistoryAndRecordsAfterReopen(t *testing.T
 			svc = NewService(repos.New(db))
 			svc.SetClock(func() time.Time { return now.Add(time.Minute) })
 			reopened, err := svc.HistoryOrigin(ctx)
-			if err != nil || reopened == nil || reopened.ID != origin.ID || !reopened.StartedAt.Equal(origin.StartedAt) {
+			if err != nil || reopened == nil || reopened.ID != origin.ID || reopened.Timezone != zone || !reopened.StartedAt.Equal(origin.StartedAt) ||
+				reopened.StartedAt.In(location).Format(time.DateOnly) != origin.StartedAt.In(location).Format(time.DateOnly) {
 				t.Fatalf("origin changed on reopen: %+v %v", reopened, err)
 			}
 			money, _ := domain.ParseMoney("3.25", "USD")
@@ -177,5 +182,17 @@ func TestCompleteOnboardingOriginFailureRollsBack(t *testing.T) {
 	}
 	if err := svc.CompleteOnboarding(ctx, req); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestHistoryStartAcrossNewYorkDST(t *testing.T) {
+	now := time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC)
+	before, err := historyStartInstant("2026-03-08", "America/New_York", now)
+	if err != nil || before.UTC().Format(time.RFC3339) != "2026-03-08T05:00:00Z" {
+		t.Fatalf("start of transition day: %s, %v", before, err)
+	}
+	after, err := historyStartInstant("2026-03-09", "America/New_York", now)
+	if err != nil || after.UTC().Format(time.RFC3339) != "2026-03-09T04:00:00Z" || after.Sub(before) != 23*time.Hour {
+		t.Fatalf("start after transition: %s, %v", after, err)
 	}
 }

@@ -303,8 +303,7 @@ func (s *Service) CompleteOnboarding(ctx context.Context, input OnboardingInput)
 		members = append(members, member)
 	}
 	// The ledger's immutable timezone is established with its empty origin.
-	// Non-interactive callers that omit a timezone use UTC; both desktop
-	// onboarding surfaces supply the resolved presentation timezone.
+	// Non-interactive callers that omit a timezone use UTC.
 	timezone := strings.TrimSpace(input.Timezone)
 	if timezone == "" {
 		timezone = "UTC"

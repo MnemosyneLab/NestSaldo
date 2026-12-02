@@ -58,6 +58,40 @@ final class InputModelTests: XCTestCase {
         XCTAssertEqual(range.end.timeIntervalSince(range.start), 47 * 60 * 60)
     }
 
+    func testOnboardingDatesUseSelectedZoneAndKeepExplicitCivilDay() throws {
+        let instant = try Date.ISO8601FormatStyle().parse("2026-12-01T16:30:00Z")
+        let singapore = try XCTUnwrap(TimeZone(identifier: "Asia/Singapore"))
+        let newYork = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let asianDefault = OnboardingDates(timeZone: singapore, selectedDay: nil, now: instant)
+        XCTAssertEqual(asianDefault.startDay, "2026-12-02")
+        let americanDefault = OnboardingDates(timeZone: newYork, selectedDay: nil, now: instant)
+        XCTAssertEqual(americanDefault.startDay, "2026-12-01")
+        XCTAssertFalse(americanDefault.isFuture)
+
+        let explicit = OnboardingDates(timeZone: newYork, selectedDay: asianDefault.startDay, now: instant)
+        XCTAssertEqual(explicit.startDay, "2026-12-02")
+        XCTAssertTrue(explicit.isFuture)
+        let earlier = OnboardingDates(timeZone: singapore, selectedDay: "2026-12-01", now: instant)
+        XCTAssertEqual(earlier.startDay, "2026-12-01")
+        XCTAssertFalse(earlier.isFuture)
+        XCTAssertNotNil(OnboardingDates.pickerCalendar.day("2011-12-30"),
+                        "Civil labels must reach Go even if the selected zone skipped that day")
+    }
+
+    func testMarketDateLabelAndObservedTimestampUseDifferentCalendars() throws {
+        let singapore = try XCTUnwrap(TimeZone(identifier: "Asia/Singapore"))
+        let strings = AppLocalization(.english).withTimeZone(singapore)
+            .withFormat(decimal: ".", grouping: ",", date: "day-first", time: "24h")
+        let newYorkMondayClose = "2026-08-03T20:00:00Z"
+        XCTAssertEqual(MarketPresentation.displayDate("2026-08-03", quotedAt: newYorkMondayClose,
+                                                       timezone: singapore.identifier, strings: strings),
+                       "03/08/2026")
+        XCTAssertEqual(MarketPresentation.displayDate(nil, quotedAt: newYorkMondayClose,
+                                                       timezone: singapore.identifier, strings: strings),
+                       "04/08/2026 04:00")
+        XCTAssertEqual(strings.accountDate(newYorkMondayClose), "04/08/2026 04:00")
+    }
+
     func testEntitySearchHighlightsOnlyAnAvailableUnambiguousChoice() {
         let tokyo = EntitySearchOption(id: "Asia/Tokyo", title: "Asia/Tokyo", detail: "Japan Standard Time")
         let osaka = EntitySearchOption(id: "other", title: "Example", detail: "Japan Standard Time")

@@ -509,7 +509,7 @@ struct WealthHistoryScreen: View {
             Text(strings.history(day.current ? "currentTitle" : "closedTitle", strings.civilDate(date)))
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
-            Text(strings.historyTime(day.cutoffAt, timezone: result.timezone) + " · " + result.timezone)
+            Text(strings.historyTime(day.cutoffAt, timezone: result.timezone))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier(day.current ? "history-current-cutoff" : "history-closed-cutoff")

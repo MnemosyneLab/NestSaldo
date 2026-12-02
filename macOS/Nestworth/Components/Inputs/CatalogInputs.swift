@@ -60,6 +60,7 @@ struct EntitySearchPicker: View {
     var searchPrompt: String? = nil
     var resultsLabel: String? = nil
     var emptySelectionTitle: String? = nil
+    var allowsClearing = true
 
     @State private var presented = false
     @State private var query = ""
@@ -107,12 +108,14 @@ struct EntitySearchPicker: View {
                     resultList
                 }
                 HStack {
-                    Button(strings.catalog("catalog.inputClear")) {
-                        selection = nil
-                        presented = false
+                    if allowsClearing {
+                        Button(strings.catalog("catalog.inputClear")) {
+                            selection = nil
+                            presented = false
+                        }
+                        .disabled(selection == nil)
+                        .accessibilityIdentifier(accessibilityID + "-clear")
                     }
-                    .disabled(selection == nil)
-                    .accessibilityIdentifier(accessibilityID + "-clear")
                     Spacer()
                     Button(strings.catalog("catalog.inputChoose")) { _ = chooseHighlighted() }
                         .buttonStyle(.borderedProminent)
@@ -365,19 +368,12 @@ struct LedgerDateRangePicker: View {
         .accessibilityValue(selection.map(label) ?? strings.catalog("catalog.inputNone"))
         .popover(isPresented: $presented, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
-                if let allowedDays {
-                    LedgerCivilDateField(title: strings.catalog("catalog.inputStartDate"), date: startBinding,
-                                         bounds: allowedDays.lowerBound...draft.end, dates: dates, locale: strings.locale,
-                                         accessibilityID: accessibilityID + "-start")
-                    LedgerCivilDateField(title: strings.catalog("catalog.inputEndDate"), date: endBinding,
-                                         bounds: draft.start...allowedDays.upperBound, dates: dates, locale: strings.locale,
-                                         accessibilityID: accessibilityID + "-end")
-                } else {
-                    DatePicker(strings.catalog("catalog.inputStartDate"), selection: startBinding, in: ...draft.end, displayedComponents: .date)
-                        .accessibilityIdentifier(accessibilityID + "-start")
-                    DatePicker(strings.catalog("catalog.inputEndDate"), selection: endBinding, in: draft.start..., displayedComponents: .date)
-                        .accessibilityIdentifier(accessibilityID + "-end")
-                }
+                LedgerCivilDateField(title: strings.catalog("catalog.inputStartDate"), date: startBinding,
+                                     bounds: (allowedDays?.lowerBound ?? .distantPast)...draft.end,
+                                     dates: dates, locale: strings.locale, accessibilityID: accessibilityID + "-start")
+                LedgerCivilDateField(title: strings.catalog("catalog.inputEndDate"), date: endBinding,
+                                     bounds: draft.start...(allowedDays?.upperBound ?? .distantFuture),
+                                     dates: dates, locale: strings.locale, accessibilityID: accessibilityID + "-end")
 
                 HStack(spacing: 6) {
                     shiftButton(forward: false)

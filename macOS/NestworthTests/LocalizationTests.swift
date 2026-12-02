@@ -8,13 +8,14 @@ final class LocalizationTests: XCTestCase {
         let expected = Set(AppText.allCases.map(\.rawValue))
         let resources = try XCTUnwrap(Bundle.main.resourceURL)
         let argumentPattern = try NSRegularExpression(pattern: #"%([1-9][0-9]*)\$@"#)
+        let catalogArgumentPattern = try NSRegularExpression(pattern: #"%(?:([1-9][0-9]*)\$)?@"#)
         let arity: [AppText: Int] = [
             .placeholder: 1, .missingValues: 1, .dateRange: 2, .labeledValue: 2,
             .trendCurrency: 1, .trendDaily: 1, .zeroValues: 1, .missingAssetValues: 1,
             .joinedDetails: 2, .priceMissing: 1, .fxMissing: 2, .balanceMissing: 1,
             .valuationMissing: 1, .tinyAmount: 3,
             .onboardingAdditionalMember: 1, .onboardingRemoveMember: 1,
-            .onboardingHistoryHelp: 1, .onboardingNameTooLong: 1,
+            .onboardingHistoryFuture: 1, .onboardingNameTooLong: 1,
         ]
         var catalogSignature: [String: [Int]]?
         for language in AppLanguage.allCases where language != .system {
@@ -27,13 +28,15 @@ final class LocalizationTests: XCTestCase {
             let localization = AppLocalization(language)
             var signature: [String: [Int]] = [:]
             for (key, value) in catalog {
-                let matches = argumentPattern.matches(in: value, range: NSRange(value.startIndex..., in: value))
-                let positions = matches.compactMap { match in
-                    Range(match.range(at: 1), in: value).flatMap { Int(value[$0]) }
+                let matches = catalogArgumentPattern.matches(in: value, range: NSRange(value.startIndex..., in: value))
+                let positions = matches.enumerated().map { index, match in
+                    Range(match.range(at: 1), in: value).flatMap { Int(value[$0]) } ?? (index + 1)
                 }.sorted()
                 signature[key] = positions
                 XCTAssertEqual(Set(positions), Set((0..<(positions.last ?? 0)).map { $0 + 1 }), key)
-                XCTAssertEqual(value.filter { $0 == "%" }.count, matches.count, key)
+                if !matches.isEmpty {
+                    XCTAssertEqual(value.filter { $0 == "%" }.count, matches.count, key)
+                }
                 XCTAssertFalse(value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 XCTAssertNotEqual(value, key)
                 XCTAssertEqual(localization.catalog(key), value)

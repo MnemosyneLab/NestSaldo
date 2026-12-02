@@ -422,12 +422,12 @@ struct InvestmentEntryEditor: View {
            let today = calendar.day(options.today), start <= today {
             VStack(alignment: .leading, spacing: 9) {
                 row(.date) {
-                    DatePicker(strings.ledger("entry.date"), selection: Binding(
+                    LedgerCivilDateField(title: strings.ledger("entry.date"), date: Binding(
                         get: { calendar.calendar.startOfDay(for: draft.date) },
                         set: { draft.date = $0; draft.exactTime = nil }
-                    ), in: start...today, displayedComponents: .date)
+                    ), bounds: start...today, dates: calendar, locale: strings.locale,
+                       accessibilityID: "investment-entry-date")
                     .focused($focus, equals: .date)
-                    .accessibilityIdentifier("investment-entry-date")
                 }
                 row(.time) {
                     let label = strings.ledger("entry.time")
@@ -452,8 +452,6 @@ struct InvestmentEntryEditor: View {
                     }
                     .buttonStyle(.link)
                     .accessibilityIdentifier("investment-entry-now")
-                    Spacer()
-                    Text(options.timezone).font(.callout).foregroundStyle(.secondary)
                 }
             }
             .environment(\.calendar, calendar.calendar)
@@ -675,8 +673,7 @@ struct InvestmentEntryEditor: View {
     }
 
     private func timeLabel(_ date: Date, calendar: LedgerCalendar) -> String {
-        strings.text(.joinedDetails, strings.civilDate(calendar.label(date)) + " " + Self.clock(date, calendar: calendar),
-                     options.timezone)
+        strings.civilDate(calendar.label(date)) + " " + Self.clock(date, calendar: calendar)
     }
 
     private static func iso(_ date: Date) -> String {

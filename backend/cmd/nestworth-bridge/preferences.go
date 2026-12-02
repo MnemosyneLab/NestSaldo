@@ -113,8 +113,6 @@ func nw_preferences_save(handle C.uint64_t, locale, delta C.nw_text, out *C.nw_b
 				p.Accent = settings.Accent(value)
 			case "language":
 				p.Language = settings.Language(value)
-			case "timezone":
-				p.Timezone = value
 			case "dateFormat":
 				p.DateFormat = value
 			case "timeFormat":

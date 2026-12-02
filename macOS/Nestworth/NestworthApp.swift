@@ -34,9 +34,11 @@ struct NestworthApp: App {
         let saved = preferences.saved
         let languageChoice = preferences.languageOverride ?? saved.flatMap { AppLanguage(rawValue: $0.language) } ?? language
         let appearanceChoice = preferences.appearanceOverride ?? saved.flatMap { AppAppearance(rawValue: $0.appearance) } ?? appearance
+        let calendar = LedgerCalendar(timeZone: preferences.ledgerTimeZone).calendar
         let basic = AppLocalization(AppLanguage.resolve(languageChoice, systemLocale: Locale.preferredLanguages.first ?? Locale.current.identifier))
+            .withTimeZone(calendar.timeZone)
         let strings = saved.map { basic.withFormat(decimal: $0.decimalSeparator, grouping: $0.groupingSeparator,
-            date: $0.dateFormat, time: $0.timeFormat, timezone: $0.timezone) } ?? basic
+            date: $0.dateFormat, time: $0.timeFormat) } ?? basic
         Window(strings.text(.qaName), id: "main") {
             ThemeScope(theme: AppTheme(saved: saved?.accent), forceIncreasedContrast: increasedContrastForQA) {
                 Group {
@@ -78,6 +80,8 @@ struct NestworthApp: App {
                         ManagementConnection.shared.close()
                     }
                     .environment(\.locale, strings.locale)
+                    .environment(\.calendar, calendar)
+                    .environment(\.timeZone, calendar.timeZone)
                     .background {
                         ApplicationAppearance(choice: appearanceChoice, inheritedForQA: systemAppearanceForQA,
                                               increasedForQA: increasedContrastForQA)

@@ -4,9 +4,9 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd -P)"
 process="$root/scripts/qa/native-overview-qa-process.swift"
 if [[ -z "${NESTWORTHUI_QA_RUN_OWNER:-}" ]]; then exec "$process" lock "$0" "$@"; fi
-derived="${1:?usage: test-native-onboarding DERIVED_DATA [all|create|startup-error|recovery|localization] [SYNTHETIC_ARCHIVE]}"
+derived="${1:?usage: test-native-onboarding DERIVED_DATA [all|create|timezone|startup-error|recovery|localization] [SYNTHETIC_ARCHIVE]}"
 scope="${2:-all}"
-case "$scope" in all|create|startup-error|recovery|localization) ;; *) exit 2 ;; esac
+case "$scope" in all|create|timezone|startup-error|recovery|localization) ;; *) exit 2 ;; esac
 
 mkdir -p "$root/.local/native-onboarding" "$derived"
 run="$(mktemp -d "$root/.local/native-onboarding/run.XXXXXX")"
@@ -136,9 +136,11 @@ with sqlite3.connect(database.as_uri() + read_only, uri=True) as db:
     accounts = db.execute("SELECT count(*) FROM accounts").fetchone()[0]
     mcp = db.execute("SELECT count(*) FROM app_configuration WHERE key = 'mcp.connection'").fetchone()[0]
     assert mcp == 0
-    if scenario == "created":
+    if scenario in {"created", "timezone"}:
         assert households == [("Synthetic Onboarding QA", "CNY")]
         assert members == [("Synthetic Owner",)] and accounts == 0
+        if scenario == "timezone":
+            assert timezone == "Asia/Singapore"
         assert start.time() == time.min
         assert start.date() == datetime.fromisoformat(created_at.replace("Z", "+00:00")).astimezone(zone).date()
     else:
@@ -157,6 +159,13 @@ if [[ "$scope" == all || "$scope" == create ]]; then
     readback "$run/created" created
     ui_test testCreatedLedgerReopens "$run/created" reopen
     readback "$run/created" created
+fi
+
+if [[ "$scope" == timezone ]]; then
+    ui_test testCreateWithLedgerTimeZone "$run/timezone" timezone-create
+    readback "$run/timezone" timezone
+    ui_test testReopenWithReadOnlyLedgerTimeZone "$run/timezone" timezone-reopen
+    readback "$run/timezone" timezone
 fi
 
 if [[ "$scope" == all || "$scope" == startup-error ]]; then

@@ -374,14 +374,12 @@ struct AccountEditor: View {
             .toggleStyle(.checkbox)
             .accessibilityIdentifier("account-editor-opening-date-toggle")
             if draft.openedOn != nil {
-                DatePicker(strings.account("edit.openedOn"), selection: Binding(
+                LedgerCivilDateField(title: strings.account("edit.openedOn"), date: Binding(
                     get: { draft.openedOn ?? range.upperBound },
                     set: { draft.openedOn = $0 }
-                ), in: range, displayedComponents: .date)
-                .environment(\.calendar, calendar.calendar)
-                .environment(\.timeZone, calendar.calendar.timeZone)
+                ), bounds: range, dates: calendar, locale: strings.locale,
+                   accessibilityID: "account-editor-opening-date")
                 .focused($focus, equals: .date)
-                .accessibilityIdentifier("account-editor-opening-date")
             }
             issueLabel(at: .date, identifier: "account-editor-opening-date-error")
         }

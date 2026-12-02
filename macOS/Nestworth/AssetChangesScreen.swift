@@ -302,7 +302,7 @@ struct AssetChangesScreen: View {
                         .accessibilityIdentifier("asset-changes-period")
                 }
                 Spacer(minLength: 6)
-                Text(strings.asset("closedPeriod", context.timezone))
+                Text(strings.asset("closedPeriod"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

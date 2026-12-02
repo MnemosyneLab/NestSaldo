@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 struct NativePreferences: Codable, Equatable, Sendable {
-    var appearance, accent, language, timezone: String
+    var appearance, accent, language: String
     var weekStart, dateFormat, timeFormat, currency: String
     var decimalSeparator, groupingSeparator, fxProvider, quoteCacheTTL: String
     var logLevel, logFilePath, systemLanguage: String
@@ -63,6 +63,7 @@ enum PreferencesClient {
 
 @MainActor final class WindowPreferences: ObservableObject {
     @Published private(set) var saved: NativePreferences?
+    private(set) var ledgerTimeZone: TimeZone = .gmt
     @Published private(set) var setup: LedgerStartup.Setup?
     @Published var failure: LedgerFailure?
     @Published private(set) var loading = false
@@ -88,7 +89,12 @@ enum PreferencesClient {
             case .empty:
                 setup = try startup.setup()
             case .ready:
-                saved = try await PreferencesClient.load(paths: paths).preferences
+                let snapshot = try await PreferencesClient.load(paths: paths)
+                guard let zone = snapshot.historyTimezone.flatMap(TimeZone.init(identifier:)) else {
+                    throw LedgerFailure.invalidResponse
+                }
+                ledgerTimeZone = zone
+                saved = snapshot.preferences
                 setup = nil
             }
             failure = nil

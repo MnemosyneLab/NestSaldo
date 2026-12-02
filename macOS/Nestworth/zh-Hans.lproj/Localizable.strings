@@ -68,9 +68,11 @@
 "onboardingAdditionalMember" = "第 %1$@ 位成员";
 "onboardingAddMember" = "添加一位成员";
 "onboardingRemoveMember" = "移除 %1$@";
-"onboardingHistoryDate" = "历史起始日期";
+"onboardingHistoryDate" = "账本起始日期";
+"onboardingChooseStartDate" = "选择日期…";
 "onboardingUseToday" = "使用今天";
-"onboardingHistoryHelp" = "默认以%1$@的当天为历史起点。要录入更早的记录，可选择更早的日期。";
+"onboardingHistoryHelp" = "默认使用账本时区的今天。要录入更早的记录，请选择更早的日期。";
+"onboardingHistoryFuture" = "%1$@ 在此时区尚未到来。请选择更早的日期，或使用今天。";
 "onboardingHouseholdRequired" = "请输入家庭名称。";
 "onboardingMemberRequired" = "请输入成员姓名。";
 "onboardingNameTooLong" = "名称最多可输入 %1$@ 个字符。";
@@ -581,7 +583,6 @@
 "catalog.preferences.fxProvider" = "汇率提供方";
 "catalog.preferences.groupingSeparator" = "分组分隔符";
 "catalog.preferences.hide" = "隐藏输入";
-"catalog.preferences.historyZone" = "账本历史使用 %1$@，显示时区为 %2$@。";
 "catalog.preferences.key" = "CoinGecko API 密钥";
 "catalog.preferences.keyError" = "无法更新密钥，请重试。";
 "catalog.preferences.keyMissing" = "尚未配置密钥";
@@ -626,11 +627,10 @@
 "catalog.preferences.sections" = "设置分区";
 "catalog.preferences.separatorConflict" = "小数分隔符和分组分隔符必须不同";
 "catalog.preferences.show" = "显示输入";
-"catalog.preferences.systemTimezone" = "系统时区";
 "catalog.preferences.time.12h" = "12 小时制";
 "catalog.preferences.time.24h" = "24 小时制";
 "catalog.preferences.timeFormat" = "时间格式";
-"catalog.preferences.timezone" = "时区";
+"catalog.preferences.timezone" = "账本时区";
 "catalog.preferences.ttl.12h" = "12 小时";
 "catalog.preferences.ttl.1h" = "1 小时";
 "catalog.preferences.ttl.24h" = "24 小时";
@@ -687,7 +687,6 @@
 "catalog.localData.concurrent" = "保存时其他程序更改了目标文件。文件已保留，请检查备份文件夹及其隐藏的临时文件后重试。";
 "catalog.preferences.searchTimezones" = "按城市或时区搜索";
 "catalog.preferences.timezoneResults" = "匹配的时区";
-"catalog.preferences.chooseTimezone" = "选择时区";
 
 "catalog.account.new" = "新建账户";
 "catalog.account.search" = "搜索账户";
@@ -1496,7 +1495,7 @@
 "catalog.assetChanges.rateReason.missing_boundary" = "缺少期初或期末价值";
 "catalog.assetChanges.rateReason.nonpositive_beginning" = "期初价值为零或负数";
 "catalog.assetChanges.category.dividend_interest" = "股息和利息";
-"catalog.assetChanges.closedPeriod" = "已结束日 · %@";
+"catalog.assetChanges.closedPeriod" = "已结束日";
 "catalog.assetChanges.firstDayHint" = "今日估值可在资产回溯查看。账本首日结束后即可比较区间。";
 
 /* Return Analysis. */

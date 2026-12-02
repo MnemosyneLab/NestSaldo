@@ -68,9 +68,11 @@
 "onboardingAdditionalMember" = "メンバー %1$@";
 "onboardingAddMember" = "メンバーを追加";
 "onboardingRemoveMember" = "%1$@ を削除";
-"onboardingHistoryDate" = "履歴の開始日";
+"onboardingHistoryDate" = "帳簿の開始日";
+"onboardingChooseStartDate" = "日付を選択…";
 "onboardingUseToday" = "今日を使う";
-"onboardingHistoryHelp" = "履歴は既定で %1$@ の今日から始まります。過去の記録を含めるには、より前の日付を選んでください。";
+"onboardingHistoryHelp" = "既定では帳簿のタイムゾーンでの今日から開始します。過去の記録を含めるには、より前の日付を選択してください。";
+"onboardingHistoryFuture" = "%1$@ はこのタイムゾーンでは未来の日付です。より前の日付を選択するか、今日を使用してください。";
 "onboardingHouseholdRequired" = "世帯名を入力してください。";
 "onboardingMemberRequired" = "メンバー名を入力してください。";
 "onboardingNameTooLong" = "%1$@ 文字以内で入力してください。";
@@ -581,7 +583,6 @@
 "catalog.preferences.fxProvider" = "為替データ提供元";
 "catalog.preferences.groupingSeparator" = "桁区切り記号";
 "catalog.preferences.hide" = "入力を隠す";
-"catalog.preferences.historyZone" = "台帳履歴のタイムゾーンは %1$@、表示用は %2$@ です。";
 "catalog.preferences.key" = "CoinGecko API キー";
 "catalog.preferences.keyError" = "キーを更新できませんでした。再試行してください。";
 "catalog.preferences.keyMissing" = "キーは未設定";
@@ -626,11 +627,10 @@
 "catalog.preferences.sections" = "設定の区分";
 "catalog.preferences.separatorConflict" = "小数点と桁区切りには異なる文字を指定してください";
 "catalog.preferences.show" = "入力を表示";
-"catalog.preferences.systemTimezone" = "システムのタイムゾーン";
 "catalog.preferences.time.12h" = "12時間制";
 "catalog.preferences.time.24h" = "24時間制";
 "catalog.preferences.timeFormat" = "時刻の表示形式";
-"catalog.preferences.timezone" = "タイムゾーン";
+"catalog.preferences.timezone" = "帳簿のタイムゾーン";
 "catalog.preferences.ttl.12h" = "12 時間";
 "catalog.preferences.ttl.1h" = "1 時間";
 "catalog.preferences.ttl.24h" = "24 時間";
@@ -687,7 +687,6 @@
 "catalog.localData.concurrent" = "保存中に他のプログラムが保存先を変更しました。ファイルは保持されています。隠し一時ファイルを含むバックアップフォルダを確認してからやり直してください。";
 "catalog.preferences.searchTimezones" = "都市名またはタイムゾーンで検索";
 "catalog.preferences.timezoneResults" = "一致するタイムゾーン";
-"catalog.preferences.chooseTimezone" = "タイムゾーンを選択";
 
 "catalog.account.new" = "口座を作成";
 "catalog.account.search" = "口座を検索";
@@ -1494,7 +1493,7 @@
 "catalog.assetChanges.class.credit_card" = "クレジットカード";
 "catalog.assetChanges.class.other_liability" = "その他の負債";
 "catalog.assetChanges.archived" = "アーカイブ済み";
-"catalog.assetChanges.closedPeriod" = "締め済みの日 · %@";
+"catalog.assetChanges.closedPeriod" = "締め済みの日";
 "catalog.assetChanges.firstDayHint" = "今日の推定額は資産履歴で確認できます。最初の帳簿日が締められると期間を比較できます。";
 
 "catalog.returnAnalysis.calendarPeriod" = "カレンダー表示";

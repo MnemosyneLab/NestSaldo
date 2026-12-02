@@ -337,7 +337,7 @@ struct ReturnAnalysisScreen: View {
                     Text(strings.assetPeriod(query.range)).font(.headline)
                         .accessibilityIdentifier("return-analysis-period")
                     Spacer(minLength: 5)
-                    Text(strings.asset("closedPeriod", catalog.timezone))
+                    Text(strings.asset("closedPeriod"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

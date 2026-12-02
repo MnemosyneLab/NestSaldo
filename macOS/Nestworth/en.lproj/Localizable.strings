@@ -68,9 +68,11 @@
 "onboardingAdditionalMember" = "Member %1$@";
 "onboardingAddMember" = "Add another member";
 "onboardingRemoveMember" = "Remove %1$@";
-"onboardingHistoryDate" = "History start date";
+"onboardingHistoryDate" = "Ledger start date";
+"onboardingChooseStartDate" = "Choose a date…";
 "onboardingUseToday" = "Use today";
-"onboardingHistoryHelp" = "History starts today in %1$@ by default. Choose an earlier date to include older records.";
+"onboardingHistoryHelp" = "The start date defaults to today in the ledger time zone. Choose an earlier date to include older records.";
+"onboardingHistoryFuture" = "%1$@ is in the future in this time zone. Choose an earlier date or use today.";
 "onboardingHouseholdRequired" = "Enter a household name.";
 "onboardingMemberRequired" = "Enter a member name.";
 "onboardingNameTooLong" = "Use %1$@ characters or fewer.";
@@ -581,7 +583,6 @@
 "catalog.preferences.fxProvider" = "FX provider";
 "catalog.preferences.groupingSeparator" = "Grouping separator";
 "catalog.preferences.hide" = "Hide input";
-"catalog.preferences.historyZone" = "Ledger history uses %1$@. The display time zone is %2$@.";
 "catalog.preferences.key" = "CoinGecko API key";
 "catalog.preferences.keyError" = "Could not update the key. Try again.";
 "catalog.preferences.keyMissing" = "No key configured";
@@ -626,11 +627,10 @@
 "catalog.preferences.sections" = "Settings sections";
 "catalog.preferences.separatorConflict" = "Decimal and grouping separators must differ";
 "catalog.preferences.show" = "Show input";
-"catalog.preferences.systemTimezone" = "System timezone";
 "catalog.preferences.time.12h" = "12-hour";
 "catalog.preferences.time.24h" = "24-hour";
 "catalog.preferences.timeFormat" = "Time format";
-"catalog.preferences.timezone" = "Timezone";
+"catalog.preferences.timezone" = "Ledger time zone";
 "catalog.preferences.ttl.12h" = "12 hours";
 "catalog.preferences.ttl.1h" = "1 hour";
 "catalog.preferences.ttl.24h" = "24 hours";
@@ -687,7 +687,6 @@
 "catalog.localData.concurrent" = "Another program changed the destination during saving. Files were preserved. Check the backup folder, including its hidden temporary files, before trying again.";
 "catalog.preferences.searchTimezones" = "Search by city or time zone";
 "catalog.preferences.timezoneResults" = "Matching time zones";
-"catalog.preferences.chooseTimezone" = "Choose a time zone";
 
 "catalog.account.new" = "New Account";
 "catalog.account.search" = "Search accounts";
@@ -1496,7 +1495,7 @@
 "catalog.assetChanges.rateReason.missing_boundary" = "Beginning or ending value is unavailable";
 "catalog.assetChanges.rateReason.nonpositive_beginning" = "Beginning value is zero or negative";
 "catalog.assetChanges.category.dividend_interest" = "Dividends and interest";
-"catalog.assetChanges.closedPeriod" = "Closed days · %@";
+"catalog.assetChanges.closedPeriod" = "Closed days";
 "catalog.assetChanges.firstDayHint" = "Today’s estimate is available in Wealth History. Period comparisons start after the first ledger day closes.";
 
 /* Return analysis */

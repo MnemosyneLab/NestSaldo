@@ -89,15 +89,14 @@ struct AppLocalization {
     private(set) var groupingSeparator = ","
     private var dateFormat = "iso"
     private var timeFormat = "24h"
-    private var timezone = "system"
+    private var timeZone = TimeZone.gmt
 
-    func withFormat(decimal: String, grouping: String, date: String, time: String, timezone: String) -> Self {
+    func withFormat(decimal: String, grouping: String, date: String, time: String) -> Self {
         var result = self
         result.decimalSeparator = decimal
         result.groupingSeparator = grouping == "space" ? " " : grouping == "none" ? "" : grouping
         result.dateFormat = date
         result.timeFormat = time
-        result.timezone = timezone
         return result
     }
 
@@ -131,17 +130,22 @@ struct AppLocalization {
         return date.map(self.timestamp) ?? civilDate(value)
     }
 
+    func withTimeZone(_ zone: TimeZone) -> Self {
+        var result = self
+        result.timeZone = zone
+        return result
+    }
+
     func historyTime(_ instant: String, timezone zone: String) -> String {
-        var display = self
-        display.timezone = zone
-        return display.accountDate(instant)
+        guard let timeZone = TimeZone(identifier: zone) else { return instant }
+        return withTimeZone(timeZone).accountDate(instant)
     }
 
     func timestamp(_ value: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = locale
         formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = timezone == "system" ? .current : TimeZone(identifier: timezone)
+        formatter.timeZone = timeZone
         formatter.dateFormat = datePattern + (timeFormat == "12h" ? " h:mm a" : " HH:mm")
         return formatter.string(from: value)
     }
@@ -196,8 +200,8 @@ enum AppText: String, CaseIterable {
     case onboardingFirstMember, onboardingCurrency, onboardingSearchCurrency
     case onboardingChooseCurrency, onboardingBack, onboardingCreating
     case onboardingOptions, onboardingAdditionalMember, onboardingAddMember
-    case onboardingRemoveMember, onboardingHistoryDate, onboardingUseToday
-    case onboardingHistoryHelp, onboardingHouseholdRequired, onboardingMemberRequired
+    case onboardingRemoveMember, onboardingHistoryDate, onboardingChooseStartDate, onboardingUseToday
+    case onboardingHistoryHelp, onboardingHistoryFuture, onboardingHouseholdRequired, onboardingMemberRequired
     case onboardingNameTooLong, onboardingInvalidDate, onboardingCreateError
     case onboardingRestoreConsequence, onboardingRestoreAck, onboardingInstallBackup
     case onboardingReopenTitle, onboardingReopen
