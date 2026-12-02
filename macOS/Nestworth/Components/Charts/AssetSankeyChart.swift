@@ -5,7 +5,6 @@ struct AssetSankeyChart: View {
     let data: AssetSankeyData
     let strings: AppLocalization
     @Binding var selection: String?
-    var formatsMoney = false
     @Environment(\.themePalette) private var palette
     @State private var viewportWidth: CGFloat = AssetSankeyLayout.width
 
@@ -99,7 +98,7 @@ struct AssetSankeyChart: View {
         let exact = data.rowsByID[mark.id]
         let selected = selection == mark.id
         let highlighted = hover.map { $0.detail.id == "node-" + mark.id } ?? selected
-        let amount = exact?.amount.map { formatsMoney ? $0.display(strings) : $0.amount + " " + $0.currency }
+        let amount = exact?.amount.map { $0.display(strings) }
             ?? strings.text(.unavailable)
         let spokenValue = amount + " · " + strings.text(mark.node.state.label)
         return Button {

@@ -109,9 +109,9 @@ final class OverviewUITests: XCTestCase {
         let result = evidence.overview
         XCTAssertTrue(result.complete)
         XCTAssertEqual([result.assets, result.liabilities, result.netWorth], ["120", "5", "115"])
-        label(app, "net-worth", contains: "CN¥" + result.netWorth)
-        label(app, "assets", contains: "CN¥" + result.assets)
-        label(app, "liabilities", contains: "CN¥" + result.liabilities)
+        label(app, "net-worth", contains: "CN¥\u{00A0}" + result.netWorth)
+        label(app, "assets", contains: "CN¥\u{00A0}" + result.assets)
+        label(app, "liabilities", contains: "CN¥\u{00A0}" + result.liabilities)
         label(app, "data-completeness", contains: "Complete")
         label(app, "valuation-date", contains: result.valuationReadDate)
         label(app, "price-date", contains: result.priceReferenceDates.oldest)
@@ -127,7 +127,7 @@ final class OverviewUITests: XCTestCase {
             let id = "composition-\(path.accountId)-\(path.assetClass)"
             label(app, id, contains: path.institutionName)
             label(app, id, contains: path.accountName)
-            label(app, id, contains: "CN¥" + path.amount)
+            label(app, id, contains: "CN¥\u{00A0}" + path.amount)
         }
         XCTAssertGreaterThan(app.windows.firstMatch.frame.width, 800)
         try assertCapturedWindow()
@@ -137,7 +137,7 @@ final class OverviewUITests: XCTestCase {
     func testNarrowDark() async throws {
         let app = try runningApp()
         defer { app.terminate() }
-        label(app, "net-worth", contains: "CN¥115")
+        label(app, "net-worth", contains: "CN¥\u{00A0}115.00")
         label(app, "data-completeness", contains: "Complete")
         XCTAssertLessThan(app.windows.firstMatch.frame.width, 560)
         try assertCapturedWindow()
@@ -181,7 +181,7 @@ final class OverviewUITests: XCTestCase {
         XCTAssertGreaterThan(overview.frame.width, 160)
         overview.click()
         assertRail()
-        label(app, "net-worth", contains: "CN¥115")
+        label(app, "net-worth", contains: "CN¥\u{00A0}115.00")
 
         toggle.click()
         XCTAssertGreaterThan(accounts.frame.width, 160)
@@ -189,7 +189,7 @@ final class OverviewUITests: XCTestCase {
         assertRail()
         XCTAssertTrue(app.scrollViews["accounts-list"].waitForExistence(timeout: 8))
         overview.click()
-        label(app, "net-worth", contains: "CN¥115")
+        label(app, "net-worth", contains: "CN¥\u{00A0}115.00")
     }
 
     @MainActor
@@ -253,10 +253,10 @@ final class OverviewUITests: XCTestCase {
         XCTAssertFalse(result.complete)
         XCTAssertEqual(result.assetComposition.missingCount, 2)
         XCTAssertEqual(result.assetComposition.zeroCount, 1)
-        label(app, "assets", contains: "CN¥" + result.assets)
+        label(app, "assets", contains: "CN¥\u{00A0}" + result.assets)
         label(app, "assets-qualifier", contains: "Known amount")
-        label(app, "liabilities", contains: "CN¥" + result.liabilities)
-        label(app, "net-worth", contains: "CN¥" + result.netWorth)
+        label(app, "liabilities", contains: "CN¥\u{00A0}" + result.liabilities)
+        label(app, "net-worth", contains: "CN¥\u{00A0}" + result.netWorth)
         label(app, "net-worth-qualifier", contains: "Known amount")
         label(app, "data-completeness", contains: "Partial")
         label(app, "missing-values", contains: "2 values missing")
@@ -310,7 +310,7 @@ final class OverviewUITests: XCTestCase {
     func testSidebarCollapseKeepsNavigationAndLedger() async throws {
         let app = try runningApp()
         defer { app.terminate() }
-        label(app, "net-worth", contains: "CN¥115")
+        label(app, "net-worth", contains: "CN¥\u{00A0}115.00")
 
         let toggle = app.buttons["sidebar-toggle"]
         let overview = app.buttons["sidebar-overview"]
@@ -341,13 +341,13 @@ final class OverviewUITests: XCTestCase {
 
         appearance.click()
         XCTAssertEqual(appearance.value as? String, "Dark")
-        label(app, "net-worth", contains: "CN¥115")
+        label(app, "net-worth", contains: "CN¥\u{00A0}115.00")
 
         accounts.click()
         XCTAssertTrue(app.scrollViews["accounts-list"].waitForExistence(timeout: 8))
         XCTAssertFalse(overviewAmount.exists)
         overview.click()
-        label(app, "net-worth", contains: "CN¥115")
+        label(app, "net-worth", contains: "CN¥\u{00A0}115.00")
         XCTAssertEqual(language.label, "Language")
 
         toggle.click()
@@ -508,7 +508,7 @@ final class OverviewUITests: XCTestCase {
             open.click()
             XCTAssertTrue(close.waitForExistence(timeout: 5))
             label(app, "catalog-ledger-detail", contains: "Entry Details")
-            let amount = "0.00000002 CNY"
+            let amount = "CN¥\u{00A0}0.00000002"
             let exact = app.descendants(matching: .any)
                 .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", amount, amount)).firstMatch
             XCTAssertTrue(exact.exists)
@@ -649,7 +649,7 @@ final class OverviewUITests: XCTestCase {
         try chartExample("waterfall") { app, _, locale in
             let row = app.buttons["waterfall-step-spending"]
             XCTAssertTrue(row.waitForExistence(timeout: 5))
-            XCTAssertTrue((row.value as? String ?? "").contains("-250.0625 CNY"))
+            XCTAssertTrue((row.value as? String ?? "").contains("−CN¥\u{00A0}250.06"))
             row.hover()
             try expectHoverReadout(["spending"])
             try capture(app, "waterfall-hover", locale)
@@ -665,9 +665,9 @@ final class OverviewUITests: XCTestCase {
             let missing = app.descendants(matching: .any)["calendar-cell-2026-11-05"]
             let observed = app.descendants(matching: .any)["calendar-cell-2026-11-01"]
             XCTAssertTrue(zero.waitForExistence(timeout: 5))
-            XCTAssertTrue(zero.label.contains("0 CNY"))
+            XCTAssertTrue(zero.label.contains("CN¥\u{00A0}0.00"))
             XCTAssertTrue(missing.label.contains(localized.localizedString(forKey: "unavailable", value: nil, table: nil)))
-            XCTAssertTrue(observed.label.contains("12.3457 CNY"))
+            XCTAssertTrue(observed.label.contains("CN¥\u{00A0}12.35"))
             XCTAssertTrue(observed.label.contains("1.234567891%"))
             center(observed, in: app).hover()
             try expectHoverReadout(["2026-11-01"])
@@ -692,7 +692,7 @@ final class OverviewUITests: XCTestCase {
                 chart.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
                     .scroll(byDeltaX: -400, deltaY: 0)
             }
-            XCTAssertTrue((node.value as? String ?? "").contains("40500.1375 CNY"))
+            XCTAssertTrue((node.value as? String ?? "").contains("CN¥\u{00A0}40,500.14"))
             let frame = node.frame
             node.hover()
             try expectHoverReadout(["node-cash/north/1042"])
@@ -721,7 +721,7 @@ final class OverviewUITests: XCTestCase {
             }
             edge.click()
             let amount = app.descendants(matching: .any)["chart-value-cash/harbor/4820"].firstMatch
-            XCTAssertTrue(amount.label.contains("17000 CNY") || (amount.value as? String ?? "").contains("17000 CNY"))
+            XCTAssertTrue(amount.label.contains("CN¥\u{00A0}17,000.00") || (amount.value as? String ?? "").contains("CN¥\u{00A0}17,000.00"))
             XCTAssertTrue(edge.label.contains("4820") || (edge.value as? String ?? "").contains("4820"))
         }
     }
@@ -742,6 +742,6 @@ final class OverviewUITests: XCTestCase {
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [available], timeout: 15), .completed)
         app.buttons["overview-retry"].click()
-        label(app, "net-worth", contains: "CN¥115")
+        label(app, "net-worth", contains: "CN¥\u{00A0}115.00")
     }
 }

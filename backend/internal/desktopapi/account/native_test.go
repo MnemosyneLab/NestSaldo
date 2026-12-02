@@ -118,7 +118,7 @@ func TestNativeAccountReadsPreserveOwnershipAndArchivedDetails(t *testing.T) {
 		t.Fatalf("unexpected archived row: %+v, %v", rows, err)
 	}
 	detail, err := service.Detail(ctx, created.Account.ID)
-	if err != nil || detail.Valuation != nil || detail.Record.Account.ID != created.Account.ID || detail.Record.LatestValue == nil ||
+	if err != nil || detail.Valuation != nil || detail.ValuationDate != "" || detail.Record.Account.ID != created.Account.ID || detail.Record.LatestValue == nil ||
 		detail.Record.LatestValue.Amount.Amount != "99.0123" || detail.Record.Account.OpenedOn == nil || *detail.Record.Account.OpenedOn != "2000-02-29" {
 		t.Fatalf("archived detail lost its exact balance or opening date: %+v, latest value %+v, %v", detail, detail.Record.LatestValue, err)
 	}
@@ -130,8 +130,9 @@ func TestNativeAccountReadsPreserveOwnershipAndArchivedDetails(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	app.SetClock(func() time.Time { return time.Date(2026, time.December, 1, 12, 15, 0, 0, time.UTC) })
 	detail, err = service.Detail(ctx, created.Account.ID)
-	if err != nil || detail.Valuation == nil || detail.Record.Account.ArchivedAt != nil ||
+	if err != nil || detail.Valuation == nil || detail.ValuationDate != "2026-12-02" || detail.Record.Account.ArchivedAt != nil ||
 		detail.Record.Account.Name != "Updated loan" || detail.Record.Account.GroupID != nil ||
 		!slices.Equal(detail.Record.Ownership, row.Ownership) {
 		t.Fatalf("update or restore lost account state: %+v, %v", detail, err)

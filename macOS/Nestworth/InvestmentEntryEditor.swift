@@ -55,6 +55,7 @@ struct InvestmentEntryEditor: View {
     let instrumentID: String?
     let holdingID: String?
     let correction: InvestmentCorrection?
+    let accountAction: InvestmentEntryOperation?
     let strings: AppLocalization
     let didSave: (String) -> Void
 
@@ -103,10 +104,11 @@ struct InvestmentEntryEditor: View {
 
     init(paths: LedgerPaths, options: LedgerFormContext, accountID: String? = nil, instrumentID: String? = nil,
          holdingID: String? = nil, suggestedOperation: InvestmentEntryOperation? = nil,
-         correction: InvestmentCorrection? = nil, strings: AppLocalization, didSave: @escaping (String) -> Void) {
+         correction: InvestmentCorrection? = nil, accountAction: InvestmentEntryOperation? = nil, strings: AppLocalization, didSave: @escaping (String) -> Void) {
         self.paths = paths
         self.options = options
         self.correction = correction
+        self.accountAction = accountAction
         let source = correction?.draft
         let contextHolding = source?.holdingId ?? source?.fromHoldingId ?? holdingID
         let holding = options.holdings?.first { $0.id == contextHolding }
@@ -121,7 +123,7 @@ struct InvestmentEntryEditor: View {
         let now = Date()
         let date = correction.flatMap { Self.instant($0.original.effectiveAt) } ?? now
         let clock = options.calendar.map { Self.clock(date, calendar: $0) } ?? ""
-        var initial = Draft(operation: correction?.operation ?? suggestedOperation ?? .buy, accountID: contextAccount,
+        var initial = Draft(operation: correction?.operation ?? accountAction ?? suggestedOperation ?? .buy, accountID: contextAccount,
                             instrumentID: contextInstrument, holdingID: contextHolding, date: date, clock: clock,
                             exactTime: correction?.original.effectiveAt ?? Self.iso(now))
         if let source {
@@ -140,6 +142,36 @@ struct InvestmentEntryEditor: View {
     private var operations: [InvestmentEntryOperation] {
         InvestmentEntryOperation.allCases.filter {
             options.commandKinds.contains($0.command) && (correction == nil || $0 == correction?.operation)
+                && (accountAction == nil || $0 == accountAction)
+        }
+    }
+
+    static func isInvestmentAccount(_ account: LedgerAccount) -> Bool {
+        account.holdings && !account.liability && account.accountType != "cash_on_hand"
+    }
+
+    private static func isRecordableInstrument(_ instrument: LedgerFormContext.Instrument, options: LedgerFormContext) -> Bool {
+        instrument.managedProductId == nil && instrument.quoteCurrency.map(options.currencies.contains) == true
+    }
+
+    static func accountActions(_ account: LedgerAccount, options: LedgerFormContext) -> [InvestmentEntryOperation] {
+        guard !account.archived, isInvestmentAccount(account) else { return [] }
+        let tradable = Set((options.instruments ?? []).filter {
+            $0.archived == false && isRecordableInstrument($0, options: options)
+        }.map(\.id))
+        let holdings = (options.holdings ?? []).filter {
+            $0.accountId == account.id && $0.archivedAt == nil && $0.managedProductId == nil && tradable.contains($0.instrumentId)
+        }
+        let heldInstruments = Set(holdings.map(\.instrumentId))
+        return [.buy, .sell, .dividend, .existing].filter { operation in
+            guard options.commandKinds.contains(operation.command) else { return false }
+            switch operation {
+            case .buy: return !tradable.isEmpty
+            case .sell: return holdings.contains { MoneyText.direction(of: $0.quantity) > 0 }
+            case .dividend: return !holdings.isEmpty
+            case .existing: return !tradable.subtracting(heldInstruments).isEmpty
+            default: return false
+            }
         }
     }
 
@@ -154,7 +186,7 @@ struct InvestmentEntryEditor: View {
         return options.accounts.filter { record in
             let account = record.account
             return (!account.archived || retained.contains(account.id)) &&
-                account.holdings && !account.liability && account.accountType != "cash_on_hand"
+                Self.isInvestmentAccount(account) && (accountAction == nil || account.id == accountID)
         }
     }
 
@@ -162,8 +194,7 @@ struct InvestmentEntryEditor: View {
         (options.instruments ?? []).filter { instrument in
             let retained = correction != nil && instrument.id == instrumentID
             guard instrument.archived == false || retained else { return false }
-            return instrument.managedProductId == nil &&
-                instrument.quoteCurrency.map(options.currencies.contains) == true
+            return Self.isRecordableInstrument(instrument, options: options)
         }
     }
 
@@ -269,36 +300,41 @@ struct InvestmentEntryEditor: View {
     }
 
     private var form: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if operations.isEmpty || eligibleAccounts.isEmpty {
-                Text(strings.ledger("entry.noEligibleAccounts")).foregroundStyle(.secondary)
-            } else {
-                row(.operation) {
-                    if correction == nil {
-                        Picker(strings.ledger("entry.kind"), selection: Binding(get: { draft.operation }, set: changeOperation)) {
-                            ForEach(operations) { operation in Text(operation.label(strings)).tag(operation) }
+        ResponsiveFormRows {
+            VStack(alignment: .leading, spacing: 12) {
+                if operations.isEmpty || eligibleAccounts.isEmpty {
+                    Text(strings.ledger("entry.noEligibleAccounts")).foregroundStyle(.secondary)
+                } else {
+                    row(.operation) {
+                        if operations.count > 1 {
+                            LabeledContent(strings.ledger("entry.kind")) {
+                                Picker(strings.ledger("entry.kind"), selection: Binding(get: { draft.operation }, set: changeOperation)) {
+                                    ForEach(operations) { operation in Text(operation.label(strings)).tag(operation) }
+                                }
+                                .pickerStyle(.menu)
+                                .labelsHidden()
+                                .focused($focus, equals: .operation)
+                                .accessibilityIdentifier("investment-entry-operation")
+                            }
+                        } else {
+                            LabeledContent(strings.ledger("entry.kind"), value: draft.operation.label(strings))
+                                .accessibilityIdentifier("investment-entry-operation")
                         }
-                        .pickerStyle(.menu)
-                        .focused($focus, equals: .operation)
-                        .accessibilityIdentifier("investment-entry-operation")
-                    } else {
-                        LabeledContent(strings.ledger("entry.kind"), value: draft.operation.label(strings))
-                            .accessibilityIdentifier("investment-entry-operation")
                     }
-                }
-                selectionFields
-                financialFields
-                Divider()
-                dateFields
-                row(.note) {
-                    let label = strings.ledger("entry.note")
-                    LabeledContent(label) {
-                        TextField(label, text: $draft.note, axis: .vertical)
-                            .labelsHidden()
-                            .lineLimit(1...3)
-                            .focused($focus, equals: .note)
-                            .accessibilityLabel(label)
-                            .accessibilityIdentifier("investment-entry-note")
+                    selectionFields
+                    financialFields
+                    Divider()
+                    dateFields
+                    row(.note) {
+                        let label = strings.ledger("entry.note")
+                        LabeledContent(label) {
+                            TextField(label, text: $draft.note, axis: .vertical)
+                                .labelsHidden()
+                                .lineLimit(1...3)
+                                .focused($focus, equals: .note)
+                                .accessibilityLabel(label)
+                                .accessibilityIdentifier("investment-entry-note")
+                        }
                     }
                 }
             }
@@ -340,7 +376,7 @@ struct InvestmentEntryEditor: View {
                     }
                     if correction == nil {
                         LabeledContent(strings.investment("entry.available")) {
-                            Text(exact(selected.quantity, suffix: quantityUnit)).monospacedDigit()
+                            Text(MoneyText.quantity(selected.quantity, unit: quantityUnit, strings: strings)).monospacedDigit()
                         }
                         .accessibilityIdentifier("investment-entry-available-quantity")
                     }
@@ -558,13 +594,13 @@ struct InvestmentEntryEditor: View {
                 let endpointLabel = endpoint.target == "account_cash"
                     ? strings.ledger("entry.cashAccount") : strings.investment("entry.holding")
                 let heading = account.isEmpty ? endpointLabel : strings.text(.joinedDetails, account, endpointLabel)
-                let suffix = endpoint.currency ?? quantityUnit
+                let currency = endpoint.currency
                 VStack(alignment: .leading, spacing: 5) {
                     Text(heading)
                         .font(.subheadline.weight(.semibold))
-                    fact(strings.ledger("entry.before"), exact(endpoint.before, suffix: suffix))
-                    fact(strings.ledger("entry.delta"), exact(endpoint.delta, suffix: suffix))
-                    fact(strings.ledger("entry.after"), exact(endpoint.after, suffix: suffix))
+                    fact(strings.ledger("entry.before"), amount(endpoint.before, currency: currency))
+                    fact(strings.ledger("entry.delta"), amount(endpoint.delta, currency: currency))
+                    fact(strings.ledger("entry.after"), amount(endpoint.after, currency: currency))
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -577,28 +613,28 @@ struct InvestmentEntryEditor: View {
 
     @ViewBuilder private func reviewFacts(_ preview: LedgerPreview) -> some View {
         if let quantity = preview.effects.compactMap(\.quantity).first {
-            fact(strings.investment("entry.quantity"), exact(quantity, suffix: quantityUnit), id: "investment-entry-review-quantity")
+            fact(strings.investment("entry.quantity"), MoneyText.quantity(quantity, unit: quantityUnit, strings: strings), id: "investment-entry-review-quantity")
         }
         if draft.operation.isTrade, let gross = preview.effects.first(where: { $0.role == "principal" })?.money {
             fact(strings.investment(draft.operation == .buy ? "entry.purchaseAmount" : "entry.saleProceeds"),
-                 exact(gross.amount, suffix: gross.currency), id: "investment-entry-review-gross")
+                 MoneyText.format(gross.amount, currency: gross.currency, strings: strings), id: "investment-entry-review-gross")
             if let fee = preview.effects.first(where: { $0.role == "fee" })?.money {
-                fact(strings.ledger("entry.reviewFee"), exact(fee.amount, suffix: fee.currency), id: "investment-entry-review-fee")
+                fact(strings.ledger("entry.reviewFee"), MoneyText.format(fee.amount, currency: fee.currency, strings: strings), id: "investment-entry-review-fee")
             }
             if correction == nil,
                let delta = preview.review?.first(where: { $0.target == "account_cash" && $0.currency == gross.currency })?.delta {
                 let net = draft.operation == .buy && delta.hasPrefix("-") ? String(delta.dropFirst()) : delta
                 fact(draft.operation == .buy ? strings.ledger("entry.sentTotal") : strings.investment("entry.netProceeds"),
-                     exact(net, suffix: gross.currency), id: "investment-entry-review-net")
+                     MoneyText.format(net, currency: gross.currency, strings: strings), id: "investment-entry-review-net")
             }
         } else if draft.operation == .dividend, let amount = preview.effects.first?.money {
-            fact(strings.ledger("entry.amount"), exact(amount.amount, suffix: amount.currency), id: "investment-entry-review-gross")
+            fact(strings.ledger("entry.amount"), MoneyText.format(amount.amount, currency: amount.currency, strings: strings), id: "investment-entry-review-gross")
         } else {
             Text(strings.investment("entry.nonCash")).font(.callout).foregroundStyle(.secondary)
         }
         if let price = preview.derivedUnitPrice {
             fact(strings.investment(draft.operation.isTrade ? "entry.unitPrice" : "entry.unitCost"),
-                 exact(price, suffix: currency), id: "investment-entry-review-cost")
+                 MoneyText.unitPrice(price, currency: currency, strings: strings), id: "investment-entry-review-cost")
         }
     }
 
@@ -612,10 +648,9 @@ struct InvestmentEntryEditor: View {
         .accessibilityIdentifier(id ?? "investment-entry-review-value")
     }
 
-    private func exact(_ value: String, suffix: String) -> String {
-        let value = value.replacingOccurrences(of: ".", with: strings.locale.decimalSeparator ?? ".")
-            .replacingOccurrences(of: "-", with: "−")
-        return suffix.isEmpty ? value : value + " " + suffix
+    private func amount(_ value: String, currency: String?) -> String {
+        currency.map { MoneyText.format(value, currency: $0, strings: strings) }
+            ?? MoneyText.quantity(value, unit: quantityUnit, strings: strings)
     }
 
     private func changeOperation(_ operation: InvestmentEntryOperation) {

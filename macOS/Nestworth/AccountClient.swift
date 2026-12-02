@@ -60,17 +60,39 @@ struct LedgerAccountList: Decodable, Sendable {
     let groups: [LedgerAccountGroup]
 }
 
+struct AccountCompositionType: Decodable, Identifiable, Sendable {
+    let key, typeKey: String
+    let baseAmount: Money?
+    let shareBps, missingCount: Int
+
+    var id: String { key }
+}
+
+struct AccountCashObservation: Decodable, Identifiable, Sendable {
+    let id, effectiveAt, createdAt, observationKind: String
+    let activityId, activityKind, activityReason, activityNote: String?
+    let amount: Money
+    let change: Money?
+}
+
 struct LedgerAccountValuation: Decodable, Sendable {
     let displayValue: AccountCurrencyValue?
     let baseValue: Money?
     let complete: Bool
     let missingInputs: [MissingInput]
+    let composition: Composition?
+
+    struct Composition: Decodable, Sendable {
+        let status: String
+        let types: [AccountCompositionType]
+    }
 }
 
 struct LedgerAccountDetail: Decodable, Sendable {
     let record: LedgerAccountRecord
     let valuation: LedgerAccountValuation?
     let cashBalances: [AccountRecordedValue]
+    let valuationDate: String?
 }
 
 struct AccountCombination: Decodable, Hashable, Sendable {
@@ -142,6 +164,12 @@ enum AccountClient {
     static func detail(_ paths: LedgerPaths, id: String) async throws -> LedgerAccountDetail {
         try await BridgeClient.withManagement(paths: paths) { session in
             try BridgeClient.withText(id) { key in try BridgeClient.read { nw_account_detail(session, key, $0) } }
+        }
+    }
+
+    static func cashHistory(_ paths: LedgerPaths, id: String) async throws -> [AccountCashObservation] {
+        try await BridgeClient.withManagement(paths: paths) { session in
+            try BridgeClient.withText(id) { key in try BridgeClient.read { nw_account_cash_history(session, key, $0) } }
         }
     }
 

@@ -9,7 +9,7 @@ struct DailyTrendChart: View {
     let strings: AppLocalization
     @Binding var selection: String?
     var accessibilityID = "net-worth-chart"
-    var formatsAxis = false
+    var percentageAxis = false
     var groupedDates = false
     @State private var hover: ChartHover?
     @Environment(\.colorScheme) private var colorScheme
@@ -107,15 +107,11 @@ struct DailyTrendChart: View {
             .chartYAxis {
                 AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { mark in
                     AxisGridLine().foregroundStyle(palette.chartGrid)
-                    if formatsAxis {
-                        AxisValueLabel {
-                            if let value = mark.as(Double.self) {
-                                Text(value.formatted(.number.precision(.fractionLength(0...2)).locale(strings.locale)))
-                                    .foregroundStyle(palette.chartText).monospacedDigit()
-                            }
+                    AxisValueLabel {
+                        if let value = mark.as(Double.self) {
+                            Text(MoneyText.axis(value, strings: strings, percentage: percentageAxis))
+                                .foregroundStyle(palette.chartText).monospacedDigit()
                         }
-                    } else {
-                        AxisValueLabel().foregroundStyle(palette.chartText)
                     }
                 }
             }
@@ -129,12 +125,8 @@ struct DailyTrendChart: View {
 
     @ChartContentBuilder
     private func accessible(_ mark: some ChartContent, _ point: DailyChartPoint) -> some ChartContent {
-        if formatsAxis {
-            mark.accessibilityLabel(strings.text(.joinedDetails, strings.civilDate(point.id), strings.text(point.row.state.label)))
-                .accessibilityValue(point.row.amount?.display(strings) ?? strings.text(.notAvailableMark))
-        } else {
-            mark
-        }
+        mark.accessibilityLabel(strings.text(.joinedDetails, strings.civilDate(point.id), strings.text(point.row.state.label)))
+            .accessibilityValue(point.row.hoverValue(strings))
     }
 }
 

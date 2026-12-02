@@ -176,8 +176,7 @@ struct ReturnAnalysisCalendar: View {
                         return FinancialChartRow(id: id, label: label, amount: row.amount,
                                                  state: row.state, percentage: row.percentage)
                     }
-                    FinancialChartDataTable(rows: rows, strings: strings, itemHeading: strings.text(.chartDate),
-                                            formatsMoney: true)
+                    FinancialChartDataTable(rows: rows, strings: strings, itemHeading: strings.text(.chartDate))
                 }
                 .accessibilityIdentifier("return-calendar-data-toggle")
             }

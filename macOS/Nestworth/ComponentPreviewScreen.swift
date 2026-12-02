@@ -1,12 +1,12 @@
 import SwiftUI
 
-private enum CatalogGroup: String, CaseIterable {
+enum CatalogGroup: String, CaseIterable {
     case foundation, forms, tables, flows, finance, charts
 
     var key: String { "catalog.group." + rawValue }
 }
 
-private enum CatalogExample: String, CaseIterable, Identifiable {
+enum CatalogExample: String, CaseIterable, Identifiable {
     case systemControls, productStates, valuation, account, ledger, trend, bars, donut, waterfall, calendar, sankey
 
     var id: Self { self }
@@ -26,14 +26,19 @@ private enum CatalogExample: String, CaseIterable, Identifiable {
     var systemControl: Bool { self == .systemControls }
 }
 
+@MainActor
+final class ComponentPreviewNavigation: ObservableObject {
+    @Published var selected: CatalogExample? = .systemControls
+    @Published var query = ""
+}
+
 struct ComponentPreviewScreen: View {
     let strings: AppLocalization
-    @State private var selected: CatalogExample? = .systemControls
-    @State private var query = ""
+    @ObservedObject var navigation: ComponentPreviewNavigation
     @State private var revision = 0
 
     private var matches: [CatalogExample] {
-        let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let search = navigation.query.trimmingCharacters(in: .whitespacesAndNewlines)
         return CatalogExample.allCases.filter {
             search.isEmpty || [strings.catalog($0.key), strings.catalog($0.key + ".detail"),
                                strings.catalog($0.group.key)].contains {
@@ -43,23 +48,19 @@ struct ComponentPreviewScreen: View {
     }
 
     private var active: CatalogExample? {
-        selected.flatMap { matches.contains($0) ? $0 : nil } ?? matches.first
+        navigation.selected.flatMap { matches.contains($0) ? $0 : nil } ?? matches.first
     }
 
     var body: some View {
         GeometryReader { geometry in
             VStack(spacing: 0) {
-                PageHeader(title: strings.catalog("catalog.title"), subtitle: strings.catalog("catalog.subtitle")) {
-                    Button(strings.catalog("catalog.reset"), systemImage: "arrow.counterclockwise") {
-                        revision += 1
-                    }
-                    .disabled(active == nil)
-                    .accessibilityIdentifier("catalog-reset")
-                }
+                Text(strings.catalog("catalog.subtitle"))
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, MainPageLayout.inset)
                 .padding(.top, MainPageLayout.inset)
                 .padding(.bottom, 12)
-                TextField(strings.catalog("catalog.search"), text: $query)
+                TextField(strings.catalog("catalog.search"), text: $navigation.query)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("catalog-search")
                     .padding(.horizontal, MainPageLayout.inset)
@@ -68,11 +69,11 @@ struct ComponentPreviewScreen: View {
                 if matches.isEmpty {
                     ProductStateView(title: strings.catalog("catalog.noMatches"), symbol: "magnifyingglass",
                                      detail: strings.catalog("catalog.searchAgain")) {
-                        Button(strings.catalog("catalog.clear")) { query = "" }
+                        Button(strings.catalog("catalog.clear")) { navigation.query = "" }
                     }
                 } else if geometry.size.width >= 740 {
                     HStack(spacing: 0) {
-                        List(selection: $selected) {
+                        List(selection: $navigation.selected) {
                             ForEach(CatalogGroup.allCases, id: \.self) { group in
                                 let items = matches.filter { $0.group == group }
                                 if !items.isEmpty {
@@ -92,7 +93,7 @@ struct ComponentPreviewScreen: View {
                 } else {
                     VStack(spacing: 0) {
                         Picker(strings.catalog("catalog.title"), selection: Binding(
-                            get: { active }, set: { selected = $0 }
+                            get: { active }, set: { navigation.selected = $0 }
                         )) {
                             ForEach(CatalogGroup.allCases, id: \.self) { group in
                                 let items = matches.filter { $0.group == group }
@@ -115,6 +116,15 @@ struct ComponentPreviewScreen: View {
                         detail
                     }
                 }
+            }
+        }
+        .toolbar {
+            ToolbarItem {
+                Button(strings.catalog("catalog.reset"), systemImage: "arrow.counterclockwise") {
+                    revision += 1
+                }
+                .disabled(active == nil)
+                .accessibilityIdentifier("catalog-reset")
             }
         }
     }
@@ -167,6 +177,7 @@ struct ComponentPreviewScreen: View {
         case .waterfall:
             ScrollView { WaterfallChartExample(strings: strings).padding(20) }
         }
+
     }
 }
 
@@ -332,23 +343,36 @@ private struct SystemControlExamples: View {
                     .accessibilityIdentifier("preview-notes")
             }
             Section(strings.text(.previewChoices)) {
-                Picker(strings.text(.previewCurrency), selection: $currency) {
-                    ForEach(["CNY", "USD", "HKD"], id: \.self) { code in
-                        Text(code).tag(code)
+                ResponsiveFormRows {
+                    VStack(alignment: .leading, spacing: 9) {
+                        LabeledContent(strings.text(.previewCurrency)) {
+                            Picker(strings.text(.previewCurrency), selection: $currency) {
+                                ForEach(["CNY", "USD", "HKD"], id: \.self) { code in
+                                    Text(code).tag(code)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .labelsHidden()
+                            .accessibilityIdentifier("preview-currency")
+                        }
+
+                        LabeledContent(strings.text(.previewPeriod)) {
+                            Picker(strings.text(.previewPeriod), selection: $period) {
+                                Text(strings.text(.previewMonthly)).tag(Period.monthly)
+                                Text(strings.text(.previewYearly)).tag(Period.yearly)
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .accessibilityIdentifier("preview-period")
+                        }
+
+                        LabeledContent(strings.text(.previewDate)) {
+                            DatePicker(strings.text(.previewDate), selection: $date, displayedComponents: .date)
+                                .labelsHidden()
+                                .accessibilityIdentifier("preview-date")
+                        }
                     }
                 }
-                .pickerStyle(.menu)
-                .accessibilityIdentifier("preview-currency")
-
-                Picker(strings.text(.previewPeriod), selection: $period) {
-                    Text(strings.text(.previewMonthly)).tag(Period.monthly)
-                    Text(strings.text(.previewYearly)).tag(Period.yearly)
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("preview-period")
-
-                DatePicker(strings.text(.previewDate), selection: $date, displayedComponents: .date)
-                    .accessibilityIdentifier("preview-date")
 
                 Toggle(strings.text(.previewIncludeClosed), isOn: $includeClosed)
                     .toggleStyle(.switch)

@@ -37,9 +37,10 @@ struct LedgerEntryEditor: View {
     let accountID: String?
     let intent: LedgerEntryIntent
     let strings: AppLocalization
+    let accountAction: Kind?
     let didSave: (String) -> Void
 
-    private enum Kind: String, CaseIterable {
+    enum Kind: String, CaseIterable, Identifiable {
         case moneyIn = "money_added"
         case moneyOut = "money_removed"
         case transfer = "cash_transfer"
@@ -49,6 +50,7 @@ struct LedgerEntryEditor: View {
         case draw = "debt_draw"
         case payment = "debt_payment"
 
+        var id: Self { self }
         var isDebt: Bool { self == .draw || self == .payment }
         var hasPeer: Bool { self == .transfer || isDebt }
         var hasTwoCurrencies: Bool { self == .transfer || self == .conversion }
@@ -96,17 +98,18 @@ struct LedgerEntryEditor: View {
     @State private var confirmationUncertain = false
 
     init(paths: LedgerPaths, options: LedgerFormContext, accountID: String? = nil, suggestedKind: String? = nil,
-         intent: LedgerEntryIntent = .record, strings: AppLocalization, didSave: @escaping (String) -> Void) {
+         intent: LedgerEntryIntent = .record, accountAction: Kind? = nil, strings: AppLocalization, didSave: @escaping (String) -> Void) {
         self.paths = paths
         self.options = options
         self.accountID = accountID
         self.intent = intent
+        self.accountAction = accountAction
         self.strings = strings
         self.didSave = didSave
 
         let context = options.accounts.first { $0.account.id == accountID }?.account
         let initialKind = context?.trackingMode == "manual_value" ? Kind.value : context?.liability == true ? .payment : .moneyIn
-        let kind = (intent.draft?.kind ?? suggestedKind).flatMap(Kind.init(rawValue:)) ?? initialKind
+        let kind = accountAction ?? (intent.draft?.kind ?? suggestedKind).flatMap(Kind.init(rawValue:)) ?? initialKind
         let now = Date()
         let original = intent.isFix ? Self.instant(intent.original?.effectiveAt) : nil
         let selection = original ?? now
@@ -148,6 +151,7 @@ struct LedgerEntryEditor: View {
 
     private var allowedKinds: [Kind] {
         Kind.allCases.filter { kind in
+            if let accountAction { return kind == accountAction }
             guard options.commandKinds.contains(kind.rawValue) else { return false }
             if intent.isRepeat { return kind.rawValue == intent.draft?.kind }
             if intent.isFix && kind == .cashBalance { return false }
@@ -165,7 +169,9 @@ struct LedgerEntryEditor: View {
         return options.accounts.filter { !$0.account.archived || originalIDs.contains($0.account.id) }
     }
     private var primaryAccounts: [LedgerAccountRecord] {
-        visibleAccounts.filter { Self.eligible($0.account, for: draft.kind) }
+        visibleAccounts.filter {
+            (accountAction == nil || $0.account.id == accountID) && Self.eligible($0.account, for: draft.kind)
+        }
     }
     private var peerAccounts: [LedgerAccountRecord] {
         let selected = account(id: draft.accountID)?.account
@@ -236,42 +242,47 @@ struct LedgerEntryEditor: View {
     }
 
     private var form: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if allowedKinds.isEmpty {
-                Text(strings.ledger("entry.noEligibleAccounts")).foregroundStyle(.secondary)
-            } else {
-                kindField
-                accountFields
-                amountFields
-                if draft.kind.hasReason { reasonField }
-                Divider()
-                if draft.kind != .cashBalance { dateFields }
-                row(.note) {
-                    LabeledContent(strings.ledger("entry.note")) {
-                        TextField(strings.ledger("entry.note"), text: $draft.note, axis: .vertical)
-                            .labelsHidden()
-                            .lineLimit(1...3)
-                            .focused($focused, equals: .note)
-                            .accessibilityLabel(strings.ledger("entry.note"))
-                            .accessibilityIdentifier("ledger-entry-note")
+        ResponsiveFormRows {
+            VStack(alignment: .leading, spacing: 12) {
+                if allowedKinds.isEmpty {
+                    Text(strings.ledger("entry.noEligibleAccounts")).foregroundStyle(.secondary)
+                } else {
+                    kindField
+                    accountFields
+                    amountFields
+                    if draft.kind.hasReason { reasonField }
+                    Divider()
+                    if draft.kind != .cashBalance { dateFields }
+                    row(.note) {
+                        LabeledContent(strings.ledger("entry.note")) {
+                            TextField(strings.ledger("entry.note"), text: $draft.note, axis: .vertical)
+                                .labelsHidden()
+                                .lineLimit(1...3)
+                                .focused($focused, equals: .note)
+                                .accessibilityLabel(strings.ledger("entry.note"))
+                                .accessibilityIdentifier("ledger-entry-note")
+                        }
                     }
                 }
             }
+            .padding(.vertical, 3)
+            .padding(.trailing, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 3)
-        .padding(.trailing, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var kindField: some View {
         row(.kind) {
             if allowedKinds.count > 1 {
-                Picker(strings.ledger("entry.kind"), selection: Binding(get: { draft.kind }, set: changeKind)) {
-                    ForEach(allowedKinds, id: \.self) { kind in Text(kindLabel(kind)).tag(kind) }
+                LabeledContent(strings.ledger("entry.kind")) {
+                    Picker(strings.ledger("entry.kind"), selection: Binding(get: { draft.kind }, set: changeKind)) {
+                        ForEach(allowedKinds, id: \.self) { kind in Text(kindLabel(kind)).tag(kind) }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .focused($focused, equals: .kind)
+                    .accessibilityIdentifier("ledger-entry-kind")
                 }
-                .pickerStyle(.menu)
-                .focused($focused, equals: .kind)
-                .accessibilityIdentifier("ledger-entry-kind")
             } else {
                 LabeledContent(strings.ledger("entry.kind"), value: kindLabel(draft.kind))
                     .accessibilityIdentifier("ledger-entry-kind")
@@ -557,7 +568,7 @@ struct LedgerEntryEditor: View {
             fact(conversion ? "entry.bought" : "entry.received", exact(received.amount, currency: received.currency),
                  identifier: "ledger-entry-review-received")
             if let rate = preview.derivedRate, sent.currency != received.currency {
-                fact("entry.rate", "1 \(sent.currency) = \(exact(rate, currency: received.currency))",
+                fact("entry.rate", MoneyText.exchangeRate(rate, base: sent.currency, quote: received.currency, strings: strings),
                      identifier: "ledger-entry-review-rate")
             }
         } else if let principal = preview.effects.first(where: { $0.role == "principal" })?.money {
@@ -582,15 +593,36 @@ struct LedgerEntryEditor: View {
     }
 
     private func exact(_ value: String, currency: String?) -> String {
-        let digits = value.replacingOccurrences(of: ".", with: strings.locale.decimalSeparator ?? ".")
-            .replacingOccurrences(of: "-", with: "−")
-        return currency.map { digits + " " + $0 } ?? digits
+        currency.map { MoneyText.format(value, currency: $0, strings: strings) }
+            ?? MoneyText.quantity(value, strings: strings)
     }
 
     private func kindLabel(_ kind: Kind) -> String { strings.ledger("kind." + kind.rawValue) }
 
     private func account(id: String?) -> LedgerAccountRecord? {
         options.accounts.first { $0.account.id == id }
+    }
+
+    static func accountActions(_ account: LedgerAccount, options: LedgerFormContext) -> [Kind] {
+        guard !account.archived else { return [] }
+        let ordered: [Kind]
+        if account.liability {
+            ordered = [.value, .payment, .draw]
+        } else if account.holdings {
+            ordered = [.cashBalance, .moneyIn, .moneyOut, .conversion, .transfer]
+        } else if account.trackingMode == "balance" {
+            ordered = [.value, .moneyIn, .moneyOut, .transfer]
+        } else {
+            ordered = [.value]
+        }
+        return ordered.filter { kind in
+            guard options.commandKinds.contains(kind.rawValue), eligible(account, for: kind) else { return false }
+            return !kind.hasPeer || options.accounts.contains { record in
+                let other = record.account
+                return other.id != account.id && !other.archived && cashEligible(other)
+                    && (!kind.isDebt || account.defaultCurrency == other.defaultCurrency)
+            }
+        }
     }
 
     private static func cashEligible(_ account: LedgerAccount) -> Bool {

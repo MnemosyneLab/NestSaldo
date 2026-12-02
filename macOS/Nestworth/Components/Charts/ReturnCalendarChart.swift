@@ -85,7 +85,7 @@ struct ReturnCalendarChart: View {
     private func exact(_ value: ReturnCalendarValue, _ metric: ReturnCalendarValue.Metric) -> String {
         let row = value.row(id: "", metric: metric)
         if let percent = row.percentage { return MoneyText.percentage(percent, strings: strings) }
-        if let money = row.amount { return money.amount + " " + money.currency }
+        if let money = row.amount { return money.display(strings) }
         return strings.text(.unavailable)
     }
 
@@ -210,8 +210,13 @@ struct ReturnCalendarGrid: View {
         let color = sign == 1 || sign == -1 ? tone.color(in: scheme) : palette.chartNeutral
         let open = id == ledgerToday
         let compact = sign == 1 ? "↑" : sign == -1 ? "↓" : sign == 0 ? strings.count(0) : strings.text(.notAvailableMark)
-        let shown = digits.map { (sign == 1 ? "+" : "") + $0.replacingOccurrences(of: ".", with: strings.decimalSeparator)
-            + (metric == .rate ? "%" : "") } ?? strings.text(.notAvailableMark)
+        let shown = if let rate = row?.percentage {
+            MoneyText.percentage(rate, strings: strings, signed: true)
+        } else if let money = row?.amount {
+            (sign == 1 ? "+" : "") + money.display(strings)
+        } else {
+            strings.text(.notAvailableMark)
+        }
         let isSelected = id == selected
         let isHovered = id == hover?.detail.id
         let inRange = range.map { id >= $0.from && id <= $0.to } ?? false
@@ -276,7 +281,7 @@ struct ReturnCalendarGrid: View {
             let status = id == ledgerToday ? openDayTitle : nil
             return date + " · " + (status ?? strings.catalog("catalog.calendar.noObservation"))
         }
-        let currency = value.amount.map { $0.amount + " " + $0.currency } ?? strings.text(.unavailable)
+        let currency = value.amount.map { $0.display(strings) } ?? strings.text(.unavailable)
         let rate = value.percentage.map { MoneyText.percentage($0, strings: strings) } ?? strings.text(.unavailable)
         return [date, strings.text(.labeledValue, strings.catalog("catalog.calendar.amount"), currency),
                 strings.text(value.row(id: id, metric: .amount).state.label),

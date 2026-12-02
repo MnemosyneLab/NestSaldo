@@ -98,7 +98,7 @@ struct OverviewAllocation: View {
         let node = selected.flatMap { id in nodes.first { $0.id == id } }
         return VStack(alignment: .leading, spacing: 10) {
             Text(strings.catalog("catalog.overview.flowHint")).font(.caption).foregroundStyle(.secondary)
-            AssetSankeyChart(data: data, strings: strings, selection: $selected, formatsMoney: true)
+            AssetSankeyChart(data: data, strings: strings, selection: $selected)
             if let node, node.level == .account {
                 HStack {
                     Button(strings.text(.labeledValue, strings.history("openAccount"), node.label)) { openAccount(node.entityID) }

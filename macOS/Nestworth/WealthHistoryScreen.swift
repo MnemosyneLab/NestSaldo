@@ -868,9 +868,9 @@ struct WealthHistoryScreen: View {
                 LabeledContent(strings.history("rowStatus"), value: cellStatus(cell))
                 LabeledContent(strings.history("baseAmount"), value: cellValue(cell, currency: day.currency))
                 if let native = cell.nativeAmount, !cell.currency.isEmpty {
-                    LabeledContent(strings.history("nativeAmount"), value: formatted(native, currency: cell.currency) + " · " + cell.currency)
+                    LabeledContent(strings.history("nativeAmount"), value: formatted(native, currency: cell.currency))
                 }
-                if let quantity = cell.quantity { LabeledContent(strings.history("quantity"), value: quantity) }
+                if let quantity = cell.quantity { LabeledContent(strings.history("quantity"), value: MoneyText.quantity(quantity, strings: strings)).help(quantity) }
                 if !cell.valueSourceAt.isEmpty {
                     LabeledContent(strings.history(cell.manual ? "manualValueDate" : "valueDate"),
                                    value: strings.historyTime(cell.valueSourceAt, timezone: result.timezone))
@@ -905,8 +905,14 @@ struct WealthHistoryScreen: View {
         VStack(alignment: .leading, spacing: 5) {
             Text(strings.history(kind)).font(.subheadline.weight(.semibold))
             if let value = item.value {
-                let pair = [item.baseCurrency, item.quoteCurrency].filter { !$0.isEmpty }.joined(separator: "/")
-                LabeledContent(strings.history("observedValue"), value: item.currency.isEmpty ? value + " " + pair : value + " " + item.currency)
+                let display = if !item.currency.isEmpty {
+                    MoneyText.unitPrice(value, currency: item.currency, strings: strings)
+                } else if !item.baseCurrency.isEmpty && !item.quoteCurrency.isEmpty {
+                    MoneyText.exchangeRate(value, base: item.baseCurrency, quote: item.quoteCurrency, strings: strings)
+                } else {
+                    MoneyText.rate(value, strings: strings)
+                }
+                LabeledContent(strings.history("observedValue"), value: display).help(value)
             }
             if !item.marketDate.isEmpty {
                 LabeledContent(strings.history("marketDate"), value: strings.civilDate(item.marketDate))

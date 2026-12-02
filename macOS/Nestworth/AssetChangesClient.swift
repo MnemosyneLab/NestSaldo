@@ -10,6 +10,19 @@ struct AssetChangesQuery: Encodable, Equatable, Sendable {
     var accountId, currency, assetClass, instrumentId, memberId: String?
 
     var range: WealthHistoryRange { .init(from: from, to: to) }
+
+    static func account(_ id: String, range: WealthHistoryRange?, context: AssetChangesContext?) -> Self {
+        let dates = if let context {
+            if let range, range.from >= context.originDate, range.to <= context.lastClosedDate, range.from <= range.to {
+                range
+            } else {
+                context.defaultRange
+            }
+        } else {
+            range
+        }
+        return Self(scopeKind: "account", scopeId: id, from: dates?.from ?? "", to: dates?.to ?? "")
+    }
 }
 
 struct AssetChangesContext: Decodable, Sendable {

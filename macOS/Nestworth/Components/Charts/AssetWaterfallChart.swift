@@ -128,7 +128,7 @@ struct AssetWaterfallChart: View {
         guard let money = bar.step.row.amount else { return strings.text(.unavailable) }
         let signed = bar.step.kind == .change || bar.step.kind == .groupSubtotal
         let sign = signed && MoneyText.direction(of: money.amount) > 0 ? "+" : ""
-        return sign + money.amount + " " + money.currency
+        return sign + money.display(strings)
     }
 
     private func symbol(_ bar: AssetWaterfallPlot.Bar) -> String {

@@ -16,6 +16,12 @@ extension AppLocalization {
 
 @MainActor
 final class InvestmentNavigation: ObservableObject {
+    enum Sort: String, CaseIterable { case value, name, weight }
+    enum DetailTab: String, CaseIterable { case holdings, prices, activity }
+
+    @Published var sort = Sort.value
+    @Published var detailTab = DetailTab.holdings
+    @Published var range = "1y"
     @Published var selectedID: String?
     @Published var accountID: String?
     @Published var search = ""
@@ -40,9 +46,8 @@ struct InvestmentsScreen: View {
     @ObservedObject var navigation: InvestmentNavigation
     let openAccount: (String) -> Void
     let openLedger: (String, String?) -> Void
+    let selectInstrument: (String) -> Void
 
-    private enum Sort: String, CaseIterable { case value, name, weight }
-    private enum DetailTab: String, CaseIterable { case holdings, prices, activity }
 
     private struct Query: Equatable {
         let accountID: String?
@@ -73,15 +78,12 @@ struct InvestmentsScreen: View {
     @State private var activityFailed = false
     @State private var revision = 0
     @State private var activityRevision = 0
-    @State private var sort = Sort.value
-    @State private var detailTab = DetailTab.holdings
-    @State private var range = "1y"
     @State private var filtersOpen = false
     @State private var addInstrument = false
     @State private var entry: Entry?
 
     private var query: Query { Query(accountID: navigation.accountID, includeClosed: navigation.includeClosed, revision: revision) }
-    private var detailQuery: DetailQuery { DetailQuery(id: navigation.selectedID, range: range, revision: revision) }
+    private var detailQuery: DetailQuery { DetailQuery(id: navigation.selectedID, range: navigation.range, revision: revision) }
     private var selection: InvestmentDetail? { chosen?.instrument.id == navigation.selectedID ? chosen : nil }
 
     var body: some View {
@@ -96,8 +98,8 @@ struct InvestmentsScreen: View {
                 }
                 .task(id: query) { await load(paths, query: query) }
                 .task(id: detailQuery) { await loadDetail(paths, query: detailQuery) }
-                .task(id: [navigation.selectedID ?? "", detailTab.rawValue, String(activityRevision), String(revision)]) {
-                    if detailTab == .activity, let id = navigation.selectedID { await loadActivity(paths, instrumentID: id) }
+                .task(id: [navigation.selectedID ?? "", navigation.detailTab.rawValue, String(activityRevision), String(revision)]) {
+                    if navigation.detailTab == .activity, let id = navigation.selectedID { await loadActivity(paths, instrumentID: id) }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in revision += 1 }
                 .sheet(item: $entry) { request in
@@ -210,8 +212,8 @@ struct InvestmentsScreen: View {
                 }
                 Toggle(strings.investment("showClosed"), isOn: $navigation.includeClosed)
                     .accessibilityIdentifier("investments-show-closed")
-                Picker(strings.investment("sort"), selection: $sort) {
-                    ForEach(Sort.allCases, id: \.self) { item in
+                Picker(strings.investment("sort"), selection: $navigation.sort) {
+                    ForEach(InvestmentNavigation.Sort.allCases, id: \.self) { item in
                         Text(strings.investment("sort." + item.rawValue)).tag(item)
                     }
                 }
@@ -243,7 +245,7 @@ struct InvestmentsScreen: View {
     }
 
     private func sortValue(_ row: InvestmentRow) -> Decimal? {
-        switch sort {
+        switch navigation.sort {
         case .name: nil
         case .value: row.baseValue.flatMap { Decimal(string: $0.amount, locale: Locale(identifier: "en_US_POSIX")) }
         case .weight: row.weightBps.map { Decimal($0) }
@@ -300,7 +302,7 @@ struct InvestmentsScreen: View {
         Table(filtered, selection: tableSelection) {
             TableColumn(strings.investment("instrument")) { row in instrumentCell(row) }
                 .width(min: 141, ideal: 180)
-            TableColumn(strings.investment("quantity")) { row in numberCell(row.amounts.quantity) }
+            TableColumn(strings.investment("quantity")) { row in numberCell(MoneyText.quantity(row.amounts.quantity, strings: strings)).help(row.amounts.quantity) }
                 .width(min: 62, ideal: 72)
             TableColumn(strings.investment("cost")) { row in moneyCell(row.amounts.totalCost) }
                 .width(min: 88, ideal: 96)
@@ -324,7 +326,7 @@ struct InvestmentsScreen: View {
                             Spacer(minLength: 10)
                             VStack(alignment: .trailing, spacing: 4) {
                                 Text(row.amounts.currentValue?.display(strings) ?? strings.text(.unavailable)).monospacedDigit()
-                                Text(row.amounts.quantity).font(.caption).foregroundStyle(.secondary)
+                                Text(MoneyText.quantity(row.amounts.quantity, strings: strings)).help(row.amounts.quantity).font(.caption).foregroundStyle(.secondary)
                             }
                             Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
                         }
@@ -367,7 +369,7 @@ struct InvestmentsScreen: View {
 
     private func weight(_ row: InvestmentRow) -> String {
         guard let basis = row.weightBps else { return strings.text(.notAvailableMark) }
-        return (Decimal(basis) / Decimal(100)).formatted(.number.locale(strings.locale)) + "%"
+        return MoneyText.basisPoints(basis, strings: strings)
     }
 
     private var instrumentDetail: some View {
@@ -382,15 +384,15 @@ struct InvestmentsScreen: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 15) {
                         detailHeader(selection)
-                        Picker(strings.investment("detail"), selection: $detailTab) {
-                            ForEach(DetailTab.allCases, id: \.self) { tab in
+                        Picker(strings.investment("detail"), selection: $navigation.detailTab) {
+                            ForEach(InvestmentNavigation.DetailTab.allCases, id: \.self) { tab in
                                 Text(strings.investment(tab.rawValue)).tag(tab)
                             }
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
                         .accessibilityIdentifier("investment-detail-tabs")
-                        switch detailTab {
+                        switch navigation.detailTab {
                         case .holdings: positions(selection)
                         case .prices: prices(selection)
                         case .activity: related(selection.instrument.id)
@@ -437,7 +439,7 @@ struct InvestmentsScreen: View {
         if let row = detail.position, !row.holdings.isEmpty {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 10) {
-                    LabeledContent(strings.investment("quantity")) { numberCell(row.amounts.quantity) }
+                    LabeledContent(strings.investment("quantity")) { numberCell(MoneyText.quantity(row.amounts.quantity, strings: strings)).help(row.amounts.quantity) }
                     LabeledContent(strings.investment("cost")) { moneyCell(row.amounts.totalCost) }
                     LabeledContent(strings.investment("marketValue")) { moneyCell(row.amounts.currentValue) }
                     LabeledContent(strings.investment("gain")) { moneyCell(row.amounts.unrealizedGain) }
@@ -481,7 +483,7 @@ struct InvestmentsScreen: View {
                                 .accessibilityIdentifier("investment-position-actions-" + holding.id)
                             }
                         }
-                        LabeledContent(strings.investment("quantity")) { numberCell(holding.amounts.quantity) }
+                        LabeledContent(strings.investment("quantity")) { numberCell(MoneyText.quantity(holding.amounts.quantity, strings: strings)).help(holding.amounts.quantity) }
                         LabeledContent(strings.investment("marketValue")) { moneyCell(holding.amounts.currentValue) }
                     }
                 }
@@ -505,7 +507,8 @@ struct InvestmentsScreen: View {
             VStack(alignment: .leading, spacing: 11) {
                 if let quote = detail.latestQuote {
                     LabeledContent(strings.investment("latestQuote")) {
-                        Text(quote.unitPrice + " " + quote.currency).monospacedDigit()
+                        Text(MoneyText.unitPrice(quote.unitPrice, currency: quote.currency, strings: strings))
+                            .help(quote.unitPrice).monospacedDigit()
                     }
                     LabeledContent(strings.investment("quotedOn"),
                                    value: quote.effectiveDate.map(strings.civilDate) ?? strings.accountDate(quote.quotedAt))
@@ -519,7 +522,7 @@ struct InvestmentsScreen: View {
                 }
             }
         }
-        Picker(strings.investment("quoteRange"), selection: $range) {
+        Picker(strings.investment("quoteRange"), selection: $navigation.range) {
             Text(strings.investment("range.30d")).tag("30d")
             Text(strings.investment("range.1y")).tag("1y")
             Text(strings.investment("range.all")).tag("all")
@@ -566,10 +569,8 @@ struct InvestmentsScreen: View {
     }
 
     private func showInstrument(_ id: String) {
-        detailTab = .holdings
-        range = "1y"
         activity = nil
-        navigation.open(instrumentID: id)
+        selectInstrument(id)
     }
 
     private func load(_ paths: LedgerPaths, query: Query) async {

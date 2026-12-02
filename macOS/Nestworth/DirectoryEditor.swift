@@ -61,28 +61,31 @@ struct DirectoryEditor: View {
         VStack(alignment: .leading, spacing: 18) {
             Text(strings.directory((existing == nil ? "add." : "edit.") + kind.rawValue))
                 .font(.title2.weight(.semibold))
-            VStack(alignment: .leading, spacing: 6) {
-                Text(strings.directory("name"))
-                TextField(strings.directory("name"), text: $name)
-                    .labelsHidden()
-                    .textFieldStyle(.roundedBorder)
-                    .focused($nameFocused)
-                    .accessibilityIdentifier("directory-name")
-            }
-            if kind == .institution && existing == nil {
-                Picker(strings.directory("institutionType"), selection: $institutionType) {
-                    ForEach(data.institutionTypes, id: \.self) { type in
-                        Text(strings.directory("type." + type)).tag(type)
+            ResponsiveFormRows(labelWidth: 106, minimumSideBySideWidth: 352) {
+                VStack(alignment: .leading, spacing: 9) {
+                    LabeledContent(strings.directory("name")) {
+                        TextField(strings.directory("name"), text: $name)
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                            .focused($nameFocused)
+                            .accessibilityIdentifier("directory-name")
+                    }
+                    if kind == .institution && existing == nil {
+                        Picker(strings.directory("institutionType"), selection: $institutionType) {
+                            ForEach(data.institutionTypes, id: \.self) { type in
+                                Text(strings.directory("type." + type)).tag(type)
+                            }
+                        }
+                        .accessibilityIdentifier("directory-institution-type")
+                        .onChange(of: institutionType) { _, type in
+                            if !customIcon { iconKey = data.defaultIconsByType[type] ?? kind.defaultIcon }
+                        }
+                    }
+                    LabeledContent(strings.directory("icon")) {
+                        DirectoryIconPicker(available: data.icons, allowBanks: kind == .institution, strings: strings,
+                                            key: Binding(get: { iconKey }, set: { iconKey = $0; customIcon = true }))
                     }
                 }
-                .accessibilityIdentifier("directory-institution-type")
-                .onChange(of: institutionType) { _, type in
-                    if !customIcon { iconKey = data.defaultIconsByType[type] ?? kind.defaultIcon }
-                }
-            }
-            LabeledContent(strings.directory("icon")) {
-                DirectoryIconPicker(available: data.icons, allowBanks: kind == .institution, strings: strings,
-                                    key: Binding(get: { iconKey }, set: { iconKey = $0; customIcon = true }))
             }
             if let error {
                 Label(directoryFailureText(error, strings: strings, fallback: existing == nil ? "createError" : "updateError"),

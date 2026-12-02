@@ -15,15 +15,19 @@ struct ExactAmountField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             LabeledContent(title) {
-                TextField(strings.catalog("catalog.inputAmountPlaceholder"), text: $draft)
-                    .labelsHidden()
-                    .accessibilityLabel(title)
-                    .accessibilityIdentifier(accessibilityID)
-                    .font(.body.monospacedDigit())
-                    .focused(focus)
-                Text(currency)
-                    .font(.callout.monospaced())
-                    .foregroundStyle(.secondary)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    TextField(strings.catalog("catalog.inputAmountPlaceholder"), text: $draft)
+                        .labelsHidden()
+                        .accessibilityLabel(title)
+                        .accessibilityHint(currency)
+                        .accessibilityIdentifier(accessibilityID)
+                        .font(.body.monospacedDigit())
+                        .focused(focus)
+                    Text(currency)
+                        .font(.callout.monospaced())
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
             }
             switch rules.parse(draft, locale: strings.locale) {
             case .failure(let error) where showError:
@@ -46,6 +50,7 @@ struct ExactAmountField: View {
                 EmptyView()
             }
         }
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -480,5 +485,73 @@ struct LedgerDateRangePicker: View {
         let start = max(next.start, allowedDays.lowerBound)
         let end = min(next.end, allowedDays.upperBound)
         return dates.range(start: start, end: end)
+    }
+}
+
+/// Keeps a group of editing rows aligned to the same label column.
+struct ResponsiveFormRows<Content: View>: View {
+    var labelWidth: CGFloat = 132
+    var minimumSideBySideWidth: CGFloat = 395
+    @ViewBuilder var content: () -> Content
+    @State private var stacked = false
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        let threshold = minimumSideBySideWidth
+        let stackedBinding = $stacked
+        return content()
+            .labeledContentStyle(FormRowStyle(labelWidth: labelWidth, stacked: stacked || textSize.isAccessibilitySize))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: Bool.self) { $0.size.width < threshold } action: { stackedBinding.wrappedValue = $0 }
+    }
+
+    private struct FormRowStyle: LabeledContentStyle {
+        let labelWidth: CGFloat
+        let stacked: Bool
+
+        func makeBody(configuration: Configuration) -> some View {
+            let layout = stacked
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+            layout {
+                configuration.label
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(width: stacked ? nil : labelWidth, alignment: .leading)
+                HStack(alignment: .firstTextBaseline, spacing: 6) { configuration.content }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+}
+
+struct LanguageMenu: View {
+    @Binding var language: AppLanguage
+    let strings: AppLocalization
+    var showsSelection = false
+    let accessibilityID: String
+
+    var body: some View {
+        let title = strings.text(.language)
+        Menu {
+            Picker(title, selection: $language) {
+                ForEach(AppLanguage.allCases, id: \.self) { option in
+                    Text(strings.text(option.menuKey)).tag(option)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 7) {
+                if let icon = NSImage(systemSymbolName: "character.bubble", accessibilityDescription: title) {
+                    Image(nsImage: icon).frame(width: 18)
+                }
+                if showsSelection { Text(strings.text(language.menuKey)).lineLimit(1) }
+            }
+        }
+        .menuIndicator(showsSelection ? .visible : .hidden)
+        .menuStyle(.borderlessButton)
+        .help(title)
+        .accessibilityLabel(title)
+        .accessibilityValue(strings.text(language.menuKey))
+        .accessibilityIdentifier(accessibilityID)
     }
 }

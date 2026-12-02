@@ -2,80 +2,170 @@ import Foundation
 import SwiftUI
 
 enum MoneyText {
+    // Position currency marks consistently even when the configured grouping
+    // separator is a space. Currency marks and the value stay together.
+    private static let separator = "\u{00A0}"
     private static let prefixes = [
-        "AUD": "A$", "CHF": "CHF ", "CNY": "CN¥", "EUR": "€", "GBP": "£",
+        "AUD": "A$", "CHF": "CHF", "CNY": "CN¥", "EUR": "€", "GBP": "£",
         "HKD": "HK$", "JPY": "JP¥", "KRW": "₩", "SGD": "S$", "TWD": "NT$", "USD": "US$",
     ]
 
-    private static func parts(_ amount: String) -> (negative: Bool, digits: [Substring])? {
-        let negative = amount.hasPrefix("-")
-        let parts = (negative ? amount.dropFirst() : amount[...]).split(separator: ".", omittingEmptySubsequences: false)
-        guard (1...2).contains(parts.count),
-              parts.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) } }) else { return nil }
-        return (negative, parts)
+    private struct Digits {
+        let negative: Bool
+        let whole: [UInt8]
+        let fraction: [UInt8]
+
+        init?(_ amount: String) {
+            let sign = amount.first
+            negative = sign == "-"
+            let unsigned = sign == "-" || sign == "+" ? amount.dropFirst() : amount[...]
+            let parts = unsigned.split(separator: ".", omittingEmptySubsequences: false)
+            guard (1...2).contains(parts.count),
+                  parts.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) } }) else { return nil }
+            whole = Array(parts[0].utf8)
+            fraction = parts.count == 2 ? Array(parts[1].utf8) : []
+        }
+
+        var isZero: Bool { whole.allSatisfy { $0 == 48 } && fraction.allSatisfy { $0 == 48 } }
+
+        func canonical(shifting point: Int) -> String {
+            let all = whole + fraction
+            let boundary = whole.count + point
+            let value: String
+            if boundary <= 0 {
+                value = "0." + String(repeating: "0", count: -boundary) + String(decoding: all, as: UTF8.self)
+            } else if boundary >= all.count {
+                value = String(decoding: all, as: UTF8.self) + String(repeating: "0", count: boundary - all.count)
+            } else {
+                value = String(decoding: all.prefix(boundary), as: UTF8.self) + "."
+                    + String(decoding: all.dropFirst(boundary), as: UTF8.self)
+            }
+            return (negative ? "-" : "") + value
+        }
     }
 
     static func direction(of amount: String) -> Int {
-        guard let (negative, parts) = parts(amount), parts.contains(where: { $0.utf8.contains { $0 != 48 } }) else { return 0 }
-        return negative ? -1 : 1
-    }
-
-    static func percentage(_ exact: String, strings: AppLocalization) -> String {
-        guard let (_, digits) = parts(exact) else { return strings.text(.notAvailableMark) }
-        let sign = direction(of: exact) < 0 ? "−" : ""
-        return sign + digits.joined(separator: strings.decimalSeparator) + "%"
-    }
-
-    static func roundedPercentage(_ exact: String, strings: AppLocalization) -> String {
-        guard let (negative, parts) = parts(exact) else { return strings.text(.notAvailableMark) }
-        let rounded = roundedNumber(parts, scale: 2, strings: strings)
-        let sign = rounded.zero ? "" : negative ? "−" : "+"
-        return sign + rounded.text + "%"
+        guard let digits = Digits(amount), !digits.isZero else { return 0 }
+        return digits.negative ? -1 : 1
     }
 
     static func format(_ amount: String, currency: String, strings: AppLocalization = AppLocalization(.english)) -> String {
-        guard let (negative, parts) = parts(amount) else { return strings.text(.notAvailableMark) }
+        guard let digits = Digits(amount) else { return strings.text(.notAvailableMark) }
         let scale = currency == "JPY" || currency == "KRW" ? 0 : 2
-        let prefix = prefixes[currency] ?? "\(currency) "
-        let rounded = roundedNumber(parts, scale: scale, strings: strings)
-        if rounded.zero && direction(of: amount) != 0 {
-            let minorUnit = scale == 0 ? "1" : "0" + strings.decimalSeparator + "01"
-            return strings.text(.tinyAmount, prefix, negative ? "−" : "+", minorUnit)
-        }
-        return (negative && !rounded.zero ? "−" : "") + prefix + rounded.text
+        let prefix = (prefixes[currency] ?? currency) + separator
+        return sign(digits, signed: false) + prefix + magnitude(digits, minimum: scale, maximum: scale, strings: strings)
     }
 
-    private static func roundedNumber(_ parts: [Substring], scale: Int, strings: AppLocalization) -> (text: String, zero: Bool) {
-        let fraction = parts.count == 2 ? Array(parts[1].utf8) : []
-        var digits = [UInt8(48)] + parts[0].utf8 + fraction.prefix(scale)
-        digits += Array(repeating: 48, count: max(0, scale - fraction.count))
+    // The caller supplies an already scaled percentage (12.5 means 12.50%).
+    static func percentage(_ exact: String, strings: AppLocalization, signed: Bool = false) -> String {
+        guard let digits = Digits(exact) else { return strings.text(.notAvailableMark) }
+        return sign(digits, signed: signed) + magnitude(digits, minimum: 2, maximum: 2, strings: strings) + "%"
+    }
 
-        // Money and displayed ratios both use ties-to-even on canonical decimal digits.
-        if fraction.count > scale {
-            let next = fraction[scale]
-            let tail = fraction.dropFirst(scale + 1)
-            if next > 53 || (next == 53 && (tail.contains { $0 != 48 } || digits[digits.count - 1] % 2 != 0)) {
-                for index in digits.indices.reversed() {
-                    if digits[index] != 57 {
-                        digits[index] += 1
-                        break
-                    }
-                    digits[index] = 48
+    static func roundedPercentage(_ exact: String, strings: AppLocalization) -> String {
+        percentage(exact, strings: strings, signed: true)
+    }
+
+    static func ratio(_ exact: String, strings: AppLocalization, signed: Bool = false) -> String {
+        guard let digits = Digits(exact) else { return strings.text(.notAvailableMark) }
+        return percentage(digits.canonical(shifting: 2), strings: strings, signed: signed)
+    }
+
+    static func basisPoints(_ value: Int, strings: AppLocalization) -> String {
+        guard let digits = Digits(String(value)) else { return strings.text(.notAvailableMark) }
+        return percentage(digits.canonical(shifting: -2), strings: strings)
+    }
+
+    static func exchangeRate(_ exact: String, base: String, quote: String, strings: AppLocalization) -> String {
+        "1" + separator + base + " = " + rate(exact, strings: strings) + separator + quote
+    }
+
+    static func rate(_ exact: String, strings: AppLocalization) -> String {
+        number(exact, minimum: 0, maximum: 6, strings: strings)
+    }
+
+    static func unitPrice(_ exact: String, currency: String? = nil, strings: AppLocalization) -> String {
+        let value = number(exact, minimum: 2, maximum: 6, strings: strings)
+        return currency.map { value + separator + $0 } ?? value
+    }
+
+    static func quantity(_ exact: String, unit: String? = nil, strings: AppLocalization) -> String {
+        let value = number(exact, minimum: 0, maximum: 12, strings: strings)
+        return unit.flatMap { $0.isEmpty ? nil : value + separator + $0 } ?? value
+    }
+
+    static func axis(_ value: Double, strings: AppLocalization, percentage: Bool = false) -> String {
+        guard value.isFinite else { return strings.text(.notAvailableMark) }
+        // Chart geometry is already a Double. Its labels have their own compact scale.
+        let steps: [(threshold: Double, suffix: String)] = [(1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")]
+        let step = percentage ? nil : steps.first { abs(value) >= $0.threshold }
+        let scaled = value / (step?.threshold ?? 1)
+        let canonical = String(format: "%.16f", locale: Locale(identifier: "en_US_POSIX"), scaled)
+        return number(canonical, minimum: 0, maximum: 2, strings: strings) + (step?.suffix ?? (percentage ? "%" : ""))
+    }
+
+    private static func number(_ value: String, minimum: Int, maximum: Int, strings: AppLocalization) -> String {
+        guard let digits = Digits(value) else { return strings.text(.notAvailableMark) }
+        return sign(digits, signed: false) + magnitude(digits, minimum: minimum, maximum: maximum, strings: strings)
+    }
+
+    private static func sign(_ digits: Digits, signed: Bool) -> String {
+        if digits.isZero { return "" }
+        return digits.negative ? "−" : signed ? "+" : ""
+    }
+
+    private static func magnitude(_ value: Digits, minimum: Int, maximum: Int, strings: AppLocalization) -> String {
+        let rounded = round(value, scale: maximum)
+        if !value.isZero, rounded.allSatisfy({ $0 == 48 }),
+           let first = value.fraction.firstIndex(where: { $0 != 48 }) {
+            let significant = value.fraction[first...]
+            let precision = significant.lastIndex(where: { $0 != 48 }) == first ? 1 : 2
+            let scale = first + precision
+            if scale > 12 {
+                let tail = String(decoding: significant.dropFirst(), as: UTF8.self)
+                let firstDigit = String(decoding: significant.prefix(1), as: UTF8.self)
+                guard let mantissa = Digits(tail.isEmpty ? firstDigit : firstDigit + "." + tail) else { return firstDigit }
+                let places = precision - 1
+                let rounded = round(mantissa, scale: places)
+                let carried = rounded.first != 48
+                let normalized = carried ? Array(rounded.dropLast()) : rounded
+                return render(normalized, scale: places, minimum: places, strings: strings)
+                    + "e−" + String(carried ? first : first + 1)
+            }
+            return render(round(value, scale: scale), scale: scale, minimum: minimum, strings: strings)
+        }
+        return render(rounded, scale: maximum, minimum: minimum, strings: strings)
+    }
+
+    private static func round(_ value: Digits, scale: Int) -> [UInt8] {
+        var digits = [UInt8(48)] + value.whole + value.fraction.prefix(scale)
+        digits += Array(repeating: 48, count: max(0, scale - value.fraction.count))
+        guard value.fraction.count > scale else { return digits }
+        let next = value.fraction[scale]
+        let tail = value.fraction.dropFirst(scale + 1)
+        if next > 53 || (next == 53 && (tail.contains { $0 != 48 } || digits[digits.count - 1] % 2 != 0)) {
+            for index in digits.indices.reversed() {
+                if digits[index] != 57 {
+                    digits[index] += 1
+                    break
                 }
+                digits[index] = 48
             }
         }
+        return digits
+    }
 
+    private static func render(_ digits: [UInt8], scale: Int, minimum: Int, strings: AppLocalization) -> String {
         let integer = digits.dropLast(scale).drop(while: { $0 == 48 })
         let grouped = integer.enumerated().reduce(into: "") { result, item in
             if item.offset > 0 && (integer.count - item.offset) % 3 == 0 { result += strings.groupingSeparator }
             result.append(Character(UnicodeScalar(item.element)))
         }
-        var displayedFraction = Array(digits.suffix(scale))
-        while displayedFraction.last == 48 { displayedFraction.removeLast() }
-        let decimal = displayedFraction.isEmpty ? "" : strings.decimalSeparator + String(decoding: displayedFraction, as: UTF8.self)
-        return ((grouped.isEmpty ? "0" : grouped) + decimal, digits.allSatisfy { $0 == 48 })
+        var fraction = Array(digits.suffix(scale))
+        while fraction.count > minimum && fraction.last == 48 { fraction.removeLast() }
+        let decimal = fraction.isEmpty ? "" : strings.decimalSeparator + String(decoding: fraction, as: UTF8.self)
+        return (grouped.isEmpty ? "0" : grouped) + decimal
     }
-
 }
 
 

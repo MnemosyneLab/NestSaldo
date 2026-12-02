@@ -4,6 +4,8 @@ struct Money: Decodable, Equatable, Sendable {
     let amount: String
     let currency: String
 
+    var exactDescription: String { amount + " " + currency }
+
     func display(_ strings: AppLocalization) -> String { MoneyText.format(amount, currency: currency, strings: strings) }
 }
 

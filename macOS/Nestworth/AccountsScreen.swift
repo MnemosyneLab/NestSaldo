@@ -17,12 +17,18 @@ final class AccountsNavigation: ObservableObject {
     @Published var selectedID: String?
     @Published var showCompactDetail = false
     @Published var firstVisibleID: String?
+    @Published var detailScrollID: String?
+    @Published var cashHistoryOpen = false
     @Published var query = ""
     @Published var filter = LedgerAccountFilter()
     @Published var groupByInstitution = true
     @Published var openedDirectly = false
 
     func open(_ id: String, directly: Bool = false) {
+        if selectedID != id {
+            detailScrollID = nil
+            cashHistoryOpen = false
+        }
         selectedID = id
         openedDirectly = directly
         showCompactDetail = true
@@ -34,7 +40,11 @@ struct AccountsScreen: View {
     let strings: AppLocalization
     @ObservedObject var navigation: AccountsNavigation
     let openLedger: (String, String?) -> Void
+    let openAnalysis: (String, Bool) -> Void
+    let openInstrument: (String) -> Void
     let openInvestments: (String) -> Void
+    let selectAccount: (String, String) -> Void
+    let showAccountList: () -> Void
 
     private struct Query: Equatable {
         let filter: LedgerAccountFilter
@@ -56,6 +66,24 @@ struct AccountsScreen: View {
         let record: LedgerAccountRecord?
     }
 
+    private struct Posting: Identifiable {
+        enum Action {
+            case ledger(LedgerEntryEditor.Kind)
+            case investment(InvestmentEntryOperation)
+        }
+
+        let id = UUID()
+        let accountID: String
+        let action: Action
+    }
+
+    @State private var posting: Posting?
+    @State private var postingOptions: LedgerFormContext?
+    @State private var postingOptionsFailed = false
+    @State private var cashHistory: [AccountCashObservation]?
+    @State private var cashHistoryFailed = false
+    @State private var positions: [InvestmentRow]?
+    @State private var positionsFailed = false
     @State private var options: AccountFormContext?
     @State private var list: LedgerAccountList?
     @State private var matchedList: LedgerAccountList?
@@ -78,6 +106,17 @@ struct AccountsScreen: View {
     private var outsideSelection: Bool {
         guard loadedFilter == navigation.filter, let id = navigation.selectedID else { return false }
         return !visibleRows.contains { $0.id == id }
+    }
+
+    private var marketHoldingsQuery: DetailQuery {
+        let account = selection?.record.account
+        return DetailQuery(id: account.flatMap { InvestmentEntryEditor.isInvestmentAccount($0) ? $0.id : nil },
+                           revision: revision)
+    }
+
+    private var cashHistoryQuery: DetailQuery {
+        DetailQuery(id: navigation.cashHistoryOpen && selection?.record.account.holdings == true ? navigation.selectedID : nil,
+                    revision: revision)
     }
 
     private var groupQuery: GroupQuery? {
@@ -115,6 +154,9 @@ struct AccountsScreen: View {
                 }
                 .task(id: listQuery) { await readList(paths, query: listQuery) }
                 .task(id: detailQuery) { await readDetail(paths, query: detailQuery) }
+                .task(id: marketHoldingsQuery) { await readPositions(paths, query: marketHoldingsQuery) }
+                .task(id: cashHistoryQuery) { await readCashHistory(paths, query: cashHistoryQuery) }
+                .task(id: revision) { await readPostingOptions(paths) }
                 .task(id: groupQuery) {
                     if let groupQuery { await readSearchGroups(paths, query: groupQuery) }
                 }
@@ -122,6 +164,18 @@ struct AccountsScreen: View {
                 .onChange(of: navigation.filter) { navigation.openedDirectly = false }
                 .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in
                     revision += 1
+                }
+                .sheet(item: $posting) { request in
+                    if let postingOptions {
+                        switch request.action {
+                        case .ledger(let action):
+                            LedgerEntryEditor(paths: paths, options: postingOptions, accountID: request.accountID,
+                                              accountAction: action, strings: strings) { _ in afterPosting() }
+                        case .investment(let action):
+                            InvestmentEntryEditor(paths: paths, options: postingOptions, accountID: request.accountID,
+                                                   accountAction: action, strings: strings) { _ in afterPosting() }
+                        }
+                    }
                 }
                 .sheet(item: $editor) { request in
                     if let options {
@@ -193,6 +247,18 @@ struct AccountsScreen: View {
                 .help(strings.account("filters"))
                 .accessibilityIdentifier("accounts-filters")
                 .popover(isPresented: $filtersOpen) { filterPane }
+            }
+            if !filterLabels.isEmpty {
+                HStack(alignment: .firstTextBaseline) {
+                    Label(filterLabels.joined(separator: " · "), systemImage: "line.3.horizontal.decrease")
+                        .font(.caption)
+                        .lineLimit(2)
+                        .help(filterLabels.joined(separator: " · "))
+                        .accessibilityIdentifier("accounts-active-filters")
+                    Spacer(minLength: 0)
+                    Button(strings.account("clearFilters")) { navigation.filter = LedgerAccountFilter() }
+                        .font(.caption)
+                }
             }
             Toggle(strings.account("groupByInstitution"), isOn: $navigation.groupByInstitution)
                 .toggleStyle(.checkbox)
@@ -270,7 +336,7 @@ struct AccountsScreen: View {
     private func accountRow(_ row: LedgerAccountRow) -> some View {
         let selected = row.id == navigation.selectedID
         return Button {
-            navigation.open(row.id)
+            selectAccount(row.id, row.account.name)
         } label: {
             HStack(alignment: .center, spacing: 8) {
                 EntityIcon(artwork: artwork(row.account))
@@ -311,6 +377,19 @@ struct AccountsScreen: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("account-row-" + row.id)
+    }
+
+    private var filterLabels: [String] {
+        let filter = navigation.filter
+        let ownership = filter.ownershipScope.map { strings.account($0) }
+        let type = filter.accountType.map { strings.account("type." + $0) }
+        return [
+            filter.includeArchived ? strings.account("showArchived") : nil,
+            options?.members.first { $0.id == filter.memberId }?.name,
+            options?.institutions.first { $0.id == filter.institutionId }?.name,
+            options?.groups.first { $0.id == filter.groupId }?.name,
+            type, ownership,
+        ].compactMap { $0 }
     }
 
     private var filterPane: some View {
@@ -355,9 +434,7 @@ struct AccountsScreen: View {
         VStack(spacing: 0) {
             if compact {
                 HStack {
-                    Button {
-                        navigation.showCompactDetail = false
-                    } label: {
+                    Button(action: showAccountList) {
                         Label(strings.text(.accounts), systemImage: "chevron.backward")
                     }
                     .accessibilityIdentifier("account-detail-back")
@@ -383,7 +460,9 @@ struct AccountsScreen: View {
                     }
                     .padding(20)
                     .frame(maxWidth: 780)
+                    .scrollTargetLayout()
                 }
+                .scrollPosition(id: $navigation.detailScrollID)
                 .accessibilityIdentifier("account-detail")
 #if DEBUG
                 .task(id: selection.record.account.id) {
@@ -410,6 +489,10 @@ struct AccountsScreen: View {
         PageHeader(title: account.name, subtitle: [detail.record.institutionName,
                     strings.account("type." + account.accountType)].compactMap { $0 }.joined(separator: " · ")) {
             Menu {
+                Button(strings.text(.returnAnalysis)) { openAnalysis(account.id, true) }
+                    .accessibilityIdentifier("account-returns")
+                Button(strings.text(.assetChanges)) { openAnalysis(account.id, false) }
+                    .accessibilityIdentifier("account-asset-changes")
                 Button(strings.text(.ledgerActivity)) { openLedger(account.id, nil) }
                     .accessibilityIdentifier("account-ledger")
                 if account.holdings && account.accountType != "cash_on_hand" {
@@ -417,11 +500,9 @@ struct AccountsScreen: View {
                         .accessibilityIdentifier("account-investments")
                 }
                 if !account.archived {
-                    Button(strings.ledger("entry.record")) { openLedger(account.id, suggestedActivity(for: account)) }
-                        .accessibilityIdentifier("account-record-activity")
                     Divider()
-
                     Button(strings.account("edit")) { editor = Editor(record: detail.record) }
+                        .disabled(options == nil)
                         .accessibilityIdentifier("account-edit")
                 }
                 Button(strings.account(account.archived ? "restore" : "archive"),
@@ -435,11 +516,12 @@ struct AccountsScreen: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .disabled(archiving || options == nil)
+            .disabled(archiving)
             .accessibilityIdentifier("account-actions")
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("account-detail-header")
+        .id("account-heading")
         if archiving { ProgressView(strings.account("saving")).controlSize(.small) }
         if let archiveIssue {
             StatusBadge(label: archiveIssue, symbol: "exclamationmark.circle", tone: .loss)
@@ -448,7 +530,14 @@ struct AccountsScreen: View {
         if account.archived {
             StatusBadge(label: strings.account("archived"), symbol: "archivebox", tone: .neutral)
         }
-        valuePanel(detail)
+        valuePanel(detail).id("account-value")
+        postingMenu(account)
+        if let paths, let options {
+            AccountReconciliationPanel(paths: paths, account: account, options: options, revision: revision,
+                                       strings: strings, didChange: refreshAccount)
+                .id("account-reconciliation-" + account.id)
+        }
+        compositionPanel(detail.valuation?.composition)
         if !detail.cashBalances.isEmpty {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 9) {
@@ -459,7 +548,17 @@ struct AccountsScreen: View {
                     }
                 }
             }
+            .id("account-cash")
         }
+        if InvestmentEntryEditor.isInvestmentAccount(account) {
+            holdingPanel
+            if let paths, let options {
+                AccountProductsPanel(paths: paths, account: account, options: options, revision: revision,
+                                     strings: strings, didChange: refreshAccount)
+                    .id("account-products-" + account.id)
+            }
+        }
+        if account.holdings && (!detail.cashBalances.isEmpty || navigation.cashHistoryOpen) { cashHistoryPanel(account) }
         SectionPanel {
             VStack(alignment: .leading, spacing: 10) {
                 Text(strings.account("details")).font(.headline)
@@ -470,8 +569,7 @@ struct AccountsScreen: View {
                 if let day = account.closedOn { LabeledContent(strings.account("closed"), value: strings.civilDate(day)) }
                 ForEach(detail.record.ownership) { share in
                     if let name = ownerName(share.memberId) {
-                        let percent = Decimal(share.shareBps) / Decimal(100)
-                        let text = percent.formatted(.number.locale(strings.locale)) + "%"
+                        let text = MoneyText.basisPoints(share.shareBps, strings: strings)
                         LabeledContent(name, value: text).monospacedDigit()
                     }
                 }
@@ -482,6 +580,7 @@ struct AccountsScreen: View {
                 }
             }
         }
+        .id("account-info")
     }
 
     private func valuePanel(_ detail: LedgerAccountDetail) -> some View {
@@ -491,15 +590,26 @@ struct AccountsScreen: View {
                 let last = detail.record.latestValue
                 let native = valuation?.displayValue?.value
                 let mainAmount = valuation == nil ? last?.amount : native
-                let header = detail.record.account.liability ? "amountOwed" : "value"
+                let account = detail.record.account
+                let header = account.archived ? "recordedValue"
+                    : account.liability ? "amountOwed"
+                    : account.trackingMode == "balance" ? "value" : "marketValue"
                 Text(strings.account(header)).font(.headline)
                 Text(mainAmount?.display(strings) ?? strings.text(.unavailable))
                     .font(.system(.title, design: .default, weight: .semibold)).monospacedDigit()
                     .accessibilityIdentifier("account-native-value")
-                if valuation?.displayValue?.complete == false, mainAmount != nil {
-                    Text(strings.text(.knownAmount)).font(.caption).foregroundStyle(.secondary)
-                }
+                    .help(mainAmount?.exactDescription ?? strings.text(.unavailable))
                 if let valuation {
+                    if let day = detail.valuationDate {
+                        Text(strings.account("valuationDate", strings.civilDate(day)))
+                            .font(.caption).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("account-valuation-date")
+                    }
+                    if !valuation.complete || valuation.displayValue?.complete == false {
+                        StatusBadge(label: strings.text(mainAmount == nil && valuation.baseValue == nil ? .unavailable : .partial),
+                                    symbol: "exclamationmark.circle", tone: .warning)
+                            .accessibilityIdentifier("account-valuation-status")
+                    }
                     if let base = valuation.baseValue, base.currency != native?.currency || valuation.displayValue?.complete != valuation.complete {
                         amountRow(strings.account("convertedValue"), amount: base,
                                   partial: !valuation.complete, id: "account-converted-value")
@@ -522,10 +632,13 @@ struct AccountsScreen: View {
     }
 
     private func amountRow(_ title: String, amount: Money?, partial: Bool = false, id: String = "") -> some View {
-        LabeledContent(title) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title)
+            Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 3) {
                 Text(amount?.display(strings) ?? strings.text(.unavailable))
                     .monospacedDigit()
+                    .help(amount?.exactDescription ?? strings.text(.unavailable))
                     .accessibilityIdentifier(id)
                 if partial && amount != nil {
                     Text(strings.text(.knownAmount)).font(.caption).foregroundStyle(.secondary)
@@ -538,12 +651,197 @@ struct AccountsScreen: View {
         options?.members.first(where: { $0.id == id })?.name
     }
 
-    private func suggestedActivity(for account: LedgerAccount) -> String {
-        if account.liability { return "debt_payment" }
-        switch account.trackingMode {
-        case "holdings": return "cash_balance"
-        case "manual_value": return "value_update"
-        default: return "money_added"
+    @ViewBuilder private func postingMenu(_ account: LedgerAccount) -> some View {
+        if !account.archived {
+            if let postingOptions {
+                let entries = LedgerEntryEditor.accountActions(account, options: postingOptions)
+                let investments = InvestmentEntryEditor.accountActions(account, options: postingOptions)
+                if !entries.isEmpty || !investments.isEmpty {
+                    Menu {
+                        ForEach(entries) { action in
+                            Button(action == .value ? strings.account(account.trackingMode == "manual_value" ? "postValue" : "postBalance")
+                                   : strings.ledger("kind." + action.rawValue)) {
+                                posting = Posting(accountID: account.id, action: .ledger(action))
+                            }
+                            .accessibilityIdentifier("account-post-" + action.rawValue)
+                        }
+                        if !entries.isEmpty && !investments.isEmpty { Divider() }
+                        ForEach(investments) { action in
+                            Button(action.label(strings)) {
+                                posting = Posting(accountID: account.id, action: .investment(action))
+                            }
+                            .accessibilityIdentifier("account-post-" + action.rawValue)
+                        }
+                    } label: {
+                        Label(strings.ledger("entry.record"), systemImage: "plus")
+                    }
+                    .fixedSize()
+                    .accessibilityIdentifier("account-record-activity")
+                }
+            } else if postingOptionsFailed {
+                Button(strings.text(.retry), systemImage: "arrow.clockwise") { revision += 1 }
+                    .help(strings.account("activityLoadFailed"))
+            } else {
+                ProgressView().controlSize(.small)
+            }
+        }
+    }
+
+    @ViewBuilder private func compositionPanel(_ composition: LedgerAccountValuation.Composition?) -> some View {
+        if let composition, ["ready", "partial", "unavailable"].contains(composition.status), !composition.types.isEmpty {
+            SectionPanel {
+                VStack(alignment: .leading, spacing: 9) {
+                    Text(strings.account("composition")).font(.headline)
+                    ForEach(composition.types) { row in
+                        let name = switch row.typeKey {
+                        case "cash": strings.account("cashBalances")
+                        case "cash_like": strings.account("cashLike")
+                        case "unknown": strings.investment("type.other")
+                        default: strings.investment("type." + row.typeKey)
+                        }
+                        amountRow(name, amount: row.baseAmount, partial: row.missingCount > 0)
+                    }
+                }
+            }
+            .id("account-composition")
+            .accessibilityIdentifier("account-composition")
+        }
+    }
+
+    @ViewBuilder private var holdingPanel: some View {
+        if positionsFailed {
+            ProductStateView(title: strings.account("positionLoadFailed"), symbol: "exclamationmark.triangle",
+                             detail: strings.account("retryDetail")) {
+                Button(strings.text(.retry)) { revision += 1 }
+            }
+        } else if let positions, !positions.isEmpty {
+            SectionPanel {
+                VStack(alignment: .leading, spacing: 9) {
+                    Text(strings.account("positions")).font(.headline)
+                    ForEach(positions) { row in
+                        Button {
+                            openInstrument(row.instrumentId)
+                        } label: {
+                            HStack(alignment: .firstTextBaseline) {
+                                VStack(alignment: .leading) {
+                                    Text(row.name)
+                                    Text(MoneyText.quantity(row.amounts.quantity, strings: strings))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Text(row.amounts.currentValue?.display(strings) ?? strings.text(.unavailable))
+                                    .monospacedDigit()
+                                    .help(row.amounts.currentValue?.exactDescription ?? strings.text(.unavailable))
+                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("account-position-" + row.instrumentId)
+                    }
+                }
+            }
+            .id("account-positions")
+            .accessibilityIdentifier("account-positions")
+        }
+    }
+
+    private func cashHistoryPanel(_ account: LedgerAccount) -> some View {
+        SectionPanel {
+            DisclosureGroup(isExpanded: $navigation.cashHistoryOpen) {
+                VStack(alignment: .leading, spacing: 10) {
+                    if cashHistoryFailed {
+                        Button(strings.text(.retry), systemImage: "arrow.clockwise") { revision += 1 }
+                            .help(strings.account("activityLoadFailed"))
+                    } else if let cashHistory {
+                        if cashHistory.isEmpty {
+                            Text(strings.account("cashHistoryEmpty")).foregroundStyle(.secondary)
+                        }
+                        ForEach(cashHistory) { row in cashHistoryRow(row, account: account) }
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+                .padding(.top, 5)
+            } label: {
+                Text(strings.account("cashHistory")).font(.headline)
+            }
+            .accessibilityIdentifier("account-cash-history")
+        }
+        .id("account-cash-history")
+    }
+
+    @ViewBuilder private func cashHistoryRow(_ row: AccountCashObservation, account: LedgerAccount) -> some View {
+        let label = row.activityKind.map { strings.ledgerLabel("kind", $0) }
+            ?? strings.account(row.observationKind == "event" ? "cashHistory" : "openingCash")
+        VStack(alignment: .leading, spacing: 3) {
+            if let id = row.activityId {
+                Button(label, systemImage: "arrow.up.right") { openLedger(account.id, id) }
+                    .buttonStyle(.link)
+                    .accessibilityIdentifier("account-cash-activity-" + id)
+            } else {
+                Text(label)
+            }
+            let timestamp = strings.accountDate(row.effectiveAt)
+            Text(timestamp)
+                .font(.caption).foregroundStyle(.secondary)
+                .help(strings.account("lastRecordedAt", strings.accountDate(row.createdAt)))
+            if let note = row.activityNote, !note.isEmpty {
+                Text(note).font(.caption).foregroundStyle(.secondary)
+            }
+            if let change = row.change {
+                let sign = MoneyText.direction(of: change.amount) > 0 ? "+" : ""
+                LabeledContent(strings.account("cashChange"), value: sign + change.display(strings)).monospacedDigit()
+            }
+            amountRow(strings.account("value"), amount: row.amount)
+            Divider()
+        }
+    }
+
+    private func afterPosting() {
+        posting = nil
+        refreshAccount()
+    }
+
+    private func refreshAccount() { revision += 1 }
+
+    private func readPostingOptions(_ paths: LedgerPaths) async {
+        postingOptionsFailed = false
+        do {
+            let result = try await LedgerClient.options(paths)
+            guard !Task.isCancelled else { return }
+            postingOptions = result
+        } catch {
+            guard !Task.isCancelled else { return }
+            postingOptions = nil
+            postingOptionsFailed = true
+        }
+    }
+
+    private func readPositions(_ paths: LedgerPaths, query: DetailQuery) async {
+        positions = nil
+        positionsFailed = false
+        guard let id = query.id else { return }
+        do {
+            let result = try await InvestmentClient.list(paths, accountID: id)
+            guard !Task.isCancelled, marketHoldingsQuery == query else { return }
+            positions = result.holdings.filter { $0.managedProductId == nil }
+        } catch {
+            guard !Task.isCancelled, marketHoldingsQuery == query else { return }
+            positionsFailed = true
+        }
+    }
+
+    private func readCashHistory(_ paths: LedgerPaths, query: DetailQuery) async {
+        cashHistory = nil
+        cashHistoryFailed = false
+        guard let id = query.id else { return }
+        do {
+            let result = try await AccountClient.cashHistory(paths, id: id)
+            guard !Task.isCancelled, cashHistoryQuery == query else { return }
+            cashHistory = result
+        } catch {
+            guard !Task.isCancelled, cashHistoryQuery == query else { return }
+            cashHistoryFailed = true
         }
     }
 
