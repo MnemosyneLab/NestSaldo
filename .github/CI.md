@@ -1,0 +1,55 @@
+# CI checks
+
+CI runs on pull requests targeting `main` and pushes to `main`. New PR
+revisions cancel older runs for that PR.
+
+| Changed paths | Linux Go | macOS native |
+| --- | --- | --- |
+| `backend/`, shared bridge headers/config, workflows, or other unclassified files | Run | Run |
+| `macOS/`, `bridge/tests/`, `scripts/build/`, `scripts/qa/`, or `scripts/tests/` only | Skip | Run |
+| `docs/`, listed top-level docs, or repository templates/metadata only | Skip | Skip |
+
+The path check always runs and selects both jobs if it cannot establish a
+base. If the checks become required, require **Changed paths** along with
+**Linux Go** and **macOS native** so a path-selection failure blocks merging.
+GitHub reports deliberately skipped jobs as successful for required checks.
+
+## Quick checks
+
+From `backend/`, using the Go version in `go.mod` and a C compiler:
+
+```sh
+CGO_ENABLED=1 GOWORK=off go test -mod=readonly -short -count=1 -timeout=5m ./...
+CGO_ENABLED=1 GOWORK=off go vet -mod=readonly ./...
+```
+
+On arm64 with Xcode 27.2, the native job runs the **Nestworth QA** Debug build
+from [the development guide](../docs/development.md), then uses the documented
+synthetic seed and `scripts/tests/test-native-bridge` to check the C ABI against the
+Go Overview and trend DTOs. This also checks buffer ownership, invalid input,
+concurrent close and that the ledgers remain unchanged. The hosted job does
+not launch the app. Use the development guide for manual GUI and XCTest
+acceptance runs on an isolated QA host.
+
+Both jobs use the setup-go cache for modules and compiled objects, scoped by
+runner platform, architecture, Go version and `backend/go.sum`. The macOS job
+builds directly with Xcode and inherits the cached Go directories. The local
+packaging wrapper defaults to its own `.build/go-*` directories and is outside
+this workflow.
+
+## Extended checks
+
+From `backend/`:
+
+- Drop `-short` to run the dense SQLite parameter-boundary regression, the
+  full analysis wall-clock profile, the response-size measurement profile, and
+  the representative MCP wire-size and request-count profile. Quick CI keeps
+  the mixed-currency value assertions on a small fixture and retains MCP
+  payload parity, pagination and the wire ceiling.
+- Run `go test -mod=readonly -tags=perf -run '^TestMCPPayloadBudgetsLarge$' ./internal/mcpserver`
+  for the large synthetic MCP profile. Other scale tests use `-tags=perf` and
+  an explicit `-run` for the named test. Benchmarks are opt-in with `-bench`.
+- Use `NESTWORTHUI_LIVE_MARKET_DATA=1` with `TestControlledLiveProviderChecks`
+  for opt-in provider HTTP tests, `-tags=jsoncompat` for JSON compatibility,
+  or `tools/import-wails-ledger/test-import-wails-ledger` with the pinned Wails
+  checkout for the cross-repo migration fixture.

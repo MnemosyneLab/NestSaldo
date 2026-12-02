@@ -120,6 +120,7 @@ type payloadMetric struct{ Calls, Bytes, Max int }
 type payloadRecorder struct {
 	t              *testing.T
 	token          string
+	profile        bool
 	mu             sync.Mutex
 	metrics        map[string]payloadMetric
 	discoveryBytes int
@@ -182,15 +183,17 @@ func (p *payloadRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
 		budget := contextWireLimit
 		// Lower budgets protect normal summary/discovery paths from gradual bloat;
 		// continuation and explicit evidence pages retain the complete wire ceiling.
-		switch name {
-		case "get_catalog":
-			budget = 24 << 10
-		case "get_context":
-			budget = 16 << 10
-		case "get_financial_context":
-			budget = 28 << 10
-		case "get_historical_overview", "get_overview":
-			budget = 56 << 10
+		if p.profile {
+			switch name {
+			case "get_catalog":
+				budget = 24 << 10
+			case "get_context":
+				budget = 16 << 10
+			case "get_financial_context":
+				budget = 28 << 10
+			case "get_historical_overview", "get_overview":
+				budget = 56 << 10
+			}
 		}
 		if len(raw) > budget {
 			p.t.Errorf("%s final JSON-RPC response %d bytes exceeds %d-byte profile budget", name, len(raw), budget)
@@ -200,6 +203,11 @@ func (p *payloadRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 func connectPayload(t *testing.T, s *Service) (*mcp.ClientSession, *payloadRecorder) {
 	t.Helper()
+	return connectPayloadProfile(t, s, true)
+}
+
+func connectPayloadProfile(t *testing.T, s *Service, profile bool) (*mcp.ClientSession, *payloadRecorder) {
+	t.Helper()
 	if _, e := s.Enable(ReadWrite); e != nil {
 		t.Fatal(e)
 	}
@@ -207,7 +215,7 @@ func connectPayload(t *testing.T, s *Service) (*mcp.ClientSession, *payloadRecor
 	if e != nil {
 		t.Fatal(e)
 	}
-	r := &payloadRecorder{t: t, token: cfg.Token, metrics: map[string]payloadMetric{}}
+	r := &payloadRecorder{t: t, token: cfg.Token, profile: profile, metrics: map[string]payloadMetric{}}
 	c, e := mcp.NewClient(&mcp.Implementation{Name: "synthetic-payload-regression", Version: "1"}, nil).Connect(t.Context(), &mcp.StreamableClientTransport{Endpoint: cfg.Endpoint, HTTPClient: &http.Client{Transport: r}, DisableStandaloneSSE: true}, nil)
 	if e != nil {
 		t.Fatal(e)
@@ -231,7 +239,7 @@ func (p *payloadRecorder) journey(name string, start payloadMetric, maxCalls, ma
 	end := p.total()
 	calls, bytes := end.Calls-start.Calls, end.Bytes-start.Bytes
 	p.t.Logf("journey %s calls=%d final-JSON-RPC-bytes=%d", name, calls, bytes)
-	if calls > maxCalls || bytes > maxBytes {
+	if p.profile && (calls > maxCalls || bytes > maxBytes) {
 		p.t.Fatalf("journey %s inflated: calls=%d/%d bytes=%d/%d", name, calls, maxCalls, bytes, maxBytes)
 	}
 }
@@ -264,7 +272,10 @@ func TestMCPPayloadBudgetsRepresentative(t *testing.T) { runPayloadBudgets(t, fa
 func runPayloadBudgets(t *testing.T, large bool) {
 	f := newPayloadHousehold(t, large)
 
-	c, rec := connectPayload(t, f.service)
+	// Short mode exercises the same reads, mutations and parity assertions,
+	// including the wire ceiling. Full mode also enforces profile budgets.
+	profile := !testing.Short() || large
+	c, rec := connectPayloadProfile(t, f.service, profile)
 	tools, err := listAllTools(t.Context(), c)
 	if err != nil {
 		t.Fatal(err)
@@ -284,7 +295,7 @@ func runPayloadBudgets(t *testing.T, large bool) {
 			outputDelta += len(encoded) - len(oldOutput)
 		}
 	}
-	if rawDiscoveryBytes == 0 || rawDiscoveryBytes-outputDelta > 160<<10 || rawDiscoveryBytes > 192<<10 {
+	if rawDiscoveryBytes == 0 || (profile && (rawDiscoveryBytes-outputDelta > 160<<10 || rawDiscoveryBytes > 192<<10)) {
 		t.Fatalf("tool discovery grew: actual=%d reviewed-output-delta=%d legacy-metadata=%d", rawDiscoveryBytes, outputDelta, rawDiscoveryBytes-outputDelta)
 	}
 	t.Logf("explicit read-output schema cost=%d bytes; other discovery metadata=%d bytes", outputDelta, rawDiscoveryBytes-outputDelta)
@@ -441,7 +452,7 @@ func runPayloadBudgets(t *testing.T, large bool) {
 	overviewStart := rec.total()
 	boundedOverview := scaleCapture(t, c, "get_overview", map[string]any{})
 	initialOverviewBytes := rec.total().Bytes - overviewStart.Bytes
-	if initialOverviewBytes > 8<<10 {
+	if profile && initialOverviewBytes > 8<<10 {
 		t.Fatalf("current overview initial summary grew to %d bytes", initialOverviewBytes)
 	}
 	t.Logf("current overview first page raw-HTTP-JSON-RPC-bytes=%d", initialOverviewBytes)
@@ -461,7 +472,10 @@ func runPayloadBudgets(t *testing.T, large bool) {
 		delete(wantOverview, key)
 	}
 	// Desktop-only chart data and date labels are outside the compact MCP summary.
-	for _, key := range []string{"assetComposition", "valuationReadDate", "oldestCarriedMarketDate", "priceReferenceDates", "fxReferenceDates"} {
+	for _, key := range []string{
+		"assetComposition", "valuationReadDate", "oldestCarriedMarketDate", "priceReferenceDates", "fxReferenceDates",
+		"valuationReadAt", "valuationTimezone", "historyOriginDate", "historyLastClosedDate", "trendPresets",
+	} {
 		delete(wantOverview, key)
 	}
 	wantOverview["totalsScope"] = "request_account_filters"

@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GOTOOLCHAIN: local
+  GOWORK: 'off'
+
+jobs:
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.paths.outputs.go }}
+      macos: ${{ steps.paths.outputs.macos }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Select affected jobs
+        id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          bash .github/workflows/ci-paths.sh
+
+  go:
+    name: Linux Go
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CGO_ENABLED: '1'
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Run quick Go tests
+        run: time go test -mod=readonly -short -count=1 -timeout=5m ./...
+      - name: Vet Go packages
+        run: time go vet -mod=readonly ./...
+
+  native:
+    name: macOS native
+    needs: changes
+    if: needs.changes.outputs.macos == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify arm64 and Xcode 27.2
+        run: |
+          test "$(uname -m)" = arm64
+          xcodebuild -version | tee "$RUNNER_TEMP/xcode-version.txt"
+          grep -Fx 'Xcode 27.2' "$RUNNER_TEMP/xcode-version.txt"
+          grep -Fx 'Build version 27B52' "$RUNNER_TEMP/xcode-version.txt"
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Build the QA app and Go bridge
+        run: |
+          # The Xcode build phase prepends system paths. Give it the pinned Go binary.
+          export GO_EXECUTABLE="$(command -v go)"
+          time xcodebuild -quiet -project macOS/Nestworth.xcodeproj -scheme 'Nestworth QA' \
+            -configuration Debug -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath "$RUNNER_TEMP/nestworth-derived" build
+      - name: Check C bridge behavior with synthetic ledgers
+        run: |
+          export GO_EXECUTABLE="$(command -v go)"
+          export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+          qa_run="$(mktemp -d "$RUNNER_TEMP/nestworth-bridge.XXXXXX")"
+          for scenario in complete partial empty; do
+            (cd backend && go run -mod=readonly ./cmd/native-overview-qa-seed \
+              -dir "$qa_run/$scenario" -scenario "$scenario") > "$qa_run/$scenario.json"
+          done
+          time scripts/tests/test-native-bridge "$qa_run" "$RUNNER_TEMP/nestworth-bridge-build"

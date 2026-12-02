@@ -651,12 +651,14 @@ func TestAnalysisCase44SnapshotRebuildChangesWindowResult(t *testing.T) {
 }
 
 // TestAnalysisPerformanceBudgets guards architecture §18.1 with a reduced
-// ordinary 2Y/200-account mixed-currency fixture. This
-// cold path is skipped under the race detector because that instrumentation
-// changes wall-clock cost by more than the budget.
+// 2Y/200-account mixed-currency fixture. Short mode keeps the same value
+// assertions on a three-day fixture and leaves timing budgets to the full run.
 func TestAnalysisPerformanceBudgets(t *testing.T) {
 	// Stays sequential: subtests assert uncontended wall-clock budgets.
 	t.Run("warm-memo", func(t *testing.T) {
+		if testing.Short() {
+			t.Skip("wall-clock performance budget")
+		}
 		input, query := analysisSizedInputs(50, "2025-12-01", "2025-12-31")
 		repository := &projectionRepository{portfolio: input.Portfolio, snapshots: input.Snapshots}
 		service := NewAnalysisService(repository, func() time.Time { return time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC) })
@@ -673,6 +675,9 @@ func TestAnalysisPerformanceBudgets(t *testing.T) {
 		}
 	})
 	t.Run("cold-month", func(t *testing.T) {
+		if testing.Short() {
+			t.Skip("wall-clock performance budget")
+		}
 		input, query := analysisSizedInputs(200, "2025-12-01", "2025-12-31")
 		budget := 300 * time.Millisecond
 		if analysisRaceDetector {
@@ -686,23 +691,27 @@ func TestAnalysisPerformanceBudgets(t *testing.T) {
 			t.Fatalf("cold 1-month/200-component took %s, want < %s", elapsed, budget)
 		}
 	})
-	t.Run("cold-2y", func(t *testing.T) {
-		if analysisRaceDetector {
+	t.Run("cold-mixed-currency", func(t *testing.T) {
+		if analysisRaceDetector && !testing.Short() {
 			t.Skip("§18.1 production 3s / Linux CI 5s budget is a production-runtime number; -race inflates wall-clock cost")
 		}
-		input, query := analysisColdTwoYearInputs(t)
+		accounts, days, end := 200, 731, "2025-12-31"
+		if testing.Short() {
+			accounts, days, end = 4, 3, "2024-01-03"
+		}
+		input, query := analysisColdMixedCurrencyInputs(t, accounts, end)
 		started := time.Now()
 		result, err := ComputeAnalysis(input, query)
 		elapsed := time.Since(started)
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Logf("cold 2Y/200 mixed-currency accounts compute took %s", elapsed)
-		if elapsed >= 5*time.Second {
+		t.Logf("cold %d-day/%d-account mixed-currency compute took %s", days, accounts, elapsed)
+		if !testing.Short() && elapsed >= 5*time.Second {
 			t.Fatalf("cold 2Y/200 mixed-currency accounts took %s, want < 5s", elapsed)
 		}
-		if result.Status != domain.CompletenessOK || len(result.Days) != 731*200 {
-			t.Fatalf("status=%s days=%d, want complete 146200 component-days", result.Status, len(result.Days))
+		if result.Status != domain.CompletenessOK || len(result.Days) != days*accounts {
+			t.Fatalf("status=%s days=%d, want complete %d component-days", result.Status, len(result.Days), days*accounts)
 		}
 		counts := map[domain.CurrencyCode]int{}
 		wantBase := map[domain.CurrencyCode]string{"USD": "100", "CNY": "12.5", "SGD": "75", "EUR": "125"}
@@ -719,8 +728,8 @@ func TestAnalysisPerformanceBudgets(t *testing.T) {
 			}
 		}
 		for currency := range wantBase {
-			if counts[currency] != 731*50 {
-				t.Fatalf("%s component-days=%d, want %d", currency, counts[currency], 731*50)
+			if wantDays := days * (accounts / len(wantBase)); counts[currency] != wantDays {
+				t.Fatalf("%s component-days=%d, want %d", currency, counts[currency], wantDays)
 			}
 		}
 	})
@@ -740,12 +749,11 @@ func BenchmarkAnalysisColdComputeUpperBound(b *testing.B) {
 	}
 }
 
-// analysisColdTwoYearInputs keeps the ordinary gate independent of the 3Y benchmark.
 // Constant synthetic direct FX quotes support the kernel's cash FX bridge;
 // stored base balances are preconverted, with no provider or SQL access.
-func analysisColdTwoYearInputs(t *testing.T) (AnalysisInputs, domain.AnalysisQuery) {
+func analysisColdMixedCurrencyInputs(t *testing.T, accounts int, end string) (AnalysisInputs, domain.AnalysisQuery) {
 	t.Helper()
-	input, query := analysisSizedInputs(200, "2024-01-01", "2025-12-31")
+	input, query := analysisSizedInputs(accounts, "2024-01-01", end)
 	currencies := []domain.CurrencyCode{"USD", "CNY", "SGD", "EUR"}
 	rates := []string{"1", "0.125", "0.75", "1.25"}
 	bases := []string{"100", "12.5", "75", "125"}
