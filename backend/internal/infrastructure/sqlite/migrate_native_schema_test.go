@@ -25,7 +25,15 @@ func TestOpenRollsBackAndRetriesNativeV1Migration(t *testing.T) {
 			t.Fatalf("retired schema objects = %d, error = %v", count, err)
 		}
 	}
+	assertCertified := func(ledger *DB) {
+		t.Helper()
+		_, certified, err := NewRepository(ledger).verifiedCertifiedTracking(t.Context(), ledger.SQL)
+		if err != nil || !certified {
+			t.Fatalf("native v2 schema and tracking failed certification: %v, %v", certified, err)
+		}
+	}
 	assertNoRetiredObjects(db.SQL)
+	assertCertified(db)
 
 	// Recreate the superseded layout needed by the migration, with a late
 	// failure after its table changes and before the schema transaction commits.
@@ -92,6 +100,7 @@ func TestOpenRollsBackAndRetriesNativeV1Migration(t *testing.T) {
 			t.Fatal(err)
 		}
 		assertNoRetiredObjects(upgraded.SQL)
+		assertCertified(upgraded)
 		var mcpRows int
 		if err := upgraded.SQL.QueryRow(`SELECT count(*) FROM app_configuration WHERE key GLOB 'mcp.*'`).Scan(&mcpRows); err != nil || mcpRows != 3 {
 			t.Fatalf("retained MCP rows = %d, error = %v", mcpRows, err)
