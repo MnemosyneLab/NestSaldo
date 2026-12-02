@@ -163,18 +163,9 @@ func TestNativeOverviewBreakdownDistinguishesUnavailableZeroAndKnownSubtotal(t *
 	}
 }
 
-func TestOverviewSummariesPreserveKnownFundsWithMissingFX(t *testing.T) {
-	app, memberID := setup(t)
-	ctx := t.Context()
-	_, err := account.NewService(app).CreateAccount(ctx, account.CreateAccountRequest{
-		Name: "Foreign cash", AccountType: "bank_account", BalanceSheetRole: "asset",
-		TrackingMode: "balance", DefaultCurrency: "EUR", IncludeInNetWorth: true,
-		OwnerIDs: []string{memberID}, InitialAmount: "10",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	result, err := portfolio.NewService(app).OverviewSummaries(ctx)
+func TestOverviewSummariesUpcomingWindow(t *testing.T) {
+	app, _ := setup(t)
+	result, err := portfolio.NewService(app).OverviewSummaries(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,19 +173,16 @@ func TestOverviewSummariesPreserveKnownFundsWithMissingFX(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Liquidity) != 2 || result.Liquidity[0].HorizonOn != result.LocalDate ||
-		result.Liquidity[1].HorizonOn != today.AddDate(0, 0, 30).Format(time.DateOnly) ||
-		result.Upcoming.WindowStartOn != result.LocalDate || result.Upcoming.WindowEndOn != result.Liquidity[1].HorizonOn {
-		t.Fatalf("inconsistent summary horizons: %+v", result)
+	if result.Upcoming.WindowStartOn != result.LocalDate ||
+		result.Upcoming.WindowEndOn != today.AddDate(0, 0, 30).Format(time.DateOnly) {
+		t.Fatalf("inconsistent upcoming window: %+v", result)
 	}
-	for _, bucket := range result.Liquidity {
-		// FX is missing for a known native balance. The source itself is
-		// known, while the base-currency total still has incomplete coverage.
-		if bucket.Status != "partial" || bucket.FullUnreserved != nil || bucket.KnownUnreservedSubtotal == nil ||
-			bucket.KnownUnreservedSubtotal.Amount != "1000" || bucket.KnownUnreservedSubtotal.Currency != "USD" ||
-			bucket.UnknownSourceCount != 0 {
-			t.Fatalf("missing foreign funds were treated as known: %+v", bucket)
-		}
+	encoded, err := jsoncodec.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(encoded, []byte(`"liquidity"`)) {
+		t.Fatalf("unexpected funds summary in %s", encoded)
 	}
 }
 

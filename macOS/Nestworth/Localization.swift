@@ -183,7 +183,7 @@ enum AppText: String, CaseIterable {
     case appName, qaName, navigation, activity
     case collapseSidebar, expandSidebar
     case insights, manage, overview, accounts
-    case availableFunds, investmentAssets, tasks, ledgerActivity
+    case investmentAssets, tasks, ledgerActivity
     case wealthHistory, returnAnalysis, assetChanges, directory
     case maintenance, settings, placeholder, language
     case componentPreview, previewButtons, previewShowAlert, previewReset

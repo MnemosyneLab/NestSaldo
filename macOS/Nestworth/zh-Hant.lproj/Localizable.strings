@@ -8,7 +8,6 @@
 "manage" = "管理";
 "overview" = "總覽";
 "accounts" = "帳戶";
-"availableFunds" = "可用資金";
 "investmentAssets" = "投資資產";
 "tasks" = "待辦核查";
 "ledgerActivity" = "帳務紀錄";
@@ -1827,10 +1826,8 @@
 "catalog.overview.unassignedGroup" = "未分組";
 "catalog.overview.recent" = "最近帳務記錄";
 "catalog.overview.noRecent" = "沒有最近的帳務記錄。";
-"catalog.overview.operatingSummary" = "可用資金與待核查事項";
-"catalog.overview.operatingUnavailable" = "無法讀取可用資金和待核查事項。";
-"catalog.overview.liquidityToday" = "今日未預留資金";
-"catalog.overview.liquidityLater" = "截至 %@ 的未預留資金";
+"catalog.overview.operatingSummary" = "待核查事項";
+"catalog.overview.operatingUnavailable" = "無法讀取待核查事項。";
 "catalog.overview.checks" = "%@ 項資料待核查";
 "catalog.overview.attentionCount" = "%@ 項需要關注";
 "catalog.overview.scheduledCount" = "%@ 項已排程";
