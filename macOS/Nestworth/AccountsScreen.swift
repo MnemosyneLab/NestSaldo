@@ -532,6 +532,11 @@ struct AccountsScreen: View {
         }
         valuePanel(detail).id("account-value")
         postingMenu(account)
+        if let paths, let options {
+            AccountReconciliationPanel(paths: paths, account: account, options: options, revision: revision,
+                                       strings: strings, didChange: refreshAccount)
+                .id("account-reconciliation-" + account.id)
+        }
         compositionPanel(detail.valuation?.composition)
         if !detail.cashBalances.isEmpty {
             SectionPanel {
@@ -545,7 +550,14 @@ struct AccountsScreen: View {
             }
             .id("account-cash")
         }
-        if InvestmentEntryEditor.isInvestmentAccount(account) { holdingPanel }
+        if InvestmentEntryEditor.isInvestmentAccount(account) {
+            holdingPanel
+            if let paths, let options {
+                AccountProductsPanel(paths: paths, account: account, options: options, revision: revision,
+                                     strings: strings, didChange: refreshAccount)
+                    .id("account-products-" + account.id)
+            }
+        }
         if account.holdings && (!detail.cashBalances.isEmpty || navigation.cashHistoryOpen) { cashHistoryPanel(account) }
         SectionPanel {
             VStack(alignment: .leading, spacing: 10) {
@@ -579,7 +591,9 @@ struct AccountsScreen: View {
                 let native = valuation?.displayValue?.value
                 let mainAmount = valuation == nil ? last?.amount : native
                 let account = detail.record.account
-                let header = account.liability ? "amountOwed" : account.trackingMode == "balance" ? "value" : "marketValue"
+                let header = account.archived ? "recordedValue"
+                    : account.liability ? "amountOwed"
+                    : account.trackingMode == "balance" ? "value" : "marketValue"
                 Text(strings.account(header)).font(.headline)
                 Text(mainAmount?.display(strings) ?? strings.text(.unavailable))
                     .font(.system(.title, design: .default, weight: .semibold)).monospacedDigit()
@@ -785,8 +799,10 @@ struct AccountsScreen: View {
 
     private func afterPosting() {
         posting = nil
-        revision += 1
+        refreshAccount()
     }
+
+    private func refreshAccount() { revision += 1 }
 
     private func readPostingOptions(_ paths: LedgerPaths) async {
         postingOptionsFailed = false

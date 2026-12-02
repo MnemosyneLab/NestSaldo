@@ -43,6 +43,9 @@ struct AccountEditor: View {
     @State private var draft: Draft
     @State private var detailsExpanded = false
     @State private var issue: Issue?
+    @State private var createReview: AccountCreateRequest?
+    @State private var institutionTouched = false
+    @State private var createOutcomeUnknown = false
     @State private var busy = false
 
     init(paths: LedgerPaths, options: AccountFormContext, record: LedgerAccountRecord?,
@@ -58,7 +61,7 @@ struct AccountEditor: View {
         let initialCombination = Self.recommended(options.accountCombinations.filter { $0.accountType == initialType })
         var initial = Draft(accountType: initialType, role: initialCombination?.balanceSheetRole ?? "",
                             tracking: initialCombination?.trackingMode ?? "", currency: options.baseCurrency,
-                            institutionID: options.defaultInstitutionId, groupID: options.defaultGroupId,
+                            institutionID: Self.suggestedInstitution(for: initialType, options: options), groupID: options.defaultGroupId,
                             includeInNetWorth: initialCombination?.includeInNetWorth ?? true,
                             ownerIDs: activeMembers.count == 1 ? activeMembers.map(\.id) : [])
         if let record {
@@ -97,8 +100,13 @@ struct AccountEditor: View {
     private var trackings: [String] {
         filteredCombinations.filter { $0.balanceSheetRole == draft.role }.map(\.trackingMode)
     }
+    private static let commonTypes = ["bank_account", "brokerage", "investment_account", "crypto_exchange", "digital_wallet",
+                                      "property", "vehicle", "credit_card", "loan", "other"]
     private var types: [String] {
-        guard let current = record?.account else { return options.accountTypes }
+        guard let current = record?.account else {
+            let first = Self.commonTypes.filter(options.accountTypes.contains)
+            return first + options.accountTypes.filter { !first.contains($0) }
+        }
         let compatible = options.accountCombinations.filter {
             $0.balanceSheetRole == current.balanceSheetRole && $0.trackingMode == current.trackingMode
         }
@@ -132,11 +140,15 @@ struct AccountEditor: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 15) {
-                        ResponsiveFormRows { basics }
-                        Divider()
-                        owners
-                        Divider()
-                        ResponsiveFormRows { extraOptions }
+                        if let createReview {
+                            ResponsiveFormRows { reviewFields(createReview) }
+                        } else {
+                            ResponsiveFormRows { basics }
+                            Divider()
+                            owners
+                            Divider()
+                            ResponsiveFormRows { extraOptions }
+                        }
                     }
                     .padding(.vertical, 3)
                     .padding(.trailing, 8)
@@ -155,10 +167,21 @@ struct AccountEditor: View {
                 Button(strings.directory("cancel")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("account-editor-cancel")
-                Button(isCreating ? strings.account("edit.create") : strings.directory("save"), action: save)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("account-editor-save")
+                if createReview != nil && !createOutcomeUnknown {
+                    Button(strings.reconciliation("back")) { createReview = nil }
+                }
+                if let createReview {
+                    Button(strings.account("edit.create")) { confirmCreate(createReview) }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                        .accessibilityIdentifier("account-editor-confirm-create")
+                        .disabled(createOutcomeUnknown)
+                } else {
+                    Button(isCreating ? strings.ledger("entry.preview") : strings.directory("save"), action: save)
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                        .accessibilityIdentifier("account-editor-save")
+                }
             }
             .disabled(busy)
         }
@@ -236,6 +259,13 @@ struct AccountEditor: View {
                     .id(Field.tracking)
             }
             issueLabel(at: .tracking, identifier: "account-editor-tracking-error")
+            if isCreating {
+                let tracking = draft.tracking == "holdings" && draft.accountType == "cash_on_hand" ? "multiCurrencyCash" : draft.tracking
+                Text(strings.account("edit.trackingHelp." + tracking)).font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                institution
+                issueLabel(at: .institution, identifier: "account-editor-institution-error")
+            }
 
             let currencyLabel = strings.account("edit.currency")
             if isCreating {
@@ -263,6 +293,81 @@ struct AccountEditor: View {
                     .id(Field.amount)
                 issueLabel(at: .amount, identifier: "account-editor-amount-error")
             }
+        }
+    }
+
+    private var institution: some View {
+        let title = strings.account("edit.institution")
+        let preferred = Self.preferredInstitutions(for: draft.accountType)
+        let active = options.institutions.filter { !$0.archived }
+        let suggested = active.filter { $0.institutionType.map(preferred.contains) == true }
+        let remainder = active.filter { !suggested.contains($0) }
+        let choices = (suggested + remainder).map { entry in
+            EntitySearchOption(id: entry.id, title: entry.name,
+                               detail: suggested.contains(entry) ? strings.account("edit.suggested") : "")
+        }
+        return LabeledContent(title) {
+            EntitySearchPicker(title: title, options: choices, selection: Binding(
+                get: { draft.institutionID },
+                set: { id in
+                    institutionTouched = true
+                    draft.institutionID = id
+                }
+            ), strings: strings, accessibilityID: "account-editor-institution",
+            emptySelectionTitle: strings.catalog("catalog.inputNone"))
+                .focused($focus, equals: .institution)
+        }
+        .id(Field.institution)
+    }
+
+    private static func preferredInstitutions(for type: String) -> [String] {
+        switch type {
+        case "bank_account", "credit_card": ["bank"]
+        case "brokerage": ["brokerage", "bank"]
+        case "investment_account": ["brokerage", "bank", "insurer"]
+        case "crypto_exchange": ["exchange"]
+        case "digital_wallet": ["bank", "exchange"]
+        case "loan": ["bank", "government", "employer"]
+        case "pension": ["employer", "government", "insurer", "brokerage"]
+        case "insurance_policy": ["insurer"]
+        default: []
+        }
+    }
+
+    private static func suggestedInstitution(for type: String, options: AccountFormContext) -> String? {
+        for choice in preferredInstitutions(for: type) {
+            if let institution = options.institutions.first(where: { !$0.archived && $0.institutionType == choice }) {
+                return institution.id
+            }
+        }
+        return options.defaultInstitutionId
+    }
+
+    private func reviewFields(_ value: AccountCreateRequest) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(strings.account("edit.review")).font(.headline).accessibilityIdentifier("account-editor-create-review")
+            LabeledContent(nameLabel, value: value.name)
+            LabeledContent(strings.account("edit.type"), value: strings.account("type." + value.accountType))
+            LabeledContent(strings.account("edit.tracking"), value: trackingName(value.trackingMode))
+            LabeledContent(strings.account("edit.currency"), value: value.defaultCurrency)
+            if let institution = options.institutions.first(where: { $0.id == value.institutionId }) {
+                LabeledContent(strings.account("edit.institution"), value: institution.name)
+            }
+            LabeledContent(strings.account("edit.openedOn"), value: strings.civilDate(value.openedOn ?? options.today))
+            if let amount = value.initialAmount {
+                LabeledContent(amountLabel, value: MoneyText.format(amount, currency: value.defaultCurrency, strings: strings))
+                    .monospacedDigit().help(amount + " " + value.defaultCurrency)
+            }
+            ForEach(Array(value.ownerIds.enumerated()), id: \.element) { index, id in
+                if let member = options.members.first(where: { $0.id == id }) {
+                    if let shares = value.ownershipPercentages, shares.indices.contains(index) {
+                        LabeledContent(member.name, value: MoneyText.percentage(shares[index], strings: strings))
+                    } else {
+                        Label(member.name, systemImage: "person")
+                    }
+                }
+            }
+            Text(strings.account("edit.trackingFixed")).font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -330,9 +435,11 @@ struct AccountEditor: View {
         DisclosureGroup(strings.account("edit.options"), isExpanded: $detailsExpanded) {
             VStack(alignment: .leading, spacing: 10) {
                 Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 10) {
-                    referencePicker(strings.account("edit.institution"), entries: options.institutions,
-                                    retainedID: record?.account.institutionId, selection: $draft.institutionID,
-                                    field: .institution, identifier: "account-editor-institution")
+                    if !isCreating {
+                        referencePicker(strings.account("edit.institution"), entries: options.institutions,
+                                        retainedID: record?.account.institutionId, selection: $draft.institutionID,
+                                        field: .institution, identifier: "account-editor-institution")
+                    }
                     referencePicker(strings.account("edit.group"), entries: options.groups,
                                     retainedID: record?.account.groupId, selection: $draft.groupID,
                                     field: .group, identifier: "account-editor-group")
@@ -449,6 +556,7 @@ struct AccountEditor: View {
         if isCreating, let combination = Self.recommended(options.accountCombinations.filter { $0.accountType == type }) {
             draft.role = combination.balanceSheetRole
             draft.tracking = combination.trackingMode
+            if !institutionTouched { draft.institutionID = Self.suggestedInstitution(for: type, options: options) }
         }
     }
 
@@ -516,29 +624,48 @@ struct AccountEditor: View {
 
         let rawNote = draft.note.trimmingCharacters(in: .whitespacesAndNewlines)
         let note = rawNote.isEmpty ? nil : rawNote
+        guard let record else {
+            createReview = AccountCreateRequest(
+                name: name, accountType: draft.accountType, balanceSheetRole: draft.role,
+                trackingMode: draft.tracking, defaultCurrency: draft.currency,
+                institutionId: draft.institutionID, groupId: draft.groupID, note: note,
+                openedOn: draft.openedOn.flatMap { options.calendar?.label($0) }, initialAmount: initialAmount,
+                includeInNetWorth: draft.includeInNetWorth, includeInPortfolio: combination.includeInPortfolio,
+                includeInLiquidAssets: combination.includeInLiquidAssets, ownerIds: draft.ownerIDs,
+                ownershipPercentages: percentages
+            )
+            return
+        }
         busy = true
         Task { @MainActor in
             defer { busy = false }
             do {
-                let saved: LedgerAccountRecord
-                if let record {
-                    saved = try await AccountClient.update(paths, id: record.account.id,
-                        input: updateRequest(record, name: name, note: note, percentages: percentages))
-                } else {
-                    saved = try await AccountClient.create(paths, input: AccountCreateRequest(
-                        name: name, accountType: draft.accountType, balanceSheetRole: draft.role,
-                        trackingMode: draft.tracking, defaultCurrency: draft.currency,
-                        institutionId: draft.institutionID, groupId: draft.groupID, note: note,
-                        openedOn: draft.openedOn.flatMap { options.calendar?.label($0) }, initialAmount: initialAmount,
-                        includeInNetWorth: draft.includeInNetWorth, includeInPortfolio: combination.includeInPortfolio,
-                        includeInLiquidAssets: combination.includeInLiquidAssets, ownerIds: draft.ownerIDs,
-                        ownershipPercentages: percentages
-                    ))
-                }
+                let saved = try await AccountClient.update(paths, id: record.account.id,
+                    input: updateRequest(record, name: name, note: note, percentages: percentages))
                 didSave(saved)
                 dismiss()
             } catch {
                 presentFailure(error)
+            }
+        }
+    }
+
+    private func confirmCreate(_ request: AccountCreateRequest) {
+        guard !busy, !createOutcomeUnknown else { return }
+        busy = true
+        issue = nil
+        Task {
+            defer { busy = false }
+            do {
+                let saved = try await AccountClient.create(paths, input: request)
+                didSave(saved)
+                dismiss()
+            } catch let failure as LedgerFieldFailure {
+                createReview = nil
+                presentFailure(failure)
+            } catch {
+                createOutcomeUnknown = true
+                present(strings.account("edit.createUnknown"), at: nil)
             }
         }
     }

@@ -15,15 +15,19 @@ struct ExactAmountField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             LabeledContent(title) {
-                TextField(strings.catalog("catalog.inputAmountPlaceholder"), text: $draft)
-                    .labelsHidden()
-                    .accessibilityLabel(title)
-                    .accessibilityIdentifier(accessibilityID)
-                    .font(.body.monospacedDigit())
-                    .focused(focus)
-                Text(currency)
-                    .font(.callout.monospaced())
-                    .foregroundStyle(.secondary)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    TextField(strings.catalog("catalog.inputAmountPlaceholder"), text: $draft)
+                        .labelsHidden()
+                        .accessibilityLabel(title)
+                        .accessibilityHint(currency)
+                        .accessibilityIdentifier(accessibilityID)
+                        .font(.body.monospacedDigit())
+                        .focused(focus)
+                    Text(currency)
+                        .font(.callout.monospaced())
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
             }
             switch rules.parse(draft, locale: strings.locale) {
             case .failure(let error) where showError:
@@ -46,6 +50,7 @@ struct ExactAmountField: View {
                 EmptyView()
             }
         }
+        .accessibilityElement(children: .contain)
     }
 }
 

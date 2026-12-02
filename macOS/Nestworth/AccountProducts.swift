@@ -1,0 +1,722 @@
+import SwiftUI
+
+extension AppLocalization {
+    func product(_ key: String) -> String { account("product." + key) }
+}
+
+struct AccountProductsPanel: View {
+    let paths: LedgerPaths
+    let account: LedgerAccount
+    let options: AccountFormContext
+    let revision: Int
+    let strings: AppLocalization
+    let didChange: () -> Void
+
+    private struct Request: Identifiable {
+        let id = UUID()
+        let productID: String?
+    }
+
+    @State private var products: [AccountProductDetail]?
+    @State private var failed = false
+    @State private var refresh = 0
+    @State private var request: Request?
+
+    var body: some View {
+        if !account.archived || products?.isEmpty == false || failed {
+            SectionPanel {
+                VStack(alignment: .leading, spacing: 9) {
+                    Text(strings.product("title")).font(.headline)
+                    if let products {
+                        if !account.archived {
+                            Button(strings.product("add"), systemImage: "plus") { request = Request(productID: nil) }
+                                .accessibilityIdentifier("account-product-add")
+                        }
+                        ForEach(products) { detail in
+                            Button {
+                                request = Request(productID: detail.id)
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(detail.product.name).font(.callout.weight(.medium))
+                                        let due = detail.product.maturityOn.map(strings.civilDate)
+                                        Text([strings.product("state." + detail.product.displayState), due]
+                                            .compactMap { $0 }.joined(separator: " · "))
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Text(detail.product.currentValue?.display(strings) ?? strings.text(.unavailable))
+                                        .monospacedDigit()
+                                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("account-product-" + detail.id)
+                        }
+                    } else if failed {
+                        Button(strings.text(.retry), systemImage: "arrow.clockwise") { refresh += 1 }
+                            .help(strings.account("tools.error"))
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+            }
+            .accessibilityIdentifier("account-products")
+            .sheet(item: $request) { value in
+                AccountProductSheet(paths: paths, account: account, options: options, selectedID: value.productID, strings: strings) {
+                    refresh += 1
+                    didChange()
+                }
+            }
+            .task(id: [account.id, String(revision), String(refresh)]) { await load() }
+        } else if account.archived && products == nil {
+            Color.clear.frame(height: 0).task { await load() }.accessibilityHidden(true)
+        }
+    }
+
+    private func load() async {
+        failed = false
+        do {
+            let result: [AccountProductDetail] = try await AccountService.call(paths, .products, "list",
+                ProductListRequest(accountId: account.id, includeClosed: true))
+            guard !Task.isCancelled else { return }
+            products = result
+        } catch {
+            guard !Task.isCancelled else { return }
+            failed = true
+        }
+    }
+}
+
+private struct ProductListRequest: Encodable {
+    let accountId: String
+    let includeClosed: Bool
+}
+
+private struct ProductHistoryRequest: Encodable {
+    let productId: String
+    let cursor: String?
+    let limit = 30
+}
+
+private enum ProductLifecycle: String, CaseIterable, Identifiable {
+    case settle, interest = "receive_interest", valuation, undo, terms
+    var id: Self { self }
+}
+
+private struct ProductDraft {
+    var kind = "term_deposit"
+    var currency: String
+    var method = "open"
+    var name = ""
+    var shortName = ""
+    var note = ""
+    var principal = ""
+    var amount = ""
+    var cost = ""
+    var interest = ""
+    var fee = ""
+    var annualRate = ""
+    var originalRate: String?
+    var interestMode = "none"
+    var startOn: String
+    var maturityOn: String?
+    var paidThroughOn: String?
+    var transactionOn: String?
+    var transactionTime = ""
+    var cashExcludesProduct = false
+    var releaseReservations = false
+    var policy = ProductPolicy()
+}
+
+private struct AccountProductSheet: View {
+    let paths: LedgerPaths
+    let account: LedgerAccount
+    let options: AccountFormContext
+    let selectedID: String?
+    let strings: AppLocalization
+    let didChange: () -> Void
+
+    private enum Review {
+        case operation(ProductOperationConfirmation, ProductOperationPreview)
+        case valuation(ProductValuationConfirmation, ProductValuationReview.Preview)
+        case terms(ProductTermsUpdate)
+    }
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var detail: AccountProductDetail?
+    @State private var action: ProductLifecycle?
+    @State private var review: Review?
+    @State private var history: AccountProductOperations?
+    @State private var rows: [AccountProductOperation] = []
+    @State private var draft: ProductDraft
+    @State private var busy = false
+    @State private var uncertain = false
+    @State private var issue: String?
+
+    init(paths: LedgerPaths, account: LedgerAccount, options: AccountFormContext, selectedID: String?,
+         strings: AppLocalization, didChange: @escaping () -> Void) {
+        self.paths = paths
+        self.account = account
+        self.options = options
+        self.selectedID = selectedID
+        self.strings = strings
+        self.didChange = didChange
+        _draft = State(initialValue: ProductDraft(currency: account.defaultCurrency, startOn: options.today))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(detail?.product.name ?? strings.product(selectedID == nil ? "add" : "title"))
+                .font(.title2.weight(.semibold))
+            Text(account.name).foregroundStyle(.secondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 13) {
+                    if let review {
+                        reviewed(review)
+                    } else if selectedID == nil || action != nil {
+                        editor
+                    } else if let detail {
+                        facts(detail)
+                    } else if busy {
+                        ProgressView().controlSize(.small)
+                    }
+                    if let issue {
+                        Label(issue, systemImage: "exclamationmark.circle")
+                            .foregroundStyle(.secondary).accessibilityIdentifier("account-product-error")
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, 5)
+            }
+            Divider()
+            footer
+        }
+        .padding(20)
+        .frame(minWidth: 360, idealWidth: 540, minHeight: 430, idealHeight: 590)
+        .interactiveDismissDisabled(busy || uncertain)
+        .task {
+            if let selectedID { await load(selectedID) }
+        }
+    }
+
+    private func facts(_ detail: AccountProductDetail) -> some View {
+        let product = detail.product
+        return VStack(alignment: .leading, spacing: 11) {
+            Text(strings.product("kind." + product.kind) + " · " + strings.product("state." + product.displayState))
+                .font(.headline)
+            ResponsiveFormRows {
+                VStack(alignment: .leading, spacing: 8) {
+                    money("principal", product.principal)
+                    money("currentValue", product.currentValue)
+                    LabeledContent(strings.product("start"), value: strings.civilDate(product.startOn))
+                    if let maturity = product.maturityOn {
+                        LabeledContent(strings.product("maturity"), value: strings.civilDate(maturity))
+                    }
+                    if let rate = product.annualRate {
+                        LabeledContent(strings.product("annualRate"), value: MoneyText.ratio(rate, strings: strings))
+                    }
+                    if let interest = product.maturityInterest { money("maturityInterest", interest) }
+                    if let through = product.interestPaidThroughOn {
+                        LabeledContent(strings.product("paidThrough"), value: strings.civilDate(through))
+                    }
+                }
+            }
+            if let note = product.note, !note.isEmpty { Text(note).textSelection(.enabled) }
+            if !account.archived {
+                Menu {
+                    ForEach(actions(detail)) { action in
+                        Button(strings.product("action." + action.rawValue)) { begin(action, product: product) }
+                            .accessibilityIdentifier("account-product-" + action.rawValue)
+                    }
+                } label: {
+                    Label(strings.account("actions"), systemImage: "ellipsis.circle")
+                }
+                .disabled(busy)
+                .accessibilityIdentifier("account-product-actions")
+            }
+            if !rows.isEmpty {
+                Divider()
+                Text(strings.product("history")).font(.headline)
+                ForEach(rows) { row in
+                    HStack {
+                        Text(strings.product("operation." + row.kind))
+                        if row.reversedByOperationId != nil {
+                            Text(strings.product("reversed")).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text(strings.accountDate(row.effectiveAt)).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if history?.next != nil {
+                Button(strings.product("more")) { more(product.id) }.disabled(busy)
+            }
+        }
+    }
+
+    private func actions(_ detail: AccountProductDetail) -> [ProductLifecycle] {
+        ProductLifecycle.allCases.filter {
+            switch $0 {
+            case .settle, .interest: detail.permittedActions.contains($0.rawValue)
+            case .valuation: detail.product.kind == "locked_product" && detail.product.state == "open"
+            case .undo: history?.undo.allowed == true
+            case .terms: true
+            }
+        }
+    }
+
+    private var editor: some View {
+        ResponsiveFormRows {
+            VStack(alignment: .leading, spacing: 11) {
+                if let action { Text(strings.product("action." + action.rawValue)).font(.headline) }
+                if selectedID == nil {
+                    picker("kind", choice: $draft.kind, choices: ["term_deposit", "locked_product"])
+                    picker("method", choice: $draft.method, choices: ["open", "record_existing"])
+                    LabeledContent(strings.product("currency")) {
+                        EntitySearchPicker(title: strings.product("currency"), options: options.currencies.map {
+                            EntitySearchOption(id: $0, title: strings.locale.localizedString(forCurrencyCode: $0) ?? $0, detail: $0)
+                        }, selection: Binding(get: { draft.currency }, set: { draft.currency = $0 ?? account.defaultCurrency }),
+                        strings: strings, accessibilityID: "account-product-currency", allowsClearing: false)
+                    }
+                    text("principal", $draft.principal)
+                    if draft.method == "record_existing" {
+                        text("currentValue", $draft.amount)
+                        text("cost", $draft.cost)
+                        Toggle(strings.product("cashExcludes"), isOn: $draft.cashExcludesProduct)
+                            .accessibilityIdentifier("account-product-cash-excludes")
+                    }
+                    termsFields
+                    if draft.method == "open" { transactionFields }
+                } else if let action, let detail {
+                    operationFields(action, detail)
+                }
+            }
+        }
+        .disabled(busy)
+    }
+
+    private var termsFields: some View {
+        Group {
+            text("name", $draft.name)
+            text("shortName", $draft.shortName)
+            if action == .terms {
+                LabeledContent(strings.product("start"), value: strings.civilDate(draft.startOn))
+                    .accessibilityIdentifier("account-product-fixed-start")
+            } else {
+                date("start", Binding(get: { draft.startOn }, set: { draft.startOn = $0 ?? options.today }), optional: false)
+            }
+            if detail?.product.state == "open" || detail == nil {
+                date("maturity", $draft.maturityOn)
+                if draft.kind == "term_deposit" {
+                    picker("interest", choice: $draft.interestMode, choices: ["none", "manual_maturity_amount", "simple_act_365", "simple_act_360"])
+                    if draft.interestMode.hasPrefix("simple_") {
+                        if let rate = draft.originalRate {
+                            LabeledContent(strings.product("currentRate"), value: MoneyText.ratio(rate, strings: strings))
+                        }
+                        text("annualRate", $draft.annualRate)
+                        if action == .terms { date("paidThrough", $draft.paidThroughOn) }
+                    }
+                    if draft.interestMode == "manual_maturity_amount" { text("maturityInterest", $draft.interest) }
+                }
+                DisclosureGroup(strings.product("rules")) { policyFields }
+            } else {
+                Text(strings.product("closedMetadata")).font(.caption).foregroundStyle(.secondary)
+            }
+            text("note", $draft.note)
+        }
+    }
+
+    private var policyFields: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            picker("access", choice: Binding(get: {
+                draft.kind == "term_deposit" && draft.policy.accessKind == "on_request" ? "on_date" : draft.policy.accessKind
+            }, set: { draft.policy.accessKind = $0 }), choices: draft.kind == "term_deposit"
+                ? ["on_date", "unknown", "excluded"] : ["on_request", "on_date", "unknown", "excluded"])
+            if draft.kind == "locked_product" && ["on_date", "on_request"].contains(draft.policy.accessKind) {
+                date("unlock", $draft.policy.unlockOn)
+            }
+            if !["unknown", "excluded"].contains(draft.policy.accessKind) {
+                text("settlementDays", optionalInt($draft.policy.settlementDays))
+                settlementBasis("basis", selection: $draft.policy.dayBasis)
+                date("receiptDate", $draft.policy.receiptOnOverride)
+                text("exitFee", optionalText($draft.policy.normalExitFee))
+            }
+            picker("early", choice: $draft.policy.earlyKind, choices: ["not_allowed", "allowed", "unknown"])
+            if draft.policy.earlyKind == "allowed" {
+                text("earlyDays", optionalInt($draft.policy.earlySettlementDays))
+                settlementBasis("earlyBasis", selection: $draft.policy.earlyDayBasis)
+                text("earlyFee", optionalText($draft.policy.earlyFee))
+                picker("earlyAmount", choice: Binding(get: { draft.policy.earlyAmountMode ?? "current_value" },
+                    set: { draft.policy.earlyAmountMode = $0 }), choices: ["current_value", "fixed_gross"])
+                if draft.policy.earlyAmountMode == "fixed_gross" { text("earlyGross", optionalText($draft.policy.earlyGrossAmount)) }
+            }
+        }
+        .padding(.top, 5)
+    }
+
+    @ViewBuilder private func operationFields(_ action: ProductLifecycle, _ detail: AccountProductDetail) -> some View {
+        switch action {
+        case .terms:
+            termsFields
+        case .settle:
+            text(detail.product.kind == "term_deposit" ? "returnedPrincipal" : "gross", $draft.amount)
+            if detail.product.kind == "term_deposit" { text("receivedInterest", $draft.interest) }
+            let active = detail.reservations.filter { $0.releasedAt == nil }
+            if !active.isEmpty {
+                Toggle(strings.product("releaseReservations"), isOn: $draft.releaseReservations)
+                ForEach(active) { value in LabeledContent(value.label, value: value.amount.display(strings)) }
+            }
+            transactionFields
+        case .interest:
+            text("receivedInterest", $draft.amount)
+            if detail.product.interestMode.hasPrefix("simple_") { date("paidThrough", $draft.paidThroughOn) }
+            if detail.product.interestMode == "manual_maturity_amount" { text("remaining", $draft.interest) }
+            transactionFieldsWithoutFee
+        case .valuation:
+            text("currentValue", $draft.amount)
+        case .undo:
+            if let previous = history?.undo.operation {
+                Text(strings.product("operation." + previous.kind))
+                Text(strings.accountDate(previous.effectiveAt)).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var transactionFields: some View {
+        Group {
+            text("fee", $draft.fee)
+            transactionFieldsWithoutFee
+        }
+    }
+
+    private var transactionFieldsWithoutFee: some View {
+        DisclosureGroup(strings.product("transactionTime")) {
+            date("transactionDate", $draft.transactionOn)
+            if draft.transactionOn != nil { text("clock", $draft.transactionTime) }
+        }
+    }
+
+    private func text(_ key: String, _ field: Binding<String>) -> some View {
+        let label = strings.product(key)
+        return LabeledContent(label) {
+            TextField(label, text: field).labelsHidden().accessibilityIdentifier("account-product-field-" + key)
+        }
+    }
+
+    private func picker(_ field: String, choice: Binding<String>, choices: [String]) -> some View {
+        LabeledContent(strings.product(field)) {
+            Picker(strings.product(field), selection: choice) {
+                ForEach(choices, id: \.self) { value in Text(strings.product(field + "." + value)).tag(value) }
+            }
+            .labelsHidden().accessibilityIdentifier("account-product-field-" + field)
+        }
+    }
+
+    private func settlementBasis(_ field: String, selection: Binding<String?>) -> some View {
+        picker(field, choice: Binding(get: { selection.wrappedValue ?? "calendar" }, set: { selection.wrappedValue = $0 }),
+               choices: ["calendar", "weekdays"])
+    }
+
+    @ViewBuilder private func date(_ key: String, _ selection: Binding<String?>, optional: Bool = true) -> some View {
+        if let calendar = options.calendar, let today = calendar.day(options.today),
+           let first = calendar.day("1900-01-01"), let last = calendar.day("9999-12-31") {
+            if optional && selection.wrappedValue == nil {
+                Button(strings.product(key), systemImage: "calendar") { selection.wrappedValue = options.today }
+                    .accessibilityIdentifier("account-product-set-" + key)
+            } else {
+                LedgerCivilDateField(title: strings.product(key),
+                    date: Binding(get: { selection.wrappedValue.flatMap(calendar.day) ?? today },
+                                  set: { selection.wrappedValue = calendar.label($0) }),
+                    bounds: first...(key == "start" || key == "paidThrough" || key == "transactionDate" ? today : last),
+                    dates: calendar, locale: strings.locale, accessibilityID: "account-product-date-" + key)
+                if optional {
+                    Button(strings.product("clearDate"), systemImage: "xmark") { selection.wrappedValue = nil }
+                        .accessibilityIdentifier("account-product-clear-" + key)
+                }
+            }
+        }
+    }
+
+    private func optionalText(_ field: Binding<String?>) -> Binding<String> {
+        Binding(get: { field.wrappedValue ?? "" }, set: { field.wrappedValue = $0.isEmpty ? nil : $0 })
+    }
+
+    private func optionalInt(_ field: Binding<Int?>) -> Binding<String> {
+        Binding(get: { field.wrappedValue.map(String.init) ?? "" }, set: { field.wrappedValue = Int($0) })
+    }
+
+    private func money(_ key: String, _ value: Money?) -> some View {
+        LabeledContent(strings.product(key), value: value?.display(strings) ?? strings.text(.unavailable))
+            .monospacedDigit().help(value?.exactDescription ?? strings.text(.unavailable))
+    }
+
+    @ViewBuilder private func reviewed(_ review: Review) -> some View {
+        Text(strings.ledger("entry.previewTitle")).font(.headline).accessibilityIdentifier("account-product-review")
+        switch review {
+        case .operation(_, let preview):
+            Text(strings.civilDate(preview.localDate)).foregroundStyle(.secondary)
+            if !preview.cashBefore.isEmpty || !preview.cashAfter.isEmpty {
+                moneyList("cashBefore", preview.cashBefore)
+                moneyList("cashAfter", preview.cashAfter)
+            }
+            money("before", preview.productBefore)
+            money("after", preview.productAfter)
+            money("netWorth", preview.netWorthDelta)
+            ForEach(preview.reservationReleaseDetails) { reservation in
+                LabeledContent(reservation.label, value: reservation.amount.display(strings))
+            }
+            if preview.warnings?.isEmpty == false || preview.assumptions?.isEmpty == false {
+                Label(strings.product("reviewWarnings"), systemImage: "exclamationmark.triangle")
+            }
+            if preview.missingFields?.isEmpty == false {
+                Text(strings.product("reviewMissing")).foregroundStyle(.secondary)
+            }
+        case .valuation(_, let preview):
+            money("before", preview.currentValueBefore)
+            money("after", preview.currentValueAfter)
+            money("netWorth", preview.netWorthDelta)
+        case .terms(let request):
+            LabeledContent(strings.product("name"), value: request.terms.name)
+            LabeledContent(strings.product("start"), value: strings.civilDate(request.terms.startOn))
+            if let maturity = request.terms.maturityOn {
+                LabeledContent(strings.product("maturity"), value: strings.civilDate(maturity))
+            }
+            Text(strings.product("reviewTerms")).foregroundStyle(.secondary)
+        }
+    }
+
+    private func moneyList(_ key: String, _ values: [Money]) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(strings.product(key)).font(.subheadline.weight(.semibold))
+            ForEach(values, id: \.currency) { value in
+                Text(value.display(strings)).monospacedDigit().help(value.exactDescription)
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack {
+            Button(strings.catalog("catalog.cancel")) { dismiss() }
+                .keyboardShortcut(.cancelAction).disabled(busy || uncertain)
+                .accessibilityIdentifier("account-product-close")
+            if !uncertain && (review != nil || action != nil) {
+                Button(strings.reconciliation("back")) {
+                    issue = nil
+                    if review != nil { review = nil } else { action = nil }
+                }
+                .disabled(busy).accessibilityIdentifier("account-product-back")
+            }
+            Spacer()
+            if busy { ProgressView().controlSize(.small) }
+            if let review {
+                Button(strings.ledger(uncertain ? "entry.retryConfirm" : "entry.confirm")) { confirm(review) }
+                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(busy)
+                    .accessibilityIdentifier("account-product-confirm")
+            } else if selectedID == nil || action != nil {
+                Button(strings.ledger("entry.preview"), action: preview)
+                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(busy)
+                    .accessibilityIdentifier("account-product-preview")
+            } else if let selectedID, detail == nil && !busy {
+                Button(strings.text(.retry)) { Task { await load(selectedID) } }
+            }
+        }
+    }
+
+    private func begin(_ action: ProductLifecycle, product: AccountProduct) {
+        issue = nil
+        self.action = action
+        draft = ProductDraft(currency: product.currency, startOn: product.startOn)
+        draft.kind = product.kind
+        if action == .terms {
+            draft.name = product.name
+            draft.shortName = product.shortName ?? ""
+            draft.note = product.note ?? ""
+            draft.maturityOn = product.maturityOn
+            draft.interestMode = product.interestMode
+            draft.originalRate = product.annualRate
+            draft.interest = localized(product.maturityInterest?.amount)
+            draft.paidThroughOn = product.interestPaidThroughOn
+            draft.policy = product.policy.input
+            draft.policy.accessibleAmountCap = product.policy.accessibleAmountCap.map { localized($0.amount) }
+            draft.policy.normalExitFee = product.policy.normalExitFee.map { localized($0.amount) }
+            draft.policy.earlyFee = product.policy.earlyFee.map { localized($0.amount) }
+            draft.policy.earlyGrossAmount = product.policy.earlyGrossAmount.map { localized($0.amount) }
+        } else if action == .settle {
+            draft.amount = localized(product.kind == "term_deposit" ? product.principal.amount : product.currentValue?.amount)
+            draft.interest = "0"
+            draft.fee = "0"
+        } else if action == .valuation {
+            draft.amount = localized(product.currentValue?.amount)
+        }
+    }
+
+    private func localized(_ exact: String?) -> String { AccountService.draft(exact, strings: strings) }
+
+    private var terms: ProductTerms {
+        let rate = draft.interestMode.hasPrefix("simple_")
+        let editableRate = rate ? number(draft.annualRate, maximum: 8) : nil
+        let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ProductTerms(kind: draft.kind, name: name.isEmpty && draft.kind == "term_deposit"
+            ? strings.product("kind.term_deposit") : name, startOn: draft.startOn, interestMode: draft.interestMode,
+            shortName: draft.shortName, note: draft.note, maturityOn: draft.maturityOn,
+            annualRate: rate && editableRate == nil ? draft.originalRate : nil, annualRatePercent: editableRate,
+            maturityInterest: draft.interestMode == "manual_maturity_amount" ? number(draft.interest) : nil,
+            interestPaidThroughOn: draft.paidThroughOn)
+    }
+
+    private var policy: ProductPolicy {
+        var value = draft.policy
+        if draft.kind == "term_deposit" && !["unknown", "excluded"].contains(value.accessKind) {
+            value.accessKind = "on_date"
+            value.unlockOn = draft.maturityOn
+        }
+        if ["unknown", "excluded"].contains(value.accessKind) { value.unlockOn = nil }
+        value.accessibleAmountCap = number(value.accessibleAmountCap)
+        value.normalExitFee = number(value.normalExitFee)
+        value.earlyFee = number(value.earlyFee)
+        value.earlyGrossAmount = value.earlyAmountMode == "fixed_gross" ? number(value.earlyGrossAmount) : nil
+        if value.earlyKind == "allowed" {
+            value.earlyDayBasis = value.earlyDayBasis ?? "calendar"
+            value.earlyAmountMode = value.earlyAmountMode ?? "current_value"
+        } else {
+            value.earlyDayBasis = nil
+            value.earlyAmountMode = nil
+            value.earlyFee = nil
+            value.earlyGrossAmount = nil
+            value.earlySettlementDays = nil
+        }
+        return value
+    }
+
+    private func number(_ entry: String?, maximum: Int = 4) -> String? {
+        guard let entry, !entry.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        return AccountService.decimal(entry, maximum: maximum, strings: strings)
+    }
+
+    private func command() -> ProductCommand? {
+        if let product = detail?.product, let action {
+            let when = draft.transactionOn
+            let time = when == nil ? nil : draft.transactionTime
+            switch action {
+            case .settle:
+                let deposit = product.kind == "term_deposit"
+                let releases = draft.releaseReservations ? (detail?.reservations ?? []).filter { $0.releasedAt == nil }.map(\.id) : []
+                return ProductCommand(kind: "settle", settle: .init(productId: product.id,
+                    returnedPrincipal: deposit ? number(draft.amount) : nil, interest: deposit ? number(draft.interest) : nil,
+                    grossProceeds: deposit ? nil : number(draft.amount), fee: number(draft.fee),
+                    effectiveLocalDate: when, effectiveLocalTime: time, releaseReservationIds: releases))
+            case .interest:
+                return ProductCommand(kind: "receive_interest", receiveInterest: .init(productId: product.id,
+                    amount: number(draft.amount) ?? "", interestPaidThroughOn: draft.paidThroughOn,
+                    remainingInterest: number(draft.interest), effectiveLocalDate: when, effectiveLocalTime: time))
+            case .undo:
+                return history?.undo.operation.map { ProductCommand(kind: "undo", undo: .init(operationId: $0.id)) }
+            default: return nil
+            }
+        }
+        let principal = number(draft.principal) ?? ""
+        if draft.method == "record_existing" {
+            let fallback = draft.kind == "term_deposit" ? principal : ""
+            return ProductCommand(kind: "record_existing", recordExisting: .init(
+                accountId: account.id, currency: draft.currency, principal: principal,
+                totalCostBasis: number(draft.cost) ?? fallback, currentValue: number(draft.amount) ?? fallback,
+                cashExcludesProduct: draft.cashExcludesProduct, terms: terms, policy: policy))
+        }
+        return ProductCommand(kind: "open", open: .init(
+            accountId: account.id, currency: draft.currency, principal: principal, openingFee: number(draft.fee),
+            effectiveLocalDate: draft.transactionOn, effectiveLocalTime: draft.transactionOn == nil ? nil : draft.transactionTime,
+            terms: terms, policy: policy))
+    }
+
+    private func preview() {
+        let mutation = UUID().uuidString.lowercased()
+        if action == .terms, let product = detail?.product {
+            issue = nil
+            let reviewedPolicy = product.state == "open" ? policy : product.policy.input
+            review = .terms(.init(productId: product.id, expectedRevision: product.revision, terms: terms, policy: reviewedPolicy))
+        } else if action == .valuation, let product = detail?.product {
+            run {
+                let command = ProductValuationCommand(productId: product.id, amount: number(draft.amount) ?? "",
+                                                       observedAt: Date().formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+                let result: ProductValuationReview = try await AccountService.call(paths, .products, "preview_valuation", command)
+                review = .valuation(.init(command: command, mutationId: mutation,
+                                          reviewedStateHash: result.preview.reviewedStateHash, token: result.token), result.preview)
+            }
+        } else if let command = command() {
+            run {
+                let result: ProductOperationPreview = try await AccountService.call(paths, .products, "preview", command)
+                review = .operation(.init(command: command, mutationId: mutation, reviewedStateHash: result.reviewedStateHash), result)
+            }
+        }
+    }
+
+    private func confirm(_ review: Review) {
+        run(confirming: true) {
+            switch review {
+            case .operation(let request, _):
+                let _: ProductOperationReceipt = try await AccountService.call(paths, .products, "confirm", request)
+            case .valuation(let request, _):
+                let _: ProductOperationReceipt = try await AccountService.call(paths, .products, "confirm_valuation", request)
+            case .terms(let request):
+                let _: AccountProductDetail = try await AccountService.call(paths, .products, "update_terms", request)
+            }
+            self.review = nil
+            action = nil
+            uncertain = false
+            didChange()
+            if let selectedID {
+                do { try await read(selectedID) }
+                catch { issue = AccountService.error(error, strings: strings) }
+            } else {
+                dismiss()
+            }
+        }
+    }
+
+    private func read(_ id: String) async throws {
+        detail = try await AccountService.call(paths, .products, "detail", AccountService.ID(id: id))
+        let snapshot: AccountProductOperations = try await AccountService.call(paths, .products, "operations",
+                                                                              ProductHistoryRequest(productId: id, cursor: nil))
+        history = snapshot
+        rows = snapshot.operations
+    }
+
+    private func load(_ id: String) async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        do { try await read(id) }
+        catch { if !Task.isCancelled { issue = AccountService.error(error, strings: strings) } }
+    }
+
+    private func more(_ id: String) {
+        guard let cursor = history?.next else { return }
+        run {
+            let page: AccountProductOperations = try await AccountService.call(paths, .products, "operations",
+                                                                              ProductHistoryRequest(productId: id, cursor: cursor))
+            history = page
+            let loaded = Set(rows.map(\.id))
+            rows.append(contentsOf: page.operations.filter { !loaded.contains($0.id) })
+        }
+    }
+
+    private func run(confirming: Bool = false, _ work: @escaping () async throws -> Void) {
+        guard !busy else { return }
+        busy = true
+        issue = nil
+        Task {
+            defer { busy = false }
+            do { try await work() }
+            catch {
+                if confirming && !AccountService.canReviewAgain(error) {
+                    uncertain = true
+                } else if confirming {
+                    uncertain = false
+                    review = nil
+                }
+                issue = AccountService.error(error, strings: strings)
+            }
+        }
+    }
+}
