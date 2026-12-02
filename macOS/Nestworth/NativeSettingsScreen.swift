@@ -73,7 +73,7 @@ struct NativeSettingsScreen: View {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 14) {
                                 switch section {
-                                case .general: general
+                                case .general: general(paths)
                                 case .market: market(paths)
                                 case .mcp: SettingsMCPView(paths: paths, strings: strings)
                                 case .data: SettingsLocalDataView(paths: paths, strings: strings)
@@ -148,20 +148,30 @@ struct NativeSettingsScreen: View {
     private var decimal: String { value("decimalSeparator", \.decimalSeparator) }
     private var grouping: String { value("groupingSeparator", \.groupingSeparator) }
     private var separatorConflict: Bool { decimal == grouping && [",", "."].contains(decimal) }
-    private var general: some View {
+    private func general(_ paths: LedgerPaths) -> some View {
         VStack(spacing: 14) {
             SectionPanel {
+                let appearance = preferences.appearanceOverride ?? AppAppearance(rawValue: value("appearance", \.appearance)) ?? .system
+                AppearancePicker(selection: appearance, strings: strings) { next in
+                    guard next != appearance else { return }
+                    preferences.shortcut(paths: paths, field: "appearance", value: next.rawValue)
+                }
+                .disabled(preferences.savingShortcut)
+            }
+            SectionPanel {
+                let accent = value("accent", \.accent)
+                ThemePicker(selection: accent, strings: strings) { next in
+                    guard next != accent else { return }
+                    preferences.shortcut(paths: paths, field: "accent", value: next)
+                }
+                .disabled(preferences.savingShortcut)
+            }
+            SectionPanel {
                 Form {
-                    picker("appearance", \.appearance, AppAppearance.allCases.map(\.rawValue)) {
-                        AppAppearance(rawValue: $0).map { strings.text($0.menuKey) } ?? $0
-                    }
                     picker("language", \.language, AppLanguage.allCases.map(\.rawValue)) {
                         AppLanguage(rawValue: $0).map { strings.text($0.menuKey) } ?? $0
                     }
                 }
-            }
-            SectionPanel {
-                ThemePicker(selection: binding("accent", \.accent), strings: strings)
             }
             SectionPanel {
                 Form {
@@ -280,7 +290,7 @@ struct NativeSettingsScreen: View {
         ViewThatFits(in: .horizontal) {
             HStack { resetButton; Spacer(); editActions(paths) }
             VStack(alignment: .leading) { editActions(paths); resetButton }
-        }.disabled(busy || childBusy)
+        }.disabled(busy || childBusy || preferences.savingShortcut)
     }
 
     private var resetButton: some View {
@@ -314,7 +324,7 @@ struct NativeSettingsScreen: View {
     }
 
     private func apply(_ paths: LedgerPaths, reset: Bool) {
-        guard !busy && !childBusy && (reset || (!changes.isEmpty && !separatorConflict)) else { return }
+        guard !busy && !childBusy && !preferences.savingShortcut && (reset || (!changes.isEmpty && !separatorConflict)) else { return }
         busy = true
         let patch = changes
         Task { @MainActor in

@@ -13,7 +13,7 @@ final class SettingsUITests: XCTestCase {
         NSLog("NESTWORTH_QA_LAUNCH_READY")
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 25))
         app.buttons["sidebar-settings"].click()
-        XCTAssertTrue(app.popUpButtons["settings-appearance"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["settings-appearance-light"].waitForExistence(timeout: 8))
         return app
     }
 
@@ -67,6 +67,7 @@ final class SettingsUITests: XCTestCase {
     }
 
     @MainActor private func capture(_ app: XCUIApplication, _ name: String) throws {
+        if ProcessInfo.processInfo.environment["NATIVE_OVERVIEW_QA_SKIP_SCREENSHOTS"] == "1" { return }
         let path = URL(filePath: try environment("NATIVE_OVERVIEW_QA_RUN")).appending(path: "screenshots").appending(path: name + ".png")
         try app.windows.firstMatch.screenshot().pngRepresentation.write(to: path, options: .atomic)
     }
@@ -124,29 +125,62 @@ final class SettingsUITests: XCTestCase {
         try pick("decimalSeparator", "catalog.preferences.mark.comma", app)
         try pick("dateFormat", "catalog.preferences.date.day-first", app)
         try pick("timeFormat", "catalog.preferences.time.12h", app)
-        try pick("accent", "catalog.preferences.accent.mint", app)
-        try pick("appearance", "appearanceDark", app)
+        app.buttons["settings-theme-lavender"].click()
+        app.buttons["settings-appearance-dark"].click()
+        app.buttons["settings-appearance-system"].click()
+        app.buttons["settings-appearance-dark"].click()
+        try expect(app.popUpButtons["settings-dateFormat"], label: "catalog.preferences.date.day-first")
         try pick("language", "languageJapanese", app)
         let timezone = app.staticTexts["settings-timezone"]
         XCTAssertTrue(timezone.exists)
-        XCTAssertEqual(timezone.label, "UTC")
+        XCTAssertTrue(timezone.label == "UTC" || timezone.value as? String == "UTC")
         XCTAssertFalse(app.buttons["settings-timezone"].exists)
         try save(app)
         let sidebar = app.buttons["sidebar-settings"]
         XCTAssertEqual(sidebar.label, try localized("settings", language: "ja"))
-        try expect(app.popUpButtons["settings-appearance"], label: "appearanceDark")
+        try expect(app.buttons["settings-appearance-dark"], label: "appearanceDark")
         try capture(app, "settings-general-japanese-dark")
+    }
+
+    @MainActor func testAppearanceCardsPreserveDateDraft() throws {
+        let app = try start()
+        defer { app.terminate() }
+        try pick("dateFormat", "catalog.preferences.date.day-first", app)
+        let saveButton = app.buttons["settings-save"]
+        XCTAssertTrue(saveButton.isEnabled)
+        for option in ["light", "dark", "system", "dark"] {
+            let card = app.buttons["settings-appearance-" + option]
+            card.click()
+            XCTAssertTrue(card.wait(for: \.isSelected, toEqual: true, timeout: 5))
+            try expect(app.popUpButtons["settings-dateFormat"], label: "catalog.preferences.date.day-first")
+            XCTAssertTrue(saveButton.isEnabled)
+        }
+        let accent = app.buttons["settings-theme-lavender"]
+        accent.click()
+        XCTAssertTrue(accent.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        try save(app)
+        XCTAssertFalse(saveButton.isEnabled)
+    }
+
+    @MainActor func testAppearanceCardsReopenWithSavedDate() throws {
+        let app = try start()
+        defer { app.terminate() }
+        XCTAssertTrue(app.buttons["settings-appearance-dark"].isSelected)
+        XCTAssertTrue(app.buttons["settings-theme-lavender"].isSelected)
+        try expect(app.popUpButtons["settings-dateFormat"], label: "catalog.preferences.date.day-first")
+        XCTAssertFalse(app.buttons["settings-save"].isEnabled)
     }
 
     @MainActor func testSettingsReopensSavedPreferences() throws {
         let app = try start()
         defer { app.terminate() }
-        try expect(app.popUpButtons["settings-accent"], label: "catalog.preferences.accent.mint")
+        try expect(app.buttons["settings-theme-lavender"], label: "catalog.preferences.accent.lavender")
         try expect(app.popUpButtons["settings-groupingSeparator"], label: "catalog.preferences.mark.space")
         try expect(app.popUpButtons["settings-decimalSeparator"], label: "catalog.preferences.mark.comma")
         try expect(app.popUpButtons["settings-dateFormat"], label: "catalog.preferences.date.day-first")
         try expect(app.popUpButtons["settings-timeFormat"], label: "catalog.preferences.time.12h")
-        XCTAssertEqual(app.staticTexts["settings-timezone"].label, "UTC")
+        let timezone = app.staticTexts["settings-timezone"]
+        XCTAssertTrue(timezone.label == "UTC" || timezone.value as? String == "UTC")
         XCTAssertFalse(app.buttons["settings-timezone"].exists)
         try section("diagnostics", app)
         try expect(app.popUpButtons["settings-logLevel"], label: "catalog.preferences.log.info")
