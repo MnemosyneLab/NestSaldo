@@ -216,6 +216,8 @@ struct LedgerCalendarPopoverTrigger: NSViewRepresentable {
         button.bezelStyle = .rounded
         button.setButtonType(.momentaryPushIn)
         button.image = NSImage(systemSymbolName: "calendar", accessibilityDescription: nil)
+        button.setAccessibilityElement(true)
+        button.setAccessibilityRole(.button)
         button.target = context.coordinator
         button.action = #selector(Coordinator.activate(_:))
         return button
@@ -391,6 +393,7 @@ struct LedgerCalendarPopoverKeyboard: NSViewRepresentable {
             target = self
             action = #selector(selectDay)
             setAccessibilityElement(true)
+            setAccessibilityRole(.button)
             setAccessibilityIdentifier("ledger-calendar-active-day")
             setAccessibilityLabel(owner.dateLabel)
         }
@@ -416,10 +419,11 @@ struct LedgerCalendarPopoverKeyboard: NSViewRepresentable {
         }
 
         override func keyDown(with event: NSEvent) {
-            guard calendarKeyModifiers(event).isEmpty else {
-                super.keyDown(with: event)
-                return
-            }
+            if !handleCalendarKey(event) { super.keyDown(with: event) }
+        }
+
+        private func handleCalendarKey(_ event: NSEvent) -> Bool {
+            guard calendarKeyModifiers(event).isEmpty else { return false }
             switch event.keyCode {
             case 123: owner.move(-1) // Left
             case 124: owner.move(1)  // Right
@@ -427,8 +431,9 @@ struct LedgerCalendarPopoverKeyboard: NSViewRepresentable {
             case 126: owner.move(-7) // Up
             case 36, 49, 76: // Return, Space, keypad Enter
                 if !event.isARepeat { performClick(nil) }
-            default: super.keyDown(with: event)
+            default: return false
             }
+            return true
         }
 
         @objc private func selectDay() { owner.select() }
@@ -481,10 +486,12 @@ struct LedgerCalendarPopoverKeyboard: NSViewRepresentable {
                 owner.session.close()
                 return false
             }
-            if eventWindow !== window || (window === source && window.firstResponder is NSTextView) {
-                takeFocus()
-                return false
-            }
+            let targetsBackground = eventWindow !== window || (window === source && window.firstResponder is NSTextView)
+            if targetsBackground { takeFocus() }
+            // An event addressed to the source window will not reach the
+            // calendar's keyDown after focus moves. Handle it once here.
+            if window.firstResponder === self, handleCalendarKey(event) { return false }
+            if targetsBackground { return false }
             if event.keyCode == 48, modifiers.isEmpty || modifiers == .shift { // Tab or Shift-Tab
                 DispatchQueue.main.async { [weak self, weak window] in
                     guard let self, let window, self.window === window, self.monitor != nil else { return }
