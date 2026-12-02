@@ -23,7 +23,7 @@ const (
 	sourceCommit = "b0734cd3f5d60a790c66c330aa23a1f6fa8f3cb6"
 	nativeBase   = "8b4c7548a1d295f70ebc8a049b77ae6728427ac3d3f30e4d9d2e5e1f1f2912cf"
 	sourceSchema = 23
-	nativeSchema = 1
+	nativeSchema = 2
 	ArchiveName  = "ledger" + backup.FileExt
 	ReportName   = "migration-report.json"
 )
@@ -78,6 +78,10 @@ func run(ctx context.Context, source, output string, checkOnly bool, clock func(
 		return Report{}, fmt.Errorf("create private staging directory: %w", err)
 	}
 	defer os.RemoveAll(work)
+	source, err = stageSource(ctx, work, source)
+	if err != nil {
+		return Report{}, fmt.Errorf("stage a read-only copy of the Wails database: %w", err)
+	}
 	staged := filepath.Join(work, "output")
 	if err := os.Mkdir(staged, 0o700); err != nil {
 		return Report{}, err
@@ -102,6 +106,16 @@ func run(ctx context.Context, source, output string, checkOnly bool, clock func(
 	app.SetQuoteCacheTTL(prefs.QuoteCacheTTLDuration())
 	if err := db.Verify(ctx); err != nil {
 		return Report{}, fmt.Errorf("verify imported native facts: %w", err)
+	}
+	var legacy int
+	if err := db.SQL.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_schema WHERE
+		instr(lower(COALESCE(sql, '')), 'liquidity_policies') > 0 OR
+		instr(lower(COALESCE(sql, '')), 'liquidity_reservations') > 0 OR
+		instr(lower(COALESCE(sql, '')), 'product_operation_reservations') > 0`).Scan(&legacy); err != nil {
+		return Report{}, err
+	}
+	if legacy != 0 {
+		return Report{}, errors.New("the destination contains retired schema objects")
 	}
 	if _, err := app.Overview(ctx, domain.AccountFilter{}); err != nil {
 		return Report{}, fmt.Errorf("read current native valuation: %w", err)

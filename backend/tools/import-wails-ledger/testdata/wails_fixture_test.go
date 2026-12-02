@@ -63,6 +63,11 @@ func TestProduceNativeImportWailsFixture(t *testing.T) {
 	_, err = service.CaptureSyntheticOriginWithCosts(ctx, "Asia/Singapore", map[domain.HoldingID]string{holding.ID: "12.3456"})
 	requireImportFixture(t, err)
 
+	_, err = service.SaveLiquidityReservation(ctx, SaveReservationInput{
+		Source: domain.AccountValueSourceRef(bank.Account.ID), Label: "Synthetic retired reservation", Amount: "75",
+	})
+	requireImportFixture(t, err)
+
 	now = now.Add(23*time.Hour + 59*time.Minute) // Still January 2 in Singapore.
 	income := domain.MoneyAddedInput{HouseholdID: boot.Household.ID, AccountID: bank.Account.ID,
 		Amount: mustMoney(t, "0.0004", "USD"), Reason: domain.ReasonIncome, EffectiveAt: now}
