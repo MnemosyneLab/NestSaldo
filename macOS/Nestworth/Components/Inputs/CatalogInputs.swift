@@ -79,7 +79,7 @@ struct EntitySearchPicker: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(selected?.title ?? emptySelectionTitle ?? strings.catalog("catalog.inputChooseEntity"))
-                    if let selected {
+                    if let selected, !selected.detail.isEmpty {
                         Text(selected.detail)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -92,7 +92,7 @@ struct EntitySearchPicker: View {
         }
         .accessibilityIdentifier(accessibilityID)
         .accessibilityLabel(title)
-        .accessibilityValue(selected.map { "\($0.title), \($0.detail)" } ?? strings.catalog("catalog.inputNone"))
+        .accessibilityValue(selected.map { $0.detail.isEmpty ? $0.title : "\($0.title), \($0.detail)" } ?? strings.catalog("catalog.inputNone"))
         .popover(isPresented: $presented, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
                 EntityPickerSearchField(query: $query, prompt: searchPrompt ?? strings.catalog("catalog.inputSearchEntity"),
@@ -160,7 +160,7 @@ struct EntitySearchPicker: View {
 
     private func resultButton(_ option: EntitySearchOption) -> some View {
         let isHighlighted = option.id == highlightedID
-        let spokenDetail: String = option.disabledReason.map { option.detail + ", " + $0 } ?? option.detail
+        let spokenDetail = [option.detail, option.disabledReason ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
         return Button { highlightedID = option.id } label: {
             resultLabel(option, highlighted: isHighlighted)
         }
@@ -176,7 +176,9 @@ struct EntitySearchPicker: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(option.title)
-                Text(option.detail).font(.caption).foregroundStyle(.secondary)
+                if !option.detail.isEmpty {
+                    Text(option.detail).font(.caption).foregroundStyle(.secondary)
+                }
                 if let reason = option.disabledReason {
                     Text(reason).font(.caption).foregroundStyle(.secondary)
                 }

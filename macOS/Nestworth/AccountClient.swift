@@ -83,6 +83,7 @@ struct AccountFormContext: Decodable, Sendable {
     let accountCombinations: [AccountCombination]
     let baseCurrency, timezone, historyStartDate, today: String
     let members, institutions, groups: [DirectoryEntry]
+    let defaultInstitutionId, defaultGroupId: String?
 
     var calendar: LedgerCalendar? { TimeZone(identifier: timezone).map(LedgerCalendar.init(timeZone:)) }
 }

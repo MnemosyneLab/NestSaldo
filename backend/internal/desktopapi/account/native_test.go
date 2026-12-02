@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/account"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apierror"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apitest"
@@ -13,6 +14,49 @@ import (
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/wire"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
+
+func TestNativeAccountOptionsUseOnboardingDefaults(t *testing.T) {
+	ctx := t.Context()
+	app := apitest.NewService(t)
+	if err := app.CompleteOnboarding(ctx, application.OnboardingInput{HouseholdName: "Defaults", BaseCurrency: "USD", MemberNames: []string{"Owner"}}); err != nil {
+		t.Fatal(err)
+	}
+	service := account.NewService(app)
+	options, err := service.Options(ctx)
+	if err != nil || len(options.Institutions) != 1 || len(options.Groups) != 1 {
+		t.Fatalf("onboarding options = %+v, %v", options, err)
+	}
+	institution, group := options.Institutions[0].ID, options.Groups[0].ID
+	if options.DefaultInstitutionID != institution || options.DefaultGroupID != group {
+		t.Fatalf("missing onboarding defaults: %+v", options)
+	}
+	if _, err := app.UpdateInstitution(ctx, domain.InstitutionID(institution), "Renamed bank"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.UpdateGroup(ctx, domain.GroupID(group), "Renamed group"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.CreateInstitution(ctx, "Default institution", domain.InstitutionOther); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.CreateGroup(ctx, "Default group"); err != nil {
+		t.Fatal(err)
+	}
+	options, err = service.Options(ctx)
+	if err != nil || options.DefaultInstitutionID != institution || options.DefaultGroupID != group {
+		t.Fatalf("renaming changed the default identity: %+v, %v", options, err)
+	}
+	if err := app.ArchiveInstitution(ctx, domain.InstitutionID(institution), true); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.ArchiveGroup(ctx, domain.GroupID(group), true); err != nil {
+		t.Fatal(err)
+	}
+	options, err = service.Options(ctx)
+	if err != nil || options.DefaultInstitutionID != "" || options.DefaultGroupID != "" || len(options.Institutions) != 2 || len(options.Groups) != 2 {
+		t.Fatalf("archived defaults should stay in the edit options without being selected: %+v, %v", options, err)
+	}
+}
 
 func TestNativeAccountReadsPreserveOwnershipAndArchivedDetails(t *testing.T) {
 	ctx := t.Context()
