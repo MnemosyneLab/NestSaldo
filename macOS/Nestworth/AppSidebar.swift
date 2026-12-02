@@ -539,9 +539,9 @@ struct AppSidebar: View {
                                             \.scrollID, \.activityKind, \.range))
         case .investments:
             let state = investmentNavigation
-            return NavigationVisit(.investment(state.showDetail ? state.selectedID : nil, state.accountID),
+            return NavigationVisit(.investment(state.showDetail ? state.selectedID : nil, state.accountID, state.viewTab),
                 restore: navigationSnapshot(state, \.selectedID, \.accountID, \.search, \.includeClosed, \.showDetail,
-                                            \.sort, \.detailTab, \.range, \.scrollID))
+                                            \.sort, \.detailTab, \.range, \.scrollID, \.viewTab, \.catalogSearch, \.showArchivedInstruments))
         case .assetHistory:
             let state = historyNavigation
             return NavigationVisit(.wealth(state.day, state.range),
@@ -847,7 +847,7 @@ private enum NavigationTarget: Equatable {
     case page(SidebarPage)
     case accounts(String?, LedgerAccountFilter)
     case ledger(String?, String?, String?, LedgerDayRange?, String?)
-    case investment(String?, String?)
+    case investment(String?, String?, InvestmentNavigation.ViewTab)
     case wealth(String?, WealthHistoryRange?)
     case analysis(SidebarPage, AssetChangesQuery)
     case maintenance(MaintenanceNavigation.Tab, WealthHistoryRange?)
@@ -871,7 +871,7 @@ private enum NavigationTarget: Equatable {
         switch self {
         case let .accounts(id, _): id
         case let .ledger(_, account, instrument, _, _): account ?? instrument
-        case let .investment(id, account): id ?? account
+        case let .investment(id, account, _): id ?? account
         case let .analysis(_, query): query.scopeId
         default: nil
         }

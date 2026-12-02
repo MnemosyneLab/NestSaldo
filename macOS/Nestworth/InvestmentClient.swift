@@ -48,6 +48,9 @@ struct InvestmentPage: Decodable, Sendable {
 struct LedgerInstrument: Decodable, Identifiable, Sendable {
     let id, type, name, quoteCurrency, quoteSource: String
     let shortName, symbol, quantityUnit, note, archivedAt, managedProductId: String?
+    let metalTemplate, marketCode, countryCode, isin, providerKey, providerSymbol: String?
+    let iconKey: String
+    let sortOrder: Int
 }
 
 struct InvestmentQuote: Decodable, Sendable {
@@ -75,9 +78,55 @@ struct InvestmentDetail: Decodable, Sendable {
     let quoteSeries: InvestmentQuoteSeries
 }
 
+struct InstrumentCatalog: Decodable, Sendable {
+    let instruments: [LedgerInstrument]
+    let instrumentTypes, quoteSources, providers, countries, markets: [String]
+    let marketTimezones: [String: String]
+}
+
 struct InstrumentSetup: Encodable, Sendable {
-    let name, type, quoteCurrency: String
-    let symbol, note: String?
+    var replace = false
+    var name = ""
+    var type = "stock"
+    var quoteCurrency: String
+    var shortName = ""
+    var symbol = ""
+    var countryCode = ""
+    var marketCode = ""
+    var isin = ""
+    var note = ""
+    var iconKey = ""
+    var sortOrder = 0
+    var metalTemplate = ""
+    var quantityUnit = ""
+    var quoteSource = "manual"
+    var providerKey = ""
+    var providerSymbol = ""
+
+    init(_ instrument: LedgerInstrument?, defaultCurrency: String) {
+        quoteCurrency = instrument?.quoteCurrency ?? defaultCurrency
+        guard let instrument else { return }
+        replace = true
+        name = instrument.name
+        type = instrument.type
+        shortName = instrument.shortName ?? ""
+        symbol = instrument.symbol ?? ""
+        countryCode = instrument.countryCode ?? ""
+        marketCode = instrument.marketCode ?? ""
+        isin = instrument.isin ?? ""
+        note = instrument.note ?? ""
+        iconKey = instrument.iconKey
+        sortOrder = instrument.sortOrder
+        metalTemplate = instrument.metalTemplate ?? ""
+        quantityUnit = instrument.quantityUnit ?? ""
+        quoteSource = instrument.quoteSource
+        providerKey = instrument.providerKey ?? ""
+        providerSymbol = instrument.providerSymbol ?? ""
+    }
+}
+
+struct InstrumentClosureReceipt: Decodable, Sendable {
+    let snapshotStatus: String
 }
 
 enum InvestmentClient {
@@ -109,11 +158,52 @@ enum InvestmentClient {
         }
     }
 
-    static func createInstrument(_ paths: LedgerPaths, input: InstrumentSetup) async throws -> LedgerInstrument {
-        let payload = try json(input)
+    private struct SaveRequest: Encodable {
+        let instrumentId: String?
+        let input: InstrumentSetup
+    }
+
+    private struct ArchiveRequest: Encodable {
+        let instrumentId: String
+        let archived: Bool
+    }
+
+    private struct ClosureRequest: Encodable {
+        let instrumentId: String
+        let operationId: UUID
+        let date: String
+    }
+
+    static func catalog(_ paths: LedgerPaths) async throws -> InstrumentCatalog {
+        try await BridgeClient.withManagement(paths: paths) { session in
+            try BridgeClient.read { nw_instrument_catalog(session, $0) }
+        }
+    }
+
+    static func saveInstrument(_ paths: LedgerPaths, instrumentID: String?, input: InstrumentSetup) async throws -> LedgerInstrument {
+        let payload = try json(SaveRequest(instrumentId: instrumentID, input: input))
         return try await BridgeClient.withManagement(paths: paths) { session in
             try BridgeClient.withText(payload) { request in
-                try BridgeClient.read { nw_investment_create_instrument(session, request, $0) }
+                try BridgeClient.read { nw_instrument_save(session, request, $0) }
+            }
+        }
+    }
+
+    static func archiveInstrument(_ paths: LedgerPaths, instrumentID: String, archived: Bool) async throws {
+        struct Receipt: Decodable, Sendable {}
+        let payload = try json(ArchiveRequest(instrumentId: instrumentID, archived: archived))
+        let _: Receipt = try await BridgeClient.withManagement(paths: paths) { session in
+            try BridgeClient.withText(payload) { request in
+                try BridgeClient.read { nw_instrument_archive(session, request, $0) }
+            }
+        }
+    }
+
+    static func closeQuoteDate(_ paths: LedgerPaths, instrumentID: String, operationID: UUID, date: String) async throws -> InstrumentClosureReceipt {
+        let payload = try json(ClosureRequest(instrumentId: instrumentID, operationId: operationID, date: date))
+        return try await BridgeClient.withManagement(paths: paths) { session in
+            try BridgeClient.withText(payload) { request in
+                try BridgeClient.read { nw_instrument_closed_date(session, request, $0) }
             }
         }
     }

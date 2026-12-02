@@ -10,6 +10,7 @@ import (
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/instrument"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/investment"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/quote"
 )
 
 //export nw_investments_list
@@ -38,15 +39,65 @@ func nw_investment_detail(handle C.uint64_t, payload C.nw_text, out *C.nw_buffer
 	})
 }
 
-//export nw_investment_create_instrument
-func nw_investment_create_instrument(handle C.uint64_t, payload C.nw_text, out *C.nw_buffer) C.int32_t {
+func investmentRequest[Request, Response any](handle C.uint64_t, payload C.nw_text, out *C.nw_buffer,
+	operation func(*managementSession, context.Context, Request) (Response, error)) C.int32_t {
 	return respond(out, func() (any, error) {
 		return withManagement(handle, func(s *managementSession) (any, error) {
-			var request instrument.InstrumentRequest
+			var request Request
 			if err := readJSONRequest(payload, &request); err != nil {
 				return nil, err
 			}
-			return investment.NewService(s.app).CreateInstrument(context.Background(), request)
+			return operation(s, context.Background(), request)
 		})
+	})
+}
+
+//export nw_instrument_catalog
+func nw_instrument_catalog(handle C.uint64_t, out *C.nw_buffer) C.int32_t {
+	return respond(out, func() (any, error) {
+		return withManagement(handle, func(s *managementSession) (any, error) {
+			return instrument.NewService(s.app).ManagementCatalog(context.Background())
+		})
+	})
+}
+
+type instrumentSaveRequest struct {
+	InstrumentID string                       `json:"instrumentId,omitempty"`
+	Input        instrument.InstrumentRequest `json:"input"`
+}
+
+//export nw_instrument_save
+func nw_instrument_save(handle C.uint64_t, payload C.nw_text, out *C.nw_buffer) C.int32_t {
+	return investmentRequest(handle, payload, out, func(s *managementSession, ctx context.Context, request instrumentSaveRequest) (any, error) {
+		service := instrument.NewService(s.app)
+		if request.InstrumentID == "" {
+			return service.CreateInstrument(ctx, request.Input)
+		}
+		return service.UpdateInstrument(ctx, request.InstrumentID, request.Input)
+	})
+}
+
+type instrumentArchiveRequest struct {
+	InstrumentID string `json:"instrumentId"`
+	Archived     bool   `json:"archived"`
+}
+
+//export nw_instrument_archive
+func nw_instrument_archive(handle C.uint64_t, payload C.nw_text, out *C.nw_buffer) C.int32_t {
+	return investmentRequest(handle, payload, out, func(s *managementSession, ctx context.Context, request instrumentArchiveRequest) (any, error) {
+		return struct{}{}, instrument.NewService(s.app).ArchiveInstrument(ctx, request.InstrumentID, request.Archived)
+	})
+}
+
+type instrumentClosedDateRequest struct {
+	InstrumentID string `json:"instrumentId"`
+	OperationID  string `json:"operationId"`
+	Date         string `json:"date"`
+}
+
+//export nw_instrument_closed_date
+func nw_instrument_closed_date(handle C.uint64_t, payload C.nw_text, out *C.nw_buffer) C.int32_t {
+	return investmentRequest(handle, payload, out, func(s *managementSession, ctx context.Context, request instrumentClosedDateRequest) (any, error) {
+		return quote.NewService(s.app).SetInstrumentClosedDate(ctx, request.OperationID, request.InstrumentID, request.Date)
 	})
 }

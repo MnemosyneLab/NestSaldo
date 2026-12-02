@@ -8,11 +8,14 @@ extern "C" {
 #endif
 
 /* These calls require a ready management session. Requests are UTF-8 JSON
- * objects. List/detail read local facts; the mutation creates a manually
- * priced instrument. Position changes use the ledger preview contract. */
+ * objects. List/detail read local facts. Instrument metadata and quote-calendar
+ * declarations use the desktop instrument and quote services. Position changes use the ledger preview contract. */
 int32_t nw_investments_list(uint64_t session, nw_text request, nw_buffer *response);
 int32_t nw_investment_detail(uint64_t session, nw_text request, nw_buffer *response);
-int32_t nw_investment_create_instrument(uint64_t session, nw_text request, nw_buffer *response);
+int32_t nw_instrument_catalog(uint64_t session, nw_buffer *response);
+int32_t nw_instrument_save(uint64_t session, nw_text request, nw_buffer *response);
+int32_t nw_instrument_archive(uint64_t session, nw_text request, nw_buffer *response);
+int32_t nw_instrument_closed_date(uint64_t session, nw_text request, nw_buffer *response);
 
 #ifdef __cplusplus
 }

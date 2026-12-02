@@ -16,9 +16,13 @@ extension AppLocalization {
 
 @MainActor
 final class InvestmentNavigation: ObservableObject {
+    enum ViewTab: String, CaseIterable { case holdings, instruments }
     enum Sort: String, CaseIterable { case value, name, weight }
     enum DetailTab: String, CaseIterable { case holdings, prices, activity }
 
+    @Published var viewTab = ViewTab.holdings
+    @Published var catalogSearch = ""
+    @Published var showArchivedInstruments = false
     @Published var sort = Sort.value
     @Published var detailTab = DetailTab.holdings
     @Published var range = "1y"
@@ -36,6 +40,7 @@ final class InvestmentNavigation: ObservableObject {
 
     func open(accountID: String) {
         self.accountID = accountID
+        viewTab = .holdings
         showDetail = false
     }
 }
@@ -89,7 +94,13 @@ struct InvestmentsScreen: View {
 
     @State private var filterDraft = FilterDraft()
     @State private var filtersOpen = false
-    @State private var addInstrument = false
+    @State private var catalog: InstrumentCatalog?
+    @State private var catalogFailed = false
+    @State private var instrumentSheet: InstrumentSheet?
+    @State private var archiveTarget: LedgerInstrument?
+    @State private var archiveBusy = false
+    @State private var catalogMessage: String?
+    @State private var catalogWriteFailed = false
     @State private var entry: Entry?
 
     private var query: Query { Query(accountID: navigation.accountID, includeClosed: navigation.includeClosed, revision: revision) }
@@ -103,10 +114,21 @@ struct InvestmentsScreen: View {
                     if navigation.showDetail, navigation.selectedID != nil {
                         instrumentDetail
                     } else {
-                        investments(paths, compact: geometry.size.width < MainPageLayout.compactWidth)
+                        VStack(alignment: .leading, spacing: 0) {
+                            GlassSegmentedPicker(title: strings.text(.investmentAssets), selection: $navigation.viewTab,
+                                                 options: InvestmentNavigation.ViewTab.allCases,
+                                                 accessibilityID: "investment-views") { strings.investment($0.rawValue) }
+                                .padding(.horizontal, MainPageLayout.inset)
+                                .padding(.top, MainPageLayout.inset)
+                            switch navigation.viewTab {
+                            case .holdings: investments(paths, compact: geometry.size.width < MainPageLayout.compactWidth)
+                            case .instruments: instrumentCatalog
+                            }
+                        }
                     }
                 }
                 .task(id: query) { await load(paths, query: query) }
+                .task(id: revision) { await loadCatalog(paths) }
                 .task(id: detailQuery) { await loadDetail(paths, query: detailQuery) }
                 .task(id: [navigation.selectedID ?? "", navigation.detailTab.rawValue, String(activityRevision), String(revision)]) {
                     if navigation.detailTab == .activity, let id = navigation.selectedID { await loadActivity(paths, instrumentID: id) }
@@ -122,14 +144,34 @@ struct InvestmentsScreen: View {
                         }
                     }
                 }
-                .sheet(isPresented: $addInstrument) {
-                    if let options {
-                        NewInstrumentSheet(paths: paths, options: options, strings: strings) { instrument in
-                            addInstrument = false
-                            showInstrument(instrument.id)
-                            revision += 1
+                .sheet(item: $instrumentSheet) { sheet in
+                    if let catalog, let options {
+                        switch sheet {
+                        case .new, .edit:
+                            InstrumentEditor(paths: paths, options: options, catalog: catalog, instrument: sheet.instrument,
+                                             strings: strings) { saved in
+                                instrumentSheet = nil
+                                catalogMessage = strings.investment("instrument.saved")
+                                catalogWriteFailed = false
+                                if sheet.instrument == nil, navigation.viewTab == .holdings { showInstrument(saved.id) }
+                                revision += 1
+                            }
+                        case let .closure(instrument):
+                            InstrumentClosureSheet(paths: paths, instrument: instrument, options: options,
+                                                   marketTimezones: catalog.marketTimezones, strings: strings)
                         }
                     }
+                }
+                .alert(strings.investment(archiveTarget?.archivedAt == nil ? "instrument.archiveTitle" : "instrument.restoreTitle"),
+                       isPresented: Binding(get: { archiveTarget != nil }, set: { if !$0 { archiveTarget = nil } }),
+                       presenting: archiveTarget) { target in
+                    Button(strings.catalog("catalog.cancel"), role: .cancel) {}
+                    Button(strings.directory(target.archivedAt == nil ? "archive" : "restore"),
+                           role: target.archivedAt == nil ? .destructive : nil) {
+                        Task { await archive(paths, target) }
+                    }
+                } message: { target in
+                    Text(target.name)
                 }
             } else {
                 ProductStateView(title: strings.text(.ledgerUnconfigured), symbol: "folder",
@@ -137,17 +179,86 @@ struct InvestmentsScreen: View {
             }
         }
         .mainPage(strings: strings, back: detailBack,
-                  filters: navigation.showDetail ? [] : appliedFilters, clearFilters: clearFilters) {
+                  filters: navigation.showDetail || navigation.viewTab != .holdings ? [] : appliedFilters, clearFilters: clearFilters) {
             if paths != nil {
                 if navigation.showDetail {
                     if let selection, selection.instrument.archivedAt == nil, selection.instrument.managedProductId == nil {
                         recordInstrument(selection.instrument.id)
                     }
-                } else {
+                    if let instrument = selection?.instrument, instrument.managedProductId == nil {
+                        PageActionMenu(title: strings.investment("instruments"), symbol: "ellipsis.circle") {
+                            instrumentActions(instrument)
+                        }
+                        .disabled(catalog == nil || options == nil || archiveBusy)
+                        .accessibilityIdentifier("investment-detail-management")
+                    }
+                } else if navigation.viewTab == .holdings {
                     filterButton
                     recordButton
+                } else {
+                    Button { instrumentSheet = .new } label: {
+                        PageActionLabel(title: strings.investment("newInstrument"), symbol: "plus")
+                    }
+                    .disabled(options == nil || catalog == nil)
+                    .accessibilityIdentifier("investments-new-instrument")
                 }
             }
+        }
+    }
+
+    private var instrumentCatalog: some View {
+        InstrumentCatalogView(catalog: catalog, failed: catalogFailed, feedback: catalogMessage,
+                              writeFailed: catalogWriteFailed, query: $navigation.catalogSearch,
+                              showArchived: $navigation.showArchivedInstruments, strings: strings,
+                              retry: { revision += 1 }, open: showInstrument) { item in
+            if item.managedProductId == nil {
+                Menu {
+                    instrumentActions(item)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .disabled(options == nil || archiveBusy)
+                .accessibilityLabel(strings.investment("instrument.actions", item.name))
+                .accessibilityIdentifier("instrument-row-actions")
+            }
+        }
+        .padding(MainPageLayout.inset)
+    }
+
+    @ViewBuilder
+    private func instrumentActions(_ instrument: LedgerInstrument) -> some View {
+        if instrument.archivedAt == nil {
+            Button(strings.investment("instrument.edit")) { instrumentSheet = .edit(instrument) }
+            Button(strings.investment("instrument.closure")) { instrumentSheet = .closure(instrument) }
+        }
+        Button(strings.directory(instrument.archivedAt == nil ? "archive" : "restore"),
+               role: instrument.archivedAt == nil ? .destructive : nil) { archiveTarget = instrument }
+    }
+
+    private func loadCatalog(_ paths: LedgerPaths) async {
+        catalogFailed = false
+        do {
+            let result = try await InvestmentClient.catalog(paths)
+            if !Task.isCancelled { catalog = result }
+        } catch {
+            if !Task.isCancelled { catalogFailed = true }
+        }
+    }
+
+    private func archive(_ paths: LedgerPaths, _ instrument: LedgerInstrument) async {
+        guard !archiveBusy else { return }
+        archiveBusy = true
+        defer { archiveBusy = false }
+        do {
+            try await InvestmentClient.archiveInstrument(paths, instrumentID: instrument.id, archived: instrument.archivedAt == nil)
+            catalogMessage = strings.directory(instrument.archivedAt == nil ? "archivedNotice" : "restoredNotice", instrument.name)
+            catalogWriteFailed = false
+            revision += 1
+        } catch {
+            catalogWriteFailed = true
+            catalogMessage = strings.investment("saveError")
         }
     }
 
@@ -198,7 +309,8 @@ struct InvestmentsScreen: View {
         PageActionMenu(title: strings.investment("add"), symbol: "plus") {
             Button(strings.investment("entry.title")) { entry = Entry(accountID: navigation.accountID) }
                 .accessibilityIdentifier("investments-record")
-            Button(strings.investment("newInstrument")) { addInstrument = true }
+            Button(strings.investment("newInstrument")) { instrumentSheet = .new }
+                .disabled(catalog == nil)
                 .accessibilityIdentifier("investments-new-instrument")
         }
         .disabled(options == nil)
@@ -441,6 +553,9 @@ struct InvestmentsScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 15) {
                     detailHeader(selection)
+                    if let catalogMessage, catalogWriteFailed {
+                        StatusBadge(label: catalogMessage, symbol: "exclamationmark.circle", tone: .loss)
+                    }
                     GlassSegmentedPicker(title: strings.investment("detail"), selection: $navigation.detailTab,
                                          options: InvestmentNavigation.DetailTab.allCases,
                                          accessibilityID: "investment-detail-tabs") {
@@ -726,88 +841,6 @@ struct InvestmentsScreen: View {
             activity = page.activities
         } catch {
             if !Task.isCancelled { activityFailed = true }
-        }
-    }
-}
-
-private struct NewInstrumentSheet: View {
-    let paths: LedgerPaths
-    let options: LedgerFormContext
-    let strings: AppLocalization
-    let saved: (LedgerInstrument) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var symbol = ""
-    @State private var note = ""
-    @State private var type: String
-    @State private var currency: String?
-    @State private var working = false
-    @State private var failure: String?
-    @FocusState private var focused: Bool
-
-    init(paths: LedgerPaths, options: LedgerFormContext, strings: AppLocalization, saved: @escaping (LedgerInstrument) -> Void) {
-        self.paths = paths
-        self.options = options
-        self.strings = strings
-        self.saved = saved
-        _type = State(initialValue: options.instrumentTypes?.first ?? "")
-        _currency = State(initialValue: options.baseCurrency)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            Text(strings.investment("newInstrument")).font(.title2.weight(.semibold))
-            TextField(strings.investment("instrumentName"), text: $name)
-                .focused($focused)
-                .accessibilityIdentifier("investment-instrument-name")
-            Picker(strings.investment("instrumentType"), selection: $type) {
-                ForEach(options.instrumentTypes ?? [], id: \.self) { key in
-                    Text(strings.investmentLabel("type", key)).tag(key)
-                }
-            }
-            EntitySearchPicker(title: strings.ledger("entry.currency"), options: options.currencies.map {
-                EntitySearchOption(id: $0, title: strings.locale.localizedString(forCurrencyCode: $0) ?? $0, detail: $0)
-            }, selection: $currency, strings: strings, accessibilityID: "investment-instrument-currency")
-            TextField(strings.investment("symbol"), text: $symbol)
-            TextField(strings.ledger("entry.note"), text: $note)
-            if let failure {
-                StatusBadge(label: failure, symbol: "exclamationmark.circle", tone: .loss)
-            }
-            HStack {
-                Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
-                Spacer()
-                if working { ProgressView().controlSize(.small) }
-                Button(strings.investment("newInstrument"), action: save).buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("investment-instrument-save")
-                    .disabled(currency == nil || type.isEmpty)
-            }
-            .disabled(working)
-        }
-        .padding(18)
-        .frame(width: 385)
-        .interactiveDismissDisabled(working)
-        .onSubmit(save)
-        .task {
-            try? await Task.sleep(for: .milliseconds(80))
-            if !Task.isCancelled { focused = true }
-        }
-    }
-
-    private func save() {
-        guard !working, let currency, !type.isEmpty else { return }
-        working = true
-        failure = nil
-        let input = InstrumentSetup(name: name, type: type, quoteCurrency: currency,
-                                    symbol: symbol.isEmpty ? nil : symbol, note: note.isEmpty ? nil : note)
-        Task {
-            defer { working = false }
-            do { saved(try await InvestmentClient.createInstrument(paths, input: input)) }
-            catch let error as LedgerFieldFailure where error.field == "name" {
-                failure = strings.investment("nameError")
-                focused = true
-            } catch {
-                failure = strings.investment("saveError")
-            }
         }
     }
 }
