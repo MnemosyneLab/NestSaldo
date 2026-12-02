@@ -365,7 +365,7 @@ private struct ValuationExamples: View {
 private struct SystemControlExamples: View {
     let strings: AppLocalization
 
-    private enum Period { case monthly, yearly }
+    private enum Period: String, CaseIterable { case monthly, yearly }
 
     @State private var showingAlert = false
     @State private var name = ""
@@ -410,13 +410,10 @@ private struct SystemControlExamples: View {
                         }
 
                         LabeledContent(strings.text(.previewPeriod)) {
-                            Picker(strings.text(.previewPeriod), selection: $period) {
-                                Text(strings.text(.previewMonthly)).tag(Period.monthly)
-                                Text(strings.text(.previewYearly)).tag(Period.yearly)
+                            GlassSegmentedPicker(title: strings.text(.previewPeriod), selection: $period,
+                                                 options: Period.allCases, accessibilityID: "preview-period") {
+                                strings.text($0 == .monthly ? .previewMonthly : .previewYearly)
                             }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
-                            .accessibilityIdentifier("preview-period")
                         }
                     }
                 }

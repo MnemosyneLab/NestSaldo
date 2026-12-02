@@ -69,19 +69,9 @@ struct WealthHistoryTrend: View {
     }
 
     private var metricPicker: some View {
-        ViewThatFits(in: .horizontal) {
-            metricChoices.pickerStyle(.segmented).labelsHidden().fixedSize(horizontal: true, vertical: false)
-            metricChoices.pickerStyle(.menu)
-        }
-        .accessibilityIdentifier("wealth-history-trend-metric")
-    }
-
-    private var metricChoices: some View {
-        Picker(strings.history("trendMetric"), selection: $metric) {
-            ForEach(WealthHistoryMetric.allCases) { choice in
-                Text(strings.history(choice.titleKey)).tag(choice)
-                    .accessibilityIdentifier("wealth-history-trend-metric-" + choice.rawValue)
-            }
+        GlassSegmentedPicker(title: strings.history("trendMetric"), selection: $metric,
+                             options: WealthHistoryMetric.allCases, accessibilityID: "wealth-history-trend-metric") {
+            strings.history($0.titleKey)
         }
     }
 
