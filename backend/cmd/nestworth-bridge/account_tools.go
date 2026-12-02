@@ -76,8 +76,19 @@ func nw_account_reconciliation(handle C.uint64_t, operation, payload C.nw_text, 
 				return accountToolRequest(ctx, payload, func(ctx context.Context, input accountToolsKey) (any, error) {
 					return readAccountReconciliation(ctx, service, input)
 				})
+			case "list_all":
+				return service.List(ctx)
 			case "detail":
 				return accountToolByID(ctx, payload, service.Get)
+			case "links":
+				return accountToolByID(ctx, payload, service.Links)
+			case "changes":
+				return accountToolRequest(ctx, payload, func(ctx context.Context, input struct {
+					ID        string `json:"id"`
+					AccountID string `json:"accountId"`
+				}) ([]domain.ReconciliationFinancialChange, error) {
+					return service.Changes(ctx, input.ID, input.AccountID)
+				})
 			case "preview":
 				return accountToolRequest(ctx, payload, service.Preview)
 			case "confirm":

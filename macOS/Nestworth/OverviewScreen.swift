@@ -128,6 +128,8 @@ struct OverviewScreen: View {
     let openWealthHistory: (String?, WealthHistoryRange?) -> Void
     let openMaintenance: (MarketTarget?, WealthHistoryRange?) -> Void
     let openLedger: (String?, String?, String?) -> Void
+    @ObservedObject var checks: ChecksNavigation
+    let openChecks: (ChecksRoute) -> Void
 
     @Environment(\.colorScheme) private var scheme
 
@@ -651,16 +653,25 @@ struct OverviewScreen: View {
                     Text(dateLabel(value.upcoming.windowStartOn, value.upcoming.windowEndOn))
                         .font(.caption).foregroundStyle(.secondary)
                     let upcoming = value.upcoming
-                    Text([
-                        copy("attentionCount", strings.count(upcoming.attention)),
-                        copy("checks", strings.count(upcoming.dataChecks)),
-                        copy("scheduledCount", strings.count(upcoming.scheduled)),
-                    ].joined(separator: " · "))
-                    .font(.callout)
+                    let links = [
+                        (copy("attentionCount", strings.count(upcoming.attention)), UpcomingFilter.attention),
+                        (copy("checks", strings.count(upcoming.dataChecks)), .checks),
+                        (copy("scheduledCount", strings.count(upcoming.scheduled)), .scheduled),
+                    ]
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 14) { upcomingLinks(links) }.fixedSize()
+                        VStack(alignment: .leading, spacing: 6) { upcomingLinks(links) }
+                    }
+                    .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("overview-upcoming-counts")
                     if upcoming.completeness != "complete" {
                         Label(strings.text(.partial), systemImage: "exclamationmark.circle").font(.caption)
                     }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 14) { reviewLinks }.fixedSize()
+                        VStack(alignment: .leading, spacing: 6) { reviewLinks }
+                    }
+                    .accessibilityElement(children: .contain)
                 }
                 .accessibilityIdentifier("overview-operating-summary")
             }
@@ -669,6 +680,25 @@ struct OverviewScreen: View {
                 Text(copy("operatingUnavailable")).font(.callout).foregroundStyle(.secondary)
                 Button(strings.text(.retry)) { navigation.loadOperating(paths) }
             }
+        }
+    }
+
+    private func upcomingLinks(_ links: [(String, UpcomingFilter)]) -> some View {
+        ForEach(links, id: \.1) { title, filter in
+            Button(title) { openChecks(.init(section: .upcoming, upcomingFilter: filter)) }
+                .buttonStyle(.link)
+                .accessibilityIdentifier("overview-checks-upcoming-" + filter.rawValue)
+        }
+    }
+
+    @ViewBuilder private var reviewLinks: some View {
+        ForEach([ChecksSection.reconciliation, .review], id: \.self) { section in
+            let title = strings.checks(section.rawValue)
+            Button(checks.count(section).map { strings.checks("withCount", title, strings.count($0)) } ?? title) {
+                openChecks(.init(section: section))
+            }
+            .buttonStyle(.link)
+            .accessibilityIdentifier("overview-checks-" + section.rawValue)
         }
     }
 

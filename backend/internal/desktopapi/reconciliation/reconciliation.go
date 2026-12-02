@@ -15,6 +15,7 @@ import (
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 )
 
 type Service struct {
@@ -26,8 +27,33 @@ type Service struct {
 func NewService(app *application.Service) *Service { return &Service{app: app} }
 
 type SessionPreview struct {
-	PlanID string                       `json:"planId"`
-	Result domain.ReconciliationSession `json:"result"`
+	PlanID     string                       `json:"planId"`
+	Result     domain.ReconciliationSession `json:"result"`
+	Comparison *CheckComparison             `json:"comparison,omitempty"`
+}
+
+type CheckComparison struct {
+	Current    string `json:"current"`
+	Reference  string `json:"reference"`
+	Difference string `json:"difference"`
+}
+
+func checkComparison(session domain.ReconciliationSession, accountID, itemID string) *CheckComparison {
+	for _, account := range session.Accounts {
+		if account.AccountID != accountID {
+			continue
+		}
+		for _, item := range account.Items {
+			if item.ID == itemID && item.ReferenceComparable {
+				current, currentErr := decimal.NewFromString(item.Value)
+				reference, referenceErr := decimal.NewFromString(item.ReferenceValue)
+				if currentErr == nil && referenceErr == nil {
+					return &CheckComparison{Current: item.Value, Reference: item.ReferenceValue, Difference: reference.Sub(current).String()}
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func (s *Service) List(ctx context.Context) ([]domain.ReconciliationSession, error) {
@@ -58,7 +84,7 @@ func (s *Service) Preview(ctx context.Context, in application.ReconciliationActi
 	if e != nil {
 		return SessionPreview{}, apierror.Wrap(e)
 	}
-	return SessionPreview{PlanID: v.ID, Result: v.Result}, nil
+	return SessionPreview{PlanID: v.ID, Result: v.Result, Comparison: checkComparison(v.Result, in.AccountID, in.ItemID)}, nil
 }
 func (s *Service) Commit(ctx context.Context, id string) (domain.ReconciliationSession, error) {
 	var plan application.ReconciliationSessionPlan

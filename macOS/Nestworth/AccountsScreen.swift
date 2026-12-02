@@ -40,6 +40,7 @@ struct AccountsScreen: View {
     let strings: AppLocalization
     @ObservedObject var navigation: AccountsNavigation
     let openLedger: (String, String?) -> Void
+    let openReconciliation: (String, String?) -> Void
     let openAnalysis: (String, Bool) -> Void
     let openInstrument: (String) -> Void
     let openInvestments: (String) -> Void
@@ -547,7 +548,7 @@ struct AccountsScreen: View {
         postingMenu(account)
         if let paths, let options {
             AccountReconciliationPanel(paths: paths, account: account, options: options, revision: revision,
-                                       strings: strings, didChange: refreshAccount)
+                                       strings: strings, didChange: refreshAccount, openWorkspace: openReconciliation)
                 .id("account-reconciliation-" + account.id)
         }
         compositionPanel(detail.valuation?.composition)

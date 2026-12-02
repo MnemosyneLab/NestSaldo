@@ -108,6 +108,7 @@ struct LedgerChangeRequest: Codable, Sendable {
     var sold, soldCurrency, bought, boughtCurrency, gross, grossCurrency, fee, feeCurrency: String?
     var newValue, newValueCurrency, principal, principalCurrency, interestOrFee, interestOrFeeCurrency: String?
     var reason, effectiveAt, effectiveLocalDate, effectiveLocalTime, note, mutationId: String?
+    var reconciliationLink: ReconciliationAdjustment.Link?
 }
 
 struct LedgerActivityDetail: Decodable, Sendable {

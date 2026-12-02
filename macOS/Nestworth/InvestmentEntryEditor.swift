@@ -58,6 +58,7 @@ struct InvestmentEntryEditor: View {
     let accountAction: InvestmentEntryOperation?
     let strings: AppLocalization
     let didSave: (String) -> Void
+    let reconciliation: ReconciliationAdjustment.Link?
 
     private enum Field: Hashable {
         case operation, account, instrument, holding, destination, direction, quantity, amount, currency, fee, cost, date, time, note
@@ -104,7 +105,8 @@ struct InvestmentEntryEditor: View {
 
     init(paths: LedgerPaths, options: LedgerFormContext, accountID: String? = nil, instrumentID: String? = nil,
          holdingID: String? = nil, suggestedOperation: InvestmentEntryOperation? = nil,
-         correction: InvestmentCorrection? = nil, accountAction: InvestmentEntryOperation? = nil, strings: AppLocalization, didSave: @escaping (String) -> Void) {
+         correction: InvestmentCorrection? = nil, accountAction: InvestmentEntryOperation? = nil, strings: AppLocalization,
+         reconciliation: ReconciliationAdjustment.Link? = nil, didSave: @escaping (String) -> Void) {
         self.paths = paths
         self.options = options
         self.correction = correction
@@ -119,6 +121,7 @@ struct InvestmentEntryEditor: View {
         self.holdingID = contextHolding
         self.strings = strings
         self.didSave = didSave
+        self.reconciliation = reconciliation
 
         let now = Date()
         let date = correction.flatMap { Self.instant($0.original.effectiveAt) } ?? now
@@ -826,12 +829,14 @@ struct InvestmentEntryEditor: View {
     private func preview() {
         guard work == nil, plan == nil else { return }
         issue = nil
-        guard let command = makeCommand() else { return }
+        guard var command = makeCommand() else { return }
+        command.reconciliationLink = reconciliation
         work = .preview
         Task { @MainActor in
             defer { work = nil }
             do {
-                plan = try await LedgerClient.preview(paths, operation: correction == nil ? "record" : "fix",
+                let operation = reconciliation != nil ? "record_reconciliation" : (correction == nil ? "record" : "fix")
+                plan = try await LedgerClient.preview(paths, operation: operation,
                                                       activityID: correction?.original.id, command: command)
             }
             catch { showPreviewError(error) }

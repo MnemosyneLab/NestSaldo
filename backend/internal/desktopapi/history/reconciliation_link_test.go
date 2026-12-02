@@ -110,3 +110,49 @@ func TestHistoricalChangesRefuseReconciliationLinkedOriginal(t *testing.T) {
 		})
 	}
 }
+
+func TestNativeReconciliationPlanRetainsLinkAndReplaysReceipt(t *testing.T) {
+	ctx := t.Context()
+	fx := newFixture(t)
+	start, err := fx.app.PreviewReconciliationSession(ctx, application.ReconciliationAction{
+		Action: "start", AccountIDs: []string{fx.savingsID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := fx.app.CommitReconciliationSession(ctx, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := history.ChangeCommandRequest{
+		Kind: history.ChangeMoneyAdded, AccountID: fx.savingsID, Amount: "12.34",
+		Currency: "USD", Reason: "reconciliation", EffectiveAt: nativeLedgerStart(t, fx),
+		ReconciliationLink: &domain.ReconciliationLink{
+			SessionID: session.ID, AccountID: fx.savingsID, ItemID: "balance", ExpectedRevision: session.Revision,
+			FinancialRevision: session.Accounts[0].FinancialRevision,
+		},
+	}
+	if _, err := fx.service.PreviewLedgerChange(ctx, history.LedgerPreviewRequest{Operation: "record", Command: &command}); err == nil {
+		t.Fatal("ordinary recording accepted a linked request")
+	}
+	plan, err := fx.service.PreviewLedgerChange(ctx, history.LedgerPreviewRequest{Operation: "record_reconciliation", Command: &command})
+	if err != nil {
+		t.Fatal(err)
+	}
+	links, err := fx.app.ReconciliationLinkedChanges(ctx, session.ID)
+	if err != nil || len(links) != 0 {
+		t.Fatalf("preview posted reconciliation effects: %+v %v", links, err)
+	}
+	first, err := fx.service.ConfirmLedgerChange(ctx, plan.PlanID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retry, err := fx.service.ConfirmLedgerChange(ctx, plan.PlanID)
+	if err != nil || retry.Activity.ID != first.Activity.ID {
+		t.Fatalf("retry: %+v %v", retry, err)
+	}
+	links, err = fx.app.ReconciliationLinkedChanges(ctx, session.ID)
+	if err != nil || len(links) != 1 || links[0].OperationID != first.Activity.ID {
+		t.Fatalf("linked correction: %+v %v", links, err)
+	}
+}

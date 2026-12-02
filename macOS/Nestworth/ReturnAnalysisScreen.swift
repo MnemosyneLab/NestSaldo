@@ -108,7 +108,11 @@ final class ReturnAnalysisNavigation: ObservableObject {
         context = refreshed
         if let pendingAccount {
             self.pendingAccount = nil
-            openAccount(pendingAccount.scopeId ?? "", range: pendingAccount.range)
+            if let instrument = pendingAccount.instrumentId {
+                openInstrument(instrument)
+            } else if let account = pendingAccount.scopeId {
+                openAccount(account, range: pendingAccount.range)
+            }
             return
         }
         if let pending {
@@ -127,6 +131,17 @@ final class ReturnAnalysisNavigation: ObservableObject {
         apply(.init(query: scoped))
         contribution = ReturnContributionSelection()
         hasAppliedRange = !scoped.from.isEmpty
+        if context == nil { pendingAccount = scoped }
+    }
+
+    func openInstrument(_ id: String) {
+        pending = nil
+        canReturnToAssetChanges = false
+        let dates = context?.catalog.defaultRange
+        let scoped = AssetChangesQuery(from: dates?.from ?? "", to: dates?.to ?? "", instrumentId: id)
+        apply(.init(query: scoped))
+        contribution = ReturnContributionSelection()
+        hasAppliedRange = dates != nil
         if context == nil { pendingAccount = scoped }
     }
 

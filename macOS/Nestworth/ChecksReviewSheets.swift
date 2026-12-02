@@ -1,0 +1,451 @@
+import SwiftUI
+
+struct ReviewConfirmationSheet: View {
+    let strings: AppLocalization
+    let title, message: String
+    var refreshAfterConflict: (() -> Void)? = nil
+    let apply: () async throws -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var working = false
+    @State private var issue: String?
+    @State private var needsRefresh = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title).font(.title2.weight(.semibold))
+            Text(message).fixedSize(horizontal: false, vertical: true)
+            if let issue { Label(issue, systemImage: "exclamationmark.circle").font(.callout) }
+            HStack {
+                Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Spacer()
+                Button(title) { submit() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                    .disabled(needsRefresh)
+                    .accessibilityIdentifier("review-confirm-command")
+            }
+            .disabled(working)
+        }
+        .padding(20)
+        .frame(width: 350)
+        .interactiveDismissDisabled(working)
+    }
+
+    private func submit() {
+        guard !working else { return }
+        working = true
+        Task {
+            defer { working = false }
+            do { try await apply(); dismiss() }
+            catch {
+                issue = AccountService.error(error, strings: strings)
+                if AccountService.canReviewAgain(error) {
+                    needsRefresh = true
+                    refreshAfterConflict?()
+                }
+            }
+        }
+    }
+}
+
+struct ReviewIgnoreSheet: View {
+    let paths: LedgerPaths
+    let strings: AppLocalization
+    let item: ReviewAlertPage.Item
+    let changed: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var mode = "7"
+    @State private var options: AccountFormContext?
+    @State private var day: Date?
+    @State private var request: ReviewClient.Ignore?
+    @State private var working = false
+    @State private var permanent = false
+    @State private var issue: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(strings.review("ignore")).font(.title2.weight(.semibold))
+            Text(item.displayName)
+            Picker(strings.review("handling"), selection: $mode) {
+                Text(strings.review("ignoreDays", "7")).tag("7")
+                Text(strings.review("ignoreDays", "30")).tag("30")
+                Text(strings.review("ignoreUntil")).tag("date")
+                Text(strings.review("ignorePermanent")).tag("permanent")
+            }
+            .accessibilityIdentifier("review-ignore-mode")
+            if mode == "date" {
+                if let calendar = options?.calendar, let today = options.flatMap({ calendar.day($0.today) }),
+                   let minimum = calendar.calendar.date(byAdding: .day, value: 1, to: today) {
+                    LedgerDateField(title: strings.review("resumeOn"), selection: $day, dates: calendar,
+                                    strings: strings, clock: { today }, accessibilityID: "review-ignore-date",
+                                    lowerBound: minimum)
+                    Text(strings.review("ignoreUntilDateHelp", calendar.calendar.timeZone.identifier)).font(.caption)
+                } else {
+                    ProgressView().controlSize(.small)
+                }
+            }
+            if let issue { Label(issue, systemImage: "exclamationmark.circle").font(.callout) }
+            HStack {
+                Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Spacer()
+                Button(strings.review("ignore")) {
+                    if mode == "permanent" && request == nil { permanent = true } else { submit() }
+                }
+                .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                .disabled(mode == "date" && day == nil)
+                .accessibilityIdentifier("review-ignore-submit")
+            }
+        }
+        .disabled(working)
+        .padding(20).frame(width: 360)
+        .interactiveDismissDisabled(working)
+        .onChange(of: mode) { request = nil }
+        .onChange(of: day) { request = nil }
+        .task {
+            do { options = try await AccountClient.options(paths) }
+            catch { issue = AccountService.error(error, strings: strings) }
+        }
+        .alert(strings.review("ignorePermanent"), isPresented: $permanent) {
+            Button(strings.catalog("catalog.cancel"), role: .cancel) {}
+            Button(strings.review("ignorePermanent"), role: .destructive) { submit() }
+        } message: { Text(strings.review("permanentConfirm", item.displayName)) }
+    }
+
+    private func submit() {
+        guard !working else { return }
+        let date = mode == "date" ? day.flatMap { options?.calendar?.label($0) } : nil
+        let value = request ?? ReviewClient.Ignore(instrumentId: item.id, mode: mode == "permanent" ? mode : "until_date",
+                                                   days: Int(mode), untilOn: date)
+        request = value
+        working = true
+        Task {
+            defer { working = false }
+            do {
+                let _: ReviewSuppression = try await ReviewClient.send(paths, "ignore", value)
+                changed()
+                dismiss()
+            } catch {
+                issue = AccountService.error(error, strings: strings)
+                if AccountService.canReviewAgain(error) { request = nil }
+            }
+        }
+    }
+}
+
+struct ReviewEvidenceSheet: View {
+    let paths: LedgerPaths
+    let strings: AppLocalization
+    let id, title: String
+    let historical: Bool
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var read = ChecksRead<ReviewEvidencePage>.idle
+    @State private var events = ChecksRead<ReviewEventsPage>.idle
+    @State private var cursors = [""]
+    @State private var eventCursors = [""]
+    @State private var selected: String?
+    @State private var version = 0
+    @State private var showEvents = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.title2.weight(.semibold))
+            Text(strings.review(historical ? "historical" : "dailyEvidence")).foregroundStyle(.secondary)
+            if showEvents {
+                ChecksReadPanel(read: events, strings: strings, retry: { version += 1 }) { page in
+                    ForEach(page.items ?? []) { event in
+                        LabeledContent(strings.review("historyEvent." + event.kind), value: strings.accountDate(event.createdAt))
+                    }
+                    if eventCursors.count > 1 || page.nextCursor != nil {
+                        ChecksPager(strings: strings, previous: eventCursors.count > 1, next: page.nextCursor != nil,
+                                    moveBack: { eventCursors.removeLast() },
+                                    moveForward: { if let cursor = page.nextCursor { eventCursors.append(cursor) } })
+                    }
+                }
+            } else {
+                ChecksReadPanel(read: read, strings: strings, retry: { version += 1 }) { page in
+                    Text(strings.review("conditionVersion", strings.count(page.conditionVersion))).font(.caption)
+                    if let rows = page.items, !rows.isEmpty {
+                        Picker(strings.review("selectDay"), selection: $selected) {
+                            ForEach(rows) { row in Text(strings.civilDate(row.on)).tag(Optional(row.on)) }
+                        }
+                        .accessibilityIdentifier("review-evidence-date")
+                        if let result = rows.first(where: { $0.on == selected }) {
+                            ReviewAssessmentDetails(value: result, strings: strings)
+                        }
+                    } else { Text(strings.review("noDailyEvidence")) }
+                    if let known = page.latestKnownResult, known.on != selected {
+                        DisclosureGroup(strings.review("latestKnown")) { ReviewAssessmentDetails(value: known, strings: strings) }
+                    }
+                    if cursors.count > 1 || page.nextCursor != nil {
+                        ChecksPager(strings: strings, previous: cursors.count > 1, next: page.nextCursor != nil,
+                                    moveBack: { cursors.removeLast() },
+                                    moveForward: { if let cursor = page.nextCursor { cursors.append(cursor) } })
+                    }
+                }
+            }
+            HStack {
+                if historical { Toggle(strings.review("historyEvents"), isOn: $showEvents) }
+                Spacer()
+                Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+        }
+        .padding(20).frame(minWidth: 350, idealWidth: 500, minHeight: 390, idealHeight: 550)
+        .task(id: [String(version), cursors.last ?? "", eventCursors.last ?? "", String(showEvents)]) { await load() }
+    }
+
+    private func load() async {
+        let cursor = showEvents ? eventCursors.last ?? "" : cursors.last ?? ""
+        do {
+            if showEvents {
+                events = .loading(events.value)
+                let value: ReviewEventsPage = try await ReviewClient.send(paths, "events", ReviewClient.Page(cursor: cursor, episodeId: id))
+                if !Task.isCancelled { events = .ready(value) }
+            } else {
+                read = .loading(read.value)
+                let value: ReviewEvidencePage = try await ReviewClient.send(paths, "evidence", ReviewClient.Page(cursor: cursor, episodeId: id))
+                if !Task.isCancelled {
+                    read = .ready(value)
+                    selected = value.items?.first?.on
+                }
+            }
+        } catch {
+            guard !Task.isCancelled else { return }
+            if !cursor.isEmpty, (error as? LedgerFieldFailure)?.field == "cursor" {
+                if showEvents { eventCursors = [""] } else { cursors = [""] }
+            } else if showEvents { events = .failed(events.value) }
+            else { read = .failed(read.value) }
+        }
+    }
+}
+
+struct ReviewManagementSheet: View {
+    let paths: LedgerPaths
+    let strings: AppLocalization
+    let route: ReviewSheetRoute
+    let changed: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var rules = ChecksRead<[ReviewRule]>.idle
+    @State private var suppressed = ChecksRead<[ReviewSuppression]>.idle
+    @State private var history = ChecksRead<ReviewEpisodeHistoryPage>.idle
+    @State private var catalog: LedgerFormContext?
+    @State private var ruleID: String?
+    @State private var historyInstrument: String?
+    @State private var historyStatus = "all"
+    @State private var cursors = [""]
+    @State private var version = 0
+    @State private var editing: EditRoute?
+    @State private var confirm: RuleCommand?
+    @State private var seen: ReviewEpisodeHistoryPage.Item?
+
+    private struct EditRoute: Identifiable {
+        var rule: ReviewRule?
+        let id = UUID()
+    }
+
+    private struct RuleCommand: Identifiable {
+        let request: ReviewClient.Revision
+        let title, message, operation: String
+        var save: ReviewClient.RuleSave?
+        var id: String { request.mutationId }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(strings.review(route.rawValue)).font(.title2.weight(.semibold))
+            switch route {
+            case .rules: ruleList
+            case .ignoredList: ignoredList
+            case .historyTitle: historyList
+            }
+            HStack {
+                Spacer()
+                Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+        }
+        .padding(20).frame(minWidth: 350, idealWidth: 540, minHeight: 390, idealHeight: 580)
+        .task(id: [String(version), cursors.last ?? "", ruleID ?? ""]) { await load() }
+        .sheet(item: $editing) { destination in
+            ReviewRuleEditor(paths: paths, strings: strings, rule: destination.rule) { refresh() }
+        }
+        .sheet(item: $confirm) { command in
+            ReviewConfirmationSheet(strings: strings, title: command.title, message: command.message,
+                                    refreshAfterConflict: refresh) {
+                if let save = command.save {
+                    let _: ReviewRule = try await ReviewClient.send(paths, "update", save)
+                } else {
+                    let _: ReviewClient.Result = try await ReviewClient.send(paths, command.operation, command.request)
+                }
+                refresh()
+            }
+        }
+        .sheet(item: $seen) { item in
+            ReviewEvidenceSheet(paths: paths, strings: strings, id: item.episodeId,
+                                title: item.instrumentName + " · " + item.ruleName, historical: true)
+        }
+    }
+
+    private var ruleList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button(strings.review("newRule"), systemImage: "plus") { editing = .init() }
+                .buttonStyle(.borderedProminent).accessibilityIdentifier("review-new-rule")
+            ChecksReadPanel(read: rules, strings: strings, retry: { version += 1 }) { rows in
+                if rows.isEmpty { Text(strings.review("noRules")) }
+                ForEach(rows) { rule in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(rule.name).font(.headline)
+                        let state = rule.archivedAt != nil ? "archived" : (rule.enabled ? "enabled" : "paused")
+                        Text([strings.review("priority." + rule.severity), strings.review(state),
+                              rule.spec.schedule.timezone].joined(separator: " · ")).font(.caption)
+                        if rule.archivedAt == nil { ruleActions(rule) }
+                    }.padding(.vertical, 5)
+                    Divider()
+                }
+                pager(rows.count == 25 ? rows.last?.id : nil)
+            }
+        }
+    }
+
+    private func ruleActions(_ rule: ReviewRule) -> some View {
+        HStack {
+            Button(strings.review("editRule")) { editing = .init(rule: rule) }
+            Button(strings.review(rule.enabled ? "pause" : "enable")) {
+                confirm = .init(request: .init(ruleId: rule.id, expectedRevision: rule.rowRevision),
+                                title: strings.review(rule.enabled ? "pause" : "enable"), message: rule.name,
+                                operation: "update",
+                                save: .init(ruleId: rule.id, name: rule.name, severity: rule.severity,
+                                            expectedRevision: rule.rowRevision, enabled: !rule.enabled, spec: rule.spec))
+            }
+            Button(strings.review("archive")) {
+                confirm = .init(request: .init(ruleId: rule.id, expectedRevision: rule.rowRevision),
+                                title: strings.review("archive"), message: strings.review("archiveConfirm", rule.name),
+                                operation: "archive")
+            }
+        }
+        .disabled(!rules.isReady)
+    }
+
+    private var ignoredList: some View {
+        ChecksReadPanel(read: suppressed, strings: strings, retry: { version += 1 }) { rows in
+            if rows.isEmpty { Text(strings.review("noSuppressions")) }
+            ForEach(rows) { item in
+                let name = instrumentName(item.instrumentID)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(name).font(.headline)
+                    Text(item.mode == "permanent" ? strings.review("ignorePermanent")
+                         : strings.review("suppressedUntil", strings.civilDate(item.untilOn)))
+                    Button(strings.review("resume")) {
+                        confirm = .init(request: .init(suppressionId: item.id, expectedRevision: item.revision),
+                                        title: strings.review("resume"), message: name, operation: "clear")
+                    }.disabled(!suppressed.isReady)
+                }
+            }
+            pager(rows.count == 25 ? rows.last?.id : nil)
+        }
+    }
+
+    private var historyList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker(strings.review("historyRule"), selection: $ruleID) {
+                Text(strings.review("selectRule")).tag(Optional<String>.none)
+                ForEach(rules.value ?? []) { rule in Text(rule.name).tag(Optional(rule.id)) }
+            }.onChange(of: ruleID) { cursors = [""] }
+            Picker(strings.review("instrumentCondition"), selection: $historyInstrument) {
+                Text(strings.checks("all")).tag(Optional<String>.none)
+                ForEach(catalog?.instruments ?? []) { item in Text(item.name).tag(Optional(item.id)) }
+            }
+            Picker(strings.review("statusFilter"), selection: $historyStatus) {
+                ForEach(["all", "pending", "acknowledged", "resolved"], id: \.self) { value in
+                    Text(strings.review("status." + value)).tag(value)
+                }
+            }
+            if ruleID != nil {
+                ChecksReadPanel(read: history, strings: strings, retry: { version += 1 }) { page in
+                    let rows = (page.items ?? []).filter {
+                        (historyInstrument == nil || historyInstrument == $0.instrumentId) &&
+                        (historyStatus == "all" || historyStatus == $0.status)
+                    }
+                    if rows.isEmpty { Text(strings.review("historyEmptyPage")) }
+                    ForEach(rows) { item in
+                        Button {
+                            seen = item
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(item.instrumentName).fontWeight(.semibold)
+                                Text(strings.civilDate(item.triggeredOn) + " · " + strings.review("status." + item.status))
+                                    .font(.caption).foregroundStyle(.secondary)
+                                if let reason = item.resolvedReason, !reason.isEmpty {
+                                    Text(strings.review("historyReason." + reason)).font(.caption)
+                                }
+                            }
+                        }.buttonStyle(.plain)
+                    }
+                    pager(page.nextCursor)
+                }
+            } else if !rules.isReady {
+                Button(strings.text(.retry)) { version += 1 }
+            }
+        }
+    }
+
+    private func instrumentName(_ id: String) -> String {
+        catalog?.instruments?.first(where: { $0.id == id })?.name ?? strings.review("unknownInvestment")
+    }
+    private func pager(_ next: String?) -> some View {
+        ChecksPager(strings: strings, previous: cursors.count > 1, next: next != nil,
+                    moveBack: { cursors.removeLast() }, moveForward: { if let next { cursors.append(next) } })
+    }
+    private func refresh() {
+        version += 1
+        changed()
+    }
+
+    private func load() async {
+        let cursor = cursors.last ?? ""
+        let currentRule = ruleID
+        do {
+            switch route {
+            case .rules:
+                rules = .loading(rules.value)
+                let result: [ReviewRule] = try await ReviewClient.send(paths, "rules", ReviewClient.Page(cursor: cursor))
+                if !Task.isCancelled { rules = .ready(result) }
+            case .ignoredList:
+                suppressed = .loading(suppressed.value)
+                async let result: [ReviewSuppression] = ReviewClient.send(paths, "suppressions", ReviewClient.Page(cursor: cursor))
+                if catalog == nil { catalog = try await LedgerClient.options(paths) }
+                let value = try await result
+                if !Task.isCancelled { suppressed = .ready(value) }
+            case .historyTitle:
+                if catalog == nil { catalog = try await LedgerClient.options(paths) }
+                if rules.value == nil {
+                    var values = [ReviewRule]()
+                    var next = ""
+                    repeat {
+                        let batch: [ReviewRule] = try await ReviewClient.send(paths, "rules", ReviewClient.Page(cursor: next))
+                        try Task.checkCancellation()
+                        values.append(contentsOf: batch)
+                        next = batch.count == 25 ? batch.last?.id ?? "" : ""
+                    } while !next.isEmpty
+                    rules = .ready(values)
+                }
+                if let currentRule {
+                    history = .loading(history.value)
+                    let result: ReviewEpisodeHistoryPage = try await ReviewClient.send(paths, "history",
+                        ReviewClient.Page(cursor: cursor, ruleId: currentRule))
+                    if !Task.isCancelled { history = .ready(result) }
+                }
+            }
+        } catch {
+            guard !Task.isCancelled else { return }
+            if !cursor.isEmpty, (error as? LedgerFieldFailure)?.field == "cursor" { cursors = [""]; return }
+            switch route {
+            case .rules: rules = .failed(rules.value)
+            case .ignoredList: suppressed = .failed(suppressed.value)
+            case .historyTitle:
+                if rules.value == nil { rules = .failed(nil) }
+                history = .failed(history.value)
+            }
+        }
+    }
+}
