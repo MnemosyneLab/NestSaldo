@@ -298,7 +298,7 @@ struct AppSidebar: View {
             TasksChecksScreen(paths: paths, strings: strings, navigation: checksNavigation,
                               visit: openChecks, openLedger: openAccountLedger, openInstrument: openInstrument,
                               openReturns: { id in navigate(.returns) { returnNavigation.openInstrument(id) } },
-                              openMaintenance: { navigate(.maintenance) { maintenanceNavigation.tab = .health } })
+                              openMaintenance: openUpcomingMaintenance)
         }
     }
 
@@ -452,6 +452,16 @@ struct AppSidebar: View {
         openChecks(.init(accountID: account, sessionID: session))
     }
 
+    private func openUpcomingMaintenance(_ day: String?) {
+        navigate(.maintenance) {
+            maintenanceNavigation.tab = .health
+            maintenanceNavigation.severity = .all
+            maintenanceNavigation.healthQuery = ""
+            maintenanceNavigation.healthScrollID = nil
+            maintenanceNavigation.healthDateRange = day.map { .init(from: $0, to: $0) }
+        }
+    }
+
     private func openAccountAnalysis(_ id: String, _ returns: Bool) {
         let range = [assetChangesNavigation.readyQuery?.range, returnNavigation.readyQuery?.range]
             .compactMap { $0 }.first
@@ -565,7 +575,8 @@ struct AppSidebar: View {
             let state = checksNavigation
             return NavigationVisit(.checks(state.route),
                 restore: navigationSnapshot(state, \.route, \.sessionFilter, \.sessionPage, \.sessionScrollID,
-                                            \.reviewFilter, \.reviewSelection, \.reviewCursors, \.upcomingLimit))
+                                            \.reviewFilter, \.reviewSelection, \.reviewCursors, \.upcomingLimit,
+                                            \.upcomingScrollID))
         }
     }
 
@@ -626,6 +637,18 @@ struct AppSidebar: View {
                     } icon: {
                         Image(systemName: page.symbol)
                             .foregroundStyle(selected ? palette.accent : Color(nsColor: .secondaryLabelColor))
+                            .overlay(alignment: .topTrailing) {
+                                if collapsed, count > 0 {
+                                    Text(count > 99 ? "99+" : strings.count(count))
+                                        .font(.caption2.monospacedDigit().weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                        .padding(.horizontal, 3)
+                                        .background(.regularMaterial, in: .capsule)
+                                        .fixedSize()
+                                        .offset(x: 12, y: -6)
+                                        .accessibilityHidden(true)
+                                }
+                            }
                     }
                         .labelStyle(SidebarLabelStyle(collapsed: collapsed))
                         .font(.callout.weight(selected ? .semibold : .regular))

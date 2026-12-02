@@ -135,6 +135,7 @@ struct AccountProductSheet: View {
     let strings: AppLocalization
     let didChange: () -> Void
     let reconciliation: ReconciliationAdjustment.Link?
+    let beginReceipt: Bool
 
     private enum Review {
         case operation(ProductOperationConfirmation, ProductOperationPreview)
@@ -154,7 +155,7 @@ struct AccountProductSheet: View {
     @State private var issue: String?
 
     init(paths: LedgerPaths, account: LedgerAccount, options: AccountFormContext, selectedID: String?,
-         strings: AppLocalization, reconciliation: ReconciliationAdjustment.Link? = nil,
+         strings: AppLocalization, reconciliation: ReconciliationAdjustment.Link? = nil, beginReceipt: Bool = false,
          didChange: @escaping () -> Void) {
         self.paths = paths
         self.account = account
@@ -163,6 +164,7 @@ struct AccountProductSheet: View {
         self.strings = strings
         self.didChange = didChange
         self.reconciliation = reconciliation
+        self.beginReceipt = beginReceipt
         _draft = State(initialValue: ProductDraft(currency: account.defaultCurrency, startOn: options.today))
     }
 
@@ -361,9 +363,12 @@ struct AccountProductSheet: View {
         case .terms:
             termsFields
         case .settle:
-            text(detail.product.kind == "term_deposit" ? "returnedPrincipal" : "gross", $draft.amount)
+            let isDeposit = detail.product.kind == "term_deposit"
+            text(isDeposit ? "returnedPrincipal" : "gross", $draft.amount,
+                 title: beginReceipt && !isDeposit ? strings.checks("actualGross") : nil)
             if detail.product.kind == "term_deposit" { text("receivedInterest", $draft.interest) }
-            transactionFields
+            text("fee", $draft.fee, title: beginReceipt ? strings.checks("actualFee") : nil)
+            transactionFieldsWithoutFee
         case .interest:
             text("receivedInterest", $draft.amount)
             if detail.product.interestMode.hasPrefix("simple_") { date("paidThrough", $draft.paidThroughOn) }
@@ -399,8 +404,8 @@ struct AccountProductSheet: View {
         }
     }
 
-    private func text(_ key: String, _ field: Binding<String>) -> some View {
-        let label = strings.product(key)
+    private func text(_ key: String, _ field: Binding<String>, title: String? = nil) -> some View {
+        let label = title ?? strings.product(key)
         return LabeledContent(label) {
             TextField(label, text: field).labelsHidden().accessibilityIdentifier("account-product-field-" + key)
         }
@@ -492,7 +497,7 @@ struct AccountProductSheet: View {
             Button(strings.catalog("catalog.cancel")) { dismiss() }
                 .keyboardShortcut(.cancelAction).disabled(busy || uncertain)
                 .accessibilityIdentifier("account-product-close")
-            if !uncertain && (review != nil || action != nil) {
+            if !uncertain && (review != nil || (!beginReceipt && action != nil)) {
                 Button(strings.reconciliation("back")) {
                     issue = nil
                     if review != nil { review = nil } else { action = nil }
@@ -534,9 +539,11 @@ struct AccountProductSheet: View {
             draft.policy.earlyFee = product.policy.earlyFee.map { localized($0.amount) }
             draft.policy.earlyGrossAmount = product.policy.earlyGrossAmount.map { localized($0.amount) }
         } else if action == .settle {
-            draft.amount = localized(product.kind == "term_deposit" ? product.principal.amount : product.currentValue?.amount)
-            draft.interest = "0"
-            draft.fee = "0"
+            if !beginReceipt {
+                draft.amount = localized(product.kind == "term_deposit" ? product.principal.amount : product.currentValue?.amount)
+                draft.interest = "0"
+                draft.fee = "0"
+            }
         } else if action == .valuation {
             draft.amount = localized(product.currentValue?.amount)
         }
@@ -620,6 +627,12 @@ struct AccountProductSheet: View {
     }
 
     private func preview() {
+        if beginReceipt, action == .settle,
+           number(draft.amount) == nil || number(draft.fee) == nil ||
+            (detail?.product.kind == "term_deposit" && number(draft.interest) == nil) {
+            issue = strings.checks(detail?.product.kind == "term_deposit" ? "actualReceiptRequired" : "actualGrossRequired")
+            return
+        }
         let mutation = UUID().uuidString.lowercased()
         if action == .terms, let product = detail?.product {
             issue = nil
@@ -657,7 +670,9 @@ struct AccountProductSheet: View {
             self.review = nil
             action = nil
             uncertain = false
+            NotificationCenter.default.post(name: .taskChecksChanged, object: nil)
             didChange()
+            if beginReceipt { return }
             if let selectedID {
                 do { try await read(selectedID) }
                 catch { issue = AccountService.error(error, strings: strings) }
@@ -679,7 +694,17 @@ struct AccountProductSheet: View {
         guard !busy else { return }
         busy = true
         defer { busy = false }
-        do { try await read(id) }
+        do {
+            try await read(id)
+            if beginReceipt, let detail {
+                if detail.permittedActions.contains("settle") {
+                    begin(.settle, product: detail.product)
+                } else {
+                    issue = strings.checks("staleUpcoming")
+                    NotificationCenter.default.post(name: .taskChecksChanged, object: nil)
+                }
+            }
+        }
         catch { if !Task.isCancelled { issue = AccountService.error(error, strings: strings) } }
     }
 

@@ -47,7 +47,7 @@ struct UpcomingItems: Decodable, Sendable {
     }
 
     struct Item: Decodable, Sendable, Identifiable {
-        let id, occurrenceKey, displayName, accountId, kind, phase, group, receiptBasis, amountRole: String
+        let id, occurrenceKey, displayName, accountId, kind, phase, group, receiptBasis, amountRole, amountStatus: String
         let accountName, productId, maturityOn, eligibilityOn, estimatedReceiptOn, sortOn: String?
         let daysFromToday: Int?
         let amount: Money?
@@ -128,6 +128,7 @@ final class ChecksNavigation: ObservableObject {
     @Published var sessionFilter = SessionFilter.all
     @Published var sessionPage = 0
     @Published var sessionScrollID: String?
+    @Published var upcomingScrollID: String?
     @Published var reviewFilter = ChecksClient.AlertRequest.Filter()
     @Published var reviewSelection: String?
     @Published var reviewCursors: [String] = [""]
@@ -175,6 +176,7 @@ final class ChecksNavigation: ObservableObject {
         sessionFilter = .all
         sessionPage = 0
         sessionScrollID = nil
+        upcomingScrollID = nil
         reviewFilter = .init()
         reviewSelection = nil
         reviewCursors = [""]
@@ -244,7 +246,7 @@ struct TasksChecksScreen: View {
     let openLedger: (String, String) -> Void
     let openInstrument: (String) -> Void
     let openReturns: (String) -> Void
-    let openMaintenance: () -> Void
+    let openMaintenance: (String?) -> Void
     @State private var createSession = false
     @State private var reviewSheet: ReviewSheetRoute?
 
@@ -271,7 +273,8 @@ struct TasksChecksScreen: View {
                         ChecksReview(paths: paths, strings: strings, navigation: navigation,
                                      split: geometry.size.width >= 760, openInstrument: openInstrument, openReturns: openReturns)
                     case .upcoming:
-                        upcoming
+                        ChecksUpcoming(paths: paths, strings: strings, navigation: navigation,
+                                       openMaintenance: openMaintenance)
                     }
                 } else {
                     ProductStateView(title: strings.text(.ledgerUnconfigured), symbol: "folder",
@@ -349,7 +352,10 @@ struct TasksChecksScreen: View {
     private func clearFilter() {
         switch navigation.route.section {
         case .reconciliation: navigation.sessionFilter = .all; navigation.sessionPage = 0
-        case .upcoming: navigation.route.upcomingFilter = .all; navigation.upcomingLimit = 12
+        case .upcoming:
+            navigation.route.upcomingFilter = .all
+            navigation.upcomingLimit = 12
+            navigation.upcomingScrollID = nil
         case .review: navigation.reviewFilter = .init(); navigation.reviewCursors = [""]
         }
     }
@@ -371,45 +377,24 @@ struct TasksChecksScreen: View {
         return chips
     }
 
-    private var upcoming: some View {
-        ChecksReadPanel(read: navigation.upcoming, strings: strings, retry: { navigation.refresh(.upcoming) }) { value in
-            Text(strings.checks("upcomingWindow", strings.civilDate(value.windowStartOn),
-                                strings.civilDate(value.windowEndOn), value.timezone))
-                .font(.callout).foregroundStyle(.secondary)
-            Picker(strings.checks("upcoming"), selection: $navigation.route.upcomingFilter) {
-                ForEach(UpcomingFilter.allCases, id: \.self) { option in
-                    Text(strings.checks("group." + option.rawValue)).tag(option)
-                }
-            }
-            if value.completeness != "complete" {
-                Label(strings.text(.partial), systemImage: "exclamationmark.circle")
-            }
-            let groups: [UpcomingFilter] = navigation.route.upcomingFilter == .all
-                ? [.attention, .scheduled, .eligible, .checks] : [navigation.route.upcomingFilter]
-            ForEach(groups, id: \.self) { group in
-                let entries = value.items.filter { $0.group == group.rawValue }
-                let checks = group == .checks ? value.dataChecks : []
-                if !entries.isEmpty || !checks.isEmpty {
-                    Text(strings.checks("group." + group.rawValue)).font(.headline)
-                    ForEach(entries.prefix(navigation.upcomingLimit)) { item in
-                        LabeledContent(item.displayName, value: item.sortOn.map(strings.civilDate) ?? strings.text(.unavailable))
-                    }
-                    ForEach(checks.prefix(navigation.upcomingLimit)) { item in
-                        Button(item.displayName, action: openMaintenance).buttonStyle(.link)
-                    }
-                }
-            }
-        }
-    }
 }
 
 struct ChecksReadPanel<Value, Content: View>: View {
     let read: ChecksRead<Value>
     let strings: AppLocalization
     let retry: () -> Void
+    var scrollID: Binding<String?>? = nil
     @ViewBuilder let content: (Value) -> Content
 
     var body: some View {
+        if let scrollID {
+            scroll.scrollPosition(id: scrollID, anchor: .top)
+        } else {
+            scroll
+        }
+    }
+
+    private var scroll: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 switch read {
@@ -424,6 +409,7 @@ struct ChecksReadPanel<Value, Content: View>: View {
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .padding(.vertical, 2)
+            .scrollTargetLayout(isEnabled: scrollID != nil)
         }
     }
 }

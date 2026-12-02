@@ -30,7 +30,8 @@ struct ChecksReconciliation: View {
     }
 
     private var list: some View {
-        ChecksReadPanel(read: navigation.sessions, strings: strings, retry: { navigation.refresh(.reconciliation) }) { sessions in
+        ChecksReadPanel(read: navigation.sessions, strings: strings, retry: { navigation.refresh(.reconciliation) },
+                        scrollID: $navigation.sessionScrollID) { sessions in
             let scoped = sessions.filter { session in
                 navigation.route.accountID.map { session.accountIds?.contains($0) == true } ?? true
             }
@@ -48,7 +49,7 @@ struct ChecksReconciliation: View {
                     }
                 }
                 .accessibilityIdentifier("tasks-session-status")
-                .onChange(of: navigation.sessionFilter) { navigation.sessionPage = 0 }
+            .onChange(of: navigation.sessionFilter) { navigation.sessionPage = 0 }
 
                 let filtered = scoped.filter {
                     navigation.sessionFilter == .all || navigation.sessionFilter.rawValue == $0.status
@@ -89,6 +90,7 @@ struct ChecksReconciliation: View {
         .themedSelection(selected)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier((historicalList ? "tasks-session-history-" : "tasks-session-open-") + value.id)
+        .id((historicalList ? "history-" : "open-") + value.id)
     }
 
     @ViewBuilder private var detail: some View {
