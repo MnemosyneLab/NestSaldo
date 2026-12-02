@@ -20,12 +20,11 @@ type UpcomingActions struct {
 	DataChecks                                      []UpcomingDataCheck
 	ScopeWarnings                                   []string
 }
-type UpcomingCounts struct{ Total, Attention, ReceiptDue, ReservationIssues, Scheduled, Eligible, DataChecks, ScopeNotes int }
+type UpcomingCounts struct{ Total, Attention, ReceiptDue, Scheduled, Eligible, DataChecks, ScopeNotes int }
 type UpcomingTarget struct {
-	Kind          string
-	ProductID     *ProductContractID
-	SourceRef     *LiquiditySourceRef
-	ReservationID *LiquidityReservationID
+	Kind      string
+	ProductID *ProductContractID
+	SourceRef *LiquiditySourceRef
 }
 type UpcomingAction struct {
 	ID, OccurrenceKey, Kind, Phase, Group                   string
@@ -41,9 +40,8 @@ type UpcomingAction struct {
 	DisplayName, AnchorKind                                 string
 	AnchorOn, MaturityOn, EligibilityOn, EstimatedReceiptOn *string
 	ReceiptBasis                                            string
-	ReferenceOn                                             *string
-	Amount, RequestedReserve                                *Money
-	AmountRole, AmountStatus, CoverageStatus                string
+	Amount                                                  *Money
+	AmountRole, AmountStatus                                string
 	ReasonCodes, Assumptions                                []string
 	PrimaryTarget                                           UpcomingTarget
 	Targets                                                 []UpcomingTarget
@@ -57,51 +55,31 @@ type UpcomingDataCheck struct {
 	ReasonCodes             []string
 	RelatedActionID         *string
 	AnchorOn                *string
-	CoverageStatus          string
 	Target                  UpcomingTarget
 	Targets                 []UpcomingTarget
-	ReferenceOn             *string
 }
 
-// ProjectUpcomingActions classifies an already evaluated normal-route snapshot.
-// It never reads a clock, repository, provider, or writes/mutates its inputs.
-func ProjectUpcomingActions(overview LiquidityOverview, sources []LiquiditySource, snapshot LiquiditySnapshot) (UpcomingActions, error) {
-	end, err := AddCalendarDays(overview.LocalDate, 30)
+// ProjectUpcomingActions classifies normal receipt schedules for managed products.
+// All facts come from the same read, with no totals, early-route comparison, or write.
+func ProjectUpcomingActions(asOf time.Time, timezone string, base CurrencyCode, sources []LiquiditySource, accounts []AccountRecord) (UpcomingActions, error) {
+	today, zone, err := LocalCivilDate(asOf, timezone)
 	if err != nil {
 		return UpcomingActions{}, err
 	}
-	out := UpcomingActions{AsOf: overview.AsOf, LocalDate: overview.LocalDate, Timezone: overview.Timezone,
-		WindowStartOn: overview.LocalDate, WindowEndOn: end, BaseCurrency: overview.BaseCurrency, Completeness: StatusComplete,
+	end, err := AddCalendarDays(today, 30)
+	if err != nil {
+		return UpcomingActions{}, err
+	}
+	out := UpcomingActions{AsOf: asOf, LocalDate: today, Timezone: zone,
+		WindowStartOn: today, WindowEndOn: end, BaseCurrency: base, Completeness: StatusComplete,
 		Items: []UpcomingAction{}, DataChecks: []UpcomingDataCheck{}, ScopeWarnings: []string{"normal_routes_only"}}
-	raw := make(map[string]LiquiditySource, len(sources))
-	for _, s := range sources {
-		raw[s.Ref.Key()] = s
-	}
-	accounts := make(map[AccountID]Account, len(snapshot.Portfolio.Accounts))
-	for _, r := range snapshot.Portfolio.Accounts {
-		accounts[r.Account.ID] = r.Account
-	}
-	holdings := make(map[HoldingID]Holding, len(snapshot.Portfolio.Holdings))
-	for _, h := range snapshot.Portfolio.Holdings {
-		holdings[h.ID] = h
-	}
-	unresolved := make(map[LiquidityReservationID]bool, len(overview.UnresolvedReservations))
-	reservations := make(map[string][]LiquidityReservation)
-	for _, u := range overview.UnresolvedReservations {
-		unresolved[u.Reservation.ID] = true
-	}
-	for _, r := range snapshot.Reservations {
-		if r.Active() && !unresolved[r.ID] {
-			reservations[r.Source.Key()] = append(reservations[r.Source.Key()], r)
-		}
-	}
-	for k, rs := range reservations {
-		sort.Slice(rs, func(i, j int) bool { return rs[i].ID.String() < rs[j].ID.String() })
-		reservations[k] = rs
+	accountNames := make(map[AccountID]string, len(accounts))
+	for _, record := range accounts {
+		accountNames[record.Account.ID] = record.Account.Name
 	}
 	checks := make(map[string]UpcomingDataCheck)
 	actionBySource := make(map[string]int)
-	addCheck := func(s LiquiditySourceResult, category, coverage string, reasons []string, anchor *string, target UpcomingTarget) {
+	addCheck := func(s LiquiditySourceResult, category string, reasons []string, anchor *string, target UpcomingTarget) {
 		if len(reasons) == 0 {
 			return
 		}
@@ -117,10 +95,6 @@ func ProjectUpcomingActions(overview LiquidityOverview, sources []LiquiditySourc
 		}
 		c.Targets = appendUpcomingTarget(c.Targets, target)
 		c.ReasonCodes = upcomingStrings(append(c.ReasonCodes, reasons...))
-		c.CoverageStatus = coverage
-		if coverage != "" {
-			c.ReferenceOn = &end
-		}
 		if anchor != nil {
 			c.AnchorOn = anchor
 		}
@@ -129,65 +103,20 @@ func ProjectUpcomingActions(overview LiquidityOverview, sources []LiquiditySourc
 			out.Completeness = StatusPartial
 		}
 	}
-	for _, u := range overview.UnresolvedReservations {
-		r := u.Reservation
-		ref := r.Source
-		id := r.ID
-		amount := r.Amount
-		reason := "source_missing"
-		if a, ok := accounts[ref.AccountID]; ok {
-			switch {
-			case a.ArchivedAt != nil:
-				reason = "source_archived"
-			case a.IsLiability():
-				reason = "source_liability"
-			default:
-				if s, ok := raw[ref.Key()]; ok {
-					switch {
-					case s.QuantityZero:
-						reason = "source_zero_quantity"
-					case !liquiditySourcePositiveOrUnknown(s):
-						reason = "source_non_positive"
-					default:
-						reason = "source_unavailable"
-					}
-				} else if ref.HoldingID != nil {
-					if h, ok := holdings[*ref.HoldingID]; ok {
-						if h.ArchivedAt != nil {
-							reason = "source_archived"
-						} else if h.Quantity.IsZero() {
-							reason = "source_zero_quantity"
-						}
-					}
-				}
-			}
-		}
-		item := UpcomingAction{ID: "ua1/reservation/" + id.String() + "/unresolved", Kind: "reservation_unresolved", Phase: "current_issue", Group: "attention", Priority: 1,
-			AccountID: ref.AccountID, SourceKey: ref.Key(), SourceRef: &ref, DisplayName: r.Label, AnchorKind: "none", ReceiptBasis: "unknown",
-			ReservationIDs: []string{id.String()}, ReservationLabels: []string{r.Label}, Amount: &amount, AmountRole: "reservation_requested", AmountStatus: "known", CoverageStatus: "source_unresolved",
-			ReasonCodes: []string{reason}, Assumptions: []string{}, PrimaryTarget: UpcomingTarget{Kind: "reservations", ReservationID: &id}}
-		if a, ok := accounts[ref.AccountID]; ok {
-			name := a.Name
-			item.AccountName = &name
-		}
-		item.OccurrenceKey = upcomingHash([]string{item.ID})
-		out.Items = append(out.Items, item)
-	}
-	for _, s := range overview.Sources {
-		r, exists := raw[s.SourceKey]
-		if !exists {
+	for _, r := range sources {
+		if !r.Managed || r.Contract == nil {
 			continue
 		}
-		ref := s.Ref
-		target := UpcomingTarget{Kind: "source_policy", SourceRef: &ref}
-		if r.Contract != nil {
-			id := r.Contract.ID
-			target = UpcomingTarget{Kind: "product", ProductID: &id}
+		s, err := evaluateSource(LiquidityQuery{}, today, nil, r, Money{}, nil)
+		if err != nil {
+			return UpcomingActions{}, err
 		}
+		id := r.Contract.ID
+		target := UpcomingTarget{Kind: "product", ProductID: &id}
 		// Archive/liability/quantity exclusions cannot be bypassed by contractual dates.
 		if r.Archived || r.Liability || r.QuantityZero {
 			if r.QuantityZero && r.Contract != nil && r.Contract.State == ProductStateOpen {
-				addCheck(s, "data_issue", "", []string{"invalid_product_quantity"}, nil, UpcomingTarget{Kind: "data_health"})
+				addCheck(s, "data_issue", []string{"invalid_product_quantity"}, nil, UpcomingTarget{Kind: "data_health"})
 			}
 			continue
 		}
@@ -210,14 +139,13 @@ func ProjectUpcomingActions(overview LiquidityOverview, sources []LiquiditySourc
 				}
 			}
 			if anchor != nil {
-				addCheck(s, "scope_note", "", []string{"schedule_excluded"}, anchor, target)
+				addCheck(s, "scope_note", []string{"schedule_excluded"}, anchor, target)
 			}
 		} else {
-			item := upcomingSchedule(s, r, overview.LocalDate, end)
-			reasons := upcomingMissing(s, r, overview.BaseCurrency)
+			item := upcomingSchedule(s, r, today, end)
+			reasons := upcomingMissing(s, r, base)
 			if item != nil {
-				if a, ok := accounts[item.AccountID]; ok {
-					name := a.Name
+				if name, ok := accountNames[item.AccountID]; ok {
 					item.AccountName = &name
 				}
 				item.ReasonCodes = upcomingStrings(reasons)
@@ -229,84 +157,10 @@ func ProjectUpcomingActions(overview LiquidityOverview, sources []LiquiditySourc
 				}
 				actionBySource[s.SourceKey] = len(out.Items)
 				out.Items = append(out.Items, *item)
-			} else if managed || len(reservations[s.SourceKey]) > 0 || (r.ExplicitPolicy != nil && r.ExplicitPolicy.UnlockOn != nil) {
-				addCheck(s, "data_issue", "", reasons, nil, target)
-			}
-		}
-		rs := reservations[s.SourceKey]
-		if len(rs) == 0 {
-			continue
-		}
-		coverage := "amount_unknown"
-		category := "data_issue"
-		reason := "reservation_coverage_unknown"
-		mismatch := false
-		for _, res := range rs {
-			if res.Currency != s.NativeCurrency || res.Amount.Currency() != s.NativeCurrency {
-				mismatch = true
-			}
-		}
-		var bucket *LiquidityBucketResult
-		for i := range s.BucketResults {
-			if s.BucketResults[i].HorizonOn == end {
-				bucket = &s.BucketResults[i]
-				break
-			}
-		}
-		switch {
-		case mismatch:
-			coverage = "currency_mismatch"
-			reason = "currency_mismatch"
-		case policy != nil && policy.AccessKind == AccessExcluded:
-			coverage = "excluded_source"
-			category = "scope_note"
-			reason = "reservation_excluded"
-		case s.DueUnconfirmed:
-			coverage = "due_route_suppressed"
-			category = "information"
-			reason = "due_route_suppressed"
-		case s.NormalRoute != nil && ((s.NormalRoute.EligibleOn != nil && *s.NormalRoute.EligibleOn > end) || (s.NormalRoute.ReceiptOn != nil && *s.NormalRoute.ReceiptOn > end)):
-			coverage = "not_available_by_E"
-			category = "information"
-			reason = "not_available_by_E"
-		case bucket != nil && bucket.SelectedRoute != nil && bucket.SelectedRoute.Kind == RouteNormal && nativeResultComplete(*bucket) && bucket.ReserveShortfallNative != nil:
-			if bucket.ReserveShortfallNative.Amount().IsPositive() {
-				coverage = "short"
 			} else {
-				coverage = "covered"
+				addCheck(s, "data_issue", reasons, nil, target)
 			}
 		}
-		if coverage == "covered" {
-			continue
-		}
-		reserveTarget := UpcomingTarget{Kind: "reservations", SourceRef: &ref}
-		if coverage != "short" {
-			addCheck(s, category, coverage, []string{reason}, nil, reserveTarget)
-			continue
-		}
-		requested := s.ReservationRequested
-		item := UpcomingAction{ID: "ua1/reserve/" + s.SourceKey + "/" + s.NativeCurrency.String(), Kind: "reservation_shortfall", Phase: "current_issue", Group: "attention", Priority: 1,
-			AccountID: s.AccountID, ProductID: s.ProductID, SourceKey: s.SourceKey, SourceRef: &ref, DisplayName: s.DisplayName, AnchorKind: "none", ReceiptBasis: "unknown", ReferenceOn: &end,
-			Amount: bucket.ReserveShortfallNative, RequestedReserve: &requested, AmountRole: "reserve_shortfall", AmountStatus: "known", CoverageStatus: coverage,
-			ReservationIDs: []string{}, ReservationLabels: []string{}, ReasonCodes: []string{}, Assumptions: []string{}, PrimaryTarget: reserveTarget}
-		for _, res := range rs {
-			item.ReservationIDs = append(item.ReservationIDs, res.ID.String())
-			item.ReservationLabels = append(item.ReservationLabels, res.Label)
-		}
-		if s.NativeCurrency != overview.BaseCurrency && bucket.NetBase == nil {
-			item.ReasonCodes = []string{"missing_fx"}
-			item.AmountStatus = "partial"
-			out.Completeness = StatusPartial
-		}
-		if a, ok := accounts[item.AccountID]; ok {
-			name := a.Name
-			item.AccountName = &name
-		}
-		item.OccurrenceKey = upcomingHash([]string{item.ID})
-		if _, ok := actionBySource[s.SourceKey]; !ok {
-			actionBySource[s.SourceKey] = len(out.Items)
-		}
-		out.Items = append(out.Items, item)
 	}
 	// Merge checks into related actions to avoid counting the same data gap twice.
 	for _, c := range checks {
@@ -315,10 +169,6 @@ func ProjectUpcomingActions(overview LiquidityOverview, sources []LiquiditySourc
 				out.Items[i].ReasonCodes = upcomingStrings(append(out.Items[i].ReasonCodes, c.ReasonCodes...))
 				for _, target := range c.Targets {
 					out.Items[i].Targets = appendUpcomingTarget(out.Items[i].Targets, target)
-				}
-				if c.CoverageStatus != "" {
-					out.Items[i].CoverageStatus = c.CoverageStatus
-					out.Items[i].ReferenceOn = c.ReferenceOn
 				}
 				continue
 			}
@@ -347,9 +197,6 @@ func ProjectUpcomingActions(overview LiquidityOverview, sources []LiquiditySourc
 		if item.Phase == "receipt_due" {
 			out.Counts.ReceiptDue++
 		}
-		if item.Kind == "reservation_shortfall" || item.Kind == "reservation_unresolved" {
-			out.Counts.ReservationIssues++
-		}
 		for _, a := range item.Assumptions {
 			if a == string(AssumptionWeekdaysNoHolidays) {
 				out.ScopeWarnings = append(out.ScopeWarnings, "weekdays_no_holidays")
@@ -360,15 +207,6 @@ func ProjectUpcomingActions(overview LiquidityOverview, sources []LiquiditySourc
 		a, b := out.Items[i], out.Items[j]
 		if a.Priority != b.Priority {
 			return a.Priority < b.Priority
-		}
-		sub := func(a UpcomingAction) int {
-			if a.Kind == "reservation_shortfall" {
-				return 1
-			}
-			return 0
-		}
-		if sub(a) != sub(b) {
-			return sub(a) < sub(b)
 		}
 		if upcomingDate(a.SortOn) != upcomingDate(b.SortOn) {
 			return upcomingDate(a.SortOn) < upcomingDate(b.SortOn)
@@ -450,7 +288,7 @@ func upcomingSchedule(s LiquiditySourceResult, raw LiquiditySource, today, end s
 	timingKnown := knownAccess && normal != nil && normal.EligibleOn != nil && normal.ReceiptOn != nil
 	item := UpcomingAction{ID: "ua1/source/" + s.SourceKey + "/normal", Kind: "source_access", Group: "scheduled", Priority: 4, AccountID: s.AccountID,
 		ProductID: s.ProductID, SourceKey: s.SourceKey, DisplayName: s.DisplayName, AnchorKind: anchorKind, AnchorOn: anchor, MaturityOn: maturity, EligibilityOn: unlock,
-		ReceiptBasis: "unknown", AmountRole: "unknown", AmountStatus: "unknown", ReservationIDs: []string{}, ReservationLabels: []string{}, ReasonCodes: []string{}, Assumptions: []string{}}
+		ReceiptBasis: "unknown", AmountRole: "unknown", AmountStatus: "unknown", ReasonCodes: []string{}, Assumptions: []string{}}
 	ref := s.Ref
 	item.SourceRef = &ref
 	item.PrimaryTarget = UpcomingTarget{Kind: "source_policy", SourceRef: &ref}
