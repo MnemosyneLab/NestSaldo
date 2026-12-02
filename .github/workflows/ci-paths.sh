@@ -17,7 +17,7 @@ changed="$RUNNER_TEMP/nestworth-ci-paths"
 if [[ -n "$base" ]] && git diff --name-only --no-renames -z "$base" HEAD -- > "$changed"; then
     while IFS= read -r -d '' path; do
         case "$path" in
-            macOS/*|bridge/tests/*|scripts/*) macos=true ;;
+            macOS/*|bridge/tests/*|scripts/build/*|scripts/qa/*|scripts/tests/*) macos=true ;;
             docs/*|README.md|AGENTS.md|CHANGELOG.md|CONTRIBUTING.md|SECURITY.md|.github/CI.md|.github/PULL_REQUEST_TEMPLATE.md) ;;
             .github/ISSUE_TEMPLATE/*|LICENSE|.editorconfig|.gitignore) ;;
             *) go=true; macos=true ;;

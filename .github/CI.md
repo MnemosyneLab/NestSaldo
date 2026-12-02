@@ -6,7 +6,7 @@ revisions cancel older runs for that PR.
 | Changed paths | Linux Go | macOS native |
 | --- | --- | --- |
 | `backend/`, shared bridge headers/config, workflows, or other unclassified files | Run | Run |
-| `macOS/`, `bridge/tests/`, or `scripts/` only | Skip | Run |
+| `macOS/`, `bridge/tests/`, `scripts/build/`, `scripts/qa/`, or `scripts/tests/` only | Skip | Run |
 | `docs/`, listed top-level docs, or repository templates/metadata only | Skip | Skip |
 
 The path check always runs and selects both jobs if it cannot establish a
@@ -25,7 +25,7 @@ CGO_ENABLED=1 GOWORK=off go vet -mod=readonly ./...
 
 On arm64 with Xcode 27.2, the native job runs the **Nestworth QA** Debug build
 from [the development guide](../docs/development.md), then uses the documented
-synthetic seed and `scripts/test-native-bridge` to check the C ABI against the
+synthetic seed and `scripts/tests/test-native-bridge` to check the C ABI against the
 Go Overview and trend DTOs. This also checks buffer ownership, invalid input,
 concurrent close and that the ledgers remain unchanged. The hosted job does
 not launch the app. Use the development guide for manual GUI and XCTest

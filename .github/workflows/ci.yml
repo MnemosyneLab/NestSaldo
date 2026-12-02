@@ -100,4 +100,4 @@ jobs:
             (cd backend && go run -mod=readonly ./cmd/native-overview-qa-seed \
               -dir "$qa_run/$scenario" -scenario "$scenario") > "$qa_run/$scenario.json"
           done
-          time scripts/test-native-bridge "$qa_run" "$RUNNER_TEMP/nestworth-bridge-build"
+          time scripts/tests/test-native-bridge "$qa_run" "$RUNNER_TEMP/nestworth-bridge-build"
