@@ -116,6 +116,15 @@ struct AccountReconciliationSheet: View {
     @State private var allowPartial = false
     @State private var balance = ""
     @State private var cost = ""
+    @State private var correction: Correction?
+    @State private var ledgerOptions: LedgerFormContext?
+
+    private struct Correction: Identifiable {
+        enum Action { case ledger(LedgerEntryEditor.Kind), position, product(String) }
+        let id = UUID()
+        let action: Action
+        let link: ReconciliationAdjustment.Link
+    }
 
     private var checked: ReconciliationSession.CheckedAccount? { session?.account(account.id) }
     private var active: Bool { !account.archived && session?.status == "in_progress" }
@@ -153,6 +162,23 @@ struct AccountReconciliationSheet: View {
         .frame(minWidth: 360, idealWidth: 535, minHeight: 390, idealHeight: 525)
         .interactiveDismissDisabled(busy || uncertain || review != nil)
         .task { await load() }
+        .sheet(item: $correction) { target in
+            switch target.action {
+            case .ledger(let kind):
+                if let ledgerOptions {
+                    LedgerEntryEditor(paths: paths, options: ledgerOptions, accountID: account.id,
+                                      accountAction: kind, strings: strings, reconciliation: target.link) { _ in updated() }
+                }
+            case .position:
+                if let ledgerOptions {
+                    InvestmentEntryEditor(paths: paths, options: ledgerOptions, accountID: account.id,
+                                          accountAction: .existing, strings: strings, reconciliation: target.link) { _ in updated() }
+                }
+            case .product(let id):
+                AccountProductSheet(paths: paths, account: account, options: options, selectedID: id,
+                                    strings: strings, reconciliation: target.link, didChange: updated)
+            }
+        }
     }
 
     private func sessionList(_ summary: ReconciliationSummary) -> some View {
@@ -258,6 +284,10 @@ struct AccountReconciliationSheet: View {
             if let reference = item.referenceValue, !reference.isEmpty {
                 LabeledContent(strings.reconciliation("referenceAmount"), value: display(reference, item: item))
             }
+            if item.archivedNonzero == true {
+                Label(strings.reconciliation("coverage"), systemImage: "archivebox")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if active {
                 HStack {
                     Button(strings.reconciliation("check")) { begin(.item(item.id)) }
@@ -265,6 +295,21 @@ struct AccountReconciliationSheet: View {
                     if item.canAdjust {
                         Button(strings.reconciliation("adjust")) { begin(.adjust(item.id)) }
                             .accessibilityIdentifier("account-reconciliation-adjust-" + item.id)
+                    }
+                    if item.kind == "balance" && account.trackingMode == "manual_value" {
+                        Button(strings.ledger("kind.value_update")) { openCorrection(.ledger(.value), item: item) }
+                    }
+                    if ["cash", "balance"].contains(item.kind) && !account.liability && account.trackingMode != "manual_value" {
+                        Menu(strings.checks("recordDifference")) {
+                            Button(strings.ledger("kind.money_added")) { openCorrection(.ledger(.moneyIn), item: item) }
+                            Button(strings.ledger("kind.money_removed")) { openCorrection(.ledger(.moneyOut), item: item) }
+                        }
+                    }
+                    if item.kind == "scope" && account.holdings {
+                        Button(strings.investment("entry.existing")) { openCorrection(.position, item: item) }
+                    }
+                    if let id = item.productId, item.kind == "product" {
+                        Button(strings.product("title")) { openCorrection(.product(id), item: item) }
                     }
                 }
             } else if let attempts = item.attempts, attempts.count > 1 {
@@ -353,6 +398,17 @@ struct AccountReconciliationSheet: View {
                    let checkedItem = checked.items?.first(where: { $0.id == key }) {
                     Text(itemLabel(checkedItem))
                     Text(strings.reconciliation("outcome." + checkedItem.outcome))
+                    if let comparison = plan.comparison {
+                        LabeledContent(strings.reconciliation("ledgerValue"), value: display(comparison.current, item: checkedItem))
+                        LabeledContent(strings.reconciliation("referenceAmount"), value: display(comparison.reference, item: checkedItem))
+                        LabeledContent(strings.ledger("entry.delta"), value: display(comparison.difference, item: checkedItem))
+                    }
+                    if !checkedItem.source.asOfDate.isEmpty {
+                        Text([strings.civilDate(checkedItem.source.asOfDate), checkedItem.source.asOfTime ?? "",
+                              checkedItem.source.timezone ?? "", checkedItem.source.reference]
+                            .filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     if !checkedItem.note.isEmpty { Text(checkedItem.note) }
                 }
             }
@@ -465,6 +521,22 @@ struct AccountReconciliationSheet: View {
         }
     }
 
+    private func openCorrection(_ action: Correction.Action, item: ReconciliationItem) {
+        guard let session, let checked else { return }
+        let link = ReconciliationAdjustment.Link(sessionId: session.id, accountId: account.id, itemId: item.id,
+                                                  expectedRevision: session.revision, financialRevision: checked.financialRevision)
+        run {
+            if case .product = action {} else { ledgerOptions = try await LedgerClient.options(paths) }
+            correction = Correction(action: action, link: link)
+        }
+    }
+
+    private func updated() {
+        if let id = session?.id { show(id) }
+        NotificationCenter.default.post(name: .taskChecksChanged, object: nil)
+        didChange()
+    }
+
     private func request(_ verb: String, session: ReconciliationSession) {
         submit(ReconciliationAction(action: verb, sessionId: session.id, expectedRevision: session.revision))
     }
@@ -493,6 +565,12 @@ struct AccountReconciliationSheet: View {
                 asOfTime: includesTime ? sourceTime.wireValue : nil
             ) : nil
             let raw = referenceAmount.trimmingCharacters(in: .whitespaces)
+            if id != "scope", outcome == "confirmed", raw.isEmpty,
+               reference.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                issue = strings.checks("evidenceRequired")
+                return
+            }
             submit(ReconciliationAction(action: "check", sessionId: session.id, expectedRevision: session.revision,
                                         accountId: account.id, itemId: id, financialRevision: checked.financialRevision,
                                         outcome: outcome, source: source, referenceComparable: source != nil && !raw.isEmpty,

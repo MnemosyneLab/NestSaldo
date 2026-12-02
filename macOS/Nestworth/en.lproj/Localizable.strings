@@ -1934,3 +1934,5 @@
 "catalog.tasks.includeSourceTime" = "Include a source time";
 "catalog.tasks.sourceTime" = "Source time";
 "catalog.tasks.confirmCheck" = "Confirm check";
+"catalog.tasks.recordDifference" = "Record the difference";
+"catalog.tasks.evidenceRequired" = "Add a source, source value or note before confirming this check.";

@@ -671,6 +671,7 @@ struct OverviewScreen: View {
                         HStack(spacing: 14) { reviewLinks }.fixedSize()
                         VStack(alignment: .leading, spacing: 6) { reviewLinks }
                     }
+                    .accessibilityElement(children: .contain)
                 }
                 .accessibilityIdentifier("overview-operating-summary")
             }

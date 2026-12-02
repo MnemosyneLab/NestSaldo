@@ -1931,3 +1931,5 @@
 "catalog.tasks.includeSourceTime" = "証拠の時刻を指定";
 "catalog.tasks.sourceTime" = "証拠の時刻";
 "catalog.tasks.confirmCheck" = "照合を確定";
+"catalog.tasks.recordDifference" = "差額を記録";
+"catalog.tasks.evidenceRequired" = "照合を確定する前に、証拠の出典、値、またはメモを入力してください。";

@@ -39,6 +39,7 @@ struct LedgerEntryEditor: View {
     let strings: AppLocalization
     let accountAction: Kind?
     let didSave: (String) -> Void
+    let reconciliation: ReconciliationAdjustment.Link?
     private let clock: () -> Date
 
     enum Kind: String, CaseIterable, Identifiable {
@@ -100,6 +101,7 @@ struct LedgerEntryEditor: View {
 
     init(paths: LedgerPaths, options: LedgerFormContext, accountID: String? = nil, suggestedKind: String? = nil,
          intent: LedgerEntryIntent = .record, accountAction: Kind? = nil, strings: AppLocalization,
+         reconciliation: ReconciliationAdjustment.Link? = nil,
          clock: @escaping () -> Date = Date.init, didSave: @escaping (String) -> Void) {
         self.paths = paths
         self.options = options
@@ -108,6 +110,7 @@ struct LedgerEntryEditor: View {
         self.accountAction = accountAction
         self.strings = strings
         self.didSave = didSave
+        self.reconciliation = reconciliation
         self.clock = clock
 
         let context = options.accounts.first { $0.account.id == accountID }?.account
@@ -253,7 +256,13 @@ struct LedgerEntryEditor: View {
                     kindField
                     accountFields
                     amountFields
-                    if draft.kind.hasReason { reasonField }
+                    if draft.kind.hasReason {
+                        if reconciliation != nil {
+                            fact("entry.reason", strings.ledger("reason.reconciliation"), identifier: "ledger-entry-reason")
+                        } else {
+                            reasonField
+                        }
+                    }
                     Divider()
                     if draft.kind != .cashBalance { dateFields }
                     row(.note) {
@@ -856,12 +865,16 @@ struct LedgerEntryEditor: View {
     private func preview() {
         guard work == nil, plan == nil else { return }
         issue = nil
-        guard let command = command() else { return }
+        guard var command = command() else { return }
+        if let reconciliation {
+            command.reconciliationLink = reconciliation
+            command.reason = "reconciliation"
+        }
         work = .preview
         Task { @MainActor in
             defer { work = nil }
             do {
-                plan = try await LedgerClient.preview(paths, operation: intent.operation,
+                plan = try await LedgerClient.preview(paths, operation: reconciliation == nil ? intent.operation : "record_reconciliation",
                                                       activityID: intent.original?.id, command: command)
             } catch {
                 showPreviewError(error)

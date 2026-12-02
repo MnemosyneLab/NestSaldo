@@ -1934,3 +1934,5 @@
 "catalog.tasks.includeSourceTime" = "填寫憑證時間";
 "catalog.tasks.sourceTime" = "憑證時間";
 "catalog.tasks.confirmCheck" = "確認核對";
+"catalog.tasks.recordDifference" = "補登差異流水";
+"catalog.tasks.evidenceRequired" = "確認前填寫憑證來源、憑證值或說明。";

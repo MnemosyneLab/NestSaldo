@@ -142,10 +142,15 @@ struct ReconciliationAction: Encodable, Sendable {
 struct ReconciliationPreview: Decodable, Sendable {
     let planId: String
     let result: ReconciliationSession
+    let comparison: Comparison?
+
+    struct Comparison: Decodable, Sendable {
+        let current, reference, difference: String
+    }
 }
 
 struct ReconciliationAdjustment: Encodable, Sendable {
-    struct Link: Encodable, Sendable {
+    struct Link: Codable, Sendable {
         let sessionId, accountId, itemId: String
         let expectedRevision, financialRevision: Int
     }
@@ -227,6 +232,7 @@ struct ProductPolicy: Encodable, Sendable {
 
 struct ProductCommand: Encodable, Sendable {
     let kind: String
+    var reconciliationLink: ReconciliationAdjustment.Link?
     var open: Opening?
     var recordExisting: Existing?
     var receiveInterest: Interest?
@@ -276,6 +282,7 @@ struct ProductOperationReceipt: Decodable, Sendable {
 struct ProductValuationCommand: Encodable, Sendable {
     let productId, amount: String
     let observedAt: String
+    var reconciliationLink: ReconciliationAdjustment.Link?
 }
 
 struct ProductValuationReview: Decodable, Sendable {
@@ -294,6 +301,7 @@ struct ProductValuationConfirmation: Encodable, Sendable {
 }
 
 struct ProductTermsUpdate: Encodable, Sendable {
+    var reconciliationLink: ReconciliationAdjustment.Link?
     let productId: String
     let expectedRevision: Int
     let terms: ProductTerms

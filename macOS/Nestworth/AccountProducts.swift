@@ -127,13 +127,14 @@ private struct ProductDraft {
     var policy = ProductPolicy()
 }
 
-private struct AccountProductSheet: View {
+struct AccountProductSheet: View {
     let paths: LedgerPaths
     let account: LedgerAccount
     let options: AccountFormContext
     let selectedID: String?
     let strings: AppLocalization
     let didChange: () -> Void
+    let reconciliation: ReconciliationAdjustment.Link?
 
     private enum Review {
         case operation(ProductOperationConfirmation, ProductOperationPreview)
@@ -153,13 +154,15 @@ private struct AccountProductSheet: View {
     @State private var issue: String?
 
     init(paths: LedgerPaths, account: LedgerAccount, options: AccountFormContext, selectedID: String?,
-         strings: AppLocalization, didChange: @escaping () -> Void) {
+         strings: AppLocalization, reconciliation: ReconciliationAdjustment.Link? = nil,
+         didChange: @escaping () -> Void) {
         self.paths = paths
         self.account = account
         self.options = options
         self.selectedID = selectedID
         self.strings = strings
         self.didChange = didChange
+        self.reconciliation = reconciliation
         _draft = State(initialValue: ProductDraft(currency: account.defaultCurrency, startOn: options.today))
     }
 
@@ -621,16 +624,19 @@ private struct AccountProductSheet: View {
         if action == .terms, let product = detail?.product {
             issue = nil
             let reviewedPolicy = product.state == "open" ? policy : product.policy.input
-            review = .terms(.init(productId: product.id, expectedRevision: product.revision, terms: terms, policy: reviewedPolicy))
+            review = .terms(.init(reconciliationLink: reconciliation, productId: product.id,
+                                  expectedRevision: product.revision, terms: terms, policy: reviewedPolicy))
         } else if action == .valuation, let product = detail?.product {
             run {
                 let command = ProductValuationCommand(productId: product.id, amount: number(draft.amount) ?? "",
-                                                       observedAt: Date().formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+                                                       observedAt: Date().formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)),
+                                                       reconciliationLink: reconciliation)
                 let result: ProductValuationReview = try await AccountService.call(paths, .products, "preview_valuation", command)
                 review = .valuation(.init(command: command, mutationId: mutation,
                                           reviewedStateHash: result.preview.reviewedStateHash, token: result.token), result.preview)
             }
-        } else if let command = command() {
+        } else if var command = command() {
+            command.reconciliationLink = reconciliation
             run {
                 let result: ProductOperationPreview = try await AccountService.call(paths, .products, "preview", command)
                 review = .operation(.init(command: command, mutationId: mutation, reviewedStateHash: result.reviewedStateHash), result)

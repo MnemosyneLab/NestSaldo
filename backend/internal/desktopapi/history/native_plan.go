@@ -19,10 +19,11 @@ import (
 type ledgerOperation string
 
 const (
-	ledgerRecord ledgerOperation = "record"
-	ledgerUndo   ledgerOperation = "undo"
-	ledgerFix    ledgerOperation = "fix"
-	ledgerRepeat ledgerOperation = "repeat"
+	ledgerRecord    ledgerOperation = "record"
+	ledgerReconcile ledgerOperation = "record_reconciliation"
+	ledgerUndo      ledgerOperation = "undo"
+	ledgerFix       ledgerOperation = "fix"
+	ledgerRepeat    ledgerOperation = "repeat"
 )
 
 type LedgerPreviewRequest struct {
@@ -41,6 +42,7 @@ type ledgerPlan struct {
 	activityID            domain.ActivityID
 	command               any
 	cashBalance           *application.CashBalancePlan
+	link                  *domain.ReconciliationLink
 	undoTime              time.Time
 	token, mutation, hash string
 	expires               time.Time
@@ -54,7 +56,7 @@ func (s *Service) PreviewLedgerChange(ctx context.Context, request LedgerPreview
 	var id domain.ActivityID
 	var err error
 	switch request.Operation {
-	case ledgerRecord:
+	case ledgerRecord, ledgerReconcile:
 		if request.ActivityID != "" {
 			return LedgerPreviewDTO{}, invalidLedgerPlan("activityId", "a new activity has no source")
 		}
@@ -83,8 +85,12 @@ func (s *Service) PreviewLedgerChange(ctx context.Context, request LedgerPreview
 	if !slices.Contains(nativeCommandKinds, command.Kind) {
 		return LedgerPreviewDTO{}, invalidLedgerPlan("kind", "this activity kind is unavailable for recording")
 	}
-	if command.ReconciliationLink != nil || command.MutationID != "" || !nativeInvestmentIdentitiesAllowed(command) {
+	linked := request.Operation == ledgerReconcile
+	if linked != (command.ReconciliationLink != nil) || command.MutationID != "" || !nativeInvestmentIdentitiesAllowed(command) {
 		return LedgerPreviewDTO{}, invalidLedgerPlan("command", "the activity uses an unsupported link or identity")
+	}
+	if linked && !slices.Contains([]ChangeCommandKind{ChangeMoneyAdded, ChangeMoneyRemoved, ChangeValueUpdate, ChangePositionImport}, command.Kind) {
+		return LedgerPreviewDTO{}, invalidLedgerPlan("kind", "this activity kind is unavailable for linked reconciliation")
 	}
 	command.Reason = strings.TrimSpace(command.Reason)
 	if isCardReason(command.Reason) {
@@ -108,6 +114,10 @@ func (s *Service) PreviewLedgerChange(ctx context.Context, request LedgerPreview
 		return LedgerPreviewDTO{}, invalidLedgerPlan("reason", "choose an ordinary cash reason")
 	}
 	plan := ledgerPlan{operation: request.Operation, activityID: id}
+	if linked {
+		link := *command.ReconciliationLink
+		plan.link = &link
+	}
 	build := func(ctx context.Context) (any, error) {
 		household, timezone, err := s.resolveHistoryContext(ctx)
 		if err != nil {
@@ -131,6 +141,9 @@ func (s *Service) PreviewLedgerChange(ctx context.Context, request LedgerPreview
 		result, plan.token, err = s.app.PreviewChangeGuardedWith(ctx, build)
 	}
 	if err != nil {
+		return LedgerPreviewDTO{}, apierror.Wrap(err)
+	}
+	if err := s.app.ValidateReconciliationCommandLink(ctx, plan.link, plan.command, result); err != nil {
 		return LedgerPreviewDTO{}, apierror.Wrap(err)
 	}
 	return s.saveLedgerPlan(plan, &command, result)
@@ -225,6 +238,9 @@ func (s *Service) ConfirmLedgerChange(ctx context.Context, planID string) (wire.
 	case plan.operation == ledgerRepeat:
 		result, err = s.app.RecordRepeatChangeGuarded(ctx, plan.activityID, plan.command, plan.mutation, plan.hash, plan.token)
 	default:
+		if plan.link != nil {
+			ctx = domain.WithReconciliationLink(ctx, plan.link)
+		}
 		result, err = s.app.RecordChangeGuarded(ctx, plan.command, plan.mutation, plan.hash, plan.token)
 	}
 	if err != nil {
