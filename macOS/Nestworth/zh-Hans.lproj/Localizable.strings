@@ -1877,3 +1877,5 @@
 "catalog.pageFilter.enabled" = "开启";
 "catalog.pageFilter.disabled" = "关闭";
 "catalog.pageFilter.moreActions" = "更多操作";
+"catalog.investment.backToList" = "返回投资资产列表";
+"catalog.account.backToList" = "返回账户列表";

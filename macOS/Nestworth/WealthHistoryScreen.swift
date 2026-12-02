@@ -331,7 +331,7 @@ struct WealthHistoryScreen: View {
     }
 
     private func moreDateActions(_ context: WealthHistoryContext, compact: Bool) -> some View {
-        Menu {
+        PageActionMenu(title: strings.catalog("catalog.pageFilter.moreActions"), symbol: "ellipsis", iconOnly: true) {
             if compact, let dates = context.dates, let days = context.closedDays {
                 Button(strings.history("previousDay")) { stepDay(-1, context: context, dates: dates) }
                     .disabled(navigation.day == days.lowerBound)
@@ -351,19 +351,15 @@ struct WealthHistoryScreen: View {
                 Button(strings.asset("openPeriodChanges")) { openAssetChanges(range, nil) }
                     .accessibilityIdentifier("wealth-history-open-asset-changes")
             }
-        } label: {
-            PageActionLabel(title: strings.catalog("catalog.pageFilter.moreActions"), symbol: "ellipsis", iconOnly: true)
         }
-        .menuIndicator(.hidden)
-        .menuStyle(.borderedButton)
-        .help(strings.catalog("catalog.pageFilter.moreActions"))
         .accessibilityIdentifier("history-more-actions")
     }
 
     @ViewBuilder
     private func comparisonControls(_ context: WealthHistoryContext) -> some View {
         if let dates = context.dates, context.closedDays != nil, navigation.day != "current" {
-            Menu {
+            let title = navigation.comparison.map { dateLabel($0, context: context) } ?? strings.history("compare")
+            PageActionMenu(title: title, symbol: "calendar.badge.plus") {
                 Button(strings.history("compareDate")) {
                     draftDay = navigation.comparison.flatMap(dates.day) ?? navigation.day.flatMap(dates.day)
                         ?? dates.day(context.lastClosedDate)
@@ -373,12 +369,7 @@ struct WealthHistoryScreen: View {
                 if navigation.comparison != nil {
                     Button(strings.history("removeComparison")) { navigation.comparison = nil }
                 }
-            } label: {
-                PageActionLabel(title: navigation.comparison.map { dateLabel($0, context: context) } ?? strings.history("compare"),
-                                symbol: "calendar.badge.plus")
             }
-            .menuStyle(.borderedButton)
-            .help(strings.history("compare"))
             .accessibilityLabel(strings.history("compare"))
             .accessibilityValue(navigation.comparison.map { dateLabel($0, context: context) } ?? "")
             .accessibilityIdentifier("history-comparison")

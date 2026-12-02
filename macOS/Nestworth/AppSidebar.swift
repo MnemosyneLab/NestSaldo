@@ -292,7 +292,6 @@ struct AppSidebar: View {
                 .mainPage(strings: strings)
         case .directory:
             DirectoryScreen(paths: paths, strings: strings, openAccount: openAccount, navigation: directoryNavigation)
-                .mainPage(strings: strings)
         case .componentPreview:
             ComponentPreviewScreen(strings: strings, navigation: previewNavigation)
         default:

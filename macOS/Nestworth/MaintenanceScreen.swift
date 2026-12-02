@@ -333,7 +333,7 @@ struct MaintenanceScreen: View {
         .help(strings.maintenance("rescan"))
         .disabled(navigation.checking)
         .accessibilityIdentifier("maintenance-rescan")
-        Menu {
+        PageActionMenu(title: strings.maintenance("updateActions"), symbol: "wrench.and.screwdriver") {
             Button(strings.maintenance("previewLatest")) {
                 openReview(.market(MarketSyncRequest(scope: "repair_all", latestOnly: true)))
             }
@@ -344,11 +344,7 @@ struct MaintenanceScreen: View {
                 openReview(.market(MarketSyncRequest(scope: "repair_all", forceRecheck: true, latestOnly: true)))
             }
             .accessibilityIdentifier("maintenance-review-force")
-        } label: {
-            PageActionLabel(title: strings.maintenance("updateActions"), symbol: "wrench.and.screwdriver")
         }
-        .menuStyle(.borderedButton)
-        .help(strings.maintenance("updateActions"))
         .accessibilityIdentifier("maintenance-actions")
     }
 

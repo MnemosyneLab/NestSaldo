@@ -139,6 +139,7 @@ struct LedgerScreen: View {
 
     private static let regularRecordsWidth: CGFloat = 660
     private static let sideDetailWidth: CGFloat = 320
+    private static var detailSplitWidth: CGFloat { regularRecordsWidth + sideDetailWidth + 1 }
     private static let dateColumnWidth: CGFloat = 110
     private static let kindColumnWidth: CGFloat = 120
     private static let amountColumnWidth: CGFloat = 250
@@ -166,7 +167,7 @@ struct LedgerScreen: View {
             if let paths {
                 GeometryReader { geometry in
                     let showsDetail = navigation.showDetail && navigation.selection != nil
-                    let split = showsDetail && geometry.size.width >= Self.regularRecordsWidth + Self.sideDetailWidth + 1
+                    let split = showsDetail && geometry.size.width >= Self.detailSplitWidth
                     let overlay = showsDetail && !split
                     let recordsWidth = geometry.size.width - (split ? Self.sideDetailWidth + 1 : 0)
                     ZStack {
@@ -228,12 +229,19 @@ struct LedgerScreen: View {
                                  detail: strings.text(.ledgerUnconfiguredDetail)) {}
             }
         }
-        .mainPage(strings: strings, filters: appliedFilters, clearFilters: clearFilters) {
+        .mainPage(strings: strings, back: detailBack, filters: appliedFilters, clearFilters: clearFilters) {
             if paths != nil {
                 filters
                 addButton
             }
         }
+    }
+
+    private var detailBack: PageBackAction? {
+        guard navigation.showDetail && navigation.selection != nil else { return nil }
+        return PageBackAction(title: strings.ledger("closeDetail"), id: "ledger-detail-back",
+                              belowWidth: Self.detailSplitWidth, closesOnEscape: true,
+                              replacesPageActions: true, action: closeDetail)
     }
 
     private func recordsSurface(_ paths: LedgerPaths, compact: Bool) -> some View {
@@ -497,32 +505,25 @@ struct LedgerScreen: View {
 
     private func detailSurface(compact: Bool) -> some View {
         VStack(spacing: 0) {
-            HStack {
-                if compact {
-                    Button(action: closeDetail) {
-                        Label(strings.text(.ledgerActivity), systemImage: "chevron.backward")
-                    }
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("ledger-detail-back")
-                    Spacer()
-                } else {
+            if !compact {
+                HStack {
                     Spacer()
                     let label = strings.ledger("closeDetail")
                     Button(action: closeDetail) {
-                        Label(label, systemImage: "xmark")
-                            .labelStyle(.iconOnly)
+                        Label(label, systemImage: "xmark").labelStyle(.iconOnly)
                     }
                     .keyboardShortcut(.cancelAction)
                     .help(label)
                     .accessibilityIdentifier("ledger-detail-close")
                 }
+                .padding(12)
+                Divider()
             }
-            .padding(12)
-            Divider()
             if let selection = selectedDetail {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) { activityDetail(selection) }
-                        .padding(16)
+                        .padding(compact ? MainPageLayout.inset : 16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .accessibilityIdentifier("ledger-detail")
 #if DEBUG
@@ -661,12 +662,13 @@ struct LedgerScreen: View {
     }
 
     private func exactRow(_ title: String, _ value: String, raw: String? = nil) -> some View {
-        LabeledContent(title) {
+        DetailFactRow(label: title) {
             Text(value).monospacedDigit()
                 .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
                 .help(raw ?? value)
         }
+        .frame(maxWidth: MainPageLayout.factsWidth, alignment: .leading)
     }
 
     private func accountsLabel(_ activity: LedgerActivity) -> String {

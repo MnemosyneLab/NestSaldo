@@ -140,16 +140,16 @@ struct AccountsScreen: View {
         Group {
             if let paths {
                 GeometryReader { geometry in
-                    let compact = geometry.size.width < 690
+                    let compact = geometry.size.width < MainPageLayout.compactWidth
                     if compact && navigation.showCompactDetail && navigation.selectedID != nil {
-                        detailPane(compact: true)
+                        detailPane
                     } else {
                         HStack(spacing: 0) {
                             listPane
                                 .frame(width: compact ? nil : min(340, max(270, geometry.size.width * 0.35)))
                             if !compact {
                                 Divider()
-                                detailPane(compact: false)
+                                detailPane
                             }
                         }
                     }
@@ -205,7 +205,7 @@ struct AccountsScreen: View {
                                  detail: strings.text(.ledgerUnconfiguredDetail)) {}
             }
         }
-        .mainPage(strings: strings, filters: appliedFilters, clearFilters: clearFilters) {
+        .mainPage(strings: strings, back: detailBack, filters: appliedFilters, clearFilters: clearFilters) {
             if paths != nil {
                 PageFilterButton(strings: strings, count: appliedFilters.count, id: "accounts-filters") {
                     filterDraft = navigation.filter
@@ -221,6 +221,12 @@ struct AccountsScreen: View {
                 .accessibilityIdentifier("accounts-new")
             }
         }
+    }
+
+    private var detailBack: PageBackAction? {
+        guard navigation.showCompactDetail && navigation.selectedID != nil else { return nil }
+        return PageBackAction(title: strings.account("backToList"), id: "account-detail-back",
+                              belowWidth: MainPageLayout.compactWidth, action: showAccountList)
     }
 
     private var searchTerms: [Substring] { navigation.query.split(whereSeparator: \.isWhitespace) }
@@ -448,19 +454,8 @@ struct AccountsScreen: View {
         }
     }
 
-    private func detailPane(compact: Bool) -> some View {
+    private var detailPane: some View {
         VStack(spacing: 0) {
-            if compact {
-                HStack {
-                    Button(action: showAccountList) {
-                        Label(strings.text(.accounts), systemImage: "chevron.backward")
-                    }
-                    .accessibilityIdentifier("account-detail-back")
-                    Spacer()
-                }
-                .padding(.horizontal, 18).padding(.vertical, 10)
-                Divider()
-            }
             if outsideSelection && !navigation.openedDirectly {
                 ProductStateView(title: strings.account("outsideSelection"), symbol: "line.3.horizontal.decrease.circle",
                                  detail: strings.account("outsideSelection.detail"),
@@ -476,8 +471,8 @@ struct AccountsScreen: View {
                         }
                         accountDetail(selection)
                     }
-                    .padding(20)
-                    .frame(maxWidth: 780)
+                    .padding(MainPageLayout.inset)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .scrollTargetLayout()
                 }
                 .scrollPosition(id: $navigation.detailScrollID)
@@ -597,6 +592,7 @@ struct AccountsScreen: View {
                     Text(note).textSelection(.enabled)
                 }
             }
+            .frame(maxWidth: MainPageLayout.factsWidth, alignment: .leading)
         }
         .id("account-info")
     }
@@ -646,13 +642,12 @@ struct AccountsScreen: View {
                         .accessibilityIdentifier("account-value-date")
                 }
             }
+            .frame(maxWidth: MainPageLayout.factsWidth, alignment: .leading)
         }
     }
 
     private func amountRow(_ title: String, amount: Money?, partial: Bool = false, id: String = "") -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title)
-            Spacer(minLength: 4)
+        DetailFactRow(label: title) {
             VStack(alignment: .trailing, spacing: 3) {
                 Text(amount?.display(strings) ?? strings.text(.unavailable))
                     .monospacedDigit()

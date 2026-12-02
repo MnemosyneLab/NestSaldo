@@ -41,6 +41,8 @@ final class InvestmentNavigation: ObservableObject {
 }
 
 struct InvestmentsScreen: View {
+    private static let factColumnWidth: CGFloat = 325
+
     let paths: LedgerPaths?
     let strings: AppLocalization
     @ObservedObject var navigation: InvestmentNavigation
@@ -101,7 +103,7 @@ struct InvestmentsScreen: View {
                     if navigation.showDetail, navigation.selectedID != nil {
                         instrumentDetail
                     } else {
-                        investments(paths, compact: geometry.size.width < 690)
+                        investments(paths, compact: geometry.size.width < MainPageLayout.compactWidth)
                     }
                 }
                 .task(id: query) { await load(paths, query: query) }
@@ -134,10 +136,17 @@ struct InvestmentsScreen: View {
                                  detail: strings.text(.ledgerUnconfiguredDetail)) {}
             }
         }
-        .mainPage(strings: strings, filters: navigation.showDetail ? [] : appliedFilters, clearFilters: clearFilters) {
-            if paths != nil && !navigation.showDetail {
-                filterButton
-                recordButton
+        .mainPage(strings: strings, back: detailBack,
+                  filters: navigation.showDetail ? [] : appliedFilters, clearFilters: clearFilters) {
+            if paths != nil {
+                if navigation.showDetail {
+                    if let selection, selection.instrument.archivedAt == nil, selection.instrument.managedProductId == nil {
+                        recordInstrument(selection.instrument.id)
+                    }
+                } else {
+                    filterButton
+                    recordButton
+                }
             }
         }
     }
@@ -178,19 +187,31 @@ struct InvestmentsScreen: View {
 #endif
     }
 
+    private var detailBack: PageBackAction? {
+        guard navigation.showDetail && navigation.selectedID != nil else { return nil }
+        return PageBackAction(title: strings.investment("backToList"), id: "investment-detail-back") {
+            navigation.showDetail = false
+        }
+    }
+
     private var recordButton: some View {
-        Menu {
+        PageActionMenu(title: strings.investment("add"), symbol: "plus") {
             Button(strings.investment("entry.title")) { entry = Entry(accountID: navigation.accountID) }
                 .accessibilityIdentifier("investments-record")
             Button(strings.investment("newInstrument")) { addInstrument = true }
                 .accessibilityIdentifier("investments-new-instrument")
-        } label: {
-            PageActionLabel(title: strings.investment("add"), symbol: "plus")
         }
-        .menuStyle(.borderedButton)
         .disabled(options == nil)
-        .help(strings.investment("add"))
         .accessibilityIdentifier("investments-add")
+    }
+
+    private func recordInstrument(_ id: String) -> some View {
+        Button { entry = Entry(instrumentID: id, accountID: navigation.accountID) } label: {
+            PageActionLabel(title: strings.investment("entry.title"), symbol: "plus")
+        }
+        .disabled(options == nil)
+        .help(strings.investment("entry.title"))
+        .accessibilityIdentifier("investment-detail-record")
     }
 
     private var search: some View {
@@ -414,102 +435,123 @@ struct InvestmentsScreen: View {
         return MoneyText.basisPoints(basis, strings: strings)
     }
 
+    @ViewBuilder
     private var instrumentDetail: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button { navigation.showDetail = false } label: {
-                Label(strings.text(.investmentAssets), systemImage: "chevron.backward")
-            }
-            .accessibilityIdentifier("investment-detail-back")
-            .padding(.horizontal, 18).padding(.vertical, 11)
-            Divider()
-            if let selection {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 15) {
-                        detailHeader(selection)
-                        Picker(strings.investment("detail"), selection: $navigation.detailTab) {
-                            ForEach(InvestmentNavigation.DetailTab.allCases, id: \.self) { tab in
-                                Text(strings.investment(tab.rawValue)).tag(tab)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .accessibilityIdentifier("investment-detail-tabs")
-                        switch navigation.detailTab {
-                        case .holdings: positions(selection)
-                        case .prices: prices(selection)
-                        case .activity: related(selection.instrument.id)
+        if let selection {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 15) {
+                    detailHeader(selection)
+                    Picker(strings.investment("detail"), selection: $navigation.detailTab) {
+                        ForEach(InvestmentNavigation.DetailTab.allCases, id: \.self) { tab in
+                            Text(strings.investment(tab.rawValue)).tag(tab)
                         }
                     }
-                    .padding(18)
-                    .frame(maxWidth: 860)
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(maxWidth: 420, alignment: .leading)
+                    .accessibilityIdentifier("investment-detail-tabs")
+                    switch navigation.detailTab {
+                    case .holdings: positions(selection)
+                    case .prices: prices(selection)
+                    case .activity: related(selection.instrument.id)
+                    }
                 }
-                .accessibilityIdentifier("investment-detail")
-#if DEBUG
-                .task(id: selection.instrument.id) { await QAWindowCapture.captureIfRequested(suffix: "investment-detail") }
-#endif
-            } else if detailFailed {
-                ProductStateView(title: strings.investment("failed"), symbol: "exclamationmark.triangle",
-                                 detail: strings.investment("failed.detail")) {
-                    Button(strings.text(.retry)) { revision += 1 }
-                }
-            } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(MainPageLayout.inset)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .accessibilityIdentifier("investment-detail")
+#if DEBUG
+            .task(id: selection.instrument.id) { await QAWindowCapture.captureIfRequested(suffix: "investment-detail") }
+#endif
+        } else if detailFailed {
+            ProductStateView(title: strings.investment("failed"), symbol: "exclamationmark.triangle",
+                             detail: strings.investment("failed.detail")) {
+                Button(strings.text(.retry)) { revision += 1 }
+            }
+        } else {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func detailHeader(_ detail: InvestmentDetail) -> some View {
         let instrument = detail.instrument
         let subtitle = [instrument.symbol, instrument.quoteCurrency].compactMap { $0 }.joined(separator: " · ")
-        return PageHeader(title: instrument.name, subtitle: subtitle) {
-            if instrument.archivedAt == nil && instrument.managedProductId == nil {
-                Button {
-                    entry = Entry(instrumentID: instrument.id, accountID: navigation.accountID)
-                } label: {
-                    Label(strings.investment("entry.title"), systemImage: "plus")
-                }
-                .buttonStyle(.bordered)
-                .disabled(options == nil)
-                .accessibilityIdentifier("investment-detail-record")
-            }
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(instrument.name)
+                .font(.title2.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("investment-detail-name")
+            Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     @ViewBuilder
     private func positions(_ detail: InvestmentDetail) -> some View {
         if let row = detail.position, !row.holdings.isEmpty {
-            SectionPanel {
-                VStack(alignment: .leading, spacing: 10) {
-                    LabeledContent(strings.investment("quantity")) { numberCell(MoneyText.quantity(row.amounts.quantity, strings: strings)).help(row.amounts.quantity) }
-                    LabeledContent(strings.investment("cost")) { moneyCell(row.amounts.totalCost) }
-                    LabeledContent(strings.investment("marketValue")) { moneyCell(row.amounts.currentValue) }
-                    LabeledContent(strings.investment("gain")) { moneyCell(row.amounts.unrealizedGain) }
-                    if row.amounts.valueMissingReason != nil {
-                        StatusBadge(label: strings.investment(row.priceEvidence == nil ? "noQuote" : "valueUnavailable"),
-                                    symbol: "exclamationmark.circle", tone: .warning)
-                    }
-                    if row.amounts.costMissingReason != nil {
-                        StatusBadge(label: strings.investment("costUnavailable"), symbol: "info.circle", tone: .warning)
-                    }
-                    if let evidence = row.priceEvidence {
-                        let timestamp = evidence.effectiveDate.map(strings.civilDate) ?? evidence.quotedAt.map(strings.accountDate)
-                        if let timestamp {
-                            Text(strings.text(.priceDate, timestamp)).font(.caption).foregroundStyle(.secondary)
-                        }
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 14) {
+                    positionSummary(row).frame(minWidth: 300, maxWidth: MainPageLayout.factsWidth)
+                    holdingCards(detail, row: row).frame(minWidth: 300)
+                }
+                VStack(alignment: .leading, spacing: 14) {
+                    positionSummary(row)
+                    holdingCards(detail, row: row)
+                }
+            }
+        } else {
+            Text(strings.investment("noPositions")).foregroundStyle(.secondary)
+                .accessibilityIdentifier("investment-no-positions")
+        }
+    }
+
+    private func positionSummary(_ row: InvestmentRow) -> some View {
+        SectionPanel {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(strings.investment("holdings")).font(.headline).accessibilityAddTraits(.isHeader)
+                DetailFactRow(label: strings.investment("quantity")) {
+                    numberCell(MoneyText.quantity(row.amounts.quantity, strings: strings)).help(row.amounts.quantity)
+                }
+                DetailFactRow(label: strings.investment("cost")) { moneyCell(row.amounts.totalCost) }
+                DetailFactRow(label: strings.investment("marketValue")) { moneyCell(row.amounts.currentValue) }
+                DetailFactRow(label: strings.investment("gain")) { moneyCell(row.amounts.unrealizedGain) }
+                if row.amounts.valueMissingReason != nil {
+                    StatusBadge(label: strings.investment(row.priceEvidence == nil ? "noQuote" : "valueUnavailable"),
+                                symbol: "exclamationmark.circle", tone: .warning)
+                }
+                if row.amounts.costMissingReason != nil {
+                    StatusBadge(label: strings.investment("costUnavailable"), symbol: "info.circle", tone: .warning)
+                }
+                if let evidence = row.priceEvidence {
+                    let timestamp = evidence.effectiveDate.map(strings.civilDate) ?? evidence.quotedAt.map(strings.accountDate)
+                    if let timestamp {
+                        ReferenceDateLabel(label: strings.text(.priceDate), value: timestamp,
+                                           id: "investment-price-reference-date", strings: strings)
                     }
                 }
             }
+            .frame(maxWidth: Self.factColumnWidth, alignment: .leading)
+        }
+    }
+
+    private func holdingCards(_ detail: InvestmentDetail, row: InvestmentRow) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
             ForEach(row.holdings) { holding in
                 SectionPanel {
                     VStack(alignment: .leading, spacing: 9) {
-                        HStack {
-                            Button(options?.disambiguatedAccount(holding.accountId, fallback: holding.accountName) ?? holding.accountName) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Button {
                                 openAccount(holding.accountId)
+                            } label: {
+                                Text(options?.disambiguatedAccount(holding.accountId, fallback: holding.accountName) ?? holding.accountName)
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                             .buttonStyle(.link)
                             .accessibilityIdentifier("investment-account-" + holding.accountId)
-                            Spacer()
+                            Spacer(minLength: 0)
                             if detail.instrument.managedProductId == nil && detail.instrument.archivedAt == nil,
                                let active = options?.holdings?.first(where: { $0.id == holding.id }), active.archivedAt == nil {
                                 Menu {
@@ -520,19 +562,21 @@ struct InvestmentsScreen: View {
                                     positionAction(.adjust, key: "entry.adjust", row: row, holding: holding)
                                 } label: {
                                     Label(strings.investment("positionActions"), systemImage: "ellipsis.circle")
+                                        .labelStyle(.iconOnly)
                                 }
                                 .menuStyle(.borderlessButton)
+                                .help(strings.investment("positionActions"))
                                 .accessibilityIdentifier("investment-position-actions-" + holding.id)
                             }
                         }
-                        LabeledContent(strings.investment("quantity")) { numberCell(MoneyText.quantity(holding.amounts.quantity, strings: strings)).help(holding.amounts.quantity) }
-                        LabeledContent(strings.investment("marketValue")) { moneyCell(holding.amounts.currentValue) }
+                        DetailFactRow(label: strings.investment("quantity")) {
+                            numberCell(MoneyText.quantity(holding.amounts.quantity, strings: strings)).help(holding.amounts.quantity)
+                        }
+                        DetailFactRow(label: strings.investment("marketValue")) { moneyCell(holding.amounts.currentValue) }
                     }
+                    .frame(maxWidth: Self.factColumnWidth, alignment: .leading)
                 }
             }
-        } else {
-            Text(strings.investment("noPositions")).foregroundStyle(.secondary)
-                .accessibilityIdentifier("investment-no-positions")
         }
     }
 
@@ -543,18 +587,33 @@ struct InvestmentsScreen: View {
         }
     }
 
-    @ViewBuilder
     private func prices(_ detail: InvestmentDetail) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 14) {
+                latestQuote(detail).frame(minWidth: 300, maxWidth: MainPageLayout.factsWidth)
+                quoteHistory(detail).frame(minWidth: 300)
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                latestQuote(detail)
+                quoteHistory(detail)
+            }
+        }
+    }
+
+    private func latestQuote(_ detail: InvestmentDetail) -> some View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 11) {
                 if let quote = detail.latestQuote {
-                    LabeledContent(strings.investment("latestQuote")) {
+                    DetailFactRow(label: strings.investment("latestQuote")) {
                         Text(MoneyText.unitPrice(quote.unitPrice, currency: quote.currency, strings: strings))
                             .help(quote.unitPrice).monospacedDigit()
                     }
-                    LabeledContent(strings.investment("quotedOn"),
-                                   value: quote.effectiveDate.map(strings.civilDate) ?? strings.accountDate(quote.quotedAt))
-                    LabeledContent(strings.investment("quoteSource"), value: strings.investmentLabel("quote", quote.sourceKind))
+                    DetailFactRow(label: strings.investment("quotedOn")) {
+                        Text(quote.effectiveDate.map(strings.civilDate) ?? strings.accountDate(quote.quotedAt))
+                    }
+                    DetailFactRow(label: strings.investment("quoteSource")) {
+                        Text(strings.investmentLabel("quote", quote.sourceKind))
+                    }
                     if quote.delayed {
                         StatusBadge(label: strings.investment("delayed"), symbol: "clock", tone: .warning)
                     }
@@ -563,50 +622,71 @@ struct InvestmentsScreen: View {
                         .accessibilityIdentifier("investment-no-quote")
                 }
             }
+            .frame(maxWidth: Self.factColumnWidth, alignment: .leading)
         }
-        Picker(strings.investment("quoteRange"), selection: $navigation.range) {
-            Text(strings.investment("range.30d")).tag("30d")
-            Text(strings.investment("range.1y")).tag("1y")
-            Text(strings.investment("range.all")).tag("all")
-        }
-        .pickerStyle(.segmented)
-        .accessibilityIdentifier("investment-range")
-        if detail.quoteSeries.points.isEmpty {
-            Text(strings.investment("noQuoteHistory")).foregroundStyle(.secondary)
-        } else {
-            SectionPanel {
-                LazyVStack(alignment: .leading, spacing: 8) {
-                    ForEach(Array(detail.quoteSeries.points.reversed().enumerated()), id: \.offset) { _, quote in
-                        LabeledContent(quote.effectiveDate.map(strings.civilDate) ?? strings.accountDate(quote.quotedAt)) {
-                            Text(quote.value + " " + (quote.currency ?? detail.instrument.quoteCurrency))
-                                .monospacedDigit()
+    }
+
+    private func quoteHistory(_ detail: InvestmentDetail) -> some View {
+        SectionPanel {
+            VStack(alignment: .leading, spacing: 11) {
+                Picker(strings.investment("quoteRange"), selection: $navigation.range) {
+                    Text(strings.investment("range.30d")).tag("30d")
+                    Text(strings.investment("range.1y")).tag("1y")
+                    Text(strings.investment("range.all")).tag("all")
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityIdentifier("investment-range")
+                if detail.quoteSeries.points.isEmpty {
+                    Text(strings.investment("noQuoteHistory")).foregroundStyle(.secondary)
+                } else {
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(detail.quoteSeries.points.reversed().enumerated()), id: \.offset) { _, quote in
+                            DetailFactRow(label: quote.effectiveDate.map(strings.civilDate) ?? strings.accountDate(quote.quotedAt)) {
+                                let currency = quote.currency ?? detail.instrument.quoteCurrency
+                                Text(MoneyText.unitPrice(quote.value, currency: currency, strings: strings))
+                                    .monospacedDigit().help(quote.value)
+                            }
+                            Divider().opacity(0.6)
                         }
                     }
                 }
             }
+            .frame(maxWidth: 590, alignment: .leading)
         }
     }
 
     private func related(_ instrumentID: String) -> some View {
-        VStack(alignment: .leading, spacing: 11) {
-            Button(strings.investment("openLedger")) { openLedger(instrumentID, nil) }
-                .buttonStyle(.link)
-                .accessibilityIdentifier("investment-open-ledger")
-            if activityFailed {
-                Text(strings.investment("failed")).foregroundStyle(.secondary)
-                Button(strings.text(.retry)) { activityRevision += 1 }
-            } else if let activity {
-                if activity.isEmpty { Text(strings.investment("noActivity")).foregroundStyle(.secondary) }
-                ForEach(activity) { item in
-                    Button { openLedger(instrumentID, item.id) } label: {
-                        LabeledContent(strings.ledgerLabel("kind", item.kind), value: strings.civilDate(item.effectiveLocalDate))
+        SectionPanel {
+            VStack(alignment: .leading, spacing: 11) {
+                Button(strings.investment("openLedger")) { openLedger(instrumentID, nil) }
+                    .buttonStyle(.link)
+                    .accessibilityIdentifier("investment-open-ledger")
+                if activityFailed {
+                    Text(strings.investment("failed")).foregroundStyle(.secondary)
+                    Button(strings.text(.retry)) { activityRevision += 1 }
+                } else if let activity {
+                    if activity.isEmpty { Text(strings.investment("noActivity")).foregroundStyle(.secondary) }
+                    ForEach(activity) { item in
+                        Divider().opacity(0.6)
+                        Button { openLedger(instrumentID, item.id) } label: {
+                            DetailFactRow(label: strings.ledgerLabel("kind", item.kind)) {
+                                HStack(spacing: 7) {
+                                    Text(strings.civilDate(item.effectiveLocalDate))
+                                        .monospacedDigit().foregroundStyle(.secondary)
+                                    Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                                }
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("investment-activity-" + item.id)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("investment-activity-" + item.id)
+                } else {
+                    ProgressView().controlSize(.small)
                 }
-            } else {
-                ProgressView().controlSize(.small)
             }
+            .frame(maxWidth: 520, alignment: .leading)
         }
     }
 

@@ -1877,3 +1877,5 @@
 "catalog.pageFilter.enabled" = "On";
 "catalog.pageFilter.disabled" = "Off";
 "catalog.pageFilter.moreActions" = "More Actions";
+"catalog.investment.backToList" = "Back to Investments";
+"catalog.account.backToList" = "Back to Accounts";

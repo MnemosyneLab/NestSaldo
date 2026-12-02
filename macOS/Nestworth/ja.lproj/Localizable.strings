@@ -1874,3 +1874,5 @@
 "catalog.pageFilter.enabled" = "オン";
 "catalog.pageFilter.disabled" = "オフ";
 "catalog.pageFilter.moreActions" = "その他の操作";
+"catalog.investment.backToList" = "投資資産一覧に戻る";
+"catalog.account.backToList" = "口座一覧に戻る";
