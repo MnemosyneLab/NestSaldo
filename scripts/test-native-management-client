@@ -2,7 +2,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
-kind="${1:?expected accounts, activity, investments, directory, local-data, preferences or external-mcp}"
+kind="${1:?expected accounts, activity, investments, maintenance, directory, local-data, preferences or external-mcp}"
 app="$root/macOS/Nestworth"
 scenarios=(complete empty)
 mutation_scenario=complete
@@ -23,6 +23,12 @@ case "$kind" in
         scenarios=(complete partial investment-trades accounts-empty)
         mutation_scenario=investment-trades
         cases=(complete partial mutate reopen accounts-empty) ;;
+    maintenance)
+        source=MaintenanceBridgeChecks
+        clients=("$app/MaintenanceClient.swift")
+        scenarios=(maintenance-manual maintenance-blocked maintenance-snapshot)
+        mutation_scenario=maintenance-manual
+        cases=(maintenance-manual reopen maintenance-blocked maintenance-snapshot) ;;
     directory)
         source=DirectoryBridgeChecks
         clients=("$app/DirectoryClient.swift")
@@ -67,7 +73,7 @@ run_checks() {
     for check in "${cases[@]}"; do
         scenario="$mutation_scenario"
         case "$check" in
-            complete|empty|partial|accounts-empty) scenario="$check" ;;
+            complete|empty|partial|accounts-empty|maintenance-*) scenario="$check" ;;
         esac
         NESTWORTHUI_DATABASE_PATH="$run/$scenario/ledger.sqlite3" \
         NESTWORTHUI_SETTINGS_PATH="$run/$scenario/preferences.json" "$build/checks" "$check"

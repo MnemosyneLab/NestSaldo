@@ -62,6 +62,7 @@ type SyncRequest struct {
 	CurrencyA    string
 	CurrencyB    string
 	ForceRecheck bool
+	LatestOnly   bool
 }
 
 func (r SyncRequest) Normalized() SyncRequest {
@@ -78,7 +79,8 @@ func (r SyncRequest) Normalized() SyncRequest {
 
 func (r SyncRequest) Equivalent(other SyncRequest) bool {
 	a, b := r.Normalized(), other.Normalized()
-	return a.Scope == b.Scope && a.InstrumentID == b.InstrumentID && a.CurrencyA == b.CurrencyA && a.CurrencyB == b.CurrencyB && a.ForceRecheck == b.ForceRecheck
+	return a.Scope == b.Scope && a.InstrumentID == b.InstrumentID && a.CurrencyA == b.CurrencyA && a.CurrencyB == b.CurrencyB &&
+		a.ForceRecheck == b.ForceRecheck && a.LatestOnly == b.LatestOnly
 }
 
 // SyncBlocker records a safe reason and optional evidence for one sync problem.
@@ -253,6 +255,23 @@ func (s *Service) previewMarketDataSync(ctx context.Context, request SyncRequest
 	if err != nil {
 		return SyncPlanPreview{}, err
 	}
+	if request.LatestOnly {
+		origin, err := s.HistoryOrigin(ctx)
+		if err != nil {
+			return SyncPlanPreview{}, err
+		}
+		if origin == nil {
+			return SyncPlanPreview{}, missingHistoryOrigin()
+		}
+		if work != nil {
+			work.household, work.zone = household.ID, origin.Timezone
+		}
+		preview := SyncPlanPreview{AsOf: s.clock(), ConfigRevision: domain.MarketDataResolverPolicy, Scope: request}
+		if err := s.addLatestSyncPlan(ctx, request, work, &preview); err != nil {
+			return SyncPlanPreview{}, err
+		}
+		return preview, nil
+	}
 	plan, err := s.PlanHistorySync(ctx, HistorySyncOptions{ForceRecheck: request.ForceRecheck})
 	if err != nil {
 		return SyncPlanPreview{}, err
@@ -314,25 +333,9 @@ func (s *Service) previewMarketDataSync(ctx context.Context, request SyncRequest
 			preview.Items = append(preview.Items, s.syncHistoryDetail(ctx, household.ID, fxIdentityKey(task.identity), task.identity.ProviderKey, task.rng))
 		}
 	}
-	targets, err := s.syncLatestTargets(ctx, request)
-	if err != nil {
+	if err := s.addLatestSyncPlan(ctx, request, work, &preview); err != nil {
 		return SyncPlanPreview{}, err
 	}
-	if work != nil {
-		work.latest = targets
-	}
-	for _, target := range targets {
-		preview.Items = append(preview.Items, refreshDetail(target))
-		if target.skip {
-			continue
-		}
-		if target.kind == RefreshInstrumentTarget {
-			preview.LatestInstrumentCount++
-		} else {
-			preview.LatestFXCount++
-		}
-	}
-	preview.EstimatedRequestCount += s.latestRequestEstimate(ctx, targets)
 	state, err := s.repository.DailySnapshotState(ctx, household.ID)
 	if err != nil {
 		return SyncPlanPreview{}, err
@@ -359,6 +362,35 @@ func (s *Service) previewMarketDataSync(ctx context.Context, request SyncRequest
 		}
 	}
 	return preview, nil
+}
+
+func (s *Service) addLatestSyncPlan(ctx context.Context, request SyncRequest, work *marketSyncWork, preview *SyncPlanPreview) error {
+	targets, err := s.syncLatestTargets(ctx, request)
+	if err != nil {
+		return err
+	}
+	if request.LatestOnly {
+		targets, err = s.approveLatestTargets(ctx, targets, preview)
+		if err != nil {
+			return err
+		}
+	}
+	if work != nil {
+		work.latest = targets
+	}
+	for _, target := range targets {
+		preview.Items = append(preview.Items, refreshDetail(target))
+		if target.skip {
+			continue
+		}
+		if target.kind == RefreshInstrumentTarget {
+			preview.LatestInstrumentCount++
+		} else {
+			preview.LatestFXCount++
+		}
+	}
+	preview.EstimatedRequestCount += s.latestRequestEstimate(ctx, targets)
+	return nil
 }
 
 func validateSyncRequest(request SyncRequest) error {
@@ -647,6 +679,13 @@ type instrumentHistoryTask struct {
 // A different scope is not scheduled and is not silently merged.
 func (s *Service) StartMarketDataSync(ctx context.Context, request SyncRequest) (SyncStartResult, error) {
 	request = request.Normalized()
+	if request.LatestOnly {
+		plan, err := s.ReviewMarketDataSync(ctx, request)
+		if err != nil {
+			return SyncStartResult{}, err
+		}
+		return s.ConfirmMarketDataSync(ctx, request, plan.ReviewID)
+	}
 	preview, err := s.PreviewMarketDataSync(ctx, request)
 	if err != nil {
 		return SyncStartResult{}, err
@@ -689,6 +728,10 @@ func (s *Service) admitMarketDataSync(preview SyncPlanPreview, household domain.
 	workspace := s.workspaceIdentity()
 	epoch := s.refreshEpoch.Load()
 	planRevision := preview.ConfigRevision
+	targetCount := preview.InstrumentTargets + preview.FXTargets
+	if request.LatestOnly {
+		targetCount = preview.LatestInstrumentCount + preview.LatestFXCount
+	}
 	if work != nil {
 		planRevision = preview.ReviewID
 		workspace, epoch = work.workspace, work.epoch
@@ -708,7 +751,7 @@ func (s *Service) admitMarketDataSync(preview SyncPlanPreview, household domain.
 			Outcome:             SyncOutcomeRunning,
 			Scope:               request,
 			EstimatedRequests:   preview.EstimatedRequestCount,
-			TargetCount:         preview.InstrumentTargets + preview.FXTargets,
+			TargetCount:         targetCount,
 			SnapshotDaysPlanned: preview.SnapshotWorkEstimate,
 			Prerequisites:       append([]SyncBlocker(nil), preview.Unresolved...),
 			Blockers:            append([]SyncBlocker(nil), preview.Unresolved...),

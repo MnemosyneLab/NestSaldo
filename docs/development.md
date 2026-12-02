@@ -299,6 +299,44 @@ and confirmation. It records holdings, quantity observations, quote source
 and timestamp, exact trade effects, cash values and activity receipts.
 Keep native screenshots and the bridge results with the run evidence.
 
+## Native Data Maintenance QA
+
+The focused checks use the production Swift/C/Go paths and isolated
+synthetic data. No provider credentials are needed for these cases.
+
+```sh
+scripts/test-native-maintenance
+
+qa_run="$(scripts/native-accounts-qa prepare maintenance maintenance-manual maintenance-blocked maintenance-snapshot)"
+scripts/native-accounts-qa run \
+  "$PWD/.build/native-accounts/Build/Products/Debug/Nestworth QA.app" \
+  "$qa_run" maintenance-manual maintenance-manual-reopen maintenance-blocked maintenance-snapshot
+```
+
+Use the health scan to find the exact target IDs and civil dates in each
+run's `*-go.json` evidence. The manual ledger has a missing CNY instrument
+price and a missing EUR-to-CNY rate. Review and cancel before submitting
+any work. Save the instrument as CNY 7.1256 on the missing price date.
+Recheck and verify the EUR gap remains. For a partial local repair, confirm
+only a reviewed plan that shows zero provider requests. Then record EUR
+to CNY 8.1234 at the opening anchor date given by the scan. Verify the
+direction before saving. Recalculate the outdated closed dates, check
+the complete CNY 284.5936 net worth, then reopen the same ledger.
+
+The blocked ledger holds one unpriced Agent-only instrument. Verify that
+the health detail keeps the gap visible without offering an automatic
+repair or manual substitute. The snapshot ledger has one outdated,
+fully priced date after correcting Equity A from CNY 20 to CNY 20.25.
+Review that date and cancel, then create a fresh review and confirm
+exactly that day. Recheck its health and verify the new snapshot revision
+changes the net worth from CNY 115 to CNY 115.25.
+
+Use `scripts/native-accounts-qa readback` around preview, cancellation,
+writes and reopening. It records quote IDs and sources, retained FX
+direction, snapshot state and revisions, and ledger rows for comparison.
+The focused Go tests use deterministic fake providers for bounded partial
+outcomes. Provider behavior on the network has separate acceptance.
+
 ## Native first-launch QA
 
 Generate a native backup from the isolated Local Data fixture, then use its

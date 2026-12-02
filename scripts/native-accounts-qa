@@ -13,9 +13,10 @@ usage: native-accounts-qa prepare [LABEL [EXTRA_FIXTURE ...]]
        native-accounts-qa readback RUN_DIR CASE LABEL
 
 Cases: empty, complete, reopen, partial, zh-Hans, zh-Hant, ja.
-Extra fixtures: activity-page, activity-funding, investment-trades.
+Extra fixtures: activity-page, activity-funding, investment-trades,
+maintenance-manual, maintenance-blocked, maintenance-snapshot.
 Use reopen for a second launch of the same complete ledger.
-Use activity-funding-narrow to reopen the activity-funding fixture in a narrow window.
+Use activity-funding-narrow or maintenance-manual-reopen to reopen the matching ledger in a narrow window.
 USAGE
     exit 2
 }
@@ -35,6 +36,10 @@ case_config() {
         activity-funding) scenario=activity-funding ;;
         activity-funding-narrow) seed=activity-funding; scenario=activity-funding; window=narrow ;;
         investment-trades) scenario=investment-trades ;;
+        maintenance-manual) scenario=maintenance-manual ;;
+        maintenance-manual-reopen) seed=maintenance-manual; scenario=maintenance-manual; appearance=dark; window=narrow ;;
+        maintenance-blocked) scenario=maintenance-blocked; appearance=dark; window=narrow ;;
+        maintenance-snapshot) scenario=maintenance-snapshot ;;
         zh-Hans) locale=zh-CN; appearance=dark; window=narrow ;;
         zh-Hant) locale=zh-TW; window=narrow ;;
         ja) locale=ja; appearance=dark ;;
@@ -111,8 +116,27 @@ with closing(sqlite3.connect(database.as_uri() + read_only, uri=True)) as db, db
             FROM holding_quantity_values ORDER BY holding_id, effective_at, created_at, id
             """),
         "instrument_quotes": rows("""
-            SELECT instrument_id, unit_price, currency, quoted_at, effective_date, source_kind
+            SELECT id, instrument_id, unit_price, currency, quoted_at, effective_date, source_kind
             FROM instrument_quotes ORDER BY instrument_id, quoted_at, id
+            """),
+        "instrument_sources": rows("""
+            SELECT id, name, quote_currency, quote_source FROM instruments ORDER BY id
+            """),
+        "fx_quotes": rows("""
+            SELECT id, base_currency, quote_currency, rate, source_kind, quoted_at, effective_date
+            FROM fx_quotes ORDER BY base_currency, quote_currency, quoted_at, id
+            """),
+        "fx_sources": rows("""
+            SELECT currency_a, currency_b, source_kind FROM fx_preferences ORDER BY currency_a, currency_b
+            """),
+        "snapshot_state": rows("""
+            SELECT dirty_from, dirty_to, last_completed_closed_on, input_generation, resolver_policy_version
+            FROM history_snapshot_state ORDER BY household_id
+            """),
+        "snapshots": rows("""
+            SELECT id, local_date, revision, assets_amount, liabilities_amount, net_worth_amount,
+                   currency, complete, component_count, missing_count, content_hash
+            FROM daily_valuation_snapshots ORDER BY local_date, revision
             """),
         "activities": rows("""
             SELECT id, kind, reason, effective_at, effective_local_date, note, reverses_activity_id,
@@ -147,7 +171,8 @@ case "${1:-}" in
     prepare)
         for extra in "${@:3}"; do
             case "$extra" in
-                activity-page|activity-funding|investment-trades) cases+=("$extra") ;;
+                activity-page|activity-funding|investment-trades|maintenance-manual|maintenance-blocked|maintenance-snapshot)
+                    cases+=("$extra") ;;
                 *) usage ;;
             esac
         done

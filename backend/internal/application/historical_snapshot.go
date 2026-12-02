@@ -351,51 +351,20 @@ func snapshotItemBaseAmountString(item domain.DailyValuationSnapshotItem) string
 }
 
 func (s *Service) RebuildHistoricalSnapshots(ctx context.Context, startDate, endDate string) (int, error) {
-	start, err := time.Parse("2006-01-02", startDate)
-	if err != nil {
-		return 0, &domain.Error{Code: domain.ErrValidation, Field: "dateRange", Message: "snapshot date range is invalid"}
-	}
-	end, err := time.Parse("2006-01-02", endDate)
-	if err != nil || end.Before(start) {
-		return 0, &domain.Error{Code: domain.ErrValidation, Field: "dateRange", Message: "snapshot date range is invalid"}
-	}
-	if end.Sub(start) > 30*24*time.Hour {
-		return 0, &domain.Error{Code: domain.ErrValidation, Field: "dateRange", Message: "a snapshot rebuild is limited to 31 days"}
-	}
-	origin, err := s.HistoryOrigin(ctx)
+	start, end, err := snapshotDateBounds(startDate, endDate)
 	if err != nil {
 		return 0, err
 	}
-	if origin == nil {
-		return 0, &domain.Error{Code: domain.ErrMissingHistoryOrigin, Message: "ledger history origin is missing"}
+	if end.After(start.AddDate(0, 0, snapshotChunkDays-1)) {
+		return 0, &domain.Error{Code: domain.ErrValidation, Field: "dateRange", Message: "a snapshot rebuild is limited to 31 days"}
 	}
-	location, err := time.LoadLocation(origin.Timezone)
+	origin, location, err := s.snapshotRebuildContext(ctx, startDate, endDate)
 	if err != nil {
-		return 0, &domain.Error{Code: domain.ErrHistoryTimezoneRequired, Message: "stored Household timezone is invalid"}
+		return 0, err
 	}
-	if startDate < origin.StartedAt.In(location).Format("2006-01-02") || endDate >= s.clock().In(location).Format("2006-01-02") {
-		return 0, &domain.Error{Code: domain.ErrInvalidChangeTime, Field: "dateRange", Message: "snapshot range must contain closed dates on or after the Starting point"}
-	}
-	// Preflight every UTC label before writing. A date-line jump leaves a gap;
-	// resolving local midnights would normalize it into a different date.
-	dates := make([]string, 0, 31)
-	var cutoff time.Time
-	for day := start; !day.After(end); day = day.AddDate(0, 0, 1) {
-		if err := ctx.Err(); err != nil {
-			return 0, err
-		}
-		resolved, resolveErr := historicalOverviewDayCutoff(day, location)
-		if nonexistentHistoricalCivilDate(resolveErr) {
-			continue
-		}
-		if resolveErr != nil {
-			return 0, resolveErr
-		}
-		cutoff = resolved
-		dates = append(dates, day.Format("2006-01-02"))
-	}
-	if len(dates) == 0 {
-		return 0, nil
+	dates, cutoff, err := snapshotRebuildDates(ctx, start, end, location)
+	if err != nil || len(dates) == 0 {
+		return 0, err
 	}
 	batch, err := s.repository.LoadHistoricalSnapshotBatch(ctx, origin.HouseholdID, cutoff)
 	if err != nil {
@@ -421,6 +390,60 @@ func (s *Service) RebuildHistoricalSnapshots(ctx context.Context, startDate, end
 		}
 	}
 	return appended, nil
+}
+
+const snapshotChunkDays = 31
+
+func snapshotDateBounds(startDate, endDate string) (time.Time, time.Time, error) {
+	start, err := time.Parse("2006-01-02", startDate)
+	if err != nil {
+		return time.Time{}, time.Time{}, &domain.Error{Code: domain.ErrValidation, Field: "dateRange", Message: "snapshot date range is invalid"}
+	}
+	end, err := time.Parse("2006-01-02", endDate)
+	if err != nil || end.Before(start) {
+		return time.Time{}, time.Time{}, &domain.Error{Code: domain.ErrValidation, Field: "dateRange", Message: "snapshot date range is invalid"}
+	}
+	return start, end, nil
+}
+
+func (s *Service) snapshotRebuildContext(ctx context.Context, startDate, endDate string) (*domain.HistoryOrigin, *time.Location, error) {
+	origin, err := s.HistoryOrigin(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	if origin == nil {
+		return nil, nil, &domain.Error{Code: domain.ErrMissingHistoryOrigin, Message: "ledger history origin is missing"}
+	}
+	location, err := time.LoadLocation(origin.Timezone)
+	if err != nil {
+		return nil, nil, &domain.Error{Code: domain.ErrHistoryTimezoneRequired, Message: "stored Household timezone is invalid"}
+	}
+	if startDate < origin.StartedAt.In(location).Format("2006-01-02") || endDate >= s.clock().In(location).Format("2006-01-02") {
+		return nil, nil, &domain.Error{Code: domain.ErrInvalidChangeTime, Field: "dateRange", Message: "snapshot range must contain closed dates on or after the Starting point"}
+	}
+	return origin, location, nil
+}
+
+func snapshotRebuildDates(ctx context.Context, start, end time.Time, location *time.Location) ([]string, time.Time, error) {
+	// Preflight every UTC label before writing. A date-line jump leaves a gap;
+	// resolving local midnights would normalize it into a different date.
+	dates := make([]string, 0, snapshotChunkDays)
+	var cutoff time.Time
+	for day := start; !day.After(end); day = day.AddDate(0, 0, 1) {
+		if err := ctx.Err(); err != nil {
+			return nil, time.Time{}, err
+		}
+		resolved, resolveErr := historicalOverviewDayCutoff(day, location)
+		if nonexistentHistoricalCivilDate(resolveErr) {
+			continue
+		}
+		if resolveErr != nil {
+			return nil, time.Time{}, resolveErr
+		}
+		cutoff = resolved
+		dates = append(dates, day.Format("2006-01-02"))
+	}
+	return dates, cutoff, nil
 }
 
 func nonexistentHistoricalCivilDate(err error) bool {

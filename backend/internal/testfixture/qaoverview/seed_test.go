@@ -58,3 +58,36 @@ func TestReadOnlyTrendDoesNotPresentDirtySnapshot(t *testing.T) {
 		t.Fatalf("unexpected gaps: %v", gaps)
 	}
 }
+
+func TestMaintenanceScenariosKeepManualAndExecutableWorkDistinct(t *testing.T) {
+	now := time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC)
+	for _, tt := range []struct {
+		scenario, kind, action string
+		executable             bool
+	}{
+		{"maintenance-manual", "missing_manual_price", "manual_entry", false},
+		{"maintenance-manual", "missing_manual_fx", "manual_entry", false},
+		{"maintenance-blocked", "missing_agent_price", "none", false},
+		{"maintenance-snapshot", "snapshot_outdated", "repair", true},
+	} {
+		t.Run(tt.scenario+"/"+tt.kind, func(t *testing.T) {
+			evidence, err := Seed(t.Context(), filepath.Join(t.TempDir(), "ledger"), tt.scenario, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			health := evidence.Health
+			if health == nil || health.Healthy || (health.ExecutableCount > 0) != tt.executable {
+				t.Fatalf("unexpected initial maintenance status: %+v", health)
+			}
+			for _, issue := range health.Issues {
+				if issue.Kind == tt.kind && issue.Action == tt.action && issue.Executable == tt.executable {
+					if tt.executable && (health.SnapshotDays != 1 || issue.RangeStart != "2026-11-30" || issue.RangeEnd != issue.RangeStart) {
+						t.Fatalf("expected exactly one local date: %+v", health)
+					}
+					return
+				}
+			}
+			t.Fatalf("expected local %s issue: %+v", tt.kind, health)
+		})
+	}
+}

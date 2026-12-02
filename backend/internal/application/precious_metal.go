@@ -101,11 +101,11 @@ func (s *Service) latestMetalQuote(ctx context.Context, instrument domain.Instru
 		if prefErr != nil {
 			return LatestInstrumentQuote{}, "", prefErr
 		}
-		localOnly := false
+		localOnly := ctx.Value(localMetalFXOnlyKey{}) == true
 		for _, preference := range preferences {
 			a, b, _ := domain.NormalizeFXPair("USD", instrument.QuoteCurrency)
 			if preference.CurrencyA == a && preference.CurrencyB == b {
-				localOnly = preference.SourceKind != domain.QuoteSourceProvider
+				localOnly = localOnly || preference.SourceKind != domain.QuoteSourceProvider
 				break
 			}
 		}

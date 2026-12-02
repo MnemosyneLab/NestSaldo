@@ -16,6 +16,7 @@ import (
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/history"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/maintenance"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/portfolio"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/diagnostics"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/appports"
@@ -37,6 +38,7 @@ type managementSession struct {
 	timezone        string
 	app             *application.Service
 	ledger          *history.Service
+	maintenance     *maintenance.Service
 	store           *settings.Store
 	recovery        *application.Recovery
 	mcp             *mcpserver.Service
@@ -100,6 +102,7 @@ func (m *managementSession) start(db *sqlite.DB, repo *sqlite.Repository, popula
 	m.store.ConfigureLogging = log.Configure
 	m.app = app
 	m.ledger = history.NewService(app)
+	m.maintenance = maintenance.NewService(app)
 	m.log = log
 	m.previousLogger = slog.Default()
 	slog.SetDefault(log.Logger())

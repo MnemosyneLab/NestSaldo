@@ -44,6 +44,12 @@ struct NativeSettingsScreen: View {
     @State private var removeKey = false
     @State private var copied = false
 
+    init(paths: LedgerPaths?, strings: AppLocalization, initiallyShowingMarket: Bool = false) {
+        self.paths = paths
+        self.strings = strings
+        _section = State(initialValue: initiallyShowingMarket ? .market : .general)
+    }
+
     private var locksNavigation: Bool { busy || childBusy || resetting || removeKey }
 
     var body: some View {

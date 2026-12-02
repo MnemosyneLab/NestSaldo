@@ -219,6 +219,7 @@ type SyncRequestDTO struct {
 	CurrencyA    string `json:"currencyA,omitempty"`
 	CurrencyB    string `json:"currencyB,omitempty"`
 	ForceRecheck bool   `json:"forceRecheck,omitempty"`
+	LatestOnly   bool   `json:"latestOnly,omitempty"`
 }
 
 type SyncBlockerDTO struct {
@@ -361,13 +362,14 @@ func (s *Service) ScanMarketDataHealth() (MarketDataHealthReportDTO, error) {
 	return HealthReportDTO(report), nil
 }
 
-func fromSyncRequest(dto SyncRequestDTO) application.SyncRequest {
+func (dto SyncRequestDTO) ApplicationRequest() application.SyncRequest {
 	return application.SyncRequest{
 		Scope:        application.SyncScopeKind(dto.Scope),
 		InstrumentID: dto.InstrumentID,
 		CurrencyA:    dto.CurrencyA,
 		CurrencyB:    dto.CurrencyB,
 		ForceRecheck: dto.ForceRecheck,
+		LatestOnly:   dto.LatestOnly,
 	}
 }
 
@@ -387,6 +389,7 @@ func SyncSnapshotDTO(snapshot application.SyncJobSnapshot) SyncJobDTO {
 			CurrencyA:    snapshot.Scope.CurrencyA,
 			CurrencyB:    snapshot.Scope.CurrencyB,
 			ForceRecheck: snapshot.Scope.ForceRecheck,
+			LatestOnly:   snapshot.Scope.LatestOnly,
 		},
 		EstimatedRequests:   snapshot.EstimatedRequests,
 		CompletedRequests:   snapshot.CompletedRequests,
@@ -420,7 +423,7 @@ func (s *Service) PreviewMarketDataSync(request SyncRequestDTO) (SyncPlanPreview
 	if s.app == nil {
 		return SyncPlanPreviewDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrUnavailable, Message: "database is not available"})
 	}
-	preview, err := s.app.PreviewMarketDataSync(context.Background(), fromSyncRequest(request))
+	preview, err := s.app.PreviewMarketDataSync(context.Background(), request.ApplicationRequest())
 	if err != nil {
 		return SyncPlanPreviewDTO{}, apierror.Wrap(err)
 	}
@@ -433,7 +436,7 @@ func (s *Service) ReviewMarketDataSync(request SyncRequestDTO) (SyncPlanPreviewD
 	if s.app == nil {
 		return SyncPlanPreviewDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrUnavailable, Message: "database is not available"})
 	}
-	preview, err := s.app.ReviewMarketDataSync(context.Background(), fromSyncRequest(request))
+	preview, err := s.app.ReviewMarketDataSync(context.Background(), request.ApplicationRequest())
 	if err != nil {
 		return SyncPlanPreviewDTO{}, apierror.Wrap(err)
 	}
@@ -444,7 +447,7 @@ func (s *Service) ConfirmMarketDataSync(request SyncRequestDTO, reviewID string)
 	if s.app == nil {
 		return SyncStartResultDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrUnavailable, Message: "database is not available"})
 	}
-	result, err := s.app.ConfirmMarketDataSync(context.Background(), fromSyncRequest(request), reviewID)
+	result, err := s.app.ConfirmMarketDataSync(context.Background(), request.ApplicationRequest(), reviewID)
 	if err != nil {
 		return SyncStartResultDTO{}, apierror.Wrap(err)
 	}
@@ -456,7 +459,7 @@ func SyncPreviewDTO(preview application.SyncPlanPreview) SyncPlanPreviewDTO {
 	dto := SyncPlanPreviewDTO{
 		AsOf:                  preview.AsOf.UTC().Format(time.RFC3339),
 		ConfigRevision:        preview.ConfigRevision,
-		Scope:                 SyncRequestDTO{Scope: string(preview.Scope.Scope), InstrumentID: preview.Scope.InstrumentID, CurrencyA: preview.Scope.CurrencyA, CurrencyB: preview.Scope.CurrencyB, ForceRecheck: preview.Scope.ForceRecheck},
+		Scope:                 SyncRequestDTO{Scope: string(preview.Scope.Scope), InstrumentID: preview.Scope.InstrumentID, CurrencyA: preview.Scope.CurrencyA, CurrencyB: preview.Scope.CurrencyB, ForceRecheck: preview.Scope.ForceRecheck, LatestOnly: preview.Scope.LatestOnly},
 		EstimatedRequestCount: preview.EstimatedRequestCount,
 		SnapshotWorkEstimate:  preview.SnapshotWorkEstimate,
 		InstrumentTargets:     preview.InstrumentTargets,
@@ -481,7 +484,7 @@ func (s *Service) StartMarketDataSync(request SyncRequestDTO) (SyncStartResultDT
 	if s.app == nil {
 		return SyncStartResultDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrUnavailable, Message: "database is not available"})
 	}
-	result, err := s.app.StartMarketDataSync(context.Background(), fromSyncRequest(request))
+	result, err := s.app.StartMarketDataSync(context.Background(), request.ApplicationRequest())
 	if err != nil {
 		return SyncStartResultDTO{}, apierror.Wrap(err)
 	}

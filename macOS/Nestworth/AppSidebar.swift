@@ -14,6 +14,8 @@ struct AppSidebar: View {
     @StateObject private var accountsNavigation = AccountsNavigation()
     @StateObject private var ledgerNavigation = LedgerNavigation()
     @StateObject private var investmentNavigation = InvestmentNavigation()
+    @StateObject private var maintenanceNavigation = MaintenanceNavigation()
+    @State private var marketSettingsRequested = false
     @State private var narrowExpanded = false
     @Namespace private var navigationSpace
     @State private var rowFrames: [SidebarPage: CGRect] = [:]
@@ -67,6 +69,9 @@ struct AppSidebar: View {
             }
             .animation(sidebarAnimation, value: sidebarCollapsed)
             .animation(narrow ? sidebarAnimation : nil, value: narrowExpanded)
+            .onChange(of: selection) { _, page in
+                if page != .settings { marketSettingsRequested = false }
+            }
             .toolbarBackgroundVisibility(mode == .docked ? .hidden : .visible, for: .windowToolbar)
             .toolbar {
                 ToolbarItem(placement: .navigation) {
@@ -238,8 +243,12 @@ struct AppSidebar: View {
         case .investments:
             InvestmentsScreen(paths: paths, strings: strings, navigation: investmentNavigation, openAccount: openAccount,
                               openLedger: openInstrumentLedger)
+        case .maintenance:
+            MaintenanceScreen(paths: paths, strings: strings, navigation: maintenanceNavigation,
+                              openMarketSettings: openMarketSettings, openAccount: openAccount,
+                              recordAccountValue: { openLedger($0, posting: "value_update") })
         case .settings:
-            NativeSettingsScreen(paths: paths, strings: strings)
+            NativeSettingsScreen(paths: paths, strings: strings, initiallyShowingMarket: marketSettingsRequested)
         case .directory:
             DirectoryScreen(paths: paths, strings: strings, openAccount: openAccount)
         case .componentPreview:
@@ -250,6 +259,12 @@ struct AppSidebar: View {
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("page-placeholder")
         }
+    }
+
+    private func openMarketSettings() {
+        marketSettingsRequested = true
+        selection = .settings
+        dismissOverlay()
     }
 
     private func openAccount(_ id: String) {
