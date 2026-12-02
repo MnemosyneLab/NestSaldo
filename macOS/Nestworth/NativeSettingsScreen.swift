@@ -87,7 +87,7 @@ struct NativeSettingsScreen: View {
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(1)
+                            .padding(.vertical, 1)
                         }
                         if [.general, .market, .diagnostics].contains(section) || !changes.isEmpty {
                             Divider()
@@ -95,9 +95,8 @@ struct NativeSettingsScreen: View {
                         }
                     }
                 }
-                .padding(20)
-                .frame(maxWidth: 960)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .padding(MainPageLayout.inset)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .environment(\.settingsInteractionBusy, $childBusy)
                 .task(id: paths) { await load(paths) }
                 .alert(strings.preference("resetTitle"), isPresented: $resetting) {

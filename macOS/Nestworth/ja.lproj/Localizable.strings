@@ -536,6 +536,8 @@
 "catalog.mcp.readHelp" = "管理情報、現在の評価額、取引履歴、確定済みの日を対象とした期間分析を照会できます。エージェントはデータを変更できません。";
 "catalog.mcp.secretHelp" = "アクセストークンが含まれています。この設定をローカルエージェントにコピーし、他人に公開しないでください。";
 "catalog.mcp.connectionLabel" = "MCP接続構成";
+"catalog.mcp.configurationExpanded" = "展開済み";
+"catalog.mcp.configurationCollapsed" = "折りたたみ済み";
 "catalog.mcp.copy" = "設定のコピー";
 "catalog.mcp.copied" = "コピーされました";
 "catalog.mcp.copyFailed" = "コピーできませんでした。設定を選択して手動でコピーしてください。";

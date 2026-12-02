@@ -536,6 +536,8 @@
 "catalog.mcp.readHelp" = "允許查詢基本資料、目前估值、活動歷史及已收盤日期的期間分析，不能修改資料。";
 "catalog.mcp.secretHelp" = "設定包含存取憑證，複製到本機 Agent 即可，請勿分享。";
 "catalog.mcp.connectionLabel" = "MCP 連接設定";
+"catalog.mcp.configurationExpanded" = "已展開";
+"catalog.mcp.configurationCollapsed" = "已收合";
 "catalog.mcp.copy" = "複製設定";
 "catalog.mcp.copied" = "已複製";
 "catalog.mcp.copyFailed" = "複製失敗，請選取設定後手動複製。";

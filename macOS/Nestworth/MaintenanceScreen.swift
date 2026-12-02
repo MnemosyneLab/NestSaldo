@@ -291,7 +291,7 @@ struct MaintenanceScreen: View {
                                           onSaved: { navigation.refresh(paths) })
                     }
                 }
-                .padding(16)
+                .padding(MainPageLayout.inset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .task(id: paths) { navigation.enter(paths) }
                 .onChange(of: navigation.marketTarget) { _, target in

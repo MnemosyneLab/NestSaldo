@@ -43,7 +43,6 @@ struct SettingsMCPView: View {
             }
             activityPanel
         }
-        .frame(maxWidth: 850, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear { visible = true }
         .onDisappear {
@@ -151,24 +150,65 @@ struct SettingsMCPView: View {
 
     private func configurationPanel(_ status: ExternalMCPStatus) -> some View {
         SectionPanel {
-            DisclosureGroup(isExpanded: Binding(get: { expanded }, set: { open in
-                guard open else { hideConfiguration(); return }
-                expanded = true
-                if status.configurationAvailable { reveal() }
-            })) {
-                VStack(alignment: .leading, spacing: 10) {
-                    if let configuration {
-                        Text(configuration).font(.caption.monospaced()).textSelection(.enabled)
-                            .privacySensitive()
-                        Text(t("secretHelp")).font(.callout).foregroundStyle(.secondary)
-                        Button(t(copied ? "copied" : "copy")) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    Button {
+                        if expanded {
+                            hideConfiguration()
+                        } else {
+                            expanded = true
+                            if status.configurationAvailable { reveal() }
+                        }
+                    } label: {
+                        Label {
+                            Text(t("connectionLabel")).font(.headline)
+                        } icon: {
+                            Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 12)
+                                .accessibilityHidden(true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(t(expanded ? "configurationExpanded" : "configurationCollapsed"))
+                    .accessibilityIdentifier("mcp-configuration")
+
+                    if expanded, let configuration {
+                        let title = t(copied ? "copied" : "copy")
+                        Button {
                             let pasteboard = NSPasteboard.general
                             pasteboard.clearContents()
                             copied = pasteboard.setString(configuration, forType: .string)
                             actionError = copied ? nil : "copyFailed"
+                        } label: {
+                            Label(title, systemImage: copied ? "checkmark" : "document.on.document")
+                                .labelStyle(.iconOnly)
+                                .frame(minWidth: 18)
                         }
-                        .disabled(busy)
+                        .buttonStyle(.bordered)
+                        .help(title)
+                        .accessibilityLabel(title)
                         .accessibilityIdentifier("mcp-copy")
+                        .disabled(busy)
+                    }
+                }
+                if expanded {
+                    if let configuration {
+                        ScrollView(.horizontal) {
+                            Text(configuration)
+                                .font(.callout.monospaced())
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: true, vertical: true)
+                                .privacySensitive()
+                                .accessibilityIdentifier("mcp-configuration-json")
+                                .padding(12)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                        Text(t("secretHelp")).font(.callout).foregroundStyle(.secondary)
                     } else if !status.configurationAvailable {
                         Text(t(status.authorized ? "configurationNeedsStart" : "configurationNeedsAuthorization"))
                             .foregroundStyle(.secondary)
@@ -178,10 +218,6 @@ struct SettingsMCPView: View {
                         Button(strings.text(.retry), action: reveal)
                     }
                 }
-                .padding(.top, 8)
-            } label: {
-                Text(t("connectionLabel")).font(.headline)
-                    .accessibilityIdentifier("mcp-configuration")
             }
         }
     }

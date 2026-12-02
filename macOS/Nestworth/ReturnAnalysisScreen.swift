@@ -314,9 +314,8 @@ struct ReturnAnalysisScreen: View {
                 }
             }
             .scrollTargetLayout()
-            .padding(16)
-            .frame(maxWidth: 1320)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(MainPageLayout.inset)
         }
         .scrollPosition(id: $navigation.scrollID, anchor: .top)
         .accessibilityIdentifier("return-analysis-page")

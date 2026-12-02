@@ -1,5 +1,10 @@
 import SwiftUI
 
+enum MainPageLayout {
+    static let maximumWidth: CGFloat = 1320
+    static let inset: CGFloat = 20
+}
+
 enum ProductTone {
     case success, warning, loss, neutral
 

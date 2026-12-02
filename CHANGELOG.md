@@ -21,6 +21,8 @@
   as read-only and the separate display time zone preference has been removed.
 - Separate external MCP authorization from the local service switch. Changing
   permissions or stopping the service keeps existing client credentials.
+- Align native pages to a shared width on large windows, keep the empty ledger
+  state below its toolbar, and put MCP configuration copying in the card header.
 
 ### Removed
 

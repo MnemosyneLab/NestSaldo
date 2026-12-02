@@ -234,9 +234,8 @@ struct AccountsScreen: View {
                 .accessibilityIdentifier("accounts-list")
             }
         }
-        .padding(16)
+        .padding(MainPageLayout.inset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: .controlBackgroundColor))
 #if DEBUG
         .task { await QAWindowCapture.captureIfRequested(suffix: "accounts") }
 #endif

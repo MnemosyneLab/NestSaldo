@@ -126,7 +126,8 @@ struct AppSidebar: View {
                 MoveKeyframe(reduceMotion ? 1.0 : 0.45)
                 CubicKeyframe(1.0, duration: reduceMotion ? 0 : 0.16)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: MainPageLayout.maximumWidth, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .clipShape(.rect(bottomLeadingRadius: radius))
             .background {
                 // Under the transparent native toolbar, extend only the
@@ -283,6 +284,7 @@ struct AppSidebar: View {
             Text(strings.text(.placeholder, title))
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("page-placeholder")
+                .padding(MainPageLayout.inset)
         }
     }
 

@@ -216,10 +216,8 @@ struct OverviewScreen: View {
                 recent(page.overview).id("overview-recent")
             }
             .scrollTargetLayout()
-            .padding(.horizontal, 20)
-            .padding(.vertical, 18)
-            .frame(maxWidth: 1140)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(MainPageLayout.inset)
         }
         .scrollPosition(id: $navigation.scrollSection)
         .scrollEdgeEffectStyle(.hard, for: .top)

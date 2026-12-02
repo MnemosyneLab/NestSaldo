@@ -56,12 +56,13 @@ struct ComponentPreviewScreen: View {
                     .disabled(active == nil)
                     .accessibilityIdentifier("catalog-reset")
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
+                .padding(.horizontal, MainPageLayout.inset)
+                .padding(.top, MainPageLayout.inset)
+                .padding(.bottom, 12)
                 TextField(strings.catalog("catalog.search"), text: $query)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("catalog-search")
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, MainPageLayout.inset)
                     .padding(.bottom, 10)
                 Divider()
                 if matches.isEmpty {

@@ -536,6 +536,8 @@
 "catalog.mcp.readHelp" = "Allows directory, current valuation, activity history and closed-day period analysis queries. The agent cannot change data.";
 "catalog.mcp.secretHelp" = "Contains an access token. Copy this configuration to your local agent and keep it private.";
 "catalog.mcp.connectionLabel" = "MCP connection configuration";
+"catalog.mcp.configurationExpanded" = "Expanded";
+"catalog.mcp.configurationCollapsed" = "Collapsed";
 "catalog.mcp.copy" = "Copy configuration";
 "catalog.mcp.copied" = "Copied";
 "catalog.mcp.copyFailed" = "Could not copy. Select the configuration and copy it manually.";
