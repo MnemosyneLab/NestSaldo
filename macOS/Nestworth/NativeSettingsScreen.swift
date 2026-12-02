@@ -50,11 +50,8 @@ struct NativeSettingsScreen: View {
         Group {
             if let paths {
                 VStack(alignment: .leading, spacing: 12) {
-                    ViewThatFits(in: .horizontal) {
-                        sectionPicker.pickerStyle(.segmented).fixedSize()
-                        sectionPicker.pickerStyle(.menu)
-                    }
-                    .disabled(busy || childBusy)
+                    sectionPicker
+                        .disabled(busy || childBusy)
                     if loading {
                         ProgressView(strings.text(.ledgerLoading)).frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if failed || snapshot == nil {
@@ -113,10 +110,10 @@ struct NativeSettingsScreen: View {
     }
 
     private var sectionPicker: some View {
-        Picker(strings.preference("sections"), selection: $section) {
-            ForEach(PreferenceSection.allCases, id: \.self) { Text(strings.preference("section." + $0.rawValue)).tag($0) }
+        GlassSegmentedPicker(title: strings.preference("sections"), selection: $section,
+                             options: PreferenceSection.allCases, accessibilityID: "settings-sections") {
+            strings.preference("section." + $0.rawValue)
         }
-        .labelsHidden().accessibilityIdentifier("settings-sections")
     }
 
     private func value(_ field: String, _ key: KeyPath<NativePreferences, String>) -> String {

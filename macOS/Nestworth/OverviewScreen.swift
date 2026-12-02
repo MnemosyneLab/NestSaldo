@@ -425,15 +425,10 @@ struct OverviewScreen: View {
     }
 
     private var grainPicker: some View {
-        Picker(copy("grain"), selection: $navigation.grain) {
-            ForEach(OverviewGrain.allCases, id: \.self) { grain in
-                Text(copy(grain.rawValue)).tag(grain)
-            }
+        GlassSegmentedPicker(title: copy("grain"), selection: $navigation.grain,
+                             options: OverviewGrain.allCases, accessibilityID: "overview-grain") {
+            copy($0.rawValue)
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .accessibilityLabel(copy("grain"))
-        .accessibilityIdentifier("overview-grain")
     }
 
     @ViewBuilder

@@ -441,15 +441,11 @@ struct InvestmentsScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 15) {
                     detailHeader(selection)
-                    Picker(strings.investment("detail"), selection: $navigation.detailTab) {
-                        ForEach(InvestmentNavigation.DetailTab.allCases, id: \.self) { tab in
-                            Text(strings.investment(tab.rawValue)).tag(tab)
-                        }
+                    GlassSegmentedPicker(title: strings.investment("detail"), selection: $navigation.detailTab,
+                                         options: InvestmentNavigation.DetailTab.allCases,
+                                         accessibilityID: "investment-detail-tabs") {
+                        strings.investment($0.rawValue)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(maxWidth: 420, alignment: .leading)
-                    .accessibilityIdentifier("investment-detail-tabs")
                     switch navigation.detailTab {
                     case .holdings: positions(selection)
                     case .prices: prices(selection)
