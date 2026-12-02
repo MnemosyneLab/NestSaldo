@@ -1,4 +1,6 @@
-package wailsimport
+//go:build wailsledgerimport
+
+package main
 
 import (
 	"context"

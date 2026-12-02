@@ -1,6 +1,6 @@
-//go:build !darwin && !linux
+//go:build wailsledgerimport && !darwin && !linux
 
-package wailsimport
+package main
 
 import "errors"
 

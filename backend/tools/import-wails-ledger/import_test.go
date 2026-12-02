@@ -1,4 +1,6 @@
-package wailsimport
+//go:build wailsledgerimport
+
+package main
 
 import (
 	"bytes"
@@ -78,7 +80,20 @@ func TestImportWailsFixtureAndRestoreNativeBackup(t *testing.T) {
 		t.Fatalf("native current valuation: %s, timezone %s, complete %t, error %v",
 			overview.NetWorth.String(), overview.ValuationTimezone, overview.Complete, err)
 	}
+	// Both manual observations were recorded at Singapore midnight, still
+	// January 1 in UTC. Overview exposes separate price and FX references.
+	const referenceDay = "2026-01-02"
+	reference := domain.ReferenceDates{Oldest: referenceDay, Newest: referenceDay}
+	quality := overview.DisplayValuation.NetWorth.Quality
+	if quality.PriceReferenceDates != reference || quality.FXReferenceDates != reference {
+		t.Fatalf("current reference dates: price %+v, FX %+v, want %+v for both",
+			quality.PriceReferenceDates, quality.FXReferenceDates, reference)
+	}
 	sourceDB := openSQL(t, source)
+	for _, ledgerSQL := range []*sql.DB{sourceDB, db.SQL} {
+		assertScalar(t, ledgerSQL, `SELECT substr(quoted_at,1,19) || '/' || COALESCE(effective_date,'') FROM instrument_quotes`, "2026-01-01T16:00:00/")
+		assertScalar(t, ledgerSQL, `SELECT substr(quoted_at,1,19) || '/' || COALESCE(effective_date,'') FROM fx_quotes`, "2026-01-01T16:00:00/")
+	}
 	holding := scalar[string](t, sourceDB, "SELECT id FROM holdings")
 	gain, err := app.HoldingGain(t.Context(), domain.HoldingID(holding))
 	if err != nil || gain.Quantity != "3.75" || gain.TotalCost == nil ||
@@ -103,6 +118,23 @@ func TestImportWailsFixtureAndRestoreNativeBackup(t *testing.T) {
 	}
 	assertScalar(t, db.SQL, `SELECT COUNT(*) FROM daily_valuation_snapshot_items s JOIN instrument_quotes q ON q.id=s.quote_id
 		JOIN fx_quotes f ON f.id=s.fx_quote_id WHERE q.unit_price='20.25' AND f.rate='1.125'`, 2)
+	trend, err := app.NetWorthTrend(t.Context(), domain.TrendRange("2026-01-02:2026-01-03"))
+	if err != nil || len(trend.Points) != 2 {
+		t.Fatalf("native closed trend: got %d points, error %v", len(trend.Points), err)
+	}
+	for index, expected := range []struct{ day, netWorth string }{
+		{"2026-01-02", "876543211186.5769"}, {"2026-01-03", "876543211223.8135"},
+	} {
+		point := trend.Points[index]
+		quality := point.DisplayValuation.NetWorth.Quality
+		if point.LocalDate != expected.day || point.Current || !point.Complete ||
+			point.NetWorth == nil || point.NetWorth.CanonicalAmount() != expected.netWorth ||
+			quality.OldestMarketDate == nil || *quality.OldestMarketDate != referenceDay ||
+			quality.NewestMarketDate == nil || *quality.NewestMarketDate != referenceDay {
+			t.Fatalf("native closed trend %s: got %+v with quality %+v, want %s and reference day %s",
+				expected.day, point, quality, expected.netWorth, referenceDay)
+		}
+	}
 	assertScalar(t, db.SQL, "PRAGMA application_id", 0x4e575549)
 	assertScalar(t, db.SQL, "PRAGMA user_version", 1)
 	assertScalar(t, db.SQL, "SELECT group_concat(severity,',') FROM (SELECT severity FROM investment_review_rules ORDER BY severity)", "p0,p1,p2")
@@ -243,7 +275,7 @@ func fixtureCopy(t *testing.T) string {
 	t.Helper()
 	fixture := os.Getenv("NESTWORTH_WAILS_IMPORT_FIXTURE")
 	if fixture == "" {
-		t.Skip("generate the pinned Wails fixture with scripts/test-import-wails-ledger")
+		t.Skip("generate the pinned Wails fixture with ./test-import-wails-ledger")
 	}
 	path := filepath.Join(t.TempDir(), "fixture # & ?.sqlite")
 	if err := os.WriteFile(path, readFile(t, fixture), 0o600); err != nil {

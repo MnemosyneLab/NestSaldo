@@ -1,14 +1,14 @@
 # Import a Wails ledger into native Nestworth
 
-Build the standalone command from this repository using the Go version in
-[backend/go.mod](../backend/go.mod). macOS and Linux builds use the Go SQLite
-driver and run without the desktop app.
+Run the standalone command using the Go version in [backend/go.mod](../../go.mod).
+The command and its tests are opt-in through the `wailsledgerimport` build tag.
+Ordinary backend package discovery skips the tool. The entire directory can be
+removed when migration is complete. The CLI runs locally on macOS and Linux.
 
 ```sh
-cd backend
-go build -o ./import-wails-ledger ./cmd/import-wails-ledger
-./import-wails-ledger --source "/path/to/wails.sqlite" --check
-./import-wails-ledger --source "/path/to/wails.sqlite" --output "/path/to/new-native-import"
+cd backend/tools/import-wails-ledger
+go run -tags wailsledgerimport . --source "/path/to/wails.sqlite" --check
+go run -tags wailsledgerimport . --source "/path/to/wails.sqlite" --output "/path/to/new-native-import"
 ```
 
 Use a trusted Wails SQLite file. The safest input is `database.sqlite` from a
@@ -61,7 +61,7 @@ operation. The macOS interface has no Investment Review screen at this baseline.
 | --- | --- | --- | --- |
 | NestworthGo `main` | `b0734cd3f5d60a790c66c330aa23a1f6fa8f3cb6` | `application_id=0`, `user_version=23` | Format 1, `.nestworth-backup` |
 | NestworthGo `v0.3.11` | `2ff64c562af6a11afc7b32f501e78fffcf0f8fd3` | `application_id=0`, `user_version=23` | Format 1, `.nestworth-backup` |
-| NestworthUI `main` baseline | `e0f7b32f60f50023634f24f6175b833d303ca7d7c7fa6e8c4530b75d51416ce0` | `application_id=0x4e575549` (`NWUI`), `user_version=1` | Format 2, `.nestworthui-backup` |
+| NestworthUI `main` baseline, including #17 | `8b4c7548a1d295f70ebc8a049b77ae6728427ac3d3f30e4d9d2e5e1f1f2912cf` | `application_id=0x4e575549` (`NWUI`), `user_version=1` | Format 2, `.nestworthui-backup` |
 
 The SQLite input contains a schema version and application ID, so the importer
 validates the audited layout and reports the Wails reference commit. It cannot
@@ -83,19 +83,18 @@ takes a SQLite file. The native restore consumes the format-2 archive.
 | Incompatible input | Block other SQLite versions or application IDs, unknown tables/columns or configuration keys, an empty ledger, inconsistent dates, damaged or noncanonical facts, mobile audit/quote receipts, legacy review evaluators and review state marked as requiring repair. Failures publish no new directory and preserve any existing path. |
 
 The source table manifest is in
-[the importer](../backend/internal/wailsimport/schema.go). The published JSON
+[schema.go](schema.go). The published JSON
 report contains counts, dates, currency and timezone. Treat the output archive
 as a private ledger backup.
 
 ## Reproduce verification
 
-Run the following from the NestworthUI repository root with Python 3 and Go
+Run the following from this directory with Python 3 and Go
 available. Supply separate clean Wails checkouts at the pinned revisions above.
 
 ```sh
-scripts/test-import-wails-ledger /path/to/NestworthGo-main
-scripts/test-import-wails-ledger /path/to/NestworthGo-v0.3.11
-(cd backend && CGO_ENABLED=1 GOWORK=off go test -mod=readonly ./...)
+./test-import-wails-ledger /path/to/NestworthGo-main
+./test-import-wails-ledger /path/to/NestworthGo-v0.3.11
 ```
 
 The test script overlays a test into each pinned Wails checkout and uses its
@@ -103,6 +102,9 @@ Go schema creator and ledger writes to generate a synthetic SQLite snapshot.
 The native tests install the generated backup in a fresh temporary directory,
 open it with the native persistence layer and check exact balances, cost,
 history, valuation evidence, dates, review evaluation and preserved identity.
+Each fixture records the manual price and FX at Singapore midnight, on the
+previous UTC date. The tests check the ledger-local reference day in current
+Overview and in the trend over rebuilt closed-day snapshots.
 They also cover uncheckpointed WAL, source byte preservation, exclusive output,
 incompatible source data and staging cleanup. The suite exercises the Go
 backend and restore flow. It does not require a desktop session or a real ledger.

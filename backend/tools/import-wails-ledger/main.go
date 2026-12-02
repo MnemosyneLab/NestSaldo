@@ -1,3 +1,5 @@
+//go:build wailsledgerimport
+
 // import-wails-ledger creates an isolated native backup from a trusted Wails ledger.
 package main
 
@@ -8,16 +10,16 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/wailsimport"
 )
 
 func main() {
-	os.Exit(run())
+	os.Exit(runCLI())
 }
 
-func run() int {
+func runCLI() int {
 	flags := flag.NewFlagSet("import-wails-ledger", flag.ContinueOnError)
 	source := flags.String("source", "", "trusted Wails schema 23 SQLite file")
 	output := flags.String("output", "", "new directory for the native backup and report")
@@ -34,7 +36,7 @@ func run() int {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	report, err := wailsimport.Run(ctx, *source, *output, *check)
+	report, err := run(ctx, *source, *output, *check, time.Now)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Import failed:", err)
 		return 1

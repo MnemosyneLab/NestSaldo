@@ -1,6 +1,6 @@
-// Package wailsimport converts one trusted Wails SQLite ledger into a native
-// backup in an isolated directory. It never starts a desktop session.
-package wailsimport
+//go:build wailsledgerimport
+
+package main
 
 import (
 	"context"
@@ -21,7 +21,7 @@ import (
 
 const (
 	sourceCommit = "b0734cd3f5d60a790c66c330aa23a1f6fa8f3cb6"
-	nativeBase   = "e0f7b32f60f50023634f24f6175b833d303ca7d7c7fa6e8c4530b75d51416ce0"
+	nativeBase   = "8b4c7548a1d295f70ebc8a049b77ae6728427ac3d3f30e4d9d2e5e1f1f2912cf"
 	sourceSchema = 23
 	nativeSchema = 1
 	ArchiveName  = "ledger" + backup.FileExt
@@ -46,10 +46,6 @@ type Report struct {
 	ReviewPairs     int            `json:"rebuiltReviewRuleInstrumentPairs"`
 	ReviewDays      int            `json:"rebuiltReviewDailyResults"`
 	Archive         string         `json:"archive,omitempty"`
-}
-
-func Run(ctx context.Context, source, output string, checkOnly bool) (Report, error) {
-	return run(ctx, source, output, checkOnly, time.Now)
 }
 
 func run(ctx context.Context, source, output string, checkOnly bool, clock func() time.Time) (Report, error) {
