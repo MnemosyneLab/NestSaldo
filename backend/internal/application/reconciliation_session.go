@@ -531,9 +531,6 @@ func (s *Service) prepareReconciliationSession(ctx context.Context, plan Reconci
 							}
 						}
 						if in.Source.AsOfTime != "" {
-							if _, err := time.Parse("15:04", in.Source.AsOfTime); err != nil {
-								return session, nil, reconciliationError("asOfTime", "provide HH:mm")
-							}
 							origin, err := s.HistoryOrigin(ctx)
 							if err != nil {
 								return session, nil, err

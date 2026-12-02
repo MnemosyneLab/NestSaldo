@@ -23,6 +23,7 @@ int32_t nw_account_set_archived(uint64_t session, nw_text id, uint8_t archived, 
 
 /* Scoped Desktop reconciliation and product adapters. Each operation accepts one JSON request. */
 int32_t nw_account_reconciliation(uint64_t session, nw_text operation, nw_text request, nw_buffer *response);
+int32_t nw_tasks_and_checks(uint64_t session, nw_text operation, nw_text request, nw_buffer *response);
 int32_t nw_account_products(uint64_t session, nw_text operation, nw_text request, nw_buffer *response);
 
 #ifdef __cplusplus

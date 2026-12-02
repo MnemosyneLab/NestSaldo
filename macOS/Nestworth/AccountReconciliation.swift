@@ -14,6 +14,7 @@ struct AccountReconciliationPanel: View {
     let revision: Int
     let strings: AppLocalization
     let didChange: () -> Void
+    let openWorkspace: (String, String?) -> Void
 
     @State private var summary: ReconciliationSummary?
     @State private var failed = false
@@ -40,6 +41,13 @@ struct AccountReconciliationPanel: View {
                     if !account.archived || !summary.sessions.isEmpty {
                         Button(strings.reconciliation(account.archived ? "history" : "open"), systemImage: "checklist") { showing = true }
                             .accessibilityIdentifier("account-reconciliation-open")
+                    }
+                    if !summary.sessions.isEmpty {
+                        Button(strings.checks("openWorkspace"), systemImage: "arrow.up.right") {
+                            openWorkspace(account.id, summary.sessions.first(where: { $0.status != "completed" })?.id)
+                        }
+                        .buttonStyle(.link)
+                        .accessibilityIdentifier("account-reconciliation-workspace")
                     }
                 } else if failed {
                     Button(strings.text(.retry), systemImage: "arrow.clockwise") { refresh += 1 }
@@ -73,11 +81,12 @@ struct AccountReconciliationPanel: View {
     }
 }
 
-private struct AccountReconciliationSheet: View {
+struct AccountReconciliationSheet: View {
     let paths: LedgerPaths
     let account: LedgerAccount
     let options: AccountFormContext
     let strings: AppLocalization
+    var initialSessionID: String? = nil
     let didChange: () -> Void
 
     private enum Editor: Equatable {
@@ -101,6 +110,8 @@ private struct AccountReconciliationSheet: View {
     @State private var reference = ""
     @State private var referenceAmount = ""
     @State private var date: Date?
+    @State private var includesTime = false
+    @State private var sourceTime = LedgerLocalTime.midnight
     @State private var outcome = "confirmed"
     @State private var allowPartial = false
     @State private var balance = ""
@@ -140,7 +151,7 @@ private struct AccountReconciliationSheet: View {
         }
         .padding(20)
         .frame(minWidth: 360, idealWidth: 535, minHeight: 390, idealHeight: 525)
-        .interactiveDismissDisabled(busy || uncertain)
+        .interactiveDismissDisabled(busy || uncertain || review != nil)
         .task { await load() }
     }
 
@@ -240,7 +251,8 @@ private struct AccountReconciliationSheet: View {
             }
             if !item.note.isEmpty { Text(item.note).font(.callout) }
             if !item.source.asOfDate.isEmpty {
-                Text([strings.civilDate(item.source.asOfDate), item.source.reference].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text([strings.civilDate(item.source.asOfDate), item.source.asOfTime ?? "",
+                      item.source.timezone ?? "", item.source.reference].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let reference = item.referenceValue, !reference.isEmpty {
@@ -295,6 +307,14 @@ private struct AccountReconciliationSheet: View {
                                                 date: Binding(get: { date ?? latest }, set: { date = $0 }),
                                                 bounds: earliest...latest, dates: calendar, strings: strings,
                                                 clock: { latest }, accessibilityID: "account-reconciliation-date")
+                                Toggle(strings.checks("includeSourceTime"), isOn: $includesTime)
+                                    .accessibilityIdentifier("account-reconciliation-with-source-time")
+                                if includesTime {
+                                    LedgerLocalTimeField(title: strings.checks("sourceTime"), time: $sourceTime,
+                                                         precision: .second, strings: strings,
+                                                         accessibilityID: "account-reconciliation-source-time")
+                                    Text(options.timezone).font(.caption).foregroundStyle(.secondary)
+                                }
                             }
                             textField("reference", $reference)
                             if item.canAdjust { textField("referenceAmount", $referenceAmount) }
@@ -358,7 +378,9 @@ private struct AccountReconciliationSheet: View {
 
     private var footer: some View {
         HStack {
-            Button(strings.catalog("catalog.cancel")) { dismiss() }
+            Button(strings.catalog("catalog.cancel")) {
+                if review != nil { back() } else { dismiss() }
+            }
                 .keyboardShortcut(.cancelAction)
                 .disabled(busy || uncertain)
                 .accessibilityIdentifier("account-reconciliation-close")
@@ -369,7 +391,9 @@ private struct AccountReconciliationSheet: View {
             Spacer()
             if busy { ProgressView().controlSize(.small) }
             if let review {
-                Button(strings.ledger(uncertain ? "entry.retryConfirm" : "entry.confirm")) { confirm(review) }
+                Button(uncertain ? strings.ledger("entry.retryConfirm") :
+                       (editor.map { if case .item = $0 { return true }; return false } == true
+                            ? strings.checks("confirmCheck") : strings.ledger("entry.confirm"))) { confirm(review) }
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(busy)
                     .accessibilityIdentifier("account-reconciliation-confirm")
             } else if let editor {
@@ -412,6 +436,8 @@ private struct AccountReconciliationSheet: View {
         reference = ""
         referenceAmount = ""
         date = nil
+        includesTime = false
+        sourceTime = options.calendar?.localTime(at: .now) ?? .midnight
         outcome = "confirmed"
         allowPartial = false
         balance = ""
@@ -425,6 +451,9 @@ private struct AccountReconciliationSheet: View {
         defer { busy = false }
         do {
             summary = try await AccountService.call(paths, .reconciliation, "list", AccountService.ID(id: account.id))
+            if let initialSessionID, session == nil {
+                session = try await AccountService.call(paths, .reconciliation, "detail", AccountService.ID(id: initialSessionID))
+            }
         } catch {
             if !Task.isCancelled { issue = AccountService.error(error, strings: strings) }
         }
@@ -460,7 +489,8 @@ private struct AccountReconciliationSheet: View {
                                         note: note, allowPartial: allowPartial))
         case .item(let id):
             let source: ReconciliationSource? = outcome == "confirmed" ? .init(
-                reference: reference, asOfDate: date.flatMap { options.calendar?.label($0) } ?? options.today
+                reference: reference, asOfDate: date.flatMap { options.calendar?.label($0) } ?? options.today,
+                asOfTime: includesTime ? sourceTime.wireValue : nil
             ) : nil
             let raw = referenceAmount.trimmingCharacters(in: .whitespaces)
             submit(ReconciliationAction(action: "check", sessionId: session.id, expectedRevision: session.revision,
@@ -500,6 +530,7 @@ private struct AccountReconciliationSheet: View {
             editor = nil
             uncertain = false
             summary = try? await AccountService.call(paths, .reconciliation, "list", AccountService.ID(id: account.id))
+            NotificationCenter.default.post(name: .taskChecksChanged, object: nil)
             didChange()
         }
     }
@@ -517,6 +548,11 @@ private struct AccountReconciliationSheet: View {
                 } else if confirming {
                     uncertain = false
                     review = nil
+                    if let id = session?.id {
+                        let refreshed: ReconciliationSession? = try? await AccountService.call(
+                            paths, .reconciliation, "detail", AccountService.ID(id: id))
+                        if let refreshed { session = refreshed }
+                    }
                 }
                 issue = AccountService.error(error, strings: strings)
             }

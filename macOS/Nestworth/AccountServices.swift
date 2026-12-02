@@ -1,7 +1,7 @@
 import Foundation
 
 enum AccountService {
-    enum Area: Sendable { case reconciliation, products }
+    enum Area: Sendable { case reconciliation, products, tasks }
     struct ID: Encodable, Sendable { let id: String }
 
     static func call<Request: Encodable, Response: Decodable & Sendable>(
@@ -15,6 +15,7 @@ enum AccountService {
                         switch area {
                         case .reconciliation: nw_account_reconciliation(session, verb, input, out)
                         case .products: nw_account_products(session, verb, input, out)
+                        case .tasks: nw_tasks_and_checks(session, verb, input, out)
                         }
                     }
                 }
@@ -68,6 +69,7 @@ struct ReconciliationSession: Decodable, Sendable, Identifiable {
     let id, status, startedAt, note: String
     let completedAt, closingNote: String?
     let accountIds: [String]?
+    let accountNames: [String]?
     let accounts: [CheckedAccount]?
     let revision: Int
     let partial: Bool
@@ -75,6 +77,8 @@ struct ReconciliationSession: Decodable, Sendable, Identifiable {
 
     struct CheckedAccount: Decodable, Sendable {
         let accountId: String
+        let name: String
+        let priorSuccessfulAt: String?
         let financialRevision: Int
         let recheckRequired: Bool
         let inventoryCoverageGap, financialRevisionChanged: Bool?
@@ -88,20 +92,36 @@ struct ReconciliationSession: Decodable, Sendable, Identifiable {
 struct ReconciliationSource: Codable, Sendable {
     let reference: String
     let asOfDate: String
+    var asOfTime: String? = nil
+    var timezone: String? = nil
 }
 
 struct ReconciliationItem: Decodable, Sendable, Identifiable {
     let id, kind, label, outcome, note: String
-    let currency, holdingId, value, cost, referenceValue, checkedAt: String?
+    let currency, holdingId, instrumentId, productId, value, cost, referenceValue, checkedAt: String?
+    let archivedNonzero, referenceComparable: Bool?
     let source: ReconciliationSource
     let recheckRequired: Bool
     let attempts: [Attempt]?
 
     struct Attempt: Decodable, Sendable {
         let outcome, note, checkedAt: String
+        let value, cost, referenceValue: String?
+        let source: ReconciliationSource
     }
 
     var canAdjust: Bool { ["balance", "cash", "holding"].contains(kind) && currency != nil }
+}
+
+struct ReconciliationChange: Decodable, Sendable, Identifiable {
+    let factId, accountId, family, effectiveAt: String
+    let afterCompletion: Bool
+    var id: String { accountId + ":" + family + ":" + factId }
+}
+
+struct ReconciliationLinkRecord: Decodable, Sendable, Identifiable {
+    let accountId, itemId, operationId, family: String
+    var id: String { accountId + ":" + itemId + ":" + operationId }
 }
 
 struct ReconciliationAction: Encodable, Sendable {

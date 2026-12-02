@@ -1,0 +1,383 @@
+import SwiftUI
+
+extension AppLocalization {
+    func checks(_ key: String, _ arguments: String...) -> String {
+        let template = catalog("catalog.tasks." + key)
+        return arguments.isEmpty ? template : String(format: template, locale: locale, arguments: arguments)
+    }
+}
+
+enum ChecksSection: String, CaseIterable {
+    case reconciliation, review, upcoming
+}
+
+enum UpcomingFilter: String, CaseIterable {
+    case all, attention, scheduled, eligible, checks
+}
+
+enum SessionFilter: String, CaseIterable {
+    case all, inProgress = "in_progress", paused, completed
+}
+
+struct ChecksRoute: Equatable {
+    var section = ChecksSection.reconciliation
+    var accountID: String? = nil
+    var sessionID: String? = nil
+    var upcomingFilter = UpcomingFilter.all
+}
+
+extension Notification.Name {
+    static let taskChecksChanged = Notification.Name("taskChecksChanged")
+}
+
+struct UpcomingItems: Decodable, Sendable {
+    let asOf, localDate, timezone, windowStartOn, windowEndOn, completeness: String
+    let scopeWarnings: [String]
+    let counts: Counts
+    let items: [Item]
+    let dataChecks: [DataCheck]
+
+    struct Counts: Decodable, Sendable {
+        let attention, scheduled, eligible, dataChecks: Int
+    }
+
+    struct Target: Decodable, Sendable, Hashable {
+        let kind: String
+        let productId: String?
+    }
+
+    struct Item: Decodable, Sendable, Identifiable {
+        let id, occurrenceKey, displayName, accountId, kind, phase, group, receiptBasis, amountRole: String
+        let accountName, productId, maturityOn, eligibilityOn, estimatedReceiptOn, sortOn: String?
+        let daysFromToday: Int?
+        let amount: Money?
+        let reasonCodes, assumptions: [String]
+        let primaryTarget: Target
+        let targets: [Target]
+    }
+
+    struct DataCheck: Decodable, Sendable, Identifiable {
+        let id, displayName, category: String
+        let productId, anchorOn, relatedActionId: String?
+        let reasonCodes: [String]
+        let target: Target
+        let targets: [Target]
+    }
+}
+
+struct ReviewAlertPage: Decodable, Sendable {
+    let items: [Item]?
+    let nextCursor, publishedOn: String?
+    let projectionStatus: String
+    let summary: Summary
+
+    struct Summary: Decodable, Sendable {
+        let actionableRules, matchedGroups: Int
+    }
+
+    struct Item: Decodable, Sendable, Identifiable {
+        let instrumentId, displayName, instrumentType, currency, status: String
+        var id: String { instrumentId }
+    }
+}
+
+enum ChecksClient {
+    struct Empty: Encodable, Sendable {}
+    struct AlertRequest: Encodable, Sendable {
+        struct Filter: Encodable, Equatable, Sendable {
+            var status = "unignored"
+            var instrumentType = ""
+            var query = ""
+        }
+        var filter = Filter()
+        var cursor = ""
+        var pageSize = 25
+    }
+
+    static func sessions(_ paths: LedgerPaths) async throws -> [ReconciliationSession] {
+        try await AccountService.call(paths, .reconciliation, "list_all", Empty())
+    }
+
+    static func upcoming(_ paths: LedgerPaths) async throws -> UpcomingItems {
+        try await AccountService.call(paths, .tasks, "upcoming", Empty())
+    }
+
+    static func reviewAlerts(_ paths: LedgerPaths, _ request: AlertRequest = .init()) async throws -> ReviewAlertPage {
+        try await AccountService.call(paths, .tasks, "review_alerts", request)
+    }
+}
+
+enum ChecksRead<Value> {
+    case idle, loading(Value?), ready(Value), failed(Value?)
+
+    var value: Value? {
+        switch self {
+        case .idle: nil
+        case .loading(let value), .failed(let value): value
+        case .ready(let value): value
+        }
+    }
+
+    var isReady: Bool { if case .ready = self { true } else { false } }
+}
+
+@MainActor
+final class ChecksNavigation: ObservableObject {
+    @Published var route = ChecksRoute()
+    @Published var sessionFilter = SessionFilter.all
+    @Published var sessionPage = 0
+    @Published var sessionScrollID: String?
+    @Published var reviewFilter = ChecksClient.AlertRequest.Filter()
+    @Published var reviewSelection: String?
+    @Published var reviewCursors: [String] = [""]
+    @Published var upcomingLimit = 12
+    @Published var sessions = ChecksRead<[ReconciliationSession]>.idle
+    @Published var reviews = ChecksRead<ReviewAlertPage>.idle
+    @Published var upcoming = ChecksRead<UpcomingItems>.idle
+
+    private var paths: LedgerPaths?
+    private var reads: [ChecksSection: Task<Void, Never>] = [:]
+
+    var openCount: Int? {
+        sessions.value?.filter { $0.status == "in_progress" || $0.status == "paused" }.count
+    }
+
+    var sidebarCount: Int? {
+        guard let review = reviews.value?.summary.actionableRules, let attention = upcoming.value?.counts.attention
+        else { return nil }
+        return review + attention
+    }
+
+    var allClear: Bool {
+        sessions.isReady && reviews.isReady && upcoming.isReady && openCount == 0 &&
+            reviews.value?.summary.actionableRules == 0 && reviews.value?.projectionStatus == "complete" &&
+            upcoming.value?.counts.attention == 0 && upcoming.value?.completeness == "complete"
+    }
+
+    func count(_ section: ChecksSection) -> Int? {
+        switch section {
+        case .reconciliation: openCount
+        case .review: reviews.value?.summary.actionableRules
+        case .upcoming: upcoming.value?.counts.attention
+        }
+    }
+
+    func activate(_ paths: LedgerPaths?) {
+        guard self.paths != paths else { return }
+        reads.values.forEach { $0.cancel() }
+        reads = [:]
+        self.paths = paths
+        route = .init()
+        sessionFilter = .all
+        sessionPage = 0
+        sessionScrollID = nil
+        reviewFilter = .init()
+        reviewSelection = nil
+        reviewCursors = [""]
+        upcomingLimit = 12
+        sessions = .idle
+        reviews = .idle
+        upcoming = .idle
+        refreshAll()
+    }
+
+    func refreshAll() {
+        for section in ChecksSection.allCases { refresh(section) }
+    }
+
+    func refresh(_ section: ChecksSection) {
+        guard let paths else { return }
+        reads[section]?.cancel()
+        switch section {
+        case .reconciliation: read(section, \.sessions) { try await ChecksClient.sessions(paths) }
+        case .review: read(section, \.reviews) { try await ChecksClient.reviewAlerts(paths) }
+        case .upcoming: read(section, \.upcoming) { try await ChecksClient.upcoming(paths) }
+        }
+    }
+
+    private func read<T>(
+        _ section: ChecksSection, _ field: ReferenceWritableKeyPath<ChecksNavigation, ChecksRead<T>>,
+        load: @escaping () async throws -> T
+    ) {
+        let old = self[keyPath: field].value
+        self[keyPath: field] = .loading(old)
+        reads[section] = Task { [weak self] in
+            do {
+                let value = try await load()
+                guard !Task.isCancelled else { return }
+                self?[keyPath: field] = .ready(value)
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?[keyPath: field] = .failed(old)
+            }
+        }
+    }
+}
+
+struct TasksChecksScreen: View {
+    let paths: LedgerPaths?
+    let strings: AppLocalization
+    @ObservedObject var navigation: ChecksNavigation
+    let visit: (ChecksRoute) -> Void
+    let openLedger: (String, String) -> Void
+    let openInstrument: (String) -> Void
+    let openMaintenance: () -> Void
+    @State private var createSession = false
+
+    var body: some View {
+        GeometryReader { geometry in
+            VStack(alignment: .leading, spacing: 12) {
+                GlassSegmentedPicker(title: strings.text(.tasks), selection: section,
+                                     options: ChecksSection.allCases, accessibilityID: "tasks-sections") { option in
+                    let title = strings.checks(option.rawValue)
+                    guard let count = navigation.count(option), count > 0 else { return title }
+                    return strings.checks("withCount", title, strings.count(count))
+                }
+                if navigation.allClear {
+                    Label(strings.checks("allClear"), systemImage: "checkmark.circle")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("tasks-all-clear")
+                }
+                if let paths {
+                    switch navigation.route.section {
+                    case .reconciliation:
+                        ChecksReconciliation(paths: paths, strings: strings, navigation: navigation,
+                                             split: geometry.size.width >= 760, visit: visit, openLedger: openLedger)
+                    case .review:
+                        review
+                    case .upcoming:
+                        upcoming
+                    }
+                } else {
+                    ProductStateView(title: strings.text(.ledgerUnconfigured), symbol: "folder",
+                                     detail: strings.text(.ledgerUnconfiguredDetail)) {}
+                }
+            }
+            .padding(MainPageLayout.inset)
+        }
+        .mainPage(strings: strings, filters: filters, clearFilters: clearFilter) {
+            Button {
+                navigation.refresh(navigation.route.section)
+            } label: {
+                PageActionLabel(title: strings.checks("refresh"), symbol: "arrow.clockwise", iconOnly: true)
+            }
+            .disabled(paths == nil)
+            .accessibilityIdentifier("tasks-refresh")
+            if navigation.route.section == .reconciliation, let paths {
+                Button {
+                    createSession = true
+                } label: {
+                    PageActionLabel(title: strings.reconciliation("start"), symbol: "plus", iconOnly: true)
+                }
+                .disabled(navigation.sessions.value == nil)
+                .accessibilityIdentifier("tasks-reconciliation-start")
+                .sheet(isPresented: $createSession) {
+                    ChecksReconciliationStart(paths: paths, strings: strings, sessions: navigation.sessions.value ?? []) { session in
+                        var route = navigation.route
+                        route.sessionID = session.id
+                        route.accountID = nil
+                        visit(route)
+                    }
+                }
+            }
+        }
+    }
+
+    private var section: Binding<ChecksSection> {
+        Binding(get: { navigation.route.section }, set: { newValue in
+            guard newValue != navigation.route.section else { return }
+            visit(ChecksRoute(section: newValue))
+        })
+    }
+
+    private var filters: [AppliedPageFilter] {
+        switch navigation.route.section {
+        case .reconciliation where navigation.sessionFilter != .all:
+            [.init(id: "task-session-status", label: strings.checks("status"),
+                   value: strings.reconciliation("status." + navigation.sessionFilter.rawValue), remove: clearFilter)]
+        case .upcoming where navigation.route.upcomingFilter != .all:
+            [.init(id: "task-upcoming-group", label: strings.checks("upcoming"),
+                   value: strings.checks("group." + navigation.route.upcomingFilter.rawValue), remove: clearFilter)]
+        default: []
+        }
+    }
+
+    private func clearFilter() {
+        switch navigation.route.section {
+        case .reconciliation: navigation.sessionFilter = .all; navigation.sessionPage = 0
+        case .upcoming: navigation.route.upcomingFilter = .all; navigation.upcomingLimit = 12
+        case .review: break
+        }
+    }
+
+    private var review: some View {
+        ChecksReadPanel(read: navigation.reviews, strings: strings, retry: { navigation.refresh(.review) }) { page in
+            if page.projectionStatus != "complete" {
+                Label(strings.text(.partial), systemImage: "exclamationmark.circle")
+            }
+            if (page.items ?? []).isEmpty {
+                Text(strings.checks("noReviews")).foregroundStyle(.secondary)
+            }
+            ForEach(page.items ?? []) { item in
+                Button(item.displayName, systemImage: "chevron.forward") { openInstrument(item.instrumentId) }
+                    .buttonStyle(.link)
+            }
+        }
+    }
+
+    private var upcoming: some View {
+        ChecksReadPanel(read: navigation.upcoming, strings: strings, retry: { navigation.refresh(.upcoming) }) { value in
+            Text(strings.checks("upcomingWindow", strings.civilDate(value.windowStartOn),
+                                strings.civilDate(value.windowEndOn), value.timezone))
+                .font(.callout).foregroundStyle(.secondary)
+            Picker(strings.checks("upcoming"), selection: $navigation.route.upcomingFilter) {
+                ForEach(UpcomingFilter.allCases, id: \.self) { option in
+                    Text(strings.checks("group." + option.rawValue)).tag(option)
+                }
+            }
+            if value.completeness != "complete" {
+                Label(strings.text(.partial), systemImage: "exclamationmark.circle")
+            }
+            let groups: [UpcomingFilter] = navigation.route.upcomingFilter == .all
+                ? [.attention, .scheduled, .eligible, .checks] : [navigation.route.upcomingFilter]
+            ForEach(groups, id: \.self) { group in
+                let entries = value.items.filter { $0.group == group.rawValue }
+                let checks = group == .checks ? value.dataChecks : []
+                if !entries.isEmpty || !checks.isEmpty {
+                    Text(strings.checks("group." + group.rawValue)).font(.headline)
+                    ForEach(entries.prefix(navigation.upcomingLimit)) { item in
+                        LabeledContent(item.displayName, value: item.sortOn.map(strings.civilDate) ?? strings.text(.unavailable))
+                    }
+                    ForEach(checks.prefix(navigation.upcomingLimit)) { item in
+                        Button(item.displayName, action: openMaintenance).buttonStyle(.link)
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct ChecksReadPanel<Value, Content: View>: View {
+    let read: ChecksRead<Value>
+    let strings: AppLocalization
+    let retry: () -> Void
+    @ViewBuilder let content: (Value) -> Content
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                switch read {
+                case .failed(let old):
+                    Label(strings.checks(old == nil ? "loadFailed" : "stale"), systemImage: "exclamationmark.circle")
+                    Button(strings.text(.retry), action: retry)
+                case .idle, .loading:
+                    ProgressView(strings.text(.ledgerLoading)).controlSize(.small)
+                case .ready: EmptyView()
+                }
+                if let value = read.value { content(value) }
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .padding(.vertical, 2)
+        }
+    }
+}

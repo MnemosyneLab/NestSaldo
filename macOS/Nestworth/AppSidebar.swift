@@ -22,6 +22,7 @@ struct AppSidebar: View {
     @StateObject private var returnNavigation = ReturnAnalysisNavigation()
     @StateObject private var directoryNavigation = DirectoryNavigation()
     @StateObject private var previewNavigation = ComponentPreviewNavigation()
+    @StateObject private var checksNavigation = ChecksNavigation()
     @State private var settingsSection = PreferenceSection.general
     @State private var destinations = NavigationHistory<NavigationVisit>()
     @State private var objectNames: [String: String] = [:]
@@ -82,7 +83,13 @@ struct AppSidebar: View {
             .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
             .onChange(of: narrow) { dismissOverlay() }
         }
-        .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory || selection == .accounts || selection == .transactions || selection == .investments || selection == .assetHistory || selection == .assetChanges || selection == .returns))
+        .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory || selection == .accounts || selection == .transactions || selection == .investments || selection == .assetHistory || selection == .assetChanges || selection == .returns || selection == .reviews))
+        .task(id: paths) { checksNavigation.activate(paths) }
+        .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in checksNavigation.refreshAll() }
+        .onReceive(NotificationCenter.default.publisher(for: .taskChecksChanged)) { _ in
+            checksNavigation.refreshAll()
+            if let paths, selection == .overview { overviewNavigation.loadOperating(paths) }
+        }
         .containerBackground(windowMaterial, for: .window)
         .onChange(of: settingsRequest) {
             navigate(.settings)
@@ -248,9 +255,10 @@ struct AppSidebar: View {
             OverviewScreen(paths: paths, strings: strings, navigation: overviewNavigation,
                            openAccount: openAccount, openAccounts: openOverviewAccounts, openInvestments: openInvestments,
                            openWealthHistory: openOverviewHistory, openMaintenance: openOverviewMaintenance,
-                           openLedger: openOverviewLedger)
+                           openLedger: openOverviewLedger, checks: checksNavigation, openChecks: openChecks)
         case .accounts:
             AccountsScreen(paths: paths, strings: strings, navigation: accountsNavigation, openLedger: openAccountLedger,
+                           openReconciliation: openAccountReconciliation,
                            openAnalysis: openAccountAnalysis, openInstrument: openInstrument,
                            openInvestments: openInvestments, selectAccount: selectAccount, showAccountList: showAccountList)
         case .transactions:
@@ -286,13 +294,10 @@ struct AppSidebar: View {
             DirectoryScreen(paths: paths, strings: strings, openAccount: openAccount, navigation: directoryNavigation)
         case .componentPreview:
             ComponentPreviewScreen(strings: strings, navigation: previewNavigation)
-        default:
-            let title = strings.text(selection.title)
-            Text(strings.text(.placeholder, title))
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("page-placeholder")
-                .padding(MainPageLayout.inset)
-                .mainPage(strings: strings)
+        case .reviews:
+            TasksChecksScreen(paths: paths, strings: strings, navigation: checksNavigation,
+                              visit: openChecks, openLedger: openAccountLedger, openInstrument: openInstrument,
+                              openMaintenance: { navigate(.maintenance) { maintenanceNavigation.tab = .health } })
         }
     }
 
@@ -438,6 +443,14 @@ struct AppSidebar: View {
         }
     }
 
+    private func openChecks(_ route: ChecksRoute) {
+        navigate(.reviews) { checksNavigation.route = route }
+    }
+
+    private func openAccountReconciliation(_ account: String, _ session: String?) {
+        openChecks(.init(accountID: account, sessionID: session))
+    }
+
     private func openAccountAnalysis(_ id: String, _ returns: Bool) {
         let range = [assetChangesNavigation.readyQuery?.range, returnNavigation.readyQuery?.range]
             .compactMap { $0 }.first
@@ -547,8 +560,11 @@ struct AppSidebar: View {
             return NavigationVisit(.settings(destination), restore: { binding.wrappedValue = destination })
         case .componentPreview:
             return NavigationVisit(.page(page), restore: navigationSnapshot(previewNavigation, \.selected, \.query))
-        default:
-            return NavigationVisit(.page(page), restore: {})
+        case .reviews:
+            let state = checksNavigation
+            return NavigationVisit(.checks(state.route),
+                restore: navigationSnapshot(state, \.route, \.sessionFilter, \.sessionPage, \.sessionScrollID,
+                                            \.reviewFilter, \.reviewSelection, \.reviewCursors, \.upcomingLimit))
         }
     }
 
@@ -591,13 +607,21 @@ struct AppSidebar: View {
         VStack(spacing: 2) {
             ForEach(pages, id: \.self) { page in
                 let title = strings.text(page.title)
+                let count = page == .reviews ? (checksNavigation.sidebarCount ?? 0) : 0
                 let selected = selection == page
                 let rowShape = Capsule()
                 Button {
                     navigate(page)
                 } label: {
                     Label {
-                        Text(title)
+                        HStack(spacing: 6) {
+                            Text(title)
+                            if count > 0 {
+                                Spacer(minLength: 2)
+                                Text(count > 99 ? "99+" : strings.count(count))
+                                    .font(.caption.monospacedDigit()).foregroundStyle(palette.accent)
+                            }
+                        }
                     } icon: {
                         Image(systemName: page.symbol)
                             .foregroundStyle(selected ? palette.accent : Color(nsColor: .secondaryLabelColor))
@@ -629,7 +653,7 @@ struct AppSidebar: View {
                 }
                 .highPriorityGesture(slideSelection(from: page))
                 .help(title)
-                .accessibilityLabel(title)
+                .accessibilityLabel(count > 0 ? strings.checks("withCount", title, strings.count(count)) : title)
                 .accessibilityAddTraits(selected ? [.isSelected] : [])
                 .accessibilityIdentifier("sidebar-\(page.rawValue)")
             }
@@ -804,6 +828,7 @@ private enum NavigationTarget: Equatable {
     case analysis(SidebarPage, AssetChangesQuery)
     case maintenance(MaintenanceNavigation.Tab, WealthHistoryRange?)
     case settings(PreferenceSection)
+    case checks(ChecksRoute)
 
     var page: SidebarPage {
         switch self {
@@ -814,6 +839,7 @@ private enum NavigationTarget: Equatable {
         case .wealth: .assetHistory
         case .maintenance: .maintenance
         case .settings: .settings
+        case .checks: .reviews
         }
     }
 
