@@ -291,10 +291,10 @@ private struct AccountReconciliationSheet: View {
                         .accessibilityIdentifier("account-reconciliation-outcome")
                         if outcome == "confirmed" {
                             if let calendar = options.calendar, let earliest = calendar.day("1900-01-01"), let latest = calendar.day(options.today) {
-                                LedgerCivilDateField(title: strings.reconciliation("sourceDate"),
-                                                     date: Binding(get: { date ?? latest }, set: { date = $0 }),
-                                                     bounds: earliest...latest, dates: calendar, locale: strings.locale,
-                                                     accessibilityID: "account-reconciliation-date")
+                                LedgerDateField(title: strings.reconciliation("sourceDate"),
+                                                date: Binding(get: { date ?? latest }, set: { date = $0 }),
+                                                bounds: earliest...latest, dates: calendar, strings: strings,
+                                                clock: { latest }, accessibilityID: "account-reconciliation-date")
                             }
                             textField("reference", $reference)
                             if item.canAdjust { textField("referenceAmount", $referenceAmount) }

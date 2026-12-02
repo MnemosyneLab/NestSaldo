@@ -338,11 +338,11 @@ struct OnboardingScreen: View {
     @ViewBuilder private func history(_ dates: OnboardingDates) -> some View {
         let civil = OnboardingDates.pickerCalendar
         if let today = civil.day(dates.today) {
-            LedgerCivilDateField(title: strings.text(.onboardingHistoryDate), date: Binding(
+            LedgerDateField(title: strings.text(.onboardingHistoryDate), date: Binding(
                 get: { (dates.isFuture ? nil : civil.day(dates.startDay)) ?? today },
                 set: { selectedDay = civil.label($0); clearIssue(at: .history) }
-            ), bounds: .distantPast...today, dates: civil, locale: strings.locale,
-                accessibilityID: "onboarding-history-date", strings: strings, clock: { today })
+            ), bounds: .distantPast...today, dates: civil, strings: strings, clock: { today },
+                accessibilityID: "onboarding-history-date")
             .focused($focus, equals: .history)
         }
         if dates.isFuture {

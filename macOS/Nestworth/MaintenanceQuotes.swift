@@ -689,10 +689,10 @@ private struct MarketQuoteInspector: View {
                     ))
                     .accessibilityIdentifier("maintenance-market-manual-date-toggle")
                     if quoteDate != nil {
-                        LedgerCivilDateField(title: strings.maintenance("market.effectiveDate"), date: Binding(
+                        LedgerDateField(title: strings.maintenance("market.effectiveDate"), date: Binding(
                             get: { quoteDate ?? today }, set: { quoteDate = $0 }
-                        ), bounds: .distantPast...today, dates: calendar, locale: strings.locale,
-                           accessibilityID: "maintenance-market-manual-date", strings: strings, clock: { today })
+                        ), bounds: .distantPast...today, dates: calendar, strings: strings, clock: { today },
+                           accessibilityID: "maintenance-market-manual-date")
                     }
                 }
                 if !target.isFX {

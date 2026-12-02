@@ -388,9 +388,11 @@ struct WealthHistoryScreen: View {
                 } set: { date in
                     draftDay = date
                 }
-                LedgerCivilDateField(title: strings.history(compare ? "compareDate" : "valuationDay"), date: selected,
-                                     bounds: bounds, dates: dates, locale: strings.locale,
-                                     accessibilityID: compare ? "history-comparison-picker" : "history-date-picker")
+                LedgerDateField(title: strings.history(compare ? "compareDate" : "valuationDay"), date: selected,
+                                bounds: bounds, dates: dates, strings: strings,
+                                clock: { dates.day(context.today) ?? bounds.upperBound },
+                                accessibilityID: compare ? "history-comparison-picker" : "history-date-picker",
+                                presentation: .inlineCalendar)
                 HStack {
                     Button(strings.history("firstDay")) { draftDay = bounds.lowerBound }
                     Spacer()
@@ -411,6 +413,7 @@ struct WealthHistoryScreen: View {
                 }
             }
         }
+        .frame(width: 285)
         .padding(14)
         .environment(\.calendar, dates.calendar)
         .environment(\.timeZone, dates.calendar.timeZone)

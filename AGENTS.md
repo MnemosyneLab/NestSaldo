@@ -7,6 +7,12 @@ baseline and the included synthetic fixtures.
 - Keep financial rules, exact decimal amounts and persistence in Go. Preserve
   date semantics, data provenance and transaction boundaries for the native
   ledger format.
+- For a user-editable date, date range, wall time or combined instant, reuse
+  `LedgerDateField`, `LedgerDateRangePicker`, `LedgerLocalTimeField` or
+  `LedgerDateTimeField`, respectively. Keep native picker controls, input parsing
+  and AppKit/SwiftUI interop inside those shared components. Read-only dates,
+  calendar charts, fixed presets, time zone preferences and use-now actions are
+  distinct from date and time inputs. See [native date and time fields](docs/native/native-date-time-pickers.md).
 - Use the backend's `internal/jsoncodec` for maintained Go JSON encoding and
   decoding.
 - Use synthetic ledgers and explicitly isolated settings and database paths

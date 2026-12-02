@@ -493,10 +493,10 @@ struct AccountEditor: View {
             .toggleStyle(.checkbox)
             .accessibilityIdentifier("account-editor-opening-date-toggle")
             if draft.openedOn != nil {
-                LedgerCivilDateField(title: strings.account("edit.openedOn"), date: Binding(
+                LedgerDateField(title: strings.account("edit.openedOn"), date: Binding(
                     get: { draft.openedOn ?? range.upperBound },
                     set: { draft.openedOn = $0 }
-                ), bounds: range, dates: calendar, locale: strings.locale,
+                ), bounds: range, dates: calendar, strings: strings, clock: { range.upperBound },
                    accessibilityID: "account-editor-opening-date")
                 .focused($focus, equals: .date)
             }

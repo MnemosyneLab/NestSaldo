@@ -3,16 +3,48 @@ import SwiftUI
 
 // Date values in this field are day carriers in the supplied LedgerCalendar.
 struct LedgerDateField: View {
+    enum Presentation {
+        case popover
+        // Use inside an existing date panel that owns its draft and confirmation.
+        case inlineCalendar
+    }
+
     let title: String
     @Binding var selection: Date?
     let dates: LedgerCalendar
     let strings: AppLocalization
     let clock: () -> Date
     let accessibilityID: String
-    var lowerBound: Date? = nil
-    var upperBound: Date? = nil
-    var allowsClear = false
-    var showsInlineEditor = false
+    let lowerBound: Date?
+    let upperBound: Date?
+    let allowsClear: Bool
+    let presentation: Presentation
+
+    init(title: String, selection: Binding<Date?>, dates: LedgerCalendar, strings: AppLocalization,
+         clock: @escaping () -> Date = Date.init, accessibilityID: String,
+         lowerBound: Date? = nil, upperBound: Date? = nil, allowsClear: Bool = false,
+         presentation: Presentation = .popover) {
+        self.title = title
+        self._selection = selection
+        self.dates = dates
+        self.strings = strings
+        self.clock = clock
+        self.accessibilityID = accessibilityID
+        self.lowerBound = lowerBound
+        self.upperBound = upperBound
+        self.allowsClear = allowsClear
+        self.presentation = presentation
+    }
+
+    init(title: String, date: Binding<Date>, bounds: ClosedRange<Date>,
+         dates: LedgerCalendar, strings: AppLocalization, clock: @escaping () -> Date = Date.init,
+         accessibilityID: String, presentation: Presentation = .popover) {
+        self.init(title: title, selection: Binding(
+            get: { date.wrappedValue },
+            set: { if let day = $0 { date.wrappedValue = day } }
+        ), dates: dates, strings: strings, clock: clock, accessibilityID: accessibilityID,
+            lowerBound: bounds.lowerBound, upperBound: bounds.upperBound, presentation: presentation)
+    }
 
     private var bounds: PickerDayBounds {
         PickerDayBounds(calendar: dates.calendar, lowerBound: lowerBound, upperBound: upperBound)
@@ -23,82 +55,57 @@ struct LedgerDateField: View {
     }
 
     var body: some View {
-        LabeledContent(title) {
-            HStack(spacing: 6) {
-                if showsInlineEditor, selection != nil {
-                    NativeLedgerDatePicker(
-                        value: Binding(
-                            get: { selection ?? bounds.clamp(dates.calendar.startOfDay(for: clock())) },
-                            set: { selection = dates.calendar.startOfDay(for: $0) }
-                        ),
-                        calendar: dates.calendar,
-                        locale: strings.locale,
-                        label: title,
-                        identifier: accessibilityID,
-                        minimum: bounds.lowerDay,
-                        maximum: bounds.upperDay
-                    )
-                    .fixedSize()
-                }
-                let iconOnly = showsInlineEditor && selection != nil
-                let chooseDate = strings.catalog("catalog.inputChooseDate")
-                LedgerCalendarPopoverTrigger(title: display, label: iconOnly ? chooseDate : title, value: display,
-                                             accessibilityID: iconOnly ? accessibilityID + "-calendar" : accessibilityID,
-                                             iconOnly: iconOnly, help: chooseDate) { popover in
-                    let referenceDay = dates.calendar.startOfDay(for: clock())
-                    let original = selection
-                    return AnyView(
-                        VStack(alignment: .leading, spacing: 10) {
-                            LedgerCalendarMonthPicker(
-                                dates: dates, locale: strings.locale, referenceDay: referenceDay,
-                                initialDay: bounds.clamp(original ?? referenceDay), allowedDays: bounds.closedRange,
-                                selection: original.map(dates.singleDay),
-                                previousMonthLabel: strings.catalog("catalog.inputPreviousMonth"),
-                                nextMonthLabel: strings.catalog("catalog.inputNextMonth"),
-                                onSelect: { chosen in
-                                    selection = chosen
-                                    popover.close()
-                                },
-                                popover: popover
-                            )
-                            if allowsClear, original != nil {
-                                Button(strings.catalog("catalog.inputClear")) {
-                                    selection = nil
-                                    popover.close()
-                                }
-                                .accessibilityIdentifier(accessibilityID + "-clear")
-                            }
-                        }
-                        .padding(12)
-                        .frame(width: 285)
-                        .focusSection()
-                        .onExitCommand(perform: popover.close)
-                    )
-                }
+        Group {
+            switch presentation {
+            case .popover:
+                LabeledContent(title) { trigger }
+            case .inlineCalendar:
+                calendar(selection, reference: dates.calendar.startOfDay(for: clock())) { selection = $0 }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(title)
+                    .accessibilityIdentifier(accessibilityID)
             }
-            .disabled(!bounds.isValid)
+        }
+        .disabled(!bounds.isValid)
+    }
+
+    private var trigger: some View {
+        LedgerCalendarPopoverTrigger(title: display, label: title, value: display,
+                                     accessibilityID: accessibilityID, iconOnly: false,
+                                     help: strings.catalog("catalog.inputChooseDate")) { popover in
+            let referenceDay = dates.calendar.startOfDay(for: clock())
+            let original = selection
+            return AnyView(
+                VStack(alignment: .leading, spacing: 10) {
+                    calendar(original, reference: referenceDay, popover: popover) { chosen in
+                        selection = chosen
+                        popover.close()
+                    }
+                    if allowsClear, original != nil {
+                        Button(strings.catalog("catalog.inputClear")) {
+                            selection = nil
+                            popover.close()
+                        }
+                        .accessibilityIdentifier(accessibilityID + "-clear")
+                    }
+                }
+                .padding(12)
+                .frame(width: 285)
+                .focusSection()
+                .onExitCommand(perform: popover.close)
+            )
         }
     }
-}
 
-// The existing forms keep their inline AppKit editor and identifier. The adjacent calendar
-// uses the same binding, ledger zone, and bounds as the original form.
-struct LedgerCivilDateField: View {
-    let title: String
-    @Binding var date: Date
-    let bounds: ClosedRange<Date>
-    let dates: LedgerCalendar
-    let locale: Locale
-    let accessibilityID: String
-    var strings: AppLocalization? = nil
-    var clock: () -> Date = Date.init
-
-    var body: some View {
-        LedgerDateField(
-            title: title, selection: Binding(get: { date }, set: { if let day = $0 { date = day } }),
-            dates: dates, strings: strings ?? AppLocalization(AppLanguage.resolve(.system, systemLocale: locale.identifier)),
-            clock: clock, accessibilityID: accessibilityID,
-            lowerBound: bounds.lowerBound, upperBound: bounds.upperBound, showsInlineEditor: true
+    private func calendar(_ selected: Date?, reference: Date, popover: LedgerCalendarPopoverSession? = nil,
+                          onSelect: @escaping (Date) -> Void) -> some View {
+        LedgerCalendarMonthPicker(
+            dates: dates, locale: strings.locale, referenceDay: reference,
+            initialDay: bounds.clamp(selected ?? reference), allowedDays: bounds.closedRange,
+            selection: selected.map(dates.singleDay),
+            previousMonthLabel: strings.catalog("catalog.inputPreviousMonth"),
+            nextMonthLabel: strings.catalog("catalog.inputNextMonth"),
+            onSelect: onSelect, popover: popover
         )
     }
 }
@@ -265,21 +272,47 @@ private struct NativeLedgerClockPartField: NSViewRepresentable {
 // separately, then resolves both together in the ledger calendar on Apply.
 struct LedgerDateTimeField: View {
     let title: String
-    @Binding var selection: Date
+    @Binding var selection: Date?
     let dates: LedgerCalendar
     let strings: AppLocalization
     let clock: () -> Date
     let precision: LedgerTimePrecision
     let accessibilityID: String
-    var lowerBound: Date? = nil
-    var upperBound: Date? = nil
+    let lowerBound: Date?
+    let upperBound: Date?
+    let allowsClear: Bool
 
     @State private var opening: Draft?
+
+    init(title: String, selection: Binding<Date?>, dates: LedgerCalendar, strings: AppLocalization,
+         clock: @escaping () -> Date, precision: LedgerTimePrecision, accessibilityID: String,
+         lowerBound: Date? = nil, upperBound: Date? = nil, allowsClear: Bool = false) {
+        self.title = title
+        self._selection = selection
+        self.dates = dates
+        self.strings = strings
+        self.clock = clock
+        self.precision = precision
+        self.accessibilityID = accessibilityID
+        self.lowerBound = lowerBound
+        self.upperBound = upperBound
+        self.allowsClear = allowsClear
+    }
+
+    init(title: String, selection: Binding<Date>, dates: LedgerCalendar, strings: AppLocalization,
+         clock: @escaping () -> Date, precision: LedgerTimePrecision, accessibilityID: String,
+         lowerBound: Date? = nil, upperBound: Date? = nil) {
+        self.init(title: title, selection: Binding<Date?>(
+            get: { selection.wrappedValue },
+            set: { if let instant = $0 { selection.wrappedValue = instant } }
+        ), dates: dates, strings: strings, clock: clock, precision: precision, accessibilityID: accessibilityID,
+            lowerBound: lowerBound, upperBound: upperBound)
+    }
 
     private struct Draft: Identifiable {
         let id = UUID()
         let referenceDay: Date
-        let original: Date
+        let original: Date?
         var day: Date
         var time: LedgerLocalTime
     }
@@ -290,11 +323,14 @@ struct LedgerDateTimeField: View {
 
     var body: some View {
         LabeledContent(title) {
-            let display = strings.withTimeZone(dates.calendar.timeZone).timestamp(selection, precision: precision)
+            let display = selection.map { strings.withTimeZone(dates.calendar.timeZone).timestamp($0, precision: precision) }
+                ?? strings.catalog("catalog.inputNone")
             Button {
                 let original = selection
-                opening = Draft(referenceDay: dates.calendar.startOfDay(for: clock()), original: original,
-                                day: dates.calendar.startOfDay(for: original), time: dates.localTime(at: original))
+                let now = clock()
+                let initial = original ?? max(lowerBound ?? .distantPast, min(now, upperBound ?? .distantFuture))
+                opening = Draft(referenceDay: dates.calendar.startOfDay(for: now), original: original,
+                                day: dates.calendar.startOfDay(for: initial), time: dates.localTime(at: initial))
             } label: {
                 Label(display, systemImage: "calendar.badge.clock")
             }
@@ -304,7 +340,7 @@ struct LedgerDateTimeField: View {
             .disabled(!bounds.isValid)
             .popover(item: $opening, arrowEdge: .bottom) { draft in
                 Editor(selection: $selection, dates: dates, strings: strings, precision: precision,
-                       accessibilityID: accessibilityID, bounds: bounds, draft: draft,
+                       accessibilityID: accessibilityID, bounds: bounds, allowsClear: allowsClear, draft: draft,
                        close: { opening = nil })
                     .id(draft.id)
             }
@@ -312,12 +348,13 @@ struct LedgerDateTimeField: View {
     }
 
     private struct Editor: View {
-        @Binding var selection: Date
+        @Binding var selection: Date?
         let dates: LedgerCalendar
         let strings: AppLocalization
         let precision: LedgerTimePrecision
         let accessibilityID: String
         let bounds: PickerDayBounds
+        let allowsClear: Bool
         @State var draft: Draft
         let close: () -> Void
 
@@ -359,6 +396,16 @@ struct LedgerDateTimeField: View {
                     Button(strings.catalog("catalog.cancel"), role: .cancel, action: close)
                         .keyboardShortcut(.cancelAction)
                     Spacer()
+                    if allowsClear, draft.original != nil {
+                        Button(strings.catalog("catalog.inputClear")) {
+                            if draft.original == selection {
+                                selection = nil
+                                close()
+                            }
+                        }
+                        .accessibilityIdentifier(accessibilityID + "-clear")
+                        .disabled(draft.original != selection)
+                    }
                     Button(strings.catalog("catalog.inputApply")) {
                         if draft.original == selection, let instant = self.result.instant {
                             selection = instant
@@ -401,53 +448,5 @@ private struct PickerDayBounds {
     func clamp(_ date: Date) -> Date {
         guard let closedRange else { return date }
         return min(max(date, closedRange.lowerBound), closedRange.upperBound)
-    }
-}
-
-private struct NativeLedgerDatePicker: NSViewRepresentable {
-    @Binding var value: Date
-    let calendar: Calendar
-    let locale: Locale
-    let label: String
-    let identifier: String
-    var minimum: Date? = nil
-    var maximum: Date? = nil
-
-    func makeCoordinator() -> Coordinator { Coordinator(value: $value) }
-
-    func makeNSView(context: Context) -> NSDatePicker {
-        let picker = NSDatePicker()
-        picker.datePickerStyle = .textFieldAndStepper
-        picker.datePickerElements = .yearMonthDay
-        picker.target = context.coordinator
-        picker.action = #selector(Coordinator.changed(_:))
-        picker.setAccessibilityIdentifier(identifier)
-        return picker
-    }
-
-    func updateNSView(_ picker: NSDatePicker, context: Context) {
-        context.coordinator.value = $value
-        // Explicitly configure AppKit, which can otherwise inherit the device's zone.
-        if picker.calendar != calendar { picker.calendar = calendar }
-        if picker.locale != locale { picker.locale = locale }
-        if picker.timeZone != calendar.timeZone { picker.timeZone = calendar.timeZone }
-        if picker.minDate != minimum || picker.maxDate != maximum {
-            picker.minDate = nil
-            picker.maxDate = maximum
-            picker.minDate = minimum
-        }
-        if picker.dateValue != value { picker.dateValue = value }
-        picker.isEnabled = context.environment.isEnabled
-        picker.setAccessibilityLabel(label)
-    }
-
-    final class Coordinator: NSObject {
-        var value: Binding<Date>
-
-        init(value: Binding<Date>) { self.value = value }
-
-        @MainActor @objc func changed(_ picker: NSDatePicker) {
-            value.wrappedValue = picker.dateValue
-        }
     }
 }

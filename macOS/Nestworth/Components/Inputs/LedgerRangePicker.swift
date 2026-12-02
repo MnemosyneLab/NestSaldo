@@ -527,18 +527,37 @@ struct LedgerDateRangePicker: View {
     var shortcuts: [Shortcut]? = nil
     var selectedShortcut: Binding<String?>? = nil
     var allowsClearing = true
+    // A filter panel can host the editor instead of opening another popover.
+    var embeddedEditing: Binding<Bool>? = nil
 
     var body: some View {
-        LedgerCalendarPopoverTrigger(title: selection.map(label) ?? strings.catalog("catalog.inputChooseDates"),
-                                     label: title, value: selection.map(label) ?? strings.catalog("catalog.inputNone"),
-                                     accessibilityID: accessibilityID, iconOnly: compactPageActions) { popover in
-            let opening = LedgerDateRangeOpening(range: selection, shortcut: selectedShortcut?.wrappedValue,
-                                                referenceDay: referenceDay)
-            return AnyView(LedgerDateRangeEditor(opening: opening, selection: $selection, dates: dates, strings: strings,
-                                                 accessibilityID: accessibilityID, allowedDays: allowedDays, rangeHint: rangeHint,
-                                                 maximumDays: maximumDays, shortcuts: shortcuts, selectedShortcut: selectedShortcut,
-                                                 allowsClearing: allowsClearing, popover: popover))
+        let display = selection.map(label) ?? strings.catalog("catalog.inputChooseDates")
+        let value = selection.map(label) ?? strings.catalog("catalog.inputNone")
+        if let embeddedEditing {
+            if embeddedEditing.wrappedValue {
+                editor { embeddedEditing.wrappedValue = false }
+            } else {
+                Button { embeddedEditing.wrappedValue = true } label: {
+                    Label(display, systemImage: "calendar")
+                }
+                .accessibilityLabel(title)
+                .accessibilityValue(value)
+                .accessibilityIdentifier(accessibilityID)
+            }
+        } else {
+            LedgerCalendarPopoverTrigger(title: display, label: title, value: value,
+                                         accessibilityID: accessibilityID, iconOnly: compactPageActions) { popover in
+                AnyView(editor(popover: popover, close: popover.close))
+            }
         }
+    }
+
+    private func editor(popover: LedgerCalendarPopoverSession? = nil, close: @escaping () -> Void) -> some View {
+        let opening = LedgerDateRangeOpening(range: selection, shortcut: selectedShortcut?.wrappedValue, referenceDay: referenceDay)
+        return LedgerDateRangeEditor(opening: opening, selection: $selection, dates: dates, strings: strings,
+                                     accessibilityID: accessibilityID, allowedDays: allowedDays, rangeHint: rangeHint,
+                                     maximumDays: maximumDays, shortcuts: shortcuts, selectedShortcut: selectedShortcut,
+                                     allowsClearing: allowsClearing, popover: popover, close: close)
     }
 
     private func label(_ range: LedgerDayRange) -> String {
@@ -566,7 +585,8 @@ private struct LedgerDateRangeEditor: View {
     let shortcuts: [LedgerDateRangePicker.Shortcut]?
     let selectedShortcut: Binding<String?>?
     let allowsClearing: Bool
-    let popover: LedgerCalendarPopoverSession
+    let popover: LedgerCalendarPopoverSession?
+    let close: () -> Void
 
     private struct Edit {
         let range: LedgerDayRange
@@ -619,33 +639,31 @@ private struct LedgerDateRangeEditor: View {
                     Button(strings.catalog("catalog.inputClear")) {
                         selectedShortcut?.wrappedValue = nil
                         selection = nil
-                        popover.close()
+                        close()
                     }
                     .accessibilityIdentifier(accessibilityID + "-clear")
                 }
                 Spacer(minLength: 0)
-                Button(strings.catalog("catalog.cancel"), role: .cancel) {
-                    popover.close()
-                }
+                Button(strings.catalog("catalog.cancel"), role: .cancel, action: close)
                 .keyboardShortcut(.cancelAction)
                 .accessibilityIdentifier(accessibilityID + "-cancel")
                 Button(strings.catalog("catalog.inputApply")) {
                     selection = draft
                     selectedShortcut?.wrappedValue = editShortcut
-                    popover.close()
+                    close()
                 }
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier(accessibilityID + "-apply")
                 .disabled(exceedsLimit)
             }
         }
-        .padding(12)
-        .frame(width: 300)
+        .padding(popover == nil ? 0 : 12)
+        .frame(width: popover == nil ? nil : 300)
         .environment(\.calendar, dates.calendar)
         .environment(\.timeZone, dates.calendar.timeZone)
         .environment(\.locale, strings.locale)
         .focusSection()
-        .onExitCommand(perform: popover.close)
+        .onExitCommand(perform: close)
     }
 
     private var draftDates: some View {

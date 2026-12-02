@@ -7,10 +7,10 @@ time format, locale, theme and accent of the app.
 
 | Field | Binding | Calendar and commits |
 | --- | --- | --- |
-| `LedgerDateField` | `Date?` carrying a civil day | Pass `dates`, `clock`, `strings`, and optional `lowerBound` and `upperBound`. A day selection commits immediately. Set `allowsClear` when the form accepts a missing date. |
+| `LedgerDateField` | `Date` or `Date?` carrying a civil day | Pass `dates`, `clock` and `strings`. Required dates take a closed bound. Optional dates can have one-sided bounds and `allowsClear`. Use the popover in forms. Use `.inlineCalendar` in an existing panel that owns its date draft and confirmation. |
 | `LedgerDateRangePicker` | `LedgerDayRange?` | Pass `dates` and an explicit `referenceDay` from the ledger context. Two selections in a single calendar form a continuous inclusive range. The same day can be both endpoints, and a reverse selection orders the endpoints. Apply commits the range and any selected preset. Cancel, Escape and outside dismissal discard the draft. Clear commits an empty range when enabled. |
 | `LedgerLocalTimeField` | `LedgerLocalTime` | Pass `strings` and explicitly choose `.minute` or `.second`. Minutes-only editing preserves the stored second. The native segmented editor follows the app's 12-hour or 24-hour format. |
-| `LedgerDateTimeField` | `Date` as an absolute instant | Pass the ledger calendar, `clock`, `strings`, precision and any instant bounds. Its popover edits day and wall time together. Apply requires one valid instant inside the bounds. Existing matching instants can be retained, including a known side of a daylight-saving overlap. An edited ambiguous or missing time requires a different wall time. |
+| `LedgerDateTimeField` | `Date` or `Date?` as an absolute instant | Pass the ledger calendar, `clock`, `strings`, precision and any instant bounds. Its popover edits day and wall time together. Apply requires one valid instant inside the bounds. For optional instants, enable Clear when the user can return to the default. Existing matching instants can be retained, including a known side of a daylight-saving overlap. An edited ambiguous or missing time requires a different wall time. |
 
 Use the existing `LedgerCalendar` everywhere a date represents a day. An
 already civil date, such as a market trading day, can use the caller's neutral
@@ -20,12 +20,18 @@ from the civil label using `dates.day(label)` and extract the label using
 the latest selectable day. Treat any boundary labels supplied by Go as civil
 dates. A time of day has no zone by itself.
 
-`LedgerCivilDateField` keeps the existing required binding, inline AppKit editor
-and accessibility identifier. It provides the calendar alongside the inline
-editor. Ordinary Ledger activity uses the shared seconds editor for manual time
-and sends the existing civil-date and `HH:mm:ss` fields. Untouched defaults,
-Use the current time and a historical correction retain the existing exact-instant
-path. Go remains authoritative for validating and saving the request.
+Every user-editable date or time uses one of these four components. Choose the
+binding that matches the business field. Two independent days, such as a
+product start and maturity, use two single-day fields. The range component
+edits an inclusive query interval. Use the combined field when one Apply
+commits an instant. Keep raw native picker controls, input parsing and any
+AppKit/SwiftUI interop for the controls inside the shared implementations.
+
+Ordinary and investment entries use a single-day field and a shared seconds
+field. Manual edits send the existing civil-date and `HH:mm:ss` fields in the
+ledger zone. Untouched defaults, Use the current time and historical corrections
+retain the existing exact-instant path. Go remains authoritative for validating
+and saving the request, including DST and the effective-time boundary.
 
 The first-launch history date derives today from the selected new ledger zone.
 It carries the chosen date label across zone changes and sends it with that zone.
@@ -37,14 +43,27 @@ Existing range callers keep their declared presets, period-width shifts, allowed
 days and inclusive limit. The built-in shortcuts remain the last 7 and 30 days
 relative to the call site's reference day.
 
-## Follow-up integration
+## Entry-point audit
 
-| Entry point | Follow-up |
-| --- | --- |
-| `OverviewScreen.swift`, `WealthHistoryScreen.swift`, `ReturnAnalysisScreen.swift`, `AssetChangesScreen.swift`, `LedgerScreen.swift` | The shared range and date components keep their existing call sites. Revisit filter placement, titles and query wiring with the parallel charts and navigation work. |
-| `AccountEditor.swift`, `AccountProducts.swift`, `AccountReconciliation.swift`, `AccountsScreen.swift` | Required dates already resolve through the compatibility view. Coordinate any form layout or additional date changes with account work. |
-| `InvestmentEntryEditor.swift`, `InvestmentsScreen.swift` | Evaluate replacing the investment time field after the investment form changes land. Keep trade date, market zone and exact execution time semantics in their current workflows. |
-| `MaintenanceQuotes.swift` | The custom range and optional market-date routes already reuse the compatible components. Keep the quoted market civil date and existing optional-date toggle when changing this form later. |
+| Page or flow | Editable date and time entry points | Existing behavior retained |
+| --- | --- | --- |
+| First launch and create ledger | History origin uses `LedgerDateField`. | Language and time zone are preferences. Use today derives a civil date from the selected ledger zone. |
+| Overview | Net-worth trend interval uses `LedgerDateRangePicker`. | Trend day hover and row drill-down inspect an existing observation. |
+| Accounts and account detail | Optional opening day uses `LedgerDateField`. Account transaction and investment actions use the same editors as their own pages. | Opening-day toggle, account valuation/reference dates and event history keep their existing meanings. |
+| Account product sheets | Start, maturity, paid-through, unlock and receipt override use `LedgerDateField`. Optional transaction time uses `LedgerDateTimeField` and retains the existing ledger-local day/clock payload. | Required start and optional terms retain their own bounds and empty states. Leaving transaction time empty uses the existing Go default. Settlement days, day-count basis, maturity status and history are duration controls or display. |
+| Account reconciliation | Evidence source day uses `LedgerDateField`. | Run state, dates for linked ledger facts and history are supplied by Go. |
+| Ledger activity | The filter panel embeds `LedgerDateRangePicker`, then applies the complete filter draft. Record and repeat use `LedgerDateField` and `LedgerLocalTimeField`. Account actions share this form. | Historical corrections keep the original effective instant as read-only. Use current time keeps the exact-instant action. |
+| Investment holdings, detail and activity | Buy, sell, dividend, existing position, move and adjust share `LedgerDateField` and the second-precision `LedgerLocalTimeField`. | Historical corrections show the original instant. The price tab's 30-day, 1-year and all-history choices are chart presets. Quotes and trade facts are read-only. |
+| Wealth history and comparison | Current selection and comparison panels embed `LedgerDateField` in their existing draft and Done flow. Trend range uses `LedgerDateRangePicker`. | Previous/next, first, month-end, latest and Today are fixed actions. A chart point opens an existing valuation. |
+| Asset changes | Custom analysis interval uses `LedgerDateRangePicker`. | Period presets, granularity switches, trend points and the contribution inspector select views or existing observations. |
+| Return analysis | Custom analysis interval uses `LedgerDateRangePicker`. | Calendar month/year paging and day inspection browse results. Use this period applies the already displayed Go-defined interval. |
+| Data maintenance | Market history custom range uses `LedgerDateRangePicker`. Optional manual instrument quote and FX day use `LedgerDateField`. | Manual dates retain their civil-label contract. Provider market days retain their market semantics. Repair and snapshot review use the dates in their submitted plan or incoming route. |
+| Directory, settings, backup/recovery and the review placeholder | No editable civil date, range, wall time or instant. | Date/time format, time zone and week-start preferences control representation. Backup and diagnostic timestamps are read-only. |
+| Component preview | Date/time examples exercise all four shared inputs. Account filter demo uses `LedgerDateRangePicker`. | The performance calendar examples display and browse sample observations. |
+
+The native CI job checks for raw date pickers and clock text fields outside the
+shared implementation files. For new custom buttons or menus, review whether
+they select a user-entered date or just navigate, apply a preset or show data.
 
 ## BlissUI reference
 

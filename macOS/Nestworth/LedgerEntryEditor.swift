@@ -389,15 +389,15 @@ struct LedgerEntryEditor: View {
             } else if let start = calendar.day(options.historyStartDate), start <= today {
                 VStack(alignment: .leading, spacing: 9) {
                     row(.date) {
-                        LedgerCivilDateField(title: strings.ledger("entry.date"), date: Binding(
+                        LedgerDateField(title: strings.ledger("entry.date"), date: Binding(
                             get: { calendar.calendar.startOfDay(for: draft.date) },
                             set: { day in
                                 guard !calendar.calendar.isDate(day, inSameDayAs: draft.date) else { return }
                                 draft.date = day
                                 draft.exactTime = nil
                             }
-                        ), bounds: start...today, dates: calendar, locale: strings.locale,
-                           accessibilityID: "ledger-entry-date", strings: strings, clock: clock)
+                        ), bounds: start...today, dates: calendar, strings: strings, clock: clock,
+                           accessibilityID: "ledger-entry-date")
                         .focused($focused, equals: .date)
                     }
                     row(.time) {
