@@ -87,7 +87,7 @@ struct InstrumentCatalogView<Actions: View>: View {
         }
         return Group {
             if items.isEmpty {
-                ProductStateView(title: strings.investment(search.isEmpty ? "instrument.empty" : "noMatches"),
+                ProductStateView(title: strings.investment(search.isEmpty ? "instrument.empty" : "instrument.noMatches"),
                                  symbol: "magnifyingglass", detail: strings.investment("instrument.emptyHint")) {}
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {

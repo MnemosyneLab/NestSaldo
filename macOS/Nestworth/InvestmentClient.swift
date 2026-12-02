@@ -129,6 +129,48 @@ struct InstrumentClosureReceipt: Decodable, Sendable {
     let snapshotStatus: String
 }
 
+enum InstrumentPerformancePeriod: String, CaseIterable {
+    case week, month, quarter, halfYear, year, all
+
+    var days: Int {
+        switch self {
+        case .week: 7
+        case .month: 30
+        case .quarter: 90
+        case .halfYear: 180
+        case .year: 365
+        case .all: 0
+        }
+    }
+}
+
+struct InvestmentPerformancePoint: Decodable, Sendable {
+    let currency, effectiveDate, value, sourceKind, sourceKey: String
+    let delayed, breakBefore: Bool
+}
+
+struct InvestmentPerformanceReturn: Decodable, Sendable {
+    let windowDays: Int
+    let baselineOn, latestOn, periodPercent: String
+}
+
+struct InstrumentPerformanceSeries: Decodable, Sendable {
+    let windowDays: Int
+    let from, to, unavailableReason: String?
+    let item: InvestmentPerformanceReturn?
+    let points: [InvestmentPerformancePoint]
+}
+
+struct InstrumentPerformanceReturns: Decodable, Sendable {
+    private let decodedItems: [InvestmentPerformanceReturn]?
+    let unavailableReason: String?
+    var items: [InvestmentPerformanceReturn] { decodedItems ?? [] }
+
+    private enum CodingKeys: String, CodingKey {
+        case decodedItems = "items", unavailableReason
+    }
+}
+
 enum InvestmentClient {
     private struct Filter: Encodable, Sendable {
         let accountId: String?
@@ -204,6 +246,29 @@ enum InvestmentClient {
         return try await BridgeClient.withManagement(paths: paths) { session in
             try BridgeClient.withText(payload) { request in
                 try BridgeClient.read { nw_instrument_closed_date(session, request, $0) }
+            }
+        }
+    }
+
+    private struct PerformanceRequest: Encodable {
+        let instrumentId: String
+        let days: Int
+    }
+
+    static func performance(_ paths: LedgerPaths, instrumentID: String, days: Int) async throws -> InstrumentPerformanceSeries {
+        let payload = try json(PerformanceRequest(instrumentId: instrumentID, days: days))
+        return try await BridgeClient.withManagement(paths: paths) { session in
+            try BridgeClient.withText(payload) { request in
+                try BridgeClient.read { nw_instrument_performance(session, request, $0) }
+            }
+        }
+    }
+
+    static func performanceReturns(_ paths: LedgerPaths, instrumentID: String) async throws -> InstrumentPerformanceReturns {
+        let payload = try json(PerformanceRequest(instrumentId: instrumentID, days: 0))
+        return try await BridgeClient.withManagement(paths: paths) { session in
+            try BridgeClient.withText(payload) { request in
+                try BridgeClient.read { nw_instrument_performance_returns(session, request, $0) }
             }
         }
     }

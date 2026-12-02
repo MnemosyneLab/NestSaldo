@@ -2169,3 +2169,22 @@
 "catalog.investment.instrument.closedSaved" = "価格未公表日を記録しました。";
 "catalog.investment.instrument.closedPending" = "日付を記録しました。過去の評価は更新待ちです。";
 "catalog.investment.instrument.closureError" = "日付を記録できませんでした。日付を確認して再試行してください。";
+
+"catalog.investment.instrument.noMatches" = "一致する銘柄がありません";
+"catalog.investment.performance.title" = "価格／基準価額の推移";
+"catalog.investment.performance.value" = "単価または基準価額";
+"catalog.investment.performance.method" = "比較可能な日次価格に基づきます。売買の資金移動と手数料は含みません。";
+"catalog.investment.performance.failed" = "日次価格データを読み込めませんでした。";
+"catalog.investment.performance.compare" = "利用可能な期間を比較";
+"catalog.investment.performance.raw" = "最新価格と観測履歴";
+"catalog.investment.performance.reason.insufficient_daily_history" = "この期間の日次価格が不足しています。";
+"catalog.investment.performance.reason.incomparable_daily_prices" = "この期間の日次価格は比較できません。";
+"catalog.investment.performance.reason.unsupported_instrument" = "この銘柄種別の価格推移は利用できません。";
+"catalog.investment.performance.coverage" = "日次観測 %@ 件";
+"catalog.investment.performance.break" = "価格の基準が変わった日で線を区切っています。";
+"catalog.investment.performance.period.week" = "1週";
+"catalog.investment.performance.period.month" = "1か月";
+"catalog.investment.performance.period.quarter" = "3か月";
+"catalog.investment.performance.period.halfYear" = "6か月";
+"catalog.investment.performance.period.year" = "1年";
+"catalog.investment.performance.period.all" = "全期間";

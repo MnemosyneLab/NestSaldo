@@ -429,6 +429,7 @@ struct AppSidebar: View {
         navigate(.investments) {
             investmentNavigation.detailTab = .holdings
             investmentNavigation.range = "1y"
+            investmentNavigation.performancePeriod = .month
             investmentNavigation.open(instrumentID: id)
         }
     }
@@ -541,7 +542,7 @@ struct AppSidebar: View {
             let state = investmentNavigation
             return NavigationVisit(.investment(state.showDetail ? state.selectedID : nil, state.accountID, state.viewTab),
                 restore: navigationSnapshot(state, \.selectedID, \.accountID, \.search, \.includeClosed, \.showDetail,
-                                            \.sort, \.detailTab, \.range, \.scrollID, \.viewTab, \.catalogSearch, \.showArchivedInstruments))
+                                            \.sort, \.detailTab, \.range, \.scrollID, \.viewTab, \.catalogSearch, \.showArchivedInstruments, \.performancePeriod))
         case .assetHistory:
             let state = historyNavigation
             return NavigationVisit(.wealth(state.day, state.range),

@@ -16,6 +16,8 @@ int32_t nw_instrument_catalog(uint64_t session, nw_buffer *response);
 int32_t nw_instrument_save(uint64_t session, nw_text request, nw_buffer *response);
 int32_t nw_instrument_archive(uint64_t session, nw_text request, nw_buffer *response);
 int32_t nw_instrument_closed_date(uint64_t session, nw_text request, nw_buffer *response);
+int32_t nw_instrument_performance(uint64_t session, nw_text request, nw_buffer *response);
+int32_t nw_instrument_performance_returns(uint64_t session, nw_text request, nw_buffer *response);
 
 #ifdef __cplusplus
 }

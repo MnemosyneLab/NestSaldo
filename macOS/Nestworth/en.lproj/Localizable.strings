@@ -2172,3 +2172,22 @@
 "catalog.investment.instrument.closedSaved" = "No-quote date recorded.";
 "catalog.investment.instrument.closedPending" = "Date recorded. Historical valuations are pending.";
 "catalog.investment.instrument.closureError" = "The date could not be recorded. Check the date and try again.";
+
+"catalog.investment.instrument.noMatches" = "No matching instruments";
+"catalog.investment.performance.title" = "Price / NAV Performance";
+"catalog.investment.performance.value" = "Unit price or NAV";
+"catalog.investment.performance.method" = "Based on comparable daily quotes. Trade cash flows and fees are excluded.";
+"catalog.investment.performance.failed" = "Daily quote data could not be loaded.";
+"catalog.investment.performance.compare" = "Compare available periods";
+"catalog.investment.performance.raw" = "Latest quote and observation history";
+"catalog.investment.performance.reason.insufficient_daily_history" = "Insufficient daily quotes for this period.";
+"catalog.investment.performance.reason.incomparable_daily_prices" = "The daily prices in this period cannot be compared.";
+"catalog.investment.performance.reason.unsupported_instrument" = "Price performance is unavailable for this instrument type.";
+"catalog.investment.performance.coverage" = "%@ daily observations";
+"catalog.investment.performance.break" = "The quote basis changed. The line breaks at that date.";
+"catalog.investment.performance.period.week" = "1W";
+"catalog.investment.performance.period.month" = "1M";
+"catalog.investment.performance.period.quarter" = "3M";
+"catalog.investment.performance.period.halfYear" = "6M";
+"catalog.investment.performance.period.year" = "1Y";
+"catalog.investment.performance.period.all" = "All";

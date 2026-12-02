@@ -26,6 +26,7 @@ final class InvestmentNavigation: ObservableObject {
     @Published var sort = Sort.value
     @Published var detailTab = DetailTab.holdings
     @Published var range = "1y"
+    @Published var performancePeriod = InstrumentPerformancePeriod.month
     @Published var selectedID: String?
     @Published var accountID: String?
     @Published var search = ""
@@ -85,6 +86,7 @@ struct InvestmentsScreen: View {
     @State private var activityFailed = false
     @State private var revision = 0
     @State private var activityRevision = 0
+    @State private var rawPricesOpen = false
     private struct FilterDraft {
         var search = ""
         var accountID: String?
@@ -699,14 +701,24 @@ struct InvestmentsScreen: View {
     }
 
     private func prices(_ detail: InvestmentDetail) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 14) {
-                latestQuote(detail).frame(minWidth: 300, maxWidth: MainPageLayout.factsWidth)
-                quoteHistory(detail).frame(minWidth: 300)
+        VStack(alignment: .leading, spacing: 14) {
+            if let paths {
+                InstrumentPerformancePanel(paths: paths, instrument: detail.instrument, revision: revision,
+                                           period: $navigation.performancePeriod, strings: strings)
+                    .id(detail.instrument.id)
             }
-            VStack(alignment: .leading, spacing: 14) {
-                latestQuote(detail)
-                quoteHistory(detail)
+            DisclosureGroup(strings.investment("performance.raw"), isExpanded: $rawPricesOpen) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 14) {
+                        latestQuote(detail).frame(minWidth: 300, maxWidth: MainPageLayout.factsWidth)
+                        quoteHistory(detail).frame(minWidth: 300)
+                    }
+                    VStack(alignment: .leading, spacing: 14) {
+                        latestQuote(detail)
+                        quoteHistory(detail)
+                    }
+                }
+                .padding(.top, 8)
             }
         }
     }

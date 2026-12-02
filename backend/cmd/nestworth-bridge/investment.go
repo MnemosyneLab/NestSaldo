@@ -101,3 +101,22 @@ func nw_instrument_closed_date(handle C.uint64_t, payload C.nw_text, out *C.nw_b
 		return quote.NewService(s.app).SetInstrumentClosedDate(ctx, request.OperationID, request.InstrumentID, request.Date)
 	})
 }
+
+type instrumentPerformanceRequest struct {
+	InstrumentID string `json:"instrumentId"`
+	Days         int    `json:"days"`
+}
+
+//export nw_instrument_performance
+func nw_instrument_performance(handle C.uint64_t, payload C.nw_text, out *C.nw_buffer) C.int32_t {
+	return investmentRequest(handle, payload, out, func(s *managementSession, ctx context.Context, request instrumentPerformanceRequest) (any, error) {
+		return quote.NewService(s.app).InstrumentQuotePerformanceSeries(ctx, request.InstrumentID, request.Days)
+	})
+}
+
+//export nw_instrument_performance_returns
+func nw_instrument_performance_returns(handle C.uint64_t, payload C.nw_text, out *C.nw_buffer) C.int32_t {
+	return investmentRequest(handle, payload, out, func(s *managementSession, ctx context.Context, request instrumentPerformanceRequest) (any, error) {
+		return quote.NewService(s.app).InstrumentQuoteReturns(ctx, request.InstrumentID)
+	})
+}

@@ -2172,3 +2172,22 @@
 "catalog.investment.instrument.closedSaved" = "已记录停止报价日期。";
 "catalog.investment.instrument.closedPending" = "日期已记录，历史估值待更新。";
 "catalog.investment.instrument.closureError" = "无法记录日期。请检查后重试。";
+
+"catalog.investment.instrument.noMatches" = "没有匹配的标的";
+"catalog.investment.performance.title" = "价格／净值表现";
+"catalog.investment.performance.value" = "单位价格或净值";
+"catalog.investment.performance.method" = "按可比较的每日报价计算，不含交易现金流和手续费。";
+"catalog.investment.performance.failed" = "无法读取每日报价数据。";
+"catalog.investment.performance.compare" = "比较可用区间";
+"catalog.investment.performance.raw" = "最新报价与历史记录";
+"catalog.investment.performance.reason.insufficient_daily_history" = "此区间的每日报价不足。";
+"catalog.investment.performance.reason.incomparable_daily_prices" = "此区间的每日报价口径不可比。";
+"catalog.investment.performance.reason.unsupported_instrument" = "此类标的不支持价格表现。";
+"catalog.investment.performance.coverage" = "%@ 条日报价";
+"catalog.investment.performance.break" = "报价口径发生变化，折线在该日断开。";
+"catalog.investment.performance.period.week" = "1 周";
+"catalog.investment.performance.period.month" = "1 月";
+"catalog.investment.performance.period.quarter" = "3 月";
+"catalog.investment.performance.period.halfYear" = "6 月";
+"catalog.investment.performance.period.year" = "1 年";
+"catalog.investment.performance.period.all" = "全部";
