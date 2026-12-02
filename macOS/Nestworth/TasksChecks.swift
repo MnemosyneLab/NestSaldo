@@ -77,6 +77,7 @@ struct ReviewAlertPage: Decodable, Sendable {
 
     struct Item: Decodable, Sendable, Identifiable {
         let instrumentId, displayName, instrumentType, currency, status: String
+        let rules: [ReviewAlertRule]?
         var id: String { instrumentId }
     }
 }
@@ -130,6 +131,9 @@ final class ChecksNavigation: ObservableObject {
     @Published var reviewFilter = ChecksClient.AlertRequest.Filter()
     @Published var reviewSelection: String?
     @Published var reviewCursors: [String] = [""]
+    @Published var reviewRevision = 0
+    @Published private(set) var reviewing = false
+    @Published private(set) var reviewIssue: String?
     @Published var upcomingLimit = 12
     @Published var sessions = ChecksRead<[ReconciliationSession]>.idle
     @Published var reviews = ChecksRead<ReviewAlertPage>.idle
@@ -174,6 +178,7 @@ final class ChecksNavigation: ObservableObject {
         reviewFilter = .init()
         reviewSelection = nil
         reviewCursors = [""]
+        reviewIssue = nil
         upcomingLimit = 12
         sessions = .idle
         reviews = .idle
@@ -190,8 +195,25 @@ final class ChecksNavigation: ObservableObject {
         reads[section]?.cancel()
         switch section {
         case .reconciliation: read(section, \.sessions) { try await ChecksClient.sessions(paths) }
-        case .review: read(section, \.reviews) { try await ChecksClient.reviewAlerts(paths) }
+        case .review:
+            read(section, \.reviews) { try await ChecksClient.reviewAlerts(paths) }
+            reviewRevision += 1
         case .upcoming: read(section, \.upcoming) { try await ChecksClient.upcoming(paths) }
+        }
+    }
+
+    func evaluateReviews(strings: AppLocalization) {
+        guard let paths, !reviewing else { return }
+        reviewing = true
+        reviewIssue = nil
+        Task {
+            defer { reviewing = false }
+            do {
+                let _: ReviewClient.Result = try await ReviewClient.send(paths, "reconcile", ChecksClient.Empty())
+                refresh(.review)
+            } catch {
+                reviewIssue = AccountService.error(error, strings: strings)
+            }
         }
     }
 
@@ -221,8 +243,10 @@ struct TasksChecksScreen: View {
     let visit: (ChecksRoute) -> Void
     let openLedger: (String, String) -> Void
     let openInstrument: (String) -> Void
+    let openReturns: (String) -> Void
     let openMaintenance: () -> Void
     @State private var createSession = false
+    @State private var reviewSheet: ReviewSheetRoute?
 
     var body: some View {
         GeometryReader { geometry in
@@ -244,7 +268,8 @@ struct TasksChecksScreen: View {
                         ChecksReconciliation(paths: paths, strings: strings, navigation: navigation,
                                              split: geometry.size.width >= 760, visit: visit, openLedger: openLedger)
                     case .review:
-                        review
+                        ChecksReview(paths: paths, strings: strings, navigation: navigation,
+                                     split: geometry.size.width >= 760, openInstrument: openInstrument, openReturns: openReturns)
                     case .upcoming:
                         upcoming
                     }
@@ -257,11 +282,15 @@ struct TasksChecksScreen: View {
         }
         .mainPage(strings: strings, filters: filters, clearFilters: clearFilter) {
             Button {
-                navigation.refresh(navigation.route.section)
+                if navigation.route.section == .review {
+                    navigation.evaluateReviews(strings: strings)
+                } else {
+                    navigation.refresh(navigation.route.section)
+                }
             } label: {
                 PageActionLabel(title: strings.checks("refresh"), symbol: "arrow.clockwise", iconOnly: true)
             }
-            .disabled(paths == nil)
+            .disabled(paths == nil || navigation.reviewing)
             .accessibilityIdentifier("tasks-refresh")
             if navigation.route.section == .reconciliation, let paths {
                 Button {
@@ -279,6 +308,19 @@ struct TasksChecksScreen: View {
                         visit(route)
                     }
                 }
+            }
+            if navigation.route.section == .review {
+                PageActionMenu(title: strings.checks("review"), symbol: "ellipsis", iconOnly: true) {
+                    ForEach(ReviewSheetRoute.allCases) { destination in
+                        Button(strings.review(destination.rawValue)) { reviewSheet = destination }
+                    }
+                }
+                .accessibilityIdentifier("tasks-review-actions")
+            }
+        }
+        .sheet(item: $reviewSheet) { route in
+            if let paths {
+                ReviewManagementSheet(paths: paths, strings: strings, route: route) { navigation.refresh(.review) }
             }
         }
     }
@@ -298,6 +340,8 @@ struct TasksChecksScreen: View {
         case .upcoming where navigation.route.upcomingFilter != .all:
             [.init(id: "task-upcoming-group", label: strings.checks("upcoming"),
                    value: strings.checks("group." + navigation.route.upcomingFilter.rawValue), remove: clearFilter)]
+        case .review:
+            reviewChips
         default: []
         }
     }
@@ -306,23 +350,25 @@ struct TasksChecksScreen: View {
         switch navigation.route.section {
         case .reconciliation: navigation.sessionFilter = .all; navigation.sessionPage = 0
         case .upcoming: navigation.route.upcomingFilter = .all; navigation.upcomingLimit = 12
-        case .review: break
+        case .review: navigation.reviewFilter = .init(); navigation.reviewCursors = [""]
         }
     }
 
-    private var review: some View {
-        ChecksReadPanel(read: navigation.reviews, strings: strings, retry: { navigation.refresh(.review) }) { page in
-            if page.projectionStatus != "complete" {
-                Label(strings.text(.partial), systemImage: "exclamationmark.circle")
-            }
-            if (page.items ?? []).isEmpty {
-                Text(strings.checks("noReviews")).foregroundStyle(.secondary)
-            }
-            ForEach(page.items ?? []) { item in
-                Button(item.displayName, systemImage: "chevron.forward") { openInstrument(item.instrumentId) }
-                    .buttonStyle(.link)
-            }
+    private var reviewChips: [AppliedPageFilter] {
+        let filter = navigation.reviewFilter
+        var chips: [AppliedPageFilter] = []
+        if filter.status != "unignored" {
+            chips.append(.init(id: "review-status", label: strings.review("statusFilter"),
+                               value: strings.review("status." + filter.status)) { navigation.reviewFilter.status = "unignored" })
         }
+        if !filter.instrumentType.isEmpty {
+            chips.append(.init(id: "review-type", label: strings.review("typeFilter"),
+                               value: strings.review("types." + filter.instrumentType)) { navigation.reviewFilter.instrumentType = "" })
+        }
+        if !filter.query.isEmpty {
+            chips.append(.init(id: "review-search", label: strings.review("search"), value: filter.query) { navigation.reviewFilter.query = "" })
+        }
+        return chips
     }
 
     private var upcoming: some View {

@@ -297,6 +297,7 @@ struct AppSidebar: View {
         case .reviews:
             TasksChecksScreen(paths: paths, strings: strings, navigation: checksNavigation,
                               visit: openChecks, openLedger: openAccountLedger, openInstrument: openInstrument,
+                              openReturns: { id in navigate(.returns) { returnNavigation.openInstrument(id) } },
                               openMaintenance: { navigate(.maintenance) { maintenanceNavigation.tab = .health } })
         }
     }
