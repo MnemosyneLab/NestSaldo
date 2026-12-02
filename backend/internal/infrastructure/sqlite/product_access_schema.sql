@@ -1,0 +1,27 @@
+CREATE TABLE product_access_terms (
+    id TEXT PRIMARY KEY NOT NULL,
+    household_id TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    holding_id TEXT NOT NULL,
+    access_kind TEXT NOT NULL CHECK(access_kind IN ('on_request','on_date','unknown','excluded')),
+    unlock_on TEXT,
+    settlement_days INTEGER CHECK(settlement_days IS NULL OR (settlement_days >= 0 AND settlement_days <= 365)),
+    day_basis TEXT CHECK(day_basis IS NULL OR day_basis IN ('calendar','weekdays')),
+    receipt_on_override TEXT,
+    normal_exit_fee TEXT,
+    early_kind TEXT NOT NULL CHECK(early_kind IN ('not_allowed','allowed','unknown')),
+    early_settlement_days INTEGER CHECK(early_settlement_days IS NULL OR (early_settlement_days >= 0 AND early_settlement_days <= 365)),
+    early_day_basis TEXT CHECK(early_day_basis IS NULL OR early_day_basis IN ('calendar','weekdays')),
+    early_fee TEXT,
+    early_amount_mode TEXT CHECK(early_amount_mode IS NULL OR early_amount_mode IN ('current_value','fixed_gross')),
+    early_gross_amount TEXT,
+    confirmed_at TEXT,
+    note TEXT,
+    revision INTEGER NOT NULL CHECK(revision >= 1),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY(household_id) REFERENCES households(id) ON DELETE RESTRICT,
+    FOREIGN KEY(account_id) REFERENCES accounts(id) ON DELETE RESTRICT,
+    FOREIGN KEY(holding_id) REFERENCES product_contracts(holding_id) ON DELETE RESTRICT
+);
+CREATE UNIQUE INDEX ux_product_access_terms_holding ON product_access_terms(holding_id);

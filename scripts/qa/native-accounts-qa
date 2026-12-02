@@ -85,7 +85,7 @@ read_only = "?mode=ro" if wal.exists() and wal.stat().st_size else "?mode=ro&imm
 with closing(sqlite3.connect(database.as_uri() + read_only, uri=True)) as db, db:
     db.row_factory = sqlite3.Row
     assert db.execute("PRAGMA application_id").fetchone()[0] == 0x4E575549
-    assert db.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 2
     assert db.execute("SELECT name FROM households").fetchone()[0] == "Synthetic native overview QA"
     marker = db.execute("SELECT value FROM app_configuration WHERE key = 'qa.native_overview'").fetchone()
     assert marker is not None and json.loads(marker[0]) == sys.argv[2]

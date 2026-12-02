@@ -29,16 +29,6 @@ func sectionEvidence(t *testing.T, c *mcp.ClientSession, name string, args any) 
 			delete(target, key)
 		}
 	}
-	if name == "get_liquidity_overview" {
-		for _, key := range []string{"totalsScope", "sourcesScope", "unresolvedReservationsScope", "totalSourceCount", "matchedSourceCount", "filteredOutSourceCount", "unresolvedReservationCount", "sortBasis", "sortHorizonOn"} {
-			delete(out, key)
-		}
-		for _, row := range out["sources"].([]any) {
-			for _, key := range []string{"instrumentId", "instrumentType", "productKind", "hasRule", "policyEditable", "policyReason"} {
-				delete(row.(map[string]any), key)
-			}
-		}
-	}
 	if name == "get_upcoming_actions" {
 		for _, key := range []string{"countsScope", "itemsScope", "totalItemCount", "matchedItemCount", "matchedDataCheckCount", "dataChecksFilterBasis"} {
 			delete(out, key)
@@ -49,9 +39,6 @@ func sectionEvidence(t *testing.T, c *mcp.ClientSession, name string, args any) 
 func productEvidence(t *testing.T, c *mcp.ClientSession, args any) map[string]any {
 	cap := scaleCapture(t, c, "get_products", args)
 	detail := cap["summary"].(map[string]any)["detail"].(map[string]any)
-	id := detail["product"].(map[string]any)["id"].(string)
-	detail["reservations"] = scaleSection(t, c, cap, "reservations/"+id)
-	delete(detail, "reservationCount")
 	return detail
 }
 func productListEvidence(t *testing.T, c *mcp.ClientSession, args any) []any {
@@ -61,8 +48,6 @@ func productListEvidence(t *testing.T, c *mcp.ClientSession, args any) []any {
 		id := row.(map[string]any)["id"].(string)
 		item := scaleCapture(t, c, "get_read_item", ReadItemInput{CaptureID: cap["captureId"].(string), Section: "products", ID: id})
 		detail := item["summary"].(map[string]any)
-		detail["reservations"] = scaleSection(t, c, item, "reservations/"+id)
-		delete(detail, "reservationCount")
 		out = append(out, detail)
 	}
 	return out
@@ -86,13 +71,6 @@ func repairJobEvidence(t *testing.T, c *mcp.ClientSession, args any) map[string]
 func canonicalEvidence(v any) any {
 	switch x := v.(type) {
 	case map[string]any:
-		// GUI excludes policy evaluation for excluded sources. The read model
-		// additionally exposes saved/effective policy for management; filter and
-		// policy round-trip tests assert those fields independently.
-		if x["excluded"] == true && x["sourceKey"] != nil {
-			x["policy"] = nil
-			x["policyOrigin"] = ""
-		}
 		for k, v := range x {
 			x[k] = canonicalEvidence(v)
 		}

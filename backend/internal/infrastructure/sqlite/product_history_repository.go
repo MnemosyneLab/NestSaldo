@@ -251,8 +251,7 @@ func readProductUndoEvidenceQuery(ctx context.Context, query queryer, householdI
 			return result, &domain.Error{Code: domain.ErrIntegrity, Message: "operation activity is missing from household"}
 		}
 	}
-	result.Reservations, err = listLiquidityReservationsQuery(ctx, query, householdID, true)
-	return result, err
+	return result, nil
 }
 
 type operationProductScanner struct {

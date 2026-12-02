@@ -15,7 +15,7 @@ import (
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
-func TestLiquidityOverviewAndProductLifecycle(t *testing.T) {
+func TestDesktopProductLifecycle(t *testing.T) {
 	app := apitest.NewService(t)
 	clock := time.Date(2026, 9, 20, 4, 0, 0, 0, time.UTC)
 	testfixture.SetClock(app, func() time.Time { return clock })
@@ -40,13 +40,6 @@ func TestLiquidityOverviewAndProductLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := liquidity.NewService(app)
-	overview, err := service.Overview(ctx, liquidity.OverviewRequest{})
-	if err != nil {
-		t.Fatalf("overview: %v", err)
-	}
-	if overview.LocalDate != "2026-09-20" || overview.BaseCurrency != "USD" || len(overview.Buckets) != 3 {
-		t.Fatalf("overview = %+v", overview)
-	}
 	maturity := "2026-12-20"
 	zero := 0
 	calendar := "calendar"

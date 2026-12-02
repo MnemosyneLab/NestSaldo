@@ -1,12 +1,9 @@
 package domain
 
 import (
-	"fmt"
 	"strings"
 	"time"
 )
-
-const maxLiquidityHorizonYears = 10
 
 // ParseCivilDate validates and canonicalizes a YYYY-MM-DD date.
 func ParseCivilDate(field, value string) (string, error) {
@@ -124,46 +121,4 @@ func LocalCivilDate(asOf time.Time, timezone string) (string, string, error) {
 		return "", "", validation("timezone", "must be a valid IANA timezone")
 	}
 	return asOf.In(location).Format(dateLayout), zone, nil
-}
-
-// LiquidityHorizons returns today, today+7, today+30, and an optional custom
-// date. Custom dates must be today or later and at most 10 calendar years ahead.
-func LiquidityHorizons(today string, custom *string) ([]string, error) {
-	today, err := ParseCivilDate("today", today)
-	if err != nil {
-		return nil, err
-	}
-	plus7, err := AddCalendarDays(today, 7)
-	if err != nil {
-		return nil, err
-	}
-	plus30, err := AddCalendarDays(today, 30)
-	if err != nil {
-		return nil, err
-	}
-	horizons := []string{today, plus7, plus30}
-	if custom == nil {
-		return horizons, nil
-	}
-	customOn, err := ParseCivilDate("customHorizonOn", *custom)
-	if err != nil {
-		return nil, err
-	}
-	if compareCivilDates(customOn, today) < 0 {
-		return nil, validation("customHorizonOn", "must be today or later")
-	}
-	todayTime, err := parseCivilTime("today", today)
-	if err != nil {
-		return nil, err
-	}
-	limit := todayTime.AddDate(maxLiquidityHorizonYears, 0, 0).Format(dateLayout)
-	if compareCivilDates(customOn, limit) > 0 {
-		return nil, validation("customHorizonOn", fmt.Sprintf("must be at most %d calendar years ahead", maxLiquidityHorizonYears))
-	}
-	for _, existing := range horizons {
-		if existing == customOn {
-			return horizons, nil
-		}
-	}
-	return append(horizons, customOn), nil
 }

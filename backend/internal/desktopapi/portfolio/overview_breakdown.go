@@ -10,10 +10,20 @@ import (
 
 type NativeOverviewDTO struct {
 	OverviewDTO
-	ByMember      []OverviewBreakdownDTO `json:"byMember"`
-	ByInstitution []OverviewBreakdownDTO `json:"byInstitution"`
-	ByGroup       []OverviewBreakdownDTO `json:"byGroup"`
-	ByAccountType []OverviewBreakdownDTO `json:"byAccountType"`
+	AssetCategories []OverviewCategoryDTO  `json:"assetCategories"`
+	DebtCategories  []OverviewCategoryDTO  `json:"debtCategories"`
+	ByMember        []OverviewBreakdownDTO `json:"byMember"`
+	ByInstitution   []OverviewBreakdownDTO `json:"byInstitution"`
+	ByGroup         []OverviewBreakdownDTO `json:"byGroup"`
+	ByAccountType   []OverviewBreakdownDTO `json:"byAccountType"`
+}
+
+type OverviewCategoryDTO struct {
+	Key              string  `json:"key"`
+	Amount           *string `json:"amount"`
+	ShareRatio       string  `json:"shareRatio,omitempty"`
+	MissingCount     int     `json:"missingCount"`
+	ProvisionalCount int     `json:"provisionalCount"`
 }
 
 type OverviewBreakdownDTO struct {
@@ -28,11 +38,13 @@ func (s *Service) NativeOverview(ctx context.Context, request account.AccountFil
 		return NativeOverviewDTO{}, err
 	}
 	return NativeOverviewDTO{
-		OverviewDTO:   fromOverview(value),
-		ByMember:      fromOverviewBreakdown(value.ByMember),
-		ByInstitution: fromOverviewBreakdown(value.ByInstitution),
-		ByGroup:       fromOverviewBreakdown(value.ByGroup),
-		ByAccountType: fromOverviewBreakdown(value.ByAccountType),
+		OverviewDTO:     fromOverview(value),
+		AssetCategories: fromOverviewCategories(value.AssetCategories),
+		DebtCategories:  fromOverviewCategories(value.DebtCategories),
+		ByMember:        fromOverviewBreakdown(value.ByMember),
+		ByInstitution:   fromOverviewBreakdown(value.ByInstitution),
+		ByGroup:         fromOverviewBreakdown(value.ByGroup),
+		ByAccountType:   fromOverviewBreakdown(value.ByAccountType),
 	}, nil
 }
 
@@ -44,6 +56,20 @@ func fromOverviewBreakdown(values []domain.BreakdownItem) []OverviewBreakdownDTO
 			HasKnownValue: value.OverviewCoverage.HasKnownValue,
 			MissingCount:  value.OverviewCoverage.MissingCount,
 		})
+	}
+	return result
+}
+
+func fromOverviewCategories(values []domain.OverviewCategory) []OverviewCategoryDTO {
+	result := make([]OverviewCategoryDTO, 0, len(values))
+	for _, value := range values {
+		row := OverviewCategoryDTO{Key: value.Key, ShareRatio: value.ShareRatio,
+			MissingCount: value.MissingCount, ProvisionalCount: value.ProvisionalCount}
+		if value.Amount != nil {
+			amount := value.Amount.String()
+			row.Amount = &amount
+		}
+		result = append(result, row)
 	}
 	return result
 }

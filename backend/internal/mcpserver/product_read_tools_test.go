@@ -16,15 +16,6 @@ func TestPagedStandaloneProductRequiresCanonicalIdentity(t *testing.T) {
 		r := guiProductPost(t, fx, liquidity.ProductCommandRequest{Kind: "record_existing", RecordExisting: &application.RecordExistingProductCommand{AccountID: fx.brokerage, Currency: "USD", Principal: "100", TotalCostBasis: "100", CurrentValue: "100", CashExcludesProduct: true, Terms: application.ProductTermsInput{Kind: "term_deposit", Name: "Synthetic product", StartOn: "2026-09-01", MaturityOn: productString("2026-12-01"), InterestMode: "none"}, Policy: productPolicy("2026-12-01")}})
 		ids = append(ids, r.ProductIDs[0])
 	}
-	detail, err := fx.app.Product(t.Context(), domain.ProductContractID(ids[0]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if _, err := fx.app.SaveLiquidityReservation(t.Context(), application.SaveReservationInput{Source: domain.HoldingSourceRef(detail.Contract.AccountID, detail.Contract.HoldingID), Label: "Synthetic reserve", Amount: "1"}); err != nil {
-			t.Fatal(err)
-		}
-	}
 	c := ledgerSession(t, fx)
 	for _, id := range []string{"", " ", "not-a-uuid"} {
 		args := map[string]any{"id": id}
@@ -36,8 +27,8 @@ func TestPagedStandaloneProductRequiresCanonicalIdentity(t *testing.T) {
 	}
 	for _, input := range []string{strings.ToUpper(ids[0]), "  " + strings.ToUpper(ids[0]) + "  "} {
 		cap := scaleCapture(t, c, "get_products", map[string]any{"id": input, "limit": 1})
-		if _, ok := cap["sections"].(map[string]any)["products"]; ok {
-			t.Fatal("detail duplicates the compact product row")
+		if _, ok := cap["sections"]; ok {
+			t.Fatalf("standalone detail should have no paged sections: %+v", cap["sections"])
 		}
 		compact := scaleCapture(t, c, "get_products", map[string]any{"id": input, "view": "summary"})
 		products := scaleSection(t, c, compact, "products")
@@ -49,11 +40,17 @@ func TestPagedStandaloneProductRequiresCanonicalIdentity(t *testing.T) {
 			t.Fatal("query identity not canonical")
 		}
 		summary := cap["summary"].(map[string]any)
-		if summary["detail"].(map[string]any)["product"].(map[string]any)["id"] != ids[0] {
-			t.Fatal("detail missing")
+		detail, ok := summary["detail"].(map[string]any)
+		if !ok {
+			t.Fatalf("detail missing: %+v", summary)
 		}
-		if len(scaleSection(t, c, cap, "reservations/"+ids[0])) != 2 {
-			t.Fatal("canonical reservation entrance missing")
+		product, ok := detail["product"].(map[string]any)
+		if !ok || product["id"] != ids[0] || product["kind"] != "term_deposit" {
+			t.Fatalf("wrong standalone product: %+v", detail)
+		}
+		actions, ok := detail["permittedActions"].([]any)
+		if !ok || len(actions) == 0 {
+			t.Fatalf("standalone detail omitted product actions: %+v", detail)
 		}
 	}
 	for _, args := range []map[string]any{

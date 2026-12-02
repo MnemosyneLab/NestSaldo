@@ -118,21 +118,12 @@ func TestMarketBatchReadNeverCallsProvider(t *testing.T) {
 	}
 }
 
-func TestUpcomingSortNullTieAcrossPageBoundaries(t *testing.T) {
+func TestUpcomingSortTieAcrossPageBoundaries(t *testing.T) {
 	fx := newLedgerFixture(t)
-	ids := []string{}
 	for range 2 {
 		policy := productPolicy("2026-10-10")
 		policy.NormalExitFee = productString("0")
-		r := guiProductPost(t, fx, liquidity.ProductCommandRequest{Kind: "record_existing", RecordExisting: &application.RecordExistingProductCommand{AccountID: fx.brokerage, Currency: "USD", Principal: "100", TotalCostBasis: "100", CurrentValue: "100", CashExcludesProduct: true, Terms: application.ProductTermsInput{Kind: "term_deposit", Name: "Same", StartOn: "2026-09-01", MaturityOn: productString("2026-10-10"), InterestMode: "none"}, Policy: policy}})
-		ids = append(ids, r.ProductIDs[0])
-	}
-	detail, err := fx.app.Product(t.Context(), domain.ProductContractID(ids[0]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := fx.app.SaveLiquidityReservation(t.Context(), application.SaveReservationInput{Source: domain.HoldingSourceRef(detail.Contract.AccountID, detail.Contract.HoldingID), Label: "Oversubscribed synthetic reserve", Amount: "200"}); err != nil {
-		t.Fatal(err)
+		guiProductPost(t, fx, liquidity.ProductCommandRequest{Kind: "record_existing", RecordExisting: &application.RecordExistingProductCommand{AccountID: fx.brokerage, Currency: "USD", Principal: "100", TotalCostBasis: "100", CurrentValue: "100", CashExcludesProduct: true, Terms: application.ProductTermsInput{Kind: "term_deposit", Name: "Same", StartOn: "2026-09-01", MaturityOn: productString("2026-10-10"), InterestMode: "none"}, Policy: policy}})
 	}
 	c := ledgerSession(t, fx)
 	for _, field := range []string{"priority", "sortOn", "displayName"} {
@@ -143,13 +134,10 @@ func TestUpcomingSortNullTieAcrossPageBoundaries(t *testing.T) {
 			args["limit"] = 100
 			large := scaleCapture(t, c, "get_upcoming_actions", args)
 			b := scaleSection(t, c, large, "items")
-			if len(a) < 3 || !reflect.DeepEqual(a, b) {
+			if len(a) != 2 || !reflect.DeepEqual(a, b) {
 				t.Fatal("upcoming page boundary changed order")
 			}
 			if field == "sortOn" {
-				if a[len(a)-1].(map[string]any)["sortOn"] != nil {
-					t.Fatal("null action sortOn not last")
-				}
 				for i := 1; i < len(a); i++ {
 					prev, next := a[i-1].(map[string]any), a[i].(map[string]any)
 					if reflect.DeepEqual(prev["sortOn"], next["sortOn"]) && prev["id"].(string) > next["id"].(string) {

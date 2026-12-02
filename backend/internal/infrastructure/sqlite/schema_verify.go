@@ -633,20 +633,14 @@ func expectedSchemaTables() map[string][]schemaColumn {
 		"product_contracts": {
 			expectedColumn("id", "TEXT", 1, 1), expectedColumn("household_id", "TEXT", 1, 0), expectedColumn("account_id", "TEXT", 1, 0), expectedColumn("holding_id", "TEXT", 1, 0), expectedColumn("instrument_id", "TEXT", 1, 0), expectedColumn("kind", "TEXT", 1, 0), expectedColumn("name", "TEXT", 1, 0), expectedColumn("note", "TEXT", 0, 0), expectedColumn("currency", "TEXT", 1, 0), expectedColumn("principal", "TEXT", 1, 0), expectedColumn("start_on", "TEXT", 1, 0), expectedColumn("maturity_on", "TEXT", 0, 0), expectedColumn("interest_mode", "TEXT", 1, 0), expectedColumn("annual_rate", "TEXT", 0, 0), expectedColumn("maturity_interest", "TEXT", 0, 0), expectedColumn("interest_paid_through_on", "TEXT", 0, 0), expectedColumn("renewed_from_id", "TEXT", 0, 0), expectedColumn("state", "TEXT", 1, 0), expectedColumn("opened_operation_id", "TEXT", 1, 0), expectedColumn("closed_operation_id", "TEXT", 0, 0), expectedColumn("revision", "INTEGER", 1, 0), expectedColumn("created_at", "TEXT", 1, 0), expectedColumn("updated_at", "TEXT", 1, 0),
 		},
-		"liquidity_policies": {
-			expectedColumn("id", "TEXT", 1, 1), expectedColumn("household_id", "TEXT", 1, 0), expectedColumn("source_kind", "TEXT", 1, 0), expectedColumn("account_id", "TEXT", 1, 0), expectedColumn("holding_id", "TEXT", 0, 0), expectedColumn("currency", "TEXT", 0, 0), expectedColumn("access_kind", "TEXT", 1, 0), expectedColumn("unlock_on", "TEXT", 0, 0), expectedColumn("settlement_days", "INTEGER", 0, 0), expectedColumn("day_basis", "TEXT", 0, 0), expectedColumn("receipt_on_override", "TEXT", 0, 0), expectedColumn("accessible_amount_cap", "TEXT", 0, 0), expectedColumn("normal_exit_fee", "TEXT", 0, 0), expectedColumn("early_kind", "TEXT", 1, 0), expectedColumn("early_settlement_days", "INTEGER", 0, 0), expectedColumn("early_day_basis", "TEXT", 0, 0), expectedColumn("early_fee", "TEXT", 0, 0), expectedColumn("early_amount_mode", "TEXT", 0, 0), expectedColumn("early_gross_amount", "TEXT", 0, 0), expectedColumn("confirmed_at", "TEXT", 0, 0), expectedColumn("note", "TEXT", 0, 0), expectedColumn("revision", "INTEGER", 1, 0), expectedColumn("created_at", "TEXT", 1, 0), expectedColumn("updated_at", "TEXT", 1, 0),
-		},
-		"liquidity_reservations": {
-			expectedColumn("id", "TEXT", 1, 1), expectedColumn("household_id", "TEXT", 1, 0), expectedColumn("source_kind", "TEXT", 1, 0), expectedColumn("account_id", "TEXT", 1, 0), expectedColumn("holding_id", "TEXT", 0, 0), expectedColumn("currency", "TEXT", 1, 0), expectedColumn("label", "TEXT", 1, 0), expectedColumn("amount", "TEXT", 1, 0), expectedColumn("revision", "INTEGER", 1, 0), expectedColumn("created_at", "TEXT", 1, 0), expectedColumn("updated_at", "TEXT", 1, 0), expectedColumn("released_at", "TEXT", 0, 0),
+		"product_access_terms": {
+			expectedColumn("id", "TEXT", 1, 1), expectedColumn("household_id", "TEXT", 1, 0), expectedColumn("account_id", "TEXT", 1, 0), expectedColumn("holding_id", "TEXT", 1, 0), expectedColumn("access_kind", "TEXT", 1, 0), expectedColumn("unlock_on", "TEXT", 0, 0), expectedColumn("settlement_days", "INTEGER", 0, 0), expectedColumn("day_basis", "TEXT", 0, 0), expectedColumn("receipt_on_override", "TEXT", 0, 0), expectedColumn("normal_exit_fee", "TEXT", 0, 0), expectedColumn("early_kind", "TEXT", 1, 0), expectedColumn("early_settlement_days", "INTEGER", 0, 0), expectedColumn("early_day_basis", "TEXT", 0, 0), expectedColumn("early_fee", "TEXT", 0, 0), expectedColumn("early_amount_mode", "TEXT", 0, 0), expectedColumn("early_gross_amount", "TEXT", 0, 0), expectedColumn("confirmed_at", "TEXT", 0, 0), expectedColumn("note", "TEXT", 0, 0), expectedColumn("revision", "INTEGER", 1, 0), expectedColumn("created_at", "TEXT", 1, 0), expectedColumn("updated_at", "TEXT", 1, 0),
 		},
 		"product_operation_products": {
 			expectedColumn("operation_id", "TEXT", 1, 1), expectedColumn("product_id", "TEXT", 1, 2), expectedColumn("role", "TEXT", 1, 3),
 		},
 		"product_operation_activities": {
 			expectedColumn("operation_id", "TEXT", 1, 1), expectedColumn("activity_id", "TEXT", 1, 2), expectedColumn("sequence", "INTEGER", 1, 0), expectedColumn("purpose", "TEXT", 1, 0), expectedColumn("product_id", "TEXT", 1, 0),
-		},
-		"product_operation_reservations": {
-			expectedColumn("operation_id", "TEXT", 1, 1), expectedColumn("reservation_id", "TEXT", 1, 2), expectedColumn("previous_released_at", "TEXT", 0, 0), expectedColumn("resulting_released_at", "TEXT", 0, 0), expectedColumn("resulting_revision", "INTEGER", 1, 0),
 		},
 	}
 }
@@ -782,8 +776,7 @@ func expectedSchemaChecks() map[string][]string {
 		"activity_dividend_details":             {"CHECK(currency GLOB '[A-Z][A-Z][A-Z]')"},
 		"product_operations":                    {"CHECK(kind IN ('open','record_existing','receive_interest','settle','renew','undo','value_observation'))", "CHECK(request_version = 1)"},
 		"product_contracts":                     {"CHECK(kind IN ('term_deposit','locked_product'))", "CHECK(currency GLOB '[A-Z][A-Z][A-Z]')", "CHECK(interest_mode IN ('none','manual_maturity_amount','simple_act_365','simple_act_360'))", "CHECK(state IN ('open','settled','cancelled'))", "CHECK(revision >= 1)"},
-		"liquidity_policies":                    {"CHECK(source_kind IN ('account_value','account_cash','holding'))", "CHECK(access_kind IN ('on_request','on_date','unknown','excluded'))", "CHECK(early_kind IN ('not_allowed','allowed','unknown'))"},
-		"liquidity_reservations":                {"CHECK(source_kind IN ('account_value','account_cash','holding'))", "CHECK(currency GLOB '[A-Z][A-Z][A-Z]')"},
+		"product_access_terms":                  {"CHECK(access_kind IN ('on_request','on_date','unknown','excluded'))", "CHECK(early_kind IN ('not_allowed','allowed','unknown'))"},
 		"product_operation_products":            {"CHECK(role IN ('opened','settled','income','reopened','cancelled','valued'))"},
 		"product_operation_activities":          {"CHECK(purpose IN ('acquisition','existing_position','redemption','interest','reversal'))"},
 	}
@@ -832,10 +825,7 @@ func expectedSchemaIndexes() []expectedIndex {
 		{table: "product_contracts", name: "ux_product_contracts_instrument", unique: 1, columns: asc("instrument_id")},
 		{table: "product_contracts", name: "idx_product_contracts_account", columns: asc("account_id", "state")},
 		{table: "product_contracts", name: "idx_product_contracts_household", columns: asc("household_id", "state")},
-		{table: "liquidity_policies", name: "ux_liquidity_policies_account_value", unique: 1, partial: 1, where: "WHERE source_kind = 'account_value'", columns: asc("account_id")},
-		{table: "liquidity_policies", name: "ux_liquidity_policies_account_cash", unique: 1, partial: 1, where: "WHERE source_kind = 'account_cash'", columns: asc("account_id", "currency")},
-		{table: "liquidity_policies", name: "ux_liquidity_policies_holding", unique: 1, partial: 1, where: "WHERE source_kind = 'holding'", columns: asc("holding_id")},
-		{table: "liquidity_reservations", name: "idx_liquidity_reservations_source", columns: asc("source_kind", "account_id", "holding_id", "currency")},
+		{table: "product_access_terms", name: "ux_product_access_terms_holding", unique: 1, columns: asc("holding_id")},
 		{table: "product_operation_products", name: "idx_product_operation_products_product", columns: asc("product_id", "operation_id")},
 		{table: "product_operation_activities", name: "ux_product_operation_activities_activity", unique: 1, columns: asc("activity_id")},
 	}
@@ -883,18 +873,13 @@ func expectedSchemaForeignKeys() []expectedForeignKey {
 		{table: "product_contracts", refTable: "product_contracts", from: "renewed_from_id", to: "id", onDelete: "RESTRICT"},
 		{table: "product_contracts", refTable: "product_operations", from: "opened_operation_id", to: "id", onDelete: "RESTRICT"},
 		{table: "product_contracts", refTable: "product_operations", from: "closed_operation_id", to: "id", onDelete: "RESTRICT"},
-		{table: "liquidity_policies", refTable: "households", from: "household_id", to: "id", onDelete: "RESTRICT"},
-		{table: "liquidity_policies", refTable: "accounts", from: "account_id", to: "id", onDelete: "RESTRICT"},
-		{table: "liquidity_policies", refTable: "holdings", from: "holding_id", to: "id", onDelete: "RESTRICT"},
-		{table: "liquidity_reservations", refTable: "households", from: "household_id", to: "id", onDelete: "RESTRICT"},
-		{table: "liquidity_reservations", refTable: "accounts", from: "account_id", to: "id", onDelete: "RESTRICT"},
-		{table: "liquidity_reservations", refTable: "holdings", from: "holding_id", to: "id", onDelete: "RESTRICT"},
+		{table: "product_access_terms", refTable: "households", from: "household_id", to: "id", onDelete: "RESTRICT"},
+		{table: "product_access_terms", refTable: "accounts", from: "account_id", to: "id", onDelete: "RESTRICT"},
+		{table: "product_access_terms", refTable: "product_contracts", from: "holding_id", to: "holding_id", onDelete: "RESTRICT"},
 		{table: "product_operation_products", refTable: "product_operations", from: "operation_id", to: "id", onDelete: "RESTRICT"},
 		{table: "product_operation_products", refTable: "product_contracts", from: "product_id", to: "id", onDelete: "RESTRICT"},
 		{table: "product_operation_activities", refTable: "product_operations", from: "operation_id", to: "id", onDelete: "RESTRICT"},
 		{table: "product_operation_activities", refTable: "activities", from: "activity_id", to: "id", onDelete: "RESTRICT"},
 		{table: "product_operation_activities", refTable: "product_contracts", from: "product_id", to: "id", onDelete: "RESTRICT"},
-		{table: "product_operation_reservations", refTable: "product_operations", from: "operation_id", to: "id", onDelete: "RESTRICT"},
-		{table: "product_operation_reservations", refTable: "liquidity_reservations", from: "reservation_id", to: "id", onDelete: "RESTRICT"},
 	}
 }

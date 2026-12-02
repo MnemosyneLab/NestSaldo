@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
-	"github.com/shopspring/decimal"
 	"reflect"
 	"sync"
 	"sync/atomic"
@@ -63,32 +61,6 @@ func TestUpcomingActionsOneSnapshotAndFrozenClock(t *testing.T) {
 	spy.err = sentinel
 	if _, err := s.UpcomingActions(ctx); !errors.Is(err, sentinel) {
 		t.Fatal("swallowed snapshot error")
-	}
-}
-func TestUpcomingOverviewRegressionCompleteOutput(t *testing.T) {
-	s, ctx, _, _ := openRegressionProduct(t)
-	snapshot, e := s.repository.ReadLiquiditySnapshot(ctx)
-	if e != nil {
-		t.Fatal(e)
-	}
-	sources, e := s.liquiditySources(snapshot)
-	if e != nil {
-		t.Fatal(e)
-	}
-	old, e := domain.EvaluateLiquidity(domain.LiquidityQuery{AsOf: s.clock(), Timezone: snapshot.Portfolio.Origin.Timezone, BaseCurrency: snapshot.Portfolio.Household.BaseCurrency}, sources, snapshot.Reservations, func(amount decimal.Decimal, currency domain.CurrencyCode) (*decimal.Decimal, bool, error) {
-		return s.valuation.ConvertExactAmount(snapshot.Portfolio, amount, currency)
-	})
-	if e != nil {
-		t.Fatal(e)
-	}
-	got, e := s.LiquidityOverview(ctx, LiquidityOverviewQuery{})
-	if e != nil {
-		t.Fatal(e)
-	}
-	a, _ := jsoncodec.Marshal(old)
-	b, _ := jsoncodec.Marshal(got)
-	if string(a) != string(b) {
-		t.Fatal("existing Overview output changed")
 	}
 }
 func TestUpcomingActionsLifecycle(t *testing.T) {
@@ -223,20 +195,11 @@ func TestUpcomingActionsFreshnessUsesCapturedInstant(t *testing.T) {
 	s.SetClock(func() time.Time { clocks++; return instant.Add(time.Duration(clocks-1) * time.Second) })
 	s.valuation.SetFXProviderKey(func() string { return "frankfurter" })
 	s.valuation.SetQuoteCacheTTL(func() time.Duration { return 12 * time.Hour })
-	overview, _, sources, err := s.prepareLiquidity(context.Background(), LiquidityOverviewQuery{}, s.clock())
+	actions, err := s.UpcomingActions(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	seen := 0
-	for _, source := range sources {
-		if source.FXEvidence != nil {
-			seen++
-			if source.FXEvidence.Freshness != domain.FreshnessFresh {
-				t.Fatalf("mixed valuation instant: %+v", source.FXEvidence)
-			}
-		}
-	}
-	if clocks != 1 || seen == 0 || !overview.AsOf.Equal(instant) {
-		t.Fatalf("clock=%d evidence=%d asOf=%v", clocks, seen, overview.AsOf)
+	if clocks != 1 || !actions.AsOf.Equal(instant) {
+		t.Fatalf("clock=%d asOf=%v", clocks, actions.AsOf)
 	}
 }

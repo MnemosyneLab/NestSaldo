@@ -145,7 +145,6 @@ var updateConventions = map[string]string{
 	"update_instrument":                 "patch",
 	"update_instruments_batch":          "patch",
 	"update_investment_review_rule":     "revisioned_replacement",
-	"preview_save_liquidity_policy":     "versioned_full_replacement",
 	"preview_product_terms":             "versioned_full_replacement",
 	"set_fx_source":                     "selection",
 	"set_investment_review_suppression": "selection",
@@ -236,7 +235,7 @@ func TestWriteToolUpdateConventionsAreClassifiedAndMatchSchemas(t *testing.T) {
 
 	registry := fx.service.toolRegistry(ReadWrite)
 	for _, d := range registry.Definitions() {
-		covered := strings.HasPrefix(d.Name, "update_") || strings.HasPrefix(d.Name, "set_") || d.Name == "preview_save_liquidity_policy" || d.Name == "preview_product_terms"
+		covered := strings.HasPrefix(d.Name, "update_") || strings.HasPrefix(d.Name, "set_") || d.Name == "preview_product_terms"
 		if _, ok := updateConventions[d.Name]; covered && !ok {
 			t.Errorf("%s is an update-style tool without an audited convention; add it to updateConventions and the audit document", d.Name)
 		}

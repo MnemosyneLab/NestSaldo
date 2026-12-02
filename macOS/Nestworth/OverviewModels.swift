@@ -134,6 +134,66 @@ struct OverviewBreakdown: Decodable, Identifiable, Sendable {
     var id: String { key }
 }
 
+enum OverviewCompositionSide: String, CaseIterable {
+    case assets, liabilities
+
+    var title: AppText { self == .assets ? .assets : .liabilities }
+    var plotSide: CategoryDonutSide { self == .assets ? .assets : .debtMagnitudes }
+
+    func categories(_ overview: Overview) -> [OverviewCategory] {
+        (self == .assets ? overview.assetCategories : overview.debtCategories) ?? []
+    }
+
+    func value(_ overview: Overview) -> Valuation {
+        self == .assets ? overview.displayValuation.assets : overview.displayValuation.liabilities
+    }
+}
+
+struct OverviewCompositionTableData {
+    let rows: [FinancialChartRow]
+    let strings: AppLocalization
+
+    var headings: [String] {
+        ["category", "amount", "share"].map { strings.catalog("catalog.overview.composition." + $0) }
+    }
+
+    func share(_ row: FinancialChartRow) -> String {
+        row.shareRatio.map { MoneyText.ratio($0, strings: strings) } ?? strings.text(.notAvailableMark)
+    }
+
+    var tsv: String {
+        let header = headings + [strings.catalog("catalog.charts.quality")]
+        let records = rows.map { row in
+            [row.label, row.amount?.exactDescription ?? strings.text(.unavailable), share(row), row.qualityText(strings)]
+        }
+        return ([header] + records).map { $0.joined(separator: "\t") }.joined(separator: "\n")
+    }
+}
+
+struct OverviewCategory: Decodable, Sendable {
+    let key: String
+    let amount, shareRatio: String?
+    let missingCount, provisionalCount: Int
+
+    var state: ChartValueState {
+        if amount == nil { return .missing }
+        if missingCount > 0 { return .partial }
+        return provisionalCount > 0 ? .provisional : .verified
+    }
+
+    func row(side: OverviewCompositionSide, currency: String, strings: AppLocalization) -> FinancialChartRow {
+        let label = if side == .assets {
+            strings.text(AssetComposition.classLabel(key))
+        } else if ["credit_card", "loan", "other_liability"].contains(key) {
+            strings.catalog("catalog.history.category." + key)
+        } else {
+            strings.text(.liabilities)
+        }
+        return FinancialChartRow(id: key, label: label, amount: amount.map { Money(amount: $0, currency: currency) },
+                                 state: state, shareRatio: shareRatio, hasProvisionalValue: provisionalCount > 0 && amount != nil)
+    }
+}
+
 struct OverviewTrendPreset: Decodable, Sendable {
     let key, from, to: String
 }
@@ -169,6 +229,7 @@ struct Overview: Decodable, Sendable {
     let assetComposition: AssetComposition
     let missingInputs: [MissingInput]
     let trendPresets: [OverviewTrendPreset]?
+    let assetCategories, debtCategories: [OverviewCategory]?
     let assetsByType, liabilitiesByType, byInstitution, byAccountType, byMember, byGroup: [OverviewBreakdown]
     let recentActivities: [RecentActivity]?
     let accountLabels: [Name]?
@@ -251,20 +312,10 @@ struct OverviewPage: Sendable {
 }
 
 struct OverviewOperatingSummary: Decodable, Sendable {
-    struct Funds: Decodable, Identifiable, Sendable {
-        let horizonOn, status: String
-        let fullUnreserved, knownUnreservedSubtotal: Money?
-        let unknownSourceCount: Int
-
-        var id: String { horizonOn }
-    }
-
     struct Upcoming: Decodable, Sendable {
         let attention, dataChecks, scheduled: Int
         let completeness, windowStartOn, windowEndOn: String
     }
 
-    let localDate: String
-    let liquidity: [Funds]
     let upcoming: Upcoming
 }

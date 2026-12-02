@@ -491,8 +491,6 @@ func runPayloadBudgets(t *testing.T, large bool) {
 	scaleSection(t, c, products, "products")
 	call(t, c, "get_products", map[string]any{"id": product}, false)
 	call(t, c, "list_product_operations", map[string]any{"productId": product}, false)
-	liquidity := scaleCapture(t, c, "get_liquidity_overview", map[string]any{})
-	scaleSection(t, c, liquidity, "sources")
 	upcoming := scaleCapture(t, c, "get_upcoming_actions", map[string]any{})
 	scaleSection(t, c, upcoming, "items")
 	scaleSection(t, c, upcoming, "dataChecks")

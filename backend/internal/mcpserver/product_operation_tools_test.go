@@ -203,7 +203,7 @@ func TestProductHTTPLifecycleFrozenTimesAndAccounting(t *testing.T) {
 	productAssertNetWorth(t, c, "2510")
 }
 
-func TestProductHTTPPlanSafetyAndReservations(t *testing.T) {
+func TestProductHTTPPlanSafetyAndSettlement(t *testing.T) {
 	t.Parallel()
 	fx := newLedgerFixture(t)
 	c := ledgerSession(t, fx)
@@ -238,32 +238,14 @@ func TestProductHTTPPlanSafetyAndReservations(t *testing.T) {
 	if code := ledgerErrorCode(t, c, "preview_product_operation", undoOld); code != "unsafe_undo" {
 		t.Fatal(code)
 	}
-	product, err := fx.app.Product(t.Context(), domain.ProductContractID(productID))
-	if err != nil {
-		t.Fatal(err)
-	}
-	reserve, err := fx.app.SaveLiquidityReservation(t.Context(), application.SaveReservationInput{Source: domain.HoldingSourceRef(product.Contract.AccountID, product.Contract.HoldingID), Label: "Reserved", Amount: "100"})
-	if err != nil {
-		t.Fatal(err)
-	}
 	settle := ProductOperationInput{Kind: "settle", Settle: &SettleProductInput{ProductID: productID, ReturnedPrincipal: productString("1000"), Interest: productString("49")}}
-	if code := ledgerErrorCode(t, c, "preview_product_operation", settle); code != "unresolved_reservation_release" {
-		t.Fatal(code)
-	}
-	current, err := fx.app.Product(t.Context(), product.Contract.ID)
-	if err != nil || len(current.Reservations) != 1 || current.Reservations[0].Revision != reserve.Revision {
-		t.Fatal(current, err)
-	}
-	// A GUI settlement can release explicitly. MCP undo must not restore it implicitly.
-	guiSettle := guiProductPost(t, fx, liquidity.ProductCommandRequest{Kind: "settle", Settle: &application.SettleProductCommand{ProductID: productID, ReturnedPrincipal: productString("1000"), Interest: productString("49"), ReleaseReservationIDs: []string{reserve.ID.String()}}})
-
+	settled := productPlanHTTP(t, c, settle)
+	receipt := productCommitHTTP(t, c, settled["planId"].(string), uuid.NewString())
 	historyPage := call(t, c, "list_product_operations", map[string]any{"productId": productID, "limit": 1}, false)["data"].(map[string]any)
 	if historyPage["undo"].(map[string]any)["allowed"] != true {
-		t.Fatal("GUI reservation restoration eligibility lost", historyPage)
+		t.Fatal("settlement should be eligible for undo", historyPage)
 	}
-	if code := ledgerErrorCode(t, c, "preview_product_operation", ProductOperationInput{Kind: "undo", Undo: &application.UndoProductCommand{OperationID: guiSettle.OperationID}}); code != "unresolved_reservation_release" {
-		t.Fatal(code)
-	}
+	productPlanHTTP(t, c, ProductOperationInput{Kind: "undo", Undo: &application.UndoProductCommand{OperationID: receipt["operationId"].(string)}})
 }
 
 func newPersistentProductFixture(t *testing.T, clock func() time.Time) (ledgerFixture, *sqlite.DB, *sqlite.Repository) {
@@ -379,7 +361,7 @@ func TestProductHTTPConcurrentCommitAndAtomicFailure(t *testing.T) {
 		before := ledgerActivityCount(t, fx.app)
 		counts := func() []int {
 			var values []int
-			for _, table := range []string{"product_operations", "instruments", "holdings", "instrument_quotes", "product_contracts", "liquidity_policies", "product_operation_products", "product_operation_activities"} {
+			for _, table := range []string{"product_operations", "instruments", "holdings", "instrument_quotes", "product_contracts", "product_access_terms", "product_operation_products", "product_operation_activities"} {
 				var count int
 				if err := db.SQL.QueryRow("SELECT COUNT(*) FROM " + table).Scan(&count); err != nil {
 					t.Fatal(err)
@@ -555,7 +537,6 @@ func TestProductHTTPLifecycleWithLegacySnapshotCoordination(t *testing.T) {
 	call(t, c, "get_products", map[string]any{}, false)
 	call(t, c, "get_products", map[string]any{"id": id}, false)
 	call(t, c, "list_product_operations", map[string]any{"productId": id}, false)
-	call(t, c, "get_liquidity_overview", map[string]any{}, false)
 	afterState, err := fx.app.DailySnapshotState(t.Context(), current.Contract.HouseholdID)
 	if err != nil {
 		t.Fatal(err)

@@ -65,7 +65,7 @@ func TestSlimSchemasKeepKindRequirementsAndShrink(t *testing.T) {
 		t.Fatalf("shared product refs were inlined or dropped: %s", productRaw)
 	}
 	assertRequired(t, productRaw, "productTerms", "kind", "name", "note", "startOn", "maturityOn", "interestMode", "annualRate", "annualRatePercent", "maturityInterest")
-	assertRequired(t, productRaw, "productPolicy", "accessibleAmountCap", "accessKind", "unlockOn", "settlementDays", "dayBasis", "receiptOnOverride", "normalExitFee", "earlyKind", "earlySettlementDays", "earlyDayBasis", "earlyFee", "earlyAmountMode", "earlyGrossAmount", "note")
+	assertRequired(t, productRaw, "productPolicy", "accessKind", "unlockOn", "settlementDays", "dayBasis", "receiptOnOverride", "normalExitFee", "earlyKind", "earlySettlementDays", "earlyDayBasis", "earlyFee", "earlyAmountMode", "earlyGrossAmount", "note")
 	productResolved, err := product.Resolve(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +97,7 @@ func TestSlimSchemasKeepKindRequirementsAndShrink(t *testing.T) {
 
 func productPayload(kind string) map[string]any {
 	terms := map[string]any{"kind": "term_deposit", "name": "Synthetic deposit", "note": nil, "startOn": "2026-09-01", "maturityOn": "2026-09-30", "interestMode": "manual_maturity_amount", "annualRate": nil, "annualRatePercent": nil, "maturityInterest": "50", "interestPaidThroughOn": nil}
-	policy := map[string]any{"accessibleAmountCap": nil, "accessKind": "on_date", "unlockOn": "2026-09-30", "settlementDays": 0, "dayBasis": "calendar", "receiptOnOverride": nil, "normalExitFee": nil, "earlyKind": "not_allowed", "earlySettlementDays": nil, "earlyDayBasis": nil, "earlyFee": nil, "earlyAmountMode": nil, "earlyGrossAmount": nil, "note": nil}
+	policy := map[string]any{"accessKind": "on_date", "unlockOn": "2026-09-30", "settlementDays": 0, "dayBasis": "calendar", "receiptOnOverride": nil, "normalExitFee": nil, "earlyKind": "not_allowed", "earlySettlementDays": nil, "earlyDayBasis": nil, "earlyFee": nil, "earlyAmountMode": nil, "earlyGrossAmount": nil, "note": nil}
 	switch kind {
 	case "open":
 		return map[string]any{"accountId": "a", "currency": "USD", "principal": "1000", "openingFee": nil, "effectiveAt": "", "terms": terms, "policy": policy}

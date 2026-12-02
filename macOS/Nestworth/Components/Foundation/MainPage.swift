@@ -1,0 +1,355 @@
+import AppKit
+import SwiftUI
+
+extension EnvironmentValues {
+    @Entry var mainPageHeader: MainPageHeader? = nil
+    @Entry var compactPageActions = false
+}
+
+struct MainPageHeader {
+    let title: String
+    let contentLeading: CGFloat
+    let windowWidth: CGFloat
+    let sidebar: WindowNavigationButton
+    let back: WindowNavigationButton
+    let forward: WindowNavigationButton
+}
+
+struct WindowNavigationButton: View {
+    let title: String
+    let symbol: String
+    let id: String
+    var enabled = true
+    var shortcut: KeyboardShortcut? = nil
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { Label(title, systemImage: symbol) }
+            .labelStyle(.iconOnly)
+            .keyboardShortcut(shortcut)
+            .help(title)
+            .disabled(!enabled)
+            .accessibilityIdentifier(id)
+    }
+}
+
+struct PageBackAction {
+    let title: String
+    let id: String
+    var belowWidth: CGFloat? = nil
+    var closesOnEscape = false
+    var replacesPageActions = false
+    let action: () -> Void
+}
+
+struct AppliedPageFilter: Identifiable {
+    let id: String
+    let label: String
+    let value: String
+    let remove: () -> Void
+
+    func title(_ strings: AppLocalization) -> String {
+        strings.catalog("catalog.pageFilter.condition", label, value)
+    }
+}
+
+struct PageFilterButton: View {
+    @Environment(\.themePalette) private var palette
+
+    let strings: AppLocalization
+    let count: Int
+    let id: String
+    let action: () -> Void
+
+    var body: some View {
+        let title = count == 0 ? strings.catalog("catalog.account.filters")
+            : strings.catalog("catalog.pageFilter.active", strings.count(count))
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: count == 0 ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+                if count > 0 {
+                    Text(strings.count(count)).monospacedDigit()
+                }
+            }
+            .foregroundStyle(count == 0 ? Color.primary : palette.accent)
+        }
+        .help(title)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier(id)
+    }
+}
+
+struct PageFilterFormActions: View {
+    let strings: AppLocalization
+    let cancel: () -> Void
+    let apply: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Spacer(minLength: 0)
+            Button(strings.catalog("catalog.cancel"), action: cancel)
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("page-filter-cancel")
+            Button(strings.catalog("catalog.inputApply"), action: apply)
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("page-filter-apply")
+        }
+    }
+}
+
+struct PageActionLabel: View {
+    @Environment(\.compactPageActions) private var compact
+
+    let title: String
+    let symbol: String
+    var iconOnly = false
+
+    var body: some View {
+        if compact || iconOnly {
+            Label(title, systemImage: symbol).labelStyle(.iconOnly)
+        } else {
+            Label(title, systemImage: symbol).labelStyle(.titleAndIcon).fixedSize()
+        }
+    }
+}
+
+struct PageActionLayout<Content: View>: View {
+    @Environment(\.compactPageActions) private var compact
+    @ViewBuilder var content: (Bool) -> Content
+
+    var body: some View { content(compact) }
+}
+
+extension View {
+    func mainPage<Actions: View>(
+        strings: AppLocalization, back: PageBackAction? = nil,
+        filters: [AppliedPageFilter] = [], clearFilters: @escaping () -> Void = {},
+        @ViewBuilder actions: () -> Actions
+    ) -> some View {
+        MainPage(content: self, actions: actions(), strings: strings, back: back, filters: filters, clearFilters: clearFilters)
+    }
+
+    func mainPage(strings: AppLocalization) -> some View {
+        mainPage(strings: strings) { EmptyView() }
+    }
+}
+
+private struct MainPage<Content: View, Actions: View>: View {
+    @Environment(\.mainPageHeader) private var header
+    @State private var contentWidth: CGFloat = MainPageLayout.maximumWidth
+    @State private var titleOrigin: CGFloat = 0
+    @State private var actionWidth: CGFloat = 0
+
+    let content: Content
+    let actions: Actions
+    let strings: AppLocalization
+    let back: PageBackAction?
+    let filters: [AppliedPageFilter]
+    let clearFilters: () -> Void
+
+    private var visibleBack: PageBackAction? {
+        guard let back, contentWidth < (back.belowWidth ?? .infinity) else { return nil }
+        return back
+    }
+
+    private var showsPageActions: Bool {
+        Actions.self != EmptyView.self && visibleBack?.replacesPageActions != true
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !filters.isEmpty {
+                AppliedFilterStrip(strings: strings, filters: filters, clear: clearFilters)
+                    .padding(.horizontal, MainPageLayout.inset)
+                    .padding(.top, 4)
+                    .padding(.bottom, 4)
+            }
+            content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
+        .toolbar {
+            if let header {
+                ToolbarItem(placement: .navigation) { header.sidebar }
+                ToolbarItemGroup(placement: .navigation) {
+                    header.back
+                    header.forward
+                }
+                ToolbarItem(placement: .navigation) {
+                    titleView(header)
+                }
+                .sharedBackgroundVisibility(.hidden)
+                if showsPageActions {
+                    ToolbarSpacer(.flexible, placement: .automatic)
+                    ToolbarItem(placement: .automatic) {
+                        pageActions
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
+            }
+        }
+    }
+
+    private func titleView(_ header: MainPageHeader) -> some View {
+        let gap: CGFloat = 7
+        let leading = titleOrigin > 0 ? max(gap, header.contentLeading - titleOrigin) : gap
+        // The toolbar can overflow whole items. Limit this item first so
+        // compact controls stay available and the heading can truncate.
+        let available = header.windowWidth - titleOrigin - leading - (showsPageActions ? actionWidth : 0)
+        let width = max(32, available - 16)
+        return HStack(spacing: 9) {
+            Text(header.title)
+                .font(.title3.weight(.semibold))
+                .lineLimit(1)
+                .help(header.title)
+                .contentShape(.rect)
+                .gesture(WindowDragGesture())
+                .allowsWindowActivationEvents(true)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("page-title")
+            if let visibleBack {
+                Button(action: visibleBack.action) {
+                    Label(visibleBack.title, systemImage: "chevron.backward").labelStyle(.iconOnly)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+                .controlSize(.regular)
+                .keyboardShortcut(visibleBack.closesOnEscape ? .cancelAction : nil)
+                .help(visibleBack.title)
+                .accessibilityIdentifier(visibleBack.id)
+            }
+        }
+        .frame(maxWidth: width, alignment: .leading)
+        .padding(.leading, leading)
+        .fixedSize(horizontal: true, vertical: false)
+        .background {
+            ToolbarPositionReader { titleOrigin = $0 }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var pageActions: some View {
+        GlassEffectContainer(spacing: 7) {
+            HStack(spacing: 7) { actions }
+                .fixedSize()
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+                .controlSize(.regular)
+                .environment(\.compactPageActions, contentWidth < MainPageLayout.compactWidth)
+                .padding(.trailing, contentWidth < MainPageLayout.compactWidth ? 6 : 12)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { actionWidth = $0 }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("page-actions")
+    }
+}
+
+private struct ToolbarPositionReader: NSViewRepresentable {
+    let update: (CGFloat) -> Void
+
+    func makeNSView(context: Context) -> PositionView { PositionView() }
+
+    func updateNSView(_ view: PositionView, context: Context) {
+        view.update = update
+        view.report()
+    }
+
+    class PositionView: NSView {
+        var update: ((CGFloat) -> Void)?
+        private var previous: CGFloat?
+
+        override func layout() {
+            super.layout()
+            report()
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            report()
+        }
+
+        func report() {
+            guard window != nil else { return }
+            let origin = convert(bounds.origin, to: nil).x.rounded()
+            guard origin > 0, origin != previous else { return }
+            previous = origin
+            // Layout can run while SwiftUI is updating the hosted toolbar item.
+            DispatchQueue.main.async { [weak self] in self?.update?(origin) }
+        }
+    }
+}
+
+private struct AppliedFilterStrip: View {
+    @Environment(\.themePalette) private var palette
+
+    let strings: AppLocalization
+    let filters: [AppliedPageFilter]
+    let clear: () -> Void
+
+    var body: some View {
+        let clearTitle = strings.catalog("catalog.pageFilter.clearAll")
+        HStack(spacing: 9) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(filters) { filter in
+                        let title = filter.title(strings)
+                        let removeTitle = strings.catalog("catalog.pageFilter.remove", title)
+                        Button(action: filter.remove) {
+                            HStack(spacing: 5) {
+                                Text(title).lineLimit(1).frame(maxWidth: 260)
+                                Image(systemName: "xmark").font(.caption2.weight(.semibold))
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(palette.selectionFill, in: .capsule)
+                        }
+                        .buttonStyle(.plain)
+                        .help(removeTitle)
+                        .accessibilityLabel(removeTitle)
+                        .accessibilityIdentifier("page-filter-chip-" + filter.id)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            .defaultScrollAnchor(.leading)
+            .scrollBounceBehavior(.basedOnSize)
+            Button(action: clear) {
+                ViewThatFits(in: .horizontal) {
+                    Text(clearTitle).fixedSize()
+                    Label(clearTitle, systemImage: "xmark.circle").labelStyle(.iconOnly)
+                }
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(palette.accent)
+            .help(clearTitle)
+            .accessibilityLabel(clearTitle)
+            .accessibilityIdentifier("page-filters-clear")
+        }
+        .frame(height: 32)
+        .font(.caption)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(strings.catalog("catalog.pageFilter.active", strings.count(filters.count)))
+        .accessibilityIdentifier("page-active-filters")
+    }
+}
+
+struct PageActionMenu<Items: View>: View {
+    let title: String
+    let symbol: String
+    var iconOnly = false
+    @ViewBuilder var items: () -> Items
+
+    var body: some View {
+        Menu(content: items) {
+            PageActionLabel(title: title, symbol: symbol, iconOnly: iconOnly)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .padding(.horizontal, 10)
+        .frame(minHeight: 26)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .help(title)
+        .accessibilityLabel(title)
+    }
+}

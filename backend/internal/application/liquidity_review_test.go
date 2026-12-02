@@ -110,7 +110,7 @@ func TestLiquidityReviewBackupRequiresProductPolicy(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if _, e = db.SQL.ExecContext(ctx, `DELETE FROM liquidity_policies`); e != nil {
+	if _, e = db.SQL.ExecContext(ctx, `DELETE FROM product_access_terms`); e != nil {
 		t.Fatal(e)
 	}
 	db.Close()

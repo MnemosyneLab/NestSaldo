@@ -62,8 +62,11 @@ func TestTaskReadNeedsNoContextOrCatalogRoundTrips(t *testing.T) {
 	}
 	t.Logf("known-account current snapshot: calls=%d bytes=%d max=%d", m.Calls, m.Bytes, m.Max)
 	listed, err := listAllTools(t.Context(), client)
-	if err != nil || len(listed.Tools) != 78 {
-		t.Fatal("incomplete discovery", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := len(loadDiscoveryContract(t)[ReadWrite]); len(listed.Tools) != want {
+		t.Fatalf("discovered %d read-write tools, want %d", len(listed.Tools), want)
 	}
 	if recorder.discoveryCalls < 2 || recorder.discoveryMax > contextWireLimit {
 		t.Fatal("discovery was not bounded", recorder.discoveryCalls, recorder.discoveryMax)

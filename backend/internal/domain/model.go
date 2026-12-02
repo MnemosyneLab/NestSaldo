@@ -62,7 +62,6 @@ const (
 	ErrRevisionConflict             ErrorCode = "revision_conflict"
 	ErrManagedPosition              ErrorCode = "managed_position_conflict"
 	ErrUnsupportedPartialOperation  ErrorCode = "unsupported_partial_operation"
-	ErrUnresolvedReservationRelease ErrorCode = "unresolved_reservation_release"
 	ErrReceiptPending               ErrorCode = "receipt_pending"
 	ErrUnsafeUndo                   ErrorCode = "unsafe_undo"
 )
@@ -747,6 +746,15 @@ type BreakdownItem struct {
 	OverviewCoverage    OverviewBreakdownCoverage `json:"-"`
 }
 
+// OverviewCategory is an exact, coverage-aware category on one side of the overview.
+type OverviewCategory struct {
+	Key              string
+	Amount           *decimal.Decimal
+	ShareRatio       string
+	MissingCount     int
+	ProvisionalCount int
+}
+
 type OverviewBreakdownCoverage struct {
 	HasKnownValue bool
 	MissingCount  int
@@ -796,6 +804,8 @@ type OverviewResult struct {
 	Assets            decimal.Decimal
 	Liabilities       decimal.Decimal
 	NetWorth          decimal.Decimal
+	AssetCategories   []OverviewCategory
+	DebtCategories    []OverviewCategory
 	AssetsByType      []BreakdownItem
 	AssetComposition  OverviewAssetComposition
 	LiabilitiesByType []BreakdownItem

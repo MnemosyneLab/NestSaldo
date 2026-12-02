@@ -63,9 +63,7 @@ func (s *Service) pagedInstruments(ctx context.Context, g uint64, in InstrumentR
 	if err := validateReadSort(&order, []string{"displayName", "name", "type", "updatedAt", "id"}, "displayName", "asc"); err != nil {
 		return ReadEnvelope{}, err
 	}
-	if order.HorizonOn != "" {
-		return ReadEnvelope{}, fail("validation", "instrument sort does not accept horizonOn")
-	}
+
 	return s.buildRead(ctx, g, in.Limit, func(ctx context.Context) (readCapture, error) {
 		snapshot, err := s.app.FilteredInstrumentMetadata(ctx, domain.InstrumentMetadataReadQuery{IncludeArchived: in.IncludeArchived, IDs: f.IDs, Types: f.Types})
 		if err != nil {

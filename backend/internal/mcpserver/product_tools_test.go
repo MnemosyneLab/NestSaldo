@@ -91,12 +91,12 @@ func TestProductHTTPReadDiscoveryPermissionsAndSchemas(t *testing.T) {
 					}
 				}
 			}
-			if len(found) != 3 || !found["get_products"] || !found["list_product_operations"] || !found["get_liquidity_overview"] {
+			if len(found) != 2 || !found["get_products"] || !found["list_product_operations"] {
 				t.Fatal(found)
 			}
 			info := call(t, client, "get_context", Empty{}, false)["data"].(map[string]any)
 			caps, _ := jsoncodec.Marshal(info["capabilities"])
-			if !strings.Contains(string(caps), "managed_product_read") || !strings.Contains(string(caps), "liquidity_read") || strings.Contains(string(caps), "product_preview") {
+			if !strings.Contains(string(caps), "managed_product_read") || strings.Contains(string(caps), "liquidity_read") || strings.Contains(string(caps), "product_preview") {
 				t.Fatal(info)
 			}
 			instructions := client.InitializeResult().Instructions
@@ -104,8 +104,7 @@ func TestProductHTTPReadDiscoveryPermissionsAndSchemas(t *testing.T) {
 				t.Fatal("missing product routing/boundary instructions")
 			}
 			call(t, client, "get_products", map[string]any{}, false)
-			call(t, client, "get_liquidity_overview", map[string]any{}, false)
-			for _, name := range []string{"update_product_terms", "append_product_valuation", "save_reservation", "release_reservation"} {
+			for _, name := range []string{"update_product_terms", "append_product_valuation", "save_reservation", "release_reservation", "get_liquidity_overview", "preview_save_liquidity_policy", "preview_reset_liquidity_policy"} {
 				_, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: map[string]any{}})
 				if err == nil || !strings.Contains(err.Error(), "unknown tool") {
 					t.Fatalf("write unexpectedly exposed in %s: %s: %v", mode, name, err)
@@ -226,92 +225,7 @@ func TestProductHTTPGUIReadLifecycleAndAccounting(t *testing.T) {
 	if product := read("510", "1000", "open"); product["displayState"] != "due_unconfirmed" {
 		t.Fatal("maturity was mistaken for actual settlement", product)
 	}
-	args := skillExample(t, "products", "product-liquidity", nil)
-	overview := sectionEvidence(t, client, "get_liquidity_overview", args)
-	expectedOverview, err := gui.Overview(t.Context(), liquidity.OverviewRequest{CustomHorizonOn: productString("2026-10-08"), IncludeEarlyWithdrawal: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	productJSONEqual(t, overview, expectedOverview)
 	read("510", "1000", "open")
-}
-
-func TestProductHTTPReservesUnknownFXAndReadPurity(t *testing.T) {
-	t.Parallel()
-	fx := newLedgerFixture(t)
-	gui := liquidity.NewService(fx.app)
-	if _, err := history.NewService(fx.app).RecordChange(t.Context(), history.ChangeCommandRequest{Kind: history.ChangeMoneyAdded, AccountID: fx.brokerage, Amount: "500", Currency: "USD", Reason: "income", EffectiveAt: "2026-09-29T12:00:00Z"}); err != nil {
-		t.Fatal(err)
-	}
-	for _, mode := range []string{"simple_act_365", "simple_act_360"} {
-		guiProductPost(t, fx, liquidity.ProductCommandRequest{Kind: "record_existing", RecordExisting: &application.RecordExistingProductCommand{
-			AccountID: fx.brokerage, Currency: "USD", Principal: "1000", TotalCostBasis: "1000", CurrentValue: "1000", CashExcludesProduct: true,
-			Terms: application.ProductTermsInput{Kind: "term_deposit", Name: mode, StartOn: "2026-09-01", MaturityOn: productString("2026-10-01"), InterestMode: mode, AnnualRatePercent: productString("3.65")}, Policy: productPolicy("2026-10-01"),
-		}})
-	}
-	locked := guiProductPost(t, fx, liquidity.ProductCommandRequest{Kind: "record_existing", RecordExisting: &application.RecordExistingProductCommand{
-		AccountID: fx.brokerage, Currency: "EUR", Principal: "100", TotalCostBasis: "90", CurrentValue: "110", CashExcludesProduct: true,
-		Terms: application.ProductTermsInput{Kind: "locked_product", Name: "Missing FX", StartOn: "2026-09-01", InterestMode: "none"}, Policy: application.ProductPolicyInput{AccessKind: "unknown", EarlyKind: "unknown"},
-	}})
-	zero, calendar := 0, "calendar"
-	if _, err := fx.app.SaveLiquidityPolicy(t.Context(), application.SavePolicyInput{
-		Source: domain.AccountCashSourceRef(domain.AccountID(fx.brokerage), domain.CurrencyCode("USD")),
-		Policy: application.ProductPolicyInput{AccessKind: "on_request", SettlementDays: &zero, DayBasis: &calendar, NormalExitFee: productString("0"), EarlyKind: "not_allowed"},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	reservation, err := fx.app.SaveLiquidityReservation(t.Context(), application.SaveReservationInput{Source: domain.AccountCashSourceRef(domain.AccountID(fx.brokerage), domain.CurrencyCode("USD")), Label: "Synthetic reserve", Amount: "100"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := fx.service.Enable(ReadWrite); err != nil {
-		t.Fatal(err)
-	}
-	client := connect(t, fx.service)
-	// These reads must not invalidate an already reviewed unrelated ledger plan.
-	plan := ledgerPreview(t, client, map[string]any{"kind": "money_added", "accountId": fx.checking, "amount": "1", "currency": "USD", "reason": "income", "effectiveAt": "2026-09-29T12:00:00Z"})
-	count := ledgerActivityCount(t, fx.app)
-	list := productListEvidence(t, client, map[string]any{})
-	expected, err := gui.ListProducts(t.Context(), liquidity.ListProductsRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	productJSONEqual(t, list, expected)
-	call(t, client, "get_products", skillExample(t, "products", "product-detail", map[string]string{"productId": locked.ProductIDs[0]}), false)
-	call(t, client, "list_product_operations", map[string]any{"productId": locked.ProductIDs[0]}, false)
-	actual := sectionEvidence(t, client, "get_liquidity_overview", map[string]any{})
-	overview, err := gui.Overview(t.Context(), liquidity.OverviewRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	productJSONEqual(t, actual, overview)
-	if overview.Buckets[0].FullAvailable != nil || overview.Buckets[0].UnknownSourceCount == 0 {
-		t.Fatal("unknown source/FX was converted to a complete value", overview)
-	}
-	var cashFound, missingFXFound bool
-	for _, source := range overview.Sources {
-		if source.SourceRef.Kind == string(domain.SourceAccountCash) && source.NativeCurrency == "USD" {
-			cashFound = true
-			bucket := source.BucketResults[0]
-			if source.ReservationRequested.Amount != "100" || bucket.NetNative == nil || bucket.NetNative.Amount != "500" || bucket.AppliedReserveNative == nil || bucket.AppliedReserveNative.Amount != "100" || bucket.UnreservedNative == nil || bucket.UnreservedNative.Amount != "400" {
-				t.Fatal("gross/after-reserve distinction lost", source)
-			}
-		}
-		if source.ProductID != nil && *source.ProductID == locked.ProductIDs[0] {
-			missingFXFound = true
-			if source.NativeCurrency != "EUR" || source.CurrentNativeValue.Amount != "110" || source.BucketResults[0].NetBase != nil || source.NormalRoute.Status != "unavailable" {
-				t.Fatal("missing FX/unknown route replaced with zero", source)
-			}
-		}
-	}
-	if !cashFound || !missingFXFound || ledgerActivityCount(t, fx.app) != count || batchCash(t, client, fx.brokerage) != "500" {
-		t.Fatal("missing source or read changed facts")
-	}
-	reserves, err := fx.app.ListLiquidityReservations(t.Context())
-	if err != nil || len(reserves) != 1 || reserves[0].ID != reservation.ID || reserves[0].ReleasedAt != nil || reserves[0].Revision != reservation.Revision {
-		t.Fatal("read released/edited reservation", reserves, err)
-	}
-	ledgerCommit(t, client, uuid.NewString(), plan["planId"].(string))
 }
 
 func TestProductHTTPStrictInputsAndPrivateErrors(t *testing.T) {
@@ -331,7 +245,6 @@ func TestProductHTTPStrictInputsAndPrivateErrors(t *testing.T) {
 		{"list_product_operations", map[string]any{"productId": uuid.NewString(), "limit": -1}},
 		{"list_product_operations", map[string]any{"productId": uuid.NewString(), "limit": 101}},
 		{"list_product_operations", map[string]any{"productId": uuid.NewString(), "cursor": strings.Repeat("private", 100)}},
-		{"get_liquidity_overview", map[string]any{"customHorizonOn": "private-date"}},
 	} {
 		if code := ledgerErrorCode(t, client, tc.tool, tc.args); code != "validation" {
 			t.Fatalf("%s: %s", tc.tool, code)
@@ -346,7 +259,7 @@ func TestProductHTTPStrictInputsAndPrivateErrors(t *testing.T) {
 			t.Fatal("missing product must not look like valid empty history", code)
 		}
 	}
-	for _, tool := range []string{"get_products", "list_product_operations", "get_liquidity_overview"} {
+	for _, tool := range []string{"get_products", "list_product_operations"} {
 		for _, args := range []any{map[string]any{"private-sensitive-property": "private-sensitive-value"}, map[string]any{"includeClosed": "private-sensitive-value"}} {
 			status, raw := productHTTP(t, fx.service, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": tool, "arguments": args}}, "")
 			if status != http.StatusOK || strings.Contains(string(raw), "private-sensitive") || !strings.Contains(string(raw), `\"code\":\"validation\"`) {
@@ -389,7 +302,6 @@ func TestProductHTTPReadsAndLegacySnapshotPreviewCoordination(t *testing.T) {
 		call(t, client, "get_products", map[string]any{}, false)
 		call(t, client, "get_products", map[string]any{"id": opened.ProductIDs[0]}, false)
 		call(t, client, "list_product_operations", map[string]any{"productId": opened.ProductIDs[0]}, false)
-		call(t, client, "get_liquidity_overview", map[string]any{}, false)
 		productJSONEqual(t, state(), before)
 	}
 	cold := preview()
@@ -485,7 +397,7 @@ func TestProductHTTPBudgetAndBatchGuard(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		args any
-	}{{"get_products", map[string]any{}}, {"get_liquidity_overview", map[string]any{}}} {
+	}{{"get_products", map[string]any{}}} {
 		status, raw := productHTTP(t, fx.service, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": tc.name, "arguments": tc.args}}, "")
 		if status != http.StatusOK || len(raw) > contextWireLimit || strings.Contains(string(raw), "too_large") || !strings.Contains(string(raw), "mcp-read/2") {
 			t.Fatalf("default product read did not page: %d %d", status, len(raw))
@@ -495,23 +407,9 @@ func TestProductHTTPBudgetAndBatchGuard(t *testing.T) {
 	if list := productListEvidence(t, client, map[string]any{"accountId": fx.savings}); len(list) != 0 {
 		t.Fatal("account filter did not narrow oversized list")
 	}
-	detail, err := fx.app.Product(t.Context(), domain.ProductContractID(productID))
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Reservation evidence must not be removed to make a large detail fit.
-	for range 90 {
-		if _, err := fx.app.SaveLiquidityReservation(t.Context(), application.SaveReservationInput{Source: domain.HoldingSourceRef(detail.Contract.AccountID, detail.Contract.HoldingID), Label: strings.Repeat("stored-private-reserve", 5), Amount: "1"}); err != nil {
-			t.Fatal(err)
-		}
-	}
 	status, raw := productHTTP(t, fx.service, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": "get_products", "arguments": map[string]any{"id": productID}}}, "")
 	if status != http.StatusOK || len(raw) > contextWireLimit || strings.Contains(string(raw), "too_large") {
-		t.Fatalf("default reservation detail did not page: %d %d", status, len(raw))
-	}
-	capture := scaleCapture(t, client, "get_products", map[string]any{"id": productID})
-	if len(scaleSection(t, client, capture, "reservations/"+productID)) != 90 {
-		t.Fatal("reservation evidence lost")
+		t.Fatalf("default product detail exceeded budget: %d %d", status, len(raw))
 	}
 
 }

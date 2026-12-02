@@ -21,7 +21,7 @@ int32_t nw_account_create(uint64_t session, nw_text request, nw_buffer *response
 int32_t nw_account_update(uint64_t session, nw_text id, nw_text request, nw_buffer *response);
 int32_t nw_account_set_archived(uint64_t session, nw_text id, uint8_t archived, nw_buffer *response);
 
-/* Scoped Desktop reconciliation and liquidity adapters. Each operation accepts one JSON request. */
+/* Scoped Desktop reconciliation and product adapters. Each operation accepts one JSON request. */
 int32_t nw_account_reconciliation(uint64_t session, nw_text operation, nw_text request, nw_buffer *response);
 int32_t nw_account_products(uint64_t session, nw_text operation, nw_text request, nw_buffer *response);
 

@@ -268,6 +268,8 @@ struct LedgerCalendarPopoverKeyboard: NSViewRepresentable {
 }
 
 struct LedgerDateRangePicker: View {
+    @Environment(\.compactPageActions) private var compactPageActions
+
     struct Shortcut: Identifiable {
         let id, title: String
         let range: LedgerDayRange
@@ -297,7 +299,11 @@ struct LedgerDateRangePicker: View {
             opening = LedgerDateRangeOpening(range: selection, shortcut: selectedShortcut?.wrappedValue,
                                              referenceDay: referenceDay, sourceWindow: NSApp.keyWindow)
         } label: {
-            Label(selection.map(label) ?? strings.catalog("catalog.inputChooseDates"), systemImage: "calendar")
+            if compactPageActions {
+                Label(title, systemImage: "calendar").labelStyle(.iconOnly)
+            } else {
+                Label(selection.map(label) ?? strings.catalog("catalog.inputChooseDates"), systemImage: "calendar")
+            }
         }
         .focused($triggerFocused)
         .accessibilityIdentifier(accessibilityID)

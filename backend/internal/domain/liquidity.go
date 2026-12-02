@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-
-	"github.com/shopspring/decimal"
 )
 
 type LiquiditySourceKind string
@@ -178,14 +176,6 @@ func ParseEarlyAmountMode(value string) (EarlyAmountMode, error) {
 	}
 }
 
-type PolicyOrigin string
-
-const (
-	PolicyOriginAssumed  PolicyOrigin = "assumed"
-	PolicyOriginExplicit PolicyOrigin = "explicit"
-	PolicyOriginContract PolicyOrigin = "contract"
-)
-
 type CompletenessStatus string
 
 const (
@@ -210,7 +200,6 @@ type LiquidityPolicy struct {
 	SettlementDays      *int
 	DayBasis            *DayBasis
 	ReceiptOnOverride   *string
-	AccessibleAmountCap *Money
 	NormalExitFee       *Money
 	EarlyKind           EarlyKind
 	EarlySettlementDays *int
@@ -262,12 +251,6 @@ func (p LiquidityPolicy) Validate(managed bool) error {
 			return err
 		}
 	}
-	if managed && p.AccessibleAmountCap != nil {
-		return validation("accessibleAmountCap", "is not accepted for a managed product")
-	}
-	if p.AccessibleAmountCap != nil && p.Source.Currency != nil && p.AccessibleAmountCap.Currency() != *p.Source.Currency {
-		return validation("accessibleAmountCap", "must use the source currency")
-	}
 	if p.NormalExitFee != nil && p.Source.Currency != nil && p.NormalExitFee.Currency() != *p.Source.Currency {
 		return validation("normalExitFee", "must use the source currency")
 	}
@@ -301,46 +284,6 @@ func (p LiquidityPolicy) Validate(managed bool) error {
 	return nil
 }
 
-type LiquidityReservation struct {
-	ID          LiquidityReservationID
-	HouseholdID HouseholdID
-	Source      LiquiditySourceRef
-	Label       string
-	Amount      Money
-	Currency    CurrencyCode
-	Revision    int
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	ReleasedAt  *time.Time
-}
-
-func (r LiquidityReservation) Validate() error {
-	if _, err := ParseHouseholdID(r.HouseholdID.String()); err != nil {
-		return validation("householdId", "must be a lowercase UUID")
-	}
-	if err := r.Source.Validate(); err != nil {
-		return err
-	}
-	if _, err := validateName("label", r.Label); err != nil {
-		return err
-	}
-	if r.Amount.IsZero() {
-		return validation("amount", "must be greater than zero")
-	}
-	if r.Amount.Currency() != r.Currency {
-		return validation("currency", "must match the reservation amount")
-	}
-	if r.Source.Currency != nil && r.Currency != *r.Source.Currency {
-		return validation("currency", "must match the source currency")
-	}
-	if r.Revision < 1 {
-		return validation("revision", "must be a positive integer")
-	}
-	return nil
-}
-
-func (r LiquidityReservation) Active() bool { return r.ReleasedAt == nil }
-
 type LiquidityAssumption string
 
 const (
@@ -361,97 +304,6 @@ const (
 	AssumptionOutstandingDebtOmitted LiquidityAssumption = "outstanding_debt_not_subtracted"
 	AssumptionAssetsOnly             LiquidityAssumption = "based_on_current_assets"
 )
-
-func DefaultLiquidityPolicy(accountType AccountType, tracking TrackingMode, sourceKind LiquiditySourceKind, managed bool) (LiquidityPolicy, PolicyOrigin, []LiquidityAssumption) {
-	policy := LiquidityPolicy{AccessKind: AccessUnknown, EarlyKind: EarlyNotAllowed, Revision: 1}
-	if managed {
-		policy.AccessKind = AccessUnknown
-		return policy, PolicyOriginContract, []LiquidityAssumption{AssumptionUnknownAccess}
-	}
-	zero := 0
-	calendar := DayBasisCalendar
-	switch {
-	case accountType == TypeCashOnHand && sourceKind != SourceHolding:
-		policy.AccessKind = AccessOnRequest
-		policy.SettlementDays = &zero
-		policy.DayBasis = &calendar
-		policy.EarlyKind = EarlyNotAllowed
-		return policy, PolicyOriginAssumed, nil
-	case accountType == TypeBankAccount && (sourceKind == SourceAccountValue || sourceKind == SourceAccountCash):
-		policy.AccessKind = AccessOnRequest
-		policy.SettlementDays = &zero
-		policy.DayBasis = &calendar
-		policy.EarlyKind = EarlyNotAllowed
-		return policy, PolicyOriginAssumed, []LiquidityAssumption{AssumptionBankCashToday}
-	case accountType == TypeProperty || accountType == TypeVehicle || accountType == TypeCollectible:
-		policy.AccessKind = AccessExcluded
-		policy.EarlyKind = EarlyNotAllowed
-		return policy, PolicyOriginAssumed, []LiquidityAssumption{AssumptionExcludedShortTerm}
-	default:
-		policy.AccessKind = AccessUnknown
-		policy.EarlyKind = EarlyUnknown
-		assumptions := []LiquidityAssumption{AssumptionUnknownAccess}
-		if restrictedAccountType(accountType) {
-			assumptions = append(assumptions, AssumptionRestrictedAccount)
-		}
-		return policy, PolicyOriginAssumed, assumptions
-	}
-}
-
-func restrictedAccountType(accountType AccountType) bool {
-	switch accountType {
-	case TypeBrokerage, TypeInvestmentAccount, TypeCryptoExchange, TypeDigitalWallet, TypePension, TypeInsurancePolicy, TypeOther:
-		return true
-	default:
-		return false
-	}
-}
-
-func ResolveLiquidityPolicy(source LiquiditySource) (LiquidityPolicy, PolicyOrigin, []LiquidityAssumption, error) {
-	if source.Managed {
-		if source.ExplicitPolicy == nil {
-			return LiquidityPolicy{}, PolicyOriginContract, []LiquidityAssumption{AssumptionUnknownAccess}, validation("policy", "a managed product requires an explicit contract policy")
-		}
-		policy := *source.ExplicitPolicy
-		if err := policy.Validate(true); err != nil {
-			return LiquidityPolicy{}, PolicyOriginContract, nil, err
-		}
-		return policy, PolicyOriginContract, nil, nil
-	}
-	if source.ExplicitPolicy != nil {
-		policy := *source.ExplicitPolicy
-		if err := policy.Validate(false); err != nil {
-			return LiquidityPolicy{}, PolicyOriginExplicit, nil, err
-		}
-		assumptions := []LiquidityAssumption{AssumptionRestrictedAccount}
-		return policy, PolicyOriginExplicit, assumptions, nil
-	}
-	policy, origin, assumptions := DefaultLiquidityPolicy(source.AccountType, source.TrackingMode, source.Ref.Kind, false)
-	if restrictedAccountType(source.AccountType) && source.Ref.Kind == SourceHolding {
-		policy.AccessKind = AccessUnknown
-		origin = PolicyOriginAssumed
-		assumptions = []LiquidityAssumption{AssumptionUnknownAccess, AssumptionRestrictedAccount}
-	}
-	attachAssumedZeroExitFee(&policy, origin, source.NativeCurrency)
-	return policy, origin, assumptions, nil
-}
-
-// attachAssumedZeroExitFee is part of the assumed bank-cash / cash-on-hand
-// policy, not a silent substitution for a missing user-entered fee. Explicit
-// policies keep a nil fee as unknown.
-func attachAssumedZeroExitFee(policy *LiquidityPolicy, origin PolicyOrigin, currency CurrencyCode) {
-	if policy == nil || origin != PolicyOriginAssumed || policy.NormalExitFee != nil {
-		return
-	}
-	if policy.AccessKind != AccessOnRequest || currency == "" {
-		return
-	}
-	zero, err := NewMoney(decimal.Zero, currency)
-	if err != nil {
-		return
-	}
-	policy.NormalExitFee = &zero
-}
 
 func (p LiquidityPolicy) actionEligibleOn(today string, early bool, contract *ProductContract) (string, []LiquidityAssumption, error) {
 	if early {

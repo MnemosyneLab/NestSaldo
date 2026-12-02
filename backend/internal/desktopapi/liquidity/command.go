@@ -1,8 +1,6 @@
 package liquidity
 
 import (
-	"strings"
-
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
@@ -96,11 +94,6 @@ func extraProductPayloads(r ProductCommandRequest, kind domain.ProductOperationK
 	return count
 }
 
-type OverviewRequest struct {
-	CustomHorizonOn        *string `json:"customHorizonOn,omitempty"`
-	IncludeEarlyWithdrawal bool    `json:"includeEarlyWithdrawal"`
-}
-
 type ListProductsRequest struct {
 	AccountID     *string `json:"accountId,omitempty"`
 	IncludeClosed bool    `json:"includeClosed"`
@@ -117,60 +110,6 @@ type SourceRefDTO struct {
 	AccountID string  `json:"accountId"`
 	HoldingID *string `json:"holdingId,omitempty"`
 	Currency  *string `json:"currency,omitempty"`
-}
-
-func (r SourceRefDTO) toDomain() (domain.LiquiditySourceRef, error) {
-	kind, err := domain.ParseLiquiditySourceKind(r.Kind)
-	if err != nil {
-		return domain.LiquiditySourceRef{}, err
-	}
-	accountID, err := domain.ParseAccountID(strings.TrimSpace(r.AccountID))
-	if err != nil {
-		return domain.LiquiditySourceRef{}, err
-	}
-	ref := domain.LiquiditySourceRef{Kind: kind, AccountID: accountID}
-	if r.HoldingID != nil && strings.TrimSpace(*r.HoldingID) != "" {
-		holdingID, err := domain.ParseHoldingID(*r.HoldingID)
-		if err != nil {
-			return domain.LiquiditySourceRef{}, err
-		}
-		ref.HoldingID = &holdingID
-	}
-	if r.Currency != nil && strings.TrimSpace(*r.Currency) != "" {
-		currency, err := domain.ParseCurrency(*r.Currency)
-		if err != nil {
-			return domain.LiquiditySourceRef{}, err
-		}
-		ref.Currency = &currency
-	}
-	return ref, nil
-}
-
-// ToDomain shares GUI source identity parsing with the local MCP adapter.
-func (r SourceRefDTO) ToDomain() (domain.LiquiditySourceRef, error) { return r.toDomain() }
-
-type SavePolicyRequest struct {
-	Source           SourceRefDTO                   `json:"sourceRef"`
-	ExpectedRevision int                            `json:"expectedRevision"`
-	Policy           application.ProductPolicyInput `json:"policy"`
-}
-
-type ResetPolicyRequest struct {
-	Source           SourceRefDTO `json:"sourceRef"`
-	ExpectedRevision int          `json:"expectedRevision"`
-}
-
-type SaveReservationRequest struct {
-	ID               *string      `json:"id,omitempty"`
-	Source           SourceRefDTO `json:"sourceRef"`
-	ExpectedRevision int          `json:"expectedRevision"`
-	Label            string       `json:"label"`
-	Amount           string       `json:"amount"`
-}
-
-type ReleaseReservationRequest struct {
-	ID               string `json:"id"`
-	ExpectedRevision int    `json:"expectedRevision"`
 }
 
 type UpdateProductTermsRequest struct {

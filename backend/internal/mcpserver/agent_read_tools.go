@@ -85,9 +85,7 @@ func (s *Service) pagedAgentRecords(ctx context.Context, g uint64, in AgentDataL
 	if err := validateReadSort(&order, []string{"createdAt", "observationDate", "operation"}, "createdAt", "desc"); err != nil {
 		return ReadEnvelope{}, err
 	}
-	if order.HorizonOn != "" {
-		return ReadEnvelope{}, fail("validation", "Agent sort does not accept horizonOn")
-	}
+
 	return s.buildRead(ctx, g, in.Limit, func(ctx context.Context) (readCapture, error) {
 		selection, err := s.app.ReadAgentAudit(ctx, domain.AgentAuditFilter{InstrumentIDs: f.InstrumentIDs, FXPairs: f.FXPairs, FromDate: f.FromDate, ToDate: f.ToDate, CreatedFrom: from, CreatedTo: to})
 		if err != nil {

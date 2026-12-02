@@ -225,6 +225,9 @@ func installStagedOnStartup(liveDBPath string, journal Journal, store *settings.
 		return recoveryBlocked("the staged database is missing")
 	}
 	staging := filepath.Join(filepath.Dir(liveDBPath), journal.StagingName)
+	if err := sqlite.PrepareRestoreJournalCandidate(context.Background(), staging); err != nil {
+		return err
+	}
 	if err := VerifyExtractedDatabase(context.Background(), staging); err != nil {
 		return err
 	}
@@ -243,7 +246,11 @@ func installStagedOnStartup(liveDBPath string, journal Journal, store *settings.
 }
 
 func verifyOrRollbackReplacement(liveDBPath string, journal Journal, store *settings.Store) error {
-	verified, err := sqlite.OpenReadOnlyForVerify(liveDBPath)
+	err := sqlite.PrepareRestoreJournalCandidate(context.Background(), liveDBPath)
+	var verified *sqlite.DB
+	if err == nil {
+		verified, err = sqlite.OpenReadOnlyForVerify(liveDBPath)
+	}
 	if err != nil {
 		// Without an original main file, retain both the invalid/missing live
 		// group and journal. A later startup must not bootstrap an empty ledger.

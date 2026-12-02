@@ -14,25 +14,23 @@ import (
 )
 
 type productPlan struct {
-	state            domain.ChangeState
-	previews         []domain.ChangePreview
-	instruments      []domain.Instrument
-	observations     []domain.InstrumentPreferenceObservation
-	holdings         []domain.Holding
-	quotes           []domain.InstrumentQuote
-	contracts        []domain.ProductContract
-	policies         []domain.LiquidityPolicy
-	productLinks     []domain.ProductOperationProduct
-	activityLinks    []domain.ProductOperationActivity
-	reservationLinks []domain.ProductOperationReservation
-	beforeContracts  []domain.ProductContract
-	afterContracts   []domain.ProductContract
-	productIDs       []domain.ProductContractID
-	quoteIDs         []domain.InstrumentQuoteID
-	releaseIDs       []domain.LiquidityReservationID
-	warnings         []string
-	effectiveAt      time.Time
-	reverses         *domain.ProductOperationID
+	state           domain.ChangeState
+	previews        []domain.ChangePreview
+	instruments     []domain.Instrument
+	observations    []domain.InstrumentPreferenceObservation
+	holdings        []domain.Holding
+	quotes          []domain.InstrumentQuote
+	contracts       []domain.ProductContract
+	policies        []domain.LiquidityPolicy
+	productLinks    []domain.ProductOperationProduct
+	activityLinks   []domain.ProductOperationActivity
+	beforeContracts []domain.ProductContract
+	afterContracts  []domain.ProductContract
+	productIDs      []domain.ProductContractID
+	quoteIDs        []domain.InstrumentQuoteID
+	warnings        []string
+	effectiveAt     time.Time
+	reverses        *domain.ProductOperationID
 }
 
 func (s *Service) PreviewProductOperation(ctx context.Context, command ProductCommand) (ProductOperationPreview, error) {
@@ -44,7 +42,6 @@ func (s *Service) PreviewProductOperation(ctx context.Context, command ProductCo
 
 func (s *Service) previewProductOperation(ctx context.Context, command ProductCommand, guarded bool) (ProductOperationPreview, error) {
 	// Hold the ledger coordinator while collecting the plan and its dependencies.
-	// This read-only operation must not hash newer reservation facts than it shows.
 	if permit := permitFrom(ctx); permit == nil || !permit.ledger {
 		s.changeMu.Lock()
 		defer s.changeMu.Unlock()
@@ -77,9 +74,6 @@ func (s *Service) previewProductOperation(ctx context.Context, command ProductCo
 	if err != nil {
 		return ProductOperationPreview{}, err
 	}
-	if guarded && len(plan.reservationLinks) != 0 {
-		return ProductOperationPreview{}, productReservationGUIError()
-	}
 	reviewed, err := s.reviewedStateHash(ctx, snapshot, command, payloadSHA, localDate, plan)
 	if err != nil {
 		return ProductOperationPreview{}, err
@@ -92,18 +86,6 @@ func (s *Service) previewProductOperation(ctx context.Context, command ProductCo
 	delta, err := productNetWorthDelta(productBefore, productAfter, cashBefore, cashAfter)
 	if err != nil {
 		return ProductOperationPreview{}, err
-	}
-	releases, err := s.repository.ListLiquidityReservations(ctx, origin.HouseholdID, true)
-	if err != nil {
-		return ProductOperationPreview{}, err
-	}
-	releaseDetails := []domain.LiquidityReservation{}
-	for _, r := range releases {
-		for _, id := range plan.releaseIDs {
-			if r.ID == id {
-				releaseDetails = append(releaseDetails, r)
-			}
-		}
 	}
 	if err := s.ValidateReconciliationLink(ctx, command.ReconciliationLink, nil); err != nil {
 		return ProductOperationPreview{}, err
@@ -149,8 +131,8 @@ func (s *Service) previewProductOperation(ctx context.Context, command ProductCo
 		Kind: command.Kind, NormalizedJSON: normalized, PayloadSHA256: payloadSHA,
 		ReviewedStateHash: reviewed, LocalDate: localDate, Timezone: origin.Timezone,
 		Warnings: plan.warnings, Activities: plan.previews, CashBefore: cashBefore, CashAfter: cashAfter,
-		ReservationReleases: plan.releaseIDs, DraftProductIDs: plan.productIDs,
-		ProductBefore: productBefore, ProductAfter: productAfter, NetWorthKnown: delta != nil, NetWorthDelta: delta, EffectiveAt: plan.effectiveAt, ReservationReleaseDetails: releaseDetails,
+		DraftProductIDs: plan.productIDs,
+		ProductBefore:   productBefore, ProductAfter: productAfter, NetWorthKnown: delta != nil, NetWorthDelta: delta, EffectiveAt: plan.effectiveAt,
 	}, nil
 }
 
@@ -214,9 +196,6 @@ func (s *Service) recordProductOperation(ctx context.Context, command ProductCom
 	if err != nil {
 		return ProductOperationReceipt{}, err
 	}
-	if expectedToken != nil && len(plan.reservationLinks) != 0 {
-		return ProductOperationReceipt{}, productReservationGUIError()
-	}
 	currentHash, err := s.reviewedStateHash(ctx, snapshot, command, payloadSHA, localDate, plan)
 	if err != nil {
 		return ProductOperationReceipt{}, err
@@ -251,9 +230,6 @@ func (s *Service) recordProductOperation(ctx context.Context, command ProductCom
 		EffectiveAt: plan.effectiveAt, CreatedAt: now, ReversesOperationID: plan.reverses,
 	}
 	commits := make([]domain.ActivityCommit, 0, len(plan.previews))
-	for index := range plan.reservationLinks {
-		plan.reservationLinks[index].OperationID = operationID
-	}
 	for _, preview := range plan.previews {
 		commits = append(commits, domain.ActivityCommit{Activity: preview.Activity, Effects: preview.Effects, Resulting: preview.Resulting})
 	}
@@ -265,7 +241,6 @@ func (s *Service) recordProductOperation(ctx context.Context, command ProductCom
 		AsOf: now, Operation: operation, Instruments: plan.instruments, InstrumentObservations: plan.observations,
 		Holdings: plan.holdings, Quotes: plan.quotes, Activities: commits, Contracts: plan.contracts,
 		Policies: plan.policies, ProductLinks: plan.productLinks, ActivityLinks: plan.activityLinks,
-		ReservationLinks: plan.reservationLinks,
 	}); err != nil {
 		return ProductOperationReceipt{}, err
 	}
@@ -714,10 +689,6 @@ func (s *Service) planSettle(ctx context.Context, origin *domain.HistoryOrigin, 
 		previews = append(previews, income)
 		activityLinks = append(activityLinks, domain.ProductOperationActivity{OperationID: operationID, ActivityID: income.Activity.ID, Sequence: 2, Purpose: domain.ProductPurposeInterest, ProductID: productID})
 	}
-	reservationLinks, releaseIDs, err := s.reservationReleases(ctx, origin.HouseholdID, contract, input.ReleaseReservationIDs, now)
-	if err != nil {
-		return productPlan{}, err
-	}
 	before := contract
 	updated := contract
 	updated.State = domain.ProductStateSettled
@@ -732,8 +703,8 @@ func (s *Service) planSettle(ctx context.Context, origin *domain.HistoryOrigin, 
 	return productPlan{
 		state: state, previews: previews, contracts: []domain.ProductContract{updated},
 		productLinks:  []domain.ProductOperationProduct{{OperationID: operationID, ProductID: productID, Role: domain.ProductRoleSettled}},
-		activityLinks: activityLinks, reservationLinks: reservationLinks, productIDs: []domain.ProductContractID{productID},
-		releaseIDs: releaseIDs, beforeContracts: []domain.ProductContract{before}, afterContracts: []domain.ProductContract{updated},
+		activityLinks: activityLinks, productIDs: []domain.ProductContractID{productID},
+		beforeContracts: []domain.ProductContract{before}, afterContracts: []domain.ProductContract{updated},
 		effectiveAt: effectiveAt,
 	}, nil
 }
@@ -768,13 +739,12 @@ func (s *Service) planRenew(ctx context.Context, origin *domain.HistoryOrigin, s
 		state:       openPlan.state,
 		previews:    append(append([]domain.ChangePreview{}, settlePlan.previews...), openPlan.previews...),
 		instruments: openPlan.instruments, observations: openPlan.observations, holdings: openPlan.holdings, quotes: openPlan.quotes,
-		contracts:        append(append([]domain.ProductContract{}, settlePlan.contracts...), openPlan.contracts...),
-		policies:         openPlan.policies,
-		productLinks:     append(settlePlan.productLinks, openPlan.productLinks...),
-		activityLinks:    append(settlePlan.activityLinks, openPlan.activityLinks...),
-		reservationLinks: settlePlan.reservationLinks,
-		productIDs:       append(settlePlan.productIDs, openPlan.productIDs...),
-		quoteIDs:         openPlan.quoteIDs, releaseIDs: settlePlan.releaseIDs,
+		contracts:       append(append([]domain.ProductContract{}, settlePlan.contracts...), openPlan.contracts...),
+		policies:        openPlan.policies,
+		productLinks:    append(settlePlan.productLinks, openPlan.productLinks...),
+		activityLinks:   append(settlePlan.activityLinks, openPlan.activityLinks...),
+		productIDs:      append(settlePlan.productIDs, openPlan.productIDs...),
+		quoteIDs:        openPlan.quoteIDs,
 		beforeContracts: settlePlan.beforeContracts, afterContracts: append(append([]domain.ProductContract{}, settlePlan.contracts...), openPlan.contracts...),
 		effectiveAt: settlePlan.effectiveAt,
 	}
@@ -798,7 +768,7 @@ func (s *Service) planUndo(ctx context.Context, origin *domain.HistoryOrigin, sn
 	if err != nil {
 		return productPlan{}, err
 	}
-	plan, err := planUndoEvidence(origin, state, loaded, operationID, now, effectiveAt, reviewedAt != "")
+	plan, err := planUndoEvidence(origin, state, loaded, operationID, now, effectiveAt)
 	if refusal, ok := err.(*productUndoRefusal); ok {
 		return plan, refusal.cause
 	}
@@ -807,7 +777,7 @@ func (s *Service) planUndo(ctx context.Context, origin *domain.HistoryOrigin, sn
 
 // planUndoEvidence is shared by current GUI availability, preview and final revalidation.
 // Its complete evidence is materialized before entry; it never performs repository reads.
-func planUndoEvidence(origin *domain.HistoryOrigin, state domain.ChangeState, loaded domain.ProductUndoEvidence, operationID domain.ProductOperationID, now, effectiveAt time.Time, guarded bool) (productPlan, error) {
+func planUndoEvidence(origin *domain.HistoryOrigin, state domain.ChangeState, loaded domain.ProductUndoEvidence, operationID domain.ProductOperationID, now, effectiveAt time.Time) (productPlan, error) {
 	evidence := loaded.Operation
 	targetID := evidence.Operation.ID
 	if evidence.Operation.Kind == domain.ProductOpValueObservation {
@@ -866,26 +836,9 @@ func planUndoEvidence(origin *domain.HistoryOrigin, state domain.ChangeState, lo
 			Purpose: domain.ProductPurposeReversal, ProductID: link.ProductID,
 		})
 	}
-	restored, err := contractsAfterUndo(stored, loaded.Contracts, loaded.Reservations, operationID, now, guarded)
+	restored, err := contractsAfterUndo(stored, loaded.Contracts, operationID, now)
 	if err != nil {
 		return productPlan{}, err
-	}
-	reservationLinks := make([]domain.ProductOperationReservation, 0, len(evidence.Reservations))
-	reservations := loaded.Reservations
-	byID := make(map[domain.LiquidityReservationID]domain.LiquidityReservation, len(reservations))
-	for _, reservation := range reservations {
-		byID[reservation.ID] = reservation
-	}
-	for _, link := range evidence.Reservations {
-		current, ok := byID[link.ReservationID]
-		if !ok || current.Revision != link.ResultingRevision || !sameOptionalTime(current.ReleasedAt, link.ResultingReleasedAt) {
-			return productPlan{}, undoRefusal(UndoReservationChanged, &domain.Error{Code: domain.ErrUnsafeUndo, Field: "reservationId", Message: "later reservation edits block undo"})
-		}
-		reservationLinks = append(reservationLinks, domain.ProductOperationReservation{
-			OperationID: operationID, ReservationID: link.ReservationID,
-			PreviousReleasedAt: link.ResultingReleasedAt, ResultingReleasedAt: link.PreviousReleasedAt,
-			ResultingRevision: link.ResultingRevision + 1,
-		})
 	}
 	productLinks := make([]domain.ProductOperationProduct, 0, len(evidence.Products))
 	for _, link := range evidence.Products {
@@ -900,12 +853,12 @@ func planUndoEvidence(origin *domain.HistoryOrigin, state domain.ChangeState, lo
 	}
 	return productPlan{
 		state: working, previews: previews, contracts: restored, productLinks: productLinks, activityLinks: activityLinks,
-		reservationLinks: reservationLinks, productIDs: uniqueProductIDs(evidence.Products),
+		productIDs:      uniqueProductIDs(evidence.Products),
 		beforeContracts: currentContracts, afterContracts: restored, effectiveAt: effectiveAt, reverses: &targetID,
 	}, nil
 }
 
-func contractsAfterUndo(stored productReceiptEvidence, contracts map[domain.ProductContractID]domain.ProductContract, reservations []domain.LiquidityReservation, operationID domain.ProductOperationID, now time.Time, guarded bool) ([]domain.ProductContract, error) {
+func contractsAfterUndo(stored productReceiptEvidence, contracts map[domain.ProductContractID]domain.ProductContract, operationID domain.ProductOperationID, now time.Time) ([]domain.ProductContract, error) {
 	beforeByID := map[domain.ProductContractID]domain.ProductContract{}
 	for _, contract := range stored.BeforeContracts {
 		beforeByID[contract.ID] = contract
@@ -940,15 +893,6 @@ func contractsAfterUndo(stored productReceiptEvidence, contracts map[domain.Prod
 		if !ok {
 			return nil, &domain.Error{Code: domain.ErrIntegrity, Message: "undo contract evidence is missing"}
 		}
-		sourceKey := domain.HoldingSourceRef(current.AccountID, current.HoldingID).Key()
-		for _, reservation := range reservations {
-			if reservation.Source.Key() == sourceKey && reservation.Active() {
-				if guarded {
-					return nil, productReservationGUIError()
-				}
-				return nil, undoRefusal(UndoActiveReservation, &domain.Error{Code: domain.ErrUnsafeUndo, Field: "reservationId", Message: "release active reservations before undoing the opening"})
-			}
-		}
 		next := current
 		next.State = domain.ProductStateCancelled
 		closed := operationID
@@ -962,23 +906,6 @@ func contractsAfterUndo(stored productReceiptEvidence, contracts map[domain.Prod
 		seen[next.ID] = struct{}{}
 	}
 	return restored, nil
-}
-
-func (s *Service) rejectActiveReservations(ctx context.Context, householdID domain.HouseholdID, contract domain.ProductContract, guarded bool) error {
-	reservations, err := s.repository.ListLiquidityReservations(ctx, householdID, false)
-	if err != nil {
-		return err
-	}
-	sourceKey := domain.HoldingSourceRef(contract.AccountID, contract.HoldingID).Key()
-	for _, reservation := range reservations {
-		if reservation.Source.Key() == sourceKey && reservation.Active() {
-			if guarded {
-				return productReservationGUIError()
-			}
-			return &domain.Error{Code: domain.ErrUnsafeUndo, Field: "reservationId", Message: "release active reservations before undoing the opening"}
-		}
-	}
-	return nil
 }
 
 func (s *Service) loadOpenProduct(ctx context.Context, householdID domain.HouseholdID, raw string) (domain.ProductContractID, domain.ProductContract, error) {
@@ -1020,51 +947,15 @@ func (s *Service) rejectStaleFinancialTime(ctx context.Context, householdID doma
 	return nil
 }
 
-func (s *Service) reservationReleases(ctx context.Context, householdID domain.HouseholdID, contract domain.ProductContract, requested []string, now time.Time) ([]domain.ProductOperationReservation, []domain.LiquidityReservationID, error) {
-	reservations, err := s.repository.ListLiquidityReservations(ctx, householdID, false)
-	if err != nil {
-		return nil, nil, err
-	}
-	sourceKey := domain.HoldingSourceRef(contract.AccountID, contract.HoldingID).Key()
-	active := []domain.LiquidityReservation{}
-	for _, reservation := range reservations {
-		if reservation.Source.Key() == sourceKey && reservation.Active() {
-			active = append(active, reservation)
-		}
-	}
-	requestedSet := map[string]struct{}{}
-	for _, id := range requested {
-		requestedSet[strings.TrimSpace(id)] = struct{}{}
-	}
-	if len(active) > 0 && len(requestedSet) == 0 {
-		return nil, nil, &domain.Error{Code: domain.ErrUnresolvedReservationRelease, Field: "releaseReservationIds", Message: "active reservations must be released explicitly"}
-	}
-	links := []domain.ProductOperationReservation{}
-	ids := []domain.LiquidityReservationID{}
-	for _, reservation := range active {
-		if _, ok := requestedSet[reservation.ID.String()]; !ok {
-			return nil, nil, &domain.Error{Code: domain.ErrUnresolvedReservationRelease, Field: "releaseReservationIds", Message: "active reservations must be released explicitly"}
-		}
-		released := now
-		links = append(links, domain.ProductOperationReservation{
-			OperationID: domain.ProductOperationID(""), ReservationID: reservation.ID, PreviousReleasedAt: reservation.ReleasedAt,
-			ResultingReleasedAt: &released, ResultingRevision: reservation.Revision + 1,
-		})
-		ids = append(ids, reservation.ID)
-	}
-	return links, ids, nil
-}
-
 func (s *Service) reviewedStateHash(ctx context.Context, snapshot domain.PortfolioSnapshot, command ProductCommand, payloadSHA, localDate string, plan productPlan) (string, error) {
 	type fact struct {
-		LocalDate    string                        `json:"localDate"`
-		CommandSHA   string                        `json:"commandSha"`
-		Cash         []string                      `json:"cash"`
-		Holdings     []string                      `json:"holdings"`
-		Contracts    []string                      `json:"contracts"`
-		Quotes       []string                      `json:"quotes"`
-		Reservations []domain.LiquidityReservation `json:"reservations"`
-		Policies     []domain.LiquidityPolicy      `json:"policies"`
+		LocalDate  string                   `json:"localDate"`
+		CommandSHA string                   `json:"commandSha"`
+		Cash       []string                 `json:"cash"`
+		Holdings   []string                 `json:"holdings"`
+		Contracts  []string                 `json:"contracts"`
+		Quotes     []string                 `json:"quotes"`
+		Policies   []domain.LiquidityPolicy `json:"policies"`
 	}
 	payload := fact{LocalDate: localDate, CommandSHA: payloadSHA}
 	for _, values := range snapshot.CashValues {
@@ -1089,15 +980,6 @@ func (s *Service) reviewedStateHash(ctx context.Context, snapshot domain.Portfol
 		for _, c := range plan.beforeContracts {
 			keys[domain.HoldingSourceRef(c.AccountID, c.HoldingID).Key()] = true
 		}
-		reservations, err := s.repository.ListLiquidityReservations(ctx, household, true)
-		if err != nil {
-			return "", err
-		}
-		for _, r := range reservations {
-			if keys[r.Source.Key()] {
-				payload.Reservations = append(payload.Reservations, r)
-			}
-		}
 		policies, err := s.repository.ListLiquidityPolicies(ctx, household)
 		if err != nil {
 			return "", err
@@ -1107,7 +989,6 @@ func (s *Service) reviewedStateHash(ctx context.Context, snapshot domain.Portfol
 				payload.Policies = append(payload.Policies, p)
 			}
 		}
-		sort.Slice(payload.Reservations, func(i, j int) bool { return payload.Reservations[i].ID.String() < payload.Reservations[j].ID.String() })
 		sort.Slice(payload.Policies, func(i, j int) bool { return payload.Policies[i].ID.String() < payload.Policies[j].ID.String() })
 	}
 	raw, err := jsoncodec.Marshal(payload)
@@ -1266,13 +1147,6 @@ func mustLocation(name string) *time.Location {
 		return time.UTC
 	}
 	return zone
-}
-
-func sameOptionalTime(left, right *time.Time) bool {
-	if left == nil || right == nil {
-		return left == nil && right == nil
-	}
-	return left.Equal(*right)
 }
 
 // Follow only recorded restoration edges. An intervening edit has no edge,

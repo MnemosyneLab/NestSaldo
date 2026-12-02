@@ -45,7 +45,8 @@ struct AppSidebar: View {
 
             HStack(spacing: 0) {
                 Color.clear.frame(width: mode.reservedWidth)
-                contentSurface(docked: mode == .docked)
+                    .animation(sidebarAnimation, value: mode.reservedWidth)
+                contentSurface(mode: mode, narrow: narrow, windowWidth: window.size.width)
             }
             .background {
                 if colorScheme == .dark && !reduceTransparency {
@@ -70,6 +71,7 @@ struct AppSidebar: View {
                 sidebar(collapsed: mode == .rail)
                     .disabled(windowPreferences.interactionBusy)
                     .frame(width: mode.sidebarWidth)
+                    .animation(sidebarAnimation, value: mode.sidebarWidth)
                     .clipped()
                     .background {
                         if mode == .overlay {
@@ -77,31 +79,7 @@ struct AppSidebar: View {
                         }
                     }
             }
-            .animation(sidebarAnimation, value: sidebarCollapsed)
-            .animation(narrow ? sidebarAnimation : nil, value: narrowExpanded)
-            .toolbarBackgroundVisibility(mode == .docked ? .hidden : .visible, for: .windowToolbar)
-            .toolbar {
-                ToolbarItem(placement: .navigation) {
-                    let title = strings.text(mode == .rail ? .expandSidebar : .collapseSidebar)
-                    Button {
-                        if narrow {
-                            narrowExpanded.toggle()
-                        } else {
-                            sidebarCollapsed.toggle()
-                        }
-                    } label: {
-                        Label(title, systemImage: "sidebar.left")
-                    }
-                    .labelStyle(.iconOnly)
-                    .keyboardShortcut(mode == .overlay ? KeyboardShortcut(.escape, modifiers: []) : nil)
-                    .help(title)
-                    .accessibilityIdentifier("sidebar-toggle")
-                }
-                ToolbarItemGroup(placement: .navigation) {
-                    historyButton(backward: true)
-                    historyButton(backward: false)
-                }
-            }
+            .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
             .onChange(of: narrow) { dismissOverlay() }
         }
         .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory || selection == .accounts || selection == .transactions || selection == .investments || selection == .assetHistory || selection == .assetChanges || selection == .returns))
@@ -123,18 +101,24 @@ struct AppSidebar: View {
             : AnyShapeStyle(.regularMaterial)
     }
 
-    private func contentSurface(docked: Bool) -> some View {
+    private func contentSurface(mode: SidebarMode, narrow: Bool, windowWidth: CGFloat) -> some View {
         let radius: CGFloat = 12
-        return VStack(alignment: .leading, spacing: 0) {
-            Text(strings.text(selection.title))
-                .font(.title2.weight(.semibold))
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("page-title")
-                .padding(.horizontal, MainPageLayout.inset)
-                .padding(.top, 10)
-            detail
+        let gutter = max(0, windowWidth - mode.reservedWidth - MainPageLayout.maximumWidth) / 2
+        let sidebar = WindowNavigationButton(title: strings.text(mode == .rail ? .expandSidebar : .collapseSidebar),
+                                             symbol: "sidebar.left", id: "sidebar-toggle",
+                                             shortcut: mode == .overlay ? KeyboardShortcut(.escape, modifiers: []) : nil) {
+            if narrow {
+                narrowExpanded.toggle()
+            } else {
+                sidebarCollapsed.toggle()
+            }
         }
+        let header = MainPageHeader(title: strings.text(selection.title),
+                                    contentLeading: mode.reservedWidth + gutter + MainPageLayout.inset,
+                                    windowWidth: windowWidth, sidebar: sidebar,
+                                    back: historyButton(backward: true), forward: historyButton(backward: false))
+        return detail
+            .environment(\.mainPageHeader, header)
             .keyframeAnimator(initialValue: 1.0, trigger: selection) { content, opacity in
                 content.opacity(opacity)
             } keyframes: { _ in
@@ -145,14 +129,14 @@ struct AppSidebar: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .clipShape(.rect(bottomLeadingRadius: radius))
             .background {
-                // Under the transparent native toolbar, extend only the
-                // surface. Page content and controls stay inside the safe area.
+                // Keep the content surface following the native toolbar; the
+                // sidebar keeps its own material when docked.
                 UnevenRoundedRectangle(
-                    topLeadingRadius: docked ? radius : 0,
+                    topLeadingRadius: mode == .docked ? radius : 0,
                     bottomLeadingRadius: radius
                 )
                 .fill(Color(nsColor: .windowBackgroundColor).mix(with: .black, by: 0.035))
-                .ignoresSafeArea(.container, edges: docked ? .top : [])
+                .ignoresSafeArea(.container, edges: mode == .docked ? .top : [])
                 .allowsHitTesting(false)
             }
     }
@@ -181,29 +165,32 @@ struct AppSidebar: View {
         VStack(spacing: 0) {
             GeometryReader { viewport in
                 ScrollView {
-                    ZStack(alignment: .topLeading) {
-                        VStack(alignment: .leading, spacing: 14) {
-                            brand(collapsed: collapsed)
-                            rows([.overview, .accounts, .liquidity, .investments], collapsed: collapsed)
-                            group(.activity, pages: [.reviews, .transactions], collapsed: collapsed)
-                            group(.insights, pages: [.assetHistory, .returns, .assetChanges], collapsed: collapsed)
+                    VStack(alignment: .leading, spacing: 14) {
+                        brand(collapsed: collapsed)
+                        rows([.overview, .accounts, .investments], collapsed: collapsed)
+                        group(.activity, pages: [.reviews, .transactions], collapsed: collapsed)
+                        group(.insights, pages: [.assetHistory, .returns, .assetChanges], collapsed: collapsed)
 
-                            Spacer(minLength: 6)
+                        Spacer(minLength: 6)
 
-                            group(.manage, pages: [.directory, .maintenance, .componentPreview, .settings], collapsed: collapsed)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 12)
-                        .frame(minHeight: viewport.size.height)
-
-                        if let frame = rowFrames[drag?.source ?? selection] {
+                        group(.manage, pages: [.directory, .maintenance, .componentPreview, .settings], collapsed: collapsed)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 12)
+                    .frame(minHeight: viewport.size.height)
+                    .background(alignment: .topLeading) {
+                        if (drag == nil || reduceTransparency), let frame = rowFrames[drag?.source ?? selection] {
                             selectionGlass(in: frame)
-                                .layoutPriority(-1)
-                                .zIndex(drag != nil && !reduceTransparency ? 1 : -1)
+                        }
+                    }
+                    .overlay(alignment: .topLeading) {
+                        if !reduceTransparency, let drag, let frame = rowFrames[drag.source] {
+                            selectionGlass(in: frame)
                         }
                     }
                     .coordinateSpace(.named(navigationSpace))
                 }
+                .scrollBounceBehavior(.basedOnSize)
                 .onScrollGeometryChange(for: CGRect.self) { $0.visibleRect } action: { _, rect in
                     visibleNavigation = rect
                 }
@@ -214,6 +201,7 @@ struct AppSidebar: View {
 
             preferences(collapsed: collapsed)
                 .disabled(windowPreferences.savingShortcut)
+                .frame(height: 79, alignment: .bottom)
         }
     }
 
@@ -293,6 +281,7 @@ struct AppSidebar: View {
                               onMarketChanged: { overviewNavigation.load(paths) })
         case .settings:
             NativeSettingsScreen(paths: paths, strings: strings, section: $settingsSection)
+                .mainPage(strings: strings)
         case .directory:
             DirectoryScreen(paths: paths, strings: strings, openAccount: openAccount, navigation: directoryNavigation)
         case .componentPreview:
@@ -303,6 +292,7 @@ struct AppSidebar: View {
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("page-placeholder")
                 .padding(MainPageLayout.inset)
+                .mainPage(strings: strings)
         }
     }
 
@@ -483,7 +473,7 @@ struct AppSidebar: View {
         dismissOverlay()
     }
 
-    private func historyButton(backward: Bool) -> some View {
+    private func historyButton(backward: Bool) -> WindowNavigationButton {
         let visit = backward ? destinations.previous : destinations.next
         let key = backward ? "navigation.back" : "navigation.forward"
         let name = visit.map { visit in
@@ -491,7 +481,9 @@ struct AppSidebar: View {
             let destination = visit.target.object.flatMap { objectNames[$0] }.map { page + " · " + $0 } ?? page
             return strings.catalog(key + ".to", destination)
         } ?? strings.catalog(key)
-        return Button {
+        return WindowNavigationButton(title: name, symbol: backward ? "chevron.backward" : "chevron.forward",
+                                      id: backward ? "navigation-back" : "navigation-forward",
+                                      enabled: visit != nil && !windowPreferences.interactionBusy) {
             let current = capture(selection)
             let destination = destinations.move(backward ? -1 : 1, saving: current)
             if let destination {
@@ -502,13 +494,7 @@ struct AppSidebar: View {
                 selection = destination.target.page
                 dismissOverlay()
             }
-        } label: {
-            Label(name, systemImage: backward ? "chevron.backward" : "chevron.forward")
         }
-        .labelStyle(.iconOnly)
-        .help(name)
-        .disabled(visit == nil || windowPreferences.interactionBusy)
-        .accessibilityIdentifier(backward ? "navigation-back" : "navigation-forward")
     }
 
     private func capture(_ page: SidebarPage) -> NavigationVisit {
@@ -588,13 +574,15 @@ struct AppSidebar: View {
 
     private func group(_ title: AppText, pages: [SidebarPage], collapsed: Bool) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            if !collapsed {
-                Text(strings.text(title))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 9)
-                    .accessibilityAddTraits(.isHeader)
-            }
+            Text(strings.text(title))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 9)
+                .opacity(collapsed ? 0 : 1)
+                .accessibilityHidden(collapsed)
+                .accessibilityAddTraits(.isHeader)
             rows(pages, collapsed: collapsed)
         }
     }
@@ -738,7 +726,7 @@ private struct SidebarLabelStyle: LabelStyle {
 }
 
 private enum SidebarPage: String {
-    case overview, accounts, liquidity, investments
+    case overview, accounts, investments
     case reviews, transactions
     case assetHistory, returns, assetChanges
     case directory, maintenance, componentPreview, settings
@@ -747,7 +735,6 @@ private enum SidebarPage: String {
         switch self {
         case .overview: .overview
         case .accounts: .accounts
-        case .liquidity: .availableFunds
         case .investments: .investmentAssets
         case .reviews: .tasks
         case .transactions: .ledgerActivity
@@ -765,7 +752,6 @@ private enum SidebarPage: String {
         switch self {
         case .overview: "house"
         case .accounts: "wallet.bifold"
-        case .liquidity: "banknote"
         case .investments: "chart.pie"
         case .reviews: "checklist"
         case .transactions: "list.bullet.rectangle"

@@ -8,7 +8,6 @@
 "manage" = "管理";
 "overview" = "概要";
 "accounts" = "口座";
-"availableFunds" = "利用可能資金";
 "investmentAssets" = "投資資産";
 "tasks" = "タスクと確認";
 "ledgerActivity" = "取引履歴";
@@ -297,7 +296,6 @@
 "catalog.charts.liabilitiesSubtitle" = "扇形の大きさは残高の絶対値で、詳細には負債の符号を表示します。";
 "catalog.charts.compositionSample" = "内訳サンプル";
 "catalog.charts.crowded" = "資産の分類を展開";
-"catalog.charts.compositionFallback" = "描画できる項目を横棒で表示します。";
 "catalog.charts.compositionExcluded" = "残高ゼロ %1$@ 件 · 表示可能な残高なし %2$@ 件";
 "catalog.charts.noSlices" = "表示できる残高がありません";
 "catalog.charts.mortgage" = "住宅ローン";
@@ -848,7 +846,6 @@
 "catalog.account.product.gross" = "受取総額";
 "catalog.account.product.receivedInterest" = "受取利息";
 "catalog.account.product.remaining" = "残りの利息";
-"catalog.account.product.releaseReservations" = "この入金の確認と同時に、表示した取り置きを解除します。";
 "catalog.account.product.fee" = "手数料（任意）";
 "catalog.account.product.transactionTime" = "取引時刻";
 "catalog.account.product.transactionDate" = "取引日を設定";
@@ -1824,10 +1821,8 @@
 "catalog.overview.unassignedGroup" = "グループ未設定";
 "catalog.overview.recent" = "最近の取引";
 "catalog.overview.noRecent" = "最近の取引はありません。";
-"catalog.overview.operatingSummary" = "利用可能資金と確認事項";
-"catalog.overview.operatingUnavailable" = "利用可能資金と確認事項を読み込めませんでした。";
-"catalog.overview.liquidityToday" = "本日の未確保資金";
-"catalog.overview.liquidityLater" = "%@ までの未確保資金";
+"catalog.overview.operatingSummary" = "確認事項";
+"catalog.overview.operatingUnavailable" = "確認事項を読み込めませんでした。";
 "catalog.overview.checks" = "データ確認 %@ 件";
 "catalog.overview.attentionCount" = "要確認 %@ 件";
 "catalog.overview.scheduledCount" = "予定 %@ 件";
@@ -1858,6 +1853,25 @@
 "onboarding.group.members" = "メンバー";
 "onboarding.group.ledger" = "帳簿設定";
 "onboarding.group.household" = "世帯";
+
+"catalog.charts.noValues" = "表示できる値がありません";
+"catalog.overview.composition.category" = "分類";
+"catalog.overview.composition.amount" = "金額";
+"catalog.overview.composition.share" = "構成比";
+"catalog.overview.composition.shareBasis" = "構成比は、この側の評価済み項目の合計を基準にしています。";
+"catalog.overview.trendUnavailableGaps" = "純資産の有効な評価額がない日は線が途切れます。";
+"catalog.overview.trendProvisionalLinks" = "ひし形は暫定評価を示し、暫定評価を含む区間は破線で示します。";
+
+"catalog.pageFilter.active" = "フィルター、%1$@ 件を適用中";
+"catalog.pageFilter.condition" = "%1$@：%2$@";
+"catalog.pageFilter.remove" = "フィルターを解除 %1$@";
+"catalog.pageFilter.clearAll" = "すべてのフィルターを解除";
+"catalog.pageFilter.search" = "検索";
+"catalog.pageFilter.enabled" = "オン";
+"catalog.pageFilter.disabled" = "オフ";
+"catalog.pageFilter.moreActions" = "その他の操作";
+"catalog.investment.backToList" = "投資資産一覧に戻る";
+"catalog.account.backToList" = "口座一覧に戻る";
 
 /* Date and time pickers */
 "catalog.example.dateTime" = "日付と時刻の選択";

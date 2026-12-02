@@ -270,28 +270,6 @@ func TestManagedPositionGuardsRejectGenericEdits(t *testing.T) {
 	}
 }
 
-func TestLiquidityOverviewUsesValuationSnapshot(t *testing.T) {
-	t.Parallel()
-	service, ctx := newProductTestService(t, time.Date(2026, 9, 20, 4, 0, 0, 0, time.UTC))
-	account := seedHoldingsCash(t, service, ctx, "10000")
-	overview, err := service.LiquidityOverview(ctx, LiquidityOverviewQuery{})
-	if err != nil {
-		t.Fatalf("overview: %v", err)
-	}
-	if overview.LocalDate != "2026-09-20" {
-		t.Fatalf("localDate = %s", overview.LocalDate)
-	}
-	found := false
-	for _, source := range overview.Sources {
-		if source.AccountID == account && source.Ref.Kind == domain.SourceAccountCash {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("cash source missing: %+v", overview.Sources)
-	}
-}
-
 func TestUndoOpeningCancelsContract(t *testing.T) {
 	t.Parallel()
 	service, ctx := newProductTestService(t, time.Date(2026, 9, 20, 4, 0, 0, 0, time.UTC))
@@ -331,39 +309,6 @@ func TestUndoOpeningCancelsContract(t *testing.T) {
 	}}
 	if _, err := service.PreviewProductOperation(ctx, interest); err == nil {
 		t.Fatal("cancelled contract accepted interest")
-	}
-}
-
-func TestUndoOpeningBlockedByActiveReservation(t *testing.T) {
-	t.Parallel()
-	service, ctx := newProductTestService(t, time.Date(2026, 9, 20, 4, 0, 0, 0, time.UTC))
-	account := seedHoldingsCash(t, service, ctx, "150000")
-	openCmd := ProductCommand{Kind: domain.ProductOpOpen, Open: &OpenProductCommand{
-		AccountID: account.String(), Currency: "USD", Principal: "100000", EffectiveAt: "2026-09-20T04:00:00Z",
-		Terms:  ProductTermsInput{Kind: "term_deposit", Name: "Deposit D1", StartOn: "2026-09-20", MaturityOn: strPtr("2026-12-20"), InterestMode: "none"},
-		Policy: depositPolicy(),
-	}}
-	preview, err := service.PreviewProductOperation(ctx, openCmd)
-	if err != nil {
-		t.Fatal(err)
-	}
-	openID := domain.NewProductOperationID()
-	receipt, err := service.RecordProductOperation(ctx, openCmd, openID.String(), preview.ReviewedStateHash)
-	if err != nil {
-		t.Fatal(err)
-	}
-	product, err := service.Product(ctx, receipt.ProductIDs[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := service.SaveLiquidityReservation(ctx, SaveReservationInput{
-		Source: domain.HoldingSourceRef(product.Contract.AccountID, product.Contract.HoldingID), Label: "Tax", Amount: "100",
-	}); err != nil {
-		t.Fatal(err)
-	}
-	undoCmd := ProductCommand{Kind: domain.ProductOpUndo, Undo: &UndoProductCommand{OperationID: openID.String()}}
-	if _, err := service.PreviewProductOperation(ctx, undoCmd); err == nil || err.(*domain.Error).Code != domain.ErrUnsafeUndo {
-		t.Fatalf("undo with reservation error = %v", err)
 	}
 }
 
@@ -459,48 +404,6 @@ func TestInterestPaidThroughCannotBeFuture(t *testing.T) {
 	}}
 	if _, err := service.PreviewProductOperation(ctx, interest); err == nil {
 		t.Fatal("future paid-through date accepted")
-	}
-}
-
-func TestHoldingReservationUsesInstrumentCurrency(t *testing.T) {
-	t.Parallel()
-	service, ctx := newProductTestService(t, time.Date(2026, 9, 20, 4, 0, 0, 0, time.UTC))
-	bootstrap, err := service.Bootstrap(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	account, err := service.fixtureCreateAccount(ctx, AccountInput{Name: "CNY Bank", AccountType: "bank_account", BalanceSheetRole: "asset", TrackingMode: "holdings", DefaultCurrency: "CNY", IncludeInNetWorth: true, OwnerIDs: []domain.MemberID{bootstrap.Members[0].ID}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := service.fixtureAppendAccountCashValue(ctx, account.Account.ID, "150000", "CNY", ""); err != nil {
-		t.Fatal(err)
-	}
-	openCmd := ProductCommand{Kind: domain.ProductOpOpen, Open: &OpenProductCommand{
-		AccountID: account.Account.ID.String(), Currency: "CNY", Principal: "100000", EffectiveAt: "2026-09-20T04:00:00Z",
-		Terms:  ProductTermsInput{Kind: "locked_product", Name: "CNY Lock", StartOn: "2026-09-20", MaturityOn: strPtr("2026-12-20"), InterestMode: "none"},
-		Policy: depositPolicy(),
-	}}
-	preview, err := service.PreviewProductOperation(ctx, openCmd)
-	if err != nil {
-		t.Fatal(err)
-	}
-	receipt, err := service.RecordProductOperation(ctx, openCmd, domain.NewProductOperationID().String(), preview.ReviewedStateHash)
-	if err != nil {
-		t.Fatal(err)
-	}
-	product, err := service.Product(ctx, receipt.ProductIDs[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	reservation, err := service.SaveLiquidityReservation(ctx, SaveReservationInput{
-		Source: domain.HoldingSourceRef(product.Contract.AccountID, product.Contract.HoldingID), Label: "Tax", Amount: "100",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if reservation.Currency.String() != "CNY" {
-		t.Fatalf("reservation currency = %s", reservation.Currency)
 	}
 }
 
@@ -661,210 +564,7 @@ func depositPolicy() ProductPolicyInput {
 func strPtr(value string) *string { return &value }
 func intPtr(value int) *int       { return &value }
 
-func TestFixtureALiquidityOverviewTotals(t *testing.T) {
-	t.Parallel()
-	clock := time.Date(2026, 9, 20, 4, 0, 0, 0, time.UTC)
-	service, ctx := newProductTestServiceTZ(t, clock, "Asia/Singapore")
-	bootstrap, err := service.Bootstrap(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	bank := seedHoldingsCash(t, service, ctx, "10000")
-	usd, err := domain.ParseCurrency("USD")
-	if err != nil {
-		t.Fatal(err)
-	}
-	saveExplicitAccessPolicy(t, service, ctx, domain.AccountCashSourceRef(bank, usd), 0)
-	if _, err := service.SaveLiquidityReservation(ctx, SaveReservationInput{
-		Source: domain.AccountCashSourceRef(bank, usd), Label: "Bills", Amount: "2000",
-	}); err != nil {
-		t.Fatalf("cash reservation: %v", err)
-	}
-	maturity := "2026-09-25"
-	zero := 0
-	calendar := "calendar"
-	earlyFee := "50"
-	earlyMode := "fixed_gross"
-	earlyGross := "20000"
-	depositCmd := ProductCommand{Kind: domain.ProductOpRecordExisting, RecordExisting: &RecordExistingProductCommand{
-		AccountID: bank.String(), Currency: "USD", Principal: "20000", TotalCostBasis: "20000", CurrentValue: "20000",
-		CashExcludesProduct: true, EffectiveAt: "2026-09-20T04:00:00Z",
-		Terms:  ProductTermsInput{Kind: "term_deposit", Name: "Deposit D1", StartOn: "2026-01-01", MaturityOn: &maturity, InterestMode: "manual_maturity_amount", MaturityInterest: strPtr("200")},
-		Policy: ProductPolicyInput{AccessKind: "on_date", UnlockOn: &maturity, EarlyKind: "allowed", SettlementDays: &zero, DayBasis: &calendar, EarlySettlementDays: &zero, EarlyDayBasis: &calendar, EarlyFee: &earlyFee, EarlyAmountMode: &earlyMode, EarlyGrossAmount: &earlyGross, NormalExitFee: strPtr("0")},
-	}}
-	preview, err := service.PreviewProductOperation(ctx, depositCmd)
-	if err != nil {
-		t.Fatalf("preview deposit: %v", err)
-	}
-	openReceipt, err := service.RecordProductOperation(ctx, depositCmd, domain.NewProductOperationID().String(), preview.ReviewedStateHash)
-	if err != nil {
-		t.Fatalf("record deposit: %v", err)
-	}
-	deposit, err := service.Product(ctx, openReceipt.ProductIDs[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := service.SaveLiquidityReservation(ctx, SaveReservationInput{
-		Source: domain.HoldingSourceRef(bank, deposit.Contract.HoldingID), Label: "Reserve D1", Amount: "5000",
-	}); err != nil {
-		t.Fatalf("deposit reservation: %v", err)
-	}
-	lockOn := "2026-10-05"
-	lockedCmd := ProductCommand{Kind: domain.ProductOpRecordExisting, RecordExisting: &RecordExistingProductCommand{
-		AccountID: bank.String(), Currency: "USD", Principal: "5000", TotalCostBasis: "5000", CurrentValue: "5000",
-		CashExcludesProduct: true, EffectiveAt: "2026-09-20T04:00:00Z",
-		Terms:  ProductTermsInput{Kind: "locked_product", Name: "Locked L1", StartOn: "2026-01-01", MaturityOn: &lockOn, InterestMode: "none"},
-		Policy: ProductPolicyInput{AccessKind: "on_date", UnlockOn: &lockOn, EarlyKind: "not_allowed", SettlementDays: &zero, DayBasis: &calendar, NormalExitFee: strPtr("10")},
-	}}
-	lockedPreview, err := service.PreviewProductOperation(ctx, lockedCmd)
-	if err != nil {
-		t.Fatalf("preview locked: %v", err)
-	}
-	if _, err := service.RecordProductOperation(ctx, lockedCmd, domain.NewProductOperationID().String(), lockedPreview.ReviewedStateHash); err != nil {
-		t.Fatalf("open locked: %v", err)
-	}
-	stock, err := service.fixtureCreateInstrument(ctx, InstrumentInput{Name: "H1", Type: "stock", QuoteCurrency: "USD", QuoteSource: "manual"})
-	if err != nil {
-		t.Fatalf("stock instrument: %v", err)
-	}
-	holding, err := service.fixtureCreateHolding(ctx, HoldingInput{AccountID: bank.String(), InstrumentID: stock.ID.String(), Quantity: "1", UnitCost: "3000"})
-	if err != nil {
-		t.Fatalf("stock holding: %v", err)
-	}
-	if _, err := service.AppendManualInstrumentQuote(ctx, stock.ID, "3000", "2026-09-20T04:00:00Z", false); err != nil {
-		t.Fatalf("stock quote: %v", err)
-	}
-	saveExplicitAccessPolicy(t, service, ctx, domain.HoldingSourceRef(bank, holding.ID), 2)
-	if _, err := service.fixtureCreateAccount(ctx, AccountInput{
-		Name: "Home", AccountType: "property", BalanceSheetRole: "asset", TrackingMode: "manual_value",
-		DefaultCurrency: "USD", IncludeInNetWorth: true, OwnerIDs: []domain.MemberID{bootstrap.Members[0].ID}, InitialAmount: "100000",
-	}); err != nil {
-		t.Fatalf("property: %v", err)
-	}
-	overview, err := service.LiquidityOverview(ctx, LiquidityOverviewQuery{})
-	if err != nil {
-		t.Fatalf("overview: %v", err)
-	}
-	if overview.LocalDate != "2026-09-20" || overview.Timezone != "Asia/Singapore" {
-		t.Fatalf("localDate/tz = %s %s", overview.LocalDate, overview.Timezone)
-	}
-	assertBucket(t, overview, "2026-09-20", "10000", "2000", "8000")
-	assertBucket(t, overview, "2026-09-27", "33200", "7000", "26200")
-	assertBucket(t, overview, "2026-10-20", "38190", "7000", "31190")
-	overviewEarly, err := service.LiquidityOverview(ctx, LiquidityOverviewQuery{IncludeEarlyWithdrawal: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertBucket(t, overviewEarly, "2026-09-20", "29950", "7000", "22950")
-	assertBucket(t, overviewEarly, "2026-09-27", "33200", "7000", "26200")
-
-	if _, err := service.fixtureAppendAccountCashValue(ctx, bank, "100", "EUR", ""); err != nil {
-		t.Fatalf("eur cash: %v", err)
-	}
-	eur, err := domain.ParseCurrency("EUR")
-	if err != nil {
-		t.Fatal(err)
-	}
-	saveExplicitAccessPolicy(t, service, ctx, domain.AccountCashSourceRef(bank, eur), 0)
-	partial, err := service.LiquidityOverview(ctx, LiquidityOverviewQuery{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if partial.Buckets[0].FullAvailable != nil || (partial.Buckets[0].Status != domain.StatusPartial && partial.Buckets[0].Status != domain.StatusUnavailable) {
-		t.Fatalf("missing EUR/USD FX must leave base full total null, got %+v", partial.Buckets[0])
-	}
-	usdKnown := ""
-	eurKnown := ""
-	for _, group := range partial.Buckets[0].NativeCurrencyGroups {
-		if group.Currency == "USD" && group.KnownAvailableSubtotal != nil {
-			usdKnown = group.KnownAvailableSubtotal.CanonicalAmount()
-		}
-		if group.Currency == "EUR" && group.KnownAvailableSubtotal != nil {
-			eurKnown = group.KnownAvailableSubtotal.CanonicalAmount()
-		}
-	}
-	if usdKnown != "10000" || eurKnown != "100" {
-		t.Fatalf("native groups USD=%s EUR=%s, want 10000 and 100", usdKnown, eurKnown)
-	}
-}
-
-func saveExplicitAccessPolicy(t *testing.T, service *Service, ctx context.Context, source domain.LiquiditySourceRef, settlementDays int) {
-	t.Helper()
-	calendar := "calendar"
-	if _, err := service.SaveLiquidityPolicy(ctx, SavePolicyInput{
-		Source: source,
-		Policy: ProductPolicyInput{
-			AccessKind: "on_request", SettlementDays: &settlementDays, DayBasis: &calendar,
-			NormalExitFee: strPtr("0"), EarlyKind: "not_allowed",
-		},
-	}); err != nil {
-		t.Fatalf("save policy: %v", err)
-	}
-}
-
-func assertBucket(t *testing.T, overview domain.LiquidityOverview, horizon, available, reserved, unreserved string) {
-	t.Helper()
-	for _, bucket := range overview.Buckets {
-		if bucket.HorizonOn != horizon {
-			continue
-		}
-		gotAvailable := moneyOrEmpty(bucket.KnownAvailableSubtotal)
-		gotReserved := moneyOrEmpty(bucket.AppliedReserveSubtotal)
-		gotUnreserved := moneyOrEmpty(bucket.KnownUnreservedSubtotal)
-		if gotAvailable != available || gotReserved != reserved || gotUnreserved != unreserved {
-			t.Fatalf("%s available/reserve/unreserved = %s/%s/%s, want %s/%s/%s status=%s", horizon, gotAvailable, gotReserved, gotUnreserved, available, reserved, unreserved, bucket.Status)
-		}
-		return
-	}
-	t.Fatalf("missing horizon %s in %+v", horizon, overview.Buckets)
-}
-
-func moneyOrEmpty(value *domain.Money) string {
-	if value == nil {
-		return ""
-	}
-	return value.CanonicalAmount()
-}
-
-func TestRestrictedAccountCashIsUnknownUntilReviewed(t *testing.T) {
-	t.Parallel()
-	service, ctx := newProductTestService(t, time.Date(2026, 9, 20, 4, 0, 0, 0, time.UTC))
-	bootstrap, err := service.Bootstrap(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	account, err := service.fixtureCreateAccount(ctx, AccountInput{
-		Name: "Brokerage", AccountType: "brokerage", BalanceSheetRole: "asset", TrackingMode: "holdings",
-		DefaultCurrency: "USD", IncludeInNetWorth: true, OwnerIDs: []domain.MemberID{bootstrap.Members[0].ID},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := service.fixtureAppendAccountCashValue(ctx, account.Account.ID, "8000", "USD", ""); err != nil {
-		t.Fatal(err)
-	}
-	overview, err := service.LiquidityOverview(ctx, LiquidityOverviewQuery{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	for _, source := range overview.Sources {
-		if source.AccountID == account.Account.ID && source.Ref.Kind == domain.SourceAccountCash {
-			found = true
-			if source.PolicyOrigin != domain.PolicyOriginAssumed || source.NormalRoute == nil || source.NormalRoute.NetNative != nil {
-				t.Fatalf("restricted cash must stay unknown, got %+v", source)
-			}
-		}
-	}
-	if !found {
-		t.Fatal("brokerage cash source missing")
-	}
-	if overview.Buckets[0].FullAvailable != nil {
-		t.Fatalf("unknown restricted cash must not yield a full total, got %v", overview.Buckets[0].FullAvailable)
-	}
-}
-
-func TestDueUnconfirmedProductIsNotSpendable(t *testing.T) {
+func TestDueUnconfirmedProductDoesNotPostCash(t *testing.T) {
 	t.Parallel()
 	service, ctx := newProductTestService(t, time.Date(2026, 9, 20, 4, 0, 0, 0, time.UTC))
 	account := seedHoldingsCash(t, service, ctx, "10000")
@@ -883,26 +583,11 @@ func TestDueUnconfirmedProductIsNotSpendable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	overview, err := service.LiquidityOverview(ctx, LiquidityOverviewQuery{})
-	if err != nil {
-		t.Fatal(err)
+	actions, err := service.UpcomingActions(ctx)
+	if err != nil || len(actions.Items) != 1 || actions.Items[0].ProductID == nil || *actions.Items[0].ProductID != receipt.ProductIDs[0] || actions.Items[0].Phase != "receipt_due" {
+		t.Fatalf("expected due unconfirmed product: %+v, %v", actions.Items, err)
 	}
-	found := false
-	for _, source := range overview.Sources {
-		if source.ProductID != nil && *source.ProductID == receipt.ProductIDs[0] {
-			found = true
-			if !source.DueUnconfirmed {
-				t.Fatalf("expected due-unconfirmed, got %+v", source)
-			}
-			if len(source.BucketResults) == 0 || source.BucketResults[0].NetNative != nil {
-				t.Fatalf("due product must not contribute spendable net, got %+v", source.BucketResults)
-			}
-		}
-	}
-	if !found {
-		t.Fatal("due product source missing")
-	}
-	assertBucket(t, overview, "2026-09-20", "10000", "0", "10000")
+	assertCash(t, service, ctx, account, "10000")
 }
 
 func TestProductInterestAttributedOnceAcrossScopes(t *testing.T) {
@@ -986,12 +671,6 @@ func TestExclusiveBackupRejectsProductWrites(t *testing.T) {
 	account := seedHoldingsCash(t, service, ctx, "150000")
 	release := holdExclusive(t, service, ExclusiveBackup)
 	defer release()
-	usd, _ := domain.ParseCurrency("USD")
-	if _, err := service.SaveLiquidityReservation(ctx, SaveReservationInput{
-		Source: domain.AccountCashSourceRef(account, usd), Label: "Bills", Amount: "100",
-	}); !isBackupRestoreBusy(err) {
-		t.Fatalf("reservation write = %v, want backup_restore_busy", err)
-	}
 	openCmd := ProductCommand{Kind: domain.ProductOpOpen, Open: &OpenProductCommand{
 		AccountID: account.String(), Currency: "USD", Principal: "1000", EffectiveAt: "2026-09-20T04:00:00Z",
 		Terms:  ProductTermsInput{Kind: "term_deposit", Name: "Blocked", StartOn: "2026-09-20", MaturityOn: strPtr("2026-12-20"), InterestMode: "none"},
@@ -1006,7 +685,7 @@ func TestExclusiveBackupRejectsProductWrites(t *testing.T) {
 	}
 }
 
-func TestLiquiditySnapshotRoundTripPreservesFacts(t *testing.T) {
+func TestProductSnapshotRoundTripPreservesFacts(t *testing.T) {
 	t.Parallel()
 	service, ctx := newProductTestService(t, time.Date(2026, 9, 20, 4, 0, 0, 0, time.UTC))
 	account := seedHoldingsCash(t, service, ctx, "150000")
@@ -1023,18 +702,11 @@ func TestLiquiditySnapshotRoundTripPreservesFacts(t *testing.T) {
 	if _, err := service.RecordProductOperation(ctx, openCmd, operationID.String(), preview.ReviewedStateHash); err != nil {
 		t.Fatal(err)
 	}
-	usd, _ := domain.ParseCurrency("USD")
-	reservation, err := service.SaveLiquidityReservation(ctx, SaveReservationInput{
-		Source: domain.AccountCashSourceRef(account, usd), Label: "Bills", Amount: "2000",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	original, err := service.repository.ReadLiquiditySnapshot(ctx)
 	if err != nil || len(original.Contracts) != 1 {
 		t.Fatalf("original contracts = %+v, %v", original.Contracts, err)
 	}
-	path := filepath.Join(t.TempDir(), "liquidity-backup.sqlite")
+	path := filepath.Join(t.TempDir(), "product-backup.sqlite")
 	if err := service.SnapshotTo(ctx, path); err != nil {
 		t.Fatal(err)
 	}
@@ -1045,9 +717,8 @@ func TestLiquiditySnapshotRoundTripPreservesFacts(t *testing.T) {
 	t.Cleanup(func() { _ = restoredDB.Close() })
 	restoredRepo := repos.New(restoredDB)
 	snapshot, err := restoredRepo.ReadLiquiditySnapshot(ctx)
-	if err != nil || len(snapshot.Contracts) != 1 || len(snapshot.Reservations) != 1 ||
-		snapshot.Reservations[0].ID != reservation.ID || snapshot.Reservations[0].Amount.CanonicalAmount() != "2000" {
-		t.Fatalf("restored contracts and reservations = %+v, %+v, %v", snapshot.Contracts, snapshot.Reservations, err)
+	if err != nil || len(snapshot.Contracts) != 1 || len(snapshot.Policies) != 1 {
+		t.Fatalf("restored contracts and terms = %+v, %+v, %v", snapshot.Contracts, snapshot.Policies, err)
 	}
 	contract := snapshot.Contracts[0]
 	if contract.ID != original.Contracts[0].ID {
@@ -1057,32 +728,6 @@ func TestLiquiditySnapshotRoundTripPreservesFacts(t *testing.T) {
 	if err != nil || len(operations) != 1 || operations[0].ID != operationID {
 		t.Fatalf("restored operations = %+v, %v", operations, err)
 	}
-}
-
-func TestAssumedBankCashIsAvailableToday(t *testing.T) {
-	t.Parallel()
-	service, ctx := newProductTestService(t, time.Date(2026, 9, 20, 4, 0, 0, 0, time.UTC))
-	account := seedHoldingsCash(t, service, ctx, "10000")
-	overview, err := service.LiquidityOverview(ctx, LiquidityOverviewQuery{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	for _, source := range overview.Sources {
-		if source.AccountID == account && source.Ref.Kind == domain.SourceAccountCash {
-			found = true
-			if source.PolicyOrigin != domain.PolicyOriginAssumed {
-				t.Fatalf("origin = %s, want assumed", source.PolicyOrigin)
-			}
-			if source.NormalRoute == nil || source.NormalRoute.NetNative == nil || source.NormalRoute.NetNative.CanonicalAmount() != "10000" {
-				t.Fatalf("assumed bank cash net = %+v", source.NormalRoute)
-			}
-		}
-	}
-	if !found {
-		t.Fatal("cash source missing")
-	}
-	assertBucket(t, overview, "2026-09-20", "10000", "0", "10000")
 }
 
 func depositPolicyForMaturity(date string) ProductPolicyInput {

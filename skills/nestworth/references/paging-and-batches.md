@@ -1,6 +1,6 @@
 # Page a business read and recover it
 
-Liquidity, products, instruments, upcoming actions, Agent records, account
+Products, instruments, upcoming actions, Agent records, account
 valuations, directory lists, holdings, `scan_data_health` and
 `preview_data_repair` return mcp-read/2 by default. `get_data_repair_job`
 defaults to compact progress without a capture. Only view=evidence uses

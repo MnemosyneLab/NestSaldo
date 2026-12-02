@@ -18,21 +18,13 @@ type ProductReadInput struct {
 	IncludeClosed bool               `json:"includeClosed,omitempty"`
 }
 
-type LiquidityOverviewInput struct {
-	Filter                 *LiquidityReadFilter `json:"filter,omitempty"`
-	Sort                   *ReadSort            `json:"sort,omitempty"`
-	Limit                  int                  `json:"limit,omitempty"`
-	CustomHorizonOn        *string              `json:"customHorizonOn,omitempty"`
-	IncludeEarlyWithdrawal bool                 `json:"includeEarlyWithdrawal,omitempty"`
-}
-
 // This extension intentionally exposes only the GUI's read models. Product
 // writes need dedicated stored plans and atomic business receipts; directory
 // permission and the generic trade/quote tools must never substitute for them.
 func (s *Service) productTools(server *toolSet) {
 	products := liquidity.NewService(s.app)
 	generation := s.contextGeneration
-	readTool(server, "get_products", "Read managed deposit and locked contracts. Omit id for compact filtered rows; supply a committed product id for full terms, policy, revision and paged reservations (view=summary selects a compact row). List filters and sorting require omitting id. Use get_read_item for details from a list capture. due_unconfirmed does not record cash or forecast interest as net worth. Ordinary NAV holdings use list_holdings.", func(ctx context.Context, in ProductReadInput) (any, error) {
+	readTool(server, "get_products", "Read managed deposit and locked contracts. Omit id for compact filtered rows; supply a committed product id for full terms, policy, revision (view=summary selects a compact row). List filters and sorting require omitting id. Use get_read_item for details from a list capture. due_unconfirmed does not record cash or forecast interest as net worth. Ordinary NAV holdings use list_holdings.", func(ctx context.Context, in ProductReadInput) (any, error) {
 		if in.AccountID != nil && strings.TrimSpace(*in.AccountID) == "" {
 			return nil, fail("validation", "accountId must be an existing account UUID when supplied")
 		}
@@ -75,14 +67,12 @@ func (s *Service) productTools(server *toolSet) {
 			return products.ListOperations(ctx, query)
 		})
 	})
-	readTool(server, "get_liquidity_overview", "Current household liquidity routes with exact values and FX, forecasts, fees and reservations. fullAvailable and knownAvailableSubtotal come before reservations; fullUnreserved and knownUnreservedSubtotal after them. Unknown inputs keep totals incomplete; forecasts are not cash or net worth. sources and unresolvedReservations are separate sections; filters narrow detail only and household totals stay unchanged. hasRule means a saved rule; sorting by availableBase needs horizonOn. No provider refresh or writes.", func(ctx context.Context, in LiquidityOverviewInput) (any, error) {
-		return s.pagedLiquidity(ctx, generation, in)
-	})
+
 }
 
 func isProductReadTool(name string) bool {
 	switch name {
-	case "get_products", "list_product_operations", "get_liquidity_overview":
+	case "get_products", "list_product_operations":
 		return true
 	default:
 		return false
@@ -91,7 +81,7 @@ func isProductReadTool(name string) bool {
 
 func isProductTool(name string) bool {
 	switch name {
-	case "preview_save_liquidity_policy", "preview_reset_liquidity_policy", "preview_product_operation", "preview_product_terms", "preview_product_valuation":
+	case "preview_product_operation", "preview_product_terms", "preview_product_valuation":
 		return true
 	default:
 		return isProductReadTool(name)

@@ -108,16 +108,7 @@ func TestProductHistoryReadAndFinalRevalidation(t *testing.T) {
 	s, ctx, account, opened := openRegressionProduct(t)
 	id := opened.ProductIDs[0]
 	assertHistoryUndo(t, s, ctx, id, opened.OperationID, "")
-	detail, err := s.Product(ctx, id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	reserve, err := s.SaveLiquidityReservation(ctx, SaveReservationInput{Source: domain.HoldingSourceRef(account, detail.Contract.HoldingID), Label: "Synthetic reserve", Amount: "1"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertHistoryUndo(t, s, ctx, id, opened.OperationID, UndoActiveReservation)
-	settled := recordRegressionProduct(t, s, ctx, ProductCommand{Kind: domain.ProductOpSettle, Settle: &SettleProductCommand{ProductID: id.String(), ReturnedPrincipal: strPtr("100000"), ReleaseReservationIDs: []string{reserve.ID.String()}}})
+	settled := recordRegressionProduct(t, s, ctx, ProductCommand{Kind: domain.ProductOpSettle, Settle: &SettleProductCommand{ProductID: id.String(), ReturnedPrincipal: strPtr("100000")}})
 	assertHistoryUndo(t, s, ctx, id, settled.OperationID, "")
 	command := ProductCommand{Kind: domain.ProductOpUndo, Undo: &UndoProductCommand{OperationID: settled.OperationID.String()}}
 	preview, err := s.PreviewProductOperation(ctx, command)
@@ -143,7 +134,7 @@ func TestProductHistoryReadAndFinalRevalidation(t *testing.T) {
 	assertHistoryUndo(t, s, ctx, id, settled.OperationID, UndoArchivedTarget)
 }
 
-func TestProductHistoryRenewalLinkedSuccessorAndReservations(t *testing.T) {
+func TestProductHistoryRenewalLinkedSuccessor(t *testing.T) {
 	t.Parallel()
 	s, ctx, _, opened := openRegressionProduct(t)
 	id := opened.ProductIDs[0]
@@ -157,14 +148,6 @@ func TestProductHistoryRenewalLinkedSuccessorAndReservations(t *testing.T) {
 	now = now.Add(time.Minute)
 	recordRegressionProduct(t, s, ctx, ProductCommand{Kind: domain.ProductOpUndo, Undo: &UndoProductCommand{OperationID: income.OperationID.String()}})
 	assertHistoryUndo(t, s, ctx, id, renewed.OperationID, "")
-	detail, err := s.Product(ctx, successor)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.SaveLiquidityReservation(ctx, SaveReservationInput{Source: domain.HoldingSourceRef(detail.Contract.AccountID, detail.Contract.HoldingID), Label: "Synthetic successor reserve", Amount: "1"}); err != nil {
-		t.Fatal(err)
-	}
-	assertHistoryUndo(t, s, ctx, id, renewed.OperationID, UndoActiveReservation)
 }
 
 func TestProductHistoryMissingAndCancellationFailClosed(t *testing.T) {

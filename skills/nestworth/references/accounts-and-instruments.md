@@ -168,13 +168,10 @@ group archive uses `archived` on `update_member`, `update_institution` or
 `update_group`.
 
 App-managed term deposits and locked/closed wealth products have specialized
-cash, maturity, reservation and redemption rules. MCP exposes dedicated
+cash, maturity and redemption terms. MCP exposes dedicated
 `preview_product_operation` and `commit_plan` for supported
 completed lifecycle facts, plus dedicated revisioned terms and actual locked
-value edits. Renewal without reservation release uses preview_product_operation kind renew
-and `commit_plan`. Reservation-affecting renewal and reservation
-creation/edit/release remain App workflows.
-Never use generic trades, reconciliation or quote tools to bypass managed
+value edits. Never use generic trades, reconciliation or quote tools to bypass managed
 holdings/quote guards, even if a similarly named ordinary instrument could be
 created. See [products.md](products.md) for reads and [product-lifecycle.md](product-lifecycle.md) for supported writes.
 

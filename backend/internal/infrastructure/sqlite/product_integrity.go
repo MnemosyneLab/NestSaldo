@@ -12,7 +12,7 @@ func verifyProductIntegrity(ctx context.Context, query schemaQuery) error {
 	}
 	checks := []struct{ sql, message string }{
 		{`SELECT COUNT(*) FROM product_operations WHERE NOT json_valid(result_json) OR NOT json_valid(request_json)`, "product operation evidence is invalid JSON"},
-		{`SELECT COUNT(*) FROM product_contracts c WHERE NOT EXISTS(SELECT 1 FROM liquidity_policies p WHERE p.household_id=c.household_id AND p.source_kind='holding' AND p.account_id=c.account_id AND p.holding_id=c.holding_id)`, "managed product policy is missing"},
+		{`SELECT COUNT(*) FROM product_contracts c WHERE NOT EXISTS(SELECT 1 FROM product_access_terms p WHERE p.household_id=c.household_id AND p.account_id=c.account_id AND p.holding_id=c.holding_id)`, "managed product policy is missing"},
 		{`SELECT COUNT(*) FROM product_operations o WHERE
  (SELECT COUNT(*) FROM product_operation_products p WHERE p.operation_id=o.id) != CASE WHEN o.kind='renew' THEN 2 WHEN o.kind='undo' THEN (SELECT COUNT(*) FROM product_operation_products p WHERE p.operation_id=o.reverses_operation_id) ELSE 1 END
  OR (o.kind='undo' AND (o.reverses_operation_id IS NULL OR NOT EXISTS(SELECT 1 FROM product_operations target WHERE target.id=o.reverses_operation_id AND target.kind NOT IN ('undo','value_observation') AND target.household_id=o.household_id)))
@@ -50,15 +50,10 @@ func verifyProductIntegrity(ctx context.Context, query schemaQuery) error {
  OR EXISTS(SELECT 1 FROM holdings other WHERE other.instrument_id=c.instrument_id AND other.id!=c.holding_id)`, "product ownership, currency, private holding or lifecycle is inconsistent"},
 		{`SELECT COUNT(*) FROM product_contracts c LEFT JOIN product_contracts p ON p.id=c.renewed_from_id
  WHERE c.renewed_from_id IS NOT NULL AND (p.id IS NULL OR p.id=c.id OR p.household_id!=c.household_id OR p.account_id!=c.account_id OR p.currency!=c.currency)`, "product renewal lineage is inconsistent"},
-		{`SELECT COUNT(*) FROM liquidity_policies p LEFT JOIN accounts a ON a.id=p.account_id LEFT JOIN holdings h ON h.id=p.holding_id
- WHERE a.id IS NULL OR a.household_id!=p.household_id OR (p.source_kind='holding' AND (h.id IS NULL OR h.account_id!=p.account_id OR p.currency IS NOT NULL))
- OR EXISTS(SELECT 1 FROM product_contracts c WHERE c.holding_id=p.holding_id AND p.accessible_amount_cap IS NOT NULL)`, "policy source ownership or managed cap is inconsistent"},
-		{`SELECT COUNT(*) FROM liquidity_reservations r LEFT JOIN accounts a ON a.id=r.account_id LEFT JOIN holdings h ON h.id=r.holding_id LEFT JOIN instruments i ON i.id=h.instrument_id
- WHERE a.id IS NULL OR a.household_id!=r.household_id OR (r.source_kind='holding' AND (h.id IS NULL OR h.account_id!=r.account_id OR i.quote_currency!=r.currency))
- OR (r.source_kind='account_value' AND r.currency!=a.default_currency)`, "reservation source ownership or currency is inconsistent"},
+		{`SELECT COUNT(*) FROM product_access_terms p JOIN product_contracts c ON c.holding_id=p.holding_id
+ WHERE c.account_id!=p.account_id OR c.household_id!=p.household_id`, "product policy ownership is inconsistent"},
 		{`SELECT COUNT(*) FROM product_operation_products l JOIN product_operations o ON o.id=l.operation_id JOIN product_contracts c ON c.id=l.product_id WHERE o.household_id!=c.household_id`, "product operation ownership is inconsistent"},
 		{`SELECT COUNT(*) FROM product_operation_activities l JOIN product_operations o ON o.id=l.operation_id JOIN product_contracts c ON c.id=l.product_id JOIN activities a ON a.id=l.activity_id WHERE o.household_id!=c.household_id OR o.household_id!=a.household_id OR EXISTS(SELECT 1 FROM activity_effects e WHERE e.activity_id=a.id AND e.currency IS NOT NULL AND e.currency!='' AND e.currency!=c.currency)`, "product activity currency or ownership is inconsistent"},
-		{`SELECT COUNT(*) FROM product_operation_reservations l JOIN product_operations o ON o.id=l.operation_id JOIN liquidity_reservations r ON r.id=l.reservation_id WHERE o.household_id!=r.household_id`, "product reservation operation ownership is inconsistent"},
 	}
 	for _, check := range checks {
 		var count int
@@ -123,15 +118,6 @@ func verifyProductIntegrity(ctx context.Context, query schemaQuery) error {
 			}
 			if err := p.Validate(managed[p.Source.Key()]); err != nil {
 				return asStoredIntegrity("policy", err)
-			}
-		}
-		reservations, err := listLiquidityReservationsQuery(ctx, query, id, true)
-		if err != nil {
-			return asStoredIntegrity("reservation", err)
-		}
-		for _, r := range reservations {
-			if err := r.Validate(); err != nil {
-				return asStoredIntegrity("reservation", err)
 			}
 		}
 	}

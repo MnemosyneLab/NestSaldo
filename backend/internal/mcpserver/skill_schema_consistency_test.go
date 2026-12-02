@@ -22,18 +22,15 @@ var skillSchemaExamples = map[string]map[string][]string{
 	"market-data":              {"import_market_data": {"fund-nav", "fx-reference", "withdraw-quote"}, "set_fx_source": {"fx-source"}},
 	"data-health":              {"get_data_repair_job": {"repair-progress", "repair-evidence"}},
 	"products": {
-		"get_products": {"product-list", "product-detail"}, "get_upcoming_actions": {"upcoming-actions"}, "list_product_operations": {"product-history"}, "get_liquidity_overview": {"product-liquidity"},
+		"get_products": {"product-list", "product-detail"}, "get_upcoming_actions": {"upcoming-actions"}, "list_product_operations": {"product-history"},
 	},
 	"product-lifecycle": {
 		"preview_product_operation": {"product-open", "product-existing", "product-interest", "product-settle", "product-undo"}, "commit_plan": {"product-commit"},
 	},
 	"product-terms":     {"preview_product_terms": {"product-terms"}, "commit_plan": {"product-terms-commit"}},
 	"product-valuation": {"preview_product_valuation": {"product-valuation"}, "commit_plan": {"product-valuation-commit"}},
-	"liquidity-policy": {
-		"preview_save_liquidity_policy": {"liquidity-policy-save"}, "preview_reset_liquidity_policy": {"liquidity-policy-reset"}, "commit_plan": {"liquidity-policy-commit"},
-	},
 	"product-pages": {
-		"get_liquidity_overview": {"scale-liquidity-funds", "scale-liquidity-unconfigured", "scale-empty-match"}, "get_products": {"scale-products"}, "get_read_item": {"scale-product-item"},
+		"get_products": {"scale-products"}, "get_read_item": {"scale-product-item"},
 	},
 	"reconciliation-and-corrections": {
 		"preview_reconciliation": {"balance-target", "cost-target", "session-linked-target"}, "preview_batch": {"session-linked-income"}, "preview_reconciliation_session": {"session-start", "session-explicit-check", "session-partial-finish"},
@@ -209,7 +206,7 @@ func TestSkillOptionalBooleanFiltersRejectNull(t *testing.T) {
 	s, _, _ := fixture(t)
 	registry := s.toolRegistry(ReadOnly)
 	for _, tc := range []struct{ tool, field string }{
-		{"get_liquidity_overview", "hasRule"}, {"get_liquidity_overview", "excluded"}, {"list_agent_market_data", "active"},
+		{"list_agent_market_data", "active"},
 	} {
 		t.Run(tc.tool+"/"+tc.field, func(t *testing.T) {
 			definition, err := registry.Definition(tc.tool)
