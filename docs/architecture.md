@@ -1,10 +1,11 @@
 # Architecture
 
 The macOS window calls typed Swift clients backed by a statically linked Go archive.
-Go startup holds the ledger's instance lock and reconciles pending restores
-before it returns a ready or verified empty state. An empty session can create
-a household and history origin or preview and install a native backup. The
-window reopens the ledger session after either operation before showing Overview.
+Go startup holds the ledger's instance lock, reconciles pending restores, and
+upgrades supported older ledgers before it checks whether onboarding is needed.
+An empty session can create a household and history origin or preview and install
+a native backup. The window reopens the ledger session after either operation
+before showing Overview.
 
 A ready management session attaches the Go settings store to the ledger.
 Directory edits, portfolio reads, backup, recovery and the optional loopback

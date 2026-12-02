@@ -65,6 +65,9 @@ func openLedgerSession(database, preferences, systemTimezone string, startup boo
 	m := &managementSession{database: database, store: store, unlock: unlock}
 	empty := file == nil
 	if !empty && startup {
+		if err := sqlite.UpgradeLedgerForStartup(ctx, database); err != nil {
+			return nil, startupInfo{}, ledgerInspectionError(err)
+		}
 		empty, err = needsOnboarding(ctx, database)
 		if err != nil {
 			return nil, startupInfo{}, err
@@ -187,13 +190,17 @@ func resolveStartupTimezone(system string) (string, *time.Location) {
 func needsOnboarding(ctx context.Context, path string) (bool, error) {
 	empty, err := sqlite.NeedsOnboarding(ctx, path)
 	if err != nil {
-		var problem *domain.Error
-		if errors.As(err, &problem) && problem.Code == domain.ErrDatabaseIntegrityFailed {
-			return false, failure("ledger_unavailable", "databasePath", problem.Message)
-		}
-		return false, failure("ledger_unavailable", "databasePath", "native ledger could not be read")
+		return false, ledgerInspectionError(err)
 	}
 	return empty, nil
+}
+
+func ledgerInspectionError(err error) error {
+	var problem *domain.Error
+	if errors.As(err, &problem) && problem.Code == domain.ErrDatabaseIntegrityFailed {
+		return failure("ledger_unavailable", "databasePath", problem.Message)
+	}
+	return failure("ledger_unavailable", "databasePath", "native ledger could not be read")
 }
 
 func (m *managementSession) checkEmptyFiles() error {

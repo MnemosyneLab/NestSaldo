@@ -107,6 +107,10 @@ func Open(path string) (*DB, error) { return openDatabase(path, "sqlite", false)
 func OpenExisting(path string) (*DB, error) { return openDatabase(path, "sqlite", true) }
 
 func openDatabase(path, driverName string, requireExisting bool) (*DB, error) {
+	return openDatabaseWithMigrationCheck(path, driverName, requireExisting, nil)
+}
+
+func openDatabaseWithMigrationCheck(path, driverName string, requireExisting bool, beforeMigration func(context.Context, *sql.Tx) error) (*DB, error) {
 	if strings.TrimSpace(path) == "" {
 		return nil, &BootstrapError{Status: StatusUnavailable, Err: errors.New("database path is empty")}
 	}
@@ -178,7 +182,7 @@ func openDatabase(path, driverName string, requireExisting bool) (*DB, error) {
 			return closeOnError(StatusUnavailable, CurrentSchemaVersion, err)
 		}
 	} else if isUpgradeableSchema(identity, found) {
-		if err := migrateNativeSchema(context.Background(), database); err != nil {
+		if err := migrateNativeSchema(context.Background(), database, beforeMigration); err != nil {
 			return closeOnError(StatusIntegrityFailed, found, err)
 		}
 	} else {

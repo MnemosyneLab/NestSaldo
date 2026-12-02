@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
@@ -13,6 +14,28 @@ import (
 // own configuration or synthetic markers before completing onboarding.
 func NewOnboardingRepository(db *DB) *Repository {
 	return &Repository{database: db, requireEmpty: true}
+}
+
+// UpgradeLedgerForStartup upgrades a supported legacy ledger before the
+// read-only onboarding probe. The caller must hold the ledger's instance lock.
+func UpgradeLedgerForStartup(ctx context.Context, path string) error {
+	identity, version, err := readDatabaseHeader(path)
+	if err != nil || !isUpgradeableSchema(identity, version) {
+		return err
+	}
+	db, err := openDatabaseWithMigrationCheck(path, "sqlite", true, checkStartupMigration)
+	if err != nil {
+		return err
+	}
+	return errors.Join(db.CheckpointWAL(ctx), db.Close())
+}
+
+func checkStartupMigration(ctx context.Context, tx *sql.Tx) error {
+	household, err := readHousehold(ctx, tx)
+	if err != nil || household != nil {
+		return err
+	}
+	return verifyEmptyLedgerRows(ctx, tx)
 }
 
 // NeedsOnboarding verifies that a native database without a household is safe
@@ -36,14 +59,21 @@ func NeedsOnboarding(ctx context.Context, path string) (bool, error) {
 	if err := verifySchema(ctx, tx); err != nil {
 		return false, err
 	}
-	empty, err := emptyLedgerRows(ctx, tx)
-	if err != nil {
+	if err := verifyEmptyLedgerRows(ctx, tx); err != nil {
 		return false, err
 	}
-	if !empty {
-		return false, &domain.Error{Code: domain.ErrDatabaseIntegrityFailed, Message: "ledger without a household contains stored data"}
-	}
 	return true, nil
+}
+
+func verifyEmptyLedgerRows(ctx context.Context, tx *sql.Tx) error {
+	empty, err := emptyLedgerRows(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if !empty {
+		return &domain.Error{Code: domain.ErrDatabaseIntegrityFailed, Message: "ledger without a household contains stored data"}
+	}
+	return nil
 }
 
 func emptyLedgerRows(ctx context.Context, tx *sql.Tx) (bool, error) {

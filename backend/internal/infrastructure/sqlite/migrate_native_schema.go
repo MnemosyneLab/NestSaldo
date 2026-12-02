@@ -20,7 +20,7 @@ func isUpgradeableSchema(application, version int) bool {
 	return application == applicationID && version == previousSchemaVersion
 }
 
-func migrateNativeSchema(ctx context.Context, db *sql.DB) error {
+func migrateNativeSchema(ctx context.Context, db *sql.DB, beforeMigration func(context.Context, *sql.Tx) error) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -33,6 +33,11 @@ func migrateNativeSchema(ctx context.Context, db *sql.DB) error {
 	}
 	switch {
 	case isUpgradeableSchema(identity, version):
+		if beforeMigration != nil {
+			if err := beforeMigration(ctx, tx); err != nil {
+				return err
+			}
+		}
 		if err := removeLegacyReservationData(ctx, tx); err != nil {
 			return err
 		}
