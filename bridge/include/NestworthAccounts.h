@@ -15,6 +15,7 @@ int32_t nw_accounts_list(uint64_t session, nw_text request, nw_buffer *response)
  * visibleIds in the request, or pass {} for all active accounts. */
 int32_t nw_accounts_grouped(uint64_t session, nw_text request, nw_buffer *response);
 int32_t nw_account_detail(uint64_t session, nw_text id, nw_buffer *response);
+int32_t nw_account_cash_history(uint64_t session, nw_text id, nw_buffer *response);
 int32_t nw_account_options(uint64_t session, nw_buffer *response);
 int32_t nw_account_create(uint64_t session, nw_text request, nw_buffer *response);
 int32_t nw_account_update(uint64_t session, nw_text id, nw_text request, nw_buffer *response);

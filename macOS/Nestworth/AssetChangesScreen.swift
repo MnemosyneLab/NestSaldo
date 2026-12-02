@@ -52,6 +52,7 @@ final class AssetChangesNavigation: ObservableObject {
     @Published private(set) var canReturnToReturns = false
 
     private var paths: LedgerPaths?
+    private var pendingAccount: AssetChangesQuery?
     private var pendingReturns: AssetChangesQuery?
     private var pendingHistory: (range: WealthHistoryRange, account: String?)?
 
@@ -66,7 +67,7 @@ final class AssetChangesNavigation: ObservableObject {
         guard self.paths != paths else { return }
         self.paths = paths
         context = nil
-        query = AssetChangesQuery(from: "", to: "")
+        query = pendingAccount ?? AssetChangesQuery(from: "", to: "")
         mode = .drivers
         selectedDriver = nil
         selectedCategory = nil
@@ -79,7 +80,10 @@ final class AssetChangesNavigation: ObservableObject {
 
     func setContext(_ context: AssetChangesContext) {
         self.context = context
-        if let pendingReturns {
+        if let pendingAccount {
+            self.pendingAccount = nil
+            openAccount(pendingAccount.scopeId ?? "", range: pendingAccount.range)
+        } else if let pendingReturns {
             self.pendingReturns = nil
             applyReturns(pendingReturns)
         } else if let pendingHistory {
@@ -99,13 +103,31 @@ final class AssetChangesNavigation: ObservableObject {
         if updated != query { query = updated }
     }
 
+    func openAccount(_ id: String, range: WealthHistoryRange?) {
+        pendingHistory = nil
+        pendingReturns = nil
+        canReturnToHistory = false
+        canReturnToReturns = false
+        let scoped = AssetChangesQuery.account(id, range: range, context: context)
+        query = scoped
+        if context == nil { pendingAccount = scoped }
+        mode = .drivers
+        selectedDriver = nil
+        selectedCategory = nil
+        selectedPeriod = nil
+        selectedShortcut = nil
+        scrollID = "asset-changes-heading"
+    }
+
     func openFromHistory(_ range: WealthHistoryRange, account: String?) {
+        pendingAccount = nil
         canReturnToHistory = true
         if let context { applyHistory(range, account: account, context: context) }
         else { pendingHistory = (range, account) }
     }
 
     func openFromReturns(_ exactQuery: AssetChangesQuery) {
+        pendingAccount = nil
         canReturnToReturns = true
         if context == nil { pendingReturns = exactQuery }
         else { applyReturns(exactQuery) }

@@ -262,7 +262,8 @@ struct AppSidebar: View {
                            openWealthHistory: openOverviewHistory, openMaintenance: openOverviewMaintenance,
                            openLedger: openOverviewLedger)
         case .accounts:
-            AccountsScreen(paths: paths, strings: strings, navigation: accountsNavigation, openLedger: openLedger,
+            AccountsScreen(paths: paths, strings: strings, navigation: accountsNavigation, openLedger: openAccountLedger,
+                           openAnalysis: openAccountAnalysis, openInstrument: openInstrument,
                            openInvestments: openInvestments, selectAccount: selectAccount, showAccountList: showAccountList)
         case .transactions:
             LedgerScreen(paths: paths, strings: strings, navigation: ledgerNavigation, openAccount: openAccount,
@@ -440,6 +441,23 @@ struct AppSidebar: View {
         navigate(.accounts) { accountsNavigation.open(id, directly: true) }
     }
 
+    private func openAccountLedger(_ accountID: String, _ activityID: String?) {
+        navigate(.transactions) {
+            ledgerNavigation.open(account: accountID)
+            if let activityID { ledgerNavigation.select(activityID) }
+        }
+    }
+
+    private func openAccountAnalysis(_ id: String, _ returns: Bool) {
+        let range = [assetChangesNavigation.readyQuery?.range, returnNavigation.readyQuery?.range]
+            .compactMap { $0 }.first
+        if returns {
+            navigate(.returns) { returnNavigation.openAccount(id, range: range) }
+        } else {
+            navigate(.assetChanges) { assetChangesNavigation.openAccount(id, range: range) }
+        }
+    }
+
     private func openLedger(_ accountID: String, posting kind: String?) {
         navigate(.transactions) { ledgerNavigation.open(account: accountID, posting: kind) }
     }
@@ -503,7 +521,7 @@ struct AppSidebar: View {
             let state = accountsNavigation
             return NavigationVisit(.accounts(state.showCompactDetail ? state.selectedID : nil, state.filter),
                 restore: navigationSnapshot(state, \.selectedID, \.showCompactDetail, \.firstVisibleID, \.query,
-                                            \.filter, \.groupByInstitution, \.openedDirectly))
+                                            \.filter, \.groupByInstitution, \.openedDirectly, \.detailScrollID, \.cashHistoryOpen))
         case .transactions:
             let state = ledgerNavigation
             return NavigationVisit(.ledger(state.showDetail ? state.selection : nil, state.accountID, state.instrumentID, state.range, state.activityKind),

@@ -37,9 +37,10 @@ struct LedgerEntryEditor: View {
     let accountID: String?
     let intent: LedgerEntryIntent
     let strings: AppLocalization
+    let accountAction: Kind?
     let didSave: (String) -> Void
 
-    private enum Kind: String, CaseIterable {
+    enum Kind: String, CaseIterable, Identifiable {
         case moneyIn = "money_added"
         case moneyOut = "money_removed"
         case transfer = "cash_transfer"
@@ -49,6 +50,7 @@ struct LedgerEntryEditor: View {
         case draw = "debt_draw"
         case payment = "debt_payment"
 
+        var id: Self { self }
         var isDebt: Bool { self == .draw || self == .payment }
         var hasPeer: Bool { self == .transfer || isDebt }
         var hasTwoCurrencies: Bool { self == .transfer || self == .conversion }
@@ -96,17 +98,18 @@ struct LedgerEntryEditor: View {
     @State private var confirmationUncertain = false
 
     init(paths: LedgerPaths, options: LedgerFormContext, accountID: String? = nil, suggestedKind: String? = nil,
-         intent: LedgerEntryIntent = .record, strings: AppLocalization, didSave: @escaping (String) -> Void) {
+         intent: LedgerEntryIntent = .record, accountAction: Kind? = nil, strings: AppLocalization, didSave: @escaping (String) -> Void) {
         self.paths = paths
         self.options = options
         self.accountID = accountID
         self.intent = intent
+        self.accountAction = accountAction
         self.strings = strings
         self.didSave = didSave
 
         let context = options.accounts.first { $0.account.id == accountID }?.account
         let initialKind = context?.trackingMode == "manual_value" ? Kind.value : context?.liability == true ? .payment : .moneyIn
-        let kind = (intent.draft?.kind ?? suggestedKind).flatMap(Kind.init(rawValue:)) ?? initialKind
+        let kind = accountAction ?? (intent.draft?.kind ?? suggestedKind).flatMap(Kind.init(rawValue:)) ?? initialKind
         let now = Date()
         let original = intent.isFix ? Self.instant(intent.original?.effectiveAt) : nil
         let selection = original ?? now
@@ -148,6 +151,7 @@ struct LedgerEntryEditor: View {
 
     private var allowedKinds: [Kind] {
         Kind.allCases.filter { kind in
+            if let accountAction { return kind == accountAction }
             guard options.commandKinds.contains(kind.rawValue) else { return false }
             if intent.isRepeat { return kind.rawValue == intent.draft?.kind }
             if intent.isFix && kind == .cashBalance { return false }
@@ -165,7 +169,9 @@ struct LedgerEntryEditor: View {
         return options.accounts.filter { !$0.account.archived || originalIDs.contains($0.account.id) }
     }
     private var primaryAccounts: [LedgerAccountRecord] {
-        visibleAccounts.filter { Self.eligible($0.account, for: draft.kind) }
+        visibleAccounts.filter {
+            (accountAction == nil || $0.account.id == accountID) && Self.eligible($0.account, for: draft.kind)
+        }
     }
     private var peerAccounts: [LedgerAccountRecord] {
         let selected = account(id: draft.accountID)?.account
@@ -595,6 +601,28 @@ struct LedgerEntryEditor: View {
 
     private func account(id: String?) -> LedgerAccountRecord? {
         options.accounts.first { $0.account.id == id }
+    }
+
+    static func accountActions(_ account: LedgerAccount, options: LedgerFormContext) -> [Kind] {
+        guard !account.archived else { return [] }
+        let ordered: [Kind]
+        if account.liability {
+            ordered = [.value, .payment, .draw]
+        } else if account.holdings {
+            ordered = [.cashBalance, .moneyIn, .moneyOut, .conversion, .transfer]
+        } else if account.trackingMode == "balance" {
+            ordered = [.value, .moneyIn, .moneyOut, .transfer]
+        } else {
+            ordered = [.value]
+        }
+        return ordered.filter { kind in
+            guard options.commandKinds.contains(kind.rawValue), eligible(account, for: kind) else { return false }
+            return !kind.hasPeer || options.accounts.contains { record in
+                let other = record.account
+                return other.id != account.id && !other.archived && cashEligible(other)
+                    && (!kind.isDebt || account.defaultCurrency == other.defaultCurrency)
+            }
+        }
     }
 
     private static func cashEligible(_ account: LedgerAccount) -> Bool {

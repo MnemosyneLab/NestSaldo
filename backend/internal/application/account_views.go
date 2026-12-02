@@ -15,7 +15,8 @@ type AccountView struct {
 
 type AccountDetail struct {
 	AccountView
-	CashBalances []domain.AccountCashValue
+	CashBalances  []domain.AccountCashValue
+	ValuationDate string
 }
 
 // ListAccountViews reads account records and their current values from the same
@@ -80,6 +81,13 @@ func (s *Service) ReadAccountDetail(ctx context.Context, id domain.AccountID) (A
 	}
 	if len(valuations) != 0 {
 		result.Valuation = &valuations[0]
+		if snapshot.Origin != nil {
+			date, _, err := domain.LocalCivilDate(s.now(), snapshot.Origin.Timezone)
+			if err != nil {
+				return AccountDetail{}, err
+			}
+			result.ValuationDate = date
+		}
 	}
 	return result, nil
 }

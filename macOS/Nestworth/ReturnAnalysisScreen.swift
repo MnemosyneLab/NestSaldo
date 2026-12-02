@@ -65,6 +65,7 @@ final class ReturnAnalysisNavigation: ObservableObject {
     @Published private(set) var hasAppliedRange = false
 
     private var paths: LedgerPaths?
+    private var pendingAccount: AssetChangesQuery?
     private var pending: Handoff?
 
     var scopeReady: Bool { query.scopeKind == "household" || query.scopeId != nil }
@@ -88,7 +89,7 @@ final class ReturnAnalysisNavigation: ObservableObject {
         guard self.paths != paths else { return }
         self.paths = paths
         context = nil
-        query = AssetChangesQuery(from: "", to: "")
+        query = pendingAccount ?? AssetChangesQuery(from: "", to: "")
         mode = .trend
         trendDisplay = "cumulative_amount"
         month = ""
@@ -105,6 +106,11 @@ final class ReturnAnalysisNavigation: ObservableObject {
 
     func update(_ refreshed: ReturnAnalysisContext) {
         context = refreshed
+        if let pendingAccount {
+            self.pendingAccount = nil
+            openAccount(pendingAccount.scopeId ?? "", range: pendingAccount.range)
+            return
+        }
         if let pending {
             self.pending = nil
             apply(pending)
@@ -114,7 +120,18 @@ final class ReturnAnalysisNavigation: ObservableObject {
         if month.isEmpty { month = query.to.isEmpty ? refreshed.defaultMonth : String(query.to.prefix(7)) }
     }
 
+    func openAccount(_ id: String, range: WealthHistoryRange?) {
+        pending = nil
+        canReturnToAssetChanges = false
+        let scoped = AssetChangesQuery.account(id, range: range, context: context?.catalog)
+        apply(.init(query: scoped))
+        contribution = ReturnContributionSelection()
+        hasAppliedRange = !scoped.from.isEmpty
+        if context == nil { pendingAccount = scoped }
+    }
+
     func open(_ handoff: Handoff) {
+        pendingAccount = nil
         canReturnToAssetChanges = true
         if context != nil { apply(handoff) }
         else { pending = handoff }

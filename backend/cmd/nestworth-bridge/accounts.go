@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/account"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/holding"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
@@ -75,6 +76,19 @@ func nw_account_detail(handle C.uint64_t, id C.nw_text, out *C.nw_buffer) C.int3
 				return nil, err
 			}
 			return account.NewService(s.app).Detail(context.Background(), rawID)
+		})
+	})
+}
+
+//export nw_account_cash_history
+func nw_account_cash_history(handle C.uint64_t, id C.nw_text, out *C.nw_buffer) C.int32_t {
+	return respond(out, func() (any, error) {
+		return withManagement(handle, func(s *managementSession) (any, error) {
+			rawID, err := readText(id, 128, "accountId")
+			if err != nil {
+				return nil, err
+			}
+			return holding.NewService(s.app).ListAccountCashValues(context.Background(), rawID)
 		})
 	})
 }
