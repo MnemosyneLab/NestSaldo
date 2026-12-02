@@ -3,6 +3,7 @@ import SwiftUI
 
 struct AppSidebar: View {
     @EnvironmentObject private var windowPreferences: WindowPreferences
+    @Environment(\.themePalette) private var palette
     @Binding var language: AppLanguage
     @Binding var appearance: AppAppearance
     let paths: LedgerPaths?
@@ -202,14 +203,16 @@ struct AppSidebar: View {
     private func selectionGlass(in frame: CGRect) -> some View {
         let lifted = drag != nil
         let translation = drag?.translation ?? .zero
-        let glass: Glass = lifted ? .clear : .regular.tint(.accentColor.opacity(0.14))
+        let glass: Glass = lifted ? .clear : .regular.tint(palette.selectionFill)
         let settle: Animation? = reduceMotion || lifted ? nil : .spring(duration: 0.24, bounce: 0.12)
         return Capsule()
-            .fill(reduceTransparency ? Color(nsColor: .controlBackgroundColor) : .clear)
-            .overlay {
-                if reduceTransparency && colorScheme == .dark { Capsule().fill(.white.opacity(0.12)) }
-            }
+            .fill(reduceTransparency ? palette.selectionFill : .clear)
             .glassEffect(reduceTransparency ? .identity : glass.interactive(), in: .capsule)
+            .overlay {
+                if palette.increasedContrast {
+                    Capsule().strokeBorder(palette.selectionOutline, lineWidth: 1.25)
+                }
+            }
             .opacity(lifted && !reduceTransparency ? 0.62 : 1)
             .frame(width: frame.width, height: frame.height)
             .scaleEffect(x: lifted && !reduceMotion ? 1.025 : 1, y: lifted && !reduceMotion ? 1.14 : 1)
@@ -450,7 +453,7 @@ struct AppSidebar: View {
                         Text(title)
                     } icon: {
                         Image(systemName: page.symbol)
-                            .foregroundStyle(selected ? Color.accentColor : Color(nsColor: .secondaryLabelColor))
+                            .foregroundStyle(selected ? palette.accent : Color(nsColor: .secondaryLabelColor))
                     }
                         .labelStyle(SidebarLabelStyle(collapsed: collapsed))
                         .font(.callout.weight(selected ? .semibold : .regular))
@@ -459,7 +462,7 @@ struct AppSidebar: View {
                         .contentShape(rowShape)
                         .overlay {
                             if showControlBorders {
-                                rowShape.strokeBorder(selected ? Color.accentColor : Color.secondary)
+                                rowShape.strokeBorder(selected ? palette.selectionOutline : Color.secondary)
                                     .allowsHitTesting(false)
                                     .accessibilityHidden(true)
                             }

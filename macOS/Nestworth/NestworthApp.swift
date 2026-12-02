@@ -10,21 +10,21 @@ struct NestworthApp: App {
     private let paths: LedgerPaths?
     private let narrow: Bool
     private let systemAppearanceForQA: NSAppearance.Name?
+    private let increasedContrastForQA: Bool
 
     init() {
         let environment = ProcessInfo.processInfo.environment
         paths = LedgerPaths(environment: environment)
 #if DEBUG
-        if paths != nil, environment["NESTWORTHUI_DATABASE_PATH"] != nil,
-           environment["NESTWORTHUI_SETTINGS_PATH"] != nil,
-           let value = environment["NESTWORTHUI_QA_SYSTEM_APPEARANCE"],
-           let qaSystem = AppAppearance(rawValue: value) {
-            systemAppearanceForQA = ApplicationAppearance.name(for: qaSystem)
-        } else {
-            systemAppearanceForQA = nil
-        }
+        let isolatedQA = paths != nil && Bundle.main.bundleIdentifier == "com.mnemosynelab.nestworth.qa" &&
+            environment["NESTWORTHUI_DATABASE_PATH"] != nil && environment["NESTWORTHUI_SETTINGS_PATH"] != nil
+        systemAppearanceForQA = isolatedQA
+            ? environment["NESTWORTHUI_QA_SYSTEM_APPEARANCE"].flatMap(AppAppearance.init(rawValue:)).flatMap(ApplicationAppearance.name)
+            : nil
+        increasedContrastForQA = isolatedQA && environment["NESTWORTHUI_QA_CONTRAST"] == "increased"
 #else
         systemAppearanceForQA = nil
+        increasedContrastForQA = false
 #endif
         narrow = environment["NESTWORTHUI_QA_WINDOW"] == "narrow"
         _preferences = StateObject(wrappedValue: WindowPreferences(environment: environment))
@@ -38,52 +38,54 @@ struct NestworthApp: App {
         let strings = saved.map { basic.withFormat(decimal: $0.decimalSeparator, grouping: $0.groupingSeparator,
             date: $0.dateFormat, time: $0.timeFormat, timezone: $0.timezone) } ?? basic
         Window(strings.text(.qaName), id: "main") {
-            Group {
-                if let paths, saved == nil {
-                    if let setup = preferences.setup {
-                        OnboardingScreen(paths: paths, setup: setup, strings: strings) {
-                            await preferences.load(paths, reopening: true)
-                        }
-                    } else if let failure = preferences.failure {
-                        ProductStateView(title: strings.text(failure.title), symbol: "exclamationmark.triangle",
-                                         detail: strings.text(failure.detail), titleID: "overview-error-title") {
-                            Button(strings.text(.retry)) { Task { await preferences.load(paths, reopening: true) } }
-                                .keyboardShortcut(.defaultAction)
-                                .accessibilityIdentifier("overview-retry")
+            ThemeScope(theme: AppTheme(saved: saved?.accent), forceIncreasedContrast: increasedContrastForQA) {
+                Group {
+                    if let paths, saved == nil {
+                        if let setup = preferences.setup {
+                            OnboardingScreen(paths: paths, setup: setup, strings: strings) {
+                                await preferences.load(paths, reopening: true)
+                            }
+                        } else if let failure = preferences.failure {
+                            ProductStateView(title: strings.text(failure.title), symbol: "exclamationmark.triangle",
+                                             detail: strings.text(failure.detail), titleID: "overview-error-title") {
+                                Button(strings.text(.retry)) { Task { await preferences.load(paths, reopening: true) } }
+                                    .keyboardShortcut(.defaultAction)
+                                    .accessibilityIdentifier("overview-retry")
+                            }
+                        } else {
+                            ProgressView(strings.text(.ledgerLoading))
                         }
                     } else {
-                        ProgressView(strings.text(.ledgerLoading))
+                        AppSidebar(language: Binding(get: { languageChoice }, set: { value in
+                            if let paths { preferences.shortcut(paths: paths, field: "language", value: value.rawValue) }
+                            else if preferences.languageOverride != nil { preferences.languageOverride = value }
+                            else { language = value }
+                        }), appearance: Binding(get: { appearanceChoice }, set: { value in
+                            if let paths { preferences.shortcut(paths: paths, field: "appearance", value: value.rawValue) }
+                            else if preferences.appearanceOverride != nil { preferences.appearanceOverride = value }
+                            else { appearance = value }
+                        }), paths: paths, strings: strings, settingsRequest: settingsRequest)
                     }
-                } else {
-                    AppSidebar(language: Binding(get: { languageChoice }, set: { value in
-                        if let paths { preferences.shortcut(paths: paths, field: "language", value: value.rawValue) }
-                        else if preferences.languageOverride != nil { preferences.languageOverride = value }
-                        else { language = value }
-                    }), appearance: Binding(get: { appearanceChoice }, set: { value in
-                        if let paths { preferences.shortcut(paths: paths, field: "appearance", value: value.rawValue) }
-                        else if preferences.appearanceOverride != nil { preferences.appearanceOverride = value }
-                        else { appearance = value }
-                    }), paths: paths, strings: strings, settingsRequest: settingsRequest)
                 }
+                    .environmentObject(preferences)
+                    .task { if let paths { await preferences.load(paths) } }
+                    .alert(strings.text(.preferencesError), isPresented: Binding(get: {
+                        saved != nil && preferences.failure != nil
+                    }, set: { if !$0 { preferences.failure = nil } })) {
+                        Button(strings.text(.previewDismiss)) { preferences.failure = nil }
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                        ManagementConnection.shared.close()
+                    }
+                    .environment(\.locale, strings.locale)
+                    .background {
+                        ApplicationAppearance(choice: appearanceChoice, inheritedForQA: systemAppearanceForQA,
+                                              increasedForQA: increasedContrastForQA)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minWidth: 400, minHeight: 460)
             }
-                .environmentObject(preferences)
-                .task { if let paths { await preferences.load(paths) } }
-                .alert(strings.text(.preferencesError), isPresented: Binding(get: {
-                    saved != nil && preferences.failure != nil
-                }, set: { if !$0 { preferences.failure = nil } })) {
-                    Button(strings.text(.previewDismiss)) { preferences.failure = nil }
-                }
-                .tint(accent(saved?.accent))
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-                    ManagementConnection.shared.close()
-                }
-                .environment(\.locale, strings.locale)
-                .background {
-                    ApplicationAppearance(choice: appearanceChoice, inheritedForQA: systemAppearanceForQA)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-                .frame(minWidth: 400, minHeight: 460)
         }
         .defaultSize(width: narrow ? 480 : 1050, height: narrow ? 1070 : 790)
         .commands {
@@ -96,23 +98,14 @@ struct NestworthApp: App {
         .defaultLaunchBehavior(.presented)
         .restorationBehavior(.disabled)
     }
-
-    private func accent(_ value: String?) -> Color? {
-        switch value {
-        case "indigo": .indigo
-        case "lavender": .purple
-        case "mint": .mint
-        case "sky": .blue
-        case "peach": .orange
-        default: nil
-        }
-    }
 }
 
 private struct ApplicationAppearance: NSViewRepresentable {
     let choice: AppAppearance
     let inheritedForQA: NSAppearance.Name?
+    let increasedForQA: Bool
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     static func name(for choice: AppAppearance) -> NSAppearance.Name? {
         switch choice {
@@ -127,14 +120,18 @@ private struct ApplicationAppearance: NSViewRepresentable {
     func updateNSView(_ view: AppearanceView, context: Context) {
         view.choice = choice
         view.inheritedForQA = inheritedForQA
+        view.increasedForQA = increasedForQA
         view.scheme = scheme
+        view.swiftUIContrast = contrast
         view.scheduleUpdate()
     }
 
     final class AppearanceView: NSView {
         var choice = AppAppearance.system
         var inheritedForQA: NSAppearance.Name?
+        var increasedForQA = false
         var scheme = ColorScheme.light
+        var swiftUIContrast = ColorSchemeContrast.standard
 #if DEBUG
         private var evidence: Task<Void, Never>?
 #endif
@@ -154,7 +151,14 @@ private struct ApplicationAppearance: NSViewRepresentable {
             // SwiftUI owns the host window's appearance. Set the process preference
             // so the title bar, glass compositing and SwiftUI all inherit together.
             let app = NSApplication.shared
-            let name = ApplicationAppearance.name(for: choice) ?? inheritedForQA
+            let requested = ApplicationAppearance.name(for: choice) ?? inheritedForQA
+            let name: NSAppearance.Name?
+            if increasedForQA {
+                let base = requested ?? app.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])
+                name = base == .darkAqua ? .accessibilityHighContrastDarkAqua : .accessibilityHighContrastAqua
+            } else {
+                name = requested
+            }
             if app.appearance?.name != name {
                 app.appearance = name.flatMap(NSAppearance.init(named:))
             }
@@ -169,7 +173,11 @@ private struct ApplicationAppearance: NSViewRepresentable {
                 let app = NSApp.effectiveAppearance.bestMatch(from: matches)?.rawValue ?? "unknown"
                 let native = window.effectiveAppearance.bestMatch(from: matches)?.rawValue ?? "unknown"
                 let view = self.effectiveAppearance.bestMatch(from: matches)?.rawValue ?? "unknown"
-                let line = "\(self.choice.rawValue) app=\(app) override=\(window.appearance?.name.rawValue ?? "inherited") window=\(native) view=\(view) swiftui=\(self.scheme == .dark ? "dark" : "light")\n"
+                let applicationAppearance = NSApp.appearance?.name.rawValue ?? "inherited"
+                let nativeAppearance = window.effectiveAppearance.name.rawValue
+                let swiftContrast = self.swiftUIContrast == .increased ? "increased" : "standard"
+                let themeContrast = self.increasedForQA ? "increased" : swiftContrast
+                let line = "\(self.choice.rawValue) app=\(app) override=\(window.appearance?.name.rawValue ?? "inherited") window=\(native) view=\(view) swiftui=\(self.scheme == .dark ? "dark" : "light") appAppearance=\(applicationAppearance) windowAppearance=\(nativeAppearance) swiftuiContrast=\(swiftContrast) themeContrast=\(themeContrast)\n"
                 let url = URL(filePath: log)
                 let data = Data(line.utf8)
                 if let handle = try? FileHandle(forWritingTo: url) {
@@ -187,8 +195,8 @@ private struct ApplicationAppearance: NSViewRepresentable {
 }
 
 #if DEBUG
-// Capture the real, on-screen QA window at its native backing scale. This
-// stays inside the QA process and does not require screen recording access.
+// View-cache image for debug tooling. Use WindowServer captures to inspect
+// visual effects and composited materials.
 @MainActor
 enum QAWindowCapture {
     static func captureIfRequested(suffix: String? = nil) async {

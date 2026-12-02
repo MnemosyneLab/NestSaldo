@@ -387,7 +387,7 @@ struct LedgerScreen: View {
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(selected ? Color.accentColor.opacity(0.17) : .clear)
+            .themedSelection(selected)
             .overlay(alignment: .bottom) { recordSeparator.opacity(0.6) }
             .contentShape(.rect)
         }

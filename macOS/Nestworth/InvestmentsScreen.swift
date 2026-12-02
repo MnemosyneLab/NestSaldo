@@ -330,7 +330,7 @@ struct InvestmentsScreen: View {
                         }
                         .padding(9)
                         .frame(maxWidth: .infinity)
-                        .background(navigation.selectedID == row.id ? Color.accentColor.opacity(0.16) : .clear, in: .rect(cornerRadius: 8))
+                        .themedSelection(navigation.selectedID == row.id, cornerRadius: 8)
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)

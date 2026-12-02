@@ -555,11 +555,16 @@
 /* Settings preferences */
 "catalog.preferences.aboutDescription" = "一款以本地优先为理念、用于建立和维护个人或家庭资产负债表的财务桌面应用。";
 "catalog.preferences.accent" = "颜色主题";
-"catalog.preferences.accent.indigo" = "靛蓝";
-"catalog.preferences.accent.lavender" = "薰衣草";
+"catalog.preferences.accent.indigo" = "深靛蓝";
+"catalog.preferences.accent.lavender" = "雾紫";
 "catalog.preferences.accent.mint" = "薄荷";
 "catalog.preferences.accent.peach" = "蜜桃";
-"catalog.preferences.accent.sky" = "天空";
+"catalog.preferences.accent.sky" = "天空蓝";
+"catalog.preferences.themeSaveHint" = "保存后应用此主题。";
+"catalog.preferences.themeLegacy" = "已保存的旧配色";
+"catalog.preferences.accent.glacier_blue" = "冰川蓝";
+"catalog.preferences.accent.warm_copper" = "暖铜";
+"catalog.preferences.accent.system" = "系统默认";
 "catalog.preferences.appearance" = "外观模式";
 "catalog.preferences.baseCurrency" = "家庭本位币";
 "catalog.preferences.cancel" = "取消";

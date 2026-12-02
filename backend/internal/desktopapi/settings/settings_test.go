@@ -56,6 +56,7 @@ func TestSaveAndLoadRoundTrip(t *testing.T) {
 	service := newTestService(t)
 	updated := defaultDTO()
 	updated.Appearance = appsettings.AppearanceDark
+	updated.Accent = appsettings.AccentWarmCopper
 	updated.Language = appsettings.LanguageZhCN
 	if err := service.Save(updated); err != nil {
 		t.Fatalf("Save: %v", err)
@@ -64,8 +65,23 @@ func TestSaveAndLoadRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if loaded.Appearance != appsettings.AppearanceDark || loaded.Language != appsettings.LanguageZhCN {
-		t.Fatalf("loaded = %+v, want dark/zh-CN", loaded)
+	if loaded.Appearance != appsettings.AppearanceDark || loaded.Accent != appsettings.AccentWarmCopper || loaded.Language != appsettings.LanguageZhCN {
+		t.Fatalf("loaded = %+v, want dark/warm_copper/zh-CN", loaded)
+	}
+
+	invalid := loaded
+	invalid.Accent = "glacier-blue"
+	err = service.Save(invalid)
+	if err == nil {
+		t.Fatal("want a validation error for an unsupported accent ID")
+	}
+	wireErr, ok := apierror.Parse(err.Error())
+	if !ok || wireErr.Code != "validation" {
+		t.Fatalf("err = %v, want validation", err)
+	}
+	reopened, err := service.Load()
+	if err != nil || reopened != loaded {
+		t.Fatalf("invalid accent changed persisted preferences: %+v, %v", reopened, err)
 	}
 }
 
@@ -177,6 +193,7 @@ func TestResetRestoresDefaults(t *testing.T) {
 	want.LogFilePath = filepath.Join(filepath.Dir(settingsPath), "logs", "nestworth.log")
 	updated := defaultDTO()
 	updated.Appearance = appsettings.AppearanceDark
+	updated.Accent = appsettings.AccentGlacierBlue
 	if err := service.Save(updated); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
@@ -184,7 +201,7 @@ func TestResetRestoresDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Reset: %v", err)
 	}
-	if reset != want {
+	if reset != want || reset.Appearance != appsettings.AppearanceSystem || reset.Accent != appsettings.AccentSystem {
 		t.Fatalf("Reset() = %+v, want defaults", reset)
 	}
 	loaded, err := service.Load()

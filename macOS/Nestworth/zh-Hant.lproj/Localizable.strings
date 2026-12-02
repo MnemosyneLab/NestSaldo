@@ -555,11 +555,16 @@
 /* Settings preferences */
 "catalog.preferences.aboutDescription" = "一款以本地優先為理念、用於建立和維護個人或家庭資產負債表的財務桌面應用程式。";
 "catalog.preferences.accent" = "顏色主題";
-"catalog.preferences.accent.indigo" = "靛藍";
-"catalog.preferences.accent.lavender" = "薰衣草";
+"catalog.preferences.accent.indigo" = "深靛藍";
+"catalog.preferences.accent.lavender" = "霧紫";
 "catalog.preferences.accent.mint" = "薄荷";
 "catalog.preferences.accent.peach" = "蜜桃";
-"catalog.preferences.accent.sky" = "天空";
+"catalog.preferences.accent.sky" = "天空藍";
+"catalog.preferences.themeSaveHint" = "儲存後套用此主題。";
+"catalog.preferences.themeLegacy" = "已儲存的舊配色";
+"catalog.preferences.accent.glacier_blue" = "冰川藍";
+"catalog.preferences.accent.warm_copper" = "暖銅";
+"catalog.preferences.accent.system" = "系統預設";
 "catalog.preferences.appearance" = "外觀模式";
 "catalog.preferences.baseCurrency" = "家庭本位幣";
 "catalog.preferences.cancel" = "取消";

@@ -4,6 +4,7 @@ struct AssetSankeyChart: View {
     let data: AssetSankeyData
     let strings: AppLocalization
     @Binding var selection: String?
+    @Environment(\.themePalette) private var palette
     @State private var viewportWidth: CGFloat = AssetSankeyLayout.width
 
     @State private var position = ScrollPosition()
@@ -17,6 +18,7 @@ struct AssetSankeyChart: View {
     var body: some View {
         let width = max(AssetSankeyLayout.width, viewportWidth - 12)
         let layout = AssetSankeyLayout(data: data, width: width)
+        let branches = branchColors(layout)
         if layout.marks.isEmpty {
             Text(strings.catalog("catalog.sankey.empty")).foregroundStyle(.secondary)
         } else {
@@ -26,14 +28,14 @@ struct AssetSankeyChart: View {
                         for ribbon in layout.ribbons {
                             let path = ribbon.path
                             let selected = selection == ribbon.id
-                            let tint = color(ribbon.branch)
+                            let tint = branches[ribbon.branch] ?? palette.chartNeutral
                             context.fill(path, with: .color(tint.opacity(selected ? 0.55 : 0.20)))
                             if selected {
                                 context.stroke(path, with: .color(tint), lineWidth: 1.5)
                             }
                         }
                         for mark in layout.marks {
-                            context.fill(Path(mark.rect), with: .color(color(mark.branch)))
+                            context.fill(Path(mark.rect), with: .color(branches[mark.branch] ?? palette.chartNeutral))
                         }
                     }
                     .accessibilityHidden(true)
@@ -47,7 +49,7 @@ struct AssetSankeyChart: View {
                         .accessibilityHidden(true)
                     HStack(spacing: 0) {
                         ForEach(Array(headers.enumerated()), id: \.offset) { _, header in
-                            Text(header).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            Text(header).font(.caption.weight(.semibold)).foregroundStyle(palette.chartText)
                                 .frame(width: width / 4, alignment: .leading)
                         }
                     }
@@ -92,7 +94,7 @@ struct AssetSankeyChart: View {
                 .padding(.vertical, 2)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 3))
                 .overlay {
-                    if selected { RoundedRectangle(cornerRadius: 3).strokeBorder(.primary, lineWidth: 1) }
+                    if selected { RoundedRectangle(cornerRadius: 3).strokeBorder(palette.selectionOutline, lineWidth: 1) }
                 }
         }
         .buttonStyle(.plain)
@@ -105,13 +107,11 @@ struct AssetSankeyChart: View {
         .position(x: mark.rect.maxX + (columnWidth - 15) / 2 + 2, y: mark.rect.midY)
     }
 
-    private func color(_ branch: String) -> Color {
-        switch branch {
-        case "cash": .teal
-        case "stock": .indigo
-        case "bond": .orange
-        default: .blue
-        }
+    private func branchColors(_ layout: AssetSankeyLayout) -> [String: Color] {
+        let classes = layout.marks.filter { $0.node.level == .assetClass }
+        return Dictionary(classes.enumerated().map { index, mark in
+            (mark.branch, palette.categorySeries(index))
+        }, uniquingKeysWith: { first, _ in first })
     }
 }
 

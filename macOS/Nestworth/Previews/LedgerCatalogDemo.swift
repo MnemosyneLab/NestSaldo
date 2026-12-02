@@ -166,6 +166,7 @@ struct LedgerCatalogDemo: View {
             HStack {
                 Spacer()
                 Button(text("done")) { detail = nil }
+                    .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("catalog-ledger-close-detail")
             }

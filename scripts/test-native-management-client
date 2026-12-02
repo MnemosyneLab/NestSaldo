@@ -2,7 +2,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
-kind="${1:?expected accounts, activity, investments, maintenance, wealth-history, asset-changes, return-analysis, directory, local-data, preferences or external-mcp}"
+kind="${1:?expected accounts, activity, investments, maintenance, wealth-history, asset-changes, return-analysis, directory, local-data, preferences, themes or external-mcp}"
 app="$root/macOS/Nestworth"
 scenarios=(complete empty)
 mutation_scenario=complete
@@ -56,6 +56,11 @@ case "$kind" in
         source=PreferencesBridgeChecks
         clients=("$app/DirectoryClient.swift" "$app/PreferencesClient.swift")
         cases=(mutate reopen removed empty) ;;
+    themes)
+        source=PreferencesBridgeChecks
+        clients=("$app/PreferencesClient.swift")
+        scenarios=(complete)
+        cases=(themes themes-reopen themes-reopen-legacy themes-reopen-reset) ;;
     external-mcp)
         source=ExternalMCPBridgeChecks
         clients=("$app/ExternalMCPClient.swift")
@@ -103,10 +108,13 @@ run_checks() {
         (cd "$root/backend" && "${GO_EXECUTABLE:-go}" run -mod=readonly ./cmd/native-overview-qa-seed \
             -dir "$run/$scenario" -scenario "$scenario") > "$run/$scenario.json"
     done
+    if [[ "$kind" == themes ]]; then
+        mv "$run/complete/preferences.json" "$run/complete/seeded-preferences.json"
+    fi
     "$root/scripts/build-native-bridge" "$build"
     xcrun swiftc -swift-version 6 -parse-as-library -sdk "$SDKROOT" -module-cache-path "$build/modules" \
         -import-objc-header "$root/bridge/include/NestworthBridge.h" \
-        "$app/Localization.swift" "$app/OverviewModels.swift" "$app/Components/Foundation/ProductPresentation.swift" \
+        "$app/Localization.swift" "$app/OverviewModels.swift" "$app/Components/Foundation/ThemePalette.swift" "$app/Components/Foundation/ProductPresentation.swift" \
         "$app/Components/Inputs/InputModels.swift" "$app/Components/Charts/FinancialChartData.swift" \
         "$app/Components/DataDisplay/FinancialText.swift" "$app/BridgeClient.swift" "${clients[@]}" \
         "$root/macOS/Checks/$source.swift" "$build/libnestworth.a" \

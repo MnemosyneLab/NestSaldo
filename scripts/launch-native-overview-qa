@@ -10,6 +10,8 @@ appearance="${3:-saved}"
 window="${4:-normal}"
 case "$appearance" in saved) appearance="" ;; system|light|dark) ;; *) exit 2 ;; esac
 case "$window" in normal|narrow) ;; *) exit 2 ;; esac
+contrast="${NESTWORTHUI_QA_CONTRAST:-}"
+case "$contrast" in ""|increased) ;; *) exit 2 ;; esac
 
 plist="$app/Contents/Info.plist"
 read_plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist"; }
@@ -50,4 +52,5 @@ PY
     --env "NESTWORTHUI_QA_WINDOW=$window" \
     --env "NESTWORTHUI_QA_CAPTURE_PATH=${NESTWORTHUI_QA_CAPTURE_PATH:-}" \
     --env "NESTWORTHUI_QA_SYSTEM_APPEARANCE=${NESTWORTHUI_QA_SYSTEM_APPEARANCE:-}" \
+    --env "NESTWORTHUI_QA_CONTRAST=$contrast" \
     --env "NESTWORTHUI_QA_APPEARANCE_LOG=${NESTWORTHUI_QA_APPEARANCE_LOG:-}"

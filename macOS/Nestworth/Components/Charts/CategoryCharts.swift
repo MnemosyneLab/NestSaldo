@@ -10,6 +10,7 @@ struct CategoryBarChart: View {
     let orientation: CategoryChartOrientation
     let strings: AppLocalization
     @Binding var selection: String?
+    @Environment(\.themePalette) private var palette
 
     @ViewBuilder
     var body: some View {
@@ -51,13 +52,13 @@ struct CategoryBarChart: View {
                     RuleMark(y: .value(amount, 0.0))
                 }
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(palette.chartNeutral)
             .accessibilityHidden(true)
 
-            ForEach(rows) { row in
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 if let value = row.coordinate {
                     Plot { mark(row, value: value) }
-                        .foregroundStyle(CategoryChartStyle.tint(row, selection: selection))
+                        .foregroundStyle(CategoryChartStyle.tint(row, color: palette.categorySeries(index), selection: selection))
                         .annotation(position: .overlay) {
                             if row.state == .provisional {
                                 Image(systemName: "clock.fill")
@@ -89,12 +90,12 @@ struct CategoryBarChart: View {
     private var numberAxis: some AxisContent {
         let percent = rows.contains { $0.percentage != nil }
         return AxisMarks(values: .automatic(desiredCount: 4)) { value in
-            AxisGridLine()
-            AxisTick()
+            AxisGridLine().foregroundStyle(palette.chartGrid)
+            AxisTick().foregroundStyle(palette.chartGrid)
             AxisValueLabel {
                 if let number = value.as(Double.self) {
                     Text(number.formatted(.number.locale(strings.locale)) + (percent ? "%" : ""))
-                        .monospacedDigit()
+                        .monospacedDigit().foregroundStyle(palette.chartText)
                 }
             }
         }
@@ -106,6 +107,7 @@ struct CategoryBarChart: View {
                 if let id = value.as(String.self), let label = labels[id] {
                     Text(label)
                         .lineLimit(1)
+                        .foregroundStyle(palette.chartText)
                         .frame(maxWidth: orientation == .horizontal ? 116 : 74)
                         .help(label)
                 }
@@ -119,6 +121,7 @@ struct CategoryDonutChart: View {
     let side: CategoryDonutSide
     let strings: AppLocalization
     @Binding var selection: String?
+    @Environment(\.themePalette) private var palette
 
     private typealias Slice = CategoryDonutPlot.Slice
 
@@ -152,11 +155,11 @@ struct CategoryDonutChart: View {
     }
 
     private func sectors(_ slices: [Slice]) -> some View {
-        Chart(slices) { slice in
+        Chart(Array(slices.enumerated()), id: \.element.id) { index, slice in
             SectorMark(angle: .value(strings.text(.composition), slice.sectorSize),
                        innerRadius: .ratio(0.60), angularInset: 1.4)
                 .cornerRadius(3)
-                .foregroundStyle(CategoryChartStyle.tint(slice.row, selection: selection))
+                .foregroundStyle(CategoryChartStyle.tint(slice.row, color: palette.categorySeries(index), selection: selection))
                 .accessibilityLabel(slice.row.label)
                 .accessibilityValue(CategoryChartStyle.valueLabel(slice.row, strings: strings))
         }
@@ -173,7 +176,7 @@ struct CategoryDonutChart: View {
     }
 
     private func legend(_ slices: [Slice]) -> some View {
-        ForEach(slices) { slice in
+        ForEach(Array(slices.enumerated()), id: \.element.id) { index, slice in
             Button {
                 selection = selection == slice.id ? nil : slice.id
             } label: {
@@ -188,7 +191,7 @@ struct CategoryDonutChart: View {
                     }
                 } icon: {
                     Circle()
-                        .fill(CategoryChartStyle.tint(slice.row, selection: selection))
+                        .fill(CategoryChartStyle.tint(slice.row, color: palette.categorySeries(index), selection: selection))
                         .frame(width: 8, height: 8)
                 }
             }
@@ -213,12 +216,9 @@ struct CategoryDonutChart: View {
 }
 
 private enum CategoryChartStyle {
-    static func tint(_ row: FinancialChartRow, selection: String?) -> Color {
-        let palette: [Color] = [.blue, .teal, .indigo, .orange, .green, .purple,
-                                .pink, .cyan, .mint, .brown, .yellow, .red]
-        let index = row.id.utf8.reduce(0) { ($0 * 31 + Int($1)) % palette.count }
+    static func tint(_ row: FinancialChartRow, color: Color, selection: String?) -> Color {
         let qualityOpacity = row.state == .provisional ? 0.58 : 1
-        return palette[index].opacity(qualityOpacity * (selection == nil || selection == row.id ? 1 : 0.32))
+        return color.opacity(qualityOpacity * (selection == nil || selection == row.id ? 1 : 0.32))
     }
 
     static func valueLabel(_ row: FinancialChartRow, strings: AppLocalization) -> String {

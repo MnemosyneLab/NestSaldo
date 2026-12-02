@@ -10,6 +10,7 @@ struct DailyTrendChart: View {
     @Binding var selection: String?
     var accessibilityID = "net-worth-chart"
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.themePalette) private var palette
 
     var body: some View {
         GeometryReader { geometry in
@@ -29,7 +30,7 @@ struct DailyTrendChart: View {
                             LineMark(x: .value(strings.text(.chartDate), point.date), y: .value(valueTitle, value),
                                      series: .value(strings.text(.chartSegment), point.segment))
                                 .lineStyle(StrokeStyle(lineWidth: 2.25, lineCap: .round))
-                                .foregroundStyle(ProductTone.success.color(in: colorScheme))
+                                .foregroundStyle(palette.series)
                                 .symbol(.circle)
                                 .symbolSize(20)
                         } else {
@@ -43,7 +44,7 @@ struct DailyTrendChart: View {
                 }
                 if let point = points.first(where: { $0.id == selection }) {
                     RuleMark(x: .value(strings.text(.chartDate), point.date))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.selectionOutline)
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                         .accessibilityHidden(true)
                 }
@@ -62,15 +63,16 @@ struct DailyTrendChart: View {
                     case ticks.count - 1: .topTrailing
                     default: .top
                     }
-                    AxisGridLine()
+                    AxisGridLine().foregroundStyle(palette.chartGrid)
                     AxisValueLabel(format: format, centered: false, anchor: anchor,
                                    collisionResolution: .greedy(minimumSpacing: 8))
+                        .foregroundStyle(palette.chartText)
                 }
             }
             .chartYAxis {
                 AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) {
-                    AxisGridLine()
-                    AxisValueLabel()
+                    AxisGridLine().foregroundStyle(palette.chartGrid)
+                    AxisValueLabel().foregroundStyle(palette.chartText)
                 }
             }
             .accessibilityLabel(accessibilityTitle)

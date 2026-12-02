@@ -619,7 +619,7 @@ struct AssetChangesScreen: View {
             .padding(.vertical, 5)
             .padding(.horizontal, 7)
             .contentShape(Rectangle())
-            .background(chosen ? Color.accentColor.opacity(0.12) : Color.clear, in: .rect(cornerRadius: 5))
+            .themedSelection(chosen, cornerRadius: 5)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(chosen ? .isSelected : [])
