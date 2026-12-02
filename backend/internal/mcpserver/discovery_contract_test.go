@@ -82,7 +82,8 @@ func discoveryContractHashes(t *testing.T, tools []*mcp.Tool) map[string]string 
 	return hashes
 }
 
-func TestExternalDiscoveryContractSnapshot(t *testing.T) {
+func loadDiscoveryContract(t *testing.T) discoveryContract {
+	t.Helper()
 	raw, err := os.ReadFile(discoveryContractGolden)
 	if err != nil {
 		t.Fatal(err)
@@ -94,6 +95,11 @@ func TestExternalDiscoveryContractSnapshot(t *testing.T) {
 	if len(golden) != 2 || golden[ReadOnly] == nil || golden[ReadWrite] == nil {
 		t.Fatal("discovery fixture must cover exactly read_only and read_write")
 	}
+	return golden
+}
+
+func TestExternalDiscoveryContractSnapshot(t *testing.T) {
+	golden := loadDiscoveryContract(t)
 	for _, mode := range []string{ReadOnly, ReadWrite} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
