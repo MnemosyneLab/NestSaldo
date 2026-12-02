@@ -29,6 +29,7 @@ struct AppSidebar: View {
     @Namespace private var navigationSpace
     @State private var rowFrames: [SidebarPage: CGRect] = [:]
     @State private var visibleNavigation = CGRect.zero
+    @State private var hoveredPage: SidebarPage?
     @GestureState private var drag: SidebarDrag?
     @Environment(\.accessibilityShowBorders) private var showControlBorders
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -608,7 +609,13 @@ struct AppSidebar: View {
                             }
                         }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SidebarRowFeedback(hovered: hoveredPage == page, selected: selected,
+                                                dragging: drag != nil, reduceMotion: reduceMotion,
+                                                highlight: palette.accent))
+                .onHover { inside in
+                    if inside { hoveredPage = page }
+                    else if hoveredPage == page { hoveredPage = nil }
+                }
                 .onGeometryChange(for: CGRect.self) { [navigationSpace] proxy in
                     proxy.frame(in: .named(navigationSpace))
                 } action: { frame in
@@ -667,6 +674,33 @@ private enum SidebarMode {
 
     var sidebarWidth: CGFloat {
         self == .rail ? Self.railWidth : Self.expandedWidth
+    }
+}
+
+private struct SidebarRowFeedback: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    let hovered: Bool
+    let selected: Bool
+    let dragging: Bool
+    let reduceMotion: Bool
+    let highlight: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = isEnabled && configuration.isPressed && !dragging
+        let hovering = isEnabled && hovered && !dragging
+        let opacity = pressed ? 0.17 : hovering ? (selected ? 0.07 : 0.10) : 0
+        return configuration.label
+            .background {
+                Capsule()
+                    .fill(highlight.opacity(opacity))
+                    .scaleEffect(x: pressed && !reduceMotion ? 1.025 : 1,
+                                 y: pressed && !reduceMotion ? 1.09 : 1)
+                    .animation(reduceMotion || dragging ? nil : .easeOut(duration: 0.13), value: pressed)
+                    .animation(reduceMotion || dragging ? nil : .easeOut(duration: 0.13), value: hovering)
+                    .transaction { if dragging { $0.animation = nil } }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
     }
 }
 
