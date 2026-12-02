@@ -33,7 +33,7 @@ enum LedgerActivityBridgeChecks {
         guard CommandLine.arguments.count == 2,
               environment["NESTWORTHUI_DATABASE_PATH"] != nil, environment["NESTWORTHUI_SETTINGS_PATH"] != nil,
               let paths = LedgerPaths(environment: environment) else {
-            throw ActivityCheckFailure(description: "Run with scripts/test-native-ledger-activity and its isolated ledgers.")
+            throw ActivityCheckFailure(description: "Run with scripts/tests/test-native-ledger-activity and its isolated ledgers.")
         }
         defer { ManagementConnection.shared.close() }
         switch CommandLine.arguments[1] {

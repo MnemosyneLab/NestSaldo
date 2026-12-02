@@ -11,7 +11,7 @@ enum OverviewBridgeChecks {
         guard CommandLine.arguments.count == 2, environment["NESTWORTHUI_DATABASE_PATH"] != nil,
               environment["NESTWORTHUI_SETTINGS_PATH"] != nil,
               let paths = LedgerPaths(environment: environment) else {
-            throw OverviewCheckFailure(description: "Use scripts/test-native-overview-parity with isolated ledgers.")
+            throw OverviewCheckFailure(description: "Use scripts/tests/test-native-overview-parity with isolated ledgers.")
         }
         defer { ManagementConnection.shared.close() }
         let page = try await BridgeClient.load(paths: paths)

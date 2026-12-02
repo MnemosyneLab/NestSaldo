@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd -P)"
+root="$(cd "$(dirname "$0")/../.." && pwd -P)"
 kind="${1:?expected overview, accounts, activity, investments, maintenance, wealth-history, asset-changes, return-analysis, directory, local-data, preferences, themes or external-mcp}"
 app="$root/macOS/Nestworth"
 scenarios=(complete empty)
@@ -117,7 +117,7 @@ run_checks() {
     if [[ "$kind" == themes ]]; then
         mv "$run/complete/preferences.json" "$run/complete/seeded-preferences.json"
     fi
-    "$root/scripts/build-native-bridge" "$build"
+    "$root/scripts/build/build-native-bridge" "$build"
     xcrun swiftc -swift-version 6 -parse-as-library -sdk "$SDKROOT" -module-cache-path "$build/modules" \
         -import-objc-header "$root/bridge/include/NestworthBridge.h" \
         "$app/Localization.swift" "$app/OverviewModels.swift" "$app/Components/Foundation/ThemePalette.swift" "$app/Components/Foundation/ProductPresentation.swift" \

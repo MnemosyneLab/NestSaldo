@@ -86,7 +86,7 @@ native app's minimum macOS version remains 27.0.
 From the repository root, run:
 
 ```sh
-scripts/build-native-bridge "$PWD/.build/native-bridge"
+scripts/build/build-native-bridge "$PWD/.build/native-bridge"
 ```
 
 The script targets Apple silicon and defaults to macOS 27.0. It writes

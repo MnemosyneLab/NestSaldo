@@ -7,7 +7,7 @@ final class OnboardingUITests: XCTestCase {
     }
 
     private func environment(_ key: String) throws -> String {
-        try XCTUnwrap(ProcessInfo.processInfo.environment[key], "Run scripts/test-native-onboarding.")
+        try XCTUnwrap(ProcessInfo.processInfo.environment[key], "Run scripts/tests/test-native-onboarding.")
     }
 
     @MainActor private func start() throws -> XCUIApplication {

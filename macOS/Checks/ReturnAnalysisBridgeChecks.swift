@@ -18,7 +18,7 @@ enum ReturnAnalysisBridgeChecks {
         guard CommandLine.arguments.count == 2,
               environment["NESTWORTHUI_DATABASE_PATH"] != nil, environment["NESTWORTHUI_SETTINGS_PATH"] != nil,
               let paths = LedgerPaths(environment: environment) else {
-            throw ReturnCheckFailure(description: "Use scripts/test-native-return-analysis with isolated ledgers.")
+            throw ReturnCheckFailure(description: "Use scripts/tests/test-native-return-analysis with isolated ledgers.")
         }
         defer { ManagementConnection.shared.close() }
         let context = try await ReturnAnalysisClient.context(paths)

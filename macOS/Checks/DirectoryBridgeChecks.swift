@@ -11,7 +11,7 @@ enum DirectoryBridgeChecks {
     static func main() async throws {
         guard CommandLine.arguments.count == 2,
               let paths = LedgerPaths(environment: ProcessInfo.processInfo.environment) else {
-            throw CheckFailure("Run with scripts/test-native-directory to generate isolated fixtures")
+            throw CheckFailure("Run with scripts/tests/test-native-directory to generate isolated fixtures")
         }
         defer { ManagementConnection.shared.close() }
         switch CommandLine.arguments[1] {

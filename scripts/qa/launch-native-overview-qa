@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
-process="$root/scripts/native-overview-qa-process.swift"
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+process="$root/scripts/qa/native-overview-qa-process.swift"
 if [[ -z "${NESTWORTHUI_QA_RUN_OWNER:-}" ]]; then exec "$process" lock "$0" "$@"; fi
 app="${1:?usage: launch-native-overview-qa APP_PATH SEED_DIRECTORY [system|light|dark|saved] [normal|narrow]}"
 seed="${2:?pass a directory created by native-overview-qa-seed}"
