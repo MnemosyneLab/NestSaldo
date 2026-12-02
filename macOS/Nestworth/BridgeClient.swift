@@ -1,6 +1,6 @@
 import Foundation
 
-struct LedgerPaths: Equatable, Sendable {
+struct LedgerPaths: Hashable, Sendable {
     let database: String
     let settings: String
 

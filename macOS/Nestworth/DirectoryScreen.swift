@@ -11,14 +11,19 @@ private struct DirectoryForm: Identifiable {
     let existing: DirectoryEntry?
 }
 
+@MainActor
+final class DirectoryNavigation: ObservableObject {
+    @Published var kind: DirectoryKind = .member
+    @Published var queries: [DirectoryKind: String] = [:]
+    @Published var archiveFilters: [DirectoryKind: Bool] = [:]
+    @Published var selection: [DirectoryKind: String] = [:]
+}
+
 struct DirectoryScreen: View {
     let paths: LedgerPaths?
     let strings: AppLocalization
     let openAccount: (String) -> Void
-    @State private var kind: DirectoryKind = .member
-    @State private var queries: [DirectoryKind: String] = [:]
-    @State private var archiveFilters: [DirectoryKind: Bool] = [:]
-    @State private var selection: [DirectoryKind: String] = [:]
+    @ObservedObject var navigation: DirectoryNavigation
     @State private var reading: DirectoryScope?
     @State private var data: DirectoryPageData?
     @State private var readError = false
@@ -34,25 +39,25 @@ struct DirectoryScreen: View {
     private var editing: Bool { form != nil || archiveTarget != nil || mutating }
 
     private var scope: DirectoryScope {
-        DirectoryScope(kind: kind, includeArchived: archiveFilters[kind] ?? false, revision: revision)
+        DirectoryScope(kind: navigation.kind, includeArchived: navigation.archiveFilters[navigation.kind] ?? false, revision: revision)
     }
     private var currentData: DirectoryPageData? { reading == scope ? data : nil }
     private var query: Binding<String> {
-        Binding(get: { queries[kind] ?? "" }, set: { queries[kind] = $0 })
+        Binding(get: { navigation.queries[navigation.kind] ?? "" }, set: { navigation.queries[navigation.kind] = $0 })
     }
     private var includeArchived: Binding<Bool> {
-        Binding(get: { archiveFilters[kind] ?? false }, set: { archiveFilters[kind] = $0 })
+        Binding(get: { navigation.archiveFilters[navigation.kind] ?? false }, set: { navigation.archiveFilters[navigation.kind] = $0 })
     }
     private var selected: Binding<String?> {
-        Binding(get: { selection[kind] }, set: { selection[kind] = $0 })
+        Binding(get: { navigation.selection[navigation.kind] }, set: { navigation.selection[navigation.kind] = $0 })
     }
 
     var body: some View {
         Group {
             if let paths {
                 VStack(alignment: .leading, spacing: 14) {
-                    PageHeader(title: strings.text(.directory), subtitle: strings.directory("description")) {}
-                    Picker(strings.text(.directory), selection: $kind) {
+                    Text(strings.directory("description")).font(.subheadline).foregroundStyle(.secondary)
+                    Picker(strings.text(.directory), selection: $navigation.kind) {
                         ForEach(DirectoryKind.allCases, id: \.self) { item in
                             Text(strings.directory("kind." + item.rawValue)).tag(item)
                         }
@@ -90,15 +95,15 @@ struct DirectoryScreen: View {
                         revision += 1
                     }
                 }
-                .onChange(of: kind) {
+                .onChange(of: navigation.kind) {
                     detailID = nil
                     notice = nil
                     actionError = nil
                 }
                 .sheet(item: $form) { form in
                     if let data = currentData {
-                        DirectoryEditor(paths: paths, kind: kind, existing: form.existing, data: data, strings: strings) { entry in
-                            selection[kind] = entry.id
+                        DirectoryEditor(paths: paths, kind: navigation.kind, existing: form.existing, data: data, strings: strings) { entry in
+                            navigation.selection[navigation.kind] = entry.id
                             updated(form.existing == nil ? "created" : "saved", name: entry.name)
                         }
                     }
@@ -133,7 +138,7 @@ struct DirectoryScreen: View {
     }
 
     private func list(_ data: DirectoryPageData, paths: LedgerPaths) -> some View {
-        let filter = (queries[kind] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let filter = (navigation.queries[navigation.kind] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let rows = data.entries.filter { filter.isEmpty || $0.name.range(
             of: filter, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: strings.locale
         ) != nil }
@@ -149,11 +154,11 @@ struct DirectoryScreen: View {
             .disabled(mutating)
             if rows.isEmpty {
                 ProductStateView(title: strings.directory(filter.isEmpty ? "empty" : "noMatches"), symbol: "person.2",
-                                 detail: filter.isEmpty ? strings.directory("empty." + kind.rawValue) : strings.directory("searchHint")) {
+                                 detail: filter.isEmpty ? strings.directory("empty." + navigation.kind.rawValue) : strings.directory("searchHint")) {
                     if !filter.isEmpty {
-                        Button(strings.directory("clearSearch")) { queries[kind] = "" }
+                        Button(strings.directory("clearSearch")) { navigation.queries[navigation.kind] = "" }
                     } else if !includeArchived.wrappedValue {
-                        Button(strings.directory("showArchived")) { archiveFilters[kind] = true }
+                        Button(strings.directory("showArchived")) { navigation.archiveFilters[navigation.kind] = true }
                     }
                 }
                 .frame(maxHeight: .infinity)
@@ -210,7 +215,7 @@ struct DirectoryScreen: View {
     }
     private var addButton: some View {
         Button { form = DirectoryForm(existing: nil) } label: {
-            Label(strings.directory("add." + kind.rawValue), systemImage: "plus")
+            Label(strings.directory("add." + navigation.kind.rawValue), systemImage: "plus")
         }
         .buttonStyle(.borderedProminent)
         .accessibilityIdentifier("directory-add")
@@ -225,7 +230,7 @@ struct DirectoryScreen: View {
                 Button {
                     detailID = nil
                 } label: {
-                    Label(strings.directory("back." + kind.rawValue), systemImage: "chevron.backward")
+                    Label(strings.directory("back." + navigation.kind.rawValue), systemImage: "chevron.backward")
                 }
                 .accessibilityIdentifier("directory-back")
                 SectionPanel {
@@ -244,7 +249,7 @@ struct DirectoryScreen: View {
                             .disabled(mutating)
                     }
                 }
-                if kind == .institution {
+                if navigation.kind == .institution {
                     DirectoryInstitutionAccounts(paths: paths, id: entry.id, strings: strings, openAccount: openAccount)
                         .id(entry.id)
                 }
@@ -276,7 +281,7 @@ struct DirectoryScreen: View {
         Task { @MainActor in
             defer { mutating = false }
             do {
-                _ = try await DirectoryClient.setArchived(paths: paths, kind: kind, id: entry.id, archived: !entry.archived)
+                _ = try await DirectoryClient.setArchived(paths: paths, kind: navigation.kind, id: entry.id, archived: !entry.archived)
                 if !entry.archived && !includeArchived.wrappedValue { detailID = nil }
                 updated(entry.archived ? "restoredNotice" : "archivedNotice", name: entry.name)
             } catch {

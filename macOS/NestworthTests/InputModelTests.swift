@@ -130,3 +130,36 @@ final class InputModelTests: XCTestCase {
         }
     }
 }
+
+extension InputModelTests {
+    func testNavigationHistoryRetainsLatestStateAndRemovesForwardBranch() {
+        struct Visit: Equatable {
+            let destination: String
+            var scroll: String? = nil
+        }
+        let overview = Visit(destination: "overview")
+        let accounts = Visit(destination: "accounts")
+        let account = Visit(destination: "account")
+        let ledger = Visit(destination: "ledger")
+        let same: (Visit, Visit) -> Bool = { $0.destination == $1.destination }
+        var history = NavigationHistory<Visit>()
+
+        XCTAssertNil(history.previous)
+        XCTAssertNil(history.next)
+        history.update(overview, then: accounts, same: same)
+        let scrolledAccounts = Visit(destination: "accounts", scroll: "last-row")
+        history.update(accounts, then: scrolledAccounts, same: same)
+        XCTAssertEqual(history.entries.count, 2)
+        history.update(scrolledAccounts, then: account, same: same)
+        history.update(account, then: ledger, same: same)
+        XCTAssertEqual(history.move(-1, saving: ledger), account)
+        XCTAssertEqual(history.move(-1, saving: account), scrolledAccounts)
+        XCTAssertEqual(history.move(1, saving: scrolledAccounts), account)
+        XCTAssertEqual(history.next, ledger)
+
+        let investments = Visit(destination: "investments")
+        history.update(account, then: investments, same: same)
+        XCTAssertNil(history.next)
+        XCTAssertEqual(history.entries, [overview, scrolledAccounts, account, investments])
+    }
+}

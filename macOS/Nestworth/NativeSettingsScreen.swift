@@ -19,7 +19,7 @@ extension AppLocalization {
     }
 }
 
-private enum PreferenceSection: String, CaseIterable {
+enum PreferenceSection: String, CaseIterable {
     case general, market, mcp, data, diagnostics, about
 }
 
@@ -27,7 +27,7 @@ struct NativeSettingsScreen: View {
     let paths: LedgerPaths?
     let strings: AppLocalization
     @EnvironmentObject private var preferences: WindowPreferences
-    @State private var section: PreferenceSection = .general
+    @Binding var section: PreferenceSection
     @State private var snapshot: PreferencesSnapshot?
     @State private var changes: [String: String] = [:]
     @State private var loading = true
@@ -44,19 +44,12 @@ struct NativeSettingsScreen: View {
     @State private var removeKey = false
     @State private var copied = false
 
-    init(paths: LedgerPaths?, strings: AppLocalization, initiallyShowingMarket: Bool = false) {
-        self.paths = paths
-        self.strings = strings
-        _section = State(initialValue: initiallyShowingMarket ? .market : .general)
-    }
-
     private var locksNavigation: Bool { busy || childBusy || resetting || removeKey }
 
     var body: some View {
         Group {
             if let paths {
                 VStack(alignment: .leading, spacing: 12) {
-                    PageHeader(title: strings.text(.settings)) {}
                     ViewThatFits(in: .horizontal) {
                         sectionPicker.pickerStyle(.segmented).fixedSize()
                         sectionPicker.pickerStyle(.menu)

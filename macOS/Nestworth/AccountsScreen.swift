@@ -35,6 +35,8 @@ struct AccountsScreen: View {
     @ObservedObject var navigation: AccountsNavigation
     let openLedger: (String, String?) -> Void
     let openInvestments: (String) -> Void
+    let selectAccount: (String, String) -> Void
+    let showAccountList: () -> Void
 
     private struct Query: Equatable {
         let filter: LedgerAccountFilter
@@ -270,7 +272,7 @@ struct AccountsScreen: View {
     private func accountRow(_ row: LedgerAccountRow) -> some View {
         let selected = row.id == navigation.selectedID
         return Button {
-            navigation.open(row.id)
+            selectAccount(row.id, row.account.name)
         } label: {
             HStack(alignment: .center, spacing: 8) {
                 EntityIcon(artwork: artwork(row.account))
@@ -355,9 +357,7 @@ struct AccountsScreen: View {
         VStack(spacing: 0) {
             if compact {
                 HStack {
-                    Button {
-                        navigation.showCompactDetail = false
-                    } label: {
+                    Button(action: showAccountList) {
                         Label(strings.text(.accounts), systemImage: "chevron.backward")
                     }
                     .accessibilityIdentifier("account-detail-back")

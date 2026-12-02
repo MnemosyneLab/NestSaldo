@@ -1684,3 +1684,8 @@
 "catalog.maintenance.issue.fx_pending_publication" = "為替レートの公開待ち";
 "catalog.maintenance.reason.fx_pending_publication" = "提供元の参照時刻に達していません。";
 "catalog.maintenance.reason.fx_opening_reference" = "台帳の開始日より前に公開された参考レートが必要です。";
+
+"navigation.back" = "戻る";
+"navigation.forward" = "進む";
+"navigation.back.to" = "%@に戻る";
+"navigation.forward.to" = "%@に進む";

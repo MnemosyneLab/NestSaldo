@@ -74,6 +74,7 @@ struct NestworthApp: App {
                             else if preferences.appearanceOverride != nil { preferences.appearanceOverride = value }
                             else { appearance = value }
                         }), paths: paths, strings: strings, settingsRequest: settingsRequest)
+                        .id(paths)
                     }
                 }
                     .environmentObject(preferences)

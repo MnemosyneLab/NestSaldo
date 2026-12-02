@@ -35,7 +35,10 @@ final class LedgerNavigation: ObservableObject {
         instrumentID = nil
         selection = nil
         showDetail = false
-        if let kind { createRequest = CreateRequest(accountID: id, kind: kind) }
+        activityKind = nil
+        range = nil
+        scrollID = nil
+        createRequest = kind.map { CreateRequest(accountID: id, kind: $0) }
     }
 
     func open(instrument id: String, activityID: String?) {
@@ -45,6 +48,8 @@ final class LedgerNavigation: ObservableObject {
         range = nil
         selection = activityID
         showDetail = activityID != nil
+        createRequest = nil
+        scrollID = activityID
     }
 
     func openHistory(account: String?, instrument: String?, range: LedgerDayRange, activityID: String? = nil, kind: String? = nil) {
@@ -81,6 +86,7 @@ struct LedgerScreen: View {
     @ObservedObject var navigation: LedgerNavigation
     let openAccount: (String) -> Void
     let openInstrument: (String) -> Void
+    let selectActivity: (String) -> Void
 
     private struct Query: Equatable {
         let filter: LedgerFilter
@@ -376,7 +382,7 @@ struct LedgerScreen: View {
         let account = accountsLabel(activity)
         let amounts = amountLines(activity)
         let selected = navigation.selection == activity.id
-        return Button { navigation.select(activity.id) } label: {
+        return Button { selectActivity(activity.id) } label: {
             Group {
                 if compact {
                     ViewThatFits(in: .horizontal) {
@@ -541,11 +547,11 @@ struct LedgerScreen: View {
             }
         }
         if let id = activity.reversesActivityId {
-            Button(strings.ledger("original")) { navigation.select(id) }
+            Button(strings.ledger("original")) { selectActivity(id) }
                 .buttonStyle(.link)
         }
         if let id = selection.reversedById {
-            Button(strings.ledger("reversal")) { navigation.select(id) }.buttonStyle(.link)
+            Button(strings.ledger("reversal")) { selectActivity(id) }.buttonStyle(.link)
         }
         if activity.correctionGroupId != nil {
             StatusBadge(label: strings.ledger("correction"), symbol: "arrow.trianglehead.clockwise", tone: .neutral)

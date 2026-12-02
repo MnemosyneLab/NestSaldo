@@ -1687,3 +1687,8 @@
 "catalog.maintenance.issue.fx_pending_publication" = "Exchange rate pending publication";
 "catalog.maintenance.reason.fx_pending_publication" = "The source reference is not eligible yet.";
 "catalog.maintenance.reason.fx_opening_reference" = "A published reference before the ledger start is required.";
+
+"navigation.back" = "Back";
+"navigation.forward" = "Forward";
+"navigation.back.to" = "Back to %@";
+"navigation.forward.to" = "Forward to %@";

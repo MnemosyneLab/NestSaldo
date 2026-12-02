@@ -1687,3 +1687,8 @@
 "catalog.maintenance.issue.fx_pending_publication" = "匯率待發布";
 "catalog.maintenance.reason.fx_pending_publication" = "尚未到此匯率的來源參考時間。";
 "catalog.maintenance.reason.fx_opening_reference" = "需要帳本起始日前已發布的參考匯率。";
+
+"navigation.back" = "返回";
+"navigation.forward" = "前進";
+"navigation.back.to" = "返回%@";
+"navigation.forward.to" = "前進到%@";

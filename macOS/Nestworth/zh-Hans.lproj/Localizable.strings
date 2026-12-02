@@ -1687,3 +1687,8 @@
 "catalog.maintenance.issue.fx_pending_publication" = "汇率待发布";
 "catalog.maintenance.reason.fx_pending_publication" = "尚未到此汇率的来源参考时间。";
 "catalog.maintenance.reason.fx_opening_reference" = "需要账本起始日前已发布的参考汇率。";
+
+"navigation.back" = "后退";
+"navigation.forward" = "前进";
+"navigation.back.to" = "后退到%@";
+"navigation.forward.to" = "前进到%@";

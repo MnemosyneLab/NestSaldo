@@ -20,7 +20,11 @@ struct AppSidebar: View {
     @StateObject private var historyNavigation = WealthHistoryNavigation()
     @StateObject private var assetChangesNavigation = AssetChangesNavigation()
     @StateObject private var returnNavigation = ReturnAnalysisNavigation()
-    @State private var marketSettingsRequested = false
+    @StateObject private var directoryNavigation = DirectoryNavigation()
+    @StateObject private var previewNavigation = ComponentPreviewNavigation()
+    @State private var settingsSection = PreferenceSection.general
+    @State private var destinations = NavigationHistory<NavigationVisit>()
+    @State private var objectNames: [String: String] = [:]
     @State private var narrowExpanded = false
     @Namespace private var navigationSpace
     @State private var rowFrames: [SidebarPage: CGRect] = [:]
@@ -74,9 +78,6 @@ struct AppSidebar: View {
             }
             .animation(sidebarAnimation, value: sidebarCollapsed)
             .animation(narrow ? sidebarAnimation : nil, value: narrowExpanded)
-            .onChange(of: selection) { _, page in
-                if page != .settings { marketSettingsRequested = false }
-            }
             .toolbarBackgroundVisibility(mode == .docked ? .hidden : .visible, for: .windowToolbar)
             .toolbar {
                 ToolbarItem(placement: .navigation) {
@@ -95,16 +96,20 @@ struct AppSidebar: View {
                     .help(title)
                     .accessibilityIdentifier("sidebar-toggle")
                 }
+                ToolbarItemGroup(placement: .navigation) {
+                    historyButton(backward: true)
+                    historyButton(backward: false)
+                }
             }
             .onChange(of: narrow) { dismissOverlay() }
         }
         .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory || selection == .accounts || selection == .transactions || selection == .investments || selection == .assetHistory || selection == .assetChanges || selection == .returns))
         .containerBackground(windowMaterial, for: .window)
         .onChange(of: settingsRequest) {
-            selection = .settings
-            dismissOverlay()
+            navigate(.settings)
         }
         .navigationTitle(strings.text(selection.title))
+        .toolbar(removing: .title)
     }
 
     private var sidebarAnimation: Animation? {
@@ -119,7 +124,16 @@ struct AppSidebar: View {
 
     private func contentSurface(docked: Bool) -> some View {
         let radius: CGFloat = 12
-        return detail
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(strings.text(selection.title))
+                .font(.title2.weight(.semibold))
+                .lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("page-title")
+                .padding(.horizontal, MainPageLayout.inset)
+                .padding(.top, 10)
+            detail
+        }
             .keyframeAnimator(initialValue: 1.0, trigger: selection) { content, opacity in
                 content.opacity(opacity)
             } keyframes: { _ in
@@ -234,8 +248,7 @@ struct AppSidebar: View {
             .onEnded { value in
                 guard visibleNavigation.contains(value.location),
                       let target = rowFrames.first(where: { $0.value.contains(value.location) }) else { return }
-                selection = target.key
-                dismissOverlay()
+                navigate(target.key)
             }
     }
 
@@ -248,12 +261,14 @@ struct AppSidebar: View {
                            openWealthHistory: openOverviewHistory, openMaintenance: openOverviewMaintenance,
                            openLedger: openOverviewLedger)
         case .accounts:
-            AccountsScreen(paths: paths, strings: strings, navigation: accountsNavigation, openLedger: openLedger, openInvestments: openInvestments)
+            AccountsScreen(paths: paths, strings: strings, navigation: accountsNavigation, openLedger: openLedger,
+                           openInvestments: openInvestments, selectAccount: selectAccount, showAccountList: showAccountList)
         case .transactions:
-            LedgerScreen(paths: paths, strings: strings, navigation: ledgerNavigation, openAccount: openAccount, openInstrument: openInstrument)
+            LedgerScreen(paths: paths, strings: strings, navigation: ledgerNavigation, openAccount: openAccount,
+                         openInstrument: openInstrument, selectActivity: selectActivity)
         case .investments:
             InvestmentsScreen(paths: paths, strings: strings, navigation: investmentNavigation, openAccount: openAccount,
-                              openLedger: openInstrumentLedger)
+                              openLedger: openInstrumentLedger, selectInstrument: selectInstrument)
         case .assetHistory:
             WealthHistoryScreen(paths: paths, strings: strings, navigation: historyNavigation,
                                 openLedger: openHistoryLedger, openAccount: openAccount,
@@ -275,11 +290,11 @@ struct AppSidebar: View {
                               recordAccountValue: { openLedger($0, posting: "value_update") },
                               onMarketChanged: { overviewNavigation.load(paths) })
         case .settings:
-            NativeSettingsScreen(paths: paths, strings: strings, initiallyShowingMarket: marketSettingsRequested)
+            NativeSettingsScreen(paths: paths, strings: strings, section: $settingsSection)
         case .directory:
-            DirectoryScreen(paths: paths, strings: strings, openAccount: openAccount)
+            DirectoryScreen(paths: paths, strings: strings, openAccount: openAccount, navigation: directoryNavigation)
         case .componentPreview:
-            ComponentPreviewScreen(strings: strings)
+            ComponentPreviewScreen(strings: strings, navigation: previewNavigation)
         default:
             let title = strings.text(selection.title)
             Text(strings.text(.placeholder, title))
@@ -289,117 +304,102 @@ struct AppSidebar: View {
         }
     }
 
-    private func showReturns() {
-        selection = .returns
-        dismissOverlay()
-    }
+    private func showReturns() { navigate(.returns) }
+    private func showAssetChanges() { navigate(.assetChanges) }
+    private func showWealthHistory() { navigate(.assetHistory) }
 
     private func openReturnsFromChanges(_ handoff: ReturnAnalysisNavigation.Handoff) {
-        returnNavigation.open(handoff)
-        showReturns()
+        navigate(.returns) { returnNavigation.open(handoff) }
     }
 
     private func openChangesFromReturns(_ query: AssetChangesQuery) {
-        assetChangesNavigation.openFromReturns(query)
-        showAssetChanges()
+        navigate(.assetChanges) { assetChangesNavigation.openFromReturns(query) }
     }
 
     private func openReturnsLedger(_ hint: ReturnAnalysisContributionItem.HistoryHint) {
         guard let range = returnNavigation.context?.catalog.localRange(.init(from: hint.from, to: hint.to)) else { return }
         let kinds = hint.kinds ?? []
-        ledgerNavigation.openHistory(account: hint.accountId, instrument: hint.instrumentId,
-                                     range: range, kind: kinds.count == 1 ? kinds.first : nil)
-        selection = .transactions
-        dismissOverlay()
-    }
-
-    private func showAssetChanges() {
-        selection = .assetChanges
-        dismissOverlay()
-    }
-
-    private func showWealthHistory() {
-        selection = .assetHistory
-        dismissOverlay()
+        navigate(.transactions) {
+            ledgerNavigation.openHistory(account: hint.accountId, instrument: hint.instrumentId,
+                                         range: range, kind: kinds.count == 1 ? kinds.first : nil)
+        }
     }
 
     private func openOverviewAccounts(_ filter: LedgerAccountFilter) {
-        accountsNavigation.filter = filter
-        accountsNavigation.query = ""
-        accountsNavigation.selectedID = nil
-        accountsNavigation.showCompactDetail = false
-        accountsNavigation.openedDirectly = false
-        accountsNavigation.firstVisibleID = nil
-        selection = .accounts
-        dismissOverlay()
+        navigate(.accounts) {
+            accountsNavigation.filter = filter
+            accountsNavigation.query = ""
+            accountsNavigation.selectedID = nil
+            accountsNavigation.showCompactDetail = false
+            accountsNavigation.openedDirectly = false
+            accountsNavigation.firstVisibleID = nil
+        }
     }
 
     private func openOverviewHistory(_ day: String?, _ range: WealthHistoryRange?) {
-        if let day { historyNavigation.openFromOverview(day, range: range) }
-        showWealthHistory()
+        navigate(.assetHistory) {
+            if let day { historyNavigation.openFromOverview(day, range: range) }
+        }
     }
 
     private func openOverviewMaintenance(_ target: MarketTarget?, _ range: WealthHistoryRange?) {
-        maintenanceNavigation.healthScrollID = nil
-        maintenanceNavigation.marketQuery = ""
-        openHistoryMaintenance(target, "", range: range)
+        navigate(.maintenance) {
+            maintenanceNavigation.healthScrollID = nil
+            maintenanceNavigation.marketQuery = ""
+            configureMaintenance(target, "", range: range)
+        }
     }
 
     private func openOverviewLedger(_ id: String?, _ day: String?, _ timezone: String?) {
-        if let day, let dates = timezone.flatMap(TimeZone.init(identifier:)).map(LedgerCalendar.init(timeZone:)),
-           let date = dates.day(day) {
-            ledgerNavigation.openHistory(account: nil, instrument: nil, range: dates.singleDay(date), activityID: id)
-        } else {
-            ledgerNavigation.showAll()
+        navigate(.transactions) {
+            if let day, let dates = timezone.flatMap(TimeZone.init(identifier:)).map(LedgerCalendar.init(timeZone:)),
+               let date = dates.day(day) {
+                ledgerNavigation.openHistory(account: nil, instrument: nil, range: dates.singleDay(date), activityID: id)
+            } else {
+                ledgerNavigation.showAll()
+            }
         }
-        selection = .transactions
-        dismissOverlay()
     }
 
     private func openAssetChangesFromHistory(_ dates: WealthHistoryRange, _ account: String?) {
-        assetChangesNavigation.openFromHistory(dates, account: account)
-        showAssetChanges()
+        navigate(.assetChanges) { assetChangesNavigation.openFromHistory(dates, account: account) }
     }
 
     private func openWealthHistoryFromChanges(_ day: String, _ dates: WealthHistoryRange) {
-        historyNavigation.openFromChanges(day, range: dates)
-        showWealthHistory()
+        navigate(.assetHistory) { historyNavigation.openFromChanges(day, range: dates) }
     }
 
     private func openAssetChangesLedger(_ link: AssetChangeDayLink, _ dates: WealthHistoryRange) {
         guard let range = assetChangesNavigation.context?.localRange(dates) else { return }
-        ledgerNavigation.openHistory(account: link.accountId, instrument: link.instrumentId,
-                                     range: range, activityID: link.activityId)
-        selection = .transactions
-        dismissOverlay()
+        navigate(.transactions) {
+            ledgerNavigation.openHistory(account: link.accountId, instrument: link.instrumentId,
+                                         range: range, activityID: link.activityId)
+        }
     }
 
     private func openAssetChangesMaintenance(_ dates: WealthHistoryRange) {
-        maintenanceNavigation.severity = .all
-        maintenanceNavigation.healthQuery = ""
-        maintenanceNavigation.healthDateRange = dates
-        maintenanceNavigation.healthScrollID = nil
-        maintenanceNavigation.tab = .health
-        selection = .maintenance
-        dismissOverlay()
+        navigate(.maintenance) {
+            maintenanceNavigation.healthScrollID = nil
+            configureMaintenance(nil, "", range: dates)
+        }
     }
 
     private func openHistoryLedger(_ accountID: String, _ instrumentID: String?, _ range: LedgerDayRange) {
-        ledgerNavigation.openHistory(account: accountID, instrument: instrumentID, range: range)
-        selection = .transactions
-        dismissOverlay()
+        navigate(.transactions) {
+            ledgerNavigation.openHistory(account: accountID, instrument: instrumentID, range: range)
+        }
     }
 
     private func openHistoryMaintenance(_ target: MarketTarget?, _ name: String, _ dates: WealthHistoryRange) {
-        openHistoryMaintenance(target, name, range: dates)
+        navigate(.maintenance) { configureMaintenance(target, name, range: dates) }
     }
 
-    private func openHistoryMaintenance(_ target: MarketTarget?, _ name: String, range dates: WealthHistoryRange?) {
+    private func configureMaintenance(_ target: MarketTarget?, _ name: String, range dates: WealthHistoryRange?) {
+        maintenanceNavigation.marketTarget = target
         maintenanceNavigation.marketFocus = nil
         maintenanceNavigation.historicalMarketRange = dates
         if let target {
             maintenanceNavigation.marketKind = target.selection.kind == "fx" ? .fx : .instruments
-            maintenanceNavigation.marketTarget = target
             maintenanceNavigation.tab = .market
         } else {
             maintenanceNavigation.severity = .all
@@ -407,44 +407,144 @@ struct AppSidebar: View {
             maintenanceNavigation.healthDateRange = dates
             maintenanceNavigation.tab = .health
         }
-        selection = .maintenance
-        dismissOverlay()
     }
 
     private func openMarketSettings() {
-        marketSettingsRequested = true
-        selection = .settings
-        dismissOverlay()
+        navigate(.settings) { settingsSection = .market }
+    }
+
+    private func showAccountList() {
+        navigate(.accounts) { accountsNavigation.showCompactDetail = false }
+    }
+
+    private func selectAccount(_ id: String, _ name: String) {
+        objectNames[id] = name
+        navigate(.accounts) { accountsNavigation.open(id) }
+    }
+
+    private func selectActivity(_ id: String) {
+        navigate(.transactions) { ledgerNavigation.select(id) }
+    }
+
+    private func selectInstrument(_ id: String) {
+        guard selection != .investments || !investmentNavigation.showDetail || investmentNavigation.selectedID != id else { return }
+        navigate(.investments) {
+            investmentNavigation.detailTab = .holdings
+            investmentNavigation.range = "1y"
+            investmentNavigation.open(instrumentID: id)
+        }
     }
 
     private func openAccount(_ id: String) {
-        accountsNavigation.open(id, directly: true)
-        selection = .accounts
-        dismissOverlay()
+        navigate(.accounts) { accountsNavigation.open(id, directly: true) }
     }
 
     private func openLedger(_ accountID: String, posting kind: String?) {
-        ledgerNavigation.open(account: accountID, posting: kind)
-        selection = .transactions
-        dismissOverlay()
+        navigate(.transactions) { ledgerNavigation.open(account: accountID, posting: kind) }
     }
 
     private func openInvestments(_ accountID: String) {
-        investmentNavigation.open(accountID: accountID)
-        selection = .investments
-        dismissOverlay()
+        navigate(.investments) { investmentNavigation.open(accountID: accountID) }
     }
 
     private func openInstrument(_ id: String) {
-        investmentNavigation.open(instrumentID: id)
-        selection = .investments
-        dismissOverlay()
+        selectInstrument(id)
     }
 
     private func openInstrumentLedger(_ id: String, activityID: String?) {
-        ledgerNavigation.open(instrument: id, activityID: activityID)
-        selection = .transactions
+        navigate(.transactions) { ledgerNavigation.open(instrument: id, activityID: activityID) }
+    }
+
+    private func navigate(_ page: SidebarPage, configure: () -> Void = {}) {
+        let before = capture(selection)
+        configure()
+        let after = capture(page)
+        destinations.update(before, then: after, same: { $0.target == $1.target })
+        selection = page
         dismissOverlay()
+    }
+
+    private func historyButton(backward: Bool) -> some View {
+        let visit = backward ? destinations.previous : destinations.next
+        let key = backward ? "navigation.back" : "navigation.forward"
+        let name = visit.map { visit in
+            let page = strings.text(visit.target.page.title)
+            let destination = visit.target.object.flatMap { objectNames[$0] }.map { page + " · " + $0 } ?? page
+            return strings.catalog(key + ".to", destination)
+        } ?? strings.catalog(key)
+        return Button {
+            let current = capture(selection)
+            let destination = destinations.move(backward ? -1 : 1, saving: current)
+            if let destination {
+                ledgerNavigation.createRequest = nil
+                maintenanceNavigation.marketTarget = nil
+                maintenanceNavigation.marketFocus = nil
+                destination.restore()
+                selection = destination.target.page
+                dismissOverlay()
+            }
+        } label: {
+            Label(name, systemImage: backward ? "chevron.backward" : "chevron.forward")
+        }
+        .labelStyle(.iconOnly)
+        .help(name)
+        .disabled(visit == nil || windowPreferences.interactionBusy)
+        .accessibilityIdentifier(backward ? "navigation-back" : "navigation-forward")
+    }
+
+    private func capture(_ page: SidebarPage) -> NavigationVisit {
+        switch page {
+        case .overview:
+            return NavigationVisit(.page(page), restore: navigationSnapshot(overviewNavigation,
+                \.range, \.shortcut, \.selectedDay, \.trendTable, \.grain, \.allocationExpanded,
+                \.allocationTable, \.allocationNode, \.composition, \.breakdown, \.scrollSection))
+        case .accounts:
+            let state = accountsNavigation
+            return NavigationVisit(.accounts(state.showCompactDetail ? state.selectedID : nil, state.filter),
+                restore: navigationSnapshot(state, \.selectedID, \.showCompactDetail, \.firstVisibleID, \.query,
+                                            \.filter, \.groupByInstitution, \.openedDirectly))
+        case .transactions:
+            let state = ledgerNavigation
+            return NavigationVisit(.ledger(state.showDetail ? state.selection : nil, state.accountID, state.instrumentID, state.range, state.activityKind),
+                restore: navigationSnapshot(state, \.selection, \.showDetail, \.accountID, \.instrumentID,
+                                            \.scrollID, \.activityKind, \.range))
+        case .investments:
+            let state = investmentNavigation
+            return NavigationVisit(.investment(state.showDetail ? state.selectedID : nil, state.accountID),
+                restore: navigationSnapshot(state, \.selectedID, \.accountID, \.search, \.includeClosed, \.showDetail,
+                                            \.sort, \.detailTab, \.range, \.scrollID))
+        case .assetHistory:
+            let state = historyNavigation
+            return NavigationVisit(.wealth(state.day, state.range),
+                restore: navigationSnapshot(state, \.day, \.comparison, \.range, \.dimension, \.category,
+                                            \.role, \.expanded, \.changesOnly, \.scrollID, \.canReturnToChanges))
+        case .assetChanges:
+            let state = assetChangesNavigation
+            return NavigationVisit(.analysis(page, state.query),
+                restore: navigationSnapshot(state, \.query, \.mode, \.categoryType, \.metric, \.granularity,
+                                            \.scrollID, \.selectedShortcut, \.canReturnToHistory))
+        case .returns:
+            let state = returnNavigation
+            return NavigationVisit(.analysis(page, state.query),
+                restore: navigationSnapshot(state, \.query, \.mode, \.trendDisplay, \.month, \.yearView,
+                                            \.calendarMetric, \.trendDay, \.contribution, \.shortcut, \.scrollID))
+        case .maintenance:
+            let state = maintenanceNavigation
+            return NavigationVisit(.maintenance(state.tab, state.healthDateRange),
+                restore: navigationSnapshot(state, \.tab, \.severity, \.healthQuery, \.healthScrollID, \.healthDateRange,
+                                            \.includeRelated, \.marketKind, \.marketQuery, \.marketScrollID, \.historicalMarketRange))
+        case .directory:
+            let state = directoryNavigation
+            return NavigationVisit(.page(page), restore: navigationSnapshot(state, \.kind, \.queries, \.selection, \.archiveFilters))
+        case .settings:
+            let destination = settingsSection
+            let binding = $settingsSection
+            return NavigationVisit(.settings(destination), restore: { binding.wrappedValue = destination })
+        case .componentPreview:
+            return NavigationVisit(.page(page), restore: navigationSnapshot(previewNavigation, \.selected, \.query))
+        default:
+            return NavigationVisit(.page(page), restore: {})
+        }
     }
 
     private func brand(collapsed: Bool) -> some View {
@@ -487,8 +587,7 @@ struct AppSidebar: View {
                 let selected = selection == page
                 let rowShape = Capsule()
                 Button {
-                    selection = page
-                    dismissOverlay()
+                    navigate(page)
                 } label: {
                     Label {
                         Text(title)
@@ -651,4 +750,90 @@ private enum SidebarPage: String {
         case .settings: "gearshape"
         }
     }
+}
+
+struct NavigationHistory<Visit> {
+    private(set) var entries: [Visit] = []
+    private(set) var index = 0
+
+    var previous: Visit? { entries.indices.contains(index - 1) ? entries[index - 1] : nil }
+    var next: Visit? { entries.indices.contains(index + 1) ? entries[index + 1] : nil }
+
+    mutating func update(_ before: Visit, then after: Visit, same: (Visit, Visit) -> Bool) {
+        if entries.isEmpty { entries.append(before) }
+        else { entries[index] = before }
+        if same(before, after) {
+            entries[index] = after
+            return
+        }
+        entries.removeSubrange((index + 1)..<entries.count)
+        entries.append(after)
+        if entries.count > 64 { entries.removeFirst() }
+        index = entries.count - 1
+    }
+
+    mutating func move(_ direction: Int, saving current: Visit) -> Visit? {
+        let destination = index + direction
+        guard entries.indices.contains(destination), entries.indices.contains(index) else { return nil }
+        entries[index] = current
+        index = destination
+        return entries[index]
+    }
+}
+
+private enum NavigationTarget: Equatable {
+    case page(SidebarPage)
+    case accounts(String?, LedgerAccountFilter)
+    case ledger(String?, String?, String?, LedgerDayRange?, String?)
+    case investment(String?, String?)
+    case wealth(String?, WealthHistoryRange?)
+    case analysis(SidebarPage, AssetChangesQuery)
+    case maintenance(MaintenanceNavigation.Tab, WealthHistoryRange?)
+    case settings(PreferenceSection)
+
+    var page: SidebarPage {
+        switch self {
+        case let .page(page), let .analysis(page, _): page
+        case .accounts: .accounts
+        case .ledger: .transactions
+        case .investment: .investments
+        case .wealth: .assetHistory
+        case .maintenance: .maintenance
+        case .settings: .settings
+        }
+    }
+
+    var object: String? {
+        switch self {
+        case let .accounts(id, _): id
+        case let .ledger(_, account, instrument, _, _): account ?? instrument
+        case let .investment(id, account): id ?? account
+        case let .analysis(_, query): query.scopeId
+        default: nil
+        }
+    }
+}
+
+private struct NavigationVisit {
+    let target: NavigationTarget
+    let restore: @MainActor () -> Void
+
+    init(_ target: NavigationTarget, restore: @escaping @MainActor () -> Void) {
+        self.target = target
+        self.restore = restore
+    }
+}
+
+@MainActor
+private func navigationSnapshot<Owner: AnyObject, each Value>(
+    _ owner: Owner, _ paths: repeat ReferenceWritableKeyPath<Owner, each Value>
+) -> @MainActor () -> Void {
+    // Capture only visit values. Loaded data, sheets and edit requests stay with their owner.
+    var restores: [@MainActor () -> Void] = []
+    func field<T>(_ path: ReferenceWritableKeyPath<Owner, T>) -> @MainActor () -> Void {
+        let value = owner[keyPath: path]
+        return { owner[keyPath: path] = value }
+    }
+    repeat restores.append(field(each paths))
+    return { for restore in restores { restore() } }
 }
