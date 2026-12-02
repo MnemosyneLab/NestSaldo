@@ -23,6 +23,8 @@ and [backend provenance](backend/README.md).
 See [contributing](CONTRIBUTING.md) for changes and issue reports, and the
 [changelog](CHANGELOG.md) for project updates.
 
+To move an existing Wails ledger, see the [local migration guide](docs/import-wails-ledger.md).
+
 ## Local development files
 
 Use `.local/` under the repository root for synthetic ledgers, settings and

@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# The pinned Wails checkout is read-only. Go overlays the synthetic test source.
+set -euo pipefail
+if [[ $# != 1 ]]; then
+  printf 'Usage: %s /path/to/pinned/NestworthGo\n' "$0" >&2
+  exit 2
+fi
+ui_root=$(cd "$(dirname "$0")/.." && pwd -P)
+wails_root=$(cd "$1" && pwd -P)
+wails_commit=$(git -C "$wails_root" rev-parse HEAD)
+case "$wails_commit" in
+  b0734cd3f5d60a790c66c330aa23a1f6fa8f3cb6) fixture_api=main ;;
+  2ff64c562af6a11afc7b32f501e78fffcf0f8fd3) fixture_api=release ;;
+  *) printf 'Use the pinned NestworthGo main or v0.3.11 from the migration README\n' >&2; exit 2 ;;
+esac
+if [[ -n $(git -C "$wails_root" status --porcelain) ]]; then
+  printf 'Use a clean NestworthGo checkout at %s\n' "$wails_commit" >&2
+  exit 2
+fi
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+python3 - "$scratch" "$wails_root" "$ui_root" "$fixture_api" <<'PY'
+import json
+import pathlib
+import sys
+
+scratch, wails, ui = map(pathlib.Path, sys.argv[1:4])
+fixture = ui / "backend/internal/wailsimport/testdata/wails_fixture_test.go"
+if sys.argv[4] == "release":
+    # The release still exposed pre-history writes through the product API.
+    # Main moved them to synthetic fixture helpers after changing onboarding.
+    source = fixture.read_text()
+    for old, new in {
+        '\t"github.com/waltwang/nestworth-go/internal/testfixture/repos"\n': '',
+        'repos.New(db)': 'sqlite.NewRepository(db)',
+        'service.completeBaselineFixture': 'service.CompleteOnboarding',
+        'service.fixtureCreateAccount': 'service.CreateAccount',
+        'service.fixtureCreateInstrument': 'service.CreateInstrument',
+        'service.fixtureCreateHolding': 'service.CreateHolding',
+        'service.fixtureAppendAccountCashValue': 'service.AppendAccountCashValue',
+        'service.fixtureSetFXPreference': 'service.SetFXPreference',
+        'service.CaptureSyntheticOriginWithCosts': 'service.StartHistoryWithCosts',
+    }.items():
+        source = source.replace(old, new)
+    fixture = scratch / "wails_fixture_test.go"
+    fixture.write_text(source)
+(scratch / "overlay.json").write_text(json.dumps({"Replace": {
+    str(wails / "internal/application/wails_import_fixture_test.go"): str(fixture)
+}}))
+PY
+export NESTWORTH_WAILS_IMPORT_FIXTURE="$scratch/wails ledger #fixture?.sqlite"
+(
+  cd "$wails_root"
+  go test -count=1 -overlay "$scratch/overlay.json" ./internal/application -run '^TestProduceNativeImportWailsFixture$' -v
+)
+(
+  cd "$ui_root/backend"
+  go test -count=1 ./internal/wailsimport ./cmd/import-wails-ledger -v
+)

@@ -1,0 +1,9 @@
+//go:build !darwin && !linux
+
+package wailsimport
+
+import "errors"
+
+func publishDirectory(_, _ string) error {
+	return errors.New("publishing an import requires macOS or Linux")
+}
