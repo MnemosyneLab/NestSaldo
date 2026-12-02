@@ -47,15 +47,15 @@ final class LedgerNavigation: ObservableObject {
         showDetail = activityID != nil
     }
 
-    func openHistory(account: String, instrument: String?, range: LedgerDayRange) {
+    func openHistory(account: String?, instrument: String?, range: LedgerDayRange, activityID: String? = nil) {
         accountID = account
         instrumentID = instrument
         self.range = range
         activityKind = nil
-        selection = nil
-        showDetail = false
+        selection = activityID
+        showDetail = activityID != nil
         createRequest = nil
-        scrollID = nil
+        scrollID = activityID
     }
 
     func select(_ id: String) {

@@ -40,8 +40,10 @@ final class WealthHistoryNavigation: ObservableObject {
     @Published var expanded: Set<String> = []
     @Published var changesOnly = false
     @Published var scrollID: String?
+    @Published var canReturnToChanges = false
 
     private var ledger: LedgerPaths?
+    private var pendingChanges: (day: String, range: WealthHistoryRange)?
 
     var request: WealthHistoryRequest? {
         day.map { .init(date: $0, compareTo: $0 == "current" ? nil : comparison) }
@@ -60,6 +62,7 @@ final class WealthHistoryNavigation: ObservableObject {
         expanded = []
         changesOnly = false
         scrollID = nil
+        canReturnToChanges = pendingChanges != nil
     }
 
     func setContext(_ updated: WealthHistoryContext) {
@@ -71,8 +74,42 @@ final class WealthHistoryNavigation: ObservableObject {
         if let comparison, comparison != "current", days?.contains(comparison) != true {
             self.comparison = nil
         }
+        if let pendingChanges {
+            self.pendingChanges = nil
+            applyChanges(pendingChanges.day, range: pendingChanges.range, context: updated)
+        }
         if let range, days?.contains(range.from) == true, days?.contains(range.to) == true { return }
         range = updated.defaultRange
+    }
+
+    func openFromChanges(_ day: String, range: WealthHistoryRange) {
+        canReturnToChanges = true
+        if let context, context.closedDays?.contains(day) == true {
+            applyChanges(day, range: range, context: context)
+        } else {
+            pendingChanges = (day, range)
+        }
+    }
+
+    private func applyChanges(_ day: String, range: WealthHistoryRange, context: WealthHistoryContext) {
+        guard let bounds = context.closedDays, bounds.contains(day) else { return }
+        self.day = day
+        comparison = nil
+        category = nil
+        scrollID = "history-date-controls"
+
+        // The history plot is bounded to its own Go-supplied ceiling. A wider
+        // report still opens its selected endpoint without altering that report.
+        let calendar = LedgerCalendar(timeZone: .gmt)
+        if bounds.contains(range.from), bounds.contains(range.to),
+           let first = calendar.day(range.from), let last = calendar.day(range.to),
+           let distance = calendar.calendar.dateComponents([.day], from: first, to: last).day,
+           (0..<context.maxSeriesDays).contains(distance) {
+            self.range = range
+        } else if let dates = context.dates, let reference = dates.day(day),
+                  let first = dates.day(bounds.lowerBound), let window = dates.ending(on: reference, days: context.maxSeriesDays) {
+            self.range = .init(from: dates.label(max(first, window.start)), to: day)
+        }
     }
 
     func selectDay(_ date: String) {
@@ -94,6 +131,8 @@ struct WealthHistoryScreen: View {
     let openAccount: (String) -> Void
     let openInstrument: (String) -> Void
     let openMaintenance: (MarketTarget?, String, WealthHistoryRange) -> Void
+    let openAssetChanges: (WealthHistoryRange, String?) -> Void
+    let returnToChanges: () -> Void
 
     private struct OverviewQuery: Equatable {
         let request: WealthHistoryRequest?
@@ -180,6 +219,10 @@ struct WealthHistoryScreen: View {
                         if navigation.category != nil {
                             Button(strings.history("clearCategory")) { navigation.category = nil }
                         }
+                        if let range = navigation.range {
+                            Button(strings.asset("openPeriodChanges")) { openAssetChanges(range, nil) }
+                                .accessibilityIdentifier("wealth-history-open-asset-changes")
+                        }
                     } label: {
                         Label(strings.history("filters"), systemImage: "line.3.horizontal.decrease")
                     }
@@ -212,6 +255,13 @@ struct WealthHistoryScreen: View {
                     failure(contextError, title: "contextError") { revision += 1 }
                 }
                 if let context = navigation.context {
+                    if navigation.canReturnToChanges {
+                        Button(action: returnToChanges) {
+                            Label(strings.asset("backToChanges"), systemImage: "chevron.left")
+                        }
+                        .buttonStyle(.link)
+                        .accessibilityIdentifier("wealth-history-back-to-changes")
+                    }
                     dateControls(context)
                     summary
                     trend(context)
@@ -858,6 +908,13 @@ struct WealthHistoryScreen: View {
         if !row.instrumentId.isEmpty {
             Button(strings.history("openInstrument")) { handoff { openInstrument(row.instrumentId) } }
                 .accessibilityIdentifier("history-open-instrument")
+        }
+        if let range = activityRange(result), let dates = navigation.context?.dates, !result.left.current {
+            Button(strings.asset("openAccountChanges")) {
+                let period = WealthHistoryRange(from: dates.label(range.start), to: dates.label(range.end))
+                handoff { openAssetChanges(period, row.accountId) }
+            }
+            .accessibilityIdentifier("wealth-history-account-changes")
         }
     }
 

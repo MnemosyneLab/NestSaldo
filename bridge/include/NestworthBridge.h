@@ -46,6 +46,7 @@ void nw_release(nw_buffer *buffer);
 #include "NestworthInvestment.h"
 #include "NestworthMaintenance.h"
 #include "NestworthWealthHistory.h"
+#include "NestworthAssetChanges.h"
 #include "NestworthPreferences.h"
 #include "NestworthMCP.h"
 #include "NestworthLocalData.h"

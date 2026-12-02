@@ -16,6 +16,7 @@ struct AppSidebar: View {
     @StateObject private var investmentNavigation = InvestmentNavigation()
     @StateObject private var maintenanceNavigation = MaintenanceNavigation()
     @StateObject private var historyNavigation = WealthHistoryNavigation()
+    @StateObject private var assetChangesNavigation = AssetChangesNavigation()
     @State private var marketSettingsRequested = false
     @State private var narrowExpanded = false
     @Namespace private var navigationSpace
@@ -94,7 +95,7 @@ struct AppSidebar: View {
             }
             .onChange(of: narrow) { dismissOverlay() }
         }
-        .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory || selection == .accounts || selection == .transactions || selection == .investments || selection == .assetHistory))
+        .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory || selection == .accounts || selection == .transactions || selection == .investments || selection == .assetHistory || selection == .assetChanges))
         .containerBackground(windowMaterial, for: .window)
         .onChange(of: settingsRequest) {
             selection = .settings
@@ -250,7 +251,12 @@ struct AppSidebar: View {
         case .assetHistory:
             WealthHistoryScreen(paths: paths, strings: strings, navigation: historyNavigation,
                                 openLedger: openHistoryLedger, openAccount: openAccount,
-                                openInstrument: openInstrument, openMaintenance: openHistoryMaintenance)
+                                openInstrument: openInstrument, openMaintenance: openHistoryMaintenance,
+                                openAssetChanges: openAssetChangesFromHistory, returnToChanges: showAssetChanges)
+        case .assetChanges:
+            AssetChangesScreen(paths: paths, strings: strings, navigation: assetChangesNavigation,
+                                openLedger: openAssetChangesLedger, openWealthHistory: openWealthHistoryFromChanges,
+                                returnToHistory: showWealthHistory, openMaintenance: openAssetChangesMaintenance)
         case .maintenance:
             MaintenanceScreen(paths: paths, strings: strings, navigation: maintenanceNavigation,
                               openMarketSettings: openMarketSettings, openAccount: openAccount,
@@ -269,6 +275,44 @@ struct AppSidebar: View {
         }
     }
 
+    private func showAssetChanges() {
+        selection = .assetChanges
+        dismissOverlay()
+    }
+
+    private func showWealthHistory() {
+        selection = .assetHistory
+        dismissOverlay()
+    }
+
+    private func openAssetChangesFromHistory(_ dates: WealthHistoryRange, _ account: String?) {
+        assetChangesNavigation.openFromHistory(dates, account: account)
+        showAssetChanges()
+    }
+
+    private func openWealthHistoryFromChanges(_ day: String, _ dates: WealthHistoryRange) {
+        historyNavigation.openFromChanges(day, range: dates)
+        showWealthHistory()
+    }
+
+    private func openAssetChangesLedger(_ link: AssetChangeDayLink, _ dates: WealthHistoryRange) {
+        guard let range = assetChangesNavigation.context?.localRange(dates) else { return }
+        ledgerNavigation.openHistory(account: link.accountId, instrument: link.instrumentId,
+                                     range: range, activityID: link.activityId)
+        selection = .transactions
+        dismissOverlay()
+    }
+
+    private func openAssetChangesMaintenance(_ dates: WealthHistoryRange) {
+        maintenanceNavigation.severity = .all
+        maintenanceNavigation.healthQuery = ""
+        maintenanceNavigation.healthDateRange = dates
+        maintenanceNavigation.healthScrollID = nil
+        maintenanceNavigation.tab = .health
+        selection = .maintenance
+        dismissOverlay()
+    }
+
     private func openHistoryLedger(_ accountID: String, _ instrumentID: String?, _ range: LedgerDayRange) {
         ledgerNavigation.openHistory(account: accountID, instrument: instrumentID, range: range)
         selection = .transactions
@@ -285,6 +329,7 @@ struct AppSidebar: View {
         } else {
             maintenanceNavigation.severity = .all
             maintenanceNavigation.healthQuery = name
+            maintenanceNavigation.healthDateRange = dates
             maintenanceNavigation.tab = .health
         }
         selection = .maintenance

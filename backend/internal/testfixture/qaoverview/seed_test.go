@@ -166,3 +166,49 @@ func TestWealthReplayKeepsDirtyStoredSnapshotSeparate(t *testing.T) {
 		t.Fatalf("inspection changed stored history: value=%s revisions=%d dirty=%s", stored, revisions, dirty)
 	}
 }
+
+func TestAssetChangesSyntheticAttribution(t *testing.T) {
+	now := time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC)
+	for _, scenario := range []string{"asset-changes", "asset-changes-balanced"} {
+		t.Run(scenario, func(t *testing.T) {
+			seed, err := Seed(t.Context(), filepath.Join(t.TempDir(), "ledger"), scenario, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e := seed.AssetChanges
+			if e == nil || e.From != "2026-11-27" || e.To != "2026-11-30" || e.ZeroDate != "2026-11-26" ||
+				e.CashAccountID == "" || e.USDAccountID == "" || e.BrokerageID == "" || e.InstrumentID == "" || e.TransferID == "" {
+				t.Fatalf("missing asset changes evidence: %+v", e)
+			}
+			change := e.Change
+			if !change.Available || change.Status != "ok" || change.ResidualIssueCount != 0 ||
+				change.Summary.ChangeRate == nil || *change.Summary.ChangeRate != "0.35" ||
+				change.Summary.BeginningValue == nil || change.Summary.BeginningValue.Amount != "200" ||
+				change.Summary.EndingValue == nil || change.Summary.EndingValue.Amount != "270" ||
+				change.Summary.Change == nil || change.Summary.Change.Amount != "70" || change.Summary.Change.Currency != "CNY" {
+				t.Fatalf("unexpected Go boundaries or coverage: %+v", change)
+			}
+			want := map[string]string{"external_flow": "20", "price_change": "20", "fx_impact": "34", "fee": "-1"}
+			if scenario == "asset-changes-balanced" {
+				if e.ConversionID == "" {
+					t.Fatal("balanced case is missing its explicit FX activity")
+				}
+				want["fx_conversion_spread"] = "-3"
+			}
+			if len(change.Waterfall) != len(want) {
+				t.Fatalf("unexpected Go drivers: %+v", change.Waterfall)
+			}
+			for _, row := range change.Waterfall {
+				amount := want[row.Key]
+				if amount == "" || row.Amount == nil || row.Amount.Amount != amount || row.Amount.Currency != "CNY" {
+					t.Fatalf("driver %s: %+v, want %s CNY", row.Key, row.Amount, amount)
+				}
+				delete(want, row.Key)
+			}
+			if !e.Zero.Available || e.Zero.Summary.Change == nil || e.Zero.Summary.Change.Amount != "0" ||
+				e.Zero.Summary.ChangeRate == nil || *e.Zero.Summary.ChangeRate != "0" || len(e.Zero.Waterfall) != 0 {
+				t.Fatalf("flat period did not yield an observed zero: %+v", e.Zero)
+			}
+		})
+	}
+}

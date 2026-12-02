@@ -26,12 +26,13 @@ const (
 )
 
 type Evidence struct {
-	Scenario string                                `json:"scenario"`
-	Database string                                `json:"database"`
-	Settings string                                `json:"settings"`
-	Overview portfolio.OverviewDTO                 `json:"overview"`
-	Trend    portfolio.NetWorthTrendDTO            `json:"trend"`
-	Health   *marketdata.MarketDataHealthReportDTO `json:"health,omitempty"`
+	Scenario     string                                `json:"scenario"`
+	Database     string                                `json:"database"`
+	Settings     string                                `json:"settings"`
+	Overview     portfolio.OverviewDTO                 `json:"overview"`
+	Trend        portfolio.NetWorthTrendDTO            `json:"trend"`
+	Health       *marketdata.MarketDataHealthReportDTO `json:"health,omitempty"`
+	AssetChanges *AssetChangesEvidence                 `json:"assetChanges,omitempty"`
 }
 
 // Seed creates a fresh directory. It never opens or overwrites existing data.
@@ -41,7 +42,7 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 	}
 	switch scenario {
 	case "complete", "partial", "empty", "accounts-empty", "activity-page", "activity-funding", "investment-trades",
-		"maintenance-manual", "maintenance-blocked", "maintenance-snapshot", "wealth-boundary":
+		"maintenance-manual", "maintenance-blocked", "maintenance-snapshot", "wealth-boundary", "asset-changes", "asset-changes-balanced":
 	default:
 		return Evidence{}, fmt.Errorf("unknown native QA scenario %q", scenario)
 	}
@@ -64,6 +65,12 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 
 	app := testfixture.NewService(&testfixture.BaselineRepository{Repository: testfixture.Repository(db)})
 	switch scenario {
+	case "asset-changes", "asset-changes-balanced":
+		app = testfixture.NewService(testfixture.Repository(db))
+		result.AssetChanges, err = populateAssetChanges(ctx, app, now, scenario == "asset-changes-balanced")
+		if err != nil {
+			return Evidence{}, err
+		}
 	case "wealth-boundary":
 		app = testfixture.NewService(testfixture.Repository(db))
 		if err := populateWealthBoundary(ctx, app, now); err != nil {

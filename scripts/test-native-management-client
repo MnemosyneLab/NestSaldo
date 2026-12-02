@@ -2,7 +2,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
-kind="${1:?expected accounts, activity, investments, maintenance, wealth-history, directory, local-data, preferences or external-mcp}"
+kind="${1:?expected accounts, activity, investments, maintenance, wealth-history, asset-changes, directory, local-data, preferences or external-mcp}"
 app="$root/macOS/Nestworth"
 scenarios=(complete empty)
 mutation_scenario=complete
@@ -34,6 +34,11 @@ case "$kind" in
         clients=("$app/WealthHistoryClient.swift" "$app/MaintenanceClient.swift")
         scenarios=(complete partial accounts-empty wealth-boundary maintenance-snapshot)
         cases=("${scenarios[@]}") ;;
+    asset-changes)
+        source=AssetChangesBridgeChecks
+        clients=("$app/AssetChangesClient.swift" "$app/WealthHistoryClient.swift" "$app/MaintenanceClient.swift")
+        scenarios=(asset-changes asset-changes-balanced partial accounts-empty)
+        cases=("${scenarios[@]}") ;;
     directory)
         source=DirectoryBridgeChecks
         clients=("$app/DirectoryClient.swift")
@@ -58,8 +63,8 @@ mkdir -p "$root/.local/native-$kind" "$build"
 run="$(mktemp -d "$root/.local/native-$kind/run.XXXXXX")"
 echo "$kind bridge check evidence: $run"
 
-wealth_facts_digest() {
-    python3 -I - "$1" <<'PY'
+ledger_facts_digest() {
+    python3 -I - "$1" "$2" <<'PY'
 from pathlib import Path
 import hashlib
 import sqlite3
@@ -72,8 +77,13 @@ with sqlite3.connect(path.as_uri() + mode, uri=True) as connection:
     assert connection.execute("PRAGMA quick_check").fetchall() == [("ok",)]
     assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
     digest = hashlib.sha256()
-    for table in ("activities", "activity_effects", "instrument_quotes", "fx_quotes",
-                  "history_snapshot_state", "daily_valuation_snapshots", "daily_valuation_snapshot_items"):
+    tables = ("activities", "activity_effects", "instrument_quotes", "fx_quotes")
+    if sys.argv[2] == "all":
+        tables += ("history_snapshot_state", "daily_valuation_snapshots", "daily_valuation_snapshot_items")
+    else:
+        tables += ("households", "accounts", "instruments", "account_state_observations", "holdings")
+    for table in tables:
+        digest.update(table.encode("utf-8") + b"\n")
         for row in connection.execute("SELECT * FROM " + table + " ORDER BY rowid"):
             digest.update(repr(row).encode("utf-8") + b"\n")
     print(digest.hexdigest())
@@ -97,20 +107,29 @@ run_checks() {
         "$root/macOS/Checks/$source.swift" "$build/libnestworth.a" \
         -framework Security -framework CoreFoundation -o "$build/checks"
 
+    digest_scope=""
+    case "$kind" in
+        wealth-history) digest_scope=all ;;
+        asset-changes) digest_scope=source ;;
+    esac
     for check in "${cases[@]}"; do
         scenario="$mutation_scenario"
         case "$check" in
-            complete|empty|partial|accounts-empty|maintenance-*|wealth-boundary) scenario="$check" ;;
+            complete|empty|partial|accounts-empty|maintenance-*|wealth-boundary|asset-changes*) scenario="$check" ;;
         esac
-        if [[ "$kind" == wealth-history ]]; then
-            wealth_facts_digest "$run/$scenario/ledger.sqlite3" > "$run/$scenario-facts-before.sha256"
+        if [[ -n "$digest_scope" ]]; then
+            ledger_facts_digest "$run/$scenario/ledger.sqlite3" "$digest_scope" > "$run/$scenario-facts-before.sha256"
         fi
         NESTWORTHUI_DATABASE_PATH="$run/$scenario/ledger.sqlite3" \
         NESTWORTHUI_SETTINGS_PATH="$run/$scenario/preferences.json" "$build/checks" "$check"
-        if [[ "$kind" == wealth-history ]]; then
-            wealth_facts_digest "$run/$scenario/ledger.sqlite3" > "$run/$scenario-facts-after.sha256"
+        if [[ -n "$digest_scope" ]]; then
+            ledger_facts_digest "$run/$scenario/ledger.sqlite3" "$digest_scope" > "$run/$scenario-facts-after.sha256"
             cmp "$run/$scenario-facts-before.sha256" "$run/$scenario-facts-after.sha256"
-            echo "$scenario: financial facts, stored snapshots and dirty state unchanged."
+            if [[ "$digest_scope" == all ]]; then
+                echo "$scenario: financial facts, stored snapshots and dirty state unchanged."
+            else
+                echo "$scenario: ledger facts, market observations and catalog unchanged."
+            fi
         fi
     done
 }

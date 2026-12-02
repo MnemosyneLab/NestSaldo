@@ -194,6 +194,9 @@ func (s *Service) AssetDriverDetail(ctx context.Context, query domain.AnalysisQu
 }
 
 func (s *Service) AssetTrend(ctx context.Context, query domain.AnalysisQuery, granularity AssetTrendGranularity, metric AssetTrendMetric) (AssetTrendResult, error) {
+	if err := validateAssetTrendOptions(granularity, metric); err != nil {
+		return AssetTrendResult{}, err
+	}
 	result, forced, err := s.analyzeAssetProjection(ctx, query)
 	if err != nil {
 		return AssetTrendResult{}, err
@@ -465,19 +468,7 @@ func foldAssetDriverDetail(result domain.PeriodAnalysisResult, forced, driverKey
 		currency = amountCurrency
 		component := day.Component
 		if bucket == domain.BucketResidual {
-			detail := AssetResidualDetail{
-				Date:         day.Date,
-				ComponentKey: component.Key(),
-				AccountID:    component.AccountID.String(),
-				Amount:       signedPointer(amount, amountCurrency),
-			}
-			if component.HoldingID != nil {
-				detail.HoldingID = component.HoldingID.String()
-			}
-			if component.InstrumentID != nil {
-				detail.InstrumentID = component.InstrumentID.String()
-			}
-			residualDetails = append(residualDetails, detail)
+			residualDetails = append(residualDetails, assetComponentDayDetail(day, signedPointer(amount, amountCurrency)))
 		}
 		accountKey := component.AccountID.String()
 		byAccount[accountKey] = byAccount[accountKey].Add(amount)
@@ -504,13 +495,29 @@ func foldAssetDriverDetail(result domain.PeriodAnalysisResult, forced, driverKey
 	for key, amount := range byAccount {
 		accountRows[key] = AnalysisDimensionAmount{Key: key, Label: key, AccountID: key, Amount: signedPointer(amount, currency)}
 	}
-	sort.Slice(residualDetails, func(i, j int) bool {
-		if residualDetails[i].Date != residualDetails[j].Date {
-			return residualDetails[i].Date < residualDetails[j].Date
-		}
-		return residualDetails[i].ComponentKey < residualDetails[j].ComponentKey
-	})
+	sortAssetComponentDays(residualDetails)
 	return AssetDriverDetailResult{AnalysisAvailability: status, DriverKey: string(bucket), ByInstrument: sortedDimensionAmounts(instrumentRows), ByAccount: sortedDimensionAmounts(accountRows), ResidualDetails: residualDetails}
+}
+
+func assetComponentDayDetail(day domain.ComponentDay, amount *domain.SignedMoney) AssetResidualDetail {
+	component := day.Component
+	detail := AssetResidualDetail{Date: day.Date, ComponentKey: component.Key(), AccountID: component.AccountID.String(), Amount: amount}
+	if component.HoldingID != nil {
+		detail.HoldingID = component.HoldingID.String()
+	}
+	if component.InstrumentID != nil {
+		detail.InstrumentID = component.InstrumentID.String()
+	}
+	return detail
+}
+
+func sortAssetComponentDays(details []AssetResidualDetail) {
+	sort.Slice(details, func(i, j int) bool {
+		if details[i].Date != details[j].Date {
+			return details[i].Date < details[j].Date
+		}
+		return details[i].ComponentKey < details[j].ComponentKey
+	})
 }
 
 func reconcileDimensionAmounts(values map[string]decimal.Decimal, target decimal.Decimal) map[string]decimal.Decimal {
@@ -553,12 +560,19 @@ func reconcileDimensionAmounts(values map[string]decimal.Decimal, target decimal
 	return rounded
 }
 
-func foldAssetTrend(result domain.PeriodAnalysisResult, forced string, granularity AssetTrendGranularity, metric AssetTrendMetric) (AssetTrendResult, error) {
+func validateAssetTrendOptions(granularity AssetTrendGranularity, metric AssetTrendMetric) error {
 	if granularity != TrendDay && granularity != TrendWeek && granularity != TrendMonth {
-		return AssetTrendResult{}, &domain.Error{Code: domain.ErrValidation, Field: "granularity", Message: "asset trend granularity is invalid"}
+		return &domain.Error{Code: domain.ErrValidation, Field: "granularity", Message: "asset trend granularity is invalid"}
 	}
 	if !validTrendMetric(metric) {
-		return AssetTrendResult{}, &domain.Error{Code: domain.ErrValidation, Field: "metric", Message: "asset trend metric is invalid"}
+		return &domain.Error{Code: domain.ErrValidation, Field: "metric", Message: "asset trend metric is invalid"}
+	}
+	return nil
+}
+
+func foldAssetTrend(result domain.PeriodAnalysisResult, forced string, granularity AssetTrendGranularity, metric AssetTrendMetric) (AssetTrendResult, error) {
+	if err := validateAssetTrendOptions(granularity, metric); err != nil {
+		return AssetTrendResult{}, err
 	}
 	if isTrendLevel(metric) {
 		for _, day := range result.Days {

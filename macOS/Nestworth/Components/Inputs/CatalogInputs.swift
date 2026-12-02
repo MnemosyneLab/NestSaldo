@@ -306,12 +306,12 @@ struct LedgerCivilDateField: View {
             context.coordinator.date = $date
             // Set the native picker's zone explicitly. The SwiftUI environment
             // can leave the text field using the machine's zone on macOS.
-            picker.calendar = calendar
-            picker.locale = locale
-            picker.timeZone = calendar.timeZone
-            picker.minDate = bounds.lowerBound
-            picker.maxDate = bounds.upperBound
-            if picker.dateValue != date { picker.dateValue = date }
+            if picker.calendar != calendar { picker.calendar = calendar }
+            if picker.locale != locale { picker.locale = locale }
+            if picker.timeZone != calendar.timeZone { picker.timeZone = calendar.timeZone }
+            if picker.minDate != bounds.lowerBound { picker.minDate = bounds.lowerBound }
+            if picker.maxDate != bounds.upperBound { picker.maxDate = bounds.upperBound }
+            if !calendar.isDate(picker.dateValue, inSameDayAs: date) { picker.dateValue = date }
             picker.setAccessibilityLabel(label)
         }
 
@@ -328,6 +328,12 @@ struct LedgerCivilDateField: View {
 }
 
 struct LedgerDateRangePicker: View {
+    struct Shortcut: Identifiable {
+        let id, title: String
+        let range: LedgerDayRange
+        let width: LedgerPeriodWidth?
+    }
+
     let title: String
     @Binding var selection: LedgerDayRange?
     let dates: LedgerCalendar
@@ -337,8 +343,11 @@ struct LedgerDateRangePicker: View {
     var allowedDays: ClosedRange<Date>? = nil
     var rangeHint: String? = nil
     var maximumDays: Int? = nil
+    var shortcuts: [Shortcut]? = nil
+    var selectedShortcut: Binding<String?>? = nil
 
     @State private var edit: LedgerDayRange?
+    @State private var editShortcut: String?
     @State private var presented = false
 
     private var draft: LedgerDayRange { edit ?? dates.singleDay(referenceDay) }
@@ -346,6 +355,7 @@ struct LedgerDateRangePicker: View {
     var body: some View {
         Button {
             edit = selection
+            editShortcut = selectedShortcut?.wrappedValue
             presented = true
         } label: {
             Label(selection.map(label) ?? strings.catalog("catalog.inputChooseDates"), systemImage: "calendar")
@@ -374,11 +384,20 @@ struct LedgerDateRangePicker: View {
                     shiftButton(forward: true)
                     Spacer()
                     Menu(strings.catalog("catalog.inputQuickRanges")) {
-                        ForEach([7, 30], id: \.self) { count in
-                            Button(strings.catalog("catalog.inputLastDays", strings.count(count))) {
-                                if let recent = dates.ending(on: referenceDay, days: count) {
-                                    self.edit = dates.range(start: max(recent.start, allowedDays?.lowerBound ?? recent.start),
-                                                            end: recent.end)
+                        if let shortcuts {
+                            ForEach(shortcuts) { shortcut in
+                                Button(shortcut.title) {
+                                    edit = shortcut.range
+                                    editShortcut = shortcut.id
+                                }
+                            }
+                        } else {
+                            ForEach([7, 30], id: \.self) { count in
+                                Button(strings.catalog("catalog.inputLastDays", strings.count(count))) {
+                                    if let recent = dates.ending(on: referenceDay, days: count) {
+                                        self.edit = dates.range(start: max(recent.start, allowedDays?.lowerBound ?? recent.start),
+                                                                end: recent.end)
+                                    }
                                 }
                             }
                         }
@@ -390,12 +409,14 @@ struct LedgerDateRangePicker: View {
                 Divider()
                 HStack {
                     Button(strings.catalog("catalog.inputClear")) {
+                        selectedShortcut?.wrappedValue = nil
                         selection = nil
                         presented = false
                     }
                     Spacer()
                     Button(strings.catalog("catalog.inputApply")) {
                         selection = draft
+                        selectedShortcut?.wrappedValue = editShortcut
                         presented = false
                     }
                     .buttonStyle(.borderedProminent)
@@ -423,6 +444,7 @@ struct LedgerDateRangePicker: View {
         Binding {
             draft.start
         } set: { day in
+            editShortcut = nil
             edit = dates.range(start: day, end: draft.end) ?? edit
         }
     }
@@ -431,6 +453,7 @@ struct LedgerDateRangePicker: View {
         Binding {
             draft.end
         } set: { day in
+            editShortcut = nil
             edit = dates.range(start: draft.start, end: day) ?? edit
         }
     }
@@ -455,7 +478,8 @@ struct LedgerDateRangePicker: View {
     }
 
     private func shiftedRange(forward: Bool) -> LedgerDayRange? {
-        guard let next = dates.adjacent(to: draft, forward: forward) else { return nil }
+        let width = shortcuts?.first(where: { $0.id == editShortcut })?.width
+        guard let next = dates.adjacent(to: draft, forward: forward, width: width) else { return nil }
         guard let allowedDays else { return next }
         let start = max(next.start, allowedDays.lowerBound)
         let end = min(next.end, allowedDays.upperBound)
