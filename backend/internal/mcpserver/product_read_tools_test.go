@@ -27,8 +27,8 @@ func TestPagedStandaloneProductRequiresCanonicalIdentity(t *testing.T) {
 	}
 	for _, input := range []string{strings.ToUpper(ids[0]), "  " + strings.ToUpper(ids[0]) + "  "} {
 		cap := scaleCapture(t, c, "get_products", map[string]any{"id": input, "limit": 1})
-		if _, ok := cap["sections"].(map[string]any)["products"]; ok {
-			t.Fatal("detail duplicates the compact product row")
+		if _, ok := cap["sections"]; ok {
+			t.Fatalf("standalone detail should have no paged sections: %+v", cap["sections"])
 		}
 		compact := scaleCapture(t, c, "get_products", map[string]any{"id": input, "view": "summary"})
 		products := scaleSection(t, c, compact, "products")
@@ -40,8 +40,17 @@ func TestPagedStandaloneProductRequiresCanonicalIdentity(t *testing.T) {
 			t.Fatal("query identity not canonical")
 		}
 		summary := cap["summary"].(map[string]any)
-		if summary["detail"].(map[string]any)["product"].(map[string]any)["id"] != ids[0] {
-			t.Fatal("detail missing")
+		detail, ok := summary["detail"].(map[string]any)
+		if !ok {
+			t.Fatalf("detail missing: %+v", summary)
+		}
+		product, ok := detail["product"].(map[string]any)
+		if !ok || product["id"] != ids[0] || product["kind"] != "term_deposit" {
+			t.Fatalf("wrong standalone product: %+v", detail)
+		}
+		actions, ok := detail["permittedActions"].([]any)
+		if !ok || len(actions) == 0 {
+			t.Fatalf("standalone detail omitted product actions: %+v", detail)
 		}
 	}
 	for _, args := range []map[string]any{

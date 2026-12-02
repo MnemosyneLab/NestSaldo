@@ -309,9 +309,12 @@ func restrictLiveDatabaseFiles(path string) error {
 	return nil
 }
 
+// currentCoreSchemaFiles is shared by schema creation and review certification.
+var currentCoreSchemaFiles = [...]string{"schema.sql", "review_schema.sql", "product_access_schema.sql", "product_access_triggers.sql"}
+
 // createCurrentSchema installs the complete schema in one transaction.
 func createCurrentSchema(ctx context.Context, tx *sql.Tx) error {
-	for _, file := range []string{"schema.sql", "review_schema.sql", "product_access_schema.sql", "product_access_triggers.sql"} {
+	for _, file := range currentCoreSchemaFiles {
 		raw, err := schemaFS.ReadFile(file)
 		if err != nil {
 			return err
