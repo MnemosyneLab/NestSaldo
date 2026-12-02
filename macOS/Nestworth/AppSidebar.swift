@@ -15,6 +15,7 @@ struct AppSidebar: View {
     @StateObject private var ledgerNavigation = LedgerNavigation()
     @StateObject private var investmentNavigation = InvestmentNavigation()
     @StateObject private var maintenanceNavigation = MaintenanceNavigation()
+    @StateObject private var historyNavigation = WealthHistoryNavigation()
     @State private var marketSettingsRequested = false
     @State private var narrowExpanded = false
     @Namespace private var navigationSpace
@@ -93,7 +94,7 @@ struct AppSidebar: View {
             }
             .onChange(of: narrow) { dismissOverlay() }
         }
-        .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory || selection == .accounts || selection == .transactions || selection == .investments))
+        .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory || selection == .accounts || selection == .transactions || selection == .investments || selection == .assetHistory))
         .containerBackground(windowMaterial, for: .window)
         .onChange(of: settingsRequest) {
             selection = .settings
@@ -235,7 +236,10 @@ struct AppSidebar: View {
     private var detail: some View {
         switch selection {
         case .overview:
-            OverviewScreen(paths: paths, strings: strings, openAccount: openAccount)
+            OverviewScreen(paths: paths, strings: strings, openAccount: openAccount) {
+                selection = .assetHistory
+                dismissOverlay()
+            }
         case .accounts:
             AccountsScreen(paths: paths, strings: strings, navigation: accountsNavigation, openLedger: openLedger, openInvestments: openInvestments)
         case .transactions:
@@ -243,6 +247,10 @@ struct AppSidebar: View {
         case .investments:
             InvestmentsScreen(paths: paths, strings: strings, navigation: investmentNavigation, openAccount: openAccount,
                               openLedger: openInstrumentLedger)
+        case .assetHistory:
+            WealthHistoryScreen(paths: paths, strings: strings, navigation: historyNavigation,
+                                openLedger: openHistoryLedger, openAccount: openAccount,
+                                openInstrument: openInstrument, openMaintenance: openHistoryMaintenance)
         case .maintenance:
             MaintenanceScreen(paths: paths, strings: strings, navigation: maintenanceNavigation,
                               openMarketSettings: openMarketSettings, openAccount: openAccount,
@@ -259,6 +267,28 @@ struct AppSidebar: View {
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("page-placeholder")
         }
+    }
+
+    private func openHistoryLedger(_ accountID: String, _ instrumentID: String?, _ range: LedgerDayRange) {
+        ledgerNavigation.openHistory(account: accountID, instrument: instrumentID, range: range)
+        selection = .transactions
+        dismissOverlay()
+    }
+
+    private func openHistoryMaintenance(_ target: MarketTarget?, _ name: String, _ dates: WealthHistoryRange) {
+        maintenanceNavigation.marketFocus = nil
+        maintenanceNavigation.historicalMarketRange = dates
+        if let target {
+            maintenanceNavigation.marketKind = target.selection.kind == "fx" ? .fx : .instruments
+            maintenanceNavigation.marketTarget = target
+            maintenanceNavigation.tab = .market
+        } else {
+            maintenanceNavigation.severity = .all
+            maintenanceNavigation.healthQuery = name
+            maintenanceNavigation.tab = .health
+        }
+        selection = .maintenance
+        dismissOverlay()
     }
 
     private func openMarketSettings() {

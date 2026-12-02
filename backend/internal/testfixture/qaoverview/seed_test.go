@@ -91,3 +91,78 @@ func TestMaintenanceScenariosKeepManualAndExecutableWorkDistinct(t *testing.T) {
 		})
 	}
 }
+
+func TestWealthBoundaryUsesLedgerMidnightAndReadOnlyFacts(t *testing.T) {
+	// December 2 in Kiritimati while the clock is still December 1 UTC.
+	now := time.Date(2026, 12, 1, 11, 0, 0, 0, time.UTC)
+	evidence, err := Seed(t.Context(), filepath.Join(t.TempDir(), "ledger"), "wealth-boundary", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sqlite.OpenReadOnlyForVerify(evidence.Database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	app := application.NewService(sqlite.NewRepository(db))
+	app.SetClock(func() time.Time { return now })
+	series, err := app.HistoricalOverviewSeries(t.Context(), "2026-11-28", "2026-12-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := []string{"0", "12.3456", "12.3457", "12.3457"}
+	if len(series.Points) != len(expected) || series.Overview.Timezone != "Pacific/Kiritimati" {
+		t.Fatalf("unexpected ledger dates: %+v", series.Points)
+	}
+	for index, point := range series.Points {
+		cutoff, parseErr := time.Parse(time.RFC3339Nano, point.CutoffAt)
+		if parseErr != nil || cutoff.UTC().Format(time.TimeOnly) != "09:59:59" ||
+			point.NetWorth == nil || *point.NetWorth != expected[index] || !point.Available {
+			t.Fatalf("unexpected point %s: %+v %v", point.Date, point, parseErr)
+		}
+	}
+	comparison, err := app.HistoricalOverview(t.Context(), "2026-12-01", "current")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if comparison.Right == nil || !comparison.Right.Current || comparison.Right.NetWorth == nil ||
+		*comparison.Right.NetWorth != "17.3458" || comparison.Change == nil ||
+		comparison.Change.NetWorth == nil || *comparison.Change.NetWorth != "5.0001" {
+		t.Fatalf("current activity leaked into the closed day or was omitted from live wealth: %+v", comparison)
+	}
+}
+
+func TestWealthReplayKeepsDirtyStoredSnapshotSeparate(t *testing.T) {
+	now := time.Date(2026, 12, 1, 11, 0, 0, 0, time.UTC)
+	evidence, err := Seed(t.Context(), filepath.Join(t.TempDir(), "ledger"), "maintenance-snapshot", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sqlite.OpenReadOnlyForVerify(evidence.Database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	app := application.NewService(sqlite.NewRepository(db))
+	app.SetClock(func() time.Time { return now })
+	const day = "2026-11-30"
+	overview, err := app.HistoricalOverview(t.Context(), day, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if overview.Left.NetWorth == nil || *overview.Left.NetWorth != "115.25" {
+		t.Fatalf("replay did not use corrected quote: %+v", overview.Left)
+	}
+	var stored, dirty string
+	var revisions int
+	err = db.SQL.QueryRow("SELECT MAX(net_worth_amount), count(*) FROM daily_valuation_snapshots WHERE local_date = ?", day).Scan(&stored, &revisions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SQL.QueryRow("SELECT dirty_from FROM history_snapshot_state").Scan(&dirty); err != nil {
+		t.Fatal(err)
+	}
+	if stored != "115" || revisions != 1 || dirty != day {
+		t.Fatalf("inspection changed stored history: value=%s revisions=%d dirty=%s", stored, revisions, dirty)
+	}
+}

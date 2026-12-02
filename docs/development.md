@@ -337,6 +337,47 @@ direction, snapshot state and revisions, and ledger rows for comparison.
 The focused Go tests use deterministic fake providers for bounded partial
 outcomes. Provider behavior on the network has separate acceptance.
 
+## Native Wealth History QA
+
+Run the production Swift/C/Go checks with the small synthetic ledgers:
+
+```sh
+scripts/test-native-wealth-history
+```
+
+For real-window evidence, use the fixed Nestworth QA bundle:
+
+```sh
+qa_run="$(scripts/native-accounts-qa prepare wealth-history wealth-boundary maintenance-snapshot)"
+scripts/native-accounts-qa run \
+  "$PWD/.build/native-accounts/Build/Products/Debug/Nestworth QA.app" \
+  "$qa_run" complete partial wealth-boundary wealth-boundary-narrow maintenance-snapshot empty
+```
+
+Use the actual civil labels in `results/*-before.json`. The last two stored
+days in Complete are CNY 114 and 115. Compare them, select each day on the
+chart, then change the date directly and check the chart selection. Inspect
+the manual Equity A price and its reference date. Changing a supported
+category or row filter should preserve the date selection and household
+totals.
+
+The last stored day in Partial has CNY 115 known net worth and two missing
+inputs. The Equity without a quote and EUR 20 without FX must retain their
+separate reasons. Zero balance has an actual zero. Check the net-worth line
+gap and the unchanged known liability series.
+
+Wealth Boundary places CNY cash additions either side of a midnight in
+Pacific/Kiritimati while both timestamps share the same UTC date. Its four
+closed-day totals are CNY 0, 12.3456, 12.3457 and 12.3457. The separate live
+total is CNY 17.3458. Check the closed-day comparison, comparison with Current,
+and narrow date selection on the same ledger.
+
+Maintenance Snapshot has an outdated stored CNY 115 revision 1 and corrected
+quote facts that replay to CNY 115.25. Inspect the closed day, its series point,
+and the stored snapshot status. Compare labeled readbacks before and after
+the visits. The bridge check also compares digests of source facts, snapshot
+rows and dirty state and verifies SQLite integrity.
+
 ## Native first-launch QA
 
 Generate a native backup from the isolated Local Data fixture, then use its

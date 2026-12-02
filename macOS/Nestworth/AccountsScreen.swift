@@ -10,12 +10,6 @@ extension AppLocalization {
     func accountTracking(_ tracking: String, type: String) -> String {
         account("tracking." + (tracking == "holdings" && type == "cash_on_hand" ? "multiCurrencyCash" : tracking))
     }
-
-    func accountDate(_ value: String) -> String {
-        let timestamp = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(value)
-        let date = timestamp ?? (try? Date.ISO8601FormatStyle().parse(value))
-        return date.map(self.timestamp) ?? civilDate(value)
-    }
 }
 
 @MainActor

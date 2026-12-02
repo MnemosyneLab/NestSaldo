@@ -266,6 +266,67 @@ private struct EntityPickerSearchField: NSViewRepresentable {
     }
 }
 
+struct LedgerCivilDateField: View {
+    let title: String
+    @Binding var date: Date
+    let bounds: ClosedRange<Date>
+    let dates: LedgerCalendar
+    let locale: Locale
+    let accessibilityID: String
+
+    var body: some View {
+        LabeledContent(title) {
+            NativeDateField(date: $date, bounds: bounds, calendar: dates.calendar, locale: locale,
+                            label: title, identifier: accessibilityID)
+                .fixedSize()
+        }
+    }
+
+    private struct NativeDateField: NSViewRepresentable {
+        @Binding var date: Date
+        let bounds: ClosedRange<Date>
+        let calendar: Calendar
+        let locale: Locale
+        let label, identifier: String
+
+        func makeCoordinator() -> Coordinator { Coordinator(date: $date) }
+
+        func makeNSView(context: Context) -> NSDatePicker {
+            let picker = NSDatePicker()
+            picker.datePickerStyle = .textFieldAndStepper
+            picker.datePickerElements = .yearMonthDay
+            picker.target = context.coordinator
+            picker.action = #selector(Coordinator.changed(_:))
+            picker.setAccessibilityLabel(label)
+            picker.setAccessibilityIdentifier(identifier)
+            return picker
+        }
+
+        func updateNSView(_ picker: NSDatePicker, context: Context) {
+            context.coordinator.date = $date
+            // Set the native picker's zone explicitly. The SwiftUI environment
+            // can leave the text field using the machine's zone on macOS.
+            picker.calendar = calendar
+            picker.locale = locale
+            picker.timeZone = calendar.timeZone
+            picker.minDate = bounds.lowerBound
+            picker.maxDate = bounds.upperBound
+            if picker.dateValue != date { picker.dateValue = date }
+            picker.setAccessibilityLabel(label)
+        }
+
+        final class Coordinator: NSObject {
+            var date: Binding<Date>
+
+            init(date: Binding<Date>) { self.date = date }
+
+            @MainActor @objc func changed(_ picker: NSDatePicker) {
+                date.wrappedValue = picker.dateValue
+            }
+        }
+    }
+}
+
 struct LedgerDateRangePicker: View {
     let title: String
     @Binding var selection: LedgerDayRange?
@@ -273,6 +334,9 @@ struct LedgerDateRangePicker: View {
     let referenceDay: Date
     let strings: AppLocalization
     let accessibilityID: String
+    var allowedDays: ClosedRange<Date>? = nil
+    var rangeHint: String? = nil
+    var maximumDays: Int? = nil
 
     @State private var edit: LedgerDayRange?
     @State private var presented = false
@@ -291,10 +355,19 @@ struct LedgerDateRangePicker: View {
         .accessibilityValue(selection.map(label) ?? strings.catalog("catalog.inputNone"))
         .popover(isPresented: $presented, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
-                DatePicker(strings.catalog("catalog.inputStartDate"), selection: startBinding, in: ...draft.end, displayedComponents: .date)
-                    .accessibilityIdentifier(accessibilityID + "-start")
-                DatePicker(strings.catalog("catalog.inputEndDate"), selection: endBinding, in: draft.start..., displayedComponents: .date)
-                    .accessibilityIdentifier(accessibilityID + "-end")
+                if let allowedDays {
+                    LedgerCivilDateField(title: strings.catalog("catalog.inputStartDate"), date: startBinding,
+                                         bounds: allowedDays.lowerBound...draft.end, dates: dates, locale: strings.locale,
+                                         accessibilityID: accessibilityID + "-start")
+                    LedgerCivilDateField(title: strings.catalog("catalog.inputEndDate"), date: endBinding,
+                                         bounds: draft.start...allowedDays.upperBound, dates: dates, locale: strings.locale,
+                                         accessibilityID: accessibilityID + "-end")
+                } else {
+                    DatePicker(strings.catalog("catalog.inputStartDate"), selection: startBinding, in: ...draft.end, displayedComponents: .date)
+                        .accessibilityIdentifier(accessibilityID + "-start")
+                    DatePicker(strings.catalog("catalog.inputEndDate"), selection: endBinding, in: draft.start..., displayedComponents: .date)
+                        .accessibilityIdentifier(accessibilityID + "-end")
+                }
 
                 HStack(spacing: 6) {
                     shiftButton(forward: false)
@@ -303,10 +376,16 @@ struct LedgerDateRangePicker: View {
                     Menu(strings.catalog("catalog.inputQuickRanges")) {
                         ForEach([7, 30], id: \.self) { count in
                             Button(strings.catalog("catalog.inputLastDays", strings.count(count))) {
-                                self.edit = dates.ending(on: referenceDay, days: count)
+                                if let recent = dates.ending(on: referenceDay, days: count) {
+                                    self.edit = dates.range(start: max(recent.start, allowedDays?.lowerBound ?? recent.start),
+                                                            end: recent.end)
+                                }
                             }
                         }
                     }
+                }
+                if let rangeHint {
+                    Text(rangeHint).font(.caption).foregroundStyle(.secondary)
                 }
                 Divider()
                 HStack {
@@ -321,6 +400,7 @@ struct LedgerDateRangePicker: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier(accessibilityID + "-apply")
+                    .disabled(exceedsLimit)
                 }
             }
             .padding(12)
@@ -329,6 +409,14 @@ struct LedgerDateRangePicker: View {
             .environment(\.timeZone, dates.calendar.timeZone)
             .onExitCommand { presented = false }
         }
+    }
+
+    private var exceedsLimit: Bool {
+        guard let maximumDays else { return false }
+        let calendar = LedgerCalendar(timeZone: .gmt)
+        guard let first = calendar.day(dates.label(draft.start)), let last = calendar.day(dates.label(draft.end)),
+              let distance = calendar.calendar.dateComponents([.day], from: first, to: last).day else { return true }
+        return distance >= maximumDays
     }
 
     private var startBinding: Binding<Date> {
@@ -356,12 +444,21 @@ struct LedgerDateRangePicker: View {
     private func shiftButton(forward: Bool) -> some View {
         let title = strings.catalog(forward ? "catalog.inputNextPeriod" : "catalog.inputPreviousPeriod")
         return Button {
-            edit = dates.adjacent(to: draft, forward: forward) ?? draft
+            edit = shiftedRange(forward: forward) ?? draft
         } label: {
             Label(title, systemImage: forward ? "chevron.right" : "chevron.left")
                 .labelStyle(.iconOnly)
         }
         .help(title)
         .accessibilityLabel(title)
+        .disabled(shiftedRange(forward: forward) == nil)
+    }
+
+    private func shiftedRange(forward: Bool) -> LedgerDayRange? {
+        guard let next = dates.adjacent(to: draft, forward: forward) else { return nil }
+        guard let allowedDays else { return next }
+        let start = max(next.start, allowedDays.lowerBound)
+        let end = min(next.end, allowedDays.upperBound)
+        return dates.range(start: start, end: end)
     }
 }

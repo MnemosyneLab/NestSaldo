@@ -35,6 +35,7 @@ struct OverviewScreen: View {
     let paths: LedgerPaths?
     let strings: AppLocalization
     let openAccount: (String) -> Void
+    let openWealthHistory: () -> Void
     @StateObject private var model = OverviewModel()
     @Environment(\.colorScheme) private var colorScheme
 
@@ -174,6 +175,10 @@ struct OverviewScreen: View {
                     .frame(maxWidth: .infinity, minHeight: 185)
                     .accessibilityIdentifier("trend-unavailable")
             }
+            Button(action: openWealthHistory) {
+                Label(strings.text(.wealthHistory), systemImage: "calendar")
+            }
+            .accessibilityIdentifier("overview-open-wealth-history")
         }
     }
 

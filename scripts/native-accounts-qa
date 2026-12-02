@@ -14,9 +14,9 @@ usage: native-accounts-qa prepare [LABEL [EXTRA_FIXTURE ...]]
 
 Cases: empty, complete, reopen, partial, zh-Hans, zh-Hant, ja.
 Extra fixtures: activity-page, activity-funding, investment-trades,
-maintenance-manual, maintenance-blocked, maintenance-snapshot.
+maintenance-manual, maintenance-blocked, maintenance-snapshot, wealth-boundary.
 Use reopen for a second launch of the same complete ledger.
-Use activity-funding-narrow or maintenance-manual-reopen to reopen the matching ledger in a narrow window.
+Use activity-funding-narrow, maintenance-manual-reopen or wealth-boundary-narrow to reopen the matching ledger in a narrow window.
 USAGE
     exit 2
 }
@@ -40,6 +40,8 @@ case_config() {
         maintenance-manual-reopen) seed=maintenance-manual; scenario=maintenance-manual; appearance=dark; window=narrow ;;
         maintenance-blocked) scenario=maintenance-blocked; appearance=dark; window=narrow ;;
         maintenance-snapshot) scenario=maintenance-snapshot ;;
+        wealth-boundary) scenario=wealth-boundary ;;
+        wealth-boundary-narrow) seed=wealth-boundary; scenario=wealth-boundary; appearance=dark; window=narrow ;;
         zh-Hans) locale=zh-CN; appearance=dark; window=narrow ;;
         zh-Hant) locale=zh-TW; window=narrow ;;
         ja) locale=ja; appearance=dark ;;
@@ -171,7 +173,7 @@ case "${1:-}" in
     prepare)
         for extra in "${@:3}"; do
             case "$extra" in
-                activity-page|activity-funding|investment-trades|maintenance-manual|maintenance-blocked|maintenance-snapshot)
+                activity-page|activity-funding|investment-trades|maintenance-manual|maintenance-blocked|maintenance-snapshot|wealth-boundary)
                     cases+=("$extra") ;;
                 *) usage ;;
             esac
