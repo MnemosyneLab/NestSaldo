@@ -71,6 +71,53 @@ final class InputModelTests: XCTestCase {
         XCTAssertNil(time.replacingHourAndMinute(hour: 12, minute: 60))
     }
 
+    func testClockDisplayDistinguishesMidnightNoonAndEvening() throws {
+        let midnight = LedgerLocalTime.midnight
+        let noon = try XCTUnwrap(LedgerLocalTime(wireValue: "12:00:15"))
+        let evening = try XCTUnwrap(LedgerLocalTime(wireValue: "23:59:59"))
+
+        XCTAssertEqual(midnight.displayValue(for: .hour, usesTwelveHourClock: true), 12)
+        XCTAssertEqual(noon.displayValue(for: .hour, usesTwelveHourClock: true), 12)
+        XCTAssertEqual(evening.displayValue(for: .hour, usesTwelveHourClock: true), 11)
+        XCTAssertEqual(evening.displayValue(for: .hour, usesTwelveHourClock: false), 23)
+        XCTAssertFalse(midnight.isAfternoon)
+        XCTAssertTrue(noon.isAfternoon)
+        XCTAssertTrue(evening.isAfternoon)
+        XCTAssertEqual(midnight.settingAfternoon(true).wireValue, "12:00:00")
+        XCTAssertEqual(noon.settingAfternoon(false).wireValue, "00:00:15")
+        XCTAssertEqual(evening.settingAfternoon(false).wireValue, "11:59:59")
+    }
+
+    func testClockSegmentSettingValidatesHourCycleAndPreservesOtherParts() throws {
+        let initial = try XCTUnwrap(LedgerLocalTime(wireValue: "23:59:58"))
+        XCTAssertEqual(initial.setting(.hour, to: 12, usesTwelveHourClock: true)?.wireValue, "12:59:58")
+        XCTAssertEqual(initial.setting(.hour, to: 1, usesTwelveHourClock: true)?.wireValue, "13:59:58")
+        XCTAssertEqual(initial.setting(.hour, to: 0, usesTwelveHourClock: false)?.wireValue, "00:59:58")
+        XCTAssertEqual(initial.setting(.minute, to: 0, usesTwelveHourClock: false)?.wireValue, "23:00:58")
+        XCTAssertEqual(initial.setting(.second, to: 0, usesTwelveHourClock: true)?.wireValue, "23:59:00")
+        XCTAssertNil(initial.setting(.hour, to: 0, usesTwelveHourClock: true))
+        XCTAssertNil(initial.setting(.hour, to: 13, usesTwelveHourClock: true))
+        XCTAssertNil(initial.setting(.hour, to: 24, usesTwelveHourClock: false))
+        XCTAssertNil(initial.setting(.minute, to: 60, usesTwelveHourClock: true))
+        XCTAssertNil(initial.setting(.second, to: -1, usesTwelveHourClock: false))
+    }
+
+    func testClockSegmentSteppingWrapsOnlyTheFocusedPart() throws {
+        let initial = try XCTUnwrap(LedgerLocalTime(wireValue: "23:59:58"))
+        let secondsElapse = initial.stepping(.second, by: 1, usesTwelveHourClock: false)
+        XCTAssertEqual(secondsElapse.wireValue, "23:59:59")
+        let secondsWrap = secondsElapse.stepping(.second, by: 1, usesTwelveHourClock: false)
+        XCTAssertEqual(secondsWrap.wireValue, "23:59:00")
+        XCTAssertEqual(secondsWrap.stepping(.second, by: -1, usesTwelveHourClock: false), secondsElapse)
+        XCTAssertEqual(initial.stepping(.minute, by: 1, usesTwelveHourClock: true).wireValue, "23:00:58")
+        XCTAssertEqual(initial.stepping(.hour, by: 1, usesTwelveHourClock: false).wireValue, "00:59:58")
+        let noon = initial.stepping(.hour, by: 1, usesTwelveHourClock: true)
+        XCTAssertEqual(noon.wireValue, "12:59:58")
+        XCTAssertEqual(noon.stepping(.hour, by: 1, usesTwelveHourClock: true).wireValue, "13:59:58")
+        XCTAssertEqual(noon.stepping(.hour, by: -1, usesTwelveHourClock: true), initial)
+        XCTAssertEqual(LedgerLocalTime.midnight.stepping(.hour, by: -1, usesTwelveHourClock: true).wireValue, "11:00:00")
+    }
+
     func testStrictLocalTimeRejectsGapsAndIdentifiesRepeatedInstants() throws {
         let newYork = LedgerCalendar(timeZone: try XCTUnwrap(TimeZone(identifier: "America/New_York")))
         let gap = try XCTUnwrap(LedgerLocalTime(wireValue: "02:30:41"))

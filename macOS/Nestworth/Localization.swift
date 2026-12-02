@@ -141,10 +141,12 @@ struct AppLocalization {
         return withTimeZone(timeZone).accountDate(instant)
     }
 
-    var clockLocale: Locale {
-        var components = Locale.Components(identifier: locale.identifier)
-        components.hourCycle = timeFormat == "12h" ? .oneToTwelve : .zeroToTwentyThree
-        return Locale(components: components)
+    var usesTwelveHourClock: Bool { timeFormat == "12h" }
+
+    var clockPeriods: (morning: String, afternoon: String) {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        return (formatter.amSymbol, formatter.pmSymbol)
     }
 
     func timestamp(_ value: Date) -> String {
@@ -157,7 +159,7 @@ struct AppLocalization {
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.timeZone = timeZone
         let seconds = precision == .second ? ":ss" : ""
-        let clockPattern = timeFormat == "12h" ? " h:mm\(seconds) a" : " HH:mm\(seconds)"
+        let clockPattern = usesTwelveHourClock ? " h:mm\(seconds) a" : " HH:mm\(seconds)"
         formatter.dateFormat = datePattern + clockPattern
         return formatter.string(from: value)
     }

@@ -141,6 +141,17 @@ enum LedgerTimePrecision {
     case minute, second
 }
 
+enum LedgerClockPart: Hashable, Sendable {
+    case hour, minute, second
+
+    func validRange(usesTwelveHourClock: Bool) -> ClosedRange<Int> {
+        switch self {
+        case .hour: usesTwelveHourClock ? 1...12 : 0...23
+        case .minute, .second: 0...59
+        }
+    }
+}
+
 struct LedgerLocalTime: Equatable, Sendable {
     let hour: Int
     let minute: Int
@@ -176,6 +187,46 @@ struct LedgerLocalTime: Equatable, Sendable {
 
     var wireValue: String {
         String(format: "%02d:%02d:%02d", hour, minute, second)
+    }
+
+    var isAfternoon: Bool { hour >= 12 }
+
+    func displayValue(for part: LedgerClockPart, usesTwelveHourClock: Bool) -> Int {
+        switch part {
+        case .hour:
+            guard usesTwelveHourClock else { return hour }
+            let withinHalfDay = hour % 12
+            return withinHalfDay == 0 ? 12 : withinHalfDay
+        case .minute:
+            return minute
+        case .second:
+            return second
+        }
+    }
+
+    func setting(_ part: LedgerClockPart, to value: Int, usesTwelveHourClock: Bool) -> Self? {
+        guard part.validRange(usesTwelveHourClock: usesTwelveHourClock).contains(value) else { return nil }
+        switch part {
+        case .hour:
+            let storedHour = usesTwelveHourClock ? value % 12 + (isAfternoon ? 12 : 0) : value
+            return Self(validatedHour: storedHour, minute: minute, second: second)
+        case .minute:
+            return Self(validatedHour: hour, minute: value, second: second)
+        case .second:
+            return Self(validatedHour: hour, minute: minute, second: value)
+        }
+    }
+
+    func stepping(_ part: LedgerClockPart, by offset: Int, usesTwelveHourClock: Bool) -> Self {
+        let range = part.validRange(usesTwelveHourClock: usesTwelveHourClock)
+        let current = displayValue(for: part, usesTwelveHourClock: usesTwelveHourClock)
+        let width = range.upperBound - range.lowerBound + 1
+        let wrapped = (current - range.lowerBound + offset % width + width) % width
+        return setting(part, to: range.lowerBound + wrapped, usesTwelveHourClock: usesTwelveHourClock) ?? self
+    }
+
+    func settingAfternoon(_ value: Bool) -> Self {
+        Self(validatedHour: hour % 12 + (value ? 12 : 0), minute: minute, second: second)
     }
 
     func replacingHourAndMinute(hour: Int, minute: Int) -> Self? {

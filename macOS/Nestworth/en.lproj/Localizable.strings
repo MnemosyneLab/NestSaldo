@@ -1874,3 +1874,7 @@
 "catalog.inputMissingLocalTime" = "This local time does not exist on the selected date.";
 "catalog.inputRepeatedLocalTime" = "This local time occurs twice. Choose a different time.";
 "catalog.inputDateTimeBounds" = "Choose a date and time within the allowed limits.";
+"catalog.inputClockHour" = "Hour";
+"catalog.inputClockMinute" = "Minute";
+"catalog.inputClockSecond" = "Second";
+"catalog.inputClockPeriod" = "AM or PM";

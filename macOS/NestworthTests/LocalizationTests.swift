@@ -78,13 +78,29 @@ final class LocalizationTests: XCTestCase {
         for language in AppLanguage.allCases where language != .system {
             let base = AppLocalization(language).withTimeZone(zone)
             let dayFirst = base.withFormat(decimal: ".", grouping: ",", date: "day-first", time: "24h")
-            XCTAssertEqual(dayFirst.clockLocale.hourCycle, .zeroToTwentyThree, language.rawValue)
+            XCTAssertFalse(dayFirst.usesTwelveHourClock, language.rawValue)
             XCTAssertEqual(dayFirst.timestamp(instant), "09/03/2026 23:30", language.rawValue)
             XCTAssertEqual(dayFirst.timestamp(instant, precision: .second), "09/03/2026 23:30:45", language.rawValue)
             let twelveHour = base.withFormat(decimal: ".", grouping: ",", date: "day-first", time: "12h")
-            XCTAssertEqual(twelveHour.clockLocale.hourCycle, .oneToTwelve, language.rawValue)
+            XCTAssertTrue(twelveHour.usesTwelveHourClock, language.rawValue)
             XCTAssertTrue(twelveHour.timestamp(instant, precision: .second).hasPrefix("09/03/2026 11:30:45 "),
                           language.rawValue)
+        }
+    }
+
+    func testEditorUsesTheAppLanguageForClockPeriods() {
+        let expectations: [(AppLanguage, String, String)] = [
+            (.english, "AM", "PM"),
+            (.simplifiedChinese, "上午", "下午"),
+            (.traditionalChinese, "上午", "下午"),
+            (.japanese, "午前", "午後"),
+        ]
+        for (language, morning, afternoon) in expectations {
+            let clock = AppLocalization(language)
+                .withFormat(decimal: ".", grouping: ",", date: "iso", time: "12h")
+            XCTAssertTrue(clock.usesTwelveHourClock)
+            XCTAssertEqual(clock.clockPeriods.morning, morning)
+            XCTAssertEqual(clock.clockPeriods.afternoon, afternoon)
         }
     }
 

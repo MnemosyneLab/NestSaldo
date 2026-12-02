@@ -95,6 +95,23 @@ scripts/qa/native-overview-qa-process.swift lock /bin/bash -c '
 scripts/tests/test-native-onboarding "$PWD/.build/native-accounts" timezone
 ```
 
+Run the focused first-open and clock regressions against a fresh complete
+fixture, using the same fixed DerivedData and shared Go caches:
+
+```sh
+mkdir -p .local/native-overview
+qa_run="$(mktemp -d "$PWD/.local/native-overview/date-time.XXXXXX")"
+(cd backend && GOWORK=off "$GO_EXECUTABLE" run -mod=readonly ./cmd/native-overview-qa-seed \
+  -dir "$qa_run/complete" -scenario complete) > "$qa_run/complete.json"
+scripts/tests/test-native-overview "$qa_run" "$PWD/.build/native-accounts" date-time
+```
+
+The focused suite opens each calendar once and checks the initial range
+before applying. It saves the 12-hour preference through Settings in a
+Simplified Chinese narrow window. It checks the actual time editors and
+sends consecutive arrow presses to seconds in the standalone example,
+combined example and Ledger form. The latter two edits are cancelled.
+
 The runner verifies the QA bundle and fixture ownership and asks for
 `pass`, `fail`, or `skip` before closing each owned process. Record the commit,
 Xcode and macOS versions, ledger and device zones, preferences, relevant
@@ -105,7 +122,9 @@ screenshots and resulting values with the runner evidence.
   Japanese labels and weekday headings. Check Light, Dark and both inherited
   System appearances. Tab to the controls, open the popovers from the keyboard,
   move through days with arrow keys, select with Space or Return, and dismiss
-  with Escape. Check that the disabled toggle disables all four fields.
+  with Escape. While each popover is open, test Tab and Shift-Tab from
+  its first and last controls and confirm the underlying form stays unchanged.
+  Check that the disabled toggle disables all four fields.
 - Open the single date, check that the highlighted current day is March 9 with
   the device in UTC or an equivalent later zone, choose a different month, and
   exercise both bounds and clear. Reopen after clearing and confirm the ledger
@@ -115,8 +134,10 @@ screenshots and resulting values with the runner evidence.
   confirm the saved selection is intact. Repeat with Apply and Clear. In
   Maintenance → Market Data use a custom range and inspect the market date
   before and after changing the device zone.
-- Switch the app time format between 12 and 24 hours. Edit seconds around
-  `23:59:58`, including `00:00:00` and `23:59:59`. In the combined field
+- Switch the app time format between 12 and 24 hours. Save 12-hour format
+  in Simplified Chinese and reopen the QA app. Check both time editors for
+  上午 or 下午. Edit seconds around `23:59:58`, including `00:00:00` and
+  `23:59:59`, with two Up presses after focusing seconds once. In the combined field
   change March 7 to March 8, 2026 at `02:30:45` in Los Angeles and verify Apply
   is disabled. Set November 1, 2026 to `01:30:45` to exercise the overlap.
   Choose a valid wall time and apply, then reopen and cancel an edit.
