@@ -2189,3 +2189,17 @@
 "catalog.investment.performance.period.halfYear" = "6か月";
 "catalog.investment.performance.period.year" = "1年";
 "catalog.investment.performance.period.all" = "全期間";
+
+"catalog.investment.portfolio" = "ポートフォリオ";
+"catalog.investment.portfolio.value" = "投資時価";
+"catalog.investment.portfolio.asOf" = "現在の推計 · %@";
+"catalog.investment.portfolio.scope" = "投資保有分が対象です。構成と口座内訳は現在の評価日を使います。";
+"catalog.investment.portfolio.allocation" = "投資種別の配分";
+"catalog.investment.portfolio.shareBasis" = "構成比の分母は評価済み投資の小計です。";
+"catalog.investment.portfolio.noAllocation" = "配分を表示できる評価済み投資がありません。";
+"catalog.investment.portfolio.trend" = "投資時価の推移";
+"catalog.investment.portfolio.range" = "投資推移の期間";
+"catalog.investment.portfolio.noTrend" = "この期間の完全な投資評価はありません。";
+"catalog.investment.portfolio.accounts" = "口座別の投資時価";
+"catalog.investment.portfolio.noAccounts" = "投資を保有する口座がありません。";
+"catalog.investment.portfolio.failed" = "ポートフォリオを読み込めませんでした。";

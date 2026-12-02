@@ -2192,3 +2192,17 @@
 "catalog.investment.performance.period.halfYear" = "6 月";
 "catalog.investment.performance.period.year" = "1 年";
 "catalog.investment.performance.period.all" = "全部";
+
+"catalog.investment.portfolio" = "投资组合";
+"catalog.investment.portfolio.value" = "投资市值";
+"catalog.investment.portfolio.asOf" = "当前估算 · %@";
+"catalog.investment.portfolio.scope" = "仅含投资持仓。类别与账户拆分采用当前估值日期。";
+"catalog.investment.portfolio.allocation" = "投资类别配置";
+"catalog.investment.portfolio.shareBasis" = "占比以已估值投资的小计为分母。";
+"catalog.investment.portfolio.noAllocation" = "没有已估值的投资可分配。";
+"catalog.investment.portfolio.trend" = "投资市值趋势";
+"catalog.investment.portfolio.range" = "投资趋势日期";
+"catalog.investment.portfolio.noTrend" = "此区间没有完整的投资估值。";
+"catalog.investment.portfolio.accounts" = "投资市值按账户拆分";
+"catalog.investment.portfolio.noAccounts" = "没有账户持有投资仓位。";
+"catalog.investment.portfolio.failed" = "无法读取投资组合。";

@@ -149,9 +149,21 @@ func (s *Service) PortfolioTrend(ctx context.Context, trendRange domain.TrendRan
 	if window == nil {
 		return domain.PortfolioTrend{Range: trendRange}, nil
 	}
+	replay, err := s.portfolioScopeReplay(ctx, window)
+	if err != nil {
+		return domain.PortfolioTrend{}, err
+	}
 	points := make([]domain.PortfolioTrendPoint, 0, len(window.snapshots)+1)
 	for _, snapshot := range window.snapshots {
 		if snapshot.LocalDate >= window.todayKey {
+			continue
+		}
+		if replay != nil && snapshot.ID != "" {
+			point, err := s.replayPortfolioTrendPoint(ctx, window, replay, snapshot)
+			if err != nil {
+				return domain.PortfolioTrend{}, err
+			}
+			points = append(points, point)
 			continue
 		}
 		point, include, err := portfolioPointFromSnapshot(snapshot, window.currency)
@@ -175,27 +187,11 @@ func (s *Service) PortfolioTrend(ctx context.Context, trendRange domain.TrendRan
 		if err != nil {
 			return domain.PortfolioTrend{}, err
 		}
-		var valued *domain.Money
-		if current.Complete && current.ValuedSubtotal != nil {
-			money, parseErr := domain.ParseMoney(current.ValuedSubtotal.Amount, current.ValuedSubtotal.Currency)
-			if parseErr != nil {
-				return domain.PortfolioTrend{}, parseErr
-			}
-			valued = &money
+		point, err := portfolioTrendValuation(current, window.todayKey, true)
+		if err != nil {
+			return domain.PortfolioTrend{}, err
 		}
-		points = append(points, domain.PortfolioTrendPoint{
-			Current: true, DisplayValuation: current.DisplayValuation,
-			LocalDate:      window.todayKey,
-			ValuedSubtotal: valued,
-			Status: func() domain.TrendPointStatus {
-				if current.Complete {
-					return domain.TrendPointComplete
-				}
-				return domain.TrendPointIncomplete
-			}(),
-			Complete:     current.Complete,
-			MissingCount: len(current.MissingInputs),
-		})
+		points = append(points, point)
 	}
 	if len(points) == 0 {
 		return domain.PortfolioTrend{Range: trendRange, Currency: window.currency}, nil
@@ -203,14 +199,105 @@ func (s *Service) PortfolioTrend(ctx context.Context, trendRange domain.TrendRan
 	return domain.PortfolioTrend{Range: trendRange, Currency: window.currency, Points: points}, nil
 }
 
+// Net-worth snapshots omit accounts excluded from the household balance sheet.
+// Portfolio still includes positions in those accounts. Use the existing replay
+// only when an eligible investment account could be absent from those snapshots.
+func (s *Service) portfolioScopeReplay(ctx context.Context, window *closedTrendWindow) (*HistoricalReplay, error) {
+	if len(window.snapshots) == 0 {
+		return nil, nil
+	}
+	accounts, err := s.ListAccounts(ctx, domain.AccountFilter{IncludeArchived: true})
+	if err != nil {
+		return nil, err
+	}
+	id := window.origin.HouseholdID
+	candidates := make(map[domain.AccountID]bool)
+	replayNeeded := false
+	for _, record := range accounts {
+		a := record.Account
+		if a.TrackingMode == domain.TrackingHoldings && !a.IsLiability() {
+			candidates[a.ID] = true
+			replayNeeded = replayNeeded || !a.IncludeInNetWorth
+		}
+	}
+	if len(candidates) == 0 {
+		return nil, nil
+	}
+	if !replayNeeded {
+		origin, err := s.repository.HistoryOriginData(ctx, window.origin.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range origin.AccountStates {
+			replayNeeded = replayNeeded || (candidates[a.AccountID] && !a.IncludeInNetWorth)
+		}
+	}
+	if !replayNeeded {
+		states, err := s.repository.ListAccountStateObservations(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range states {
+			replayNeeded = replayNeeded || (candidates[a.AccountID] && !a.IncludeInNetWorth)
+		}
+	}
+	if !replayNeeded {
+		return nil, nil
+	}
+	batch, err := s.repository.LoadHistoricalSnapshotBatch(ctx, id, window.capturedAt)
+	if err != nil {
+		return nil, err
+	}
+	if batch.InputGeneration != window.inputGeneration {
+		return nil, &domain.Error{Code: domain.ErrConflict, Message: "historical valuation inputs changed; retry the read"}
+	}
+	return &HistoricalReplay{repository: s.repository, batch: &batch, quotes: makeHistoricalQuoteCache(batch)}, nil
+}
+
+func (s *Service) replayPortfolioTrendPoint(ctx context.Context, window *closedTrendWindow, replay *HistoricalReplay, snap domain.DailyValuationSnapshot) (domain.PortfolioTrendPoint, error) {
+	portfolio, err := replay.Snapshot(ctx, window.origin, snap.CutoffAt)
+	if err != nil {
+		return domain.PortfolioTrendPoint{}, err
+	}
+	valuation := NewValuationService(s.repository, func() time.Time { return snap.CutoffAt })
+	valuation.SetFXProviderKey(s.FXProviderKey)
+	valuation.SetHistorical(true)
+	valuation.SetHistoricalMarketDate(snap.LocalDate)
+	result, err := valuation.PortfolioSnapshot(portfolio)
+	if err != nil {
+		return domain.PortfolioTrendPoint{}, err
+	}
+	return portfolioTrendValuation(result, snap.LocalDate, false)
+}
+
+func portfolioTrendValuation(value domain.PortfolioValuation, date string, current bool) (domain.PortfolioTrendPoint, error) {
+	point := domain.PortfolioTrendPoint{
+		Current: current, LocalDate: date, DisplayValuation: value.DisplayValuation,
+		Complete: value.Complete, MissingCount: len(value.MissingInputs), Status: domain.TrendPointIncomplete,
+	}
+	if value.Complete {
+		point.Status = domain.TrendPointComplete
+		if value.ValuedSubtotal != nil {
+			money, err := domain.ParseMoney(value.ValuedSubtotal.Amount, value.ValuedSubtotal.Currency)
+			if err != nil {
+				return domain.PortfolioTrendPoint{}, err
+			}
+			point.ValuedSubtotal = &money
+		}
+	}
+	return point, nil
+}
+
 type closedTrendWindow struct {
-	evidence       snapshotDisplayEvidence
-	capturedAt     time.Time
-	includeCurrent bool
-	currency       domain.CurrencyCode
-	timezone       string
-	todayKey       string
-	snapshots      []domain.DailyValuationSnapshot
+	inputGeneration int
+	origin          *domain.HistoryOrigin
+	evidence        snapshotDisplayEvidence
+	capturedAt      time.Time
+	includeCurrent  bool
+	currency        domain.CurrencyCode
+	timezone        string
+	todayKey        string
+	snapshots       []domain.DailyValuationSnapshot
 }
 
 type readOnlyTrendKey struct{}
@@ -236,7 +323,7 @@ func (s *Service) closedTrendWindow(ctx context.Context, trendRange domain.Trend
 	if origin == nil {
 		return nil, missingHistoryOrigin()
 	}
-	window := &closedTrendWindow{currency: bootstrap.Household.BaseCurrency, includeCurrent: true, capturedAt: s.clock(), timezone: origin.Timezone}
+	window := &closedTrendWindow{origin: origin, currency: bootstrap.Household.BaseCurrency, includeCurrent: true, capturedAt: s.clock(), timezone: origin.Timezone}
 	location, err := time.LoadLocation(origin.Timezone)
 	if err != nil {
 		return nil, err
@@ -313,6 +400,7 @@ func (s *Service) closedTrendWindow(ctx context.Context, trendRange domain.Trend
 	if generationBefore.InputGeneration != generationAfter.InputGeneration {
 		return nil, &domain.Error{Code: domain.ErrConflict, Message: "historical valuation inputs changed; retry the read"}
 	}
+	window.inputGeneration = generationAfter.InputGeneration
 	byDate := make(map[string]domain.DailyValuationSnapshot, len(snapshots))
 	for _, snapshot := range snapshots {
 		byDate[snapshot.LocalDate] = snapshot

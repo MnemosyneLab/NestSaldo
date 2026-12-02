@@ -542,7 +542,8 @@ struct AppSidebar: View {
             let state = investmentNavigation
             return NavigationVisit(.investment(state.showDetail ? state.selectedID : nil, state.accountID, state.viewTab),
                 restore: navigationSnapshot(state, \.selectedID, \.accountID, \.search, \.includeClosed, \.showDetail,
-                                            \.sort, \.detailTab, \.range, \.scrollID, \.viewTab, \.catalogSearch, \.showArchivedInstruments, \.performancePeriod))
+                                            \.sort, \.detailTab, \.range, \.scrollID, \.viewTab, \.catalogSearch, \.showArchivedInstruments, \.performancePeriod,
+                                            \.portfolioRange, \.portfolioShortcut, \.portfolioDay, \.portfolioScrollID))
         case .assetHistory:
             let state = historyNavigation
             return NavigationVisit(.wealth(state.day, state.range),

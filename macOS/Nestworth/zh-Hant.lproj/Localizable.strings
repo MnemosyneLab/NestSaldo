@@ -2192,3 +2192,17 @@
 "catalog.investment.performance.period.halfYear" = "6 月";
 "catalog.investment.performance.period.year" = "1 年";
 "catalog.investment.performance.period.all" = "全部";
+
+"catalog.investment.portfolio" = "投資組合";
+"catalog.investment.portfolio.value" = "投資市值";
+"catalog.investment.portfolio.asOf" = "目前估算 · %@";
+"catalog.investment.portfolio.scope" = "僅含投資部位。類別和帳戶拆分採用目前估值日。";
+"catalog.investment.portfolio.allocation" = "投資類別配置";
+"catalog.investment.portfolio.shareBasis" = "占比以已估值投資的小計為分母。";
+"catalog.investment.portfolio.noAllocation" = "沒有已估值的投資可分配。";
+"catalog.investment.portfolio.trend" = "投資市值走勢";
+"catalog.investment.portfolio.range" = "投資走勢日期";
+"catalog.investment.portfolio.noTrend" = "此區間沒有完整的投資估值。";
+"catalog.investment.portfolio.accounts" = "投資市值按帳戶拆分";
+"catalog.investment.portfolio.noAccounts" = "沒有帳戶持有投資部位。";
+"catalog.investment.portfolio.failed" = "無法讀取投資組合。";

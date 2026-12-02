@@ -16,13 +16,17 @@ extension AppLocalization {
 
 @MainActor
 final class InvestmentNavigation: ObservableObject {
-    enum ViewTab: String, CaseIterable { case holdings, instruments }
+    enum ViewTab: String, CaseIterable { case holdings, instruments, portfolio }
     enum Sort: String, CaseIterable { case value, name, weight }
     enum DetailTab: String, CaseIterable { case holdings, prices, activity }
 
     @Published var viewTab = ViewTab.holdings
     @Published var catalogSearch = ""
     @Published var showArchivedInstruments = false
+    @Published var portfolioRange: ClosedRange<String>?
+    @Published var portfolioShortcut: String? = "1m"
+    @Published var portfolioDay: String?
+    @Published var portfolioScrollID: String?
     @Published var sort = Sort.value
     @Published var detailTab = DetailTab.holdings
     @Published var range = "1y"
@@ -125,6 +129,11 @@ struct InvestmentsScreen: View {
                             switch navigation.viewTab {
                             case .holdings: investments(paths, compact: geometry.size.width < MainPageLayout.compactWidth)
                             case .instruments: instrumentCatalog
+                            case .portfolio:
+                                InvestmentPortfolioView(paths: paths, navigation: navigation, revision: revision,
+                                                        strings: strings, openAccount: openAccount)
+                                    .padding(.horizontal, MainPageLayout.inset)
+                                    .padding(.top, MainPageLayout.inset)
                             }
                         }
                     }
@@ -197,7 +206,7 @@ struct InvestmentsScreen: View {
                 } else if navigation.viewTab == .holdings {
                     filterButton
                     recordButton
-                } else {
+                } else if navigation.viewTab == .instruments {
                     Button { instrumentSheet = .new } label: {
                         PageActionLabel(title: strings.investment("newInstrument"), symbol: "plus")
                     }

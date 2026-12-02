@@ -222,7 +222,7 @@ func (v *ValuationService) PortfolioSnapshot(snapshot domain.PortfolioSnapshot) 
 			hasValue = true
 		}
 	}
-	portfolio.DisplayValuation, err = currentPortfolioDisplay(portfolio.Accounts, snapshot, v.now())
+	portfolio.DisplayValuation, err = portfolioDisplay(portfolio.Accounts, snapshot, v.now(), !v.historical)
 	if err != nil {
 		return domain.PortfolioValuation{}, err
 	}

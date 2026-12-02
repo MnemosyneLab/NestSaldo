@@ -2192,3 +2192,17 @@
 "catalog.investment.performance.period.halfYear" = "6M";
 "catalog.investment.performance.period.year" = "1Y";
 "catalog.investment.performance.period.all" = "All";
+
+"catalog.investment.portfolio" = "Portfolio";
+"catalog.investment.portfolio.value" = "Investment market value";
+"catalog.investment.portfolio.asOf" = "Current estimate · %@";
+"catalog.investment.portfolio.scope" = "Investment positions only. Composition and account values use the current valuation date.";
+"catalog.investment.portfolio.allocation" = "Allocation by investment category";
+"catalog.investment.portfolio.shareBasis" = "Shares use the subtotal of valued investments.";
+"catalog.investment.portfolio.noAllocation" = "No valued investments to allocate.";
+"catalog.investment.portfolio.trend" = "Investment market value trend";
+"catalog.investment.portfolio.range" = "Investment trend dates";
+"catalog.investment.portfolio.noTrend" = "No full investment valuations for this range.";
+"catalog.investment.portfolio.accounts" = "Investment value by account";
+"catalog.investment.portfolio.noAccounts" = "No accounts hold investment positions.";
+"catalog.investment.portfolio.failed" = "Investment portfolio could not be loaded.";

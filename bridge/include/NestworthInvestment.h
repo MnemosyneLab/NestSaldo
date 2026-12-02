@@ -18,6 +18,8 @@ int32_t nw_instrument_archive(uint64_t session, nw_text request, nw_buffer *resp
 int32_t nw_instrument_closed_date(uint64_t session, nw_text request, nw_buffer *response);
 int32_t nw_instrument_performance(uint64_t session, nw_text request, nw_buffer *response);
 int32_t nw_instrument_performance_returns(uint64_t session, nw_text request, nw_buffer *response);
+int32_t nw_investment_portfolio(uint64_t session, nw_buffer *response);
+int32_t nw_investment_portfolio_trend(uint64_t session, nw_text request, nw_buffer *response);
 
 #ifdef __cplusplus
 }

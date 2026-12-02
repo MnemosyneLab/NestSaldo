@@ -194,6 +194,14 @@ func (s *Service) valueHistoricalSnapshot(ctx context.Context, origin *domain.Hi
 	return snapshot, nil
 }
 
+func makeHistoricalQuoteCache(batch domain.HistoricalSnapshotBatch) *historicalQuoteCache {
+	cache := &historicalQuoteCache{instrumentQuotes: make(map[domain.InstrumentID][]domain.InstrumentQuote), fxQuotes: batch.FXQuoteFacts}
+	for _, quote := range batch.InstrumentQuoteFacts {
+		cache.instrumentQuotes[quote.InstrumentID] = append(cache.instrumentQuotes[quote.InstrumentID], quote)
+	}
+	return cache
+}
+
 func (s *Service) historicalPortfolioSnapshot(ctx context.Context, origin *domain.HistoryOrigin, cutoff time.Time) (domain.PortfolioSnapshot, error) {
 	var batch *domain.HistoricalSnapshotBatch
 	if value, ok := ctx.Value(historicalSnapshotBatchKey{}).(*domain.HistoricalSnapshotBatch); ok {
@@ -370,11 +378,7 @@ func (s *Service) RebuildHistoricalSnapshots(ctx context.Context, startDate, end
 	if err != nil {
 		return 0, err
 	}
-	quoteCache := &historicalQuoteCache{instrumentQuotes: make(map[domain.InstrumentID][]domain.InstrumentQuote), fxQuotes: batch.FXQuoteFacts}
-	for _, quote := range batch.InstrumentQuoteFacts {
-		quoteCache.instrumentQuotes[quote.InstrumentID] = append(quoteCache.instrumentQuotes[quote.InstrumentID], quote)
-	}
-	ctx = context.WithValue(ctx, historicalQuoteCacheKey{}, quoteCache)
+	ctx = context.WithValue(ctx, historicalQuoteCacheKey{}, makeHistoricalQuoteCache(batch))
 	ctx = context.WithValue(ctx, historicalSnapshotBatchKey{}, &batch)
 	appended := 0
 	for _, date := range dates {

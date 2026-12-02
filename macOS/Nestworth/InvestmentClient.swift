@@ -171,6 +171,54 @@ struct InstrumentPerformanceReturns: Decodable, Sendable {
     }
 }
 
+struct PortfolioAllocationPage: Decodable, Sendable {
+    struct Calendar: Decodable, Sendable {
+        let today, originDate, timezone: String
+    }
+
+    struct Allocation: Decodable, Sendable {
+        struct Category: Decodable, Identifiable, Sendable {
+            let key: String
+            let amount: Money
+            let shareBps: Int
+            var id: String { key }
+        }
+
+        let currency: String
+        let displayValuation: Valuation
+        let byInstrumentType: [Category]
+        let accounts: [LedgerAccountRow]
+        let complete: Bool
+    }
+
+    let allocation: Allocation
+    let calendar: Calendar
+}
+
+struct InvestmentPortfolioTrend: Decodable, Sendable {
+    struct Point: Decodable, Identifiable, Sendable {
+        let localDate, status: String
+        let current: Bool?
+        let displayValuation: Valuation
+        var id: String { localDate }
+
+        var chartRow: DailyChartPoint.Observation {
+            if status == "missing" { return .init(day: localDate, amount: nil, state: .missing) }
+            if let amount = displayValuation.total {
+                let state: ChartValueState = current == true || displayValuation.quality.coverage != "verified" ? .provisional : .verified
+                return .init(day: localDate, amount: amount, state: state)
+            }
+            if let amount = displayValuation.knownSubtotal {
+                return .init(day: localDate, amount: amount, state: .knownSubtotal)
+            }
+            return .init(day: localDate, amount: nil, state: .missing)
+        }
+    }
+
+    let range, currency: String
+    let points: [Point]
+}
+
 enum InvestmentClient {
     private struct Filter: Encodable, Sendable {
         let accountId: String?
@@ -269,6 +317,22 @@ enum InvestmentClient {
         return try await BridgeClient.withManagement(paths: paths) { session in
             try BridgeClient.withText(payload) { request in
                 try BridgeClient.read { nw_instrument_performance_returns(session, request, $0) }
+            }
+        }
+    }
+
+    static func portfolio(_ paths: LedgerPaths) async throws -> PortfolioAllocationPage {
+        try await BridgeClient.withManagement(paths: paths) { session in
+            try BridgeClient.read { nw_investment_portfolio(session, $0) }
+        }
+    }
+
+    static func portfolioTrend(_ paths: LedgerPaths, range: String) async throws -> InvestmentPortfolioTrend {
+        struct PortfolioTrendRequest: Encodable { let range: String }
+        let payload = try json(PortfolioTrendRequest(range: range))
+        return try await BridgeClient.withManagement(paths: paths) { session in
+            try BridgeClient.withText(payload) { request in
+                try BridgeClient.read { nw_investment_portfolio_trend(session, request, $0) }
             }
         }
     }

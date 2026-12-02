@@ -7,6 +7,10 @@ import "C"
 
 import (
 	"context"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/account"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apierror"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/portfolio"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/instrument"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/investment"
@@ -118,5 +122,36 @@ func nw_instrument_performance(handle C.uint64_t, payload C.nw_text, out *C.nw_b
 func nw_instrument_performance_returns(handle C.uint64_t, payload C.nw_text, out *C.nw_buffer) C.int32_t {
 	return investmentRequest(handle, payload, out, func(s *managementSession, ctx context.Context, request instrumentPerformanceRequest) (any, error) {
 		return quote.NewService(s.app).InstrumentQuoteReturns(ctx, request.InstrumentID)
+	})
+}
+
+type portfolioTrendRequest struct {
+	Range string `json:"range"`
+}
+
+type portfolioAllocationPage struct {
+	Allocation portfolio.PortfolioDTO            `json:"allocation"`
+	Calendar   application.WealthHistoryCalendar `json:"calendar"`
+}
+
+//export nw_investment_portfolio
+func nw_investment_portfolio(handle C.uint64_t, out *C.nw_buffer) C.int32_t {
+	return respond(out, func() (any, error) {
+		return withManagement(handle, func(s *managementSession) (any, error) {
+			ctx := context.Background()
+			date, err := s.app.WealthHistoryCalendar(ctx)
+			if err != nil {
+				return nil, apierror.Wrap(err)
+			}
+			allocation, err := portfolio.NewService(s.app).Portfolio(ctx, account.AccountFilterRequest{})
+			return portfolioAllocationPage{Allocation: allocation, Calendar: date}, err
+		})
+	})
+}
+
+//export nw_investment_portfolio_trend
+func nw_investment_portfolio_trend(handle C.uint64_t, payload C.nw_text, out *C.nw_buffer) C.int32_t {
+	return investmentRequest(handle, payload, out, func(s *managementSession, ctx context.Context, request portfolioTrendRequest) (any, error) {
+		return portfolio.NewService(s.app).PortfolioTrend(ctx, request.Range)
 	})
 }
