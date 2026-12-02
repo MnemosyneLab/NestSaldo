@@ -1671,3 +1671,20 @@
 "catalog.overview.attentionCount" = "%@ 項需要關注";
 "catalog.overview.scheduledCount" = "%@ 項已排程";
 "catalog.overview.valuesInCurrency" = "估值幣別為 %@";
+
+"catalog.maintenance.market.useFrankfurter" = "使用 Frankfurter 並取得";
+"catalog.maintenance.market.getFX" = "取得匯率";
+"catalog.maintenance.market.retryFX" = "重試取得";
+"catalog.maintenance.market.historySourceFilter" = "歷史來源篩選";
+"catalog.maintenance.market.fxCurrent" = "目前估值";
+"catalog.maintenance.market.fxCurrentAvailable" = "已有可用匯率";
+"catalog.maintenance.market.fxOpening" = "期初參考匯率";
+"catalog.maintenance.market.fxHistory" = "歷史涵蓋";
+"catalog.maintenance.market.fxMissing" = "仍缺 %@";
+"catalog.maintenance.market.fxPending" = "%@ 待發布，可在 %@ 後重試。";
+"catalog.maintenance.market.fxHistoryReady" = "已補齊";
+"catalog.maintenance.market.fxManualNeeded" = "找不到供應方的期初參考匯率。可手動輸入期初匯率，或改用其他來源。";
+"catalog.maintenance.market.fxFetchFailed" = "此幣對未能完成取得。請檢查來源或網路後重試。";
+"catalog.maintenance.issue.fx_pending_publication" = "匯率待發布";
+"catalog.maintenance.reason.fx_pending_publication" = "尚未到此匯率的來源參考時間。";
+"catalog.maintenance.reason.fx_opening_reference" = "需要帳本起始日前已發布的參考匯率。";

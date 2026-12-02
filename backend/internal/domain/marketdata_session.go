@@ -191,6 +191,12 @@ func FrankfurterReferenceEligibleAt(referenceDate string) (time.Time, error) {
 	return endOfUTCCalendarDay(referenceDate, "referenceDate")
 }
 
+// LastEligibleFrankfurterReferenceDate is the last source day for which
+// publication may be verified under the Frankfurter timestamp policy.
+func LastEligibleFrankfurterReferenceDate(now time.Time) string {
+	return now.UTC().AddDate(0, 0, -1).Format("2006-01-02")
+}
+
 func OpeningAnchorLookbackWindows() []int {
 	return []int{7, 30}
 }

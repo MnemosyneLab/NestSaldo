@@ -1671,3 +1671,20 @@
 "catalog.overview.attentionCount" = "%@ need attention";
 "catalog.overview.scheduledCount" = "%@ scheduled";
 "catalog.overview.valuesInCurrency" = "Observed values in %@";
+
+"catalog.maintenance.market.useFrankfurter" = "Use Frankfurter and Fetch";
+"catalog.maintenance.market.getFX" = "Get Exchange Rate";
+"catalog.maintenance.market.retryFX" = "Retry Fetch";
+"catalog.maintenance.market.historySourceFilter" = "History Source Filter";
+"catalog.maintenance.market.fxCurrent" = "Current Valuation";
+"catalog.maintenance.market.fxCurrentAvailable" = "Rate available";
+"catalog.maintenance.market.fxOpening" = "Opening Reference";
+"catalog.maintenance.market.fxHistory" = "Historical Coverage";
+"catalog.maintenance.market.fxMissing" = "Missing: %@";
+"catalog.maintenance.market.fxPending" = "Pending publication for %@. Check after %@.";
+"catalog.maintenance.market.fxHistoryReady" = "Up to date";
+"catalog.maintenance.market.fxManualNeeded" = "No provider reference found. Enter a manual opening rate or use another source.";
+"catalog.maintenance.market.fxFetchFailed" = "The fetch did not finish for this currency pair. Check the source or connection and retry.";
+"catalog.maintenance.issue.fx_pending_publication" = "Exchange rate pending publication";
+"catalog.maintenance.reason.fx_pending_publication" = "The source reference is not eligible yet.";
+"catalog.maintenance.reason.fx_opening_reference" = "A published reference before the ledger start is required.";

@@ -23,6 +23,8 @@
   permissions or stopping the service keeps existing client credentials.
 - Align native pages to a shared width on large windows, keep the empty ledger
   state below its toolbar, and put MCP configuration copying in the card header.
+- Fetch exchange rates directly from a currency-pair detail and show separate
+  results for the current estimate, opening reference, and historical coverage.
 
 ### Removed
 

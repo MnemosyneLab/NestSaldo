@@ -272,7 +272,8 @@ struct AppSidebar: View {
         case .maintenance:
             MaintenanceScreen(paths: paths, strings: strings, navigation: maintenanceNavigation,
                               openMarketSettings: openMarketSettings, openAccount: openAccount,
-                              recordAccountValue: { openLedger($0, posting: "value_update") })
+                              recordAccountValue: { openLedger($0, posting: "value_update") },
+                              onMarketChanged: { overviewNavigation.load(paths) })
         case .settings:
             NativeSettingsScreen(paths: paths, strings: strings, initiallyShowingMarket: marketSettingsRequested)
         case .directory:

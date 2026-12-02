@@ -1668,3 +1668,20 @@
 "catalog.overview.attentionCount" = "要確認 %@ 件";
 "catalog.overview.scheduledCount" = "予定 %@ 件";
 "catalog.overview.valuesInCurrency" = "評価額の通貨は %@";
+
+"catalog.maintenance.market.useFrankfurter" = "Frankfurter を使用して取得";
+"catalog.maintenance.market.getFX" = "為替レートを取得";
+"catalog.maintenance.market.retryFX" = "取得を再試行";
+"catalog.maintenance.market.historySourceFilter" = "履歴の提供元フィルター";
+"catalog.maintenance.market.fxCurrent" = "現在の評価額";
+"catalog.maintenance.market.fxCurrentAvailable" = "レートを利用可能";
+"catalog.maintenance.market.fxOpening" = "期首参考レート";
+"catalog.maintenance.market.fxHistory" = "履歴の取得状況";
+"catalog.maintenance.market.fxMissing" = "未取得：%@";
+"catalog.maintenance.market.fxPending" = "%@ は公開待ちです。%@ 以降に確認してください。";
+"catalog.maintenance.market.fxHistoryReady" = "取得済み";
+"catalog.maintenance.market.fxManualNeeded" = "提供元の期首参考レートがありません。手入力するか、別の提供元を使用してください。";
+"catalog.maintenance.market.fxFetchFailed" = "この通貨ペアを取得できませんでした。提供元や接続を確認して再試行してください。";
+"catalog.maintenance.issue.fx_pending_publication" = "為替レートの公開待ち";
+"catalog.maintenance.reason.fx_pending_publication" = "提供元の参照時刻に達していません。";
+"catalog.maintenance.reason.fx_opening_reference" = "台帳の開始日より前に公開された参考レートが必要です。";

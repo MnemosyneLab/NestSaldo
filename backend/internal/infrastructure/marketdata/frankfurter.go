@@ -172,20 +172,19 @@ func frankfurterHistoryURL(base, quote domain.CurrencyCode, rng application.Date
 }
 
 func frankfurterHistoryRequestMeta(base, quote domain.CurrencyCode, rng application.DateRange) vnextFixtureMeta {
+	now := time.Now().UTC()
 	meta := vnextFixtureMeta{
-		FixtureID:     "frankfurter-v2-history-request",
-		Provider:      frankfurterProviderKey,
-		Capability:    "FXDailyHistory",
-		BaseCurrency:  base.String(),
-		QuoteCurrency: quote.String(),
-		SourcePolicy:  domain.FrankfurterV2BlendedPolicy,
-		Clock:         time.Now().UTC().Format(time.RFC3339),
+		FixtureID:               "frankfurter-v2-history-request",
+		Provider:                frankfurterProviderKey,
+		Capability:              "FXDailyHistory",
+		BaseCurrency:            base.String(),
+		QuoteCurrency:           quote.String(),
+		SourcePolicy:            domain.FrankfurterV2BlendedPolicy,
+		Clock:                   now.Format(time.RFC3339),
+		LastFinalizedMarketDate: domain.LastEligibleFrankfurterReferenceDate(now),
 	}
 	meta.RequestedRange.Start = string(rng.Start)
 	meta.RequestedRange.End = string(rng.End)
-	if finalized, err := domain.LastFinalizedUSEquityMarketDate(time.Now().UTC()); err == nil {
-		meta.LastFinalizedMarketDate = finalized
-	}
 	return meta
 }
 

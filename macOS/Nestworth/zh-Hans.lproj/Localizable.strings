@@ -1671,3 +1671,20 @@
 "catalog.overview.attentionCount" = "%@ 项需要关注";
 "catalog.overview.scheduledCount" = "%@ 项已排期";
 "catalog.overview.valuesInCurrency" = "估值币种为 %@";
+
+"catalog.maintenance.market.useFrankfurter" = "使用 Frankfurter 并获取";
+"catalog.maintenance.market.getFX" = "获取汇率";
+"catalog.maintenance.market.retryFX" = "重试获取";
+"catalog.maintenance.market.historySourceFilter" = "历史来源筛选";
+"catalog.maintenance.market.fxCurrent" = "当前估值";
+"catalog.maintenance.market.fxCurrentAvailable" = "已有可用汇率";
+"catalog.maintenance.market.fxOpening" = "期初参考汇率";
+"catalog.maintenance.market.fxHistory" = "历史覆盖";
+"catalog.maintenance.market.fxMissing" = "仍缺 %@";
+"catalog.maintenance.market.fxPending" = "%@ 待发布，可在 %@ 后重试。";
+"catalog.maintenance.market.fxHistoryReady" = "已补齐";
+"catalog.maintenance.market.fxManualNeeded" = "未找到提供方的期初参考汇率。可以手工录入期初汇率，或改用其他来源。";
+"catalog.maintenance.market.fxFetchFailed" = "此币对未能完成获取。请检查来源或网络后重试。";
+"catalog.maintenance.issue.fx_pending_publication" = "汇率待发布";
+"catalog.maintenance.reason.fx_pending_publication" = "尚未到此汇率的来源参考时间。";
+"catalog.maintenance.reason.fx_opening_reference" = "需要账本起始日前已发布的参考汇率。";

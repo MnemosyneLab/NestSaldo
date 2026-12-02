@@ -3,6 +3,7 @@ package maintenance
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apierror"
@@ -122,7 +123,46 @@ type MarketDetailRequest struct {
 type MarketDetailDTO struct {
 	InstrumentQuote *wire.InstrumentQuoteDTO `json:"instrumentQuote,omitempty"`
 	FXQuote         *wire.FXQuoteDTO         `json:"fxQuote,omitempty"`
+	FXAvailability  *fxAvailabilityDTO       `json:"fxAvailability,omitempty"`
 	Series          quote.QuoteSeriesDTO     `json:"series"`
+}
+
+type fxDateRangeDTO struct {
+	Start string `json:"start"`
+	End   string `json:"end"`
+}
+
+type fxAvailabilityDTO struct {
+	CurrentAvailable bool             `json:"currentAvailable"`
+	OpeningAnchor    string           `json:"openingAnchor,omitempty"`
+	OpeningMissing   bool             `json:"openingMissing"`
+	OpeningWork      []fxDateRangeDTO `json:"openingWork,omitempty"`
+	Missing          []fxDateRangeDTO `json:"missing,omitempty"`
+	PendingDate      string           `json:"pendingDate,omitempty"`
+	NextCheckAt      string           `json:"nextCheckAt,omitempty"`
+	NeedsManual      bool             `json:"needsManual"`
+	Unavailable      bool             `json:"unavailable"`
+}
+
+func fxDateRanges(ranges []application.DateRange) []fxDateRangeDTO {
+	result := make([]fxDateRangeDTO, 0, len(ranges))
+	for _, span := range ranges {
+		result = append(result, fxDateRangeDTO{Start: string(span.Start), End: string(span.End)})
+	}
+	return result
+}
+
+func fxAvailability(value *application.FXPairAvailability) *fxAvailabilityDTO {
+	if value == nil {
+		return nil
+	}
+	result := &fxAvailabilityDTO{CurrentAvailable: value.CurrentAvailable, OpeningAnchor: value.OpeningAnchor,
+		OpeningMissing: value.OpeningMissing, OpeningWork: fxDateRanges(value.OpeningWork), Missing: fxDateRanges(value.Missing),
+		PendingDate: value.PendingDate, NeedsManual: value.NeedsManual, Unavailable: value.Unavailable}
+	if !value.NextCheckAt.IsZero() {
+		result.NextCheckAt = value.NextCheckAt.Format(time.RFC3339Nano)
+	}
+	return result
 }
 
 func (s *Service) Detail(ctx context.Context, request MarketDetailRequest) (MarketDetailDTO, error) {
@@ -145,6 +185,10 @@ func (s *Service) Detail(ctx context.Context, request MarketDetailRequest) (Mark
 			result.FXQuote, err = service.CurrentFXQuote(ctx, request.CurrencyA, request.CurrencyB)
 			if err == nil {
 				result.Series, err = service.FXQuoteSeries(ctx, request.CurrencyA, request.CurrencyB, request.Range, request.SourceFilter)
+			}
+			if err == nil {
+				status, statusErr := s.app.FXAvailability(ctx, domain.CurrencyCode(request.CurrencyA), domain.CurrencyCode(request.CurrencyB))
+				result.FXAvailability, err = fxAvailability(status), apierror.Wrap(statusErr)
 			}
 		}
 		return err

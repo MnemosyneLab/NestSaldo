@@ -214,12 +214,13 @@ const (
 )
 
 type SyncRequestDTO struct {
-	Scope        string `json:"scope"`
-	InstrumentID string `json:"instrumentId,omitempty"`
-	CurrencyA    string `json:"currencyA,omitempty"`
-	CurrencyB    string `json:"currencyB,omitempty"`
-	ForceRecheck bool   `json:"forceRecheck,omitempty"`
-	LatestOnly   bool   `json:"latestOnly,omitempty"`
+	Scope         string `json:"scope"`
+	InstrumentID  string `json:"instrumentId,omitempty"`
+	CurrencyA     string `json:"currencyA,omitempty"`
+	CurrencyB     string `json:"currencyB,omitempty"`
+	ForceRecheck  bool   `json:"forceRecheck,omitempty"`
+	LatestOnly    bool   `json:"latestOnly,omitempty"`
+	RefreshLatest bool   `json:"refreshLatest,omitempty"`
 }
 
 type SyncBlockerDTO struct {
@@ -364,12 +365,13 @@ func (s *Service) ScanMarketDataHealth() (MarketDataHealthReportDTO, error) {
 
 func (dto SyncRequestDTO) ApplicationRequest() application.SyncRequest {
 	return application.SyncRequest{
-		Scope:        application.SyncScopeKind(dto.Scope),
-		InstrumentID: dto.InstrumentID,
-		CurrencyA:    dto.CurrencyA,
-		CurrencyB:    dto.CurrencyB,
-		ForceRecheck: dto.ForceRecheck,
-		LatestOnly:   dto.LatestOnly,
+		Scope:         application.SyncScopeKind(dto.Scope),
+		InstrumentID:  dto.InstrumentID,
+		CurrencyA:     dto.CurrencyA,
+		CurrencyB:     dto.CurrencyB,
+		ForceRecheck:  dto.ForceRecheck,
+		LatestOnly:    dto.LatestOnly,
+		RefreshLatest: dto.RefreshLatest,
 	}
 }
 
@@ -384,12 +386,13 @@ func SyncSnapshotDTO(snapshot application.SyncJobSnapshot) SyncJobDTO {
 		Phase:        snapshot.Phase,
 		Outcome:      snapshot.Outcome,
 		Scope: SyncRequestDTO{
-			Scope:        string(snapshot.Scope.Scope),
-			InstrumentID: snapshot.Scope.InstrumentID,
-			CurrencyA:    snapshot.Scope.CurrencyA,
-			CurrencyB:    snapshot.Scope.CurrencyB,
-			ForceRecheck: snapshot.Scope.ForceRecheck,
-			LatestOnly:   snapshot.Scope.LatestOnly,
+			Scope:         string(snapshot.Scope.Scope),
+			InstrumentID:  snapshot.Scope.InstrumentID,
+			CurrencyA:     snapshot.Scope.CurrencyA,
+			CurrencyB:     snapshot.Scope.CurrencyB,
+			ForceRecheck:  snapshot.Scope.ForceRecheck,
+			LatestOnly:    snapshot.Scope.LatestOnly,
+			RefreshLatest: snapshot.Scope.RefreshLatest,
 		},
 		EstimatedRequests:   snapshot.EstimatedRequests,
 		CompletedRequests:   snapshot.CompletedRequests,
@@ -459,7 +462,7 @@ func SyncPreviewDTO(preview application.SyncPlanPreview) SyncPlanPreviewDTO {
 	dto := SyncPlanPreviewDTO{
 		AsOf:                  preview.AsOf.UTC().Format(time.RFC3339),
 		ConfigRevision:        preview.ConfigRevision,
-		Scope:                 SyncRequestDTO{Scope: string(preview.Scope.Scope), InstrumentID: preview.Scope.InstrumentID, CurrencyA: preview.Scope.CurrencyA, CurrencyB: preview.Scope.CurrencyB, ForceRecheck: preview.Scope.ForceRecheck, LatestOnly: preview.Scope.LatestOnly},
+		Scope:                 SyncRequestDTO{Scope: string(preview.Scope.Scope), InstrumentID: preview.Scope.InstrumentID, CurrencyA: preview.Scope.CurrencyA, CurrencyB: preview.Scope.CurrencyB, ForceRecheck: preview.Scope.ForceRecheck, LatestOnly: preview.Scope.LatestOnly, RefreshLatest: preview.Scope.RefreshLatest},
 		EstimatedRequestCount: preview.EstimatedRequestCount,
 		SnapshotWorkEstimate:  preview.SnapshotWorkEstimate,
 		InstrumentTargets:     preview.InstrumentTargets,

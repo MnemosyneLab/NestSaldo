@@ -290,6 +290,7 @@ private struct MarketQuoteInspector: View {
     @State private var draftError: String?
     @State private var receipt: String?
     @State private var partial = false
+    @State private var fxFetchFailed = false
 
     init(paths: LedgerPaths, catalog: MaintenanceCatalog, target: MarketTarget, strings: AppLocalization,
          focus: MaintenanceIssue?, startsManual: Bool, historicalRange: WealthHistoryRange? = nil,
@@ -355,6 +356,7 @@ private struct MarketQuoteInspector: View {
         return instrument.map { $0.archivedAt == nil && $0.managedProductId == nil } ?? false
     }
     private var canWriteManual: Bool { canManage && (target.isFX || currentSource != "agent") }
+    private var canFetchFX: Bool { target.isFX && catalog.fxProvider == "frankfurter" }
     private var marketSources: [String] { catalog.quoteSources ?? ["manual", "provider", "agent"] }
     private var query: Query {
         let range = customRange.flatMap { selected in catalog.calendar.map { $0.label(selected.start) + ":" + $0.label(selected.end) } }
@@ -370,6 +372,12 @@ private struct MarketQuoteInspector: View {
             Divider()
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 13) {
+                    if fxFetchFailed && surface == .history {
+                        Label(strings.maintenance("market.fxFetchFailed"), systemImage: "exclamationmark.circle")
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("maintenance-market-fetch-error")
+                    }
                     if let receipt {
                         Label(receipt, systemImage: partial ? "exclamationmark.circle" : "checkmark.circle")
                             .foregroundStyle(partial ? Color.orange : Color.secondary)
@@ -427,9 +435,40 @@ private struct MarketQuoteInspector: View {
                 instrument?.archivedAt != nil ? "market.readOnly" : "market.unavailable"
             Text(strings.maintenance(key)).foregroundStyle(.secondary)
         }
+        if let availability = detail?.fxAvailability { fxStatus(availability) }
         Divider()
         historyControls
         historyResults
+    }
+
+    private func fxStatus(_ status: FXAvailability) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            widthAwareFact(strings.maintenance("market.fxCurrent"),
+                           strings.maintenance(status.currentAvailable ? "market.fxCurrentAvailable" : "market.noQuote"))
+            if let anchor = status.openingAnchor {
+                widthAwareFact(strings.maintenance("market.fxOpening"), strings.civilDate(anchor))
+            } else if status.needsManual {
+                widthAwareFact(strings.maintenance("market.fxOpening"), strings.maintenance("market.fxManualNeeded"))
+            } else if let work = status.openingWork, !work.isEmpty {
+                widthAwareFact(strings.maintenance("market.fxOpening"), fxMissing(work))
+            }
+            if let missing = status.missing, !missing.isEmpty {
+                widthAwareFact(strings.maintenance("market.fxHistory"), fxMissing(missing))
+            }
+            if let date = status.pendingDate, let next = status.nextCheckAt {
+                widthAwareFact(strings.maintenance("market.fxHistory"),
+                               strings.maintenance("market.fxPending", strings.civilDate(date),
+                                                   strings.historyTime(next, timezone: catalog.timezone)))
+            } else if !status.openingMissing && status.missing?.isEmpty != false && !status.unavailable {
+                widthAwareFact(strings.maintenance("market.fxHistory"), strings.maintenance("market.fxHistoryReady"))
+            }
+        }
+        .accessibilityIdentifier("maintenance-fx-status")
+    }
+
+    private func fxMissing(_ ranges: [FXAvailability.Range]) -> String {
+        let dates = ranges.map { strings.maintenanceRange($0.start, $0.end) ?? strings.civilDate($0.start) }
+        return strings.maintenance("market.fxMissing", dates.joined(separator: ", "))
     }
 
     private var historyControls: some View {
@@ -439,7 +478,7 @@ private struct MarketQuoteInspector: View {
                 VStack(alignment: .leading, spacing: 7) { periodControl; customPeriodControl }
             }
             HStack {
-                Picker(strings.maintenance("market.source"), selection: $sourceFilter) {
+                Picker(strings.maintenance(target.isFX ? "market.historySourceFilter" : "market.source"), selection: $sourceFilter) {
                     Text(strings.maintenance("market.allSources")).tag("all")
                     ForEach(marketSources, id: \.self) { source in
                         Text(MarketPresentation.configuredSource(source, strings: strings)).tag(source)
@@ -665,7 +704,7 @@ private struct MarketQuoteInspector: View {
                         Button(strings.maintenance("market.changeSource"), action: startSource)
                             .accessibilityIdentifier("maintenance-market-source")
                     }
-                    if canManage && currentSource == "provider" {
+                    if canManage && !target.isFX && currentSource == "provider" {
                         Button(strings.maintenance("market.reviewTarget")) { onReview(target.request) }
                             .accessibilityIdentifier("maintenance-market-review-target")
                     }
@@ -676,9 +715,49 @@ private struct MarketQuoteInspector: View {
                 Button(strings.maintenance("market.done")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("maintenance-market-close")
+                if canFetchFX {
+                    let key = fxFetchFailed ? "market.retryFX" : (currentSource == "provider" ? "market.getFX" : "market.useFrankfurter")
+                    Button(strings.maintenance(key), action: fetchFX)
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("maintenance-market-fetch-fx")
+                }
             }
         }
         .disabled(working)
+    }
+
+    private func fetchFX() {
+        guard !working else { return }
+        let query = query
+        let configure = currentSource != "provider"
+        working = true
+        draftError = nil
+        receipt = nil
+        fxFetchFailed = false
+        Task {
+            defer {
+                working = false
+                onSaved()
+            }
+            do {
+                if configure {
+                    try await MaintenanceClient.setSource(paths, query.target, sourceKind: "provider", providerKey: nil, providerSymbol: nil)
+                    sourceOverride = "provider"
+                }
+                let job = try await MaintenanceClient.fetchFX(paths, query.target)
+                fxFetchFailed = ["failed", "cancelled"].contains(job.outcome) ||
+                    job.blockers?.contains { $0.targetKey != "snapshots" } == true
+            } catch {
+                fxFetchFailed = true
+            }
+            do {
+                detail = try await MaintenanceClient.detail(paths, query.target, range: query.range, source: query.source)
+                detailFailed = false
+            } catch {
+                detailFailed = true
+                fxFetchFailed = true
+            }
+        }
     }
 
     private func load(_ query: Query) async {

@@ -84,7 +84,7 @@ func (s *Service) syncLatestTargets(ctx context.Context, request SyncRequest) ([
 			targets = append(targets, refreshTarget{key: "fx:" + fxPairKey(pref.CurrencyA, pref.CurrencyB), kind: RefreshFXTarget, householdID: snapshot.Household.ID, baseCurrency: pref.CurrencyA, quoteCurrency: pref.CurrencyB, providerKey: s.FXProviderKey()})
 		}
 	}
-	return s.applyQuoteCache(snapshot, targets, request.ForceRecheck), nil
+	return s.applyQuoteCache(snapshot, targets, request.ForceRecheck || request.RefreshLatest), nil
 }
 
 func refreshDetail(target refreshTarget) SyncItemProgress {

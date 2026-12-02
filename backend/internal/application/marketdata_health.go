@@ -504,14 +504,9 @@ func (s *Service) scanFXHealth(ctx context.Context, householdID domain.Household
 	if err != nil {
 		return nil, covered, err
 	}
-	coverageByPair := map[string]domain.FXHistoryCoverage{}
 	providerKey := strings.ToLower(strings.TrimSpace(s.FXProviderKey()))
-	for _, item := range coverage {
-		if !strings.EqualFold(strings.TrimSpace(item.ProviderKey), providerKey) || item.SourcePolicyVersion != fxSourcePolicy(providerKey) {
-			continue
-		}
-		coverageByPair[fxPairKey(item.BaseCurrency, item.QuoteCurrency)] = item
-	}
+	coverageByPair := providerFXCoverage(coverage, providerKey)
+	agentDates := fxDailyDates(quotes)
 	if origin == nil {
 		return nil, covered, missingHistoryOrigin()
 	}
@@ -586,75 +581,49 @@ func (s *Service) scanFXHealth(ctx context.Context, householdID domain.Household
 			})
 			continue
 		}
-		item := coverageByPair[pair]
-		for _, quote := range quotes {
-			if quote.SourceKind == domain.QuoteSourceAgent && quote.ObservationKind == string(FXObservationDailyReference) && fxPairKey(quote.BaseCurrency, quote.QuoteCurrency) == pair && quote.EffectiveDate != "" {
-				item.DailyReferenceDates = append(item.DailyReferenceDates, quote.EffectiveDate)
-			}
+		status, err := evaluateFXAvailability(plan, providerKey, coverageByPair[pair], agentDates[pair], s.clock(), false)
+		if err != nil {
+			return nil, covered, err
 		}
-		missing := missingFXDates(plan.OriginLocalDate, plan.LastFinalizedMarketDate, item)
-		anchorCloses := make([]domain.OracleClose, 0, len(item.DailyReferenceDates))
-		for _, date := range item.DailyReferenceDates {
-			anchorCloses = append(anchorCloses, domain.OracleClose{MarketDate: date})
+		issue := HealthIssue{
+			ID: "fx-" + pair, TargetKey: "fx:" + pair, Label: label, Provider: providerKey,
+			CurrencyA: preference.CurrencyA.String(), CurrencyB: preference.CurrencyB.String(), GroupKey: "fx:" + pair,
 		}
-		_, anchorMissing := domain.FindOpeningAnchor(plan.OriginLocalDate, anchorCloses)
-		_, anchorExhausted, anchorErr := nextOpeningAnchorWindowForDates(item.DailyReferenceDates, item.NoObservationDates, plan.OriginLocalDate)
-		if anchorErr != nil {
-			return nil, covered, anchorErr
+		if status.PendingDate != "" {
+			pending := issue
+			pending.ID += "-publication"
+			pending.Kind, pending.Code, pending.Reason = "fx_pending_publication", "fx_pending_publication", "fx_pending_publication"
+			pending.Severity, pending.Action = HealthSeverityInfo, HealthActionNone
+			pending.RangeStart, pending.RangeEnd = status.PendingDate, status.PendingDate
+			pending.NextCheckAt = status.NextCheckAt.Format(time.RFC3339Nano)
+			issues = append(issues, pending)
 		}
-		if len(missing) == 0 && !anchorMissing {
+		if len(status.Missing) == 0 && len(status.OpeningWork) == 0 && !status.NeedsManual && !(status.Unavailable && status.OpeningMissing) {
 			continue
 		}
 		if providerKey == "" {
 			covered[pair] = struct{}{}
-			issues = append(issues, HealthIssue{
-				ID: "fx-provider-" + pair, Kind: HealthKindMissingProviderKey, Severity: HealthSeverityBlocking,
-				GroupKey: "fx_provider", TargetKey: "fx:" + pair, Label: label,
-				CurrencyA: preference.CurrencyA.String(), CurrencyB: preference.CurrencyB.String(),
-				Code: string(domain.ErrUnavailable), Reason: "provider_not_configured", Action: HealthActionProviderSettings,
-			})
-			continue
+			issue.Kind, issue.Code, issue.Reason = HealthKindMissingProviderKey, string(domain.ErrUnavailable), "provider_not_configured"
+			issue.Severity, issue.Action = HealthSeverityBlocking, HealthActionProviderSettings
+		} else if status.Unavailable {
+			issue.Kind, issue.Code, issue.Reason = HealthKindUnsupportedCoverage, "unsupported_fx_history", "unsupported_fx_history"
+			issue.Severity, issue.Action = HealthSeverityWarning, HealthActionNone
+		} else if status.NeedsManual && len(status.Missing) == 0 {
+			issue.Kind, issue.Code, issue.Reason = HealthKindInitialAnchorMissing, HealthKindInitialAnchorMissing, HealthKindInitialAnchorMissing
+			issue.Severity, issue.Action = HealthSeverityBlocking, HealthActionManualEntry
+			issue.RangeStart, issue.RangeEnd = plan.OriginLocalDate, plan.OriginLocalDate
+		} else {
+			ranges := status.Missing
+			issue.Kind, issue.Code, issue.Reason = HealthKindMissingFXHistory, "missing_history", "missing_history"
+			if len(ranges) == 0 {
+				ranges, issue.Reason = status.OpeningWork, "fx_opening_reference"
+			}
+			span := firstRange(ranges, nil)
+			issue.RangeStart, issue.RangeEnd, issue.RangeCount = string(span.Start), string(span.End), len(ranges)
+			issue.Severity, issue.Action, issue.Executable = HealthSeverityBlocking, HealthActionRepair, true
 		}
-		ranges := dateRangesFromDates(missing)
-		span := firstRange(ranges, nil)
-		covered[pair] = struct{}{}
-		issue := HealthIssue{
-			ID:         "fx-" + pair,
-			TargetKey:  "fx:" + pair,
-			Label:      label,
-			Provider:   providerKey,
-			CurrencyA:  preference.CurrencyA.String(),
-			CurrencyB:  preference.CurrencyB.String(),
-			GroupKey:   "fx:" + pair,
-			RangeStart: string(span.Start),
-			RangeEnd:   string(span.End),
-			RangeCount: len(ranges),
-		}
-		if len(missing) == 0 && anchorMissing && anchorExhausted {
-			issue.Kind = HealthKindInitialAnchorMissing
-			issue.Severity = HealthSeverityBlocking
-			issue.Code = HealthKindInitialAnchorMissing
-			issue.Reason = HealthKindInitialAnchorMissing
-			issue.Action = HealthActionManualEntry
-			issues = append(issues, issue)
-			continue
-		}
-		if !fxHistoryAutoRepairable(providerKey) {
-			issue.Kind = HealthKindUnsupportedCoverage
-			issue.Severity = HealthSeverityWarning
-			issue.Code = "unsupported_fx_history"
-			issue.Reason = "unsupported_fx_history"
-			issue.Action = HealthActionNone
-			issues = append(issues, issue)
-			continue
-		}
-		issue.Kind = HealthKindMissingFXHistory
-		issue.Severity = HealthSeverityBlocking
-		issue.Code = "missing_history"
-		issue.Reason = "missing_history"
-		issue.Action = HealthActionRepair
-		issue.Executable = true
 		issues = append(issues, issue)
+
 	}
 	return issues, covered, nil
 }
