@@ -39,6 +39,9 @@ func snapshot(m *managementSession, service *api.Service) (preferencesSnapshot, 
 		return snapshot, err
 	}
 	snapshot.KeyConfigured = key.Configured
+	if m.app == nil {
+		return snapshot, nil
+	}
 	ctx := context.Background()
 	household, err := m.app.Household(ctx)
 	if err != nil {
@@ -62,22 +65,28 @@ func snapshot(m *managementSession, service *api.Service) (preferencesSnapshot, 
 	return snapshot, nil
 }
 
-func withPreferences(handle C.uint64_t, locale C.nw_text, out *C.nw_buffer, edit func(*api.Service) error) C.int32_t {
+func withPreferences(handle C.uint64_t, locale C.nw_text, out *C.nw_buffer, edit func(*api.Service, bool) error) C.int32_t {
 	return respond(out, func() (any, error) {
-		return withManagement(handle, func(m *managementSession) (any, error) {
+		return withManagementSession(handle, func(m *managementSession) (any, error) {
 			tag, err := readText(locale, 128, "systemLocale")
 			if err != nil {
 				return nil, err
 			}
+			ready := m.app != nil
+			if !ready {
+				if _, err := readStartupPreferences(m.store, true); err != nil {
+					return nil, err
+				}
+			}
 			system := settings.ResolveLanguage(settings.LanguageSystem, tag)
 			service := api.NewServiceWithLanguage(m.store, m.app, system, nil)
 			if edit != nil {
-				if err := edit(service); err != nil {
+				if err := edit(service, ready); err != nil {
 					return nil, err
 				}
 			}
 			result, err := snapshot(m, service)
-			if err == nil {
+			if err == nil && ready {
 				m.app.SetUILanguage(string(settings.ResolveLanguage(result.Preferences.Language, tag)))
 			}
 			return result, err
@@ -92,7 +101,7 @@ func nw_preferences(handle C.uint64_t, locale C.nw_text, out *C.nw_buffer) C.int
 
 //export nw_preferences_save
 func nw_preferences_save(handle C.uint64_t, locale, delta C.nw_text, out *C.nw_buffer) C.int32_t {
-	return withPreferences(handle, locale, out, func(service *api.Service) error {
+	return withPreferences(handle, locale, out, func(service *api.Service, ready bool) error {
 		raw, err := readText(delta, 8192, "preferences")
 		if err != nil {
 			return err
@@ -100,6 +109,11 @@ func nw_preferences_save(handle C.uint64_t, locale, delta C.nw_text, out *C.nw_b
 		var changes map[string]string
 		if err := jsoncodec.Unmarshal([]byte(raw), &changes); err != nil || changes == nil {
 			return failure("validation", "preferences", "expected preference changes")
+		}
+		if !ready {
+			if _, ok := changes["language"]; !ok || len(changes) != 1 {
+				return failure("onboarding_required", "", "complete ledger setup first")
+			}
 		}
 		p, err := service.Load()
 		if err != nil {
@@ -137,7 +151,10 @@ func nw_preferences_save(handle C.uint64_t, locale, delta C.nw_text, out *C.nw_b
 
 //export nw_preferences_reset
 func nw_preferences_reset(handle C.uint64_t, locale C.nw_text, out *C.nw_buffer) C.int32_t {
-	return withPreferences(handle, locale, out, func(service *api.Service) error {
+	return withPreferences(handle, locale, out, func(service *api.Service, ready bool) error {
+		if !ready {
+			return failure("onboarding_required", "", "complete ledger setup first")
+		}
 		_, err := service.Reset()
 		return err
 	})

@@ -34,7 +34,8 @@ struct NestworthApp: App {
 
     var body: some Scene {
         let saved = preferences.saved
-        let languageChoice = preferences.languageOverride ?? saved.flatMap { AppLanguage(rawValue: $0.language) } ?? language
+        let languageChoice = preferences.languageOverride ?? saved.flatMap { AppLanguage(rawValue: $0.language) }
+            ?? preferences.setupLanguage ?? language
         let appearanceChoice = preferences.appearanceOverride ?? saved.flatMap { AppAppearance(rawValue: $0.appearance) } ?? appearance
         let calendar = LedgerCalendar(timeZone: preferences.ledgerTimeZone).calendar
         let basic = AppLocalization(AppLanguage.resolve(languageChoice, systemLocale: Locale.preferredLanguages.first ?? Locale.current.identifier))
@@ -46,9 +47,13 @@ struct NestworthApp: App {
                 Group {
                     if let paths, saved == nil {
                         if let setup = preferences.setup {
-                            OnboardingScreen(paths: paths, setup: setup, strings: strings) {
+                            OnboardingScreen(paths: paths, setup: setup, strings: strings, language: Binding(
+                                get: { languageChoice },
+                                set: { preferences.shortcut(paths: paths, field: "language", value: $0.rawValue) }
+                            )) {
                                 await preferences.load(paths, reopening: true)
                             }
+                            .disabled(preferences.savingShortcut)
                         } else if let failure = preferences.failure {
                             ProductStateView(title: strings.text(failure.title), symbol: "exclamationmark.triangle",
                                              detail: strings.text(failure.detail), titleID: "overview-error-title") {
@@ -75,7 +80,7 @@ struct NestworthApp: App {
                     .disclosureGroupStyle(FullWidthDisclosureStyle())
                     .task { if let paths { await preferences.load(paths) } }
                     .alert(strings.text(.preferencesError), isPresented: Binding(get: {
-                        saved != nil && preferences.failure != nil
+                        (saved != nil || preferences.setup != nil) && preferences.failure != nil
                     }, set: { if !$0 { preferences.failure = nil } })) {
                         Button(strings.text(.previewDismiss)) { preferences.failure = nil }
                     }

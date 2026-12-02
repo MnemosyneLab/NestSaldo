@@ -44,6 +44,7 @@ struct OnboardingScreen: View {
     let paths: LedgerPaths
     let setup: LedgerStartup.Setup
     let strings: AppLocalization
+    @Binding var language: AppLanguage
     let reopen: () async -> Void
 
     private enum Step { case welcome, create }
@@ -68,11 +69,12 @@ struct OnboardingScreen: View {
     @FocusState private var focus: Field?
     @AccessibilityFocusState private var issueFocused: Bool
 
-    init(paths: LedgerPaths, setup: LedgerStartup.Setup, strings: AppLocalization,
+    init(paths: LedgerPaths, setup: LedgerStartup.Setup, strings: AppLocalization, language: Binding<AppLanguage>,
          reopen: @escaping () async -> Void) {
         self.paths = paths
         self.setup = setup
         self.strings = strings
+        _language = language
         self.reopen = reopen
         _currency = State(initialValue: setup.currency)
         _timezone = State(initialValue: setup.timezone)
@@ -97,6 +99,21 @@ struct OnboardingScreen: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Picker(strings.text(.language), selection: $language) {
+                ForEach(AppLanguage.allCases, id: \.self) { option in
+                    Text(strings.text(option.menuKey)).tag(option)
+                }
+            }
+            .fixedSize()
+            .accessibilityIdentifier("onboarding-language")
+            .disabled(busy)
+            .padding(.horizontal, 28)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .background(Color(nsColor: .windowBackgroundColor))
+        }
+        .onChange(of: language) { clearIssue() }
         .sheet(item: $preview) { candidate in
             RestoreReview(preview: candidate, strings: strings, busy: busy, firstRun: true,
                           cancel: { discard(candidate) }, install: { word, acknowledged, chrome, format in

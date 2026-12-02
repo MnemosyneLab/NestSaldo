@@ -65,6 +65,7 @@ enum PreferencesClient {
     @Published private(set) var saved: NativePreferences?
     private(set) var ledgerTimeZone: TimeZone = .gmt
     @Published private(set) var setup: LedgerStartup.Setup?
+    @Published private(set) var setupLanguage: AppLanguage?
     @Published var failure: LedgerFailure?
     @Published private(set) var loading = false
     @Published private(set) var savingShortcut = false
@@ -87,6 +88,8 @@ enum PreferencesClient {
             )
             switch startup.state {
             case .empty:
+                let snapshot = try await PreferencesClient.load(paths: paths)
+                setupLanguage = AppLanguage(rawValue: snapshot.preferences.language)
                 setup = try startup.setup()
             case .ready:
                 let snapshot = try await PreferencesClient.load(paths: paths)
@@ -96,6 +99,7 @@ enum PreferencesClient {
                 ledgerTimeZone = zone
                 saved = snapshot.preferences
                 setup = nil
+                setupLanguage = nil
             }
             failure = nil
         } catch {
@@ -119,7 +123,11 @@ enum PreferencesClient {
             defer { savingShortcut = false }
             do {
                 let updated = try await PreferencesClient.save(paths: paths, changes: [field: value])
-                apply(updated.preferences)
+                if setup != nil {
+                    setupLanguage = AppLanguage(rawValue: updated.preferences.language)
+                } else {
+                    apply(updated.preferences)
+                }
                 if field == "appearance" { appearanceOverride = nil }
                 if field == "language" { languageOverride = nil }
             } catch { failure = error as? LedgerFailure ?? .invalidResponse }
