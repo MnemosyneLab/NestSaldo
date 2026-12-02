@@ -847,7 +847,6 @@
 "catalog.account.product.gross" = "受取総額";
 "catalog.account.product.receivedInterest" = "受取利息";
 "catalog.account.product.remaining" = "残りの利息";
-"catalog.account.product.releaseReservations" = "この入金の確認と同時に、表示した取り置きを解除します。";
 "catalog.account.product.fee" = "手数料（任意）";
 "catalog.account.product.transactionTime" = "取引時刻";
 "catalog.account.product.transactionDate" = "取引日を設定";

@@ -847,7 +847,6 @@
 "catalog.account.product.gross" = "到账总额";
 "catalog.account.product.receivedInterest" = "实际到账利息";
 "catalog.account.product.remaining" = "剩余利息";
-"catalog.account.product.releaseReservations" = "确认到账时解除所列预留。";
 "catalog.account.product.fee" = "手续费（可选）";
 "catalog.account.product.transactionTime" = "交易时间";
 "catalog.account.product.transactionDate" = "设置交易日期";

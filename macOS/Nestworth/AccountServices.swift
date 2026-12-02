@@ -241,7 +241,6 @@ struct ProductCommand: Encodable, Sendable {
         let productId: String
         var returnedPrincipal, interest, grossProceeds, fee: String?
         var effectiveLocalDate, effectiveLocalTime: String?
-        let releaseReservationIds: [String]
     }
     struct Undo: Encodable, Sendable { let operationId: String }
 }
@@ -250,7 +249,6 @@ struct ProductOperationPreview: Decodable, Sendable {
     let reviewedStateHash, localDate: String
     let cashBefore, cashAfter: [Money]
     let productBefore, productAfter, netWorthDelta: Money?
-    let reservationReleaseDetails: [AccountProductDetail.Reservation]
     let warnings, assumptions, missingFields: [String]?
 }
 

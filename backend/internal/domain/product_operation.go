@@ -106,14 +106,6 @@ type ProductOperationActivity struct {
 	ProductID   ProductContractID
 }
 
-type ProductOperationReservation struct {
-	OperationID         ProductOperationID
-	ReservationID       LiquidityReservationID
-	PreviousReleasedAt  *time.Time
-	ResultingReleasedAt *time.Time
-	ResultingRevision   int
-}
-
 type LiquiditySnapshot struct {
 	Portfolio    PortfolioSnapshot
 	Contracts    []ProductContract
@@ -133,14 +125,12 @@ type ProductBundle struct {
 	Policies               []LiquidityPolicy
 	ProductLinks           []ProductOperationProduct
 	ActivityLinks          []ProductOperationActivity
-	ReservationLinks       []ProductOperationReservation
 }
 
 type ProductOperationEvidence struct {
-	Operation    ProductOperation
-	Products     []ProductOperationProduct
-	Activities   []ProductOperationActivity
-	Reservations []ProductOperationReservation
+	Operation  ProductOperation
+	Products   []ProductOperationProduct
+	Activities []ProductOperationActivity
 }
 
 const ProductRequestVersion = 1

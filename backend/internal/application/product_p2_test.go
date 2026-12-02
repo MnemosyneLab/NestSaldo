@@ -10,33 +10,6 @@ import (
 	"time"
 )
 
-func TestProductP2ReservationEditInvalidatesPreview(t *testing.T) {
-	t.Parallel()
-	s, ctx, a, r := openRegressionProduct(t)
-	p, e := s.Product(ctx, r.ProductIDs[0])
-	if e != nil {
-		t.Fatal(e)
-	}
-	src := domain.HoldingSourceRef(a, p.Contract.HoldingID)
-	reserve, e := s.SaveLiquidityReservation(ctx, SaveReservationInput{Source: src, Label: "Reserve", Amount: "1000"})
-	if e != nil {
-		t.Fatal(e)
-	}
-	c := ProductCommand{Kind: domain.ProductOpSettle, Settle: &SettleProductCommand{ProductID: p.Contract.ID.String(), ReturnedPrincipal: strPtr("100000"), ReleaseReservationIDs: []string{reserve.ID.String()}}}
-	preview, e := s.PreviewProductOperation(ctx, c)
-	if e != nil {
-		t.Fatal(e)
-	}
-	_, e = s.SaveLiquidityReservation(ctx, SaveReservationInput{ID: &reserve.ID, ExpectedRevision: reserve.Revision, Source: src, Label: "Changed", Amount: "5000"})
-	if e != nil {
-		t.Fatal(e)
-	}
-	_, e = s.RecordProductOperation(ctx, c, domain.NewProductOperationID().String(), preview.ReviewedStateHash)
-	if e == nil {
-		t.Fatal("stale preview accepted and released edited reservation")
-	}
-}
-
 func TestProductP2MulticurrencyPreviewUsesProductCurrency(t *testing.T) {
 	t.Parallel()
 	s, ctx, a, _ := openRegressionProduct(t)
@@ -208,16 +181,8 @@ func TestProductP2ClosedMetadataOnly(t *testing.T) {
 
 func TestProductP2BackupLifecycleAndCorruption(t *testing.T) {
 	t.Parallel()
-	s, ctx, a, r := openRegressionProduct(t)
-	product, err := s.Product(ctx, r.ProductIDs[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	reserve, err := s.SaveLiquidityReservation(ctx, SaveReservationInput{Source: domain.HoldingSourceRef(a, product.Contract.HoldingID), Label: "Reserved", Amount: "1000"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	renew := ProductCommand{Kind: domain.ProductOpRenew, Renew: &RenewProductCommand{Settle: SettleProductCommand{ProductID: r.ProductIDs[0].String(), ReturnedPrincipal: strPtr("100000"), Interest: strPtr("1000"), ReleaseReservationIDs: []string{reserve.ID.String()}}, Principal: "100000", Terms: ProductTermsInput{Kind: "term_deposit", Name: "New term", StartOn: "2026-09-20", MaturityOn: strPtr("2027-09-20"), InterestMode: "none"}, Policy: depositPolicyForMaturity("2027-09-20")}}
+	s, ctx, _, r := openRegressionProduct(t)
+	renew := ProductCommand{Kind: domain.ProductOpRenew, Renew: &RenewProductCommand{Settle: SettleProductCommand{ProductID: r.ProductIDs[0].String(), ReturnedPrincipal: strPtr("100000"), Interest: strPtr("1000")}, Principal: "100000", Terms: ProductTermsInput{Kind: "term_deposit", Name: "New term", StartOn: "2026-09-20", MaturityOn: strPtr("2027-09-20"), InterestMode: "none"}, Policy: depositPolicyForMaturity("2027-09-20")}}
 	receipt := recordRegressionProduct(t, s, ctx, renew)
 	for _, stage := range []string{"renewed", "undone"} {
 		if stage == "undone" {
@@ -252,11 +217,6 @@ func TestProductP2BackupLifecycleAndCorruption(t *testing.T) {
 				t.Fatal("contracts differ")
 			}
 		}
-		for i := range want.Reservations {
-			if got.Reservations[i].Revision != want.Reservations[i].Revision || !sameOptionalTime(got.Reservations[i].ReleasedAt, want.Reservations[i].ReleasedAt) {
-				t.Fatal("reservations differ")
-			}
-		}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatal("restored liquidity snapshot differs, including cash and valuation facts")
 		}
@@ -275,7 +235,7 @@ func TestProductP2BackupLifecycleAndCorruption(t *testing.T) {
 		}
 		db.Close()
 	}
-	for _, tc := range []struct{ name, sql string }{{"quantity", `UPDATE holdings SET quantity='2' WHERE id=(SELECT holding_id FROM product_contracts WHERE state='open' LIMIT 1)`}, {"type", `UPDATE instruments SET instrument_type='etf' WHERE id=(SELECT instrument_id FROM product_contracts LIMIT 1)`}, {"policy_cap", `UPDATE liquidity_policies SET accessible_amount_cap='100' WHERE holding_id IS NOT NULL`}, {"reservation_currency", `UPDATE liquidity_reservations SET currency='EUR'`}, {"contract_dates", `UPDATE product_contracts SET maturity_on='2020-01-01'`}} {
+	for _, tc := range []struct{ name, sql string }{{"quantity", `UPDATE holdings SET quantity='2' WHERE id=(SELECT holding_id FROM product_contracts WHERE state='open' LIMIT 1)`}, {"type", `UPDATE instruments SET instrument_type='etf' WHERE id=(SELECT instrument_id FROM product_contracts LIMIT 1)`}, {"policy_cap", `UPDATE liquidity_policies SET accessible_amount_cap='100' WHERE holding_id IS NOT NULL`}, {"contract_dates", `UPDATE product_contracts SET maturity_on='2020-01-01'`}} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "corrupt.db")
 			if err := s.SnapshotTo(ctx, path); err != nil {

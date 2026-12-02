@@ -108,11 +108,6 @@ func TestRealDataLiquiditySmoke(t *testing.T) {
 			realDataSmokeRequire(t, "read SQLite change counter", db.SQL.QueryRowContext(ctx, "SELECT total_changes()").Scan(&beforeChanges))
 			principal := contract.Principal.CanonicalAmount()
 			command := ProductCommand{Kind: domain.ProductOpSettle, Settle: &SettleProductCommand{ProductID: contract.ID.String(), ReturnedPrincipal: &principal}}
-			for _, reservation := range before.Reservations {
-				if reservation.Active() && reservation.Source.Key() == domain.HoldingSourceRef(contract.AccountID, contract.HoldingID).Key() {
-					command.Settle.ReleaseReservationIDs = append(command.Settle.ReleaseReservationIDs, reservation.ID.String())
-				}
-			}
 			preview, err := service.PreviewProductOperation(ctx, command)
 			realDataSmokeRequire(t, "preview existing deposit receipt", err)
 			if preview.ReviewedStateHash == "" || len(preview.Activities) == 0 {

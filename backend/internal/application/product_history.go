@@ -12,8 +12,6 @@ const (
 	UndoValuationRequiresCorrection ProductUndoDisabledReason = "valuation_requires_correction"
 	UndoLaterProductOperation       ProductUndoDisabledReason = "later_product_operation"
 	UndoContractChanged             ProductUndoDisabledReason = "contract_changed"
-	UndoActiveReservation           ProductUndoDisabledReason = "active_reservation"
-	UndoReservationChanged          ProductUndoDisabledReason = "reservation_changed"
 	UndoArchivedTarget              ProductUndoDisabledReason = "archived_target"
 	UndoInsufficientBalance         ProductUndoDisabledReason = "insufficient_balance"
 	UndoInsufficientQuantity        ProductUndoDisabledReason = "insufficient_quantity"
@@ -57,7 +55,7 @@ func (s *Service) productUndoAvailability(snapshot domain.ProductOperationHistor
 	if err != nil {
 		return ProductUndoAvailability{}, err
 	}
-	_, err = planUndoEvidence(snapshot.Portfolio.Origin, state, *snapshot.UndoEvidence, domain.NewProductOperationID(), state.Now, state.Now, false)
+	_, err = planUndoEvidence(snapshot.Portfolio.Origin, state, *snapshot.UndoEvidence, domain.NewProductOperationID(), state.Now, state.Now)
 	if err == nil {
 		result.Allowed = true
 		return result, nil

@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"errors"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
@@ -267,30 +266,6 @@ func TestGuardedProductTermsPreserveLegacyStartDateAndVerifyOnReopen(t *testing.
 	}
 }
 
-func TestProductRegressionUndoRejectsEditedReservation(t *testing.T) {
-	t.Parallel()
-	s, ctx, a, r := openRegressionProduct(t)
-	p, e := s.Product(ctx, r.ProductIDs[0])
-	if e != nil {
-		t.Fatal(e)
-	}
-	src := domain.HoldingSourceRef(a, p.Contract.HoldingID)
-	reserve, e := s.SaveLiquidityReservation(ctx, SaveReservationInput{Source: src, Label: "Reserve", Amount: "1000"})
-	if e != nil {
-		t.Fatal(e)
-	}
-	settled := recordRegressionProduct(t, s, ctx, ProductCommand{Kind: domain.ProductOpSettle, Settle: &SettleProductCommand{ProductID: p.Contract.ID.String(), ReturnedPrincipal: strPtr("100000"), ReleaseReservationIDs: []string{reserve.ID.String()}}})
-	_, e = s.SaveLiquidityReservation(ctx, SaveReservationInput{ID: &reserve.ID, ExpectedRevision: 2, Source: src, Label: "Changed after release", Amount: "5000"})
-	if e != nil {
-		t.Fatal(e)
-	}
-	_, e = s.PreviewProductOperation(ctx, ProductCommand{Kind: domain.ProductOpUndo, Undo: &UndoProductCommand{OperationID: settled.OperationID.String()}})
-	if e == nil {
-		t.Fatal("undo accepts later reservation edit; reservation revision is never checked")
-	}
-	assertHistoryUndo(t, s, ctx, p.Contract.ID, settled.OperationID, UndoReservationChanged)
-}
-
 func TestProductRegressionNonUSDPolicyRoundTrip(t *testing.T) {
 	t.Parallel()
 	s, ctx, a, _ := openRegressionProduct(t)
@@ -379,67 +354,6 @@ func TestProductRegressionTermsWriteRollbackAndCAS(t *testing.T) {
 	if current.Contract.Name != got.Contract.Name {
 		t.Fatal("CAS conflict leaked contract")
 	}
-}
-
-type reservationRaceRepository struct {
-	Repository
-	beforeCommit func(context.Context, domain.ProductBundle) error
-}
-
-func (r reservationRaceRepository) CommitProductBundle(ctx context.Context, bundle domain.ProductBundle) error {
-	if err := r.beforeCommit(ctx, bundle); err != nil {
-		return err
-	}
-	return r.Repository.CommitProductBundle(ctx, bundle)
-}
-
-func TestProductRegressionReservationCASRollsBackUndo(t *testing.T) {
-	t.Parallel()
-	s, ctx, a, r := openRegressionProduct(t)
-	p, err := s.Product(ctx, r.ProductIDs[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	src := domain.HoldingSourceRef(a, p.Contract.HoldingID)
-	reserve, err := s.SaveLiquidityReservation(ctx, SaveReservationInput{Source: src, Label: "Reserve", Amount: "1000"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	settled := recordRegressionProduct(t, s, ctx, ProductCommand{Kind: domain.ProductOpSettle, Settle: &SettleProductCommand{ProductID: p.Contract.ID.String(), ReturnedPrincipal: strPtr("100000"), ReleaseReservationIDs: []string{reserve.ID.String()}}})
-	cmd := ProductCommand{Kind: domain.ProductOpUndo, Undo: &UndoProductCommand{OperationID: settled.OperationID.String()}}
-	preview, err := s.PreviewProductOperation(ctx, cmd)
-	if err != nil {
-		t.Fatal(err)
-	}
-	original := s.repository
-	s.repository = reservationRaceRepository{Repository: original, beforeCommit: func(ctx context.Context, b domain.ProductBundle) error {
-		reservations, err := original.ListLiquidityReservations(ctx, p.Contract.HouseholdID, true)
-		if err != nil {
-			return err
-		}
-		current := reservations[0]
-		current.Revision++
-		current.Label = "Concurrent edit"
-		return original.SaveLiquidityReservation(ctx, current)
-	}}
-	mutation := domain.NewProductOperationID()
-	_, err = s.RecordProductOperation(ctx, cmd, mutation.String(), preview.ReviewedStateHash)
-	var de *domain.Error
-	if !errors.As(err, &de) || de.Code != domain.ErrRevisionConflict {
-		t.Fatalf("conflict=%v", err)
-	}
-	stored, err := original.LookupProductOperation(ctx, p.Contract.HouseholdID, mutation)
-	if err != nil || stored != nil {
-		t.Fatalf("failed operation leaked: %v %v", stored, err)
-	}
-	got, err := s.Product(ctx, p.Contract.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Contract.State != domain.ProductStateSettled {
-		t.Fatal("undo partially reopened product")
-	}
-	assertCash(t, s, ctx, a, "150000")
 }
 
 func TestProductRegressionPolicyCurrenciesForOrdinarySources(t *testing.T) {

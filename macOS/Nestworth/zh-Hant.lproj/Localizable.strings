@@ -847,7 +847,6 @@
 "catalog.account.product.gross" = "入帳總額";
 "catalog.account.product.receivedInterest" = "實際入帳利息";
 "catalog.account.product.remaining" = "剩餘利息";
-"catalog.account.product.releaseReservations" = "確認入帳時解除所列保留。";
 "catalog.account.product.fee" = "手續費（選填）";
 "catalog.account.product.transactionTime" = "交易時間";
 "catalog.account.product.transactionDate" = "設定交易日期";

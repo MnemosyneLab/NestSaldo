@@ -125,7 +125,6 @@ private struct ProductDraft {
     var transactionOn: String?
     var transactionTime = ""
     var cashExcludesProduct = false
-    var releaseReservations = false
     var policy = ProductPolicy()
 }
 
@@ -362,11 +361,6 @@ private struct AccountProductSheet: View {
         case .settle:
             text(detail.product.kind == "term_deposit" ? "returnedPrincipal" : "gross", $draft.amount)
             if detail.product.kind == "term_deposit" { text("receivedInterest", $draft.interest) }
-            let active = detail.reservations.filter { $0.releasedAt == nil }
-            if !active.isEmpty {
-                Toggle(strings.product("releaseReservations"), isOn: $draft.releaseReservations)
-                ForEach(active) { value in LabeledContent(value.label, value: value.amount.display(strings)) }
-            }
             transactionFields
         case .interest:
             text("receivedInterest", $draft.amount)
@@ -463,9 +457,6 @@ private struct AccountProductSheet: View {
             money("before", preview.productBefore)
             money("after", preview.productAfter)
             money("netWorth", preview.netWorthDelta)
-            ForEach(preview.reservationReleaseDetails) { reservation in
-                LabeledContent(reservation.label, value: reservation.amount.display(strings))
-            }
             if preview.warnings?.isEmpty == false || preview.assumptions?.isEmpty == false {
                 Label(strings.product("reviewWarnings"), systemImage: "exclamationmark.triangle")
             }
@@ -601,11 +592,10 @@ private struct AccountProductSheet: View {
             switch action {
             case .settle:
                 let deposit = product.kind == "term_deposit"
-                let releases = draft.releaseReservations ? (detail?.reservations ?? []).filter { $0.releasedAt == nil }.map(\.id) : []
                 return ProductCommand(kind: "settle", settle: .init(productId: product.id,
                     returnedPrincipal: deposit ? number(draft.amount) : nil, interest: deposit ? number(draft.interest) : nil,
                     grossProceeds: deposit ? nil : number(draft.amount), fee: number(draft.fee),
-                    effectiveLocalDate: when, effectiveLocalTime: time, releaseReservationIds: releases))
+                    effectiveLocalDate: when, effectiveLocalTime: time))
             case .interest:
                 return ProductCommand(kind: "receive_interest", receiveInterest: .init(productId: product.id,
                     amount: number(draft.amount) ?? "", interestPaidThroughOn: draft.paidThroughOn,

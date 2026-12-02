@@ -101,44 +101,7 @@ func productOperationEvidenceQuery(ctx context.Context, query queryer, household
 	if err := activityRows.Close(); err != nil {
 		return domain.ProductOperationEvidence{}, err
 	}
-	reservationRows, err := query.QueryContext(ctx, `SELECT operation_id, reservation_id, previous_released_at, resulting_released_at, resulting_revision FROM product_operation_reservations WHERE operation_id = ? ORDER BY reservation_id`, id.String())
-	if err != nil {
-		return domain.ProductOperationEvidence{}, err
-	}
-	defer reservationRows.Close()
-	for reservationRows.Next() {
-		var operationID, reservationID string
-		var previousReleased, resultingReleased sql.NullString
-		var revision int
-		if err := reservationRows.Scan(&operationID, &reservationID, &previousReleased, &resultingReleased, &revision); err != nil {
-			return domain.ProductOperationEvidence{}, err
-		}
-		parsedOperation, err := domain.ParseProductOperationID(operationID)
-		if err != nil {
-			return domain.ProductOperationEvidence{}, err
-		}
-		parsedReservation, err := domain.ParseLiquidityReservationID(reservationID)
-		if err != nil {
-			return domain.ProductOperationEvidence{}, err
-		}
-		link := domain.ProductOperationReservation{OperationID: parsedOperation, ReservationID: parsedReservation, ResultingRevision: revision}
-		if previousReleased.Valid {
-			parsed, err := time.Parse(time.RFC3339Nano, previousReleased.String)
-			if err != nil {
-				return domain.ProductOperationEvidence{}, err
-			}
-			link.PreviousReleasedAt = &parsed
-		}
-		if resultingReleased.Valid {
-			parsed, err := time.Parse(time.RFC3339Nano, resultingReleased.String)
-			if err != nil {
-				return domain.ProductOperationEvidence{}, err
-			}
-			link.ResultingReleasedAt = &parsed
-		}
-		evidence.Reservations = append(evidence.Reservations, link)
-	}
-	return evidence, reservationRows.Err()
+	return evidence, nil
 }
 
 func (r *Repository) SaveProductTerms(ctx context.Context, contract domain.ProductContract, policy domain.LiquidityPolicy, expectedPolicyRevision int) error {
@@ -434,22 +397,6 @@ func (r *Repository) CommitProductBundle(ctx context.Context, bundle domain.Prod
 		}
 		if err := failProductCommit("links"); err != nil {
 			return err
-		}
-		for _, link := range bundle.ReservationLinks {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO product_operation_reservations(operation_id, reservation_id, previous_released_at, resulting_released_at, resulting_revision) VALUES(?, ?, ?, ?, ?)`, link.OperationID.String(), link.ReservationID.String(), nullableTime(link.PreviousReleasedAt), nullableTime(link.ResultingReleasedAt), link.ResultingRevision); err != nil {
-				return err
-			}
-			result, err := tx.ExecContext(ctx, `UPDATE liquidity_reservations SET released_at = ?, revision = ?, updated_at = ? WHERE id = ? AND household_id = ? AND revision = ? AND released_at IS ?`, nullableTime(link.ResultingReleasedAt), link.ResultingRevision, formatTimestamp(bundle.AsOf), link.ReservationID.String(), bundle.Operation.HouseholdID.String(), link.ResultingRevision-1, nullableTime(link.PreviousReleasedAt))
-			if err != nil {
-				return err
-			}
-			count, err := result.RowsAffected()
-			if err != nil {
-				return err
-			}
-			if count != 1 {
-				return &domain.Error{Code: domain.ErrRevisionConflict, Field: "reservationId", Message: "reservation changed since the operation was prepared"}
-			}
 		}
 		return failProductCommit("complete")
 	})

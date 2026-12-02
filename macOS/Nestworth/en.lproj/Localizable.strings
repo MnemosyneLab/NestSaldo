@@ -847,7 +847,6 @@
 "catalog.account.product.gross" = "Gross proceeds";
 "catalog.account.product.receivedInterest" = "Interest received";
 "catalog.account.product.remaining" = "Remaining interest";
-"catalog.account.product.releaseReservations" = "Release the listed reservations with this receipt.";
 "catalog.account.product.fee" = "Fee (optional)";
 "catalog.account.product.transactionTime" = "Transaction Time";
 "catalog.account.product.transactionDate" = "Set transaction date";

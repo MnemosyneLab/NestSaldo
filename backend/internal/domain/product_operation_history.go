@@ -8,11 +8,10 @@ type ProductOperationHistoryRow struct {
 
 // ProductUndoEvidence contains complete candidate-linked history, never a display cap.
 type ProductUndoEvidence struct {
-	Operation    ProductOperationEvidence
-	Contracts    map[ProductContractID]ProductContract
-	Histories    map[ProductContractID][]ProductOperation
-	Activities   map[ActivityID]Activity
-	Reservations []LiquidityReservation
+	Operation  ProductOperationEvidence
+	Contracts  map[ProductContractID]ProductContract
+	Histories  map[ProductContractID][]ProductOperation
+	Activities map[ActivityID]Activity
 }
 
 type ProductOperationHistorySnapshot struct {
