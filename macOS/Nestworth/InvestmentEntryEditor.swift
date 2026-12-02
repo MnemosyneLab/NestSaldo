@@ -252,6 +252,15 @@ struct InvestmentEntryEditor: View {
         return instrument?.quoteCurrency ?? options.baseCurrency
     }
 
+    private var tradeQuoteRequest: EntryQuoteRequest? {
+        guard draft.operation.isTrade, let instrument else { return nil }
+        let calendar = options.calendar
+        return EntryQuoteRequest(kind: .trade, currencyB: currency, instrumentId: instrument.id, quantityUnit: instrument.quantityUnit,
+                                 effectiveAt: draft.exactTime,
+                                 effectiveLocalDate: draft.exactTime == nil ? calendar?.label(draft.date) : nil,
+                                 effectiveLocalTime: draft.exactTime == nil ? draft.time.wireValue : nil)
+    }
+
     private var quantityUnit: String {
         switch instrument?.quantityUnit {
         case "g": strings.investment("entry.grams")
@@ -435,6 +444,10 @@ struct InvestmentEntryEditor: View {
                 number(strings.investment(draft.operation == .buy ? "entry.purchaseAmount" : "entry.saleProceeds"),
                        draft: $draft.amount, suffix: currency, rules: Self.amountRules, scale: moneyScale,
                        focus: $amountFocused, field: .amount, id: "investment-entry-amount")
+                if let request = tradeQuoteRequest {
+                    QuoteAmountAssistant(paths: paths, request: request, amountA: $draft.quantity,
+                                         amountB: $draft.amount, strings: strings)
+                }
                 number(strings.ledger("entry.fee"), draft: $draft.fee, suffix: currency,
                        rules: Self.amountRules, scale: moneyScale, focus: $feeFocused, field: .fee,
                        id: "investment-entry-fee")

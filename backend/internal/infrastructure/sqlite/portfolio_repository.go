@@ -172,7 +172,7 @@ func (r *Repository) UpdateInstrumentWithObservation(ctx context.Context, instru
 }
 
 func (r *Repository) Instrument(ctx context.Context, householdID domain.HouseholdID, id domain.InstrumentID) (domain.Instrument, error) {
-	statement := `SELECT i.id, i.household_id, i.name, i.short_name, i.instrument_type, i.quote_currency, i.symbol, i.market_code, i.country_code, i.isin, i.note, i.icon_key, i.sort_order, i.quote_source, i.provider_key, i.provider_symbol, i.metal_template, i.quantity_unit, i.created_at, i.updated_at, i.archived_at, COALESCE(b.binding_revision, 0) FROM instruments i LEFT JOIN instrument_provider_bindings b ON b.instrument_id = i.id AND b.provider_key = i.provider_key AND b.enabled = 1 WHERE i.id = ? AND i.household_id = ?`
+	statement := `SELECT i.id, i.household_id, i.name, i.short_name, i.instrument_type, i.quote_currency, i.symbol, i.market_code, i.country_code, i.isin, i.note, i.icon_key, i.sort_order, i.quote_source, i.provider_key, i.provider_symbol, i.metal_template, i.quantity_unit, i.created_at, i.updated_at, i.archived_at, COALESCE(b.binding_revision, 0), b.effective_from FROM instruments i LEFT JOIN instrument_provider_bindings b ON b.instrument_id = i.id AND b.provider_key = i.provider_key AND b.enabled = 1 WHERE i.id = ? AND i.household_id = ?`
 	row := r.database.SQL.QueryRowContext(ctx, statement, id.String(), householdID.String())
 	return scanInstrumentColumns(row)
 }
@@ -787,7 +787,7 @@ func nullableTime(value *time.Time) any {
 }
 
 func listInstrumentsQuery(ctx context.Context, query queryer, householdID domain.HouseholdID, includeArchived bool) ([]domain.Instrument, error) {
-	statement := `SELECT i.id, i.household_id, i.name, i.short_name, i.instrument_type, i.quote_currency, i.symbol, i.market_code, i.country_code, i.isin, i.note, i.icon_key, i.sort_order, i.quote_source, i.provider_key, i.provider_symbol, i.metal_template, i.quantity_unit, i.created_at, i.updated_at, i.archived_at, COALESCE(b.binding_revision, 0) FROM instruments i LEFT JOIN instrument_provider_bindings b ON b.instrument_id = i.id AND b.provider_key = i.provider_key AND b.enabled = 1 WHERE i.household_id = ?`
+	statement := `SELECT i.id, i.household_id, i.name, i.short_name, i.instrument_type, i.quote_currency, i.symbol, i.market_code, i.country_code, i.isin, i.note, i.icon_key, i.sort_order, i.quote_source, i.provider_key, i.provider_symbol, i.metal_template, i.quantity_unit, i.created_at, i.updated_at, i.archived_at, COALESCE(b.binding_revision, 0), b.effective_from FROM instruments i LEFT JOIN instrument_provider_bindings b ON b.instrument_id = i.id AND b.provider_key = i.provider_key AND b.enabled = 1 WHERE i.household_id = ?`
 	if !includeArchived {
 		statement += ` AND i.archived_at IS NULL`
 	}
@@ -919,12 +919,12 @@ func listFXPreferencesQuery(ctx context.Context, query queryer, householdID doma
 
 func scanInstrumentColumns(row interface{ Scan(...any) error }) (domain.Instrument, error) {
 	var id, householdID, name, shortName, instrumentType, quoteCurrency, createdAt, updatedAt string
-	var symbol, marketCode, countryCode, isin, note, icon, quoteSource, providerKey, providerSymbol, archived sql.NullString
+	var symbol, marketCode, countryCode, isin, note, icon, quoteSource, providerKey, providerSymbol, archived, bindingEffectiveFrom sql.NullString
 	var sortOrder int
 	var bindingRevision int
 	var metalTemplate, quantityUnit string
 	destinations := []any{&id, &householdID, &name, &shortName, &instrumentType, &quoteCurrency, &symbol, &marketCode, &countryCode, &isin, &note, &icon, &sortOrder, &quoteSource, &providerKey, &providerSymbol, &metalTemplate, &quantityUnit, &createdAt, &updatedAt, &archived}
-	destinations = append(destinations, &bindingRevision)
+	destinations = append(destinations, &bindingRevision, &bindingEffectiveFrom)
 	if err := row.Scan(destinations...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.Instrument{}, &domain.Error{Code: domain.ErrNotFound, Message: "instrument was not found"}
@@ -963,7 +963,15 @@ func scanInstrumentColumns(row interface{ Scan(...any) error }) (domain.Instrume
 	if err != nil {
 		return domain.Instrument{}, err
 	}
-	return domain.Instrument{ID: instrumentID, HouseholdID: hID, Name: name, ShortName: shortName, Type: parsedType, QuoteCurrency: currency, Symbol: parseNullable(nullString(symbol)), MarketCode: parseNullable(nullString(marketCode)), CountryCode: parseNullable(nullString(countryCode)), ISIN: parseNullable(nullString(isin)), Note: parseNullable(nullString(note)), IconKey: parseNullable(nullString(icon)), SortOrder: sortOrder, QuoteSource: source, ProviderKey: parseNullable(nullString(providerKey)), ProviderSymbol: parseNullable(nullString(providerSymbol)), ProviderBindingRevision: bindingRevision, MetalTemplate: metalTemplate, QuantityUnit: quantityUnit, CreatedAt: created, UpdatedAt: updated, ArchivedAt: archivedAt}, nil
+	bindingAt, err := parseTimePtr(bindingEffectiveFrom)
+	if err != nil {
+		return domain.Instrument{}, err
+	}
+	instrument := domain.Instrument{ID: instrumentID, HouseholdID: hID, Name: name, ShortName: shortName, Type: parsedType, QuoteCurrency: currency, Symbol: parseNullable(nullString(symbol)), MarketCode: parseNullable(nullString(marketCode)), CountryCode: parseNullable(nullString(countryCode)), ISIN: parseNullable(nullString(isin)), Note: parseNullable(nullString(note)), IconKey: parseNullable(nullString(icon)), SortOrder: sortOrder, QuoteSource: source, ProviderKey: parseNullable(nullString(providerKey)), ProviderSymbol: parseNullable(nullString(providerSymbol)), ProviderBindingRevision: bindingRevision, MetalTemplate: metalTemplate, QuantityUnit: quantityUnit, CreatedAt: created, UpdatedAt: updated, ArchivedAt: archivedAt}
+	if bindingAt != nil {
+		instrument.ProviderBindingEffectiveFrom = *bindingAt
+	}
+	return instrument, nil
 }
 
 func scanHolding(row interface{ Scan(...any) error }) (domain.Holding, error) {

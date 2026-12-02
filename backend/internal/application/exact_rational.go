@@ -20,10 +20,14 @@ func rationalFromDecimal(value decimal.Decimal) *big.Rat {
 // truncated to a decimal, so later multiplication or aggregation cannot
 // amplify a rounded rate.
 func decimalAtMoneyBoundary(value *big.Rat) decimal.Decimal {
+	return decimalAtScale(value, exactMoneyScale)
+}
+
+func decimalAtScale(value *big.Rat, places int) decimal.Decimal {
 	if value == nil || value.Sign() == 0 {
 		return decimal.Zero
 	}
-	scale := new(big.Int).Exp(big.NewInt(10), big.NewInt(exactMoneyScale), nil)
+	scale := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(places)), nil)
 	scaledNumerator := new(big.Int).Mul(value.Num(), scale)
 	quotient := new(big.Int)
 	remainder := new(big.Int)
@@ -36,7 +40,7 @@ func decimalAtMoneyBoundary(value *big.Rat) decimal.Decimal {
 			quotient.Add(quotient, big.NewInt(1))
 		}
 	}
-	return decimal.NewFromBigInt(quotient, -exactMoneyScale)
+	return decimal.NewFromBigInt(quotient, -int32(places))
 }
 
 func rationalMoneyView(value *big.Rat, currency domain.CurrencyCode) (domain.MoneyView, error) {

@@ -2203,3 +2203,21 @@
 "catalog.investment.portfolio.accounts" = "口座別の投資時価";
 "catalog.investment.portfolio.noAccounts" = "投資を保有する口座がありません。";
 "catalog.investment.portfolio.failed" = "ポートフォリオを読み込めませんでした。";
+
+"catalog.investment.fill.useRate" = "為替レートで補完";
+"catalog.investment.fill.usePrice" = "価格で補完";
+"catalog.investment.fill.one" = "片方を入力すると、もう片方を補完できます。";
+"catalog.investment.fill.alreadyFilled" = "両方とも入力済みです。";
+"catalog.investment.fill.fxBeforeFees" = "交換額を計算します。手数料は別途入力してください。";
+"catalog.investment.fill.tradeBeforeFees" = "手数料を含まない取引総額を使います。";
+"catalog.investment.fill.loading" = "ローカルの価格情報を読み込み中…";
+"catalog.investment.fill.failed" = "ローカルの価格情報を読み込めませんでした。";
+"catalog.investment.fill.missing" = "一致する価格がありません。両方を入力するか、データ管理で価格を追加してください。";
+"catalog.investment.fill.stale" = "記録時点で有効期限を過ぎた価格です。金額を入力するか、新しい参照価格を使ってください。";
+"catalog.investment.fill.after_entry" = "記録時刻より後の価格です。";
+"catalog.investment.fill.unit_mismatch" = "建値通貨または数量単位が記録と一致しません。";
+"catalog.investment.fill.changed" = "価格が変わりました。新しい参照価格を確認して再度補完してください。";
+"catalog.investment.fill.invalid_time" = "有効な記録日時を選択してください。";
+"catalog.investment.fill.invalid_amount" = "片方に有効な正の金額または数量を入力してください。";
+"catalog.investment.fill.out_of_range" = "結果が対応する精度または金額の範囲を超えています。";
+"catalog.investment.fill.reference_mismatch" = "この価格は別の配信元設定のものです。";

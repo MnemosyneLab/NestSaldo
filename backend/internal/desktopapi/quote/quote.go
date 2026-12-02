@@ -269,3 +269,8 @@ func (s *Service) InstrumentQuotePerformance(ctx context.Context, instrumentID s
 	}
 	return result, apierror.Wrap(err)
 }
+
+func (s *Service) EntryQuote(ctx context.Context, request application.EntryQuoteRequest) (application.EntryQuoteResult, error) {
+	result, err := s.app.EntryQuote(ctx, request)
+	return result, apierror.Wrap(err)
+}

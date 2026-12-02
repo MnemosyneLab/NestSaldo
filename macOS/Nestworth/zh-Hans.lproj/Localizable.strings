@@ -2206,3 +2206,21 @@
 "catalog.investment.portfolio.accounts" = "投资市值按账户拆分";
 "catalog.investment.portfolio.noAccounts" = "没有账户持有投资仓位。";
 "catalog.investment.portfolio.failed" = "无法读取投资组合。";
+
+"catalog.investment.fill.useRate" = "用汇率填入";
+"catalog.investment.fill.usePrice" = "用报价填入";
+"catalog.investment.fill.one" = "先填一侧，再用报价补齐另一侧。";
+"catalog.investment.fill.alreadyFilled" = "两侧均已填写。";
+"catalog.investment.fill.fxBeforeFees" = "按兑换金额计算，手续费另填。";
+"catalog.investment.fill.tradeBeforeFees" = "按手续费扣除前的交易总额计算。";
+"catalog.investment.fill.loading" = "正在读取本地报价…";
+"catalog.investment.fill.failed" = "无法读取本地报价。";
+"catalog.investment.fill.missing" = "没有匹配的本地报价。可手填两侧，或在数据维护中补录报价。";
+"catalog.investment.fill.stale" = "此报价在记账时点已过期。请手填金额，或使用更新的参考报价。";
+"catalog.investment.fill.after_entry" = "此报价晚于记账时点。";
+"catalog.investment.fill.unit_mismatch" = "报价币种或数量单位与本笔记录不符。";
+"catalog.investment.fill.changed" = "报价已变更。请核对新报价后再次点击填入。";
+"catalog.investment.fill.invalid_time" = "请选择有效的记账日期和时间。";
+"catalog.investment.fill.invalid_amount" = "请先在一侧填入有效的正数金额或数量。";
+"catalog.investment.fill.out_of_range" = "结果超出支持的精度或数值范围。";
+"catalog.investment.fill.reference_mismatch" = "此报价来自其他供应商配置。";

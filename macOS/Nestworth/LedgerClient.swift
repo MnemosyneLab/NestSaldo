@@ -143,6 +143,15 @@ enum LedgerClient {
         }
     }
 
+    static func entryQuote(_ paths: LedgerPaths, request: EntryQuoteRequest) async throws -> EntryQuoteResult {
+        let payload = try json(request)
+        return try await BridgeClient.withManagement(paths: paths) { session in
+            try BridgeClient.withText(payload) { request in
+                try BridgeClient.read { nw_ledger_entry_quote(session, request, $0) }
+            }
+        }
+    }
+
     static func page(_ paths: LedgerPaths, filter: LedgerFilter) async throws -> LedgerPage {
         let payload = try json(filter)
         return try await BridgeClient.withManagement(paths: paths) { session in

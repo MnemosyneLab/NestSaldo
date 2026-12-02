@@ -2206,3 +2206,21 @@
 "catalog.investment.portfolio.accounts" = "投資市值按帳戶拆分";
 "catalog.investment.portfolio.noAccounts" = "沒有帳戶持有投資部位。";
 "catalog.investment.portfolio.failed" = "無法讀取投資組合。";
+
+"catalog.investment.fill.useRate" = "用匯率填入";
+"catalog.investment.fill.usePrice" = "用報價填入";
+"catalog.investment.fill.one" = "先填一側，再用報價補齊另一側。";
+"catalog.investment.fill.alreadyFilled" = "兩側均已填寫。";
+"catalog.investment.fill.fxBeforeFees" = "按兌換金額計算，手續費另填。";
+"catalog.investment.fill.tradeBeforeFees" = "按手續費扣除前的交易總額計算。";
+"catalog.investment.fill.loading" = "正在讀取本機報價…";
+"catalog.investment.fill.failed" = "無法讀取本機報價。";
+"catalog.investment.fill.missing" = "沒有符合條件的本機報價。可手填兩側，或在資料維護中補錄報價。";
+"catalog.investment.fill.stale" = "此報價在記帳時點已過期。請手填金額，或使用更新的參考報價。";
+"catalog.investment.fill.after_entry" = "此報價晚於記帳時點。";
+"catalog.investment.fill.unit_mismatch" = "報價幣種或數量單位與本筆記錄不符。";
+"catalog.investment.fill.changed" = "報價已變更。請核對新報價後再次按下填入。";
+"catalog.investment.fill.invalid_time" = "請選擇有效的記帳日期和時間。";
+"catalog.investment.fill.invalid_amount" = "請先在一側填入有效的正數金額或數量。";
+"catalog.investment.fill.out_of_range" = "結果超出支援的精度或數值範圍。";
+"catalog.investment.fill.reference_mismatch" = "此報價來自其他供應商設定。";

@@ -2206,3 +2206,21 @@
 "catalog.investment.portfolio.accounts" = "Investment value by account";
 "catalog.investment.portfolio.noAccounts" = "No accounts hold investment positions.";
 "catalog.investment.portfolio.failed" = "Investment portfolio could not be loaded.";
+
+"catalog.investment.fill.useRate" = "Fill with Exchange Rate";
+"catalog.investment.fill.usePrice" = "Fill with Quote";
+"catalog.investment.fill.one" = "Enter one side to fill the other.";
+"catalog.investment.fill.alreadyFilled" = "Both sides are filled.";
+"catalog.investment.fill.fxBeforeFees" = "Applies to the exchanged amounts. Fees are entered separately.";
+"catalog.investment.fill.tradeBeforeFees" = "Uses gross trade value before fees.";
+"catalog.investment.fill.loading" = "Reading local quote…";
+"catalog.investment.fill.failed" = "The local quote could not be read.";
+"catalog.investment.fill.missing" = "No matching local quote. Enter both sides or add a quote in Data Maintenance.";
+"catalog.investment.fill.stale" = "This quote was already stale at the entry time. Enter the amounts or use a newer reference.";
+"catalog.investment.fill.after_entry" = "This quote is later than the entry time.";
+"catalog.investment.fill.unit_mismatch" = "The quote currency or quantity unit does not match this entry.";
+"catalog.investment.fill.changed" = "The quote changed. Check the new reference and choose Fill again.";
+"catalog.investment.fill.invalid_time" = "Choose a valid entry date and time.";
+"catalog.investment.fill.invalid_amount" = "Enter a valid positive amount or quantity on one side.";
+"catalog.investment.fill.out_of_range" = "The result is outside the supported precision or amount range.";
+"catalog.investment.fill.reference_mismatch" = "This quote belongs to a different provider configuration.";
