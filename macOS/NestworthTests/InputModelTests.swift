@@ -58,6 +58,88 @@ final class InputModelTests: XCTestCase {
         XCTAssertEqual(range.end.timeIntervalSince(range.start), 47 * 60 * 60)
     }
 
+
+    func testLocalClockWireValuesValidateMinuteAndSecondBoundaries() throws {
+        XCTAssertEqual(LedgerLocalTime(wireValue: "00:00"), .midnight)
+        XCTAssertEqual(try XCTUnwrap(LedgerLocalTime(wireValue: "23:59:59")).wireValue, "23:59:59")
+        XCTAssertEqual(try XCTUnwrap(LedgerLocalTime(wireValue: " 12:34 ")).wireValue, "12:34:00")
+        for invalid in ["24:00", "01:60", "02:00:60", "2:00", "02:0", "02:00:", "02:00:00.5", "０２:００"] {
+            XCTAssertNil(LedgerLocalTime(wireValue: invalid), invalid)
+        }
+        let time = try XCTUnwrap(LedgerLocalTime(hour: 23, minute: 59, second: 57))
+        XCTAssertEqual(time.replacingHourAndMinute(hour: 0, minute: 1)?.wireValue, "00:01:57")
+        XCTAssertNil(time.replacingHourAndMinute(hour: 12, minute: 60))
+    }
+
+    func testStrictLocalTimeRejectsGapsAndIdentifiesRepeatedInstants() throws {
+        let newYork = LedgerCalendar(timeZone: try XCTUnwrap(TimeZone(identifier: "America/New_York")))
+        let gap = try XCTUnwrap(LedgerLocalTime(wireValue: "02:30:41"))
+        let repeatTime = try XCTUnwrap(LedgerLocalTime(wireValue: "01:30:59"))
+        let earlier = try Date.ISO8601FormatStyle().parse("2026-11-01T05:30:59Z")
+        let later = try Date.ISO8601FormatStyle().parse("2026-11-01T06:30:59Z")
+        XCTAssertEqual(newYork.resolve(civilDate: "2026-03-08", time: gap), .nonexistent)
+        XCTAssertEqual(newYork.resolve(civilDate: "2026-11-01", time: repeatTime), .ambiguous(earlier: earlier, later: later))
+
+        let original = later.addingTimeInterval(0.125)
+        XCTAssertEqual(newYork.resolve(day: original, time: repeatTime, preserving: original), .unique(original))
+        let regular = try Date.ISO8601FormatStyle().parse("2026-11-02T06:30:59Z").addingTimeInterval(0.375)
+        XCTAssertEqual(newYork.resolve(day: regular, time: repeatTime, preserving: regular), .unique(regular))
+
+        let singapore = LedgerCalendar(timeZone: try XCTUnwrap(TimeZone(identifier: "Asia/Singapore")))
+        let midnight = try Date.ISO8601FormatStyle().parse("2026-11-01T16:00:00Z")
+        XCTAssertEqual(singapore.resolve(civilDate: "2026-11-02", time: .midnight), .unique(midnight))
+        XCTAssertEqual(singapore.label(midnight), "2026-11-02")
+        XCTAssertEqual(newYork.label(midnight), "2026-11-01")
+    }
+
+    func testLocalTimeHandlesHalfHourTransitionsAndSkippedCivilDay() throws {
+        let lordHowe = LedgerCalendar(timeZone: try XCTUnwrap(TimeZone(identifier: "Australia/Lord_Howe")))
+        let repeated = try XCTUnwrap(LedgerLocalTime(wireValue: "01:45:15"))
+        let earlier = try Date.ISO8601FormatStyle().parse("2026-04-04T14:45:15Z")
+        let later = try Date.ISO8601FormatStyle().parse("2026-04-04T15:15:15Z")
+        XCTAssertEqual(lordHowe.resolve(civilDate: "2026-04-05", time: repeated), .ambiguous(earlier: earlier, later: later))
+        let gap = try XCTUnwrap(LedgerLocalTime(wireValue: "02:10"))
+        XCTAssertEqual(lordHowe.resolve(civilDate: "2026-10-04", time: gap), .nonexistent)
+
+        let apia = LedgerCalendar(timeZone: try XCTUnwrap(TimeZone(identifier: "Pacific/Apia")))
+        XCTAssertEqual(apia.resolve(civilDate: "2011-12-30", time: .midnight), .nonexistent)
+    }
+
+    func testPickerRangeUsesInclusiveCivilDaysAndNormalizesBoundTimes() throws {
+        let dates = LedgerCalendar(timeZone: try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles")))
+        let first = try XCTUnwrap(dates.day("2026-03-07"))
+        let last = try XCTUnwrap(dates.day("2026-03-09"))
+        let bounds = first.addingTimeInterval(3600)...last.addingTimeInterval(7200)
+        XCTAssertEqual(dates.dayBounds(bounds), first...last)
+        XCTAssertNil(dates.dayBounds(nil))
+        let reverse = dates.orderedRange(bounds.upperBound, bounds.lowerBound)
+        XCTAssertEqual(reverse.start, first)
+        XCTAssertEqual(reverse.end, last)
+        XCTAssertEqual(dates.dayCount(in: reverse), 3)
+        XCTAssertEqual(dates.dayCount(in: dates.orderedRange(bounds.lowerBound, first)), 1)
+    }
+
+    func testCalendarMonthUsesLocaleWeekStartAndKeepsSkippedDayColumn() throws {
+        let dates = LedgerCalendar(timeZone: .gmt)
+        let leapDay = try XCTUnwrap(dates.day("2024-02-29"))
+        let us = try XCTUnwrap(dates.month(containing: leapDay, locale: Locale(identifier: "en_US")))
+        let uk = try XCTUnwrap(dates.month(containing: leapDay, locale: Locale(identifier: "en_GB")))
+        XCTAssertEqual(us.weekdaySymbols.count, 7)
+        XCTAssertEqual(uk.weekdaySymbols.first, us.weekdaySymbols[1])
+        XCTAssertEqual(us.days.firstIndex { $0 != nil }, 4)
+        XCTAssertEqual(uk.days.firstIndex { $0 != nil }, 3)
+        XCTAssertEqual(us.end, leapDay)
+
+        let apia = LedgerCalendar(timeZone: try XCTUnwrap(TimeZone(identifier: "Pacific/Apia")))
+        let last = try XCTUnwrap(apia.day("2011-12-31"))
+        let month = try XCTUnwrap(apia.month(containing: last, locale: Locale(identifier: "en_US")))
+        XCTAssertEqual(month.days.count, 35)
+        XCTAssertEqual(month.days[32].map(apia.label), "2011-12-29")
+        XCTAssertNil(month.days[33])
+        XCTAssertEqual(month.days[34], last)
+        XCTAssertEqual(apia.dayCount(in: apia.orderedRange(try XCTUnwrap(month.days[32]), last)), 3)
+    }
+
     func testOnboardingDatesUseSelectedZoneAndKeepExplicitCivilDay() throws {
         let instant = try Date.ISO8601FormatStyle().parse("2026-12-01T16:30:00Z")
         let singapore = try XCTUnwrap(TimeZone(identifier: "Asia/Singapore"))

@@ -1858,3 +1858,16 @@
 "onboarding.group.members" = "メンバー";
 "onboarding.group.ledger" = "帳簿設定";
 "onboarding.group.household" = "世帯";
+
+/* Date and time pickers */
+"catalog.example.dateTime" = "日付と時刻の選択";
+"catalog.example.dateTime.detail" = "サンプル台帳のタイムゾーンで日付、期間、時刻を編集します。";
+"catalog.inputChooseDate" = "日付を選択";
+"catalog.inputDateRange" = "期間";
+"catalog.inputTime" = "時刻";
+"catalog.inputDateTime" = "日付と時刻";
+"catalog.inputPreviousMonth" = "前月";
+"catalog.inputNextMonth" = "翌月";
+"catalog.inputMissingLocalTime" = "選択した日付にはこの現地時刻が存在しません。";
+"catalog.inputRepeatedLocalTime" = "この現地時刻は2回発生します。別の時刻を選択してください。";
+"catalog.inputDateTimeBounds" = "指定された範囲内の日付と時刻を選択してください。";

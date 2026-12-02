@@ -1861,3 +1861,16 @@
 "onboarding.group.members" = "成員";
 "onboarding.group.ledger" = "帳本設定";
 "onboarding.group.household" = "家庭";
+
+/* Date and time pickers */
+"catalog.example.dateTime" = "日期與時間選擇器";
+"catalog.example.dateTime.detail" = "使用範例帳本的時區編輯日期、日期範圍和時間。";
+"catalog.inputChooseDate" = "選擇日期";
+"catalog.inputDateRange" = "日期範圍";
+"catalog.inputTime" = "時間";
+"catalog.inputDateTime" = "日期與時間";
+"catalog.inputPreviousMonth" = "上個月";
+"catalog.inputNextMonth" = "下個月";
+"catalog.inputMissingLocalTime" = "所選日期不存在這個本地時間。";
+"catalog.inputRepeatedLocalTime" = "這個本地時間會出現兩次，請選擇其他時間。";
+"catalog.inputDateTimeBounds" = "請選擇允許範圍內的日期與時間。";

@@ -136,6 +136,139 @@ struct LedgerCalendar: Sendable {
     }
 }
 
+
+enum LedgerTimePrecision {
+    case minute, second
+}
+
+struct LedgerLocalTime: Equatable, Sendable {
+    let hour: Int
+    let minute: Int
+    let second: Int
+
+    static let midnight = Self(validatedHour: 0, minute: 0, second: 0)
+
+    init?(hour: Int, minute: Int, second: Int) {
+        guard (0..<24).contains(hour), (0..<60).contains(minute), (0..<60).contains(second) else { return nil }
+        self.init(validatedHour: hour, minute: minute, second: second)
+    }
+
+    init?(wireValue: String) {
+        let parts = wireValue.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ":", omittingEmptySubsequences: false)
+        guard (2...3).contains(parts.count), parts.allSatisfy({ part in
+            part.utf8.count == 2 && part.utf8.allSatisfy { (48...57).contains($0) }
+        }), let hour = Int(parts[0]), let minute = Int(parts[1]) else { return nil }
+        let second = parts.count == 3 ? Int(parts[2]) : 0
+        guard let second else { return nil }
+        self.init(hour: hour, minute: minute, second: second)
+    }
+
+    fileprivate init(at instant: Date, calendar: Calendar) {
+        let parts = calendar.dateComponents([.hour, .minute, .second], from: instant)
+        self.init(validatedHour: parts.hour ?? 0, minute: parts.minute ?? 0, second: parts.second ?? 0)
+    }
+
+    private init(validatedHour hour: Int, minute: Int, second: Int) {
+        self.hour = hour
+        self.minute = minute
+        self.second = second
+    }
+
+    var wireValue: String {
+        String(format: "%02d:%02d:%02d", hour, minute, second)
+    }
+
+    func replacingHourAndMinute(hour: Int, minute: Int) -> Self? {
+        Self(hour: hour, minute: minute, second: second)
+    }
+}
+
+enum LedgerLocalDateTimeResolution: Equatable {
+    case unique(Date)
+    case nonexistent
+    case ambiguous(earlier: Date, later: Date)
+}
+
+struct LedgerCalendarMonth {
+    let start: Date
+    let end: Date
+    let days: [Date?]
+    let weekdaySymbols: [String]
+}
+
+extension LedgerCalendar {
+    func localTime(at instant: Date) -> LedgerLocalTime {
+        LedgerLocalTime(at: instant, calendar: calendar)
+    }
+
+    func resolve(day: Date, time: LedgerLocalTime, preserving original: Date? = nil) -> LedgerLocalDateTimeResolution {
+        resolve(civilDate: label(day), time: time, preserving: original)
+    }
+
+    func resolve(civilDate: String, time: LedgerLocalTime,
+                 preserving original: Date? = nil) -> LedgerLocalDateTimeResolution {
+        if let original, label(original) == civilDate, localTime(at: original) == time {
+            return .unique(original)
+        }
+        let civil = LedgerCalendar(timeZone: .gmt)
+        guard let neutralDay = civil.day(civilDate) else { return .nonexistent }
+        let seconds = (time.hour * 60 + time.minute) * 60 + time.second
+        let neutralTime = neutralDay.addingTimeInterval(TimeInterval(seconds))
+
+        // Like the Go transaction validator, consider offsets on both sides
+        // of local time changes, then require an exact civil and clock match.
+        let offsets = Set(stride(from: -36 * 60, through: 36 * 60, by: 15).map { minutes in
+            calendar.timeZone.secondsFromGMT(for: neutralTime.addingTimeInterval(TimeInterval(minutes * 60)))
+        })
+        let matches = offsets.compactMap { offset -> Date? in
+            let candidate = neutralTime.addingTimeInterval(-TimeInterval(offset))
+            return label(candidate) == civilDate && localTime(at: candidate) == time ? candidate : nil
+        }.sorted()
+        guard let earlier = matches.first, let later = matches.last else { return .nonexistent }
+        return earlier == later ? .unique(earlier) : .ambiguous(earlier: earlier, later: later)
+    }
+
+    func dayBounds(_ bounds: ClosedRange<Date>?) -> ClosedRange<Date>? {
+        bounds.map { calendar.startOfDay(for: $0.lowerBound)...calendar.startOfDay(for: $0.upperBound) }
+    }
+
+    func orderedRange(_ first: Date, _ second: Date) -> LedgerDayRange {
+        let start = calendar.startOfDay(for: min(first, second))
+        let end = calendar.startOfDay(for: max(first, second))
+        return LedgerDayRange(start: start, end: end)
+    }
+
+    func dayCount(in range: LedgerDayRange) -> Int {
+        let civil = LedgerCalendar(timeZone: .gmt)
+        guard let first = civil.day(label(range.start)), let last = civil.day(label(range.end)),
+              let distance = civil.calendar.dateComponents([.day], from: first, to: last).day else { return Int.max }
+        return distance + 1
+    }
+
+    func month(containing date: Date, locale: Locale) -> LedgerCalendarMonth? {
+        // Build cells from civil labels so a skipped local day leaves its
+        // weekday column empty and subsequent dates retain their columns.
+        let civil = LedgerCalendar(timeZone: .gmt)
+        var displayCalendar = civil.calendar
+        displayCalendar.locale = locale
+        guard let neutralDay = civil.day(label(date)),
+              let interval = displayCalendar.dateInterval(of: .month, for: neutralDay),
+              let numbers = displayCalendar.range(of: .day, in: .month, for: neutralDay) else { return nil }
+
+        let firstWeekday = displayCalendar.firstWeekday
+        let weekday = displayCalendar.component(.weekday, from: interval.start)
+        let symbols = displayCalendar.veryShortStandaloneWeekdaySymbols
+        let weekdaySymbols = (0..<7).map { symbols[($0 + firstWeekday - 1) % 7] }
+        let leading = (weekday - firstWeekday + 7) % 7
+        let prefix = String(civil.label(interval.start).prefix(8))
+        let dates = numbers.map { day(prefix + String(format: "%02d", $0)) }
+        let available = dates.compactMap { $0 }
+        guard let start = available.first, let end = available.last else { return nil }
+        return LedgerCalendarMonth(start: start, end: end, days: Array(repeating: nil, count: leading) + dates,
+                                   weekdaySymbols: weekdaySymbols)
+    }
+}
+
 struct EntitySearchOption: Identifiable, Equatable {
     let id: String
     let title: String

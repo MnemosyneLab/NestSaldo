@@ -1861,3 +1861,16 @@
 "onboarding.group.members" = "Members";
 "onboarding.group.ledger" = "Ledger settings";
 "onboarding.group.household" = "Household";
+
+/* Date and time pickers */
+"catalog.example.dateTime" = "Date and Time Pickers";
+"catalog.example.dateTime.detail" = "Edit dates, ranges, and times using a sample ledger time zone.";
+"catalog.inputChooseDate" = "Choose date";
+"catalog.inputDateRange" = "Date range";
+"catalog.inputTime" = "Time";
+"catalog.inputDateTime" = "Date and time";
+"catalog.inputPreviousMonth" = "Previous month";
+"catalog.inputNextMonth" = "Next month";
+"catalog.inputMissingLocalTime" = "This local time does not exist on the selected date.";
+"catalog.inputRepeatedLocalTime" = "This local time occurs twice. Choose a different time.";
+"catalog.inputDateTimeBounds" = "Choose a date and time within the allowed limits.";

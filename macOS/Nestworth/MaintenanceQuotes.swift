@@ -692,7 +692,7 @@ private struct MarketQuoteInspector: View {
                         LedgerCivilDateField(title: strings.maintenance("market.effectiveDate"), date: Binding(
                             get: { quoteDate ?? today }, set: { quoteDate = $0 }
                         ), bounds: .distantPast...today, dates: calendar, locale: strings.locale,
-                           accessibilityID: "maintenance-market-manual-date")
+                           accessibilityID: "maintenance-market-manual-date", strings: strings, clock: { today })
                     }
                 }
                 if !target.isFX {

@@ -46,6 +46,7 @@ struct OnboardingScreen: View {
     let strings: AppLocalization
     @Binding var language: AppLanguage
     let reopen: () async -> Void
+    private let clock: () -> Date
 
     private enum Step { case welcome, create }
     private enum Field: Hashable { case household, member(UUID), currency, timezone, history }
@@ -69,12 +70,13 @@ struct OnboardingScreen: View {
     @AccessibilityFocusState private var issueFocused: Bool
 
     init(paths: LedgerPaths, setup: LedgerStartup.Setup, strings: AppLocalization, language: Binding<AppLanguage>,
-         reopen: @escaping () async -> Void) {
+         clock: @escaping () -> Date = Date.init, reopen: @escaping () async -> Void) {
         self.paths = paths
         self.setup = setup
         self.strings = strings
         _language = language
         self.reopen = reopen
+        self.clock = clock
         _currency = State(initialValue: setup.currency)
         _timezone = State(initialValue: setup.timezone)
     }
@@ -86,7 +88,7 @@ struct OnboardingScreen: View {
                     switch step {
                     case .welcome: welcome
                     case .create:
-                        TimelineView(.periodic(from: .now, by: 30)) { _ in form(dates(now: .now)) }
+                        TimelineView(.periodic(from: .now, by: 30)) { _ in form(dates(now: clock())) }
                     }
                 }
                 .frame(maxWidth: step == .create ? 535 : 450)
@@ -340,7 +342,7 @@ struct OnboardingScreen: View {
                 get: { (dates.isFuture ? nil : civil.day(dates.startDay)) ?? today },
                 set: { selectedDay = civil.label($0); clearIssue(at: .history) }
             ), bounds: .distantPast...today, dates: civil, locale: strings.locale,
-               accessibilityID: "onboarding-history-date")
+                accessibilityID: "onboarding-history-date", strings: strings, clock: { today })
             .focused($focus, equals: .history)
         }
         if dates.isFuture {
@@ -382,7 +384,7 @@ struct OnboardingScreen: View {
     }
 
     private func create() {
-        let dates = dates(now: .now)
+        let dates = dates(now: clock())
         guard !busy, !dates.isFuture else { return }
         clearIssue()
         busy = true
