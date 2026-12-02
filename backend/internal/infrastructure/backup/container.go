@@ -4,6 +4,7 @@ package backup
 
 import (
 	"archive/zip"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -235,7 +236,7 @@ func validateManifestVersion(manifest Manifest) error {
 	if manifest.FormatVersion != FormatVersion {
 		return &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup format is not supported"}
 	}
-	if manifest.SchemaVersion != sqlite.CurrentSchemaVersion {
+	if !sqlite.SupportsBackupSchema(manifest.SchemaVersion) {
 		return &domain.Error{Code: domain.ErrBackupSchemaUnsupported, Message: "backup does not use the native database schema"}
 	}
 	return nil
@@ -305,6 +306,12 @@ func ExtractDatabase(pkg Package, dest string) error {
 	if err := tmp.Close(); err != nil {
 		_ = os.Remove(tmpName)
 		return &domain.Error{Code: domain.ErrUnavailable, Message: "restore staging file could not be closed"}
+	}
+	if err := sqlite.PrepareExtractedBackup(context.Background(), tmpName, pkg.Manifest.SchemaVersion); err != nil {
+		_ = os.Remove(tmpName + "-wal")
+		_ = os.Remove(tmpName + "-shm")
+		_ = os.Remove(tmpName)
+		return err
 	}
 	if err := os.Rename(tmpName, dest); err != nil {
 		_ = os.Remove(tmpName)

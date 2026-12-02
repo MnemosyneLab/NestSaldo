@@ -2,7 +2,6 @@ package mcpserver
 
 import (
 	"context"
-	"errors"
 	"path/filepath"
 	"time"
 
@@ -12,7 +11,7 @@ import (
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
 )
 
-// These two payloads deliberately omit reservation releases and the
+// These two payloads expose the supported settlement fields and omit the
 // server-owned recording time. SDK additionalProperties rejects either field.
 type RecordExistingProductInput struct {
 	AccountID           string                         `json:"accountId"`
@@ -88,14 +87,6 @@ func (in ProductOperationInput) command() (application.ProductCommand, error) {
 	return r.ToApplication()
 }
 
-func productWriteError(err error) error {
-	var de *domain.Error
-	if errors.As(err, &de) && de.Code == domain.ErrUnresolvedReservationRelease {
-		return fail(string(domain.ErrUnresolvedReservationRelease), "reservations require GUI handling; this tool never releases or restores them")
-	}
-	return err
-}
-
 func (s *Service) productOperationTools(server *toolSet) {
 	readTool(server, "preview_product_operation", "Preview one managed-product lifecycle fact: open, record_existing, receive_interest, whole-contract settle, atomic renewal or the latest safe operation-group undo. It records completed facts, never bank orders or automatic maturity cash. Supply exactly one matching payload; money is decimal strings in the original currency. record_existing needs the original totalCostBasis and currentValue and cashExcludesProduct=true. effectiveAt may be empty (frozen now), one timestamp, or a local date and time in the history timezone; startOn is descriptive. Settle closes the whole contract, and actual early receipts are allowed. Inspect normalizedJSON and effects, then commit_plan.", s.previewProductOperation, productOperationInputSchema())
 }
@@ -107,7 +98,7 @@ func (s *Service) previewProductOperation(ctx context.Context, in ProductOperati
 	}
 	preview, version, err := s.app.PreviewProductOperationGuarded(ctx, command)
 	if err != nil {
-		return nil, productWriteError(err)
+		return nil, err
 	}
 	var normalized application.ProductCommand
 	if err := jsoncodec.Unmarshal([]byte(preview.NormalizedJSON), &normalized); err != nil {
@@ -137,7 +128,7 @@ func (s *Service) commitProductOperation(ctx context.Context, in CommitChangeInp
 		}
 		var err error
 		receipt, err = s.app.RecordProductOperationGuarded(ctx, plan.Command, plan.ID, plan.ReviewedStateHash, version)
-		return productWriteError(err)
+		return err
 	})
 	if err != nil {
 		return nil, err

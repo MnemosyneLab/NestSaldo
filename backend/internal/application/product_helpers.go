@@ -262,13 +262,8 @@ func policyFromInput(household domain.HouseholdID, source domain.LiquiditySource
 	if err != nil {
 		return domain.LiquidityPolicy{}, err
 	}
-	cap, err := parseOptionalMoney("accessibleAmountCap", input.AccessibleAmountCap, currency)
-	if err != nil {
-		return domain.LiquidityPolicy{}, err
-	}
 	policy := domain.LiquidityPolicy{
-		AccessibleAmountCap: cap,
-		ID:                  domain.NewLiquidityPolicyID(), HouseholdID: household, Source: source,
+		ID: domain.NewLiquidityPolicyID(), HouseholdID: household, Source: source,
 		AccessKind: access, UnlockOn: input.UnlockOn, SettlementDays: input.SettlementDays, DayBasis: dayBasis,
 		ReceiptOnOverride: input.ReceiptOnOverride, NormalExitFee: fee, EarlyKind: early,
 		EarlySettlementDays: input.EarlySettlementDays, EarlyDayBasis: earlyBasis, EarlyFee: earlyFee,

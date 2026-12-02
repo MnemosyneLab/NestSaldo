@@ -18,10 +18,11 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-//go:embed schema.sql reconciliation_schema.sql review_schema.sql source_changes_schema.sql review_temporal_schema.sql agent_closures_schema.sql
+//go:embed schema.sql product_access_schema.sql product_access_triggers.sql reconciliation_schema.sql review_schema.sql source_changes_schema.sql review_temporal_schema.sql agent_closures_schema.sql
 var schemaFS embed.FS
 
-const CurrentSchemaVersion = 1
+const CurrentSchemaVersion = 2
+const previousSchemaVersion = 1
 
 // SQLite application_id identifies files created by the native app.
 const applicationID = 0x4e575549 // NWUI
@@ -132,7 +133,7 @@ func openDatabase(path, driverName string, requireExisting bool) (*DB, error) {
 		if err != nil {
 			return nil, &BootstrapError{Status: StatusIntegrityFailed, Supported: CurrentSchemaVersion, Path: path, Err: err}
 		}
-		if status := unsupportedSchema(identity, found); status != "" {
+		if status := unsupportedSchema(identity, found); !isUpgradeableSchema(identity, found) && status != "" {
 			return nil, &BootstrapError{Status: status, Found: found, Supported: CurrentSchemaVersion, Path: path}
 		}
 		pragmas.Set("mode", "rw")
@@ -157,7 +158,7 @@ func openDatabase(path, driverName string, requireExisting bool) (*DB, error) {
 		return closeOnError(StatusUnavailable, 0, err)
 	}
 	initializedHere := !existed && identity == 0 && found == 0
-	if status := unsupportedSchema(identity, found); !initializedHere && status != "" {
+	if status := unsupportedSchema(identity, found); !initializedHere && !isUpgradeableSchema(identity, found) && status != "" {
 		return closeOnError(status, found, nil)
 	}
 	if initializedHere {
@@ -175,6 +176,10 @@ func openDatabase(path, driverName string, requireExisting bool) (*DB, error) {
 		}
 		if err := tx.Commit(); err != nil {
 			return closeOnError(StatusUnavailable, CurrentSchemaVersion, err)
+		}
+	} else if isUpgradeableSchema(identity, found) {
+		if err := migrateNativeSchema(context.Background(), database); err != nil {
+			return closeOnError(StatusIntegrityFailed, found, err)
 		}
 	} else {
 		if err := verifySchema(context.Background(), database); err != nil {
@@ -306,7 +311,7 @@ func restrictLiveDatabaseFiles(path string) error {
 
 // createCurrentSchema installs the complete schema in one transaction.
 func createCurrentSchema(ctx context.Context, tx *sql.Tx) error {
-	for _, file := range []string{"schema.sql", "review_schema.sql"} {
+	for _, file := range []string{"schema.sql", "review_schema.sql", "product_access_schema.sql", "product_access_triggers.sql"} {
 		raw, err := schemaFS.ReadFile(file)
 		if err != nil {
 			return err

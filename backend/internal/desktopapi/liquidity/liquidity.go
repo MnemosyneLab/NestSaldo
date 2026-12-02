@@ -18,16 +18,6 @@ func NewService(app *application.Service) *Service {
 	return &Service{app: app}
 }
 
-func (s *Service) Overview(ctx context.Context, request OverviewRequest) (LiquidityOverviewDTO, error) {
-	overview, err := s.app.LiquidityOverview(ctx, application.LiquidityOverviewQuery{
-		CustomHorizonOn: request.CustomHorizonOn, IncludeEarlyWithdrawal: request.IncludeEarlyWithdrawal,
-	})
-	if err != nil {
-		return LiquidityOverviewDTO{}, apierror.Wrap(err)
-	}
-	return fromOverview(overview), nil
-}
-
 func (s *Service) Product(ctx context.Context, productID string) (ProductDetailDTO, error) {
 	id, err := domain.ParseProductContractID(strings.TrimSpace(productID))
 	if err != nil {
@@ -90,65 +80,6 @@ func (s *Service) ListOperations(ctx context.Context, request ListOperationsRequ
 	return dto, nil
 }
 
-func (s *Service) SavePolicy(ctx context.Context, request SavePolicyRequest) (PolicyDTO, error) {
-	source, err := request.Source.toDomain()
-	if err != nil {
-		return PolicyDTO{}, apierror.Wrap(err)
-	}
-	policy, err := s.app.SaveLiquidityPolicy(ctx, application.SavePolicyInput{
-		Source: source, ExpectedRevision: request.ExpectedRevision, Policy: request.Policy,
-	})
-	if err != nil {
-		return PolicyDTO{}, apierror.Wrap(err)
-	}
-	return fromPolicy(policy), nil
-}
-
-func (s *Service) ResetPolicy(ctx context.Context, request ResetPolicyRequest) (PolicyDTO, error) {
-	source, err := request.Source.toDomain()
-	if err != nil {
-		return PolicyDTO{}, apierror.Wrap(err)
-	}
-	if err := s.app.ResetLiquidityPolicy(ctx, source, request.ExpectedRevision); err != nil {
-		return PolicyDTO{}, apierror.Wrap(err)
-	}
-	return PolicyDTO{SourceRef: fromSourceRef(source), Revision: 0}, nil
-}
-
-func (s *Service) SaveReservation(ctx context.Context, request SaveReservationRequest) (ReservationDTO, error) {
-	source, err := request.Source.toDomain()
-	if err != nil {
-		return ReservationDTO{}, apierror.Wrap(err)
-	}
-	input := application.SaveReservationInput{
-		Source: source, ExpectedRevision: request.ExpectedRevision, Label: request.Label, Amount: request.Amount,
-	}
-	if request.ID != nil && strings.TrimSpace(*request.ID) != "" {
-		id, err := domain.ParseLiquidityReservationID(*request.ID)
-		if err != nil {
-			return ReservationDTO{}, apierror.Wrap(err)
-		}
-		input.ID = &id
-	}
-	reservation, err := s.app.SaveLiquidityReservation(ctx, input)
-	if err != nil {
-		return ReservationDTO{}, apierror.Wrap(err)
-	}
-	return fromReservation(reservation), nil
-}
-
-func (s *Service) ReleaseReservation(ctx context.Context, request ReleaseReservationRequest) (ReservationDTO, error) {
-	id, err := domain.ParseLiquidityReservationID(strings.TrimSpace(request.ID))
-	if err != nil {
-		return ReservationDTO{}, apierror.Wrap(err)
-	}
-	reservation, err := s.app.ReleaseLiquidityReservation(ctx, id, request.ExpectedRevision)
-	if err != nil {
-		return ReservationDTO{}, apierror.Wrap(err)
-	}
-	return fromReservation(reservation), nil
-}
-
 func (s *Service) UpdateProductTerms(ctx context.Context, request UpdateProductTermsRequest) (ProductDetailDTO, error) {
 	if request.ReconciliationLink != nil {
 		return ProductDetailDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrValidation, Field: "reconciliationLink", Message: "linked terms require the reconciliation preview and commit workflow"})
@@ -204,16 +135,4 @@ func (s *Service) RecordProductOperation(ctx context.Context, request RecordProd
 		return ProductOperationReceiptDTO{}, apierror.Wrap(err)
 	}
 	return fromReceipt(receipt), nil
-}
-
-func (s *Service) ListReservations(ctx context.Context) ([]ReservationDTO, error) {
-	reservations, err := s.app.ListLiquidityReservations(ctx)
-	if err != nil {
-		return nil, apierror.Wrap(err)
-	}
-	result := make([]ReservationDTO, 0, len(reservations))
-	for _, r := range reservations {
-		result = append(result, fromReservation(r))
-	}
-	return result, nil
 }

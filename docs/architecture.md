@@ -23,9 +23,12 @@ the listener. The C ABI also offers a read-only handle for portfolio inspection.
 
 The Go baseline lives directly in this repository and evolves here. Its
 provenance and import scope are recorded in the [backend README](../backend/README.md).
-Use isolated synthetic data for native development. The native ledger starts at
-SQLite schema 1 with its own application ID.
-Local backup and restore require the native database identity and archive format.
+Use isolated synthetic data for native development. The native ledger uses SQLite schema 2 and retains its native application ID.
+Opening a schema-1 ledger upgrades it in a single verified transaction. Managed
+product terms move to product_access_terms. The native restore flow verifies a
+schema-1 archive and upgrades its private staging copy before installation.
+Retain the original archive if you need its historical data. New backups use
+schema 2 and the existing native archive format.
 
 A native backup includes the SQLite configuration and its provider credentials.
 On restore, the native host preserves the verified archive and safety copy.

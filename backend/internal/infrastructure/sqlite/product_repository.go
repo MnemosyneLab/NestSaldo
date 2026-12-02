@@ -117,7 +117,7 @@ func saveProductTermsTx(ctx context.Context, tx *sql.Tx, contract domain.Product
 		return &domain.Error{Code: domain.ErrRevisionConflict, Message: "product revision does not match"}
 	}
 	var policyRevision int
-	err := tx.QueryRowContext(ctx, `SELECT revision FROM liquidity_policies WHERE holding_id = ? AND household_id = ?`, contract.HoldingID.String(), contract.HouseholdID.String()).Scan(&policyRevision)
+	err := tx.QueryRowContext(ctx, `SELECT revision FROM product_access_terms WHERE holding_id = ? AND household_id = ?`, contract.HoldingID.String(), contract.HouseholdID.String()).Scan(&policyRevision)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}

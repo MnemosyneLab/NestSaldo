@@ -7,7 +7,6 @@ import (
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/liquidity"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -38,7 +37,7 @@ func scaleSection(t *testing.T, c *mcp.ClientSession, capture map[string]any, na
 	}
 	return rows
 }
-func TestScaleHTTPProductsLiquidityAndReservations(t *testing.T) {
+func TestScaleHTTPProductsAndReadGuard(t *testing.T) {
 	t.Parallel()
 	fx := newLedgerFixture(t)
 	var id string
@@ -47,15 +46,6 @@ func TestScaleHTTPProductsLiquidityAndReservations(t *testing.T) {
 		p.Note = productString(strings.Repeat("private😀\\\"", 100))
 		r := guiProductPost(t, fx, liquidity.ProductCommandRequest{Kind: "record_existing", RecordExisting: &application.RecordExistingProductCommand{AccountID: fx.brokerage, Currency: "USD", Principal: "100", TotalCostBasis: "100", CurrentValue: "100", CashExcludesProduct: true, Terms: application.ProductTermsInput{Kind: "term_deposit", Name: "Synthetic large product", Note: productString(strings.Repeat("private😀", 100)), StartOn: "2026-09-01", MaturityOn: productString("2026-12-01"), InterestMode: "none"}, Policy: p}})
 		id = r.ProductIDs[0]
-	}
-	detail, err := fx.app.Product(t.Context(), domain.ProductContractID(id))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range 91 {
-		if _, err := fx.app.SaveLiquidityReservation(t.Context(), application.SaveReservationInput{Source: domain.HoldingSourceRef(detail.Contract.AccountID, detail.Contract.HoldingID), Label: strings.Repeat("synthetic reserve ", 5), Amount: "1"}); err != nil {
-			t.Fatal(err)
-		}
 	}
 	c := ledgerSession(t, fx)
 	cap := scaleCapture(t, c, "get_products", skillExample(t, "product-pages", "scale-products", nil))
@@ -73,10 +63,6 @@ func TestScaleHTTPProductsLiquidityAndReservations(t *testing.T) {
 		}
 	}
 	item := scaleCapture(t, c, "get_read_item", skillExample(t, "product-pages", "scale-product-item", map[string]string{"captureId": cap["captureId"].(string), "productId": id}))
-	reserves := scaleSection(t, c, item, "reservations/"+id)
-	if len(reserves) != 91 {
-		t.Fatal(len(reserves))
-	}
 	if item["captureId"] != cap["captureId"] {
 		t.Fatal("detail recaptured")
 	}
@@ -84,37 +70,9 @@ func TestScaleHTTPProductsLiquidityAndReservations(t *testing.T) {
 	if fx.service.reads.entries[one["captureId"].(string)].Query.(map[string]any)["id"] != id {
 		t.Fatal("standalone product query identity missing")
 	}
-	if len(scaleSection(t, c, one, "reservations/"+id)) != 91 {
-		t.Fatal("standalone reservations")
+	if summary := one["summary"].(map[string]any); summary["detail"].(map[string]any)["product"].(map[string]any)["id"] != id {
+		t.Fatal("missing standalone product detail")
 	}
-	overview, err := liquidity.NewService(fx.app).Overview(t.Context(), liquidity.OverviewRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	liq := scaleCapture(t, c, "get_liquidity_overview", map[string]any{"limit": 1})
-	if fx.service.reads.entries[liq["captureId"].(string)].Query.(map[string]any)["includeEarlyWithdrawal"] != false {
-		t.Fatal("liquidity request basis missing from frozen query")
-	}
-	sources := scaleSection(t, c, liq, "sources")
-	if len(sources) != len(overview.Sources) {
-		t.Fatalf("source union %d/%d", len(sources), len(overview.Sources))
-	}
-	summary := liq["summary"].(map[string]any)
-	productJSONEqual(t, summary["buckets"], overview.Buckets)
-	filtered := scaleCapture(t, c, "get_liquidity_overview", map[string]any{"filter": map[string]any{"instrumentTypes": []string{"bank_investment_product"}, "policyOrigins": []string{"contract"}, "hasRule": true}, "sort": map[string]any{"field": "currentValueBase", "direction": "desc"}, "limit": 1})
-	for _, r := range scaleSection(t, c, filtered, "sources") {
-		v := r.(map[string]any)
-		if v["hasRule"] != true || v["policyEditable"] != false || v["policyOrigin"] != "contract" {
-			t.Fatal(v)
-		}
-	}
-	empty := scaleCapture(t, c, "get_liquidity_overview", skillExample(t, "product-pages", "scale-empty-match", nil))
-	if len(scaleSection(t, c, empty, "sources")) != 0 {
-		t.Fatal("empty intersection")
-	}
-	productJSONEqual(t, empty["summary"].(map[string]any)["buckets"], overview.Buckets)
-	call(t, c, "get_liquidity_overview", map[string]any{"filter": map[string]any{}}, false)
-	call(t, c, "get_liquidity_overview", map[string]any{"sort": map[string]any{"field": "availableBase"}}, true)
 	for _, name := range []string{"get_read_page", "get_read_item", "get_market_data", "compare_market_data_import", "update_instruments_batch"} {
 		payload := map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": name, "arguments": map[string]any{strings.Repeat("private", 12000): true}}}
 		status, wire := productHTTP(t, fx.service, payload, "")

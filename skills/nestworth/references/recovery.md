@@ -45,17 +45,16 @@ or plan, and the connected App's SQLite backup may include both. Neither receipt
 proves that restored ledger facts still contain the change. Check the actual
 restored facts before deciding whether to reapply an operation.
 
-Managed product/history and liquidity reads do not create plans or receipts.
-Re-query actual contracts, operations, cash and reservation evidence after GUI
+Managed product and history reads do not create plans or receipts.
+Re-query actual contracts, operations and cash after GUI
 writes or restore; maturity is not receipt. Product lifecycle commits use the
 same plan-key recovery: identical retries or the same plan/new operation UUID
 return original committed product/activity IDs, not a fresh product query.
 Terms/value commits likewise return their original revision/value/IDs/times;
-get_products reads current facts and full reservations. Business receipts, plans
+get_products reads current terms and facts. Business receipts, plans
 and outer execution receipts share the SQLite backup authority. A restored older
 ledger cannot recover absent facts from external cached success; a missing fact
-requires fresh intent and preview after inspecting restored data. Active reservations and undo groups
-that would restore reservations require GUI handling. See [product lifecycle](product-lifecycle.md).
+requires fresh intent and preview after inspecting restored data. See [product lifecycle](product-lifecycle.md).
 
 
 An integrity_failed product receipt is not a failed financial transaction to
@@ -92,8 +91,7 @@ UUID as `id`, then inspect current ledger/product/policy facts. Do not pass the
 planId as the operation ID. If local UUID computation is unavailable, preserve
 the plan and request help recovering the ID; do not invent one or resubmit just
 to learn it. Missing/pending/unknown receipts do not prove non-execution. Keep
-the original intent and follow the plan-family recovery rules; liquidity
-save/reset must not be blindly replayed. A fresh preview is appropriate only
+the original intent and follow the plan-family recovery rules. A fresh preview is appropriate only
 after outcome/state inspection establishes a separate intended write.
 
 ## Frozen capture and batch recovery

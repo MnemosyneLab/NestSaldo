@@ -107,7 +107,7 @@ func ProjectUpcomingActions(asOf time.Time, timezone string, base CurrencyCode, 
 		if !r.Managed || r.Contract == nil {
 			continue
 		}
-		s, err := evaluateSource(LiquidityQuery{}, today, nil, r, Money{}, nil)
+		s, err := evaluateProductSchedule(today, r)
 		if err != nil {
 			return UpcomingActions{}, err
 		}
@@ -308,10 +308,7 @@ func upcomingSchedule(s LiquiditySourceResult, raw LiquiditySource, today, end s
 		item.PolicyRevision = p.Revision
 	}
 	if normal != nil {
-		// Ordinary overrides remain receipt details in Available Funds, not request-date estimates here.
-		if managed || override == nil {
-			item.EstimatedReceiptOn = normal.ReceiptOn
-		}
+		item.EstimatedReceiptOn = normal.ReceiptOn
 		item.Amount = normal.NetNative
 		item.AmountRole = "estimated_net_proceeds"
 		if normal.NetNative != nil {

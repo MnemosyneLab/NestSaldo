@@ -34,10 +34,6 @@ func (r *productListReadCounter) ListLiquidityPolicies(ctx context.Context, id d
 	r.policies++
 	return r.Repository.ListLiquidityPolicies(ctx, id)
 }
-func (r *productListReadCounter) ListLiquidityReservations(ctx context.Context, id domain.HouseholdID, released bool) ([]domain.LiquidityReservation, error) {
-	r.reservations++
-	return r.Repository.ListLiquidityReservations(ctx, id, released)
-}
 func (r *productListReadCounter) ListProducts(ctx context.Context, id domain.HouseholdID, account *domain.AccountID, closed bool) ([]domain.ProductContract, error) {
 	r.products++
 	contracts, err := r.Repository.ListProducts(ctx, id, account, closed)
@@ -49,7 +45,7 @@ func (r *productListReadCounter) ListProducts(ctx context.Context, id domain.Hou
 func assertProductListReads(t *testing.T, r *productListReadCounter) {
 	t.Helper()
 	t.Logf("reads: liquidity=%d portfolio=%d policies=%d reservations=%d products=%d", r.liquidity, r.portfolio, r.policies, r.reservations, r.products)
-	if r.liquidity != 1 || r.portfolio != 0 || r.policies != 0 || r.reservations != 0 || r.products != 0 {
+	if r.liquidity != 1 || r.portfolio != 0 || r.policies != 0 || r.products != 0 {
 		t.Errorf("want one coherent liquidity snapshot and no independent list/portfolio reads")
 	}
 }
@@ -108,16 +104,6 @@ func baselineProductDetail(s *Service, ctx context.Context, householdID domain.H
 			break
 		}
 	}
-	reservations, err := s.repository.ListLiquidityReservations(ctx, householdID, false)
-	if err != nil {
-		return ProductDetail{}, err
-	}
-	active := []domain.LiquidityReservation{}
-	for _, reservation := range reservations {
-		if reservation.Source.Key() == key && reservation.Active() {
-			active = append(active, reservation)
-		}
-	}
 	snapshot, err := s.repository.ReadPortfolioSnapshot(ctx, domain.AccountFilter{IncludeArchived: true})
 	if err != nil {
 		return ProductDetail{}, err
@@ -165,7 +151,7 @@ func baselineProductDetail(s *Service, ctx context.Context, householdID domain.H
 	}
 	return ProductDetail{
 		Symbol: symbol, Contract: contract, Policy: policy, CurrentValue: current, DisplayState: display,
-		Reservations: active, PredecessorID: contract.RenewedFromID, PermittedActions: actions, DisabledReasons: disabled,
+		PredecessorID: contract.RenewedFromID, PermittedActions: actions, DisabledReasons: disabled,
 	}, nil
 }
 
@@ -191,18 +177,6 @@ func TestProductListExactBaselineParity(t *testing.T) {
 		Terms: ProductTermsInput{Kind: "term_deposit", Name: product.Contract.Name, ShortName: strPtr("Short fixture"), StartOn: "2026-09-20", MaturityOn: strPtr("2026-12-20"), InterestMode: "none"}, Policy: depositPolicy(),
 	}); err != nil {
 		t.Fatal(err)
-	}
-	source := domain.HoldingSourceRef(product.Contract.AccountID, product.Contract.HoldingID)
-	for i := 0; i < 3; i++ {
-		reservation, err := s.SaveLiquidityReservation(ctx, SaveReservationInput{Source: source, Label: fmt.Sprintf("Reserve %d", i), Amount: "1"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if i == 1 {
-			if _, err := s.ReleaseLiquidityReservation(ctx, reservation.ID, reservation.Revision); err != nil {
-				t.Fatal(err)
-			}
-		}
 	}
 	household, err := s.requireHousehold(ctx)
 	if err != nil {
@@ -234,17 +208,8 @@ func TestProductListExactBaselineParity(t *testing.T) {
 }
 
 func TestProductListWriterInterleavingAndMutationInvalidation(t *testing.T) {
-	s, ctx, account, receipt := openRegressionProduct(t)
+	s, ctx, _, receipt := openRegressionProduct(t)
 	before, err := s.ListProducts(ctx, nil, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	source := domain.HoldingSourceRef(account, before[0].Contract.HoldingID)
-	reserve, err := s.SaveLiquidityReservation(ctx, SaveReservationInput{Source: source, Label: "Active before writer", Amount: "1000"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	before, err = s.ListProducts(ctx, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,9 +225,6 @@ func TestProductListWriterInterleavingAndMutationInvalidation(t *testing.T) {
 				ProductID: receipt.ProductIDs[0], ExpectedRevision: before[0].Contract.Revision,
 				Terms: ProductTermsInput{Kind: "term_deposit", Name: "Changed by interleaving writer", StartOn: "2026-09-20", MaturityOn: strPtr("2027-01-20"), InterestMode: "none"}, Policy: depositPolicyForMaturity("2027-01-20"),
 			})
-			if err == nil {
-				_, err = writer.ReleaseLiquidityReservation(ctx, reserve.ID, reserve.Revision)
-			}
 			done <- err
 		}()
 		if err := <-done; err != nil {
@@ -284,7 +246,7 @@ func TestProductListWriterInterleavingAndMutationInvalidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if after[0].Contract.Name != "Changed by interleaving writer" || after[0].Contract.Revision != before[0].Contract.Revision+1 || *after[0].Policy.UnlockOn != "2027-01-20" || len(after[0].Reservations) != 0 {
+	if after[0].Contract.Name != "Changed by interleaving writer" || after[0].Contract.Revision != before[0].Contract.Revision+1 || *after[0].Policy.UnlockOn != "2027-01-20" {
 		t.Fatalf("next request did not observe committed mutations: %+v", after[0])
 	}
 	recordRegressionProduct(t, writer, ctx, ProductCommand{Kind: domain.ProductOpSettle, Settle: &SettleProductCommand{ProductID: receipt.ProductIDs[0].String(), ReturnedPrincipal: strPtr("100000")}})

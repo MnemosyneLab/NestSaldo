@@ -664,58 +664,6 @@ CREATE UNIQUE INDEX ux_product_contracts_holding ON product_contracts(holding_id
 CREATE UNIQUE INDEX ux_product_contracts_instrument ON product_contracts(instrument_id);
 CREATE INDEX idx_product_contracts_account ON product_contracts(account_id, state);
 CREATE INDEX idx_product_contracts_household ON product_contracts(household_id, state);
-CREATE TABLE liquidity_policies (
-    id TEXT PRIMARY KEY NOT NULL,
-    household_id TEXT NOT NULL,
-    source_kind TEXT NOT NULL CHECK(source_kind IN ('account_value','account_cash','holding')),
-    account_id TEXT NOT NULL,
-    holding_id TEXT,
-    currency TEXT CHECK(currency IS NULL OR currency GLOB '[A-Z][A-Z][A-Z]'),
-    access_kind TEXT NOT NULL CHECK(access_kind IN ('on_request','on_date','unknown','excluded')),
-    unlock_on TEXT,
-    settlement_days INTEGER CHECK(settlement_days IS NULL OR (settlement_days >= 0 AND settlement_days <= 365)),
-    day_basis TEXT CHECK(day_basis IS NULL OR day_basis IN ('calendar','weekdays')),
-    receipt_on_override TEXT,
-    accessible_amount_cap TEXT,
-    normal_exit_fee TEXT,
-    early_kind TEXT NOT NULL CHECK(early_kind IN ('not_allowed','allowed','unknown')),
-    early_settlement_days INTEGER CHECK(early_settlement_days IS NULL OR (early_settlement_days >= 0 AND early_settlement_days <= 365)),
-    early_day_basis TEXT CHECK(early_day_basis IS NULL OR early_day_basis IN ('calendar','weekdays')),
-    early_fee TEXT,
-    early_amount_mode TEXT CHECK(early_amount_mode IS NULL OR early_amount_mode IN ('current_value','fixed_gross')),
-    early_gross_amount TEXT,
-    confirmed_at TEXT,
-    note TEXT,
-    revision INTEGER NOT NULL CHECK(revision >= 1),
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    CHECK((source_kind = 'account_value' AND holding_id IS NULL AND currency IS NULL) OR (source_kind = 'account_cash' AND holding_id IS NULL AND currency IS NOT NULL) OR (source_kind = 'holding' AND holding_id IS NOT NULL)),
-    FOREIGN KEY(household_id) REFERENCES households(id) ON DELETE RESTRICT,
-    FOREIGN KEY(account_id) REFERENCES accounts(id) ON DELETE RESTRICT,
-    FOREIGN KEY(holding_id) REFERENCES holdings(id) ON DELETE RESTRICT
-);
-CREATE UNIQUE INDEX ux_liquidity_policies_account_value ON liquidity_policies(account_id) WHERE source_kind = 'account_value';
-CREATE UNIQUE INDEX ux_liquidity_policies_account_cash ON liquidity_policies(account_id, currency) WHERE source_kind = 'account_cash';
-CREATE UNIQUE INDEX ux_liquidity_policies_holding ON liquidity_policies(holding_id) WHERE source_kind = 'holding';
-CREATE TABLE liquidity_reservations (
-    id TEXT PRIMARY KEY NOT NULL,
-    household_id TEXT NOT NULL,
-    source_kind TEXT NOT NULL CHECK(source_kind IN ('account_value','account_cash','holding')),
-    account_id TEXT NOT NULL,
-    holding_id TEXT,
-    currency TEXT NOT NULL CHECK(currency GLOB '[A-Z][A-Z][A-Z]'),
-    label TEXT NOT NULL,
-    amount TEXT NOT NULL,
-    revision INTEGER NOT NULL CHECK(revision >= 1),
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    released_at TEXT,
-    CHECK((source_kind = 'account_value' AND holding_id IS NULL) OR (source_kind = 'account_cash' AND holding_id IS NULL) OR (source_kind = 'holding' AND holding_id IS NOT NULL)),
-    FOREIGN KEY(household_id) REFERENCES households(id) ON DELETE RESTRICT,
-    FOREIGN KEY(account_id) REFERENCES accounts(id) ON DELETE RESTRICT,
-    FOREIGN KEY(holding_id) REFERENCES holdings(id) ON DELETE RESTRICT
-);
-CREATE INDEX idx_liquidity_reservations_source ON liquidity_reservations(source_kind, account_id, holding_id, currency);
 CREATE TABLE product_operation_products (
     operation_id TEXT NOT NULL,
     product_id TEXT NOT NULL,
@@ -737,16 +685,6 @@ CREATE TABLE product_operation_activities (
     FOREIGN KEY(product_id) REFERENCES product_contracts(id) ON DELETE RESTRICT
 );
 CREATE UNIQUE INDEX ux_product_operation_activities_activity ON product_operation_activities(activity_id);
-CREATE TABLE product_operation_reservations (
-    operation_id TEXT NOT NULL,
-    reservation_id TEXT NOT NULL,
-    previous_released_at TEXT,
-    resulting_released_at TEXT,
-    resulting_revision INTEGER NOT NULL,
-    PRIMARY KEY(operation_id, reservation_id),
-    FOREIGN KEY(operation_id) REFERENCES product_operations(id) ON DELETE RESTRICT,
-    FOREIGN KEY(reservation_id) REFERENCES liquidity_reservations(id) ON DELETE RESTRICT
-);
 CREATE TABLE agent_quote_batches (
     request_key TEXT PRIMARY KEY NOT NULL,
     household_id TEXT NOT NULL,
@@ -868,12 +806,4 @@ CREATE TRIGGER reconciliation_product_facts AFTER INSERT ON product_operation_pr
  WHEN NOT (NEW.role='valued' AND (SELECT kind FROM product_operations WHERE id=NEW.operation_id)='value_observation') BEGIN
  UPDATE account_financial_revisions SET revision=revision+1 WHERE account_id=(SELECT account_id FROM product_contracts WHERE id=NEW.product_id);
  INSERT INTO reconciliation_financial_changes SELECT p.account_id,r.revision,'product_operation',NEW.operation_id,o.created_at,o.effective_at,json_object('accountName',a.name,'productName',p.name,'kind',o.kind,'result',json(o.result_json)) FROM product_contracts p JOIN accounts a ON a.id=p.account_id JOIN account_financial_revisions r ON r.account_id=p.account_id JOIN product_operations o ON o.id=NEW.operation_id WHERE p.id=NEW.product_id;
-END;
-CREATE TRIGGER reconciliation_product_policy_insert AFTER INSERT ON liquidity_policies WHEN EXISTS(SELECT 1 FROM product_contracts WHERE holding_id=NEW.holding_id) BEGIN
- UPDATE account_financial_revisions SET revision=revision+1 WHERE account_id=NEW.account_id;
- INSERT INTO reconciliation_financial_changes SELECT NEW.account_id,revision,'product_policy',NEW.id,NEW.updated_at,NEW.updated_at,json_object('accountName',(SELECT name FROM accounts WHERE id=NEW.account_id),'holdingId',NEW.holding_id,'accessKind',NEW.access_kind,'unlockOn',NEW.unlock_on,'normalExitFee',NEW.normal_exit_fee,'earlyFee',NEW.early_fee) FROM account_financial_revisions WHERE account_id=NEW.account_id;
-END;
-CREATE TRIGGER reconciliation_product_policy_update AFTER UPDATE ON liquidity_policies WHEN EXISTS(SELECT 1 FROM product_contracts WHERE holding_id=NEW.holding_id) AND (OLD.source_kind IS NOT NEW.source_kind OR OLD.account_id IS NOT NEW.account_id OR OLD.holding_id IS NOT NEW.holding_id OR OLD.currency IS NOT NEW.currency OR OLD.access_kind IS NOT NEW.access_kind OR OLD.unlock_on IS NOT NEW.unlock_on OR OLD.settlement_days IS NOT NEW.settlement_days OR OLD.day_basis IS NOT NEW.day_basis OR OLD.receipt_on_override IS NOT NEW.receipt_on_override OR OLD.accessible_amount_cap IS NOT NEW.accessible_amount_cap OR OLD.normal_exit_fee IS NOT NEW.normal_exit_fee OR OLD.early_kind IS NOT NEW.early_kind OR OLD.early_settlement_days IS NOT NEW.early_settlement_days OR OLD.early_day_basis IS NOT NEW.early_day_basis OR OLD.early_fee IS NOT NEW.early_fee OR OLD.early_amount_mode IS NOT NEW.early_amount_mode OR OLD.early_gross_amount IS NOT NEW.early_gross_amount) BEGIN
- UPDATE account_financial_revisions SET revision=revision+1 WHERE account_id=NEW.account_id;
- INSERT INTO reconciliation_financial_changes SELECT NEW.account_id,revision,'product_policy',NEW.id,NEW.updated_at,NEW.updated_at,json_object('accountName',(SELECT name FROM accounts WHERE id=NEW.account_id),'holdingId',NEW.holding_id,'accessKind',NEW.access_kind,'unlockOn',NEW.unlock_on,'normalExitFee',NEW.normal_exit_fee,'earlyFee',NEW.early_fee) FROM account_financial_revisions WHERE account_id=NEW.account_id;
 END;

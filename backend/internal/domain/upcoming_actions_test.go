@@ -8,17 +8,28 @@ import (
 	"time"
 )
 
-func upcomingFixture(t *testing.T) (LiquidityQuery, LiquiditySource) {
-	q, ss, _ := fixtureA(t)
-	s := ss[2]
-	q.AsOf = time.Date(2026, 10, 11, 4, 0, 0, 0, time.UTC)
-	q.Timezone = "Asia/Shanghai"
-	s.ExplicitPolicy.Source.Currency = nil
-	s.Contract.MaturityOn = datePtr("2026-10-15")
-	s.ExplicitPolicy.UnlockOn = datePtr("2026-10-15")
-	return q, s
+type upcomingTestQuery struct {
+	AsOf         time.Time
+	Timezone     string
+	BaseCurrency CurrencyCode
 }
-func projectUpcoming(t *testing.T, q LiquidityQuery, sources []LiquiditySource) UpcomingActions {
+
+func upcomingFixture(t *testing.T) (upcomingTestQuery, LiquiditySource) {
+	t.Helper()
+	q := upcomingTestQuery{AsOf: time.Date(2026, 10, 11, 4, 0, 0, 0, time.UTC), Timezone: "Asia/Shanghai", BaseCurrency: "USD"}
+	account, holding, household := NewAccountID(), NewHoldingID(), NewHouseholdID()
+	ref := HoldingSourceRef(account, holding)
+	product := ProductContract{ID: NewProductContractID(), AccountID: account, HoldingID: holding, HouseholdID: household,
+		Name: "Test locked product", Kind: ProductLockedProduct, StartOn: "2026-09-11", MaturityOn: datePtr("2026-10-15"),
+		Currency: "USD", Principal: mustTestMoney(t, "1000", "USD"), State: ProductStateOpen, InterestMode: InterestNone}
+	policy := LiquidityPolicy{ID: NewLiquidityPolicyID(), HouseholdID: household, Source: ref,
+		AccessKind: AccessOnDate, UnlockOn: product.MaturityOn, SettlementDays: intPtr(0), DayBasis: dayBasisPtr(DayBasisCalendar),
+		NormalExitFee: moneyPtr(t, "0", "USD"), EarlyKind: EarlyNotAllowed, Revision: 1, CreatedAt: q.AsOf, UpdatedAt: q.AsOf}
+	return q, LiquiditySource{Ref: ref, AccountID: account, ProductID: &product.ID, DisplayName: product.Name,
+		NativeCurrency: "USD", CurrentNativeValue: moneyPtr(t, "1000", "USD"), Managed: true, Contract: &product, ExplicitPolicy: &policy}
+}
+
+func projectUpcoming(t *testing.T, q upcomingTestQuery, sources []LiquiditySource) UpcomingActions {
 	t.Helper()
 	out, e := ProjectUpcomingActions(q.AsOf, q.Timezone, q.BaseCurrency, sources, nil)
 	if e != nil {
@@ -146,15 +157,10 @@ func TestUpcomingScopeAndAmounts(t *testing.T) {
 	}
 }
 func TestUpcomingDeterminismAndIdentity(t *testing.T) {
-	q, ss, _ := fixtureA(t)
-	for i := range ss {
-		if ss[i].Ref.Kind == SourceHolding {
-			ss[i].Ref.Currency = nil
-		}
-		if ss[i].ExplicitPolicy != nil && ss[i].ExplicitPolicy.Source.Kind == SourceHolding {
-			ss[i].ExplicitPolicy.Source.Currency = nil
-		}
-	}
+	q, firstSource := upcomingFixture(t)
+	_, secondSource := upcomingFixture(t)
+	_, thirdSource := upcomingFixture(t)
+	ss := []LiquiditySource{firstSource, secondSource, thirdSource}
 	before, _ := jsoncodec.Marshal(ss)
 	a := projectUpcoming(t, q, ss)
 	after, _ := jsoncodec.Marshal(ss)

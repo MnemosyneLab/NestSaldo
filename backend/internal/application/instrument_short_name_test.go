@@ -176,11 +176,6 @@ func TestManagedShortNameUsesContractEditAndSurvivesReload(t *testing.T) {
 	if err != nil || loaded.Contract.ShortName != "存款 🌿" {
 		t.Fatalf("reload %+v %v", loaded, err)
 	}
-	overview, err := s.LiquidityOverview(ctx, LiquidityOverviewQuery{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = overview
 	input.ExpectedRevision = loaded.Contract.Revision
 	input.Terms.ShortName = strPtr("")
 	cleared, err := s.UpdateProductTerms(ctx, input)

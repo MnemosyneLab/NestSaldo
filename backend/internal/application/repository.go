@@ -172,11 +172,7 @@ type DatabaseAdminRepository interface {
 
 type LiquidityRepository interface {
 	ReadLiquiditySnapshot(context.Context) (domain.LiquiditySnapshot, error)
-	SaveLiquidityPolicy(context.Context, domain.LiquidityPolicy) error
-	DeleteLiquidityPolicy(context.Context, domain.LiquidityPolicyID, int) error
-	SaveLiquidityReservation(context.Context, domain.LiquidityReservation) error
 	ListLiquidityPolicies(context.Context, domain.HouseholdID) ([]domain.LiquidityPolicy, error)
-	ListLiquidityReservations(context.Context, domain.HouseholdID, bool) ([]domain.LiquidityReservation, error)
 }
 
 type ProductRepository interface {

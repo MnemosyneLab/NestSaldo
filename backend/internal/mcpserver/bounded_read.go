@@ -589,20 +589,21 @@ func (s *Service) readItem(g uint64, in ReadItemInput, requiredKind string) (any
 	if !ok {
 		return nil, fail("not_found", "item not found in capture")
 	}
-	for _, section := range in.Sections {
-		if section != "reservations" {
-			return nil, fail("validation", "unknown child section")
-		}
+	if len(in.Sections) != 0 {
+		return nil, fail("validation", "unknown child section")
 	}
-	limit, err := readLimit(in.Limit)
-	if err != nil {
+	if _, err := readLimit(in.Limit); err != nil {
 		return nil, err
 	}
-	focused := e
-	focused.Summary = v
-	focused.InitialSections = []string{"reservations/" + in.ID}
-	focused.itemSection = in.Section
-	return s.reads.initial(in.CaptureID, focused, limit)
+	r := s.reads.base(in.CaptureID, e)
+	r.Section, r.Summary = in.Section, v
+	r.Sections = map[string]ReadSection{}
+	if ok, err := readFits(r); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, fail("too_large", "single_item detail exceeds read wire budget")
+	}
+	return r, nil
 }
 
 // focusedChildren projects lazy item sections through the same byte-bounded

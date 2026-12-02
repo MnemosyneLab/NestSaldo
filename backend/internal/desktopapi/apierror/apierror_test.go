@@ -95,7 +95,7 @@ func TestWrapPreservesEveryDomainErrorCode(t *testing.T) {
 		domain.ErrInsufficientQuantity, domain.ErrAlreadyUndone, domain.ErrArchivedTradeCorrectionScope, domain.ErrCannotFixChange,
 		domain.ErrTransferMismatch, domain.ErrInvalidTrade, domain.ErrHistoryUpdateFailed,
 		domain.ErrCostBasisRequired, domain.ErrStalePreview, domain.ErrRevisionConflict,
-		domain.ErrManagedPosition, domain.ErrUnsupportedPartialOperation, domain.ErrUnresolvedReservationRelease,
+		domain.ErrManagedPosition, domain.ErrUnsupportedPartialOperation,
 		domain.ErrReceiptPending, domain.ErrUnsafeUndo, domain.ErrReconciliationLinkedActivity,
 	}
 	for _, code := range codes {

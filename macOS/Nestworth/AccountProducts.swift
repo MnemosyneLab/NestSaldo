@@ -529,7 +529,6 @@ private struct AccountProductSheet: View {
             draft.interest = localized(product.maturityInterest?.amount)
             draft.paidThroughOn = product.interestPaidThroughOn
             draft.policy = product.policy.input
-            draft.policy.accessibleAmountCap = product.policy.accessibleAmountCap.map { localized($0.amount) }
             draft.policy.normalExitFee = product.policy.normalExitFee.map { localized($0.amount) }
             draft.policy.earlyFee = product.policy.earlyFee.map { localized($0.amount) }
             draft.policy.earlyGrossAmount = product.policy.earlyGrossAmount.map { localized($0.amount) }
@@ -563,7 +562,6 @@ private struct AccountProductSheet: View {
             value.unlockOn = draft.maturityOn
         }
         if ["unknown", "excluded"].contains(value.accessKind) { value.unlockOn = nil }
-        value.accessibleAmountCap = number(value.accessibleAmountCap)
         value.normalExitFee = number(value.normalExitFee)
         value.earlyFee = number(value.earlyFee)
         value.earlyGrossAmount = value.earlyAmountMode == "fixed_gross" ? number(value.earlyGrossAmount) : nil

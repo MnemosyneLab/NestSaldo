@@ -17,7 +17,8 @@ func BenchmarkUpcomingActionsScale(b *testing.B) {
 	s := NewService(spy)
 	s.SetClock(func() time.Time { return time.Date(2026, 10, 11, 4, 0, 0, 0, time.UTC) })
 	ctx := context.Background()
-	_, snapshot, sources, e := s.prepareLiquidity(ctx, LiquidityOverviewQuery{}, s.clock())
+	snapshot := spy.snapshot
+	sources, e := s.liquiditySources(snapshot)
 	if e != nil {
 		b.Fatal(e)
 	}
@@ -35,13 +36,7 @@ func BenchmarkUpcomingActionsScale(b *testing.B) {
 			}
 		}
 	})
-	b.Run("overview", func(b *testing.B) {
-		for i := 0; i < b.N; i++ {
-			if _, e := s.LiquidityOverview(ctx, LiquidityOverviewQuery{}); e != nil {
-				b.Fatal(e)
-			}
-		}
-	})
+
 }
 
 // Timing ratios are a report, not a noisy CI correctness assertion.
@@ -50,7 +45,8 @@ func TestUpcomingActionsPerformanceReport(t *testing.T) {
 	s := NewService(spy)
 	s.SetClock(func() time.Time { return time.Date(2026, 10, 11, 4, 0, 0, 0, time.UTC) })
 	ctx := context.Background()
-	_, snapshot, sources, e := s.prepareLiquidity(ctx, LiquidityOverviewQuery{}, s.clock())
+	snapshot := spy.snapshot
+	sources, e := s.liquiditySources(snapshot)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -76,6 +72,6 @@ func TestUpcomingActionsPerformanceReport(t *testing.T) {
 		return e
 	})
 	endpoint := measure(func() error { _, e := s.UpcomingActions(ctx); return e })
-	overview := measure(func() error { _, e := s.LiquidityOverview(ctx, LiquidityOverviewQuery{}); return e })
-	t.Logf("%s/%s %s; 500 cash accounts / 500 products; warmed 20-run P95 projection=%s endpoint=%s overview=%s endpoint review threshold=%s", runtime.GOOS, runtime.GOARCH, runtime.Version(), projection, endpoint, overview, time.Duration(float64(overview)*1.25)+50*time.Millisecond)
+	t.Logf("%s/%s %s; 500 cash accounts / 500 products; warmed 20-run P95 projection=%s endpoint=%s", runtime.GOOS, runtime.GOARCH, runtime.Version(), projection, endpoint)
+
 }

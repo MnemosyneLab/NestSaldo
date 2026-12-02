@@ -80,9 +80,6 @@ func verifyCanonicalNumericText(ctx context.Context, query schemaQuery) error {
 	if err := verifyMoneyPairs(ctx, query, `SELECT principal, currency FROM product_contracts`, "amount", false); err != nil {
 		return err
 	}
-	if err := verifyMoneyPairs(ctx, query, `SELECT amount, currency FROM liquidity_reservations`, "amount", false); err != nil {
-		return err
-	}
 	return nil
 }
 

@@ -4,19 +4,17 @@
 <!-- Generated from internal/agentguidance/recipes.json; update that source. -->
 ### Shared recipe: product-facts
 
-Record one completed managed-product fact using its matching payload. Existing products require evidenced totalCostBasis/currentValue and explicit cashExcludesProduct; never infer original cost from current value. Settlement closes the whole contract, not a partial redemption. Renewal requires actual settlement and successor terms. Reservation creation, edit or release, including renewal/undo that would change reservations, uses the App. A forecast lock does not prove cash receipt. Preview effects before commit_plan; returned provisional IDs are not committed IDs.
+Record one completed managed-product fact using its matching payload. Existing products require evidenced totalCostBasis/currentValue and explicit cashExcludesProduct; never infer original cost from current value. Settlement closes the whole contract, not a partial redemption. Renewal requires actual settlement and successor terms. A forecast lock does not prove cash receipt. Preview effects before commit_plan; returned provisional IDs are not committed IDs.
 <!-- shared-recipes:end -->
 
 Discover `preview_product_operation` and `commit_plan` only with read_write.
 Read the contract first in [products](products.md). GUI permittedActions describe
 GUI options. Tool discovery and permission govern MCP. These tools record facts
 already completed. They never send bank instructions. Open, record_existing,
-receive_interest, whole-contract settle, renewal without a reservation change,
+receive_interest, whole-contract settle, renewal,
 and the latest safe group undo are supported. Terms and value use their own
-preview/commit pairs. Reservation creation, edit and release still require the
-App. Generic trades, corrections, reconciliation or quote imports cannot
-substitute for a managed operation. Never fill releaseReservationIds or silently
-release or restore reserves.
+preview/commit pairs.
+Use generic tools only for ordinary positions.
 
 Use exactly one matching payload. Money is original-currency decimal strings.
 For an existing product, original totalCostBasis and currentValue are explicit.
@@ -27,9 +25,7 @@ For open, interest and settle, empty effectiveAt freezes App now. Alternatively
 supply an actual RFC3339 instant, or effectiveLocalDate and effectiveLocalTime
 in the history timezone. Undo time is server-frozen. Settle closes the entire
 contract, even if returned principal differs. It never means partial redemption.
-Forecast locks do not prevent recording an actual early receipt. Active reserves,
-or an undo that would restore reserves, return unresolved_reservation_release.
-Use the GUI.
+Forecast locks do not prevent recording an actual early receipt.
 
 The following synthetic examples use USD, principal 1000 and manual maturity
 interest 50. Replace dates, currency, complete terms, policy and amounts with
@@ -37,12 +33,12 @@ the user's actual contract. Do not infer rates, costs, cash confirmation or fees
 
 <!-- example: product-open -->
 ```json
-{"kind":"open","open":{"accountId":"${accountId}","currency":"USD","principal":"1000","openingFee":null,"effectiveAt":"","terms":{"kind":"term_deposit","name":"Synthetic deposit","note":null,"startOn":"2026-09-01","maturityOn":"2026-09-30","interestMode":"manual_maturity_amount","annualRate":null,"annualRatePercent":null,"maturityInterest":"50","interestPaidThroughOn":null},"policy":{"accessibleAmountCap":null,"accessKind":"on_date","unlockOn":"2026-09-30","settlementDays":0,"dayBasis":"calendar","receiptOnOverride":null,"normalExitFee":null,"earlyKind":"not_allowed","earlySettlementDays":null,"earlyDayBasis":null,"earlyFee":null,"earlyAmountMode":null,"earlyGrossAmount":null,"note":null}}}
+{"kind":"open","open":{"accountId":"${accountId}","currency":"USD","principal":"1000","openingFee":null,"effectiveAt":"","terms":{"kind":"term_deposit","name":"Synthetic deposit","note":null,"startOn":"2026-09-01","maturityOn":"2026-09-30","interestMode":"manual_maturity_amount","annualRate":null,"annualRatePercent":null,"maturityInterest":"50","interestPaidThroughOn":null},"policy":{"accessKind":"on_date","unlockOn":"2026-09-30","settlementDays":0,"dayBasis":"calendar","receiptOnOverride":null,"normalExitFee":null,"earlyKind":"not_allowed","earlySettlementDays":null,"earlyDayBasis":null,"earlyFee":null,"earlyAmountMode":null,"earlyGrossAmount":null,"note":null}}}
 ```
 
 <!-- example: product-existing -->
 ```json
-{"kind":"record_existing","recordExisting":{"accountId":"${accountId}","currency":"USD","principal":"1000","totalCostBasis":"950","currentValue":"1000","cashExcludesProduct":true,"terms":{"kind":"term_deposit","name":"Synthetic deposit","note":null,"startOn":"2026-09-01","maturityOn":"2026-09-30","interestMode":"manual_maturity_amount","annualRate":null,"annualRatePercent":null,"maturityInterest":"50","interestPaidThroughOn":null},"policy":{"accessibleAmountCap":null,"accessKind":"on_date","unlockOn":"2026-09-30","settlementDays":0,"dayBasis":"calendar","receiptOnOverride":null,"normalExitFee":null,"earlyKind":"not_allowed","earlySettlementDays":null,"earlyDayBasis":null,"earlyFee":null,"earlyAmountMode":null,"earlyGrossAmount":null,"note":null}}}
+{"kind":"record_existing","recordExisting":{"accountId":"${accountId}","currency":"USD","principal":"1000","totalCostBasis":"950","currentValue":"1000","cashExcludesProduct":true,"terms":{"kind":"term_deposit","name":"Synthetic deposit","note":null,"startOn":"2026-09-01","maturityOn":"2026-09-30","interestMode":"manual_maturity_amount","annualRate":null,"annualRatePercent":null,"maturityInterest":"50","interestPaidThroughOn":null},"policy":{"accessKind":"on_date","unlockOn":"2026-09-30","settlementDays":0,"dayBasis":"calendar","receiptOnOverride":null,"normalExitFee":null,"earlyKind":"not_allowed","earlySettlementDays":null,"earlyDayBasis":null,"earlyFee":null,"earlyAmountMode":null,"earlyGrossAmount":null,"note":null}}}
 ```
 
 <!-- example: product-interest -->
@@ -60,11 +56,10 @@ the user's actual contract. Do not infer rates, costs, cash confirmation or fees
 {"kind":"undo","undo":{"operationId":"${productOperationId}"}}
 ```
 
-Renew when no reservation release is required. Supply the actual settlement
+For a renewal, supply the actual settlement
 facts and the complete new principal, opening fee, terms and policy. The preview
 shows the atomic predecessor closure and successor opening. Do not assume a
-maturity date implies renewal or receipt. Reservation-affecting renewal remains
-a GUI workflow.
+maturity date implies renewal or receipt.
 
 For a reconciliation session, this preview accepts optional reconciliationLink.
 Copy the current session, account, item and financial revisions. The link is

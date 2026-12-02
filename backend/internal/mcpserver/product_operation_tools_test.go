@@ -361,7 +361,7 @@ func TestProductHTTPConcurrentCommitAndAtomicFailure(t *testing.T) {
 		before := ledgerActivityCount(t, fx.app)
 		counts := func() []int {
 			var values []int
-			for _, table := range []string{"product_operations", "instruments", "holdings", "instrument_quotes", "product_contracts", "liquidity_policies", "product_operation_products", "product_operation_activities"} {
+			for _, table := range []string{"product_operations", "instruments", "holdings", "instrument_quotes", "product_contracts", "product_access_terms", "product_operation_products", "product_operation_activities"} {
 				var count int
 				if err := db.SQL.QueryRow("SELECT COUNT(*) FROM " + table).Scan(&count); err != nil {
 					t.Fatal(err)
@@ -537,7 +537,6 @@ func TestProductHTTPLifecycleWithLegacySnapshotCoordination(t *testing.T) {
 	call(t, c, "get_products", map[string]any{}, false)
 	call(t, c, "get_products", map[string]any{"id": id}, false)
 	call(t, c, "list_product_operations", map[string]any{"productId": id}, false)
-	call(t, c, "get_liquidity_overview", map[string]any{}, false)
 	afterState, err := fx.app.DailySnapshotState(t.Context(), current.Contract.HouseholdID)
 	if err != nil {
 		t.Fatal(err)

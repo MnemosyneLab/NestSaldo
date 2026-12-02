@@ -15,7 +15,7 @@ var certifiedTriggerDefinitions = sync.OnceValues(func() (map[string]string, err
 	for name, sql := range financialTriggerStatements() {
 		definitions[name] = sql
 	}
-	raw, err := schemaFS.ReadFile("reconciliation_schema.sql")
+	raw, err := reconciliationSchemaWithProductTriggers()
 	if err != nil {
 		return nil, err
 	}

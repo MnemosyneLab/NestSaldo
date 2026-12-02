@@ -16,15 +16,6 @@ func TestPagedStandaloneProductRequiresCanonicalIdentity(t *testing.T) {
 		r := guiProductPost(t, fx, liquidity.ProductCommandRequest{Kind: "record_existing", RecordExisting: &application.RecordExistingProductCommand{AccountID: fx.brokerage, Currency: "USD", Principal: "100", TotalCostBasis: "100", CurrentValue: "100", CashExcludesProduct: true, Terms: application.ProductTermsInput{Kind: "term_deposit", Name: "Synthetic product", StartOn: "2026-09-01", MaturityOn: productString("2026-12-01"), InterestMode: "none"}, Policy: productPolicy("2026-12-01")}})
 		ids = append(ids, r.ProductIDs[0])
 	}
-	detail, err := fx.app.Product(t.Context(), domain.ProductContractID(ids[0]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if _, err := fx.app.SaveLiquidityReservation(t.Context(), application.SaveReservationInput{Source: domain.HoldingSourceRef(detail.Contract.AccountID, detail.Contract.HoldingID), Label: "Synthetic reserve", Amount: "1"}); err != nil {
-			t.Fatal(err)
-		}
-	}
 	c := ledgerSession(t, fx)
 	for _, id := range []string{"", " ", "not-a-uuid"} {
 		args := map[string]any{"id": id}
@@ -51,9 +42,6 @@ func TestPagedStandaloneProductRequiresCanonicalIdentity(t *testing.T) {
 		summary := cap["summary"].(map[string]any)
 		if summary["detail"].(map[string]any)["product"].(map[string]any)["id"] != ids[0] {
 			t.Fatal("detail missing")
-		}
-		if len(scaleSection(t, c, cap, "reservations/"+ids[0])) != 2 {
-			t.Fatal("canonical reservation entrance missing")
 		}
 	}
 	for _, args := range []map[string]any{

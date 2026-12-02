@@ -107,10 +107,9 @@ type ProductOperationActivity struct {
 }
 
 type LiquiditySnapshot struct {
-	Portfolio    PortfolioSnapshot
-	Contracts    []ProductContract
-	Policies     []LiquidityPolicy
-	Reservations []LiquidityReservation
+	Portfolio PortfolioSnapshot
+	Contracts []ProductContract
+	Policies  []LiquidityPolicy
 }
 
 type ProductBundle struct {

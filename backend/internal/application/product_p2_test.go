@@ -73,53 +73,6 @@ func TestProductP2SettledTermsAreReadOnly(t *testing.T) {
 	}
 }
 
-func TestProductP2CapRoundTripAndManagedRejection(t *testing.T) {
-	t.Parallel()
-	s, ctx, a, r := openRegressionProduct(t)
-	source := domain.AccountCashSourceRef(a, "USD")
-	revision := 0
-	for _, tc := range []struct {
-		cap  *string
-		want string
-	}{{nil, "50000"}, {strPtr("0"), "0"}, {strPtr("5000"), "5000"}, {nil, "50000"}} {
-		policy := depositPolicy()
-		policy.AccessKind = "on_request"
-		policy.UnlockOn = nil
-		policy.AccessibleAmountCap = tc.cap
-		saved, err := s.SaveLiquidityPolicy(ctx, SavePolicyInput{Source: source, ExpectedRevision: revision, Policy: policy})
-		if err != nil {
-			t.Fatal(err)
-		}
-		revision = saved.Revision
-		overview, err := s.LiquidityOverview(ctx, LiquidityOverviewQuery{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		found := false
-		for _, row := range overview.Sources {
-			if row.Ref.Key() == source.Key() {
-				found = true
-				if row.NormalRoute.NetNative == nil || row.NormalRoute.NetNative.CanonicalAmount() != tc.want {
-					t.Fatalf("cap %v: %+v", tc.cap, row.NormalRoute)
-				}
-			}
-		}
-		if !found {
-			t.Fatal("cash missing")
-		}
-	}
-	detail, err := s.Product(ctx, r.ProductIDs[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	policy := depositPolicy()
-	policy.AccessibleAmountCap = strPtr("0")
-	_, err = s.UpdateProductTerms(ctx, UpdateProductTermsInput{ProductID: detail.Contract.ID, ExpectedRevision: detail.Contract.Revision, Terms: ProductTermsInput{Kind: "term_deposit", Name: "Review", StartOn: detail.Contract.StartOn, MaturityOn: detail.Contract.MaturityOn, InterestMode: "none"}, Policy: policy})
-	if err == nil {
-		t.Fatal("managed cap accepted")
-	}
-}
-
 func TestProductP2PreviewValuesAndActualTime(t *testing.T) {
 	t.Parallel()
 	s, ctx, a, r := openRegressionProduct(t)
@@ -209,7 +162,7 @@ func TestProductP2BackupLifecycleAndCorruption(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(got.Contracts) != len(want.Contracts) || len(got.Reservations) != len(want.Reservations) {
+		if len(got.Contracts) != len(want.Contracts) {
 			t.Fatal("snapshot facts differ")
 		}
 		for i := range want.Contracts {
@@ -218,24 +171,24 @@ func TestProductP2BackupLifecycleAndCorruption(t *testing.T) {
 			}
 		}
 		if !reflect.DeepEqual(got, want) {
-			t.Fatal("restored liquidity snapshot differs, including cash and valuation facts")
+			t.Fatal("restored product snapshot differs, including cash and valuation facts")
 		}
 		restored := NewService(repos.New(db))
 		restored.setClock(s.clock)
-		gotOverview, err := restored.LiquidityOverview(ctx, LiquidityOverviewQuery{IncludeEarlyWithdrawal: true})
+		gotOverview, err := restored.UpcomingActions(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		wantOverview, err := s.LiquidityOverview(ctx, LiquidityOverviewQuery{IncludeEarlyWithdrawal: true})
+		wantOverview, err := s.UpcomingActions(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if !reflect.DeepEqual(gotOverview, wantOverview) {
-			t.Fatal("restored availability differs")
+			t.Fatal("restored upcoming product checks differ")
 		}
 		db.Close()
 	}
-	for _, tc := range []struct{ name, sql string }{{"quantity", `UPDATE holdings SET quantity='2' WHERE id=(SELECT holding_id FROM product_contracts WHERE state='open' LIMIT 1)`}, {"type", `UPDATE instruments SET instrument_type='etf' WHERE id=(SELECT instrument_id FROM product_contracts LIMIT 1)`}, {"policy_cap", `UPDATE liquidity_policies SET accessible_amount_cap='100' WHERE holding_id IS NOT NULL`}, {"contract_dates", `UPDATE product_contracts SET maturity_on='2020-01-01'`}} {
+	for _, tc := range []struct{ name, sql string }{{"quantity", `UPDATE holdings SET quantity='2' WHERE id=(SELECT holding_id FROM product_contracts WHERE state='open' LIMIT 1)`}, {"type", `UPDATE instruments SET instrument_type='etf' WHERE id=(SELECT instrument_id FROM product_contracts LIMIT 1)`}, {"missing_product_terms", `DELETE FROM product_access_terms WHERE holding_id IS NOT NULL`}, {"contract_dates", `UPDATE product_contracts SET maturity_on='2020-01-01'`}} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "corrupt.db")
 			if err := s.SnapshotTo(ctx, path); err != nil {

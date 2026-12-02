@@ -21,7 +21,6 @@ type ProductTermsInput struct {
 }
 
 type ProductPolicyInput struct {
-	AccessibleAmountCap *string `json:"accessibleAmountCap"`
 	AccessKind          string  `json:"accessKind"`
 	UnlockOn            *string `json:"unlockOn"`
 	SettlementDays      *int    `json:"settlementDays"`
@@ -153,30 +152,10 @@ type ProductDetail struct {
 	CurrentValue     *domain.Money
 	CurrentCostBasis *domain.Money
 	DisplayState     domain.ProductDisplayState
-	Reservations     []domain.LiquidityReservation
 	PredecessorID    *domain.ProductContractID
 	SuccessorID      *domain.ProductContractID
 	PermittedActions []string
 	DisabledReasons  map[string]string
-}
-
-type LiquidityOverviewQuery struct {
-	CustomHorizonOn        *string
-	IncludeEarlyWithdrawal bool
-}
-
-type SavePolicyInput struct {
-	Source           domain.LiquiditySourceRef
-	ExpectedRevision int
-	Policy           ProductPolicyInput
-}
-
-type SaveReservationInput struct {
-	ID               *domain.LiquidityReservationID
-	Source           domain.LiquiditySourceRef
-	ExpectedRevision int
-	Label            string
-	Amount           string
 }
 
 type UpdateProductTermsInput struct {
