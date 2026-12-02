@@ -357,6 +357,13 @@ private struct MarketQuoteInspector: View {
     }
     private var canWriteManual: Bool { canManage && (target.isFX || currentSource != "agent") }
     private var canFetchFX: Bool { target.isFX && catalog.fxProvider == "frankfurter" }
+    private var needsFXFetch: Bool {
+        guard canFetchFX else { return false }
+        if fxFetchFailed { return true }
+        guard let status = detail?.fxAvailability else { return (detail?.fxQuote ?? catalogQuote) == nil }
+        return !status.currentAvailable || status.openingWork?.isEmpty == false || status.missing?.isEmpty == false
+    }
+    private var fxDoneIsPrimary: Bool { surface == .history && canFetchFX && !needsFXFetch && !working }
     private var marketSources: [String] { catalog.quoteSources ?? ["manual", "provider", "agent"] }
     private var query: Query {
         let range = customRange.flatMap { selected in catalog.calendar.map { $0.label(selected.start) + ":" + $0.label(selected.end) } }
@@ -407,6 +414,7 @@ private struct MarketQuoteInspector: View {
         .padding(20)
         .frame(minWidth: 390, idealWidth: 560, maxWidth: 660)
         .interactiveDismissDisabled(working)
+        .onExitCommand(perform: fxDoneIsPrimary ? { dismiss() } : nil)
         .task(id: query) { await load(query) }
         .task(id: surface) {
             if surface == .manual { amountFocused = true }
@@ -713,10 +721,14 @@ private struct MarketQuoteInspector: View {
                 .disabled(!canManage)
                 .accessibilityIdentifier("maintenance-market-actions")
                 Spacer()
-                Button(strings.maintenance("market.done")) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("maintenance-market-close")
-                if canFetchFX {
+                if fxDoneIsPrimary {
+                    doneButton
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                } else {
+                    doneButton.keyboardShortcut(.cancelAction)
+                }
+                if needsFXFetch {
                     let key = fxFetchFailed ? "market.retryFX" : (currentSource == "provider" ? "market.getFX" : "market.useFrankfurter")
                     Button(strings.maintenance(key), action: fetchFX)
                         .buttonStyle(.borderedProminent)
@@ -725,6 +737,11 @@ private struct MarketQuoteInspector: View {
             }
         }
         .disabled(working)
+    }
+
+    private var doneButton: some View {
+        Button(strings.maintenance("market.done")) { dismiss() }
+            .accessibilityIdentifier("maintenance-market-close")
     }
 
     private func fetchFX() {
