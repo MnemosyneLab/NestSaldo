@@ -120,8 +120,7 @@ func ProjectUpcomingActions(asOf time.Time, timezone string, base CurrencyCode, 
 			}
 			continue
 		}
-		managed := r.Managed && r.Contract != nil
-		if managed && (r.Contract.State != ProductStateOpen || (r.Contract.Kind != ProductTermDeposit && r.Contract.Kind != ProductLockedProduct)) {
+		if r.Contract.State != ProductStateOpen || (r.Contract.Kind != ProductTermDeposit && r.Contract.Kind != ProductLockedProduct) {
 			continue
 		}
 		policy := s.Policy
@@ -131,12 +130,10 @@ func ProjectUpcomingActions(asOf time.Time, timezone string, base CurrencyCode, 
 			if r.ExplicitPolicy != nil {
 				anchor = policy.UnlockOn
 			}
-			if managed {
-				if r.Contract.MaturityOn != nil {
-					anchor = r.Contract.MaturityOn
-				} else if anchor == nil {
-					anchor = policy.ReceiptOnOverride
-				}
+			if r.Contract.MaturityOn != nil {
+				anchor = r.Contract.MaturityOn
+			} else if anchor == nil {
+				anchor = policy.ReceiptOnOverride
 			}
 			if anchor != nil {
 				addCheck(s, "scope_note", []string{"schedule_excluded"}, anchor, target)
@@ -260,12 +257,9 @@ func sortUpcomingTargets(targets []UpcomingTarget) {
 }
 
 func upcomingSchedule(s LiquiditySourceResult, raw LiquiditySource, today, end string) *UpcomingAction {
-	managed := raw.Managed && raw.Contract != nil
 	p := s.Policy
-	var maturity, unlock, override *string
-	if managed {
-		maturity = raw.Contract.MaturityOn
-	}
+	maturity := raw.Contract.MaturityOn
+	var unlock, override *string
 	if p != nil {
 		unlock = p.UnlockOn
 		override = p.ReceiptOnOverride
@@ -277,7 +271,7 @@ func upcomingSchedule(s LiquiditySourceResult, raw LiquiditySource, today, end s
 		anchor = unlock
 		anchorKind = "eligibility"
 	}
-	if anchor == nil && managed && knownAccess {
+	if anchor == nil && knownAccess {
 		anchor = override
 		anchorKind = "scheduled_receipt"
 	}
@@ -286,24 +280,12 @@ func upcomingSchedule(s LiquiditySourceResult, raw LiquiditySource, today, end s
 	}
 	normal := s.NormalRoute
 	timingKnown := knownAccess && normal != nil && normal.EligibleOn != nil && normal.ReceiptOn != nil
-	item := UpcomingAction{ID: "ua1/source/" + s.SourceKey + "/normal", Kind: "source_access", Group: "scheduled", Priority: 4, AccountID: s.AccountID,
-		ProductID: s.ProductID, SourceKey: s.SourceKey, DisplayName: s.DisplayName, AnchorKind: anchorKind, AnchorOn: anchor, MaturityOn: maturity, EligibilityOn: unlock,
-		ReceiptBasis: "unknown", AmountRole: "unknown", AmountStatus: "unknown", ReasonCodes: []string{}, Assumptions: []string{}}
-	ref := s.Ref
-	item.SourceRef = &ref
-	item.PrimaryTarget = UpcomingTarget{Kind: "source_policy", SourceRef: &ref}
-	identity := s.SourceKey
-	if managed {
-		id := raw.Contract.ID
-		kind := raw.Contract.Kind
-		item.ProductID = &id
-		item.ProductKind = &kind
-		item.ID = "ua1/product/" + id.String() + "/normal"
-		item.Kind = "product_schedule"
-		identity = id.String()
-		item.PrimaryTarget = UpcomingTarget{Kind: "product", ProductID: &id}
-	}
-	item.OccurrenceKey = upcomingHash([]string{identity, anchorKind, upcomingDate(maturity), upcomingDate(unlock), upcomingDate(override)})
+	id, kind, ref := raw.Contract.ID, raw.Contract.Kind, s.Ref
+	item := UpcomingAction{ID: "ua1/product/" + id.String() + "/normal", Kind: "product_schedule", Group: "scheduled", Priority: 4, AccountID: s.AccountID,
+		ProductID: &id, ProductKind: &kind, SourceKey: s.SourceKey, SourceRef: &ref, DisplayName: s.DisplayName,
+		PrimaryTarget: UpcomingTarget{Kind: "product", ProductID: &id}, AnchorKind: anchorKind, AnchorOn: anchor,
+		MaturityOn: maturity, EligibilityOn: unlock, ReceiptBasis: "unknown", AmountRole: "unknown", AmountStatus: "unknown", ReasonCodes: []string{}, Assumptions: []string{}}
+	item.OccurrenceKey = upcomingHash([]string{id.String(), anchorKind, upcomingDate(maturity), upcomingDate(unlock), upcomingDate(override)})
 	if p != nil {
 		item.PolicyRevision = p.Revision
 	}
@@ -318,9 +300,9 @@ func upcomingSchedule(s LiquiditySourceResult, raw LiquiditySource, today, end s
 			item.Assumptions = append(item.Assumptions, string(a))
 		}
 	}
-	if timingKnown && (managed || override == nil) {
+	if timingKnown {
 		switch {
-		case maturity != nil || (managed && override != nil):
+		case maturity != nil || override != nil:
 			item.ReceiptBasis = "fixed_schedule"
 		case unlock != nil && *unlock >= today:
 			item.ReceiptBasis = "request_on_eligible_date"
@@ -329,12 +311,12 @@ func upcomingSchedule(s LiquiditySourceResult, raw LiquiditySource, today, end s
 		}
 	}
 	switch {
-	case s.DueUnconfirmed && managed && normal != nil && normal.ReceiptOn != nil:
+	case s.DueUnconfirmed && normal != nil && normal.ReceiptOn != nil:
 		item.Phase = "receipt_due"
 		item.Group = "attention"
 		item.Priority = 0
 		item.SortOn = normal.ReceiptOn
-	case managed && maturity != nil && !timingKnown:
+	case maturity != nil && !timingKnown:
 		if *maturity > end {
 			return nil
 		}
@@ -353,13 +335,13 @@ func upcomingSchedule(s LiquiditySourceResult, raw LiquiditySource, today, end s
 	case maturity != nil && *maturity < today && normal != nil && normal.ReceiptOn != nil && *normal.ReceiptOn > today:
 		item.Phase = "awaiting_receipt"
 		item.SortOn = normal.ReceiptOn
-	case managed && maturity == nil && override != nil && timingKnown && *override > today && (unlock != nil && *unlock < today || unlock == nil && *override <= end):
+	case maturity == nil && override != nil && timingKnown && *override > today && (unlock != nil && *unlock < today || unlock == nil && *override <= end):
 		item.Phase = "scheduled_receipt"
 		item.SortOn = normal.ReceiptOn
 	case *anchor > today && *anchor <= end:
 		item.Phase = "upcoming"
 		item.SortOn = anchor
-	case maturity == nil && anchorKind == "eligibility" && *anchor < today && (!managed || override == nil):
+	case maturity == nil && anchorKind == "eligibility" && *anchor < today && override == nil:
 		item.Phase = "eligible"
 		item.Group = "eligible"
 		item.Priority = 5

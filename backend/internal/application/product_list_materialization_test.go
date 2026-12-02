@@ -13,9 +13,9 @@ import (
 // productListReadCounter observes production SQLite calls without replacing data.
 type productListReadCounter struct {
 	Repository
-	liquidity, portfolio, policies, reservations, products int
-	afterSnapshot                                          func()
-	afterProducts                                          func()
+	liquidity, portfolio, policies, products int
+	afterSnapshot                            func()
+	afterProducts                            func()
 }
 
 func (r *productListReadCounter) ReadLiquiditySnapshot(ctx context.Context) (domain.LiquiditySnapshot, error) {
@@ -44,7 +44,7 @@ func (r *productListReadCounter) ListProducts(ctx context.Context, id domain.Hou
 }
 func assertProductListReads(t *testing.T, r *productListReadCounter) {
 	t.Helper()
-	t.Logf("reads: liquidity=%d portfolio=%d policies=%d reservations=%d products=%d", r.liquidity, r.portfolio, r.policies, r.reservations, r.products)
+	t.Logf("reads: liquidity=%d portfolio=%d policies=%d products=%d", r.liquidity, r.portfolio, r.policies, r.products)
 	if r.liquidity != 1 || r.portfolio != 0 || r.policies != 0 || r.products != 0 {
 		t.Errorf("want one coherent liquidity snapshot and no independent list/portfolio reads")
 	}

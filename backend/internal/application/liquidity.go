@@ -10,10 +10,6 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-func (v *ValuationService) ConvertAmount(snapshot domain.PortfolioSnapshot, amount domain.Money) (*decimal.Decimal, bool, error) {
-	return v.ConvertExactAmount(snapshot, amount.Amount(), amount.Currency())
-}
-
 func (v *ValuationService) ConvertExactAmount(snapshot domain.PortfolioSnapshot, amount decimal.Decimal, currency domain.CurrencyCode) (*decimal.Decimal, bool, error) {
 	if snapshot.Household == nil {
 		return nil, false, nil
@@ -54,25 +50,27 @@ func (s *Service) liquiditySourcesWithValuation(snapshot domain.LiquiditySnapsho
 	for _, instrument := range snapshot.Portfolio.Instruments {
 		instrumentsByID[instrument.ID] = instrument
 	}
-	accountsByID := map[domain.AccountID]domain.Account{}
-	for _, record := range snapshot.Portfolio.Accounts {
-		accountsByID[record.Account.ID] = record.Account
-	}
 	sources := []domain.LiquiditySource{}
 	for _, account := range valued {
 		for _, component := range account.Components {
-			source, err := liquiditySourceFromComponent(account, component, contractsByHolding, policiesByKey, holdingsByID, instrumentsByID)
+			if component.HoldingID == nil {
+				continue
+			}
+			contract, ok := contractsByHolding[*component.HoldingID]
+			if !ok {
+				continue
+			}
+			source, err := liquiditySourceFromComponent(account, component, contract, policiesByKey, holdingsByID, instrumentsByID)
 			if err != nil {
 				return nil, err
 			}
 			sources = append(sources, source)
 		}
 	}
-	_ = accountsByID
 	return sources, nil
 }
 
-func liquiditySourceFromComponent(account domain.AccountValuation, component domain.ValuationComponent, contracts map[domain.HoldingID]domain.ProductContract, policies map[string]domain.LiquidityPolicy, holdings map[domain.HoldingID]domain.Holding, instruments map[domain.InstrumentID]domain.Instrument) (domain.LiquiditySource, error) {
+func liquiditySourceFromComponent(account domain.AccountValuation, component domain.ValuationComponent, contract domain.ProductContract, policies map[string]domain.LiquidityPolicy, holdings map[domain.HoldingID]domain.Holding, instruments map[domain.InstrumentID]domain.Instrument) (domain.LiquiditySource, error) {
 	source := domain.LiquiditySource{
 		AccountID: account.Account.ID, DisplayName: account.Account.Name, NativeCurrency: component.NativeCurrency,
 		IncludeInNetWorth: account.Account.IncludeInNetWorth, Archived: account.Account.ArchivedAt != nil,
@@ -94,29 +92,17 @@ func liquiditySourceFromComponent(account domain.AccountValuation, component dom
 		source.CurrentNativeValue = &money
 		source.CurrentNativeAmount = component.NativeAmount
 	}
-	if component.HoldingID != nil {
-		source.Ref = domain.HoldingSourceRef(account.Account.ID, *component.HoldingID)
-		if holding, ok := holdings[*component.HoldingID]; ok {
-			source.QuantityZero = holding.Quantity.IsZero()
-			if instrument, ok := instruments[holding.InstrumentID]; ok {
-				source.DisplayName = domain.InstrumentDisplayLabel(instrument.Name, pointerText(instrument.Symbol), instrument.ShortName)
-				kind := instrument.Type
-				source.InstrumentType = &kind
-			}
-		}
-		if contract, ok := contracts[*component.HoldingID]; ok {
-			copy := contract
-			source.Managed = true
-			source.Contract = &copy
-			source.ProductID = &copy.ID
-			source.DisplayName = domain.InstrumentDisplayLabel(contract.Name, component.InstrumentSymbol, contract.ShortName)
-		}
-	} else if account.Account.TrackingMode == domain.TrackingHoldings {
-		source.Ref = domain.AccountCashSourceRef(account.Account.ID, component.NativeCurrency)
-		source.DisplayName = account.Account.Name + " cash"
-	} else {
-		source.Ref = domain.AccountValueSourceRef(account.Account.ID)
+	source.Ref = domain.HoldingSourceRef(account.Account.ID, contract.HoldingID)
+	holding := holdings[contract.HoldingID]
+	source.QuantityZero = holding.Quantity.IsZero()
+	if instrument, ok := instruments[holding.InstrumentID]; ok {
+		kind := instrument.Type
+		source.InstrumentType = &kind
 	}
+	source.Managed = true
+	source.Contract = &contract
+	source.ProductID = &contract.ID
+	source.DisplayName = domain.InstrumentDisplayLabel(contract.Name, component.InstrumentSymbol, contract.ShortName)
 	if policy, ok := policies[source.Ref.Key()]; ok {
 		copy := policy
 		source.ExplicitPolicy = &copy

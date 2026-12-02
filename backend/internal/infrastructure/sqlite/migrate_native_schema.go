@@ -98,6 +98,10 @@ func removeLegacyReservationData(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 
+	if err := removeLegacyAgentPlans(ctx, tx); err != nil {
+		return err
+	}
+
 	// The source journal must be contiguous. Discard the prefix through the last
 	// obsolete event and invalidate review caches without touching business facts.
 	_, err := tx.ExecContext(ctx, `
@@ -113,6 +117,35 @@ func removeLegacyReservationData(ctx context.Context, tx *sql.Tx) error {
 		UPDATE investment_review_control
 		SET projection_status = CASE WHEN projection_status = 'needs_repair' THEN 'needs_repair' ELSE 'pending' END,
 			published_input_fingerprint = NULL, published_on = NULL;
+	`)
+	return err
+}
+
+// removeLegacyAgentPlans retires only the former capability's private state.
+func removeLegacyAgentPlans(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `
+		DELETE FROM app_configuration
+		WHERE (key GLOB 'mcp.plan.*' AND (CASE WHEN json_valid(value) THEN json_extract(value, '$.type') END) IN ('liquidity_policy_save', 'liquidity_policy_reset'))
+		   OR (key GLOB 'mcp.operation.*' AND (CASE WHEN json_valid(value) THEN json_extract(value, '$.tool') END) IN ('commit_save_liquidity_policy', 'commit_reset_liquidity_policy'));
+		DELETE FROM app_configuration
+		WHERE key GLOB 'mcp.plan.*' AND (CASE WHEN json_valid(value) THEN json_extract(value, '$.type') END) = 'product_operation'
+		  AND (json_array_length(value, '$.command.settle.releaseReservationIds') > 0
+		    OR json_array_length(value, '$.command.renew.settle.releaseReservationIds') > 0);
+		UPDATE app_configuration
+		SET value = json_remove(value, '$.command.settle.releaseReservationIds', '$.command.renew.settle.releaseReservationIds',
+			'$.command.open.policy.accessibleAmountCap', '$.command.recordExisting.policy.accessibleAmountCap',
+			'$.command.renew.policy.accessibleAmountCap')
+		WHERE key GLOB 'mcp.plan.*' AND (CASE WHEN json_valid(value) THEN json_extract(value, '$.type') END) = 'product_operation';
+		UPDATE app_configuration
+		SET value = json_remove(value, '$.input.policy.accessibleAmountCap')
+		WHERE key GLOB 'mcp.plan.*' AND (CASE WHEN json_valid(value) THEN json_extract(value, '$.type') END) = 'product_terms';
+		UPDATE app_configuration
+		SET value = json_remove(value, '$.result.product.policy.accessibleAmountCap')
+		WHERE key GLOB 'mcp.operation.*' AND (CASE WHEN json_valid(value) THEN json_extract(value, '$.tool') END) = 'commit_product_terms';
+		UPDATE app_configuration
+		SET value = json_set(value, '$.error', json_object('code', 'conflict', 'message', 'Create a new preview using the current product terms.'))
+		WHERE key GLOB 'mcp.operation.*' AND (CASE WHEN json_valid(value) THEN json_extract(value, '$.tool') END) = 'commit_product_operation'
+		  AND json_extract(value, '$.error.code') = 'unresolved_reservation_release';
 	`)
 	return err
 }
@@ -153,7 +186,7 @@ func migrateProductAccessTerms(ctx context.Context, tx *sql.Tx) error {
 // IDs and the original review hash are kept. The caller owns the transaction.
 func NormalizeLegacyProductOperationEvidence(ctx context.Context, tx *sql.Tx) error {
 	rows, err := tx.QueryContext(ctx, `
-		SELECT id, json_remove(request_json, '$.settle.releaseReservationIds', '$.renew.settle.releaseReservationIds',
+		SELECT id, request_json, payload_sha256, COALESCE(json_extract(result_json, '$.commandSha'), ''), json_remove(request_json, '$.settle.releaseReservationIds', '$.renew.settle.releaseReservationIds',
 			'$.open.policy.accessibleAmountCap', '$.recordExisting.policy.accessibleAmountCap', '$.renew.policy.accessibleAmountCap')
 		FROM product_operations
 		WHERE kind IN ('settle','renew','undo','open','record_existing','receive_interest')
@@ -166,11 +199,11 @@ func NormalizeLegacyProductOperationEvidence(ctx context.Context, tx *sql.Tx) er
 	if err != nil {
 		return err
 	}
-	type update struct{ id, request string }
+	type update struct{ id, original, payloadSHA, commandSHA, request string }
 	var updates []update
 	for rows.Next() {
 		var row update
-		if err := rows.Scan(&row.id, &row.request); err != nil {
+		if err := rows.Scan(&row.id, &row.original, &row.payloadSHA, &row.commandSHA, &row.request); err != nil {
 			rows.Close()
 			return err
 		}
@@ -183,6 +216,10 @@ func NormalizeLegacyProductOperationEvidence(ctx context.Context, tx *sql.Tx) er
 		return err
 	}
 	for _, row := range updates {
+		oldDigest := sha256.Sum256([]byte(row.original))
+		if row.payloadSHA != hex.EncodeToString(oldDigest[:]) || row.commandSHA != row.payloadSHA {
+			return fmt.Errorf("legacy product operation evidence failed verification")
+		}
 		digest := sha256.Sum256([]byte(row.request))
 		hash := hex.EncodeToString(digest[:])
 		if _, err := tx.ExecContext(ctx, `UPDATE product_operations
