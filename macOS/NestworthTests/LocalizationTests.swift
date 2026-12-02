@@ -23,7 +23,9 @@ final class LocalizationTests: XCTestCase {
             let file = folder.appendingPathComponent("Localizable.strings")
             let data = try Data(contentsOf: file)
             let values = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: String])
-            let catalog = values.filter { $0.key.hasPrefix("catalog.") }
+            let catalog = values.filter {
+                $0.key.hasPrefix("catalog.") || $0.key.hasPrefix("navigation.") || $0.key.hasPrefix("onboarding.group.")
+            }
             XCTAssertEqual(Set(values.keys).subtracting(catalog.keys), expected, language.rawValue)
             let localization = AppLocalization(language)
             var signature: [String: [Int]] = [:]
@@ -68,6 +70,38 @@ final class LocalizationTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(icon).path))
         XCTAssertNotNil(NSImage(named: "BrandMark"))
         XCTAssertNotNil(NSImage(named: "BrandWordmark"))
+    }
+
+    func testPickerTimestampUsesLedgerZoneAndExplicitClockPrecision() throws {
+        let instant = try Date.ISO8601FormatStyle().parse("2026-03-10T06:30:45Z")
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        for language in AppLanguage.allCases where language != .system {
+            let base = AppLocalization(language).withTimeZone(zone)
+            let dayFirst = base.withFormat(decimal: ".", grouping: ",", date: "day-first", time: "24h")
+            XCTAssertFalse(dayFirst.usesTwelveHourClock, language.rawValue)
+            XCTAssertEqual(dayFirst.timestamp(instant), "09/03/2026 23:30", language.rawValue)
+            XCTAssertEqual(dayFirst.timestamp(instant, precision: .second), "09/03/2026 23:30:45", language.rawValue)
+            let twelveHour = base.withFormat(decimal: ".", grouping: ",", date: "day-first", time: "12h")
+            XCTAssertTrue(twelveHour.usesTwelveHourClock, language.rawValue)
+            XCTAssertTrue(twelveHour.timestamp(instant, precision: .second).hasPrefix("09/03/2026 11:30:45 "),
+                          language.rawValue)
+        }
+    }
+
+    func testEditorUsesTheAppLanguageForClockPeriods() {
+        let expectations: [(AppLanguage, String, String)] = [
+            (.english, "AM", "PM"),
+            (.simplifiedChinese, "上午", "下午"),
+            (.traditionalChinese, "上午", "下午"),
+            (.japanese, "午前", "午後"),
+        ]
+        for (language, morning, afternoon) in expectations {
+            let clock = AppLocalization(language)
+                .withFormat(decimal: ".", grouping: ",", date: "iso", time: "12h")
+            XCTAssertTrue(clock.usesTwelveHourClock)
+            XCTAssertEqual(clock.clockPeriods.morning, morning)
+            XCTAssertEqual(clock.clockPeriods.afternoon, afternoon)
+        }
     }
 
     func testSystemLanguageMatchesDesktopResolution() {

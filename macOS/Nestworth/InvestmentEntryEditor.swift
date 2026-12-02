@@ -74,7 +74,7 @@ struct InvestmentEntryEditor: View {
         var cost = ""
         var adding = true
         var date: Date
-        var clock: String
+        var time: LedgerLocalTime
         var exactTime: String?
         var note = ""
     }
@@ -122,9 +122,9 @@ struct InvestmentEntryEditor: View {
 
         let now = Date()
         let date = correction.flatMap { Self.instant($0.original.effectiveAt) } ?? now
-        let clock = options.calendar.map { Self.clock(date, calendar: $0) } ?? ""
+        let time = options.calendar?.localTime(at: date) ?? .midnight
         var initial = Draft(operation: correction?.operation ?? accountAction ?? suggestedOperation ?? .buy, accountID: contextAccount,
-                            instrumentID: contextInstrument, holdingID: contextHolding, date: date, clock: clock,
+                            instrumentID: contextInstrument, holdingID: contextHolding, date: date, time: time,
                             exactTime: correction?.original.effectiveAt ?? Self.iso(now))
         if let source {
             initial.destinationID = options.holdings?.first { $0.id == source.toHoldingId }?.accountId
@@ -458,32 +458,33 @@ struct InvestmentEntryEditor: View {
            let today = calendar.day(options.today), start <= today {
             VStack(alignment: .leading, spacing: 9) {
                 row(.date) {
-                    LedgerCivilDateField(title: strings.ledger("entry.date"), date: Binding(
+                    LedgerDateField(title: strings.ledger("entry.date"), date: Binding(
                         get: { calendar.calendar.startOfDay(for: draft.date) },
-                        set: { draft.date = $0; draft.exactTime = nil }
-                    ), bounds: start...today, dates: calendar, locale: strings.locale,
+                        set: { day in
+                            guard !calendar.calendar.isDate(day, inSameDayAs: draft.date) else { return }
+                            draft.date = day
+                            draft.exactTime = nil
+                        }
+                    ), bounds: start...today, dates: calendar, strings: strings, clock: { today },
                        accessibilityID: "investment-entry-date")
                     .focused($focus, equals: .date)
                 }
                 row(.time) {
-                    let label = strings.ledger("entry.time")
-                    LabeledContent(label) {
-                        TextField("HH:mm:ss", text: Binding(
-                            get: { draft.clock }, set: { draft.clock = $0; draft.exactTime = nil }
-                        ))
-                        .labelsHidden()
-                        .font(.body.monospacedDigit())
-                        .frame(width: 110)
-                        .focused($focus, equals: .time)
-                        .accessibilityLabel(label)
-                        .accessibilityIdentifier("investment-entry-time")
-                    }
+                    LedgerLocalTimeField(title: strings.ledger("entry.time"), time: Binding(
+                        get: { draft.time },
+                        set: { time in
+                            guard time != draft.time else { return }
+                            draft.time = time
+                            draft.exactTime = nil
+                        }
+                    ), precision: .second, strings: strings, accessibilityID: "investment-entry-time")
+                    .focused($focus, equals: .time)
                 }
                 HStack {
                     Button(strings.ledger("entry.clearDateTime")) {
                         let now = Date()
                         draft.date = now
-                        draft.clock = Self.clock(now, calendar: calendar)
+                        draft.time = calendar.localTime(at: now)
                         draft.exactTime = Self.iso(now)
                     }
                     .buttonStyle(.link)
@@ -656,7 +657,7 @@ struct InvestmentEntryEditor: View {
     private func changeOperation(_ operation: InvestmentEntryOperation) {
         guard operation != draft.operation else { return }
         draft = Draft(operation: operation, accountID: accountID, instrumentID: instrumentID, holdingID: holdingID,
-                      date: draft.date, clock: draft.clock, exactTime: draft.exactTime, note: draft.note)
+                      date: draft.date, time: draft.time, exactTime: draft.exactTime, note: draft.note)
         completeSelection()
     }
 
@@ -708,7 +709,7 @@ struct InvestmentEntryEditor: View {
     }
 
     private func timeLabel(_ date: Date, calendar: LedgerCalendar) -> String {
-        strings.civilDate(calendar.label(date)) + " " + Self.clock(date, calendar: calendar)
+        strings.civilDate(calendar.label(date)) + " " + calendar.localTime(at: date).wireValue
     }
 
     private static func iso(_ date: Date) -> String {
@@ -718,11 +719,6 @@ struct InvestmentEntryEditor: View {
     private static func instant(_ value: String) -> Date? {
         (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(value)) ??
             (try? Date.ISO8601FormatStyle().parse(value))
-    }
-
-    private static func clock(_ date: Date, calendar: LedgerCalendar) -> String {
-        let parts = calendar.calendar.dateComponents([.hour, .minute, .second], from: date)
-        return String(format: "%02d:%02d:%02d", parts.hour ?? 0, parts.minute ?? 0, parts.second ?? 0)
     }
 
     private func parse(_ raw: String, rules: DecimalDraftRules, allowZero: Bool = false,
@@ -819,7 +815,7 @@ struct InvestmentEntryEditor: View {
             request.effectiveAt = exactTime
         } else if let calendar = options.calendar {
             request.effectiveLocalDate = calendar.label(draft.date)
-            request.effectiveLocalTime = draft.clock.trimmingCharacters(in: .whitespacesAndNewlines)
+            request.effectiveLocalTime = draft.time.wireValue
         } else {
             show(strings.ledger("entry.invalidDateTime"), at: .date)
             return nil
@@ -919,8 +915,7 @@ struct InvestmentEntryEditor: View {
         case "unitCost", "unitPrice":
             show(strings.investment("entry.costRequired"), at: .cost)
         case "effectiveAt":
-            let missing = draft.exactTime == nil && draft.clock.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            show(strings.ledger("entry.invalidDateTime"), at: missing ? .time : .date)
+            show(strings.ledger("entry.invalidDateTime"), at: .date)
         case "date", "effectiveLocalDate":
             show(strings.ledger("entry.invalidDateTime"), at: .date)
         case "time", "effectiveLocalTime":

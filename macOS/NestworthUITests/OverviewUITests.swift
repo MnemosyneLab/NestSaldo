@@ -419,6 +419,228 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testDateTimePopoversPresentContentOnFirstOpen() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        searchCatalog(app, for: "Date and Time Pickers")
+
+        let date = app.buttons["preview-date"]
+        XCTAssertTrue(date.waitForExistence(timeout: 5))
+        date.click()
+        let referenceDay = app.buttons["ledger-calendar-day-2026-03-09"]
+        XCTAssertTrue(referenceDay.waitForExistence(timeout: 5), "First date click must show its calendar")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(referenceDay.waitForNonExistence(timeout: 5))
+
+        let range = app.buttons["preview-date-range"]
+        range.click()
+        let rangeStart = app.buttons["ledger-calendar-day-2026-02-27"]
+        XCTAssertTrue(rangeStart.waitForExistence(timeout: 5), "First range click must show the selected start month")
+        label(app, "preview-date-range-start", contains: "2026-02-27")
+        label(app, "preview-date-range-end", contains: "2026-03-01")
+        let apply = app.buttons["preview-date-range-apply"]
+        XCTAssertTrue(apply.isEnabled)
+        apply.click()
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
+        label(app, "preview-date-range", contains: "2026-02-27")
+        label(app, "preview-date-range", contains: "2026-03-01")
+
+        app.buttons["preview-date-time"].click()
+        let combinedDay = app.buttons["ledger-calendar-day-2026-03-07"]
+        XCTAssertTrue(combinedDay.waitForExistence(timeout: 5), "First combined click must show its calendar")
+        let combinedSecond = app.descendants(matching: .any)["preview-date-time-time-second"]
+        XCTAssertTrue(combinedSecond.waitForExistence(timeout: 5), "First combined click must also show the time editor")
+        XCTAssertEqual(combinedSecond.value as? String, "45")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(combinedDay.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testDatePopoverKeyboardFocusCannotReachBackgroundClock() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        searchCatalog(app, for: "Date and Time Pickers")
+
+        let secondID = "preview-time-second"
+        let second = app.textFields[secondID]
+        XCTAssertTrue(second.waitForExistence(timeout: 5))
+        expectTimeValue(app, secondID, "58")
+
+        // A successful edit proves the seconds field actually acquired keyboard focus.
+        second.click()
+        app.typeKey(.upArrow, modifierFlags: [])
+        expectTimeValue(app, secondID, "59")
+
+        let date = app.buttons["preview-date"]
+        date.click()
+        let marchNine = app.buttons["ledger-calendar-day-2026-03-09"]
+        XCTAssertTrue(marchNine.waitForExistence(timeout: 5))
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeKey(.tab, modifierFlags: .shift)
+        app.typeKey(.upArrow, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(marchNine.waitForNonExistence(timeout: 5))
+        label(app, "preview-date", contains: "2026-03-02")
+        expectTimeValue(app, secondID, "59")
+
+        // Reopen from the restored trigger without clicking it.
+        app.typeKey(.space, modifierFlags: [])
+        let marchTwo = app.buttons["ledger-calendar-day-2026-03-02"]
+        XCTAssertTrue(marchTwo.waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(marchTwo.waitForNonExistence(timeout: 5))
+
+        second.click()
+        app.typeKey(.upArrow, modifierFlags: [])
+        expectTimeValue(app, secondID, "00")
+
+        let range = app.buttons["preview-date-range"]
+        range.click()
+        let februaryTwentySeven = app.buttons["ledger-calendar-day-2026-02-27"]
+        XCTAssertTrue(februaryTwentySeven.waitForExistence(timeout: 5))
+        app.typeKey(.tab, modifierFlags: .shift)
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeKey(.upArrow, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        label(app, "preview-date-range-start", contains: "2026-02-20")
+        label(app, "preview-date-range-end", contains: "2026-02-20")
+
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(februaryTwentySeven.waitForNonExistence(timeout: 5))
+        label(app, "preview-date-range", contains: "2026-02-27")
+        label(app, "preview-date-range", contains: "2026-03-01")
+        expectTimeValue(app, secondID, "00")
+
+        app.typeKey(.space, modifierFlags: [])
+        XCTAssertTrue(februaryTwentySeven.waitForExistence(timeout: 5))
+        label(app, "preview-date-range-start", contains: "2026-02-27")
+        label(app, "preview-date-range-end", contains: "2026-03-01")
+        app.buttons["preview-date-range-apply"].click()
+        XCTAssertTrue(februaryTwentySeven.waitForNonExistence(timeout: 5))
+        app.typeKey(.space, modifierFlags: [])
+        XCTAssertTrue(februaryTwentySeven.waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(februaryTwentySeven.waitForNonExistence(timeout: 5))
+        expectTimeValue(app, secondID, "00")
+
+        second.click()
+        app.typeKey(.upArrow, modifierFlags: [])
+        expectTimeValue(app, secondID, "01")
+
+        let dateTime = app.buttons["preview-date-time"]
+        let committedTime = try XCTUnwrap(dateTime.value as? String)
+        dateTime.click()
+        let marchSeven = app.buttons["ledger-calendar-day-2026-03-07"]
+        XCTAssertTrue(marchSeven.waitForExistence(timeout: 5))
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeKey(.tab, modifierFlags: .shift)
+        app.typeKey(.upArrow, modifierFlags: [])
+        let februaryTwentyEight = app.buttons["ledger-calendar-day-2026-02-28"]
+        XCTAssertTrue(februaryTwentyEight.waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(februaryTwentyEight.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(dateTime.value as? String, committedTime)
+        expectTimeValue(app, secondID, "01")
+    }
+
+    @MainActor
+    func testSimplifiedChineseTimeEditorsKeepSecondsFocus() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        let appPath = try XCTUnwrap(ProcessInfo.processInfo.environment["NATIVE_OVERVIEW_QA_APP"])
+        let resources = try XCTUnwrap(Bundle(path: appPath))
+        let language = try XCTUnwrap(resources.url(forResource: "zh-Hans", withExtension: "lproj"))
+        let localized = try XCTUnwrap(Bundle(url: language))
+
+        app.buttons["sidebar-settings"].click()
+        let format = app.popUpButtons["settings-timeFormat"]
+        XCTAssertTrue(format.waitForExistence(timeout: 8))
+        format.click()
+        let twelveHour = localized.localizedString(forKey: "catalog.preferences.time.12h", value: nil, table: nil)
+        let option = app.menuItems[twelveHour].firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 5))
+        option.click()
+        let save = app.buttons["settings-save"]
+        if save.isEnabled {
+            save.click()
+            let notice = app.descendants(matching: .any)["settings-notice"]
+            XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        }
+
+        app.buttons["sidebar-componentPreview"].click()
+        let catalog = app.popUpButtons["catalog-picker"]
+        XCTAssertTrue(catalog.waitForExistence(timeout: 5), "This case uses the narrow window")
+        catalog.click()
+        let example = localized.localizedString(forKey: "catalog.example.dateTime", value: nil, table: nil)
+        let item = app.menuItems[example].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5))
+        item.click()
+        let dateTime = app.buttons["preview-date-time"]
+        XCTAssertTrue(dateTime.waitForExistence(timeout: 5))
+        expectTimeValue(app, "preview-time-hour", "11")
+        expectTimeValue(app, "preview-time-minute", "59")
+        expectTimeValue(app, "preview-time-second", "58")
+        label(app, "preview-time-period", contains: "下午")
+        try checkSecondsStayFocused(app, prefix: "preview-time")
+
+        let savedTimestamp = try XCTUnwrap(dateTime.value as? String)
+        dateTime.click()
+        expectTimeValue(app, "preview-date-time-time-hour", "02")
+        expectTimeValue(app, "preview-date-time-time-minute", "30")
+        expectTimeValue(app, "preview-date-time-time-second", "45")
+        label(app, "preview-date-time-time-period", contains: "上午")
+        try checkSecondsStayFocused(app, prefix: "preview-date-time-time")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(app.descendants(matching: .any)["preview-date-time-time-second"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(dateTime.value as? String, savedTimestamp)
+
+        app.buttons["sidebar-transactions"].click()
+        let record = app.buttons["ledger-new"]
+        XCTAssertTrue(record.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        record.click()
+        let second = app.descendants(matching: .any)["ledger-entry-time-second"]
+        XCTAssertTrue(second.waitForExistence(timeout: 8))
+        if !second.isHittable {
+            let form = app.scrollViews.containing(.any, identifier: "ledger-entry-time-second").firstMatch
+            XCTAssertTrue(form.exists)
+            form.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.7))
+                .scroll(byDeltaX: 0, deltaY: -425)
+        }
+        let period = app.descendants(matching: .any)["ledger-entry-time-period"]
+        XCTAssertTrue(period.exists, "The production Ledger time editor must also use 12-hour input")
+        try checkSecondsStayFocused(app, prefix: "ledger-entry-time")
+        app.buttons["ledger-entry-cancel"].click()
+        XCTAssertTrue(second.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func expectTimeValue(_ app: XCUIApplication, _ identifier: String, _ value: String,
+                                 file: StaticString = #filePath, line: UInt = #line) {
+        let field = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), identifier, file: file, line: line)
+        let expected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [expected], timeout: 5), .completed,
+                       "\(identifier) should be \(value), got \(String(describing: field.value))", file: file, line: line)
+    }
+
+    @MainActor
+    private func checkSecondsStayFocused(_ app: XCUIApplication, prefix: String) throws {
+        let fields = app.descendants(matching: .any)
+        let hour = try XCTUnwrap(fields[prefix + "-hour"].value as? String)
+        let minute = try XCTUnwrap(fields[prefix + "-minute"].value as? String)
+        let second = fields[prefix + "-second"]
+        let displayed = try XCTUnwrap(second.value as? String)
+        let initial = try XCTUnwrap(Int(displayed))
+        second.click()
+        for count in 1...2 {
+            app.typeKey(.upArrow, modifierFlags: [])
+            expectTimeValue(app, prefix + "-second", String(format: "%02d", (initial + count) % 60))
+            expectTimeValue(app, prefix + "-hour", hour)
+            expectTimeValue(app, prefix + "-minute", minute)
+        }
+    }
+
+    @MainActor
     func testAccountCatalogReviewsExactInputAndRetriesWithoutLedger() async throws {
         let app = try runningApp()
         defer { app.terminate() }

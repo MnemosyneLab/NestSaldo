@@ -122,8 +122,7 @@ private struct ProductDraft {
     var startOn: String
     var maturityOn: String?
     var paidThroughOn: String?
-    var transactionOn: String?
-    var transactionTime = ""
+    var transactionAt: Date?
     var cashExcludesProduct = false
     var policy = ProductPolicy()
 }
@@ -386,8 +385,14 @@ private struct AccountProductSheet: View {
 
     private var transactionFieldsWithoutFee: some View {
         DisclosureGroup(strings.product("transactionTime")) {
-            date("transactionDate", $draft.transactionOn)
-            if draft.transactionOn != nil { text("clock", $draft.transactionTime) }
+            if let calendar = options.calendar, let today = calendar.day(options.today),
+               let first = calendar.day("1900-01-01"),
+               let day = calendar.calendar.dateInterval(of: .day, for: today) {
+                LedgerDateTimeField(title: strings.ledger("entry.date"), selection: $draft.transactionAt,
+                                    dates: calendar, strings: strings, clock: Date.init, precision: .second,
+                                    accessibilityID: "account-product-transaction-time", lowerBound: first,
+                                    upperBound: day.end.addingTimeInterval(-1), allowsClear: true)
+            }
         }
     }
 
@@ -415,20 +420,13 @@ private struct AccountProductSheet: View {
     @ViewBuilder private func date(_ key: String, _ selection: Binding<String?>, optional: Bool = true) -> some View {
         if let calendar = options.calendar, let today = calendar.day(options.today),
            let first = calendar.day("1900-01-01"), let last = calendar.day("9999-12-31") {
-            if optional && selection.wrappedValue == nil {
-                Button(strings.product(key), systemImage: "calendar") { selection.wrappedValue = options.today }
-                    .accessibilityIdentifier("account-product-set-" + key)
-            } else {
-                LedgerCivilDateField(title: strings.product(key),
-                    date: Binding(get: { selection.wrappedValue.flatMap(calendar.day) ?? today },
-                                  set: { selection.wrappedValue = calendar.label($0) }),
-                    bounds: first...(key == "start" || key == "paidThrough" || key == "transactionDate" ? today : last),
-                    dates: calendar, locale: strings.locale, accessibilityID: "account-product-date-" + key)
-                if optional {
-                    Button(strings.product("clearDate"), systemImage: "xmark") { selection.wrappedValue = nil }
-                        .accessibilityIdentifier("account-product-clear-" + key)
-                }
-            }
+            LedgerDateField(title: strings.product(key), selection: Binding(
+                get: { selection.wrappedValue.map { calendar.day($0) ?? today } ?? (optional ? nil : today) },
+                set: { selection.wrappedValue = $0.map(calendar.label) }
+            ), dates: calendar, strings: strings, clock: { today },
+                accessibilityID: "account-product-date-" + key, lowerBound: first,
+                upperBound: key == "start" || key == "paidThrough" ? today : last,
+                allowsClear: optional)
         }
     }
 
@@ -584,9 +582,10 @@ private struct AccountProductSheet: View {
     }
 
     private func command() -> ProductCommand? {
+        let calendar = options.calendar
+        let when = draft.transactionAt.flatMap { calendar?.label($0) }
+        let time = draft.transactionAt.flatMap { calendar?.localTime(at: $0).wireValue }
         if let product = detail?.product, let action {
-            let when = draft.transactionOn
-            let time = when == nil ? nil : draft.transactionTime
             switch action {
             case .settle:
                 let deposit = product.kind == "term_deposit"
@@ -613,7 +612,7 @@ private struct AccountProductSheet: View {
         }
         return ProductCommand(kind: "open", open: .init(
             accountId: account.id, currency: draft.currency, principal: principal, openingFee: number(draft.fee),
-            effectiveLocalDate: draft.transactionOn, effectiveLocalTime: draft.transactionOn == nil ? nil : draft.transactionTime,
+            effectiveLocalDate: when, effectiveLocalTime: time,
             terms: terms, policy: policy))
     }
 

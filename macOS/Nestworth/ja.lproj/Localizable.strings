@@ -1872,3 +1872,20 @@
 "catalog.pageFilter.moreActions" = "その他の操作";
 "catalog.investment.backToList" = "投資資産一覧に戻る";
 "catalog.account.backToList" = "口座一覧に戻る";
+
+/* Date and time pickers */
+"catalog.example.dateTime" = "日付と時刻の選択";
+"catalog.example.dateTime.detail" = "サンプル台帳のタイムゾーンで日付、期間、時刻を編集します。";
+"catalog.inputChooseDate" = "日付を選択";
+"catalog.inputDateRange" = "期間";
+"catalog.inputTime" = "時刻";
+"catalog.inputDateTime" = "日付と時刻";
+"catalog.inputPreviousMonth" = "前月";
+"catalog.inputNextMonth" = "翌月";
+"catalog.inputMissingLocalTime" = "選択した日付にはこの現地時刻が存在しません。";
+"catalog.inputRepeatedLocalTime" = "この現地時刻は2回発生します。別の時刻を選択してください。";
+"catalog.inputDateTimeBounds" = "指定された範囲内の日付と時刻を選択してください。";
+"catalog.inputClockHour" = "時";
+"catalog.inputClockMinute" = "分";
+"catalog.inputClockSecond" = "秒";
+"catalog.inputClockPeriod" = "午前または午後";

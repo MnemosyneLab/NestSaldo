@@ -39,6 +39,7 @@ struct LedgerEntryEditor: View {
     let strings: AppLocalization
     let accountAction: Kind?
     let didSave: (String) -> Void
+    private let clock: () -> Date
 
     enum Kind: String, CaseIterable, Identifiable {
         case moneyIn = "money_added"
@@ -78,7 +79,7 @@ struct LedgerEntryEditor: View {
         var reason = ""
         var note = ""
         var date: Date
-        var time: String
+        var time: LedgerLocalTime
         var exactTime: String?
     }
 
@@ -98,7 +99,8 @@ struct LedgerEntryEditor: View {
     @State private var confirmationUncertain = false
 
     init(paths: LedgerPaths, options: LedgerFormContext, accountID: String? = nil, suggestedKind: String? = nil,
-         intent: LedgerEntryIntent = .record, accountAction: Kind? = nil, strings: AppLocalization, didSave: @escaping (String) -> Void) {
+         intent: LedgerEntryIntent = .record, accountAction: Kind? = nil, strings: AppLocalization,
+         clock: @escaping () -> Date = Date.init, didSave: @escaping (String) -> Void) {
         self.paths = paths
         self.options = options
         self.accountID = accountID
@@ -106,14 +108,15 @@ struct LedgerEntryEditor: View {
         self.accountAction = accountAction
         self.strings = strings
         self.didSave = didSave
+        self.clock = clock
 
         let context = options.accounts.first { $0.account.id == accountID }?.account
         let initialKind = context?.trackingMode == "manual_value" ? Kind.value : context?.liability == true ? .payment : .moneyIn
         let kind = accountAction ?? (intent.draft?.kind ?? suggestedKind).flatMap(Kind.init(rawValue:)) ?? initialKind
-        let now = Date()
+        let now = clock()
         let original = intent.isFix ? Self.instant(intent.original?.effectiveAt) : nil
         let selection = original ?? now
-        let time = options.calendar.map { Self.clock(selection, calendar: $0) } ?? ""
+        let time = options.calendar?.localTime(at: selection) ?? .midnight
         var initial = Draft(kind: kind, date: selection, time: time,
                             exactTime: intent.isFix ? intent.original?.effectiveAt : Self.iso(now))
         if let command = intent.draft {
@@ -379,32 +382,34 @@ struct LedgerEntryEditor: View {
 
     @ViewBuilder private var dateFields: some View {
         if let calendar = options.calendar {
+            let today = calendar.calendar.startOfDay(for: clock())
             if intent.isFix, let original = intent.original {
                 LabeledContent(strings.ledger("entry.date"), value: timestamp(original.effectiveAt, calendar: calendar))
                     .accessibilityIdentifier("ledger-entry-date")
-            } else if let start = calendar.day(options.historyStartDate), let today = calendar.day(options.today), start <= today {
+            } else if let start = calendar.day(options.historyStartDate), start <= today {
                 VStack(alignment: .leading, spacing: 9) {
                     row(.date) {
-                        LedgerCivilDateField(title: strings.ledger("entry.date"), date: Binding(
+                        LedgerDateField(title: strings.ledger("entry.date"), date: Binding(
                             get: { calendar.calendar.startOfDay(for: draft.date) },
-                            set: { draft.date = $0; draft.exactTime = nil }
-                        ), bounds: start...today, dates: calendar, locale: strings.locale,
+                            set: { day in
+                                guard !calendar.calendar.isDate(day, inSameDayAs: draft.date) else { return }
+                                draft.date = day
+                                draft.exactTime = nil
+                            }
+                        ), bounds: start...today, dates: calendar, strings: strings, clock: clock,
                            accessibilityID: "ledger-entry-date")
                         .focused($focused, equals: .date)
                     }
                     row(.time) {
-                        let label = strings.ledger("entry.time")
-                        LabeledContent(label) {
-                            TextField("HH:mm:ss", text: Binding(
-                                get: { draft.time }, set: { draft.time = $0; draft.exactTime = nil }
-                            ))
-                            .labelsHidden()
-                            .font(.body.monospacedDigit())
-                            .frame(width: 110)
-                            .focused($focused, equals: .time)
-                            .accessibilityLabel(label)
-                            .accessibilityIdentifier("ledger-entry-time")
-                        }
+                        LedgerLocalTimeField(title: strings.ledger("entry.time"), time: Binding(
+                            get: { draft.time },
+                            set: { time in
+                                guard time != draft.time else { return }
+                                draft.time = time
+                                draft.exactTime = nil
+                            }
+                        ), precision: .second, strings: strings, accessibilityID: "ledger-entry-time")
+                        .focused($focused, equals: .time)
                     }
                     HStack {
                         Button(strings.ledger("entry.clearDateTime")) { useNow() }
@@ -725,22 +730,16 @@ struct LedgerEntryEditor: View {
             (try? Date.ISO8601FormatStyle().parse(value))
     }
 
-    private static func clock(_ date: Date, calendar: LedgerCalendar) -> String {
-        let pieces = calendar.calendar.dateComponents([.hour, .minute, .second], from: date)
-        return String(format: "%02d:%02d:%02d", pieces.hour ?? 0, pieces.minute ?? 0, pieces.second ?? 0)
-    }
-
     private func timestamp(_ value: String, calendar: LedgerCalendar) -> String {
         guard let date = Self.instant(value) else { return value }
-        let instant = strings.civilDate(calendar.label(date)) + " " + Self.clock(date, calendar: calendar)
-        return instant
+        return strings.withTimeZone(calendar.calendar.timeZone).timestamp(date, precision: .second)
     }
 
     private func useNow() {
         guard let calendar = options.calendar else { return }
-        let now = Date()
+        let now = clock()
         draft.date = now
-        draft.time = Self.clock(now, calendar: calendar)
+        draft.time = calendar.localTime(at: now)
         draft.exactTime = Self.iso(now)
     }
 
@@ -826,8 +825,12 @@ struct LedgerEntryEditor: View {
         if let exactTime = draft.exactTime {
             request.effectiveAt = exactTime
         } else if let calendar = options.calendar {
+            guard case .unique = calendar.resolve(day: draft.date, time: draft.time, preserving: nil) else {
+                show("entry.invalidDateTime", at: .time)
+                return nil
+            }
             request.effectiveLocalDate = calendar.label(draft.date)
-            request.effectiveLocalTime = draft.time.trimmingCharacters(in: .whitespacesAndNewlines)
+            request.effectiveLocalTime = draft.time.wireValue
         } else {
             show("entry.invalidDateTime", at: .date)
             return nil
@@ -909,8 +912,7 @@ struct LedgerEntryEditor: View {
         case "toAccountId", "cashAccountId":
             show("entry.requiredAccount", at: .peer)
         case "effectiveAt":
-            let timeMissing = draft.exactTime == nil && draft.time.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            show("entry.invalidDateTime", at: timeMissing ? .time : .date)
+            show("entry.invalidDateTime", at: .date)
         case "effectiveLocalDate", "date":
             show("entry.invalidDateTime", at: .date)
         case "effectiveLocalTime", "time":

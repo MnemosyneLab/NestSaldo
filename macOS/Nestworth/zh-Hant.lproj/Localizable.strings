@@ -1875,3 +1875,20 @@
 "catalog.pageFilter.moreActions" = "更多操作";
 "catalog.investment.backToList" = "返回投資資產列表";
 "catalog.account.backToList" = "返回帳戶列表";
+
+/* Date and time pickers */
+"catalog.example.dateTime" = "日期與時間選擇器";
+"catalog.example.dateTime.detail" = "使用範例帳本的時區編輯日期、日期範圍和時間。";
+"catalog.inputChooseDate" = "選擇日期";
+"catalog.inputDateRange" = "日期範圍";
+"catalog.inputTime" = "時間";
+"catalog.inputDateTime" = "日期與時間";
+"catalog.inputPreviousMonth" = "上個月";
+"catalog.inputNextMonth" = "下個月";
+"catalog.inputMissingLocalTime" = "所選日期不存在這個本地時間。";
+"catalog.inputRepeatedLocalTime" = "這個本地時間會出現兩次，請選擇其他時間。";
+"catalog.inputDateTimeBounds" = "請選擇允許範圍內的日期與時間。";
+"catalog.inputClockHour" = "小時";
+"catalog.inputClockMinute" = "分鐘";
+"catalog.inputClockSecond" = "秒";
+"catalog.inputClockPeriod" = "上午或下午";

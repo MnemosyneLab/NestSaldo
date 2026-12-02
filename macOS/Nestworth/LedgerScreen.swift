@@ -135,6 +135,7 @@ struct LedgerScreen: View {
 
     @State private var filterDraft = FilterDraft()
     @State private var filtersOpen = false
+    @State private var filterDatesOpen = false
     @FocusState private var focusedActivity: String?
 
     private static let regularRecordsWidth: CGFloat = 660
@@ -304,44 +305,49 @@ struct LedgerScreen: View {
         PageFilterButton(strings: strings, count: appliedFilters.count, id: "ledger-filters") {
             filterDraft = FilterDraft(accountID: navigation.accountID, instrumentID: navigation.instrumentID,
                                       kind: navigation.activityKind, range: navigation.range)
+            filterDatesOpen = false
             filtersOpen = true
         }
         .popover(isPresented: $filtersOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
                 if let options {
-                    let accounts = options.accounts.map {
-                        EntitySearchOption(id: $0.account.id, title: $0.account.name,
-                                           detail: $0.institutionName ?? strings.account("type." + $0.account.accountType))
-                    }
-                    EntitySearchPicker(title: strings.ledger("account"), options: accounts, selection: $filterDraft.accountID,
-                                       strings: strings, accessibilityID: "ledger-filter-account",
-                                       emptySelectionTitle: strings.ledger("allAccounts"))
-                    if let instruments = options.instruments, !instruments.isEmpty {
-                        EntitySearchPicker(title: strings.ledger("instrument"), options: instruments.map {
-                            EntitySearchOption(id: $0.id, title: $0.name, detail: "")
-                        }, selection: $filterDraft.instrumentID, strings: strings, accessibilityID: "ledger-filter-instrument",
-                           emptySelectionTitle: strings.ledger("allInstruments"))
-                    }
-                    Picker(strings.ledger("kind"), selection: $filterDraft.kind) {
-                        Text(strings.ledger("allKinds")).tag(nil as String?)
-                        ForEach(options.activityKinds, id: \.self) { kind in
-                            Text(strings.ledgerLabel("kind", kind)).tag(Optional(kind))
+                    if !filterDatesOpen {
+                        let accounts = options.accounts.map {
+                            EntitySearchOption(id: $0.account.id, title: $0.account.name,
+                                               detail: $0.institutionName ?? strings.account("type." + $0.account.accountType))
                         }
+                        EntitySearchPicker(title: strings.ledger("account"), options: accounts, selection: $filterDraft.accountID,
+                                           strings: strings, accessibilityID: "ledger-filter-account",
+                                           emptySelectionTitle: strings.ledger("allAccounts"))
+                        if let instruments = options.instruments, !instruments.isEmpty {
+                            EntitySearchPicker(title: strings.ledger("instrument"), options: instruments.map {
+                                EntitySearchOption(id: $0.id, title: $0.name, detail: "")
+                            }, selection: $filterDraft.instrumentID, strings: strings, accessibilityID: "ledger-filter-instrument",
+                               emptySelectionTitle: strings.ledger("allInstruments"))
+                        }
+                        Picker(strings.ledger("kind"), selection: $filterDraft.kind) {
+                            Text(strings.ledger("allKinds")).tag(nil as String?)
+                            ForEach(options.activityKinds, id: \.self) { kind in
+                                Text(strings.ledgerLabel("kind", kind)).tag(Optional(kind))
+                            }
+                        }
+                        .accessibilityIdentifier("ledger-filter-kind")
                     }
-                    .accessibilityIdentifier("ledger-filter-kind")
                     if let calendar = options.calendar, let today = calendar.day(options.today) {
                         LedgerDateRangePicker(title: strings.ledger("date"), selection: $filterDraft.range,
                                               dates: calendar, referenceDay: today, strings: strings,
-                                              accessibilityID: "ledger-filter-dates")
+                                              accessibilityID: "ledger-filter-dates", embeddedEditing: $filterDatesOpen)
                     }
                 }
-                Divider()
-                PageFilterFormActions(strings: strings, cancel: { filtersOpen = false }) {
-                    navigation.accountID = filterDraft.accountID
-                    navigation.instrumentID = filterDraft.instrumentID
-                    navigation.activityKind = filterDraft.kind
-                    navigation.range = filterDraft.range
-                    filtersOpen = false
+                if !filterDatesOpen {
+                    Divider()
+                    PageFilterFormActions(strings: strings, cancel: { filtersOpen = false }) {
+                        navigation.accountID = filterDraft.accountID
+                        navigation.instrumentID = filterDraft.instrumentID
+                        navigation.activityKind = filterDraft.kind
+                        navigation.range = filterDraft.range
+                        filtersOpen = false
+                    }
                 }
             }
             .padding(14)
