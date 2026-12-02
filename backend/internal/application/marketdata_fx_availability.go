@@ -119,10 +119,9 @@ func evaluateFXAvailability(plan HistoryRepairPlan, provider string, item domain
 		candidate := published.AddDate(0, 0, 1).Format(time.DateOnly)
 		if missing || candidate >= origin {
 			status.PendingDate = candidate
-			status.NextCheckAt, err = domain.FrankfurterReferenceEligibleAt(candidate)
-			if err != nil {
-				return status, err
-			}
+			// The next UTC midnight is when the source day becomes eligible
+			// for a request, even though its stored evidence uses day-end.
+			status.NextCheckAt = published.AddDate(0, 0, 2)
 		}
 	}
 	var fetch, anchorFetch []string

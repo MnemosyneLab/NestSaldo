@@ -623,7 +623,6 @@ func (s *Service) scanFXHealth(ctx context.Context, householdID domain.Household
 			issue.Severity, issue.Action, issue.Executable = HealthSeverityBlocking, HealthActionRepair, true
 		}
 		issues = append(issues, issue)
-
 	}
 	return issues, covered, nil
 }

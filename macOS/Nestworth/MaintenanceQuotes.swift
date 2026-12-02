@@ -463,6 +463,7 @@ private struct MarketQuoteInspector: View {
                 widthAwareFact(strings.maintenance("market.fxHistory"), strings.maintenance("market.fxHistoryReady"))
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("maintenance-fx-status")
     }
 

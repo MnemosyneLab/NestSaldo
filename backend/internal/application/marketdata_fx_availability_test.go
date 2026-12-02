@@ -20,7 +20,8 @@ func TestFXOpeningReferenceAwaitsPublicationWhenAllEarlierDatesChecked(t *testin
 	}
 	plan := HistoryRepairPlan{OriginLocalDate: "2026-12-02", YesterdayLocal: "2026-12-01"}
 	status, err := evaluateFXAvailability(plan, FrankfurterProviderKey, coverage, nil, now, false)
-	if err != nil || status.PendingDate != "2026-12-01" || !status.OpeningMissing || status.NeedsManual || len(status.fetch) != 0 || !status.NextCheckAt.After(now) {
+	nextUTC := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	if err != nil || status.PendingDate != "2026-12-01" || !status.OpeningMissing || status.NeedsManual || len(status.fetch) != 0 || !status.NextCheckAt.Equal(nextUTC) {
 		t.Fatalf("unpublished opening candidate should have a check time and no repair work: %+v, %v", status, err)
 	}
 	status, err = evaluateFXAvailability(plan, FrankfurterProviderKey, coverage, nil, now.Add(8*time.Hour), false)
