@@ -34,6 +34,9 @@ func responseReviewFixture(t *testing.T, n int) ledgerFixture {
 }
 
 func TestResponseReviewMeasurements(t *testing.T) {
+	if testing.Short() {
+		t.Skip("payload-size measurement profile")
+	}
 	for _, n := range []int{3, 80} {
 		t.Run(fmt.Sprint(n), func(t *testing.T) {
 			fx := responseReviewFixture(t, n)

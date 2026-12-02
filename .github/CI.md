@@ -42,12 +42,14 @@ this workflow.
 From `backend/`:
 
 - Drop `-short` to run the dense SQLite parameter-boundary regression, the
-  full analysis wall-clock profile, and the representative MCP wire-size and
-  request-count profile. Quick CI keeps the mixed-currency value assertions on
-  a small fixture and retains MCP payload parity, pagination and the wire ceiling.
+  full analysis wall-clock profile, the response-size measurement profile, and
+  the representative MCP wire-size and request-count profile. Quick CI keeps
+  the mixed-currency value assertions on a small fixture and retains MCP
+  payload parity, pagination and the wire ceiling.
 - Run `go test -mod=readonly -tags=perf -run '^TestMCPPayloadBudgetsLarge$' ./internal/mcpserver`
   for the large synthetic MCP profile. Other scale tests use `-tags=perf` and
   an explicit `-run` for the named test. Benchmarks are opt-in with `-bench`.
-- Controlled live provider checks, JSON compatibility checks and cross-repo
-  Wails fixture generation retain their existing opt-in environment flag,
-  build tag or importer script, respectively.
+- Use `NESTWORTHUI_LIVE_MARKET_DATA=1` with `TestControlledLiveProviderChecks`
+  for opt-in provider HTTP tests, `-tags=jsoncompat` for JSON compatibility,
+  or `tools/import-wails-ledger/test-import-wails-ledger` with the pinned Wails
+  checkout for the cross-repo migration fixture.
