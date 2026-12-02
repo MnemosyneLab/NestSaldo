@@ -227,9 +227,16 @@ struct LedgerScreen: View {
             if !ready && !failed {
                 ProgressView(strings.ledger("loading")).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if activities.isEmpty {
-                ProductStateView(title: strings.ledger(failed ? "failed" : "empty"), symbol: failed ? "exclamationmark.triangle" : "list.bullet",
-                                 detail: strings.ledger(failed ? "failed.detail" : "empty.detail"), titleID: "ledger-empty") {
-                    if failed { Button(strings.text(.retry)) { revision += 1 } }
+                SectionPanel {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label(strings.ledger(failed ? "failed" : "empty"),
+                              systemImage: failed ? "exclamationmark.triangle" : "list.bullet")
+                            .font(.headline)
+                            .accessibilityIdentifier("ledger-empty")
+                        Text(strings.ledger(failed ? "failed.detail" : "empty.detail"))
+                            .foregroundStyle(.secondary)
+                        if failed { Button(strings.text(.retry)) { revision += 1 } }
+                    }
                 }
             } else {
                 if failed {
@@ -253,8 +260,8 @@ struct LedgerScreen: View {
                 }
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(MainPageLayout.inset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 #if DEBUG
         .task { await QAWindowCapture.captureIfRequested(suffix: "ledger") }
 #endif

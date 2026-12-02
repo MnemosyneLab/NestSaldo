@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct AssetSankeyChart: View {
@@ -10,6 +11,7 @@ struct AssetSankeyChart: View {
 
     @State private var position = ScrollPosition()
     @State private var visibleRect = CGRect.zero
+    @State private var hover: ChartHover?
 
     private var headers: [String] {
         [strings.text(.assets), strings.catalog("catalog.sankey.class"),
@@ -28,9 +30,13 @@ struct AssetSankeyChart: View {
                     Canvas { context, _ in
                         for ribbon in layout.ribbons {
                             let path = ribbon.path
-                            let selected = selection == ribbon.id
+                            let selected = if let hit = hover?.detail.id {
+                                hit == "ribbon-" + ribbon.id || hit == "node-" + ribbon.id || hit == "node-" + ribbon.sourceID
+                            } else {
+                                selection == ribbon.id
+                            }
                             let tint = branches[ribbon.branch] ?? palette.chartNeutral
-                            context.fill(path, with: .color(tint.opacity(selected ? 0.55 : 0.20)))
+                            context.fill(path, with: .color(tint.opacity(selected ? 0.6 : hover == nil ? 0.20 : 0.11)))
                             if selected {
                                 context.stroke(path, with: .color(tint), lineWidth: 1.5)
                             }
@@ -60,12 +66,22 @@ struct AssetSankeyChart: View {
                     }
                 }
                 .frame(width: width, height: layout.height)
+                .onContinuousHover { phase in
+                    guard case .active(let point) = phase,
+                          let detail = detail(at: point, in: layout, columnWidth: width / 4) else {
+                        hover = nil
+                        return
+                    }
+                    hover = ChartHover(detail: detail, location: CGPoint(x: point.x - visibleRect.minX,
+                                                                         y: point.y - visibleRect.minY))
+                }
                 .padding(.trailing, 4)
             }
             .frame(height: min(layout.height + 12, 330))
             .scrollPosition($position)
             .onScrollGeometryChange(for: CGRect.self) { $0.visibleRect } action: { _, rect in
                 visibleRect = rect
+                hover = nil
             }
             .onChange(of: selection) {
                 guard let mark = layout.marks.first(where: { $0.id == selection }),
@@ -73,6 +89,7 @@ struct AssetSankeyChart: View {
                 position.scrollTo(point: point)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewportWidth = $0 }
+            .chartHoverCard(hover)
             .accessibilityIdentifier("catalog-sankey-chart")
         }
     }
@@ -81,6 +98,7 @@ struct AssetSankeyChart: View {
         let label = data.labels[mark.id] ?? mark.node.label
         let exact = data.rowsByID[mark.id]
         let selected = selection == mark.id
+        let highlighted = hover.map { $0.detail.id == "node-" + mark.id } ?? selected
         let amount = exact?.amount.map { formatsMoney ? $0.display(strings) : $0.amount + " " + $0.currency }
             ?? strings.text(.unavailable)
         let spokenValue = amount + " · " + strings.text(mark.node.state.label)
@@ -91,12 +109,12 @@ struct AssetSankeyChart: View {
                 if mark.node.state == .knownSubtotal { Image(systemName: "circle.lefthalf.filled") }
                 Text(verbatim: label).lineLimit(1)
             }
-                .font(.caption.weight(selected ? .bold : .medium))
+            .font(.caption.weight(selected ? .bold : .medium))
                 .padding(.horizontal, 4)
                 .padding(.vertical, 2)
                 .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 3))
                 .overlay {
-                    if selected { RoundedRectangle(cornerRadius: 3).strokeBorder(palette.selectionOutline, lineWidth: 1) }
+                    if highlighted { RoundedRectangle(cornerRadius: 3).strokeBorder(palette.selectionOutline, lineWidth: 1) }
                 }
         }
         .buttonStyle(.plain)
@@ -104,9 +122,28 @@ struct AssetSankeyChart: View {
         .accessibilityValue(spokenValue)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("sankey-node-" + mark.id)
-        .help((exact?.label ?? label) + " · " + spokenValue)
         .frame(width: columnWidth - 15, alignment: .leading)
         .position(x: mark.rect.maxX + (columnWidth - 15) / 2 + 2, y: mark.rect.midY)
+    }
+
+    private func detail(at point: CGPoint, in layout: AssetSankeyLayout, columnWidth: CGFloat) -> ChartHoverDetail? {
+        let mark = layout.marks.first { mark in
+            let label = data.labels[mark.id] ?? mark.node.label
+            let labelWidth = (label as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11)]).width
+            let additional = mark.node.state == .knownSubtotal ? 23.0 : 12.0
+            let labelBounds = CGRect(x: mark.rect.maxX, y: mark.rect.midY - 9,
+                                     width: min(columnWidth - 15, labelWidth + additional), height: 18)
+            return mark.rect.contains(point) || labelBounds.contains(point)
+        }
+        if let mark, let row = data.rowsByID[mark.id] {
+            return .init(id: "node-" + mark.id, title: data.labels[mark.id] ?? mark.node.label,
+                         lines: [row.hoverValue(strings), strings.text(row.state.label)])
+        }
+        guard let ribbon = layout.ribbons.first(where: { $0.path.contains(point) }),
+              let row = data.rowsByID[ribbon.id],
+              let source = data.labels[ribbon.sourceID], let target = data.labels[ribbon.id] else { return nil }
+        return .init(id: "ribbon-" + ribbon.id, title: source + " → " + target,
+                     lines: [row.hoverValue(strings), strings.text(row.state.label)])
     }
 
     private func branchColors(_ layout: AssetSankeyLayout) -> [String: Color] {

@@ -104,7 +104,7 @@ func openLedgerSession(database, preferences, systemTimezone string, startup boo
 	if err != nil {
 		return nil, startupInfo{}, err
 	}
-	zone, location := resolveStartupTimezone(value.Timezone, systemTimezone)
+	zone, location := resolveStartupTimezone(systemTimezone)
 	m.emptyFile = file
 	m.timezone = zone
 	m.recovery = application.NewRecovery(database, backup.NewRuntime(), nil)
@@ -174,12 +174,9 @@ func checkedLedgerFile(path string) (os.FileInfo, error) {
 	return info, nil
 }
 
-func resolveStartupTimezone(preference, system string) (string, *time.Location) {
-	system = strings.TrimSpace(system)
-	for _, zone := range []string{preference, system} {
-		if zone == "" || zone == settings.TimezoneSystem || zone == "Local" {
-			continue
-		}
+func resolveStartupTimezone(system string) (string, *time.Location) {
+	zone := strings.TrimSpace(system)
+	if zone != "" && zone != settings.TimezoneSystem && zone != "Local" {
 		if location, err := time.LoadLocation(zone); err == nil {
 			return zone, location
 		}

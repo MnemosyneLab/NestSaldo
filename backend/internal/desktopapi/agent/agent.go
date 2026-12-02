@@ -19,6 +19,22 @@ func (s *Service) Disable() (mcpserver.Status, error) {
 	v, err := s.server.Disable()
 	return v, apierror.Wrap(err)
 }
+func (s *Service) SetEnabled(enabled bool) (mcpserver.Status, error) {
+	v, err := s.server.SetEnabled(enabled)
+	return v, apierror.Wrap(err)
+}
+func (s *Service) IssueAuthorization(mode string) (mcpserver.Status, error) {
+	v, err := s.server.IssueAuthorization(mode)
+	return v, apierror.Wrap(err)
+}
+func (s *Service) SetPermission(mode string) (mcpserver.Status, error) {
+	v, err := s.server.SetPermission(mode)
+	return v, apierror.Wrap(err)
+}
+func (s *Service) RevokeAuthorization() (mcpserver.Status, error) {
+	v, err := s.server.RevokeAuthorization()
+	return v, apierror.Wrap(err)
+}
 func (s *Service) Connection() (mcpserver.Connection, error) {
 	v, err := s.server.Connection()
 	return v, apierror.Wrap(err)

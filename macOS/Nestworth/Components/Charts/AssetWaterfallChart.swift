@@ -7,30 +7,35 @@ struct AssetWaterfallChart: View {
     var selectable: (AssetWaterfallStep) -> Bool = { _ in true }
     @Environment(\.colorScheme) private var scheme
     @Environment(\.themePalette) private var palette
+    @Namespace private var hoverSpace
+    @State private var hover: ChartHover?
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
             rows(compact: false).frame(minWidth: 410)
             rows(compact: true)
         }
+        .coordinateSpace(name: hoverSpace)
+        .chartHoverCard(hover)
     }
 
     private func rows(compact: Bool) -> some View {
         VStack(spacing: 0) {
             ForEach(plot.bars) { bar in
                 if bar.step.kind == .closing { Divider().padding(.vertical, 3) }
-                if selectable(bar.step) {
-                    Button { selection = bar.id } label: { rowContent(bar, compact: compact) }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(bar.step.row.label)
-                        .accessibilityValue(exact(bar) + " · " + strings.text(bar.step.row.state.label))
-                        .accessibilityAddTraits(selection == bar.id ? .isSelected : [])
-                        .accessibilityIdentifier("waterfall-step-" + bar.id)
-                } else {
-                    rowContent(bar, compact: compact)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("waterfall-step-" + bar.id)
+                Group {
+                    if selectable(bar.step) {
+                        Button { selection = bar.id } label: { rowContent(bar, compact: compact) }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(bar.step.row.label)
+                            .accessibilityValue(exact(bar) + " · " + strings.text(bar.step.row.state.label))
+                            .accessibilityAddTraits(selection == bar.id ? .isSelected : [])
+                    } else {
+                        rowContent(bar, compact: compact).accessibilityElement(children: .combine)
+                    }
                 }
+                .accessibilityIdentifier("waterfall-step-" + bar.id)
+                .chartItemHover(detail(bar), in: hoverSpace, hover: $hover)
             }
         }
     }
@@ -58,11 +63,29 @@ struct AssetWaterfallChart: View {
         .padding(.vertical, compact ? 5 : 3)
         .frame(maxWidth: .infinity)
         .background {
-            if selection == bar.id {
+            if (hover?.detail.id ?? selection) == bar.id {
                 RoundedRectangle(cornerRadius: 5).fill(palette.selectionFill)
             }
         }
         .contentShape(Rectangle())
+    }
+
+    private func detail(_ bar: AssetWaterfallPlot.Bar) -> ChartHoverDetail {
+        let row = bar.step.row
+        let lines: [String]
+        if bar.step.kind == .change || bar.step.kind == .groupSubtotal {
+            let opening = plot.bars.first { $0.step.kind == .opening }?.step.row.amount
+            let closing = plot.bars.first { $0.step.kind == .closing }?.step.row.amount
+            lines = [
+                strings.text(.labeledValue, strings.asset("beginning"), strings.assetAmount(opening)),
+                strings.text(.labeledValue, strings.asset("change"), strings.assetAmount(row.amount, signed: true)),
+                strings.text(.labeledValue, strings.asset("ending"), strings.assetAmount(closing)),
+                strings.text(row.state.label)
+            ]
+        } else {
+            lines = [row.hoverValue(strings), strings.text(row.state.label)]
+        }
+        return .init(id: bar.id, title: row.label, lines: lines)
     }
 
     private func track(_ bar: AssetWaterfallPlot.Bar) -> some View {

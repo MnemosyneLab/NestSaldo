@@ -34,17 +34,17 @@ struct OverviewComposition: View {
                     // Liabilities here use the Go debt magnitude, like the current
                     // summary. The chart shows their distribution within debt.
                     CategoryDonutChart(rows: rows, side: .assets, strings: strings, selection: $selection)
-                    Divider()
-                    ForEach(rows) { row in
-                        HStack {
-                            Text(row.label)
-                            Spacer()
-                            Text(row.amount?.display(strings) ?? strings.text(.notAvailableMark))
-                                .monospacedDigit().fixedSize()
+                    DisclosureGroup(strings.catalog("catalog.charts.data")) {
+                        VStack(spacing: 0) {
+                            ForEach(rows) { row in
+                                LabeledContent(row.label, value: row.hoverValue(strings))
+                                    .monospacedDigit()
+                                    .padding(.horizontal, 6).padding(.vertical, 4)
+                                    .themedSelection(selection == row.id)
+                                    .accessibilityElement(children: .combine)
+                            }
                         }
-                        .padding(.horizontal, 6).padding(.vertical, 4)
-                        .themedSelection(selection == row.id)
-                        .accessibilityElement(children: .combine)
+                        .chartDataCopy(strings) { rows.map { [$0.label, $0.hoverValue(strings)] } }
                     }
                 }
             }
@@ -99,19 +99,13 @@ struct OverviewAllocation: View {
         return VStack(alignment: .leading, spacing: 10) {
             Text(strings.catalog("catalog.overview.flowHint")).font(.caption).foregroundStyle(.secondary)
             AssetSankeyChart(data: data, strings: strings, selection: $selected, formatsMoney: true)
-            if let node, let row = data.rowsByID[node.id] {
-                Text(row.label).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
-                Text(row.amount?.display(strings) ?? strings.text(.notAvailableMark))
-                    .monospacedDigit()
-                    .accessibilityIdentifier("overview-allocation-value")
-                if node.level == .account {
-                    HStack {
-                        Button(strings.history("openAccount")) { openAccount(node.entityID) }
-                            .accessibilityIdentifier("overview-allocation-open-account")
-                        if overview.holdingLabels?.contains(where: { $0.accountId == node.entityID }) == true {
-                            Button(strings.text(.investmentAssets)) { openInvestments(node.entityID) }
-                                .accessibilityIdentifier("overview-allocation-open-investments")
-                        }
+            if let node, node.level == .account {
+                HStack {
+                    Button(strings.text(.labeledValue, strings.history("openAccount"), node.label)) { openAccount(node.entityID) }
+                        .accessibilityIdentifier("overview-allocation-open-account")
+                    if overview.holdingLabels?.contains(where: { $0.accountId == node.entityID }) == true {
+                        Button(strings.text(.investmentAssets)) { openInvestments(node.entityID) }
+                            .accessibilityIdentifier("overview-allocation-open-investments")
                     }
                 }
             }
@@ -183,6 +177,12 @@ struct OverviewAllocation: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("composition-\(path.accountId)-\(path.assetClass)")
                 Divider()
+            }
+        }
+        .chartDataCopy(strings) {
+            overview.assetComposition.paths.map { path in
+                [path.accountName, strings.text(path.classLabel), institutionLabel(path.institutionName),
+                 MoneyText.format(path.amount, currency: overview.currency, strings: strings)]
             }
         }
     }

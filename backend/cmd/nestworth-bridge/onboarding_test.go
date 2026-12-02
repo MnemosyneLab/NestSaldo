@@ -11,6 +11,7 @@ import (
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apierror"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/household"
+	settingsapi "github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/settings"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/backup"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
@@ -124,6 +125,55 @@ func TestNativeStartupCreateAndReopen(t *testing.T) {
 				t.Fatalf("startup did not materialize preferences beside the ledger: %v", err)
 			}
 		})
+	}
+}
+
+func TestNativeOnboardingTimeZoneOverrideAndLegacyPreferences(t *testing.T) {
+	dir := t.TempDir()
+	database := filepath.Join(dir, "ledger.sqlite")
+	preferences := filepath.Join(dir, "preferences.json")
+	store := settings.NewStore(preferences)
+	prefs := settings.Default()
+	prefs.Timezone = "America/Los_Angeles"
+	if err := store.Save(prefs); err != nil {
+		t.Fatal(err)
+	}
+
+	empty, info, err := openStartup(database, preferences, "Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = empty.close() })
+	if info.Timezone != "Asia/Shanghai" {
+		t.Fatalf("setup default = %q, want resolved device zone", info.Timezone)
+	}
+	request := household.CompleteOnboardingRequest{
+		HouseholdName:    "Synthetic explicit time zone",
+		BaseCurrency:     "SGD",
+		MemberNames:      []string{"Synthetic owner"},
+		Timezone:         "Asia/Singapore",
+		HistoryStartDate: "2024-02-29",
+	}
+	if err := empty.management.completeOnboarding(t.Context(), request); err != nil {
+		t.Fatal(err)
+	}
+	if err := empty.close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, info, err := openStartup(database, preferences, "America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = reopened.close() })
+	m := reopened.management
+	view, err := snapshot(m, settingsapi.NewService(m.store, m.app))
+	if err != nil || info.State != "ready" || view.HistoryTimezone != "Asia/Singapore" {
+		t.Fatalf("reopened settings: state=%q, ledger zone=%q, err=%v", info.State, view.HistoryTimezone, err)
+	}
+	origin, err := m.app.HistoryOrigin(t.Context())
+	if err != nil || origin == nil || origin.StartedAt.UTC().Format(time.RFC3339) != "2024-02-28T16:00:00Z" {
+		t.Fatalf("reopened origin: %+v, %v", origin, err)
 	}
 }
 

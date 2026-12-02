@@ -58,6 +58,7 @@ struct AccountEditor: View {
         let initialCombination = Self.recommended(options.accountCombinations.filter { $0.accountType == initialType })
         var initial = Draft(accountType: initialType, role: initialCombination?.balanceSheetRole ?? "",
                             tracking: initialCombination?.trackingMode ?? "", currency: options.baseCurrency,
+                            institutionID: options.defaultInstitutionId, groupID: options.defaultGroupId,
                             includeInNetWorth: initialCombination?.includeInNetWorth ?? true,
                             ownerIDs: activeMembers.count == 1 ? activeMembers.map(\.id) : [])
         if let record {
@@ -319,12 +320,14 @@ struct AccountEditor: View {
     private var extraOptions: some View {
         DisclosureGroup(strings.account("edit.options"), isExpanded: $detailsExpanded) {
             VStack(alignment: .leading, spacing: 10) {
-                referencePicker(strings.account("edit.institution"), entries: options.institutions,
-                                retainedID: record?.account.institutionId, selection: $draft.institutionID,
-                                field: .institution, identifier: "account-editor-institution")
-                referencePicker(strings.account("edit.group"), entries: options.groups,
-                                retainedID: record?.account.groupId, selection: $draft.groupID,
-                                field: .group, identifier: "account-editor-group")
+                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 10) {
+                    referencePicker(strings.account("edit.institution"), entries: options.institutions,
+                                    retainedID: record?.account.institutionId, selection: $draft.institutionID,
+                                    field: .institution, identifier: "account-editor-institution")
+                    referencePicker(strings.account("edit.group"), entries: options.groups,
+                                    retainedID: record?.account.groupId, selection: $draft.groupID,
+                                    field: .group, identifier: "account-editor-group")
+                }
                 if isCreating, let dates {
                     openingDate(calendar: dates.calendar, range: dates.range)
                 }
@@ -344,25 +347,25 @@ struct AccountEditor: View {
             }
             .padding(.vertical, 8)
         }
+        .disclosureGroupStyle(FullWidthDisclosureStyle())
         .accessibilityIdentifier("account-editor-options")
     }
 
-    private func referencePicker(_ title: String, entries: [DirectoryEntry], retainedID: String?,
+    @ViewBuilder private func referencePicker(_ title: String, entries: [DirectoryEntry], retainedID: String?,
                                  selection: Binding<String?>, field: Field, identifier: String) -> some View {
         let available = entries.filter { !$0.archived || $0.id == retainedID }
         let choices = available.map { entry in
             EntitySearchOption(id: entry.id, title: entry.name,
                                detail: entry.archived ? strings.directory("archived") : "")
         }
-        return VStack(alignment: .leading, spacing: 4) {
-            LabeledContent(title) {
-                EntitySearchPicker(title: title, options: choices, selection: selection, strings: strings,
-                                   accessibilityID: identifier, emptySelectionTitle: strings.catalog("catalog.inputNone"))
-                    .focused($focus, equals: field)
-            }
-            issueLabel(at: field, identifier: identifier + "-error")
+        GridRow(alignment: .center) {
+            Text(title).accessibilityHidden(true)
+            EntitySearchPicker(title: title, options: choices, selection: selection, strings: strings,
+                               accessibilityID: identifier, emptySelectionTitle: strings.catalog("catalog.inputNone"))
+                .focused($focus, equals: field)
         }
         .id(field)
+        issueLabel(at: field, identifier: identifier + "-error")
     }
 
     private func openingDate(calendar: LedgerCalendar, range: ClosedRange<Date>) -> some View {
@@ -374,14 +377,12 @@ struct AccountEditor: View {
             .toggleStyle(.checkbox)
             .accessibilityIdentifier("account-editor-opening-date-toggle")
             if draft.openedOn != nil {
-                DatePicker(strings.account("edit.openedOn"), selection: Binding(
+                LedgerCivilDateField(title: strings.account("edit.openedOn"), date: Binding(
                     get: { draft.openedOn ?? range.upperBound },
                     set: { draft.openedOn = $0 }
-                ), in: range, displayedComponents: .date)
-                .environment(\.calendar, calendar.calendar)
-                .environment(\.timeZone, calendar.calendar.timeZone)
+                ), bounds: range, dates: calendar, locale: strings.locale,
+                   accessibilityID: "account-editor-opening-date")
                 .focused($focus, equals: .date)
-                .accessibilityIdentifier("account-editor-opening-date")
             }
             issueLabel(at: .date, identifier: "account-editor-opening-date-error")
         }

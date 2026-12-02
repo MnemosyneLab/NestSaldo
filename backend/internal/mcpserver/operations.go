@@ -130,6 +130,10 @@ func (s *Service) executeWithRecovery(ctx context.Context, id, tool string, inpu
 	}
 	s.operationMu.Lock()
 	defer s.operationMu.Unlock()
+	if generation, ok := ctx.Value(requestGenerationKey{}).(uint64); ok &&
+		(s.restoreRevoked.Load() || !s.contexts.active(generation)) {
+		return nil, fail("unauthorized", "connection authorization changed")
+	}
 	if err = ctx.Err(); err != nil {
 		return nil, err
 	}

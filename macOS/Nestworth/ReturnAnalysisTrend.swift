@@ -88,7 +88,10 @@ struct ReturnAnalysisTrend: View {
         }
 
         if let point = days.first(where: { $0.date == selectedDay }) {
-            selectedDetails(point, rate: rate)
+            Button(strings.text(.labeledValue, strings.performance("inspectDay"), strings.civilDate(point.date))) {
+                openDay(point.date)
+            }
+            .accessibilityIdentifier("return-trend-inspect")
         }
         if !days.isEmpty {
             DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $table) {
@@ -102,6 +105,15 @@ struct ReturnAnalysisTrend: View {
                     }
                 }
                 .padding(.top, 6)
+                .chartDataCopy(strings) {
+                    days.map { point in
+                        [strings.civilDate(point.date), strings.performanceRate(point.rate),
+                         strings.assetAmount(point.valuationMissing == true ? nil : (display == "cumulative_amount" ? point.value : point.amount),
+                                             signed: true),
+                         strings.text((point.valuationMissing == true ? ChartValueState.missing :
+                            point.status == "ok" ? .verified : .partial).label)]
+                    }
+                }
             }
             .accessibilityIdentifier("return-trend-table")
         }
@@ -122,21 +134,6 @@ struct ReturnAnalysisTrend: View {
                 .monospacedDigit().padding(.top, 6)
             }
         }
-    }
-
-    private func selectedDetails(_ point: ReturnAnalysisTrendResult.Point, rate: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            line(point, rate: rate)
-            if point.amount != nil && rate {
-                LabeledContent(strings.performance("returnAmount"), value: strings.assetAmount(point.amount, signed: true))
-                    .font(.callout).monospacedDigit()
-            }
-            Button(strings.performance("inspectDay")) { openDay(point.date) }
-                .accessibilityIdentifier("return-trend-inspect")
-        }
-        .padding(8)
-        .background(.quaternary.opacity(0.55), in: .rect(cornerRadius: 7))
-        .accessibilityIdentifier("return-trend-selected")
     }
 
     private func line(_ point: ReturnAnalysisTrendResult.Point, rate: Bool) -> some View {

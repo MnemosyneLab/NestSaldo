@@ -307,6 +307,85 @@ func TestPermissionChangeRevokesTokenAndDisablePersists(t *testing.T) {
 	}
 }
 
+func TestServiceAndAuthorizationAreIndependent(t *testing.T) {
+	t.Parallel()
+	s, app, _ := initializedFixture(t)
+	started, err := s.SetEnabled(true)
+	if err != nil || !started.Enabled || !started.Running || started.Authorized {
+		t.Fatalf("start without authorization: %+v, %v", started, err)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, started.Endpoint, strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("listener without authorization returned %d", resp.StatusCode)
+	}
+
+	if _, err := s.IssueAuthorization(ReadWrite); err != nil {
+		t.Fatal(err)
+	}
+	before, err := s.Connection()
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := connect(t, s)
+	hasWriteTool := func() bool {
+		t.Helper()
+		reply, err := listAllTools(t.Context(), client)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tool := range reply.Tools {
+			if tool.Name == "create_group" {
+				return true
+			}
+		}
+		return false
+	}
+	if !hasWriteTool() {
+		t.Fatal("read/write grant did not advertise write tools")
+	}
+	if _, err := s.SetPermission(ReadOnly); err != nil {
+		t.Fatal(err)
+	}
+	if hasWriteTool() {
+		t.Fatal("existing client retained write access after downgrade")
+	}
+	after, err := s.Connection()
+	if err != nil || after != before || after.Endpoint != started.Endpoint {
+		t.Fatal("permission change altered client configuration", err)
+	}
+	if _, err := s.SetEnabled(false); err != nil {
+		t.Fatal(err)
+	}
+	resumed := New(app, s.dir, nil)
+	t.Cleanup(resumed.Close)
+	if err := resumed.Resume(); err != nil {
+		t.Fatal(err)
+	}
+	if status := resumed.Status(); status.Enabled || status.Running || !status.Authorized || status.Mode != ReadOnly {
+		t.Fatalf("offline authorization was not restored: %+v", status)
+	}
+	if after, err := resumed.Connection(); err != nil || after != before {
+		t.Fatal("offline authorization lost its client configuration", err)
+	}
+	if status, err := resumed.SetEnabled(true); err != nil || status.Endpoint != before.Endpoint {
+		t.Fatalf("start again at the original endpoint: %+v, %v", status, err)
+	}
+	if status, err := resumed.RevokeAuthorization(); err != nil || !status.Enabled || !status.Running || status.Authorized {
+		t.Fatalf("revoke without stopping the listener: %+v, %v", status, err)
+	}
+	if _, err := resumed.Connection(); err == nil {
+		t.Fatal("revoked configuration could still be revealed")
+	}
+}
+
 func TestUnsupportedSavedMCPModesFallBackToReadOnly(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"directory_write", "ledger_write", "unknown"} {

@@ -230,6 +230,7 @@ struct MaintenanceScreen: View {
     let openMarketSettings: () -> Void
     let openAccount: (String) -> Void
     let recordAccountValue: (String) -> Void
+    let onMarketChanged: () -> Void
 
     private enum ReviewKind: Equatable {
         case market(MarketSyncRequest)
@@ -288,10 +289,13 @@ struct MaintenanceScreen: View {
                                           historicalRange: navigation.historicalMarketRange,
                                           onRefresh: { navigation.refresh(paths) },
                                           onReview: { openReview(.market($0)) },
-                                          onSaved: { navigation.refresh(paths) })
+                                          onSaved: {
+                                              navigation.refresh(paths)
+                                              onMarketChanged()
+                                          })
                     }
                 }
-                .padding(16)
+                .padding(MainPageLayout.inset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .task(id: paths) { navigation.enter(paths) }
                 .onChange(of: navigation.marketTarget) { _, target in
@@ -587,7 +591,7 @@ struct MaintenanceScreen: View {
                     }
                     if issue.collapsed == true {
                         Text(strings.maintenance("relatedDetail")).foregroundStyle(.secondary)
-                    } else if issueAction(issue) == nil {
+                    } else if issueAction(issue) == nil && issue.kind != "fx_pending_publication" {
                         Text(strings.maintenance("noAutomaticRepair")).foregroundStyle(.secondary)
                     }
                 }
@@ -597,7 +601,8 @@ struct MaintenanceScreen: View {
             .frame(maxHeight: 245)
             Divider()
             HStack {
-                if let target = issue.marketTarget, issue.action != "manual_entry", issue.action != "instrument_editor" {
+                if let target = issue.marketTarget, issue.action != "manual_entry", issue.action != "instrument_editor",
+                   !(target.selection.kind == "fx" && issue.action == "repair" && issue.executable) {
                     Button(strings.maintenance("viewMarket")) { showMarket(target, focus: issue) }
                         .accessibilityIdentifier("maintenance-view-market")
                 } else if let id = issue.accountId, issue.action != "account_value" {
@@ -625,7 +630,8 @@ struct MaintenanceScreen: View {
         case "instrument_editor" where issue.marketTarget != nil: return "sourceSettings"
         case "provider_settings": return "providerSettings"
         case "account_value" where issue.accountId != nil: return "accountValue"
-        case "repair" where issue.executable: return "previewRepair"
+        case "repair" where issue.executable:
+            return issue.marketTarget?.selection.kind == "fx" ? "market.getFX" : "previewRepair"
         default: return nil
         }
     }
@@ -638,7 +644,9 @@ struct MaintenanceScreen: View {
         case "account_value":
             if let id = issue.accountId { afterClosing { recordAccountValue(id) } }
         case "repair":
-            if issue.kind.hasPrefix("snapshot_"), let start = issue.rangeStart {
+            if let target = issue.marketTarget, target.selection.kind == "fx" {
+                showMarket(target, focus: issue)
+            } else if issue.kind.hasPrefix("snapshot_"), let start = issue.rangeStart {
                 afterClosing { openReview(.snapshot(start, issue.rangeEnd ?? start)) }
             } else {
                 afterClosing { openReview(.market(issue.marketTarget?.request ?? MarketSyncRequest(scope: "repair_all"))) }

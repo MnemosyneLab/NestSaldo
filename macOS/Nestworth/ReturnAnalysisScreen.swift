@@ -314,9 +314,8 @@ struct ReturnAnalysisScreen: View {
                 }
             }
             .scrollTargetLayout()
-            .padding(16)
-            .frame(maxWidth: 1320)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(MainPageLayout.inset)
         }
         .scrollPosition(id: $navigation.scrollID, anchor: .top)
         .accessibilityIdentifier("return-analysis-page")
@@ -337,7 +336,7 @@ struct ReturnAnalysisScreen: View {
                     Text(strings.assetPeriod(query.range)).font(.headline)
                         .accessibilityIdentifier("return-analysis-period")
                     Spacer(minLength: 5)
-                    Text(strings.asset("closedPeriod", catalog.timezone))
+                    Text(strings.asset("closedPeriod"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

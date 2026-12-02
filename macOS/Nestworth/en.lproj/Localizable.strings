@@ -68,9 +68,11 @@
 "onboardingAdditionalMember" = "Member %1$@";
 "onboardingAddMember" = "Add another member";
 "onboardingRemoveMember" = "Remove %1$@";
-"onboardingHistoryDate" = "History start date";
+"onboardingHistoryDate" = "Ledger start date";
+"onboardingChooseStartDate" = "Choose a date…";
 "onboardingUseToday" = "Use today";
-"onboardingHistoryHelp" = "History starts today in %1$@ by default. Choose an earlier date to include older records.";
+"onboardingHistoryHelp" = "The start date defaults to today in the ledger time zone. Choose an earlier date to include older records.";
+"onboardingHistoryFuture" = "%1$@ is in the future in this time zone. Choose an earlier date or use today.";
 "onboardingHouseholdRequired" = "Enter a household name.";
 "onboardingMemberRequired" = "Enter a member name.";
 "onboardingNameTooLong" = "Use %1$@ characters or fewer.";
@@ -207,7 +209,6 @@
 "catalog.inputWholeLimit" = "Use up to %1$@ digits before the decimal.";
 "catalog.inputFractionLimit" = "Use up to %1$@ digits after the decimal.";
 "catalog.inputRoundsForDisplay" = "The displayed value is rounded. The review keeps the exact amount.";
-"catalog.inputDecimalHelp" = "Use %1$@ for decimals.";
 "catalog.inputChooseEntity" = "Choose an entity";
 "catalog.inputNone" = "None";
 "catalog.inputSearchEntity" = "Search by name or institution";
@@ -263,7 +264,7 @@
 "catalog.ledger.done" = "Done";
 
 "catalog.charts.data" = "Data Table";
-"catalog.charts.clearSelection" = "Clear Selection";
+"catalog.charts.copyData" = "Copy Data";
 "catalog.charts.item" = "Item";
 "catalog.charts.value" = "Exact Value";
 "catalog.charts.quality" = "Quality";
@@ -510,40 +511,44 @@
 "catalog.mcp.title" = "External MCP";
 "catalog.mcp.description" = "Connect your local AI agent to query accounts, holdings, history and period analysis, and manage household records when permitted.";
 "catalog.mcp.loading" = "Loading connection status…";
+"catalog.mcp.authorization" = "Authorization";
+"catalog.mcp.createAuthorization" = "Create authorization";
+"catalog.mcp.noAuthorization" = "No client is authorized.";
+"catalog.mcp.regenerate" = "Regenerate token";
+"catalog.mcp.revoke" = "Revoke authorization";
+"catalog.mcp.regenerateHelp" = "Regenerating invalidates the current token immediately. Update clients with the new connection configuration.";
+"catalog.mcp.revokeHelp" = "Revoking immediately blocks clients using this token. The MCP service keeps its current on or off state.";
+"catalog.mcp.permissionKeepsToken" = "Changes apply to the current token. Clients keep their connection configuration.";
+"catalog.mcp.service" = "MCP service";
+"catalog.mcp.serviceWithoutAuthorization" = "The service is running. Create authorization to let a client connect.";
+"catalog.mcp.serviceKeepsToken" = "The service is off. Your token and connection address are retained.";
+"catalog.mcp.configurationNeedsAuthorization" = "Create authorization to prepare client configuration.";
+"catalog.mcp.configurationNeedsStart" = "Start the service once to assign its connection address.";
+"catalog.mcp.writeConfirmation" = "Clients with this token will be able to change household records. Their token and connection configuration stay the same.";
+"catalog.mcp.errors.invalid_configuration" = "The saved configuration is invalid. Create fresh authorization and start the service again.";
 "catalog.mcp.running" = "MCP is running on this computer";
 "catalog.mcp.stopped" = "MCP is off";
-"catalog.mcp.endpoint" = "Endpoint";
-"catalog.mcp.instance" = "Instance ID";
 "catalog.mcp.permission" = "Agent permissions";
 "catalog.mcp.readOnly" = "Read only";
 "catalog.mcp.readWrite" = "Read & write";
 "catalog.mcp.writeHelp" = "Allows the agent to edit accounts and other records, record and reconcile activity, import prices and exchange rates, manage investment reviews, and start data repair. Ledger changes require a preview before commit. The app does not ask for confirmation for each write.";
 "catalog.mcp.readHelp" = "Allows directory, current valuation, activity history and closed-day period analysis queries. The agent cannot change data.";
-"catalog.mcp.apply" = "Apply permissions";
-"catalog.mcp.enable" = "Enable MCP";
-"catalog.mcp.disable" = "Disable and revoke access";
-"catalog.mcp.showConnection" = "Show connection configuration";
 "catalog.mcp.secretHelp" = "Contains an access token. Copy this configuration to your local agent and keep it private.";
 "catalog.mcp.connectionLabel" = "MCP connection configuration";
+"catalog.mcp.configurationExpanded" = "Expanded";
+"catalog.mcp.configurationCollapsed" = "Collapsed";
 "catalog.mcp.copy" = "Copy configuration";
 "catalog.mcp.copied" = "Copied";
 "catalog.mcp.copyFailed" = "Could not copy. Select the configuration and copy it manually.";
-"catalog.mcp.hide" = "Hide configuration";
 "catalog.mcp.recent" = "Recent agent operations";
 "catalog.mcp.noOperations" = "No agent writes yet.";
-"catalog.mcp.localConnection" = "Local connection";
-"catalog.mcp.connectionDetails" = "Connection details";
-"catalog.mcp.permissionChangeHelp" = "Applying changes replaces the access token. Update your agent’s connection configuration afterward.";
 "catalog.mcp.keepOpen" = "Keep Nestworth open while your agent is connected.";
 "catalog.mcp.cancel" = "Cancel";
 "catalog.mcp.allowWrite" = "Allow write access";
-"catalog.mcp.writeConfirmation" = "Connected clients will be able to change household records. Applying this permission replaces the current access token.";
-"catalog.mcp.disableHelp" = "This stops the local server and revokes the current access token.";
 "catalog.mcp.loadFailed" = "The MCP status could not be loaded.";
 "catalog.mcp.operationsFailed" = "Recent operations could not be loaded.";
 "catalog.mcp.actionFailed" = "The MCP action failed. Check the connection status and try again.";
 "catalog.mcp.errors.configuration_unavailable" = "The connection configuration could not be read or saved.";
-"catalog.mcp.errors.invalid_configuration" = "The saved configuration is invalid. Enable MCP to create a new connection.";
 "catalog.mcp.errors.port_unavailable" = "The configured port is already in use or unavailable. Close the other instance and try again.";
 "catalog.mcp.errors.database_unavailable" = "The household database is unavailable.";
 "catalog.mcp.errors.server_stopped" = "The MCP server stopped. Enable it again to reconnect.";
@@ -581,7 +586,6 @@
 "catalog.preferences.fxProvider" = "FX provider";
 "catalog.preferences.groupingSeparator" = "Grouping separator";
 "catalog.preferences.hide" = "Hide input";
-"catalog.preferences.historyZone" = "Ledger history uses %1$@. The display time zone is %2$@.";
 "catalog.preferences.key" = "CoinGecko API key";
 "catalog.preferences.keyError" = "Could not update the key. Try again.";
 "catalog.preferences.keyMissing" = "No key configured";
@@ -626,11 +630,10 @@
 "catalog.preferences.sections" = "Settings sections";
 "catalog.preferences.separatorConflict" = "Decimal and grouping separators must differ";
 "catalog.preferences.show" = "Show input";
-"catalog.preferences.systemTimezone" = "System timezone";
 "catalog.preferences.time.12h" = "12-hour";
 "catalog.preferences.time.24h" = "24-hour";
 "catalog.preferences.timeFormat" = "Time format";
-"catalog.preferences.timezone" = "Timezone";
+"catalog.preferences.timezone" = "Ledger time zone";
 "catalog.preferences.ttl.12h" = "12 hours";
 "catalog.preferences.ttl.1h" = "1 hour";
 "catalog.preferences.ttl.24h" = "24 hours";
@@ -687,7 +690,6 @@
 "catalog.localData.concurrent" = "Another program changed the destination during saving. Files were preserved. Check the backup folder, including its hidden temporary files, before trying again.";
 "catalog.preferences.searchTimezones" = "Search by city or time zone";
 "catalog.preferences.timezoneResults" = "Matching time zones";
-"catalog.preferences.chooseTimezone" = "Choose a time zone";
 
 "catalog.account.new" = "New Account";
 "catalog.account.search" = "Search accounts";
@@ -1496,7 +1498,7 @@
 "catalog.assetChanges.rateReason.missing_boundary" = "Beginning or ending value is unavailable";
 "catalog.assetChanges.rateReason.nonpositive_beginning" = "Beginning value is zero or negative";
 "catalog.assetChanges.category.dividend_interest" = "Dividends and interest";
-"catalog.assetChanges.closedPeriod" = "Closed days · %@";
+"catalog.assetChanges.closedPeriod" = "Closed days";
 "catalog.assetChanges.firstDayHint" = "Today’s estimate is available in Wealth History. Period comparisons start after the first ledger day closes.";
 
 /* Return analysis */
@@ -1668,3 +1670,20 @@
 "catalog.overview.attentionCount" = "%@ need attention";
 "catalog.overview.scheduledCount" = "%@ scheduled";
 "catalog.overview.valuesInCurrency" = "Observed values in %@";
+
+"catalog.maintenance.market.useFrankfurter" = "Use Frankfurter and Fetch";
+"catalog.maintenance.market.getFX" = "Get Exchange Rate";
+"catalog.maintenance.market.retryFX" = "Retry Fetch";
+"catalog.maintenance.market.historySourceFilter" = "History Source Filter";
+"catalog.maintenance.market.fxCurrent" = "Current Valuation";
+"catalog.maintenance.market.fxCurrentAvailable" = "Rate available";
+"catalog.maintenance.market.fxOpening" = "Opening Reference";
+"catalog.maintenance.market.fxHistory" = "Historical Coverage";
+"catalog.maintenance.market.fxMissing" = "Missing: %@";
+"catalog.maintenance.market.fxPending" = "Pending publication for %@. Check after %@.";
+"catalog.maintenance.market.fxHistoryReady" = "Up to date";
+"catalog.maintenance.market.fxManualNeeded" = "No provider reference found. Enter a manual opening rate or use another source.";
+"catalog.maintenance.market.fxFetchFailed" = "The fetch did not finish for this currency pair. Check the source or connection and retry.";
+"catalog.maintenance.issue.fx_pending_publication" = "Exchange rate pending publication";
+"catalog.maintenance.reason.fx_pending_publication" = "The source reference is not eligible yet.";
+"catalog.maintenance.reason.fx_opening_reference" = "A published reference before the ledger start is required.";

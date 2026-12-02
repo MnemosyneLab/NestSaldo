@@ -73,7 +73,7 @@ struct NativeSettingsScreen: View {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 14) {
                                 switch section {
-                                case .general: general
+                                case .general: general(paths)
                                 case .market: market(paths)
                                 case .mcp: SettingsMCPView(paths: paths, strings: strings)
                                 case .data: SettingsLocalDataView(paths: paths, strings: strings)
@@ -87,7 +87,7 @@ struct NativeSettingsScreen: View {
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(1)
+                            .padding(.vertical, 1)
                         }
                         if [.general, .market, .diagnostics].contains(section) || !changes.isEmpty {
                             Divider()
@@ -95,9 +95,8 @@ struct NativeSettingsScreen: View {
                         }
                     }
                 }
-                .padding(20)
-                .frame(maxWidth: 960)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .padding(MainPageLayout.inset)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .environment(\.settingsInteractionBusy, $childBusy)
                 .task(id: paths) { await load(paths) }
                 .alert(strings.preference("resetTitle"), isPresented: $resetting) {
@@ -149,42 +148,39 @@ struct NativeSettingsScreen: View {
     private var decimal: String { value("decimalSeparator", \.decimalSeparator) }
     private var grouping: String { value("groupingSeparator", \.groupingSeparator) }
     private var separatorConflict: Bool { decimal == grouping && [",", "."].contains(decimal) }
-    private var zoneName: String { value("timezone", \.timezone) }
-    private var resolvedZone: String { zoneName == "system" ? TimeZone.autoupdatingCurrent.identifier : zoneName }
-
-    private var general: some View {
+    private func general(_ paths: LedgerPaths) -> some View {
         VStack(spacing: 14) {
             SectionPanel {
+                let appearance = preferences.appearanceOverride ?? AppAppearance(rawValue: value("appearance", \.appearance)) ?? .system
+                AppearancePicker(selection: appearance, strings: strings) { next in
+                    guard next != appearance else { return }
+                    preferences.shortcut(paths: paths, field: "appearance", value: next.rawValue)
+                }
+                .disabled(preferences.savingShortcut)
+            }
+            SectionPanel {
+                let accent = value("accent", \.accent)
+                ThemePicker(selection: accent, strings: strings) { next in
+                    guard next != accent else { return }
+                    preferences.shortcut(paths: paths, field: "accent", value: next)
+                }
+                .disabled(preferences.savingShortcut)
+            }
+            SectionPanel {
                 Form {
-                    picker("appearance", \.appearance, AppAppearance.allCases.map(\.rawValue)) {
-                        AppAppearance(rawValue: $0).map { strings.text($0.menuKey) } ?? $0
-                    }
                     picker("language", \.language, AppLanguage.allCases.map(\.rawValue)) {
                         AppLanguage(rawValue: $0).map { strings.text($0.menuKey) } ?? $0
                     }
                 }
             }
             SectionPanel {
-                ThemePicker(selection: binding("accent", \.accent), strings: strings)
-            }
-            SectionPanel {
-                VStack(alignment: .leading, spacing: 8) {
-                    Form {
-                        LabeledContent(strings.preference("timezone")) {
-                            EntitySearchPicker(title: strings.preference("timezone"), options: zones,
-                                               selection: Binding(get: { zoneName }, set: { binding("timezone", \.timezone).wrappedValue = $0 ?? "system" }),
-                                               strings: strings, accessibilityID: "settings-timezone",
-                                               searchPrompt: strings.preference("searchTimezones"),
-                                               resultsLabel: strings.preference("timezoneResults"),
-                                               emptySelectionTitle: strings.preference("chooseTimezone"))
-                        }
-                        picker("dateFormat", \.dateFormat, ["iso", "day-first", "month-first", "localized"]) { strings.preference("date." + $0) }
-                        picker("timeFormat", \.timeFormat, ["24h", "12h"]) { strings.preference("time." + $0) }
+                Form {
+                    LabeledContent(strings.preference("timezone")) {
+                        Text(snapshot?.historyTimezone ?? strings.text(.notAvailableMark))
+                            .accessibilityIdentifier("settings-timezone")
                     }
-                    if let origin = snapshot?.historyTimezone, !origin.isEmpty && origin != resolvedZone {
-                        Text(strings.preference("historyZone", origin, resolvedZone)).font(.caption).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    picker("dateFormat", \.dateFormat, ["iso", "day-first", "month-first", "localized"]) { strings.preference("date." + $0) }
+                    picker("timeFormat", \.timeFormat, ["24h", "12h"]) { strings.preference("time." + $0) }
                 }
             }
             SectionPanel {
@@ -195,7 +191,7 @@ struct NativeSettingsScreen: View {
                         LabeledContent(strings.preference("baseCurrency"), value: snapshot?.baseCurrency ?? strings.text(.notAvailableMark))
                         LabeledContent(strings.preference("preview")) {
                             let format = strings.withFormat(decimal: decimal, grouping: grouping, date: value("dateFormat", \.dateFormat),
-                                                           time: value("timeFormat", \.timeFormat), timezone: zoneName)
+                                                           time: value("timeFormat", \.timeFormat))
                             VStack(alignment: .trailing) {
                                 Text(MoneyText.format("12345.67", currency: snapshot?.baseCurrency ?? "CNY", strings: format))
                                 Text(format.timestamp(Date())).font(.caption).foregroundStyle(.secondary)
@@ -211,13 +207,6 @@ struct NativeSettingsScreen: View {
             }
         }
         .disabled(busy)
-    }
-
-    private var zones: [EntitySearchOption] {
-        let ids = Set(TimeZone.knownTimeZoneIdentifiers + [zoneName]).subtracting(["system", ""])
-        return [EntitySearchOption(id: "system", title: strings.preference("systemTimezone"), detail: TimeZone.autoupdatingCurrent.identifier)] + ids.sorted().map {
-            EntitySearchOption(id: $0, title: $0, detail: TimeZone(identifier: $0)?.localizedName(for: .generic, locale: strings.locale) ?? $0)
-        }
     }
 
     private static func separatorKey(_ mark: String) -> String {
@@ -301,7 +290,7 @@ struct NativeSettingsScreen: View {
         ViewThatFits(in: .horizontal) {
             HStack { resetButton; Spacer(); editActions(paths) }
             VStack(alignment: .leading) { editActions(paths); resetButton }
-        }.disabled(busy || childBusy)
+        }.disabled(busy || childBusy || preferences.savingShortcut)
     }
 
     private var resetButton: some View {
@@ -335,7 +324,7 @@ struct NativeSettingsScreen: View {
     }
 
     private func apply(_ paths: LedgerPaths, reset: Bool) {
-        guard !busy && !childBusy && (reset || (!changes.isEmpty && !separatorConflict)) else { return }
+        guard !busy && !childBusy && !preferences.savingShortcut && (reset || (!changes.isEmpty && !separatorConflict)) else { return }
         busy = true
         let patch = changes
         Task { @MainActor in

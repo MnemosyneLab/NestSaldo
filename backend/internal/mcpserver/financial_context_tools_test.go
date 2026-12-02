@@ -419,7 +419,7 @@ func (r *blockingContextRepository) ReadFinancialContextInputs(ctx context.Conte
 }
 func TestFinancialContextRevocationPreventsInflightPublication(t *testing.T) {
 	t.Parallel()
-	for _, action := range []string{"disable", "enable", "close", "restore"} {
+	for _, action := range []string{"disable", "enable", "permission", "close", "restore"} {
 		t.Run(action, func(t *testing.T) {
 			db, err := sqlite.Open(t.TempDir() + "/context.db")
 			if err != nil {
@@ -449,6 +449,8 @@ func TestFinancialContextRevocationPreventsInflightPublication(t *testing.T) {
 				_, err = s.Disable()
 			case "enable":
 				_, err = s.Enable(ReadWrite)
+			case "permission":
+				_, err = s.SetPermission(ReadWrite)
 			case "close":
 				s.Close()
 			case "restore":

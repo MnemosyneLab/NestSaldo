@@ -68,9 +68,11 @@
 "onboardingAdditionalMember" = "第 %1$@ 位成員";
 "onboardingAddMember" = "加入另一位成員";
 "onboardingRemoveMember" = "移除 %1$@";
-"onboardingHistoryDate" = "歷史起始日期";
+"onboardingHistoryDate" = "帳本起始日期";
+"onboardingChooseStartDate" = "選擇日期…";
 "onboardingUseToday" = "使用今天";
-"onboardingHistoryHelp" = "預設以%1$@的當天為歷史起點。若要輸入更早的紀錄，可選擇更早的日期。";
+"onboardingHistoryHelp" = "預設使用帳本時區的今天。若要輸入更早的紀錄，請選擇更早的日期。";
+"onboardingHistoryFuture" = "%1$@ 在此時區尚未到來。請選擇更早的日期，或使用今天。";
 "onboardingHouseholdRequired" = "請輸入家庭名稱。";
 "onboardingMemberRequired" = "請輸入成員姓名。";
 "onboardingNameTooLong" = "名稱最多可輸入 %1$@ 個字元。";
@@ -207,7 +209,6 @@
 "catalog.inputWholeLimit" = "整數部分最多 %1$@ 位。";
 "catalog.inputFractionLimit" = "小數部分最多 %1$@ 位。";
 "catalog.inputRoundsForDisplay" = "顯示金額會取整或四捨五入。預覽保留精確金額。";
-"catalog.inputDecimalHelp" = "小數符號使用 %1$@。";
 "catalog.inputChooseEntity" = "選擇實體";
 "catalog.inputNone" = "無";
 "catalog.inputSearchEntity" = "依名稱或機構搜尋";
@@ -263,7 +264,7 @@
 "catalog.ledger.done" = "完成";
 
 "catalog.charts.data" = "資料表";
-"catalog.charts.clearSelection" = "清除選取";
+"catalog.charts.copyData" = "複製資料";
 "catalog.charts.item" = "項目";
 "catalog.charts.value" = "精確值";
 "catalog.charts.quality" = "品質";
@@ -510,40 +511,44 @@
 "catalog.mcp.title" = "外部 MCP";
 "catalog.mcp.description" = "連接本機 AI Agent，查詢帳戶、持倉、歷史記錄及期間分析，並依授權管理家庭資料。";
 "catalog.mcp.loading" = "正在讀取連接狀態…";
+"catalog.mcp.authorization" = "MCP 授權";
+"catalog.mcp.createAuthorization" = "建立授權";
+"catalog.mcp.noAuthorization" = "目前沒有用戶端授權。";
+"catalog.mcp.regenerate" = "重新產生 Token";
+"catalog.mcp.revoke" = "撤銷授權";
+"catalog.mcp.regenerateHelp" = "重新產生後，原 Token 會立即失效。請用新的連線設定更新用戶端。";
+"catalog.mcp.revokeHelp" = "撤銷後，使用此 Token 的用戶端會立即失去存取權限。MCP 服務的開關狀態不變。";
+"catalog.mcp.permissionKeepsToken" = "權限變更會套用至目前的 Token，用戶端無需重新設定。";
+"catalog.mcp.service" = "MCP 服務";
+"catalog.mcp.serviceWithoutAuthorization" = "服務已執行。建立授權後，用戶端才可以連線。";
+"catalog.mcp.serviceKeepsToken" = "服務已停止，原 Token 和連線位址已保留。";
+"catalog.mcp.configurationNeedsAuthorization" = "建立授權後即可準備用戶端連線設定。";
+"catalog.mcp.configurationNeedsStart" = "請先啟動一次服務，以分配連線位址。";
+"catalog.mcp.writeConfirmation" = "持有目前 Token 的用戶端將可修改家庭帳簿。Token 和用戶端連線設定不變。";
+"catalog.mcp.errors.invalid_configuration" = "已儲存的設定無效。請重新建立授權並啟動服務。";
 "catalog.mcp.running" = "MCP 已在本機執行";
 "catalog.mcp.stopped" = "MCP 已關閉";
-"catalog.mcp.endpoint" = "連接位址";
-"catalog.mcp.instance" = "實例編號";
 "catalog.mcp.permission" = "Agent 權限";
 "catalog.mcp.readOnly" = "唯讀";
 "catalog.mcp.readWrite" = "讀寫";
 "catalog.mcp.writeHelp" = "允許 Agent 編輯帳戶等資料、記帳和對帳、匯入行情和匯率、管理投資複核及啟動資料修復。記帳變更需先預覽再提交。應用程式不會逐次確認寫入。";
 "catalog.mcp.readHelp" = "允許查詢基本資料、目前估值、活動歷史及已收盤日期的期間分析，不能修改資料。";
-"catalog.mcp.apply" = "套用權限";
-"catalog.mcp.enable" = "開啟 MCP";
-"catalog.mcp.disable" = "關閉並撤銷存取";
-"catalog.mcp.showConnection" = "顯示連接設定";
 "catalog.mcp.secretHelp" = "設定包含存取憑證，複製到本機 Agent 即可，請勿分享。";
 "catalog.mcp.connectionLabel" = "MCP 連接設定";
+"catalog.mcp.configurationExpanded" = "已展開";
+"catalog.mcp.configurationCollapsed" = "已收合";
 "catalog.mcp.copy" = "複製設定";
 "catalog.mcp.copied" = "已複製";
 "catalog.mcp.copyFailed" = "複製失敗，請選取設定後手動複製。";
-"catalog.mcp.hide" = "隱藏設定";
 "catalog.mcp.recent" = "最近的 Agent 操作";
 "catalog.mcp.noOperations" = "暫無 Agent 寫入記錄。";
-"catalog.mcp.localConnection" = "本機連接";
-"catalog.mcp.connectionDetails" = "連接詳情";
-"catalog.mcp.permissionChangeHelp" = "套用後將更換存取憑證，請同步更新 Agent 的連接設定。";
 "catalog.mcp.keepOpen" = "連接期間請保持 Nestworth 執行。";
 "catalog.mcp.cancel" = "取消";
 "catalog.mcp.allowWrite" = "允許寫入";
-"catalog.mcp.writeConfirmation" = "連線的用戶端將可修改家庭帳本。套用此權限後會更換目前的存取權杖。";
-"catalog.mcp.disableHelp" = "這會停止本機服務並撤銷目前的存取權杖。";
 "catalog.mcp.loadFailed" = "無法載入 MCP 狀態。";
 "catalog.mcp.operationsFailed" = "無法載入最近的操作。";
 "catalog.mcp.actionFailed" = "MCP 操作失敗。請檢查連線狀態後再試一次。";
 "catalog.mcp.errors.configuration_unavailable" = "無法讀取或儲存連接設定。";
-"catalog.mcp.errors.invalid_configuration" = "已儲存的設定無效，請開啟 MCP 以建立新連接。";
 "catalog.mcp.errors.port_unavailable" = "設定的連接埠已被佔用或無法使用，請關閉其他實例後重試。";
 "catalog.mcp.errors.database_unavailable" = "家庭資料庫無法使用。";
 "catalog.mcp.errors.server_stopped" = "MCP 服務已停止，請重新開啟。";
@@ -581,7 +586,6 @@
 "catalog.preferences.fxProvider" = "匯率提供方";
 "catalog.preferences.groupingSeparator" = "分組分隔符";
 "catalog.preferences.hide" = "隱藏輸入內容";
-"catalog.preferences.historyZone" = "帳本歷史使用 %1$@，顯示時區為 %2$@。";
 "catalog.preferences.key" = "CoinGecko API 金鑰";
 "catalog.preferences.keyError" = "無法更新金鑰，請再試一次。";
 "catalog.preferences.keyMissing" = "尚未設定金鑰";
@@ -626,11 +630,10 @@
 "catalog.preferences.sections" = "設定分區";
 "catalog.preferences.separatorConflict" = "小數分隔符和分組分隔符必須不同";
 "catalog.preferences.show" = "顯示輸入內容";
-"catalog.preferences.systemTimezone" = "系統時區";
 "catalog.preferences.time.12h" = "12 小時制";
 "catalog.preferences.time.24h" = "24 小時制";
 "catalog.preferences.timeFormat" = "時間格式";
-"catalog.preferences.timezone" = "時區";
+"catalog.preferences.timezone" = "帳本時區";
 "catalog.preferences.ttl.12h" = "12 小時";
 "catalog.preferences.ttl.1h" = "1 小時";
 "catalog.preferences.ttl.24h" = "24 小時";
@@ -687,7 +690,6 @@
 "catalog.localData.concurrent" = "儲存時其他程式更改了目標檔案。檔案已保留，請檢查備份資料夾與其中隱藏的暫存檔後重試。";
 "catalog.preferences.searchTimezones" = "依城市或時區搜尋";
 "catalog.preferences.timezoneResults" = "相符的時區";
-"catalog.preferences.chooseTimezone" = "選擇時區";
 
 "catalog.account.new" = "建立帳戶";
 "catalog.account.search" = "搜尋帳戶";
@@ -1496,7 +1498,7 @@
 "catalog.assetChanges.rateReason.missing_boundary" = "缺少期初或期末價值";
 "catalog.assetChanges.rateReason.nonpositive_beginning" = "期初價值為零或負數";
 "catalog.assetChanges.category.dividend_interest" = "股息和利息";
-"catalog.assetChanges.closedPeriod" = "已結束日 · %@";
+"catalog.assetChanges.closedPeriod" = "已結束日";
 "catalog.assetChanges.firstDayHint" = "今日估值可在資產回溯查看。帳本首日結束後即可比較區間。";
 
 /* Return Analysis. */
@@ -1668,3 +1670,20 @@
 "catalog.overview.attentionCount" = "%@ 項需要關注";
 "catalog.overview.scheduledCount" = "%@ 項已排程";
 "catalog.overview.valuesInCurrency" = "估值幣別為 %@";
+
+"catalog.maintenance.market.useFrankfurter" = "使用 Frankfurter 並取得";
+"catalog.maintenance.market.getFX" = "取得匯率";
+"catalog.maintenance.market.retryFX" = "重試取得";
+"catalog.maintenance.market.historySourceFilter" = "歷史來源篩選";
+"catalog.maintenance.market.fxCurrent" = "目前估值";
+"catalog.maintenance.market.fxCurrentAvailable" = "已有可用匯率";
+"catalog.maintenance.market.fxOpening" = "期初參考匯率";
+"catalog.maintenance.market.fxHistory" = "歷史涵蓋";
+"catalog.maintenance.market.fxMissing" = "仍缺 %@";
+"catalog.maintenance.market.fxPending" = "%@ 待發布，可在 %@ 後重試。";
+"catalog.maintenance.market.fxHistoryReady" = "已補齊";
+"catalog.maintenance.market.fxManualNeeded" = "找不到供應方的期初參考匯率。可手動輸入期初匯率，或改用其他來源。";
+"catalog.maintenance.market.fxFetchFailed" = "此幣對未能完成取得。請檢查來源或網路後重試。";
+"catalog.maintenance.issue.fx_pending_publication" = "匯率待發布";
+"catalog.maintenance.reason.fx_pending_publication" = "尚未到此匯率的來源參考時間。";
+"catalog.maintenance.reason.fx_opening_reference" = "需要帳本起始日前已發布的參考匯率。";

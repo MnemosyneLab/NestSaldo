@@ -126,7 +126,8 @@ struct AppSidebar: View {
                 MoveKeyframe(reduceMotion ? 1.0 : 0.45)
                 CubicKeyframe(1.0, duration: reduceMotion ? 0 : 0.16)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: MainPageLayout.maximumWidth, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .clipShape(.rect(bottomLeadingRadius: radius))
             .background {
                 // Under the transparent native toolbar, extend only the
@@ -271,7 +272,8 @@ struct AppSidebar: View {
         case .maintenance:
             MaintenanceScreen(paths: paths, strings: strings, navigation: maintenanceNavigation,
                               openMarketSettings: openMarketSettings, openAccount: openAccount,
-                              recordAccountValue: { openLedger($0, posting: "value_update") })
+                              recordAccountValue: { openLedger($0, posting: "value_update") },
+                              onMarketChanged: { overviewNavigation.load(paths) })
         case .settings:
             NativeSettingsScreen(paths: paths, strings: strings, initiallyShowingMarket: marketSettingsRequested)
         case .directory:
@@ -283,6 +285,7 @@ struct AppSidebar: View {
             Text(strings.text(.placeholder, title))
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("page-placeholder")
+                .padding(MainPageLayout.inset)
         }
     }
 

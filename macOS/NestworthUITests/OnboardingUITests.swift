@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 final class OnboardingUITests: XCTestCase {
@@ -21,10 +22,57 @@ final class OnboardingUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
+    @MainActor private func displayedText(_ element: XCUIElement) -> String {
+        // SwiftUI may expose static text as AXValue rather than AXTitle.
+        if let value = element.value as? String, !value.isEmpty { return value }
+        return element.label
+    }
+
     @MainActor private func capture(_ app: XCUIApplication, _ name: String) throws {
         let output = URL(filePath: try environment("NATIVE_OVERVIEW_QA_RUN"))
             .appending(path: "screenshots").appending(path: name + ".png")
         try app.windows.firstMatch.screenshot().pngRepresentation.write(to: output, options: .atomic)
+    }
+
+    @MainActor private func chooseTimeZone(_ id: String, in app: XCUIApplication) {
+        let timezone = app.buttons["onboarding-timezone"]
+        XCTAssertTrue(timezone.exists)
+        XCTAssertNotNil(timezone.value as? String)
+        timezone.click()
+        let search = app.searchFields["onboarding-timezone-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        let city = String(id.split(separator: "/").last ?? "")
+        pasteFixtureText(city, into: search, in: app)
+        let zone = app.buttons["onboarding-timezone-row-" + id]
+        XCTAssertTrue(zone.waitForExistence(timeout: 5), id)
+        zone.click()
+        app.buttons["onboarding-timezone-choose"].click()
+        XCTAssertTrue((timezone.value as? String)?.contains(id) == true)
+    }
+
+    @MainActor private func pasteFixtureText(_ text: String, into field: XCUIElement, in app: XCUIApplication) {
+        // Pasting makes the fixture independent of the current input method.
+        field.click()
+        let pasteboard = NSPasteboard.general
+        let previous = (pasteboard.pasteboardItems ?? []).map { item in
+            let copy = NSPasteboardItem()
+            for type in item.types {
+                if let data = item.data(forType: type) { copy.setData(data, forType: type) }
+            }
+            return copy
+        }
+        pasteboard.clearContents()
+        let pasted = pasteboard.setString(text, forType: .string)
+        let fixtureChangeCount = pasteboard.changeCount
+        defer {
+            if pasteboard.changeCount == fixtureChangeCount {
+                pasteboard.clearContents()
+                if !previous.isEmpty { pasteboard.writeObjects(previous) }
+            }
+        }
+        XCTAssertTrue(pasted)
+        app.typeKey("v", modifierFlags: [.command])
+        XCTAssertEqual(field.value as? String, text)
     }
 
     @MainActor private func assertOverview(_ app: XCUIApplication, summary: String) {
@@ -87,6 +135,65 @@ final class OnboardingUITests: XCTestCase {
         defer { app.terminate() }
         assertOverview(app, summary: "overview-empty")
         try capture(app, "05-reopened-overview")
+    }
+
+    @MainActor func testCreateWithLedgerTimeZone() throws {
+        let app = try start()
+        defer { app.terminate() }
+        app.activate()
+        let create = app.buttons["onboarding-create"]
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        create.click()
+        let household = app.textFields["onboarding-household"]
+        XCTAssertTrue(household.waitForExistence(timeout: 6))
+        pasteFixtureText("Synthetic Timezone QA", into: household, in: app)
+        let owner = app.textFields["onboarding-member-0"]
+        pasteFixtureText("Synthetic Owner", into: owner, in: app)
+        NSLog("TIMEZONE_QA opened creation form and entered the synthetic household")
+        let submit = app.buttons["onboarding-submit"]
+        let day = app.staticTexts["onboarding-history-date"]
+        chooseTimeZone("Pacific/Kiritimati", in: app)
+        XCTAssertTrue(day.exists)
+        let eastToday = displayedText(day)
+        XCTAssertFalse(eastToday.isEmpty)
+        chooseTimeZone("Pacific/Honolulu", in: app)
+        XCTAssertTrue(day.exists)
+        let westToday = displayedText(day)
+        XCTAssertFalse(westToday.isEmpty)
+        XCTAssertNotEqual(westToday, eastToday)
+        NSLog("TIMEZONE_QA default date followed the selected time zone from %@ to %@", eastToday, westToday)
+        chooseTimeZone("Pacific/Kiritimati", in: app)
+        XCTAssertEqual(displayedText(day), eastToday)
+        element(app, "onboarding-choose-start-date").click()
+        chooseTimeZone("Pacific/Honolulu", in: app)
+        let future = element(app, "onboarding-history-future")
+        XCTAssertTrue(future.waitForExistence(timeout: 5))
+        XCTAssertTrue(displayedText(future).contains(eastToday))
+        XCTAssertFalse(submit.isEnabled)
+        NSLog("TIMEZONE_QA manual date retained and future submission blocked")
+        element(app, "onboarding-use-today").click()
+        XCTAssertFalse(future.exists)
+        XCTAssertTrue(submit.isEnabled)
+        chooseTimeZone("Asia/Singapore", in: app)
+        XCTAssertTrue(day.exists)
+        element(app, "onboarding-choose-start-date").click()
+        submit.click()
+        assertOverview(app, summary: "overview-empty")
+        NSLog("TIMEZONE_QA Singapore ledger created and opened")
+    }
+
+    @MainActor func testReopenWithReadOnlyLedgerTimeZone() throws {
+        let app = try start()
+        defer { app.terminate() }
+        app.activate()
+        assertOverview(app, summary: "overview-empty")
+        app.buttons["sidebar-settings"].click()
+        let timezone = app.staticTexts["settings-timezone"]
+        XCTAssertTrue(timezone.waitForExistence(timeout: 8))
+        XCTAssertEqual(displayedText(timezone), "Asia/Singapore")
+        XCTAssertFalse(app.buttons["settings-timezone"].exists)
+        XCTAssertFalse(app.popUpButtons["settings-timezone"].exists)
+        NSLog("TIMEZONE_QA reopened ledger shows read-only Asia/Singapore in Settings")
     }
 
     @MainActor func testUnreadableLedgerShowsStartupError() throws {

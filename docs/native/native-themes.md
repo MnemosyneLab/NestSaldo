@@ -4,7 +4,7 @@ Wails applies independent appearance and accent preferences in `frontend/src/hoo
 
 ## Settings and compatibility
 
-General Settings offers System Default, Deep Indigo, Mist Violet, Warm Copper and Glacier Blue. Each theme card previews selection, a primary button and a chart line. The existing Save and Discard actions manage the draft. Saving applies and persists the theme together with any other edited preferences.
+General Settings offers window previews for Light, Dark and System appearance. The System preview shows both appearances. The separate color swatches offer System Default, Deep Indigo, Mist Violet, Warm Copper and Glacier Blue. Appearance and accent changes apply and persist immediately, using the same preferences as the sidebar. Save and Discard manage the other pending edits.
 
 | Stored accent ID | Presentation |
 | --- | --- |

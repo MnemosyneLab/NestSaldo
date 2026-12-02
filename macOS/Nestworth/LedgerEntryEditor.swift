@@ -374,12 +374,12 @@ struct LedgerEntryEditor: View {
             } else if let start = calendar.day(options.historyStartDate), let today = calendar.day(options.today), start <= today {
                 VStack(alignment: .leading, spacing: 9) {
                     row(.date) {
-                        DatePicker(strings.ledger("entry.date"), selection: Binding(
+                        LedgerCivilDateField(title: strings.ledger("entry.date"), date: Binding(
                             get: { calendar.calendar.startOfDay(for: draft.date) },
                             set: { draft.date = $0; draft.exactTime = nil }
-                        ), in: start...today, displayedComponents: .date)
+                        ), bounds: start...today, dates: calendar, locale: strings.locale,
+                           accessibilityID: "ledger-entry-date")
                         .focused($focused, equals: .date)
-                        .accessibilityIdentifier("ledger-entry-date")
                     }
                     row(.time) {
                         let label = strings.ledger("entry.time")
@@ -399,10 +399,6 @@ struct LedgerEntryEditor: View {
                         Button(strings.ledger("entry.clearDateTime")) { useNow() }
                             .buttonStyle(.link)
                             .accessibilityIdentifier("ledger-entry-now")
-                        Spacer()
-                        Text(options.timezone)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
                     }
                 }
                 .environment(\.calendar, calendar.calendar)
@@ -705,7 +701,7 @@ struct LedgerEntryEditor: View {
     private func timestamp(_ value: String, calendar: LedgerCalendar) -> String {
         guard let date = Self.instant(value) else { return value }
         let instant = strings.civilDate(calendar.label(date)) + " " + Self.clock(date, calendar: calendar)
-        return strings.text(.joinedDetails, instant, options.timezone)
+        return instant
     }
 
     private func useNow() {

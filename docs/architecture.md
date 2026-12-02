@@ -31,6 +31,6 @@ A native backup includes the SQLite configuration and its provider credentials.
 On restore, the native host preserves the verified archive and safety copy.
 Before it starts services against the installed ledger, it removes the archived
 MCP listener authorization from that ledger. Provider keys and operation
-receipts follow the restored data. External MCP stays disabled until a user
-enables access in Settings, which creates a new connection identity and bearer.
-Ordinary restarts without a restore still honor the current host authorization.
+receipts follow the restored data. External MCP stays disabled after restore. Settings independently manages the
+client authorization and the local listener. Ordinary restarts honor the saved
+listener preference and authorization.

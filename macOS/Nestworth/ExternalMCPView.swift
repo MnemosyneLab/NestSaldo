@@ -11,8 +11,8 @@ struct SettingsMCPView: View {
     @State private var statusFailed = false
     @State private var operationsFailed = false
     @State private var actionError: String?
-    @State private var selected: ExternalMCPAccess?
     @State private var confirmedAction: Confirmation?
+    @State private var expanded = false
     @State private var configuration: String?
     @State private var copied = false
     @State private var busy = false
@@ -20,11 +20,10 @@ struct SettingsMCPView: View {
     @State private var visible = false
 
     private enum Confirmation: String, Identifiable {
-        case write, disable, replaceCredential
+        case write, revoke, regenerate
         var id: Self { self }
     }
     private func t(_ key: String) -> String { strings.catalog("catalog.mcp." + key) }
-    private var mode: ExternalMCPAccess { selected ?? status?.mode ?? .readOnly }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -33,9 +32,9 @@ struct SettingsMCPView: View {
                 Label(t("loadFailed"), systemImage: "exclamationmark.triangle")
                 Button(strings.text(.retry)) { generation += 1 }
             } else if let status {
-                connectionPanel(status)
-                permissionsPanel(status)
-                if let configuration, status.running { configurationPanel(configuration) }
+                authorizationPanel(status)
+                servicePanel(status)
+                configurationPanel(status)
                 if let actionError {
                     Text(t(actionError)).foregroundStyle(.red).accessibilityIdentifier("mcp-action-error")
                 }
@@ -44,15 +43,16 @@ struct SettingsMCPView: View {
             }
             activityPanel
         }
-        .frame(maxWidth: 850, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear { visible = true }
         .onDisappear {
             visible = false
-            configuration = nil
-            copied = false
+            hideConfiguration()
             confirmedAction = nil
             if busy { parentBusy.wrappedValue = false }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { hideConfiguration() }
         }
         .task(id: PollKey(generation: generation, foreground: scenePhase == .active)) {
             guard scenePhase == .active else { return }
@@ -65,16 +65,17 @@ struct SettingsMCPView: View {
             switch confirmation {
             case .write:
                 Alert(title: Text(t("allowWrite")), message: Text(t("writeConfirmation")),
-                      primaryButton: .default(Text(t("allowWrite"))) { configure(.readWrite) },
+                      primaryButton: .default(Text(t("allowWrite"))) { manage(.permission(.readWrite)) },
                       secondaryButton: .cancel(Text(t("cancel"))))
-            case .disable:
-                Alert(title: Text(t("disable")), message: Text(t("disableHelp")),
-                      primaryButton: .destructive(Text(t("disable"))) { configure(nil) },
+            case .revoke:
+                Alert(title: Text(t("revoke")), message: Text(t("revokeHelp")),
+                      primaryButton: .destructive(Text(t("revoke"))) { manage(.revoke) },
                       secondaryButton: .cancel(Text(t("cancel"))))
-            case .replaceCredential:
-                Alert(title: Text(t("apply")), message: Text(t("permissionChangeHelp")),
-                      primaryButton: .default(Text(t("apply"))) { configure(.readOnly) },
-                      secondaryButton: .cancel(Text(t("cancel"))))
+            case .regenerate:
+                Alert(title: Text(t("regenerate")), message: Text(t("regenerateHelp")),
+                      primaryButton: .destructive(Text(t("regenerate"))) {
+                          if let status { manage(.issue(status.mode)) }
+                      }, secondaryButton: .cancel(Text(t("cancel"))))
             }
         }
     }
@@ -84,10 +85,48 @@ struct SettingsMCPView: View {
         let foreground: Bool
     }
 
-    private func connectionPanel(_ status: ExternalMCPStatus) -> some View {
+    private func authorizationPanel(_ status: ExternalMCPStatus) -> some View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 10) {
-                Text(t("localConnection")).font(.headline)
+                Text(t("authorization")).font(.headline)
+                if status.authorized {
+                    Picker(t("permission"), selection: Binding(get: { self.status?.mode ?? status.mode }, set: { mode in
+                        guard mode != self.status?.mode else { return }
+                        if mode == .readWrite { confirmedAction = .write }
+                        else { manage(.permission(.readOnly)) }
+                    })) {
+                        Text(t("readOnly")).tag(ExternalMCPAccess.readOnly)
+                        Text(t("readWrite")).tag(ExternalMCPAccess.readWrite)
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("mcp-permission")
+                    Text(t(status.mode == .readOnly ? "readHelp" : "writeHelp")).foregroundStyle(.secondary)
+                    Text(t("permissionKeepsToken")).font(.callout).foregroundStyle(.secondary)
+                    HStack {
+                        Button(t("regenerate")) { confirmedAction = .regenerate }
+                            .accessibilityIdentifier("mcp-regenerate-authorization")
+                        Button(t("revoke"), role: .destructive) { confirmedAction = .revoke }
+                            .accessibilityIdentifier("mcp-revoke-authorization")
+                    }
+                } else {
+                    Text(t("noAuthorization")).foregroundStyle(.secondary)
+                    Button(t("createAuthorization")) { manage(.issue(.readOnly)) }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("mcp-create-authorization")
+                }
+            }
+        }
+        .disabled(busy)
+    }
+
+    private func servicePanel(_ status: ExternalMCPStatus) -> some View {
+        SectionPanel {
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle(t("service"), isOn: Binding(get: { self.status?.enabled ?? status.enabled },
+                                                  set: { manage(.service($0)) }))
+                    .toggleStyle(.switch)
+                    .font(.headline)
+                    .accessibilityIdentifier("mcp-service")
                 StatusBadge(label: t(status.running ? "running" : "stopped"),
                             symbol: status.running ? "circle.fill" : "circle",
                             tone: status.running ? .success : .neutral)
@@ -95,71 +134,89 @@ struct SettingsMCPView: View {
                 if let error = status.error {
                     Text(t(errorKey(error))).foregroundStyle(.red)
                 }
+                if status.enabled && !status.running {
+                    Button(strings.text(.retry)) { manage(.service(true)) }
+                }
                 if status.running {
-                    LabeledContent(t("endpoint")) {
-                        Text(status.endpoint).font(.callout.monospaced()).textSelection(.enabled)
-                            .accessibilityIdentifier("mcp-endpoint")
-                    }
-                    DisclosureGroup(t("connectionDetails")) {
-                        LabeledContent(t("instance")) {
-                            Text(status.instanceId).font(.caption.monospaced()).textSelection(.enabled)
+                    Text(t(status.authorized ? "keepOpen" : "serviceWithoutAuthorization"))
+                        .font(.callout).foregroundStyle(.secondary)
+                } else if status.configurationAvailable {
+                    Text(t("serviceKeepsToken")).font(.callout).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .disabled(busy)
+    }
+
+    private func configurationPanel(_ status: ExternalMCPStatus) -> some View {
+        SectionPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    Button {
+                        if expanded {
+                            hideConfiguration()
+                        } else {
+                            expanded = true
+                            if status.configurationAvailable { reveal() }
                         }
+                    } label: {
+                        Label {
+                            Text(t("connectionLabel")).font(.headline)
+                        } icon: {
+                            Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 12)
+                                .accessibilityHidden(true)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    if configuration == nil {
-                        Button(t("showConnection"), action: reveal)
-                            .accessibilityIdentifier("mcp-show")
-                    }
-                    Text(t("keepOpen")).font(.callout).foregroundStyle(.secondary)
-                    Button(t("disable")) { confirmedAction = .disable }
-                        .accessibilityIdentifier("mcp-disable")
-                }
-            }
-        }
-        .disabled(busy)
-    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(t(expanded ? "configurationExpanded" : "configurationCollapsed"))
+                    .accessibilityIdentifier("mcp-configuration")
 
-    private func permissionsPanel(_ status: ExternalMCPStatus) -> some View {
-        SectionPanel {
-            VStack(alignment: .leading, spacing: 10) {
-                Picker(t("permission"), selection: Binding(get: { mode }, set: { selected = $0 })) {
-                    Text(t("readOnly")).tag(ExternalMCPAccess.readOnly)
-                    Text(t("readWrite")).tag(ExternalMCPAccess.readWrite)
-                }
-                .pickerStyle(.menu)
-                .accessibilityIdentifier("mcp-permission")
-                Text(t(mode == .readOnly ? "readHelp" : "writeHelp")).foregroundStyle(.secondary)
-                if !status.running || mode != status.mode {
-                    if status.running { Text(t("permissionChangeHelp")).font(.callout).foregroundStyle(.secondary) }
-                    Button(t(status.running ? "apply" : "enable")) {
-                        if mode == .readWrite { confirmedAction = .write }
-                        else if status.running { confirmedAction = .replaceCredential }
-                        else { configure(.readOnly) }
+                    if expanded, let configuration {
+                        let title = t(copied ? "copied" : "copy")
+                        Button {
+                            let pasteboard = NSPasteboard.general
+                            pasteboard.clearContents()
+                            copied = pasteboard.setString(configuration, forType: .string)
+                            actionError = copied ? nil : "copyFailed"
+                        } label: {
+                            Label(title, systemImage: copied ? "checkmark" : "document.on.document")
+                                .labelStyle(.iconOnly)
+                                .frame(minWidth: 18)
+                        }
+                        .buttonStyle(.bordered)
+                        .help(title)
+                        .accessibilityLabel(title)
+                        .accessibilityIdentifier("mcp-copy")
+                        .disabled(busy)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("mcp-enable-apply")
                 }
-            }
-        }
-        .disabled(busy)
-    }
-
-    private func configurationPanel(_ json: String) -> some View {
-        SectionPanel {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(t("connectionLabel")).font(.headline)
-                Text(json).font(.caption.monospaced()).textSelection(.enabled)
-                    .privacySensitive()
-                Text(t("secretHelp")).font(.callout).foregroundStyle(.secondary)
-                HStack {
-                    Button(t(copied ? "copied" : "copy")) {
-                        let pasteboard = NSPasteboard.general
-                        pasteboard.clearContents()
-                        copied = pasteboard.setString(json, forType: .string)
-                        actionError = copied ? nil : "copyFailed"
+                if expanded {
+                    if let configuration {
+                        ScrollView(.horizontal) {
+                            Text(configuration)
+                                .font(.callout.monospaced())
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: true, vertical: true)
+                                .privacySensitive()
+                                .accessibilityIdentifier("mcp-configuration-json")
+                                .padding(12)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                        Text(t("secretHelp")).font(.callout).foregroundStyle(.secondary)
+                    } else if !status.configurationAvailable {
+                        Text(t(status.authorized ? "configurationNeedsStart" : "configurationNeedsAuthorization"))
+                            .foregroundStyle(.secondary)
+                    } else if busy {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button(strings.text(.retry), action: reveal)
                     }
-                    .accessibilityIdentifier("mcp-copy")
-                    Button(t("hide")) { configuration = nil; copied = false }
-                        .accessibilityIdentifier("mcp-hide")
                 }
             }
         }
@@ -218,17 +275,15 @@ struct SettingsMCPView: View {
         do {
             let latest = try await ExternalMCPClient.status(paths)
             guard !Task.isCancelled, !busy else { return }
-            if !latest.running || latest.mode != status?.mode || latest.instanceId != status?.instanceId {
-                configuration = nil
-                copied = false
+            if (status?.authorized == true && !latest.authorized) || latest.instanceId != status?.instanceId {
+                hideConfiguration()
             }
             status = latest
             statusFailed = false
         } catch {
             guard !Task.isCancelled, !busy else { return }
             statusFailed = true
-            configuration = nil
-            copied = false
+            hideConfiguration()
         }
         do {
             let recent = try await ExternalMCPClient.recent(paths)
@@ -240,21 +295,34 @@ struct SettingsMCPView: View {
         }
     }
 
-    private func configure(_ access: ExternalMCPAccess?) {
+    private func manage(_ change: ExternalMCPClient.Change) {
         run {
-            let latest = try await ExternalMCPClient.configure(paths, access: access)
-            if visible {
-                status = latest
-                statusFailed = false
-                selected = nil
+            let latest = try await ExternalMCPClient.manage(paths, change)
+            guard visible else { return }
+            switch change {
+            case .issue, .revoke: hideConfiguration()
+            case .service, .permission: break
+            }
+            let becameAvailable = latest.configurationAvailable && status?.configurationAvailable != true
+            status = latest
+            statusFailed = false
+            if expanded && becameAvailable {
+                let value = try await ExternalMCPClient.connection(paths)
+                if visible && expanded { configuration = value }
             }
         }
+    }
+
+    private func hideConfiguration() {
+        expanded = false
+        configuration = nil
+        copied = false
     }
 
     private func reveal() {
         run {
             let value = try await ExternalMCPClient.connection(paths)
-            if visible { configuration = value }
+            if visible && expanded { configuration = value }
         }
     }
 
@@ -263,8 +331,6 @@ struct SettingsMCPView: View {
         busy = true
         parentBusy.wrappedValue = true
         actionError = nil
-        configuration = nil
-        copied = false
         generation += 1
         Task { @MainActor in
             defer {

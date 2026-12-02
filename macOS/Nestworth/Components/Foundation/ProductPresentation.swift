@@ -1,5 +1,26 @@
 import SwiftUI
 
+enum MainPageLayout {
+    static let maximumWidth: CGFloat = 1320
+    static let inset: CGFloat = 20
+}
+
+struct FullWidthDisclosureStyle: DisclosureGroupStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        // Keep the native disclosure control and its accessibility semantics.
+        // The label owns the extra hit area beside the native arrow.
+        DisclosureGroup(isExpanded: configuration.$isExpanded) {
+            configuration.content.disclosureGroupStyle(self)
+        } label: {
+            configuration.label
+                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture { configuration.isExpanded.toggle() }
+        }
+        .disclosureGroupStyle(.automatic)
+    }
+}
+
 enum ProductTone {
     case success, warning, loss, neutral
 

@@ -11,6 +11,7 @@ struct CategoryBarChart: View {
     let strings: AppLocalization
     @Binding var selection: String?
     @Environment(\.themePalette) private var palette
+    @State private var hover: ChartHover?
 
     @ViewBuilder
     var body: some View {
@@ -23,8 +24,10 @@ struct CategoryBarChart: View {
                 .chartYScale(domain: Array(categories.reversed()))
                 .chartXAxis { numberAxis }
                 .chartYAxis { categoryAxis(labels) }
-                .onChartPlotTap { proxy, location in
-                    selection = proxy.value(atY: location.y, as: String.self)
+                .chartPlotInteractions(hover: $hover, detail: { proxy, location in
+                    row(at: proxy.value(atY: location.y, as: String.self))?.hoverDetail(strings)
+                }) { proxy, location in
+                    selection = row(at: proxy.value(atY: location.y, as: String.self))?.id
                 }
                 .frame(height: CGFloat(max(180, rows.count * 27 + 32)))
                 .accessibilityIdentifier("catalog-category-bar-chart")
@@ -34,12 +37,18 @@ struct CategoryBarChart: View {
                 .chartYScale(domain: .automatic(includesZero: true))
                 .chartXAxis { categoryAxis(labels) }
                 .chartYAxis { numberAxis }
-                .onChartPlotTap { proxy, location in
-                    selection = proxy.value(atX: location.x, as: String.self)
+                .chartPlotInteractions(hover: $hover, detail: { proxy, location in
+                    row(at: proxy.value(atX: location.x, as: String.self))?.hoverDetail(strings)
+                }) { proxy, location in
+                    selection = row(at: proxy.value(atX: location.x, as: String.self))?.id
                 }
                 .frame(height: 205)
                 .accessibilityIdentifier("catalog-category-bar-chart")
         }
+    }
+
+    private func row(at id: String?) -> FinancialChartRow? {
+        rows.first { $0.id == id }
     }
 
     private var chart: some View {
@@ -58,7 +67,8 @@ struct CategoryBarChart: View {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 if let value = row.coordinate {
                     Plot { mark(row, value: value) }
-                        .foregroundStyle(CategoryChartStyle.tint(row, color: palette.categorySeries(index), selection: selection))
+                        .foregroundStyle(CategoryChartStyle.tint(row, color: palette.categorySeries(index),
+                                                                 selection: hover?.detail.id ?? selection))
                         .annotation(position: .overlay) {
                             if row.state == .provisional {
                                 Image(systemName: "clock.fill")
@@ -102,8 +112,8 @@ struct CategoryBarChart: View {
     }
 
     private func categoryAxis(_ labels: [String: String]) -> some AxisContent {
-        AxisMarks { value in
-            AxisValueLabel {
+        AxisMarks(position: orientation == .horizontal ? .leading : .bottom) { value in
+            AxisValueLabel(centered: true) {
                 if let id = value.as(String.self), let label = labels[id] {
                     Text(label)
                         .lineLimit(1)
@@ -122,6 +132,7 @@ struct CategoryDonutChart: View {
     let strings: AppLocalization
     @Binding var selection: String?
     @Environment(\.themePalette) private var palette
+    @State private var hover: ChartHover?
 
     private typealias Slice = CategoryDonutPlot.Slice
 
@@ -159,18 +170,20 @@ struct CategoryDonutChart: View {
             SectorMark(angle: .value(strings.text(.composition), slice.sectorSize),
                        innerRadius: .ratio(0.60), angularInset: 1.4)
                 .cornerRadius(3)
-                .foregroundStyle(CategoryChartStyle.tint(slice.row, color: palette.categorySeries(index), selection: selection))
+                .foregroundStyle(CategoryChartStyle.tint(slice.row, color: palette.categorySeries(index),
+                                                         selection: hover?.detail.id ?? selection))
                 .accessibilityLabel(slice.row.label)
                 .accessibilityValue(CategoryChartStyle.valueLabel(slice.row, strings: strings))
         }
         .frame(height: 200)
-        .onChartPlotTap { proxy, location in
-            let size = proxy.plotSize
-            let radius = min(size.width, size.height) / 2
-            let distance = hypot(location.x - size.width / 2, location.y - size.height / 2)
-            guard distance > radius * 0.6, distance < radius else { return }
-            let value = proxy.value(atAngle: proxy.angle(at: location), as: Double.self)
-            selection = id(at: value, in: slices)
+        .chartPlotInteractions(hover: $hover, detail: { proxy, location in
+            guard let slice = slice(at: location, proxy: proxy, in: slices) else { return nil }
+            let total = slices.reduce(0) { $0 + $1.sectorSize }
+            let share = (slice.sectorSize / total).formatted(.percent.precision(.fractionLength(0...2)).locale(strings.locale))
+            let row = slice.row.hoverDetail(strings)
+            return .init(id: row.id, title: row.title, lines: [slice.row.hoverValue(strings), share, strings.text(slice.row.state.label)])
+        }) { proxy, location in
+            if let slice = slice(at: location, proxy: proxy, in: slices) { selection = slice.id }
         }
         .accessibilityIdentifier("catalog-category-donut-chart")
     }
@@ -191,7 +204,7 @@ struct CategoryDonutChart: View {
                     }
                 } icon: {
                     Circle()
-                        .fill(CategoryChartStyle.tint(slice.row, color: palette.categorySeries(index), selection: selection))
+                        .fill(CategoryChartStyle.tint(slice.row, color: palette.categorySeries(index), selection: hover?.detail.id ?? selection))
                         .frame(width: 8, height: 8)
                 }
             }
@@ -204,14 +217,22 @@ struct CategoryDonutChart: View {
         }
     }
 
-    private func id(at angle: Double?, in slices: [Slice]) -> String? {
-        guard let angle, angle >= 0 else { return nil }
+    private func slice(at location: CGPoint, proxy: ChartProxy, in slices: [Slice]) -> Slice? {
+        let size = proxy.plotSize
+        let radius = min(size.width, size.height) / 2
+        let distance = hypot(location.x - size.width / 2, location.y - size.height / 2)
+        guard distance > radius * 0.6, distance < radius,
+              let angle = proxy.value(atAngle: proxy.angle(at: location), as: Double.self), angle >= 0 else { return nil }
         var end = 0.0
+        let gap = slices.count > 1 ? slices.reduce(0) { $0 + $1.sectorSize } * 1.4 / (2 * .pi * distance) : 0
         for slice in slices {
+            let start = end
             end += slice.sectorSize
-            if angle < end { return slice.id }
+            if angle <= end {
+                return angle - start >= gap && end - angle >= gap ? slice : nil
+            }
         }
-        return angle == end ? slices.last?.id : nil
+        return nil
     }
 }
 

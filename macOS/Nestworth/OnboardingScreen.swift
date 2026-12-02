@@ -6,13 +6,14 @@ enum OnboardingClient {
         let householdName: String
         let baseCurrency: String
         let memberNames: [String]
-        let historyStartDate: String?
+        let timezone: String
+        let historyStartDate: String
     }
 
     static func create(_ paths: LedgerPaths, household: String, currency: String,
-                       members: [String], startDate: String?) async throws {
+                       members: [String], timezone: String, startDate: String) async throws {
         let request = Request(householdName: household, baseCurrency: currency,
-                              memberNames: members, historyStartDate: startDate)
+                              memberNames: members, timezone: timezone, historyStartDate: startDate)
         let json = try String(decoding: JSONEncoder().encode(request), as: UTF8.self)
         try await BridgeClient.withManagement(paths: paths) { handle in
             var response = nw_buffer()
@@ -23,14 +24,31 @@ enum OnboardingClient {
     }
 }
 
+struct OnboardingDates {
+    // The picker carries civil labels in a neutral calendar. Go resolves the
+    // submitted label to the start of the day in the selected ledger zone.
+    static let pickerCalendar = LedgerCalendar(timeZone: .gmt)
+
+    let today: String
+    let selectedDay: String?
+    var startDay: String { selectedDay ?? today }
+    var isFuture: Bool { startDay > today }
+
+    init(timeZone: TimeZone, selectedDay: String?, now: Date) {
+        today = LedgerCalendar(timeZone: timeZone).label(now)
+        self.selectedDay = selectedDay
+    }
+}
+
 struct OnboardingScreen: View {
     let paths: LedgerPaths
     let setup: LedgerStartup.Setup
     let strings: AppLocalization
+    @Binding var language: AppLanguage
     let reopen: () async -> Void
 
     private enum Step { case welcome, create }
-    private enum Field: Hashable { case household, member(UUID), currency, history }
+    private enum Field: Hashable { case household, member(UUID), currency, timezone, history }
     private struct Member: Identifiable {
         let id = UUID()
         var name = ""
@@ -40,7 +58,8 @@ struct OnboardingScreen: View {
     @State private var household = ""
     @State private var members = [Member()]
     @State private var currency: String?
-    @State private var startDate: Date?
+    @State private var timezone: String
+    @State private var selectedDay: String?
     @State private var optionsOpen = false
     @State private var busy = false
     @State private var issue: String?
@@ -50,13 +69,15 @@ struct OnboardingScreen: View {
     @FocusState private var focus: Field?
     @AccessibilityFocusState private var issueFocused: Bool
 
-    init(paths: LedgerPaths, setup: LedgerStartup.Setup, strings: AppLocalization,
+    init(paths: LedgerPaths, setup: LedgerStartup.Setup, strings: AppLocalization, language: Binding<AppLanguage>,
          reopen: @escaping () async -> Void) {
         self.paths = paths
         self.setup = setup
         self.strings = strings
+        _language = language
         self.reopen = reopen
         _currency = State(initialValue: setup.currency)
+        _timezone = State(initialValue: setup.timezone)
     }
 
     var body: some View {
@@ -65,7 +86,8 @@ struct OnboardingScreen: View {
                 Group {
                     switch step {
                     case .welcome: welcome
-                    case .create: form
+                    case .create:
+                        TimelineView(.periodic(from: .now, by: 30)) { _ in form(dates(now: .now)) }
                     }
                 }
                 .frame(maxWidth: 450)
@@ -77,6 +99,21 @@ struct OnboardingScreen: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Picker(strings.text(.language), selection: $language) {
+                ForEach(AppLanguage.allCases, id: \.self) { option in
+                    Text(strings.text(option.menuKey)).tag(option)
+                }
+            }
+            .fixedSize()
+            .accessibilityIdentifier("onboarding-language")
+            .disabled(busy)
+            .padding(.horizontal, 28)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .background(Color(nsColor: .windowBackgroundColor))
+        }
+        .onChange(of: language) { clearIssue() }
         .sheet(item: $preview) { candidate in
             RestoreReview(preview: candidate, strings: strings, busy: busy, firstRun: true,
                           cancel: { discard(candidate) }, install: { word, acknowledged, chrome, format in
@@ -141,7 +178,7 @@ struct OnboardingScreen: View {
 #endif
     }
 
-    private var form: some View {
+    private func form(_ dates: OnboardingDates) -> some View {
         VStack(alignment: .leading, spacing: 18) {
             Text(strings.text(.onboardingCreate))
                 .font(.largeTitle.weight(.semibold))
@@ -176,6 +213,8 @@ struct OnboardingScreen: View {
                     }
                 }
 
+                timezoneField
+                history(dates)
                 DisclosureGroup(isExpanded: $optionsOpen) {
                     VStack(alignment: .leading, spacing: 12) {
                         ForEach($members) { $member in
@@ -191,8 +230,6 @@ struct OnboardingScreen: View {
                             Label(strings.text(.onboardingAddMember), systemImage: "plus")
                         }
                         .accessibilityIdentifier("onboarding-add-member")
-                        Divider()
-                        history
                     }
                     .padding(.top, 10)
                 } label: {
@@ -215,6 +252,7 @@ struct OnboardingScreen: View {
                 Button(strings.text(.onboardingCreate), action: create)
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("onboarding-submit")
+                    .disabled(dates.isFuture)
             }
             .controlSize(.large)
             .disabled(busy)
@@ -273,24 +311,66 @@ struct OnboardingScreen: View {
         }
     }
 
-    private var history: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            DatePicker(strings.text(.onboardingHistoryDate), selection: Binding(
-                get: { startDate ?? setup.today },
-                set: { startDate = $0; clearIssue(at: .history) }
-            ), in: ...setup.today, displayedComponents: .date)
-            .environment(\.calendar, setup.calendar.calendar)
-            .environment(\.timeZone, setup.calendar.calendar.timeZone)
-            .focused($focus, equals: .history)
-            .accessibilityIdentifier("onboarding-history-date")
-            if startDate != nil {
+    private var timezoneField: some View {
+        let title = strings.preference("timezone")
+        let identifiers = Set(TimeZone.knownTimeZoneIdentifiers + [setup.timezone, "UTC"])
+        let options = identifiers.sorted().compactMap { id -> EntitySearchOption? in
+            guard let zone = TimeZone(identifier: id) else { return nil }
+            return EntitySearchOption(id: id, title: id, detail: zone.localizedName(for: .generic, locale: strings.locale) ?? id)
+        }
+        return VStack(alignment: .leading, spacing: 5) {
+            Text(title).accessibilityHidden(true)
+            EntitySearchPicker(title: title, options: options, selection: Binding(
+                get: { timezone },
+                set: { if let zone = $0 { timezone = zone; clearIssue() } }
+            ), strings: strings, accessibilityID: "onboarding-timezone",
+               searchPrompt: strings.preference("searchTimezones"),
+               resultsLabel: strings.preference("timezoneResults"), allowsClearing: false)
+            .focused($focus, equals: .timezone)
+            inlineIssue(at: .timezone)
+        }
+    }
+
+    private func dates(now: Date) -> OnboardingDates {
+        let zone = TimeZone(identifier: timezone) ?? setup.calendar.calendar.timeZone
+        return OnboardingDates(timeZone: zone, selectedDay: selectedDay, now: now)
+    }
+
+    private func history(_ dates: OnboardingDates) -> some View {
+        let civil = OnboardingDates.pickerCalendar
+        return VStack(alignment: .leading, spacing: 6) {
+            if selectedDay == nil {
+                LabeledContent(strings.text(.onboardingHistoryDate)) {
+                    Text(strings.civilDate(dates.today))
+                        .accessibilityIdentifier("onboarding-history-date")
+                }
+                Button(strings.text(.onboardingChooseStartDate)) {
+                    selectedDay = dates.today
+                    focus = .history
+                }
+                .buttonStyle(.link)
+                .accessibilityIdentifier("onboarding-choose-start-date")
+            } else if let today = civil.day(dates.today) {
+                if dates.isFuture {
+                    Text(strings.text(.onboardingHistoryFuture, strings.civilDate(dates.startDay)))
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("onboarding-history-future")
+                }
+                LedgerCivilDateField(title: strings.text(.onboardingHistoryDate), date: Binding(
+                    get: { (dates.isFuture ? nil : civil.day(dates.startDay)) ?? today },
+                    set: { selectedDay = civil.label($0); clearIssue(at: .history) }
+                ), bounds: .distantPast...today, dates: civil, locale: strings.locale,
+                   accessibilityID: "onboarding-history-date")
+                .focused($focus, equals: .history)
                 Button(strings.text(.onboardingUseToday)) {
-                    startDate = nil
+                    selectedDay = nil
                     clearIssue(at: .history)
-                }.buttonStyle(.link)
+                }
+                .buttonStyle(.link)
+                .accessibilityIdentifier("onboarding-use-today")
             }
-            let zone = setup.calendar.calendar.timeZone
-            Text(strings.text(.onboardingHistoryHelp, zone.localizedName(for: .generic, locale: strings.locale) ?? setup.timezone))
+            Text(strings.text(.onboardingHistoryHelp))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -316,7 +396,8 @@ struct OnboardingScreen: View {
     }
 
     private func create() {
-        guard !busy else { return }
+        let dates = dates(now: .now)
+        guard !busy, !dates.isFuture else { return }
         clearIssue()
         busy = true
         let submitted = [members[0]] + members.dropFirst().filter {
@@ -324,12 +405,13 @@ struct OnboardingScreen: View {
         }
         let submittedName = household
         let submittedCurrency = currency ?? ""
-        let submittedStart = startDate.map(setup.calendar.label)
+        let submittedZone = timezone
+        let submittedStart = dates.startDay
         Task {
             defer { busy = false }
             do {
                 try await OnboardingClient.create(paths, household: submittedName, currency: submittedCurrency,
-                                                  members: submitted.map(\.name), startDate: submittedStart)
+                                                  members: submitted.map(\.name), timezone: submittedZone, startDate: submittedStart)
                 await reopen()
             } catch LedgerFailure.backend("conflict") {
                 await reopen()
@@ -348,9 +430,8 @@ struct OnboardingScreen: View {
         case "householdName": issueField = .household
         case "members": issueField = .member(members[0].id)
         case "baseCurrency", "currency": issueField = .currency
-        case "historyStartDate", "localDate":
-            issueField = .history
-            optionsOpen = true
+        case "timezone": issueField = .timezone
+        case "historyStartDate", "localDate": issueField = .history
         default:
             if failure.field.hasPrefix("memberNames."), let index = Int(failure.field.dropFirst("memberNames.".count)),
                members.indices.contains(index) {
@@ -364,6 +445,7 @@ struct OnboardingScreen: View {
             case .household: issue = strings.text(.onboardingHouseholdRequired)
             case .member: issue = strings.text(.onboardingMemberRequired)
             case .currency: issue = strings.text(.onboardingChooseCurrency)
+            case .timezone: issue = strings.text(.onboardingCreateError)
             case .history: issue = strings.text(.onboardingInvalidDate)
             case nil: issue = strings.text(.onboardingCreateError)
             }

@@ -311,9 +311,8 @@ struct WealthHistoryScreen: View {
                 }
             }
             .scrollTargetLayout()
-            .padding(16)
-            .frame(maxWidth: 1350)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(MainPageLayout.inset)
         }
         .scrollPosition(id: $navigation.scrollID, anchor: .top)
         .accessibilityIdentifier("wealth-history-page")
@@ -509,7 +508,7 @@ struct WealthHistoryScreen: View {
             Text(strings.history(day.current ? "currentTitle" : "closedTitle", strings.civilDate(date)))
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
-            Text(strings.historyTime(day.cutoffAt, timezone: result.timezone) + " · " + result.timezone)
+            Text(strings.historyTime(day.cutoffAt, timezone: result.timezone))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier(day.current ? "history-current-cutoff" : "history-closed-cutoff")
@@ -756,7 +755,8 @@ struct WealthHistoryScreen: View {
                                     else { navigation.expanded.insert(account.id) }
                                 } label: {
                                     Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                                        .frame(width: 16, height: 24)
+                                        .frame(width: 28, height: 32)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(strings.history(expanded ? "collapseAccount" : "expandAccount", account.name))
@@ -766,8 +766,8 @@ struct WealthHistoryScreen: View {
                         }
                         if expanded {
                             ForEach(members) { row in
-                                Divider().padding(.leading, 23)
-                                accountRow(row, result: result, child: true).padding(.leading, 23)
+                                Divider().padding(.leading, 35)
+                                accountRow(row, result: result, child: true).padding(.leading, 35)
                             }
                         }
                     }

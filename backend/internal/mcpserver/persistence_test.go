@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
@@ -61,7 +62,7 @@ func TestSQLiteUsesDatabaseConfigurationAndReceipts(t *testing.T) {
 	}
 	defer db.Close()
 	repo := sqlite.NewConfigurationRepository(db)
-	cfg := Config{Mode: ReadOnly, InstanceID: uuid.NewString(), Token: "saved-token", Port: 12345}
+	cfg := Config{Mode: ReadOnly, InstanceID: uuid.NewString(), Token: strings.Repeat("a", 64), Port: 12345}
 	connection := filepath.Join(legacy, "connection.json")
 	if err := writePrivateJSON(connection, cfg); err != nil {
 		t.Fatal(err)

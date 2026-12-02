@@ -78,9 +78,8 @@ struct DirectoryScreen: View {
                         ProgressView(strings.text(.ledgerLoading)).frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
-                .padding(20)
-                .frame(maxWidth: 1050)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .padding(MainPageLayout.inset)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .task(id: scope) { await load(paths: paths, scope: scope) }
                 .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in
                     if editing { pendingExternalRefresh = true } else { revision += 1 }

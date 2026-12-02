@@ -88,7 +88,18 @@ struct MarketQuote: Decodable, Sendable {
 
 struct MarketDetail: Decodable, Sendable {
     let instrumentQuote, fxQuote: MarketQuote?
+    let fxAvailability: FXAvailability?
     let series: MarketSeries
+}
+
+struct FXAvailability: Decodable, Sendable {
+    struct Range: Decodable, Sendable {
+        let start, end: String
+    }
+
+    let currentAvailable, openingMissing, needsManual, unavailable: Bool
+    let openingAnchor, pendingDate, nextCheckAt: String?
+    let openingWork, missing: [Range]?
 }
 
 struct MarketSeries: Decodable, Sendable {
@@ -109,6 +120,7 @@ struct MarketSyncRequest: Codable, Equatable, Sendable {
     var currencyB: String?
     var forceRecheck: Bool?
     var latestOnly: Bool?
+    var refreshLatest: Bool?
 }
 
 struct MarketBlocker: Decodable, Sendable {
@@ -261,6 +273,21 @@ enum MaintenanceClient {
     static func job(_ paths: LedgerPaths, id: String? = nil) async throws -> MarketJob? {
         let result: MarketJobResult = try await read(paths, MarketJobRequest(jobId: id), nw_market_sync_job)
         return result.job
+    }
+
+    static func fetchFX(_ paths: LedgerPaths, _ target: MarketTarget) async throws -> MarketJob {
+        var request = target.request
+        request.refreshLatest = true
+        let plan = try await review(paths, request)
+        let start = try await confirm(paths, plan)
+        guard !start.conflict else { throw LedgerFailure.backend(start.reason ?? "another_plan_running") }
+        var job = start.job
+        while job.running {
+            try await Task.sleep(for: .milliseconds(350))
+            guard let latest = try await self.job(paths, id: job.jobId) else { throw LedgerFailure.invalidResponse }
+            job = latest
+        }
+        return job
     }
 
     static func cancel(_ paths: LedgerPaths, id: String) async throws -> MarketJob? {

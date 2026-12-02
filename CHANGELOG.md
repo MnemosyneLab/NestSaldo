@@ -17,6 +17,14 @@
 - Keep local backups and market-price retrieval for configured instruments.
 - Adopt a Liquid Glass navigation sidebar and improve trend date labels
   in compact macOS windows.
+- Choose the ledger time zone when creating a ledger. Settings displays it
+  as read-only and the separate display time zone preference has been removed.
+- Separate external MCP authorization from the local service switch. Changing
+  permissions or stopping the service keeps existing client credentials.
+- Align native pages to a shared width on large windows, keep the empty ledger
+  state below its toolbar, and put MCP configuration copying in the card header.
+- Fetch exchange rates directly from a currency-pair detail and show separate
+  results for the current estimate, opening reference, and historical coverage.
 
 ### Removed
 

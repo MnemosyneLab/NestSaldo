@@ -57,12 +57,13 @@ type HistoryPersister interface {
 }
 
 type SyncRequest struct {
-	Scope        SyncScopeKind
-	InstrumentID string
-	CurrencyA    string
-	CurrencyB    string
-	ForceRecheck bool
-	LatestOnly   bool
+	Scope         SyncScopeKind
+	InstrumentID  string
+	CurrencyA     string
+	CurrencyB     string
+	ForceRecheck  bool
+	LatestOnly    bool
+	RefreshLatest bool
 }
 
 func (r SyncRequest) Normalized() SyncRequest {
@@ -80,7 +81,7 @@ func (r SyncRequest) Normalized() SyncRequest {
 func (r SyncRequest) Equivalent(other SyncRequest) bool {
 	a, b := r.Normalized(), other.Normalized()
 	return a.Scope == b.Scope && a.InstrumentID == b.InstrumentID && a.CurrencyA == b.CurrencyA && a.CurrencyB == b.CurrencyB &&
-		a.ForceRecheck == b.ForceRecheck && a.LatestOnly == b.LatestOnly
+		a.ForceRecheck == b.ForceRecheck && a.LatestOnly == b.LatestOnly && a.RefreshLatest == b.RefreshLatest
 }
 
 // SyncBlocker records a safe reason and optional evidence for one sync problem.
@@ -549,7 +550,7 @@ func (s *Service) planFXHistoryRanges(ctx context.Context, householdID domain.Ho
 	var blockers []SyncBlocker
 	origin := plan.OriginLocalDate
 	end := plan.LastFinalizedMarketDate
-	if origin == "" || end == "" || origin > end {
+	if origin == "" || end == "" {
 		return nil, nil
 	}
 	coverage, err := s.repository.ListFXHistoryCoverage(ctx, householdID)
@@ -560,12 +561,7 @@ func (s *Service) planFXHistoryRanges(ctx context.Context, householdID domain.Ho
 	if err != nil {
 		return nil, []SyncBlocker{newSyncBlocker(fx, string(domain.ErrUnavailable), "agent_fx_coverage")}
 	}
-	byPair := make(map[string]domain.FXHistoryCoverage, len(coverage))
-	for _, item := range coverage {
-		if strings.EqualFold(strings.TrimSpace(item.ProviderKey), providerKey) && item.SourcePolicyVersion == fxSourcePolicy(providerKey) {
-			byPair[fxPairKey(item.BaseCurrency, item.QuoteCurrency)] = item
-		}
-	}
+	byPair := providerFXCoverage(coverage, providerKey)
 	for _, preference := range prefs {
 		if preference.SourceKind != domain.QuoteSourceProvider {
 			continue
@@ -574,59 +570,13 @@ func (s *Service) planFXHistoryRanges(ctx context.Context, householdID domain.Ho
 			continue
 		}
 		pair := fxPairKey(preference.CurrencyA, preference.CurrencyB)
-		item := byPair[pair]
-		pairDetail := SyncItemProgress{TargetKey: "fx:" + pair, Label: pair, Provider: providerKey}
-		item.DailyReferenceDates = append(item.DailyReferenceDates, agentDates[pair]...)
-		start := origin
-		closes := make([]domain.OracleClose, 0, len(item.DailyReferenceDates))
-		for _, date := range item.DailyReferenceDates {
-			closes = append(closes, domain.OracleClose{MarketDate: date})
-		}
-		if anchor, missing := domain.FindOpeningAnchor(origin, closes); !missing && anchor != "" {
-			start = anchor
-		} else {
-			windowDays, _, windowErr := nextOpeningAnchorWindowForDates(item.DailyReferenceDates, item.NoObservationDates, origin)
-			if windowErr != nil {
-				blockers = append(blockers, newSyncBlocker(pairDetail, string(domain.ErrValidation), "invalid_origin"))
-				continue
-			}
-			if windowDays > 0 {
-				start, windowErr = openingAnchorWindowStart(origin, windowDays)
-				if windowErr != nil {
-					blockers = append(blockers, newSyncBlocker(pairDetail, string(domain.ErrValidation), "invalid_origin"))
-					continue
-				}
-			}
-		}
-		dates, dateErr := domain.InclusiveMarketDates(start, end)
-		if dateErr != nil {
-			blockers = append(blockers, newSyncBlocker(pairDetail, string(domain.ErrValidation), "invalid_range"))
+		status, availabilityErr := evaluateFXAvailability(plan, providerKey, byPair[pair], agentDates[pair], s.clock(), request.ForceRecheck)
+		if availabilityErr != nil {
+			detail := SyncItemProgress{TargetKey: "fx:" + pair, Label: pair, Provider: providerKey}
+			blockers = append(blockers, newSyncBlocker(detail, string(domain.ErrValidation), "invalid_range"))
 			continue
 		}
-		closeSet := indexStrings(item.DailyReferenceDates)
-		agentCloseSet := indexStrings(agentDates[pair])
-		if request.ForceRecheck {
-			closeSet = indexStrings(byPair[pair].DailyReferenceDates)
-		}
-		noObsSet := indexStrings(item.NoObservationDates)
-		fetchDates := make([]string, 0)
-		for _, date := range dates {
-			label := string(date)
-			if !request.ForceRecheck && hasString(agentCloseSet, label) {
-				continue
-			}
-			decision := domain.DecideHistoryFetch(domain.HistoryFetchInput{
-				Date: label, LastFinalized: end, Now: s.clock(), ForceRecheck: request.ForceRecheck,
-				HasClose: hasString(closeSet, label), CloseFetchedAt: item.DailyReferenceFetchedAt[label],
-				HasNoObservation: hasString(noObsSet, label), NoObservationExpiresAt: item.NoObservationExpiresAt[label], NoObservationHasExpiry: !item.NoObservationExpiresAt[label].IsZero(), NoObservationCheckedAt: item.NoObservationCheckedAt[label],
-			})
-			if decision.Action == domain.HistoryFetch {
-				fetchDates = append(fetchDates, label)
-			}
-		}
-		ranges := dateRangesFromDates(fetchDates)
-		capped := CapHistoryRanges(ranges, maxDays)
-		for _, item := range capped {
+		for _, item := range CapHistoryRanges(status.fetch, maxDays) {
 			tasks = append(tasks, fxHistoryTask{
 				identity: FXMarketIdentity{ProviderKey: providerKey, BaseCurrency: preference.CurrencyA, QuoteCurrency: preference.CurrencyB},
 				rng:      item,
@@ -641,6 +591,10 @@ func (s *Service) agentFXDailyDates(ctx context.Context, householdID domain.Hous
 	if err != nil {
 		return nil, err
 	}
+	return fxDailyDates(quotes), nil
+}
+
+func fxDailyDates(quotes []domain.FXQuote) map[string][]string {
 	byPair := make(map[string][]string)
 	for _, quote := range quotes {
 		if quote.SourceKind == domain.QuoteSourceAgent && quote.ObservationKind == string(FXObservationDailyReference) && quote.EffectiveDate != "" && quote.SourcePolicyVersion != "" {
@@ -648,7 +602,7 @@ func (s *Service) agentFXDailyDates(ctx context.Context, householdID domain.Hous
 			byPair[pair] = append(byPair[pair], quote.EffectiveDate)
 		}
 	}
-	return byPair, nil
+	return byPair
 }
 
 func fxSourcePolicy(providerKey string) string {

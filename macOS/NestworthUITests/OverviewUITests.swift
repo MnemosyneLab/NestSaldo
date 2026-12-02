@@ -544,49 +544,141 @@ final class OverviewUITests: XCTestCase {
 
     @MainActor
     private func capture(_ app: XCUIApplication, _ example: String, _ locale: String) throws {
+        if ProcessInfo.processInfo.environment["NATIVE_OVERVIEW_QA_SKIP_SCREENSHOTS"] == "1" { return }
         let file = try directory().appending(path: "screenshots").appending(path: "\(example)-\(locale).png")
         try app.windows.firstMatch.screenshot().pngRepresentation.write(to: file, options: .atomic)
     }
 
     @MainActor
+    private func expectHoverReadout(_ expected: [String]) throws {
+        guard ProcessInfo.processInfo.environment["NATIVE_OVERVIEW_QA_HOVER_EVIDENCE"] == "1" else { return }
+        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["NATIVE_OVERVIEW_QA_CAPTURE"])
+        let file = URL(filePath: path + ".hover.txt")
+        let predicate = NSPredicate { _, _ in
+            guard let text = try? String(contentsOf: file, encoding: .utf8) else { return false }
+            return expected.isEmpty ? text.isEmpty : expected.allSatisfy { text.contains($0) }
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)], timeout: 5),
+                       .completed, "Hover readout did not match \(expected) in \(file.path)")
+    }
+
+    @MainActor
+    private func center(_ element: XCUIElement, in app: XCUIApplication) -> XCUICoordinate {
+        let window = app.windows.firstMatch
+        let frame = element.frame
+        let origin = window.frame.origin
+        return window.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX - origin.x, dy: frame.midY - origin.y))
+    }
+
+    @MainActor
+    func testBarsAndTrendHover() throws {
+        try chartExample("trend") { app, localized, locale in
+            let trend = app.descendants(matching: .any).matching(identifier: "net-worth-chart").firstMatch
+            XCTAssertTrue(trend.waitForExistence(timeout: 5))
+            trend.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.38)).hover()
+            try expectHoverReadout(["2026-11-30", "Unavailable"])
+            try capture(app, "trend-hover-missing", locale)
+            app.disclosureTriangles["chart-data-toggle"].hover()
+            try expectHoverReadout([])
+            try capture(app, "trend-hover-exit", locale)
+
+            app.descendants(matching: .any).matching(identifier: "catalog-bars").firstMatch.click()
+            let bars = app.descendants(matching: .any).matching(identifier: "catalog-category-bar-chart").firstMatch
+            XCTAssertTrue(bars.waitForExistence(timeout: 5))
+            bars.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.27)).hover()
+            try expectHoverReadout(["fees", "0"])
+            try capture(app, "bars-hover", locale)
+            app.disclosureTriangles["chart-data-toggle"].click()
+            XCTAssertTrue(app.staticTexts["chart-row-fees"].waitForExistence(timeout: 5))
+            let copy = localized.localizedString(forKey: "catalog.charts.copyData", value: nil, table: nil)
+            XCTAssertTrue(app.buttons[copy].exists)
+            app.popUpButtons["catalog-bars-orientation"].click()
+            let vertical = localized.localizedString(forKey: "catalog.charts.vertical", value: nil, table: nil)
+            app.menuItems[vertical].firstMatch.click()
+            bars.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.35)).hover()
+            try expectHoverReadout(["CN¥"])
+        }
+    }
+
+    @MainActor
+    func testBusinessHoverKeepsHistoryDay() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        let overview = app.descendants(matching: .any)["net-worth-chart"].firstMatch
+        XCTAssertTrue(overview.waitForExistence(timeout: 8))
+        let link = app.buttons["overview-open-wealth-history"]
+        overview.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.42)).hover()
+        try expectHoverReadout(["2026-"])
+        overview.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.54)).hover()
+        XCTAssertTrue(link.exists)
+        link.click()
+
+        let selected = app.buttons["history-selected-day"]
+        XCTAssertTrue(selected.waitForExistence(timeout: 8))
+        let day = try XCTUnwrap(selected.value as? String)
+        let trend = app.descendants(matching: .any)["wealth-history-trend-chart"].firstMatch
+        XCTAssertTrue(trend.waitForExistence(timeout: 8))
+        trend.coordinate(withNormalizedOffset: CGVector(dx: 0.28, dy: 0.45)).hover()
+        try expectHoverReadout(["2026-"])
+        trend.coordinate(withNormalizedOffset: CGVector(dx: 0.60, dy: 0.60)).hover()
+        XCTAssertEqual(selected.value as? String, day)
+        let previous = app.buttons["history-previous-day"]
+        if previous.isEnabled {
+            previous.click()
+            XCTAssertNotEqual(selected.value as? String, day)
+        }
+    }
+
+    @MainActor
+    func testDonutHoverClearsAtCenter() throws {
+        try chartExample("donut") { app, _, locale in
+            let donut = app.descendants(matching: .any)["catalog-category-donut-chart"].firstMatch
+            XCTAssertTrue(donut.waitForExistence(timeout: 5))
+            let hole = donut.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50))
+            hole.withOffset(CGVector(dx: 45, dy: -60)).hover()
+            try expectHoverReadout(["%"])
+            try capture(app, "donut-hover", locale)
+            hole.hover()
+            try expectHoverReadout([])
+        }
+    }
+
+    @MainActor
     func testWaterfallChartSelection() throws {
         try chartExample("waterfall") { app, _, locale in
-            app.buttons["waterfall-step-spending"].click()
-            label(app, "chart-selected-value", contains: "-250.0625 CNY")
-            try capture(app, "waterfall", locale)
+            let row = app.buttons["waterfall-step-spending"]
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            XCTAssertTrue((row.value as? String ?? "").contains("-250.0625 CNY"))
+            row.hover()
+            try expectHoverReadout(["spending"])
+            try capture(app, "waterfall-hover", locale)
+            row.click()
+            XCTAssertTrue(row.isSelected)
         }
     }
 
     @MainActor
     func testReturnCalendarSelection() throws {
         try chartExample("calendar") { app, localized, locale in
-            let selection = app.descendants(matching: .any).matching(identifier: "chart-selected-value")
-            @MainActor func assertDay(_ day: String, amount: String, stateKey: String) {
-                let state = localized.localizedString(forKey: stateKey, value: nil, table: nil)
-                let expected = "\(day) · \(amount) · \(state)"
-                let match = selection.matching(NSPredicate(format: "label == %@ OR value == %@", expected, expected))
-                XCTAssertTrue(match.firstMatch.waitForExistence(timeout: 5), expected)
-            }
-            app.buttons["calendar-cell-2026-11-03"].click()
-            assertDay("2026-11-03", amount: "0 CNY", stateKey: "complete")
-            app.buttons["calendar-cell-2026-11-05"].click()
-            let missing = localized.localizedString(forKey: "notAvailableMark", value: nil, table: nil)
-            assertDay("2026-11-05", amount: missing, stateKey: "unavailable")
-            app.buttons["calendar-cell-2026-11-01"].click()
-            label(app, "chart-selected-value", contains: "12.3457 CNY")
-            let metric = app.popUpButtons["calendar-metric"]
-            metric.click()
-            let rate = localized.localizedString(forKey: "catalog.calendar.rate", value: nil, table: nil)
-            app.menuItems[rate].firstMatch.click()
-            label(app, "chart-selected-value", contains: "1.234567891%")
-            try capture(app, "calendar", locale)
+            let zero = app.descendants(matching: .any)["calendar-cell-2026-11-03"]
+            let missing = app.descendants(matching: .any)["calendar-cell-2026-11-05"]
+            let observed = app.descendants(matching: .any)["calendar-cell-2026-11-01"]
+            XCTAssertTrue(zero.waitForExistence(timeout: 5))
+            XCTAssertTrue(zero.label.contains("0 CNY"))
+            XCTAssertTrue(missing.label.contains(localized.localizedString(forKey: "unavailable", value: nil, table: nil)))
+            XCTAssertTrue(observed.label.contains("12.3457 CNY"))
+            XCTAssertTrue(observed.label.contains("1.234567891%"))
+            center(observed, in: app).hover()
+            try expectHoverReadout(["2026-11-01"])
+            try capture(app, "calendar-hover", locale)
             if locale == "en" || locale == "zh-Hant" {
                 let year = localized.localizedString(forKey: "catalog.calendar.year", value: nil, table: nil)
                 app.radioButtons[year].click()
-                app.buttons["calendar-cell-2026-11"].click()
-                label(app, "chart-selected-value", contains: "2.540045157427354013718582819755859137%")
-                app.buttons["calendar-open-month"].click()
-                XCTAssertTrue(app.buttons["calendar-cell-2026-11-01"].exists)
+                let month = app.buttons["calendar-cell-2026-11"]
+                XCTAssertTrue(month.label.contains("2.540045157427354013718582819755859137%"))
+                center(month, in: app).click()
+                XCTAssertTrue(observed.waitForExistence(timeout: 5))
             }
         }
     }
@@ -600,9 +692,19 @@ final class OverviewUITests: XCTestCase {
                 chart.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
                     .scroll(byDeltaX: -400, deltaY: 0)
             }
+            XCTAssertTrue((node.value as? String ?? "").contains("40500.1375 CNY"))
+            let frame = node.frame
+            node.hover()
+            try expectHoverReadout(["node-cash/north/1042"])
+            XCTAssertEqual(node.frame, frame)
+            try capture(app, "sankey-node-hover", locale)
+            if locale == "en" {
+                center(node, in: app).withOffset(CGVector(dx: -107, dy: 5)).hover()
+                try expectHoverReadout(["ribbon-cash/north/1042", "→"])
+                XCTAssertEqual(node.frame, frame)
+            }
             node.click()
-            label(app, "chart-selected-value", contains: "40500.1375 CNY")
-            try capture(app, "sankey", locale)
+            XCTAssertTrue(node.isSelected)
             let page = app.scrollViews.containing(.any, identifier: "catalog-sankey-sample").firstMatch
             // The page gutter is outside the graph and the table's nested scroll views.
             let gutter = page.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 8, dy: 0))
@@ -618,8 +720,9 @@ final class OverviewUITests: XCTestCase {
                 return XCTFail("Harbor Bank account 4820 is outside the visible table")
             }
             edge.click()
-            label(app, "chart-selected-value", contains: "17000 CNY")
-            label(app, "chart-selected-value", contains: "4820")
+            let amount = app.descendants(matching: .any)["chart-value-cash/harbor/4820"].firstMatch
+            XCTAssertTrue(amount.label.contains("17000 CNY") || (amount.value as? String ?? "").contains("17000 CNY"))
+            XCTAssertTrue(edge.label.contains("4820") || (edge.value as? String ?? "").contains("4820"))
         }
     }
 

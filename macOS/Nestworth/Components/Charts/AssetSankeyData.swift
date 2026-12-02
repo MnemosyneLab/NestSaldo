@@ -75,6 +75,7 @@ struct AssetSankeyLayout {
 
     struct Ribbon: Identifiable {
         let id: String
+        let sourceID: String
         let branch: String
         let start: CGPoint
         let end: CGPoint
@@ -127,7 +128,7 @@ struct AssetSankeyLayout {
                 if let parent {
                     let offset = consumed[parent.id, default: 0]
                     let start = CGPoint(x: parent.rect.maxX, y: parent.rect.minY + offset)
-                    layoutRibbons.append(Ribbon(id: node.id, branch: branch, start: start,
+                    layoutRibbons.append(Ribbon(id: node.id, sourceID: parent.id, branch: branch, start: start,
                                                 end: rect.origin, height: thickness))
                     consumed[parent.id] = offset + thickness
                 }

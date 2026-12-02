@@ -43,9 +43,7 @@ struct ExactAmountField: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             default:
-                Text(strings.catalog("catalog.inputDecimalHelp", strings.locale.decimalSeparator ?? "."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                EmptyView()
             }
         }
     }
@@ -60,6 +58,7 @@ struct EntitySearchPicker: View {
     var searchPrompt: String? = nil
     var resultsLabel: String? = nil
     var emptySelectionTitle: String? = nil
+    var allowsClearing = true
 
     @State private var presented = false
     @State private var query = ""
@@ -80,7 +79,7 @@ struct EntitySearchPicker: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(selected?.title ?? emptySelectionTitle ?? strings.catalog("catalog.inputChooseEntity"))
-                    if let selected {
+                    if let selected, !selected.detail.isEmpty {
                         Text(selected.detail)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -93,7 +92,7 @@ struct EntitySearchPicker: View {
         }
         .accessibilityIdentifier(accessibilityID)
         .accessibilityLabel(title)
-        .accessibilityValue(selected.map { "\($0.title), \($0.detail)" } ?? strings.catalog("catalog.inputNone"))
+        .accessibilityValue(selected.map { $0.detail.isEmpty ? $0.title : "\($0.title), \($0.detail)" } ?? strings.catalog("catalog.inputNone"))
         .popover(isPresented: $presented, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
                 EntityPickerSearchField(query: $query, prompt: searchPrompt ?? strings.catalog("catalog.inputSearchEntity"),
@@ -107,12 +106,14 @@ struct EntitySearchPicker: View {
                     resultList
                 }
                 HStack {
-                    Button(strings.catalog("catalog.inputClear")) {
-                        selection = nil
-                        presented = false
+                    if allowsClearing {
+                        Button(strings.catalog("catalog.inputClear")) {
+                            selection = nil
+                            presented = false
+                        }
+                        .disabled(selection == nil)
+                        .accessibilityIdentifier(accessibilityID + "-clear")
                     }
-                    .disabled(selection == nil)
-                    .accessibilityIdentifier(accessibilityID + "-clear")
                     Spacer()
                     Button(strings.catalog("catalog.inputChoose")) { _ = chooseHighlighted() }
                         .buttonStyle(.borderedProminent)
@@ -159,7 +160,7 @@ struct EntitySearchPicker: View {
 
     private func resultButton(_ option: EntitySearchOption) -> some View {
         let isHighlighted = option.id == highlightedID
-        let spokenDetail: String = option.disabledReason.map { option.detail + ", " + $0 } ?? option.detail
+        let spokenDetail = [option.detail, option.disabledReason ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
         return Button { highlightedID = option.id } label: {
             resultLabel(option, highlighted: isHighlighted)
         }
@@ -175,7 +176,9 @@ struct EntitySearchPicker: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(option.title)
-                Text(option.detail).font(.caption).foregroundStyle(.secondary)
+                if !option.detail.isEmpty {
+                    Text(option.detail).font(.caption).foregroundStyle(.secondary)
+                }
                 if let reason = option.disabledReason {
                     Text(reason).font(.caption).foregroundStyle(.secondary)
                 }
@@ -365,19 +368,12 @@ struct LedgerDateRangePicker: View {
         .accessibilityValue(selection.map(label) ?? strings.catalog("catalog.inputNone"))
         .popover(isPresented: $presented, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
-                if let allowedDays {
-                    LedgerCivilDateField(title: strings.catalog("catalog.inputStartDate"), date: startBinding,
-                                         bounds: allowedDays.lowerBound...draft.end, dates: dates, locale: strings.locale,
-                                         accessibilityID: accessibilityID + "-start")
-                    LedgerCivilDateField(title: strings.catalog("catalog.inputEndDate"), date: endBinding,
-                                         bounds: draft.start...allowedDays.upperBound, dates: dates, locale: strings.locale,
-                                         accessibilityID: accessibilityID + "-end")
-                } else {
-                    DatePicker(strings.catalog("catalog.inputStartDate"), selection: startBinding, in: ...draft.end, displayedComponents: .date)
-                        .accessibilityIdentifier(accessibilityID + "-start")
-                    DatePicker(strings.catalog("catalog.inputEndDate"), selection: endBinding, in: draft.start..., displayedComponents: .date)
-                        .accessibilityIdentifier(accessibilityID + "-end")
-                }
+                LedgerCivilDateField(title: strings.catalog("catalog.inputStartDate"), date: startBinding,
+                                     bounds: (allowedDays?.lowerBound ?? .distantPast)...draft.end,
+                                     dates: dates, locale: strings.locale, accessibilityID: accessibilityID + "-start")
+                LedgerCivilDateField(title: strings.catalog("catalog.inputEndDate"), date: endBinding,
+                                     bounds: draft.start...(allowedDays?.upperBound ?? .distantFuture),
+                                     dates: dates, locale: strings.locale, accessibilityID: accessibilityID + "-end")
 
                 HStack(spacing: 6) {
                     shiftButton(forward: false)

@@ -3,6 +3,8 @@ import SwiftUI
 
 @main
 struct NestworthApp: App {
+    private static let isQABuild = Bundle.main.bundleIdentifier == "com.mnemosynelab.nestworth.qa"
+
     @AppStorage("language") private var language: AppLanguage = .system
     @AppStorage("appearance") private var appearance: AppAppearance = .system
     @StateObject private var preferences: WindowPreferences
@@ -16,7 +18,7 @@ struct NestworthApp: App {
         let environment = ProcessInfo.processInfo.environment
         paths = LedgerPaths(environment: environment)
 #if DEBUG
-        let isolatedQA = paths != nil && Bundle.main.bundleIdentifier == "com.mnemosynelab.nestworth.qa" &&
+        let isolatedQA = paths != nil && Self.isQABuild &&
             environment["NESTWORTHUI_DATABASE_PATH"] != nil && environment["NESTWORTHUI_SETTINGS_PATH"] != nil
         systemAppearanceForQA = isolatedQA
             ? environment["NESTWORTHUI_QA_SYSTEM_APPEARANCE"].flatMap(AppAppearance.init(rawValue:)).flatMap(ApplicationAppearance.name)
@@ -32,19 +34,26 @@ struct NestworthApp: App {
 
     var body: some Scene {
         let saved = preferences.saved
-        let languageChoice = preferences.languageOverride ?? saved.flatMap { AppLanguage(rawValue: $0.language) } ?? language
+        let languageChoice = preferences.languageOverride ?? saved.flatMap { AppLanguage(rawValue: $0.language) }
+            ?? preferences.setupLanguage ?? language
         let appearanceChoice = preferences.appearanceOverride ?? saved.flatMap { AppAppearance(rawValue: $0.appearance) } ?? appearance
+        let calendar = LedgerCalendar(timeZone: preferences.ledgerTimeZone).calendar
         let basic = AppLocalization(AppLanguage.resolve(languageChoice, systemLocale: Locale.preferredLanguages.first ?? Locale.current.identifier))
+            .withTimeZone(calendar.timeZone)
         let strings = saved.map { basic.withFormat(decimal: $0.decimalSeparator, grouping: $0.groupingSeparator,
-            date: $0.dateFormat, time: $0.timeFormat, timezone: $0.timezone) } ?? basic
-        Window(strings.text(.qaName), id: "main") {
+            date: $0.dateFormat, time: $0.timeFormat) } ?? basic
+        Window(strings.text(Self.isQABuild ? .qaName : .appName), id: "main") {
             ThemeScope(theme: AppTheme(saved: saved?.accent), forceIncreasedContrast: increasedContrastForQA) {
                 Group {
                     if let paths, saved == nil {
                         if let setup = preferences.setup {
-                            OnboardingScreen(paths: paths, setup: setup, strings: strings) {
+                            OnboardingScreen(paths: paths, setup: setup, strings: strings, language: Binding(
+                                get: { languageChoice },
+                                set: { preferences.shortcut(paths: paths, field: "language", value: $0.rawValue) }
+                            )) {
                                 await preferences.load(paths, reopening: true)
                             }
+                            .disabled(preferences.savingShortcut)
                         } else if let failure = preferences.failure {
                             ProductStateView(title: strings.text(failure.title), symbol: "exclamationmark.triangle",
                                              detail: strings.text(failure.detail), titleID: "overview-error-title") {
@@ -68,9 +77,10 @@ struct NestworthApp: App {
                     }
                 }
                     .environmentObject(preferences)
+                    .disclosureGroupStyle(FullWidthDisclosureStyle())
                     .task { if let paths { await preferences.load(paths) } }
                     .alert(strings.text(.preferencesError), isPresented: Binding(get: {
-                        saved != nil && preferences.failure != nil
+                        (saved != nil || preferences.setup != nil) && preferences.failure != nil
                     }, set: { if !$0 { preferences.failure = nil } })) {
                         Button(strings.text(.previewDismiss)) { preferences.failure = nil }
                     }
@@ -78,6 +88,8 @@ struct NestworthApp: App {
                         ManagementConnection.shared.close()
                     }
                     .environment(\.locale, strings.locale)
+                    .environment(\.calendar, calendar)
+                    .environment(\.timeZone, calendar.timeZone)
                     .background {
                         ApplicationAppearance(choice: appearanceChoice, inheritedForQA: systemAppearanceForQA,
                                               increasedForQA: increasedContrastForQA)

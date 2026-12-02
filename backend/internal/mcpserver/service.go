@@ -10,17 +10,18 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -40,11 +41,14 @@ type Config struct {
 	InstanceID string `json:"instanceId"`
 }
 type Status struct {
-	Running    bool   `json:"running"`
-	Mode       string `json:"mode"`
-	Endpoint   string `json:"endpoint"`
-	InstanceID string `json:"instanceId"`
-	Error      string `json:"error,omitempty"`
+	Enabled                bool   `json:"enabled"`
+	Authorized             bool   `json:"authorized"`
+	ConfigurationAvailable bool   `json:"configurationAvailable"`
+	Running                bool   `json:"running"`
+	Mode                   string `json:"mode"`
+	Endpoint               string `json:"endpoint"`
+	InstanceID             string `json:"instanceId"`
+	Error                  string `json:"error,omitempty"`
 }
 type Connection struct {
 	Endpoint string `json:"endpoint"`
@@ -65,6 +69,8 @@ type Service struct {
 	repository              settings.ConfigurationRepository
 	config                  Config
 	server                  *http.Server
+	handler                 *atomic.Pointer[http.Handler]
+	restoreRevoked          atomic.Bool
 	listener                net.Listener
 	endpoint                string
 	lastError               string
@@ -106,7 +112,7 @@ func (s *Service) Resume() error {
 	if !validMode(config.Mode) {
 		config.Mode = ReadOnly
 	}
-	if config.Port < 0 || config.Port > 65535 || (config.Enabled && (len(config.Token) != 64 || uuid.Validate(config.InstanceID) != nil)) {
+	if config.Port < 0 || config.Port > 65535 || (config.Token != "" && (len(config.Token) != 64 || uuid.Validate(config.InstanceID) != nil)) {
 		s.lastError = "invalid_configuration"
 		return fmt.Errorf("invalid agent configuration")
 	}
@@ -114,98 +120,214 @@ func (s *Service) Resume() error {
 	if !config.Enabled {
 		return nil
 	}
-	return s.startLocked()
+	return s.startLocked(config)
 }
 
+// Enable retains the combined behavior for existing callers of the legacy ABI.
 func (s *Service) Enable(mode string) (Status, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !validMode(mode) {
 		return s.statusLocked(), fmt.Errorf("invalid agent permission")
 	}
-	if s.server != nil && s.config.Mode == mode && s.contexts.active(s.contextGeneration) {
+	if s.server != nil && s.config.Token != "" && s.config.Mode == mode && !s.restoreRevoked.Load() {
 		return s.statusLocked(), nil
 	}
-	s.closeLocked()
-	// Permission changes revoke the previous credential.
-	token := make([]byte, 32)
-	if _, err := rand.Read(token); err != nil {
-		return s.statusLocked(), err
+	next, err := credentials(s.config, mode)
+	if err == nil {
+		next.Enabled = true
+		if s.server == nil {
+			err = s.startLocked(next)
+		} else {
+			err = s.updateAuthorizationLocked(next)
+		}
 	}
-	s.config.Token = hex.EncodeToString(token)
-	if s.config.InstanceID == "" {
-		s.config.InstanceID = uuid.NewString()
-	}
-	s.config.Mode = mode
-	s.config.Enabled = true
-	err := s.startLocked()
 	return s.statusLocked(), err
 }
 
-func (s *Service) startLocked() error {
+// Disable retains the combined behavior for existing callers of the legacy ABI.
+func (s *Service) Disable() (Status, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.config
+	next.Enabled, next.Token = false, ""
+	err := s.saveLocked(next)
+	if err == nil {
+		s.closeLocked()
+	}
+	return s.statusLocked(), err
+}
+
+func (s *Service) SetEnabled(enabled bool) (Status, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.config
+	next.Enabled = enabled
+	var err error
+	switch {
+	case enabled && s.restoreRevoked.Load():
+		err = fmt.Errorf("agent authorization was revoked for restore")
+	case enabled && s.server == nil:
+		err = s.startLocked(next)
+	case !enabled:
+		err = s.saveLocked(next)
+		if err == nil {
+			s.closeLocked()
+		}
+	}
+	return s.statusLocked(), err
+}
+
+func (s *Service) IssueAuthorization(mode string) (Status, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next, err := credentials(s.config, mode)
+	if err == nil {
+		err = s.updateAuthorizationLocked(next)
+	}
+	return s.statusLocked(), err
+}
+
+func (s *Service) SetPermission(mode string) (Status, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !validMode(mode) || s.config.Token == "" {
+		return s.statusLocked(), fmt.Errorf("invalid agent authorization or permission")
+	}
+	next := s.config
+	next.Mode = mode
+	var err error
+	if next.Mode != s.config.Mode {
+		err = s.updateAuthorizationLocked(next)
+	}
+	return s.statusLocked(), err
+}
+
+func (s *Service) RevokeAuthorization() (Status, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.config
+	next.Token = ""
+	err := s.updateAuthorizationLocked(next)
+	return s.statusLocked(), err
+}
+
+func credentials(next Config, mode string) (Config, error) {
+	if !validMode(mode) {
+		return Config{}, fmt.Errorf("invalid agent permission")
+	}
+	token := make([]byte, 32)
+	if _, err := rand.Read(token); err != nil {
+		return Config{}, err
+	}
+	next.Token = hex.EncodeToString(token)
+	if next.InstanceID == "" {
+		next.InstanceID = uuid.NewString()
+	}
+	next.Mode = mode
+	return next, nil
+}
+
+func (s *Service) saveLocked(next Config) error {
+	newAuthorization := next.Token != "" && next.Token != s.config.Token
+	if s.restoreRevoked.Load() && next.Token != "" && !newAuthorization {
+		return fmt.Errorf("agent authorization was revoked for restore")
+	}
+	if err := s.writePrivate(filepath.Join(s.dir, "connection.json"), next); err != nil {
+		s.lastError = "configuration_unavailable"
+		return err
+	}
+	s.config = next
+	if newAuthorization {
+		s.restoreRevoked.Store(false)
+	}
+	if s.server != nil || !next.Enabled || s.lastError == "configuration_unavailable" || s.lastError == "invalid_configuration" {
+		s.lastError = ""
+	}
+	return nil
+}
+
+func (s *Service) updateAuthorizationLocked(next Config) error {
+	if err := s.saveLocked(next); err != nil {
+		return err
+	}
+	if s.handler != nil {
+		// Fence requests with the previous grant, including writes waiting for
+		// operationMu, and drain writes already admitted before reporting success.
+		s.contexts.revoke()
+		s.reads.revoke()
+		s.operationMu.Lock()
+		defer s.operationMu.Unlock()
+		s.installHandlerLocked()
+	}
+	return nil
+}
+
+type requestGenerationKey struct{}
+
+func (s *Service) installHandlerLocked() {
+	var handler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	})
+	if s.config.Token != "" {
+		s.contextGeneration = s.contexts.activate()
+		s.reads.activate(s.contextGeneration)
+		generation := s.contextGeneration
+		tools := s.buildToolSet(s.config.Mode, true)
+		server := tools.server
+		server.AddReceivingMiddleware(writeSchemaErrors(tools))
+		server.AddReceivingMiddleware(structuredRecovery())
+		stream := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+		bounded := financialContextEnvelope(stream, tools.readResponseTools())
+		handler = protect(s.endpoint, s.config.Token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if s.restoreRevoked.Load() || !s.contexts.active(generation) {
+				http.Error(w, "connection revoked", http.StatusUnauthorized)
+				return
+			}
+			bounded.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestGenerationKey{}, generation)))
+		}))
+	}
+	s.handler.Store(&handler)
+}
+
+func (s *Service) startLocked(next Config) error {
 	if s.app == nil {
 		s.lastError = "database_unavailable"
 		return fmt.Errorf("database unavailable")
 	}
-	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", s.config.Port))
+	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", next.Port))
 	if err != nil {
 		s.lastError = "port_unavailable"
 		return err
 	}
-	s.config.Port = listener.Addr().(*net.TCPAddr).Port
-	if err = s.writePrivate(filepath.Join(s.dir, "connection.json"), s.config); err != nil {
-		listener.Close()
-		s.lastError = "configuration_unavailable"
+	next.Port = listener.Addr().(*net.TCPAddr).Port
+	if err := s.saveLocked(next); err != nil {
+		_ = listener.Close()
 		return err
 	}
-	endpoint := "http://" + listener.Addr().String() + "/mcp"
-	s.contextGeneration = s.contexts.activate()
-	s.reads.activate(s.contextGeneration)
-	generation := s.contextGeneration
-	tools := s.buildToolSet(s.config.Mode, true)
-	server := tools.server
-	server.AddReceivingMiddleware(writeSchemaErrors(tools))
-	server.AddReceivingMiddleware(structuredRecovery())
-	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
-	boundedHandler := financialContextEnvelope(handler, tools.readResponseTools())
-	httpServer := &http.Server{Handler: protect(endpoint, s.config.Token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !s.contexts.active(generation) {
-			http.Error(w, "connection revoked", http.StatusUnauthorized)
-			return
-		}
-		boundedHandler.ServeHTTP(w, r)
-	})), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10}
+	s.endpoint = "http://" + listener.Addr().String() + "/mcp"
+	s.handler = &atomic.Pointer[http.Handler]{}
+	s.installHandlerLocked()
+	dispatch := s.handler
+	httpServer := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		(*dispatch.Load()).ServeHTTP(w, r)
+	}), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10}
 	s.server = httpServer
 	s.listener = listener
-	s.endpoint = endpoint
 	s.lastError = ""
 	go func() {
 		err := httpServer.Serve(listener)
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			s.mu.Lock()
 			if s.server == httpServer {
-				s.server = nil
-				s.endpoint = ""
+				s.closeLocked()
 				s.lastError = "server_stopped"
 			}
 			s.mu.Unlock()
 		}
 	}()
 	return nil
-}
-func (s *Service) Disable() (Status, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.closeLocked()
-	s.config.Enabled = false
-	s.config.Token = ""
-	err := s.writePrivate(filepath.Join(s.dir, "connection.json"), s.config)
-	if err != nil {
-		s.lastError = "configuration_unavailable"
-	} else {
-		s.lastError = ""
-	}
-	return s.statusLocked(), err
 }
 
 // Close stops the listener without changing the user's persisted preference.
@@ -229,20 +351,25 @@ func (s *Service) closeLocked() {
 	s.operationMu.Lock()
 	s.operationMu.Unlock()
 	s.endpoint = ""
+	s.handler = nil
 }
 func (s *Service) Status() Status { s.mu.Lock(); defer s.mu.Unlock(); return s.statusLocked() }
 func (s *Service) statusLocked() Status {
-	return Status{Running: s.server != nil && s.contexts.active(s.contextGeneration), Mode: s.config.Mode, Endpoint: s.endpoint, InstanceID: s.config.InstanceID, Error: s.lastError}
+	authorized := s.config.Token != "" && !s.restoreRevoked.Load()
+	return Status{Enabled: s.config.Enabled, Authorized: authorized, ConfigurationAvailable: authorized && s.config.Port != 0,
+		Running: s.server != nil && !s.restoreRevoked.Load(), Mode: s.config.Mode, Endpoint: s.endpoint,
+		InstanceID: s.config.InstanceID, Error: s.lastError}
 }
 func (s *Service) Connection() (Connection, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.server == nil || !s.contexts.active(s.contextGeneration) {
-		return Connection{}, fmt.Errorf("agent server is disabled")
+	if s.config.Token == "" || s.config.Port == 0 || s.restoreRevoked.Load() {
+		return Connection{}, fmt.Errorf("agent connection configuration is unavailable")
 	}
-	value := map[string]any{"mcpServers": map[string]any{"nestworth": map[string]any{"url": s.endpoint, "headers": map[string]string{"Authorization": "Bearer " + s.config.Token}}}}
+	endpoint := fmt.Sprintf("http://127.0.0.1:%d/mcp", s.config.Port)
+	value := map[string]any{"mcpServers": map[string]any{"nestworth": map[string]any{"url": endpoint, "headers": map[string]string{"Authorization": "Bearer " + s.config.Token}}}}
 	data, err := jsoncodec.MarshalIndent(value, "", "  ")
-	return Connection{Endpoint: s.endpoint, Token: s.config.Token, JSON: string(data)}, err
+	return Connection{Endpoint: endpoint, Token: s.config.Token, JSON: string(data)}, err
 }
 
 func protect(endpoint, token string, next http.Handler) http.Handler {

@@ -156,7 +156,7 @@ struct InvestmentsScreen: View {
                 ProgressView(strings.investment("loading")).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .padding(16)
+        .padding(MainPageLayout.inset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 #if DEBUG
         .task { await QAWindowCapture.captureIfRequested(suffix: "investments") }

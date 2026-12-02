@@ -71,17 +71,19 @@ func (s *Service) Detail(ctx context.Context, rawID string) (DetailDTO, error) {
 }
 
 type OptionsDTO struct {
-	AccountTypes        []string                        `json:"accountTypes"`
-	AccountCombinations []catalog.AccountCombinationDTO `json:"accountCombinations"`
-	Currencies          []string                        `json:"currencies"`
-	BaseCurrency        string                          `json:"baseCurrency"`
-	Timezone            string                          `json:"timezone"`
-	HistoryStartDate    string                          `json:"historyStartDate"`
-	Today               string                          `json:"today"`
-	Members             []wire.MemberDTO                `json:"members"`
-	Institutions        []wire.InstitutionDTO           `json:"institutions"`
-	Groups              []wire.GroupDTO                 `json:"groups"`
-	Icons               []string                        `json:"icons"`
+	AccountTypes         []string                        `json:"accountTypes"`
+	AccountCombinations  []catalog.AccountCombinationDTO `json:"accountCombinations"`
+	Currencies           []string                        `json:"currencies"`
+	BaseCurrency         string                          `json:"baseCurrency"`
+	Timezone             string                          `json:"timezone"`
+	HistoryStartDate     string                          `json:"historyStartDate"`
+	Today                string                          `json:"today"`
+	Members              []wire.MemberDTO                `json:"members"`
+	Institutions         []wire.InstitutionDTO           `json:"institutions"`
+	Groups               []wire.GroupDTO                 `json:"groups"`
+	DefaultInstitutionID string                          `json:"defaultInstitutionId,omitempty"`
+	DefaultGroupID       string                          `json:"defaultGroupId,omitempty"`
+	Icons                []string                        `json:"icons"`
 }
 
 func (s *Service) Options(ctx context.Context) (OptionsDTO, error) {
@@ -116,11 +118,27 @@ func (s *Service) Options(ctx context.Context) (OptionsDTO, error) {
 		return OptionsDTO{}, apierror.Wrap(err)
 	}
 	choices := catalog.NewService().Catalog()
+	// Onboarding inserts both defaults first, using the same creation time
+	// as the history origin. The persisted identity survives directory renames.
+	var defaultInstitution, defaultGroup string
+	for _, institution := range institutions {
+		if institution.ArchivedAt == nil && institution.SortOrder == 0 && institution.CreatedAt.Equal(origin.CreatedAt) {
+			defaultInstitution = institution.ID.String()
+			break
+		}
+	}
+	for _, group := range groups {
+		if group.ArchivedAt == nil && group.SortOrder == 0 && group.CreatedAt.Equal(origin.CreatedAt) {
+			defaultGroup = group.ID.String()
+			break
+		}
+	}
 	return OptionsDTO{
 		AccountTypes: choices.AccountTypes, AccountCombinations: choices.AccountCombinations, Currencies: choices.Currencies,
 		BaseCurrency: household.BaseCurrency.String(), Timezone: origin.Timezone,
 		HistoryStartDate: origin.StartedAt.In(location).Format(time.DateOnly), Today: time.Now().In(location).Format(time.DateOnly),
 		Members: wire.FromMembers(members), Institutions: wire.FromInstitutions(institutions), Groups: wire.FromGroups(groups),
+		DefaultInstitutionID: defaultInstitution, DefaultGroupID: defaultGroup,
 		Icons: domain.SupportedIconKeys(),
 	}, nil
 }

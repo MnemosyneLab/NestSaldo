@@ -98,7 +98,18 @@ enum PreferencesBridgeChecks {
         print("Fresh process: legacy sky unchanged. Reset restored System Default and System appearance.")
     }
 
-    private static func mutate(_ paths: LedgerPaths) async throws {
+    @MainActor private static func mutate(_ paths: LedgerPaths) async throws {
+        let url = URL(filePath: paths.settings)
+        var legacy = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any] ?? [:]
+        legacy["timezone"] = "America/Los_Angeles"
+        try JSONSerialization.data(withJSONObject: legacy).write(to: url, options: .atomic)
+        let window = WindowPreferences(environment: [:])
+        await window.load(paths)
+        let timeZone = window.ledgerTimeZone
+        let saved = window.saved
+        let formatter = AppLocalization(.english).withTimeZone(timeZone)
+        try check(saved != nil && formatter.accountDate("2026-12-02T02:00:00Z") == "2026-12-02 02:00",
+                  "The ledger time zone must own presentation despite a legacy setting")
         let initial = try await PreferencesClient.load(paths: paths)
         try check(initial.baseCurrency == "CNY" && initial.historyTimezone == "UTC" &&
                   initial.fxProviders.contains("frankfurter") && !initial.keyConfigured, "Incorrect household or market catalog")
@@ -107,7 +118,7 @@ enum PreferencesBridgeChecks {
             try check(saved.preferences.language == language, "Language not applied: \(language)")
         }
         let first = try await PreferencesClient.save(paths: paths, changes: ["appearance": "dark", "accent": "lavender",
-            "timezone": "Asia/Singapore", "timeFormat": "12h", "dateFormat": "day-first", "groupingSeparator": "space",
+            "timeFormat": "12h", "dateFormat": "day-first", "groupingSeparator": "space",
             "decimalSeparator": ",", "quoteCacheTTL": "3h", "fxProvider": "frankfurter", "logLevel": "debug"])
         let logURL = URL(filePath: first.preferences.logFilePath).standardizedFileURL
         let expectedLog = URL(filePath: paths.settings).deletingLastPathComponent().appending(path: "logs/nestworth.log").standardizedFileURL
@@ -125,11 +136,13 @@ enum PreferencesBridgeChecks {
         try check(changed.preferences == expected && changed.keyConfigured, "A partial update replaced an unrelated preference")
         let prefs = URL(filePath: paths.settings)
         let bytes = try Data(contentsOf: prefs)
-        for invalid in [["decimalSeparator": ".", "groupingSeparator": "."], ["timezone": "NoSuch/Location"], ["quoteCacheTTL": "2h"]] {
+        for invalid in [["decimalSeparator": ".", "groupingSeparator": "."], ["timezone": "Asia/Singapore"], ["quoteCacheTTL": "2h"]] {
             do {
                 _ = try await PreferencesClient.save(paths: paths, changes: invalid)
                 throw CheckFailure("Accepted invalid preferences")
-            } catch LedgerFailure.backend("validation") {}
+            } catch LedgerFailure.backend("validation") {
+            } catch let failure as LedgerFieldFailure where failure.code == "validation" {
+            }
             let verified = try await PreferencesClient.load(paths: paths)
             try check(verified.preferences == expected && verified.keyConfigured && (try? Data(contentsOf: prefs)) == bytes,
                       "Rejected patch changed preferences")

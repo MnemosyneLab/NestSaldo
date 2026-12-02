@@ -16,14 +16,16 @@ BUILD = ROOT / ".build"
 DIST = ROOT / "dist"
 LOCK = BUILD / ".macos-build.lock"
 GO_DIRECTORIES = {"go-cache", "go-mod", "go-path"}
-APP_NAME = "Nestworth QA"
+BUILD_SCHEME = "Nestworth QA"
 
 
-def package():
+def package(qa):
+    app_name = "Nestworth QA" if qa else "Nestworth"
+    bundle_id = "com.mnemosynelab.nestworth.qa" if qa else "com.mnemosynelab.nestworth"
     if DIST.is_symlink():
         raise RuntimeError(f"Expected a local package directory at {DIST}")
     DIST.mkdir(exist_ok=True)
-    destination = DIST / f"{APP_NAME}.app"
+    destination = DIST / f"{app_name}.app"
     if destination.is_symlink() or (destination.exists() and not destination.is_dir()):
         raise RuntimeError(f"Expected an app bundle at {destination}")
 
@@ -35,16 +37,20 @@ def package():
         subprocess.run(
             ["xcodebuild", "-quiet",
              "-project", str(ROOT / "macOS/Nestworth.xcodeproj"),
-             "-scheme", APP_NAME, "-configuration", "Release",
+             "-scheme", BUILD_SCHEME, "-configuration", "Release",
              "-destination", "platform=macOS,arch=arm64",
-             "-derivedDataPath", staging, "build"],
+             "-derivedDataPath", staging,
+             f"PRODUCT_NAME={app_name}", f"PRODUCT_BUNDLE_IDENTIFIER={bundle_id}",
+             f"INFOPLIST_KEY_CFBundleDisplayName={app_name}", "build"],
             cwd=ROOT, env=env, check=True,
         )
         product = derived / "Build/Products/Release" / destination.name
         with (product / "Contents/Info.plist").open("rb") as handle:
             info = plistlib.load(handle)
-        if info.get("CFBundleIdentifier") != "com.mnemosynelab.nestworth.qa":
+        if info.get("CFBundleIdentifier") != bundle_id:
             raise RuntimeError(f"Unexpected bundle identifier in {product}")
+        if info.get("CFBundleDisplayName") != app_name:
+            raise RuntimeError(f"Unexpected app display name in {product}")
         executable = product / "Contents/MacOS" / info["CFBundleExecutable"]
         architectures = subprocess.check_output(
             ["xcrun", "lipo", "-archs", str(executable)], text=True,
@@ -101,7 +107,8 @@ def clean(apply, include_go):
 def main():
     parser = argparse.ArgumentParser(description="Build and clean the local Nestworth macOS package.")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("package", help="build the Release app into dist/")
+    packaging = commands.add_parser("package", help="build the Release app into dist/")
+    packaging.add_argument("--qa", action="store_true", help="build Nestworth QA.app instead of Nestworth.app")
     cleanup = commands.add_parser("clean", help="preview or remove repository-local build outputs")
     cleanup.add_argument("--apply", action="store_true", help="remove the listed paths")
     cleanup.add_argument("--all", action="store_true", help="include repository-local Go caches")
@@ -120,7 +127,7 @@ def main():
         except BlockingIOError:
             raise RuntimeError("Another macos-build command is active.") from None
         if args.command == "package":
-            package()
+            package(args.qa)
         else:
             clean(args.apply, args.all)
 
