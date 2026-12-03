@@ -94,8 +94,7 @@ struct CompositionTable: View {
                     ForEach(data.rows) { row in
                         Color.clear
                             .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(row.label)
-                            .accessibilityValue(accessibleValues(row))
+                            .accessibilityLabel(row.label + " · " + accessibleValues(row))
                             .accessibilityIdentifier(accessibilityPrefix + "-row-" + row.id)
                     }
                 }

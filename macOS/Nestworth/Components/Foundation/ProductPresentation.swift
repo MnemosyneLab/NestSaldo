@@ -12,7 +12,11 @@ struct FullWidthDisclosureStyle: DisclosureGroupStyle {
         // Keep the native disclosure control and its accessibility semantics.
         // The label owns the extra hit area beside the native arrow.
         DisclosureGroup(isExpanded: configuration.$isExpanded) {
-            configuration.content.disclosureGroupStyle(self)
+            VStack(alignment: .leading, spacing: 8) {
+                configuration.content
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .disclosureGroupStyle(self)
         } label: {
             configuration.label
                 .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)

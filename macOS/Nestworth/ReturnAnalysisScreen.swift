@@ -500,7 +500,7 @@ struct ReturnAnalysisScreen: View {
                     Text(strings.performance("forcedValuation")).font(.caption).foregroundStyle(.secondary)
                 }
                 DisclosureGroup(strings.performance("openingAndClosing")) {
-                    VStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: 6) {
                         LabeledContent(strings.performance("beginning"), value: strings.assetAmount(summary.beginningInvestedValue))
                         LabeledContent(strings.performance("ending"), value: strings.assetAmount(summary.endingInvestedValue))
                     }
@@ -511,7 +511,7 @@ struct ReturnAnalysisScreen: View {
                 .accessibilityIdentifier("return-analysis-invested-values")
                 if navigation.mode == .calendar, let contributors = result.topContributors, !contributors.isEmpty {
                     DisclosureGroup(strings.performance("contributors")) {
-                        VStack(spacing: 6) {
+                        VStack(alignment: .leading, spacing: 6) {
                             AlternatingRows(contributors) { contributor in
                                 let label = navigation.context?.catalog.instrumentName(contributor.key) ??
                                     (contributor.key == "cash" ? strings.asset("cash") : contributor.label)

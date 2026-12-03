@@ -2,6 +2,57 @@ import XCTest
 @testable import Nestworth
 
 final class LedgerPageStateTests: XCTestCase {
+    func testLedgerDaySectionsUseCivilDatesAndKeepWithinDayOrder() throws {
+        let records = try [
+            activity("first", date: "2026-12-03", kind: "cash_in", effects: "[]"),
+            activity("second", date: "2026-12-03", kind: "cash_in", effects: "[]"),
+            activity("earlier", date: "2026-12-02", kind: "cash_in", effects: "[]"),
+        ]
+        let sections = LedgerActivity.days(records)
+        XCTAssertEqual(sections.map(\.date), ["2026-12-03", "2026-12-02"])
+        XCTAssertEqual(sections.first?.activities.map(\.id), ["first", "second"])
+    }
+
+    func testNaturalTransferUsesEffectRolesAndPreservesExactMoney() throws {
+        let record = try activity("transfer", date: "2026-12-03", kind: "cash_transfer", effects: """
+            [
+              {"id":"fee","role":"fee","direction":"removed","target":"balance","classification":"fee",
+               "accountId":"a","money":{"amount":"0.0101","currency":"USD"}},
+              {"id":"to","role":"transfer_to","direction":"added","target":"balance","classification":"transfer",
+               "accountId":"b","money":{"amount":"12.3456","currency":"USD"}},
+              {"id":"from","role":"transfer_from","direction":"removed","target":"balance","classification":"transfer",
+               "accountId":"a","money":{"amount":"12.3456","currency":"USD"}}
+            ]
+            """)
+        var names = LedgerActivityNames()
+        names.accounts = ["a": "Checking", "b": "Savings"]
+        let english = LedgerActivityPresentation(activity: record, names: names, strings: .init(.english))
+        XCTAssertEqual(english.sentence, "Transferred US$\u{00A0}12.3456 from Checking to Savings (fee US$\u{00A0}0.0101)")
+        let chinese = LedgerActivityPresentation(activity: record, names: names, strings: .init(.simplifiedChinese))
+        XCTAssertEqual(chinese.sentence, "将US$\u{00A0}12.3456从Checking转入Savings（手续费 US$\u{00A0}0.0101）")
+    }
+
+    func testCardPurchaseUsesTheRecordedReason() throws {
+        let record = try activity("card", date: "2026-12-04", kind: "debt_draw", reason: "card_purchase", effects: """
+            [{"id":"card-effect","role":"debt","direction":"added","target":"balance","classification":"expense",
+              "accountId":"card","money":{"amount":"9","currency":"USD"}}]
+            """)
+        var names = LedgerActivityNames()
+        names.accounts["card"] = "QA Card"
+        let presentation = LedgerActivityPresentation(activity: record, names: names, strings: .init(.english))
+        XCTAssertEqual(presentation.sentence, "Paid US$\u{00A0}9.00 with QA Card")
+        XCTAssertNil(presentation.reason)
+    }
+
+    private func activity(_ id: String, date: String, kind: String, reason: String = "", effects: String) throws -> LedgerActivity {
+        let json = """
+            {"id":"\(id)","kind":"\(kind)","reason":"\(reason)","effectiveLocalDate":"\(date)",
+             "effectiveAt":"2026-12-03T16:30:00Z","createdAt":"2026-12-03T17:00:00Z",
+             "repeatEligible":false,"repeatIneligibleReason":"","effects":\(effects)}
+            """
+        return try JSONDecoder().decode(LedgerActivity.self, from: Data(json.utf8))
+    }
+
     func testFilterChangeHidesOldRowsAndCursorThroughFailureAndRetry() throws {
         var state = LedgerPageState()
         let buys = query("buy")
@@ -99,7 +150,8 @@ final class LedgerPageStateTests: XCTestCase {
         LedgerPage(activities: ids.map {
             LedgerActivity(id: $0, kind: "buy", reason: "", effectiveAt: "", effectiveLocalDate: "", createdAt: "",
                            note: nil, reversesActivityId: nil, correctionGroupId: nil, transactionFxRate: nil,
-                           repeatEligible: false, repeatIneligibleReason: "", effects: [], resulting: nil)
+                           repeatEligible: false, repeatIneligibleReason: "", effects: [], resulting: nil,
+                           tradeDetail: nil, dividendDetail: nil, productContext: nil)
         }, next: next.map { LedgerCursor(effectiveAt: "", createdAt: "", id: $0) }, hasMore: next != nil)
     }
 

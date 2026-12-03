@@ -154,6 +154,10 @@ if [[ "$scope" == all || "$scope" == sidebar-drag ]]; then
     ui_test testWealthHistoryRemainsInteractiveAtMinimumWindowWidth complete light normal "" zh-CN
 fi
 
+if [[ "$scope" == all || "$scope" == date-time ]]; then
+    ui_test testWealthHistoryOpensItsCompactTrendRange complete light narrow "" zh-CN
+fi
+
 if [[ "$scope" == all ]]; then
     ui_test testCompleteLightMatchesGoReadback complete light normal 01-overview-light
     ui_test testNarrowDark complete dark narrow 02-overview-narrow-dark

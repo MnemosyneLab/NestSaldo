@@ -119,6 +119,7 @@ enum OverviewBreakdownDimension: String, CaseIterable {
 }
 
 struct OverviewScreen: View {
+    @Environment(\.themePalette) private var palette
     let paths: LedgerPaths?
     let strings: AppLocalization
     @ObservedObject var navigation: OverviewNavigation
@@ -543,28 +544,32 @@ struct OverviewScreen: View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 11) {
                 Text(copy("breakdowns")).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                Picker(copy("breakdowns"), selection: $navigation.breakdown) {
-                    ForEach(OverviewBreakdownDimension.allCases, id: \.self) { dimension in
-                        Text(copy("by." + dimension.rawValue)).tag(dimension)
-                    }
+                GlassSegmentedPicker(title: copy("breakdowns"), selection: $navigation.breakdown,
+                                     options: OverviewBreakdownDimension.allCases,
+                                     accessibilityID: "overview-breakdown-dimension") {
+                    copy("by." + $0.rawValue)
                 }
-                .labelsHidden()
-                .accessibilityIdentifier("overview-breakdown-dimension")
                 Text(copy("assetsByHint")).font(.caption).foregroundStyle(.secondary)
                 let items = navigation.breakdown.items(overview)
+                let values = items.compactMap { breakdownCoordinate($0) }
+                let lower = min(0, values.min() ?? 0)
+                let upper = lower < 0 ? max(0, values.max() ?? 0) : values.reduce(0, +)
                 if items.isEmpty {
                     Text(strings.text(.compositionEmpty)).foregroundStyle(.secondary)
                 }
                 AlternatingRows(items) { item in
                     let label = breakdownLabel(item, dimension: navigation.breakdown)
+                    let coordinate = breakdownCoordinate(item)
+                    let bar = lower < upper ? coordinate.map { (zero: -lower / (upper - lower),
+                                                                 end: ($0 - lower) / (upper - lower)) } : nil
                     if let filter = navigation.breakdown.filter(item.key) {
                         Button { openAccounts(filter) } label: {
-                            breakdownRow(label, item, overview.currency, hasLink: true)
+                            breakdownRow(label, item, overview.currency, bar: bar, hasLink: true)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("overview-breakdown-\(item.id)")
                     } else {
-                        breakdownRow(label, item, overview.currency, hasLink: false)
+                        breakdownRow(label, item, overview.currency, bar: bar, hasLink: false)
                     }
                 }
             }
@@ -582,31 +587,59 @@ struct OverviewScreen: View {
         return item.label
     }
 
-    private func breakdownRow(_ label: String, _ item: OverviewBreakdown, _ currency: String, hasLink: Bool) -> some View {
+    private func breakdownCoordinate(_ item: OverviewBreakdown) -> Double? {
+        guard item.hasKnownValue != false, let value = Double(item.amount), value.isFinite else { return nil }
+        return value
+    }
+
+    private func breakdownRow(_ label: String, _ item: OverviewBreakdown, _ currency: String,
+                              bar: (zero: Double, end: Double)?, hasLink: Bool) -> some View {
         let hasValue = item.hasKnownValue != false
         let unavailable = strings.text(.notAvailableMark)
         let amount = hasValue ? MoneyText.format(item.amount, currency: currency, strings: strings) : unavailable
         let share = MoneyText.basisPoints(item.shareBps, strings: strings)
         let qualifier: AppText? = !hasValue ? .unavailable : (item.missingCount ?? 0) > 0 ? .knownAmount : nil
-        return HStack(spacing: 8) {
-            Text(label).lineLimit(1).help(label)
-            Spacer(minLength: 0)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(amount).monospacedDigit().fixedSize()
-                if let qualifier { Text(strings.text(qualifier)).font(.caption).foregroundStyle(.secondary) }
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                Text(label).lineLimit(1).help(label)
+                Spacer(minLength: 0)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(amount).monospacedDigit().fixedSize()
+                    if let qualifier { Text(strings.text(qualifier)).font(.caption).foregroundStyle(.secondary) }
+                }
+                Text(hasValue ? share : unavailable)
+                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    .frame(minWidth: 48, alignment: .trailing)
+                if hasLink { Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.secondary) }
             }
-            Text(hasValue ? share : unavailable)
-                .font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                .frame(minWidth: 48, alignment: .trailing)
-            if hasLink { Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.secondary) }
+            if let bar {
+                GeometryReader { geometry in
+                    let width = geometry.size.width
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(.quaternary)
+                        Capsule()
+                            .fill(palette.series.opacity(qualifier == nil ? 1 : 0.60))
+                            .frame(width: width * abs(bar.end - bar.zero))
+                            .offset(x: width * min(bar.end, bar.zero))
+                        if bar.zero > 0 && bar.zero < 1 {
+                            Rectangle().fill(palette.chartNeutral).frame(width: 1)
+                                .offset(x: width * bar.zero)
+                        }
+                    }
+                }
+                .frame(height: 5)
+                .accessibilityHidden(true)
+            }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 7)
         .contentShape(Rectangle())
     }
 
     private func recent(_ overview: Overview) -> some View {
         let activities = overview.recentActivities ?? []
-        let labels = Dictionary(uniqueKeysWithValues: (overview.accountLabels ?? []).map { ($0.id, $0.name) })
+        let names = recentActivityNames(overview)
+        let timeZone = overview.valuationTimezone.flatMap(TimeZone.init(identifier:))
+        let timeStrings = timeZone.map(strings.withTimeZone) ?? strings
         return SectionPanel {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
@@ -618,26 +651,54 @@ struct OverviewScreen: View {
                 if activities.isEmpty {
                     Text(copy("noRecent")).foregroundStyle(.secondary)
                 }
-                AlternatingRows(activities) { item in
-                    let name = activityAccounts(item, labels: labels)
-                    Button {
-                        openLedger(item.id, item.effectiveLocalDate, overview.valuationTimezone)
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(strings.ledgerLabel("kind", item.kind)).lineLimit(1)
-                                if !name.isEmpty { Text(name).font(.caption).foregroundStyle(.secondary).lineLimit(1).help(name) }
+                ForEach(LedgerActivity.days(activities), id: \.date) { day in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(strings.civilDate(day.date))
+                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            .accessibilityAddTraits(.isHeader)
+                        AlternatingRows(day.activities) { item in
+                            let presentation = LedgerActivityPresentation(activity: item, names: names, strings: strings)
+                            Button {
+                                openLedger(item.id, item.effectiveLocalDate, overview.valuationTimezone)
+                            } label: {
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(presentation.sentence).fixedSize(horizontal: false, vertical: true)
+                                        if let reason = presentation.reason {
+                                            Text(reason).font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    Text(timeStrings.accountTime(item.effectiveAt))
+                                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                                    Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.secondary)
+                                }
+                                .padding(.vertical, 4)
+                                .contentShape(Rectangle())
                             }
-                            Spacer()
-                            Text(strings.civilDate(item.effectiveLocalDate)).font(.caption).monospacedDigit()
-                            Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.secondary)
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("overview-recent-activity-" + item.id)
                         }
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }
+    }
+
+    private func recentActivityNames(_ overview: Overview) -> LedgerActivityNames {
+        let accounts = overview.accountLabels ?? []
+        let instruments = overview.instrumentLabels ?? []
+        let holdings = overview.holdingLabels ?? []
+        var names = LedgerActivityNames()
+        names.accounts = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.name) })
+        names.instruments = Dictionary(uniqueKeysWithValues: instruments.map { ($0.id, $0.name) })
+        for holding in holdings {
+            guard let id = holding.id else { continue }
+            names.holdingAccounts[id] = holding.accountId
+            names.holdingInstruments[id] = holding.instrumentId
+        }
+        names.liabilities = Set(accounts.filter { $0.balanceSheetRole == "liability" }.map(\.id))
+        return names
     }
 
     @ViewBuilder
@@ -696,10 +757,5 @@ struct OverviewScreen: View {
             .buttonStyle(.link)
             .accessibilityIdentifier("overview-checks-" + section.rawValue)
         }
-    }
-
-    private func activityAccounts(_ item: Overview.RecentActivity, labels: [String: String]) -> String {
-        let names = item.effects.compactMap { $0.accountId.flatMap { labels[$0] } }
-        return Array(Set(names)).sorted().joined(separator: " · ")
     }
 }

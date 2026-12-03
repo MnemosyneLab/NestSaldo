@@ -226,6 +226,27 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testWealthHistoryOpensItsCompactTrendRange() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.buttons["sidebar-assetHistory"].click()
+        let range = app.buttons["history-range"]
+        XCTAssertTrue(range.waitForExistence(timeout: 8))
+        let page = app.scrollViews.firstMatch
+        for _ in 0..<8 where !range.isHittable {
+            page.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.72))
+                .scroll(byDeltaX: 0, deltaY: -240)
+        }
+        XCTAssertTrue(range.isHittable)
+        XCTAssertLessThan(range.frame.width, 260)
+        range.click()
+        let apply = app.buttons["history-range-apply"]
+        XCTAssertTrue(apply.waitForExistence(timeout: 5))
+        apply.click()
+        XCTAssertTrue(range.isHittable)
+    }
+
+    @MainActor
     func testSidebarResizeClearsOverlayAndKeepsNavigationScrollable() async throws {
         let app = try runningApp()
         defer { app.terminate() }

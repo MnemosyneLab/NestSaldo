@@ -125,9 +125,17 @@ struct AppLocalization {
     }
 
     func accountDate(_ value: String) -> String {
-        let timestamp = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(value)
-        let date = timestamp ?? (try? Date.ISO8601FormatStyle().parse(value))
-        return date.map(self.timestamp) ?? civilDate(value)
+        accountInstant(value).map(self.timestamp) ?? civilDate(value)
+    }
+
+    func accountTime(_ value: String) -> String {
+        guard let date = accountInstant(value) else { return "" }
+        return timestampFormatter(pattern: clockPattern(.minute)).string(from: date)
+    }
+
+    private func accountInstant(_ value: String) -> Date? {
+        (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(value))
+            ?? (try? Date.ISO8601FormatStyle().parse(value))
     }
 
     func withTimeZone(_ zone: TimeZone) -> Self {
@@ -154,14 +162,21 @@ struct AppLocalization {
     }
 
     func timestamp(_ value: Date, precision: LedgerTimePrecision) -> String {
+        timestampFormatter(pattern: datePattern + " " + clockPattern(precision)).string(from: value)
+    }
+
+    private func clockPattern(_ precision: LedgerTimePrecision) -> String {
+        let seconds = precision == .second ? ":ss" : ""
+        return usesTwelveHourClock ? "h:mm\(seconds) a" : "HH:mm\(seconds)"
+    }
+
+    private func timestampFormatter(pattern: String) -> DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = locale
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.timeZone = timeZone
-        let seconds = precision == .second ? ":ss" : ""
-        let clockPattern = usesTwelveHourClock ? " h:mm\(seconds) a" : " HH:mm\(seconds)"
-        formatter.dateFormat = datePattern + clockPattern
-        return formatter.string(from: value)
+        formatter.dateFormat = pattern
+        return formatter
     }
 
 

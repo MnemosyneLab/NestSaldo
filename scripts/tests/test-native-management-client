@@ -120,7 +120,7 @@ run_checks() {
     "$root/scripts/build/build-native-bridge" "$build"
     xcrun swiftc -swift-version 6 -parse-as-library -sdk "$SDKROOT" -module-cache-path "$build/modules" \
         -import-objc-header "$root/bridge/include/NestworthBridge.h" \
-        "$app/Localization.swift" "$app/OverviewModels.swift" "$app/Components/Foundation/ThemePalette.swift" "$app/Components/Foundation/ProductPresentation.swift" \
+        "$app/Localization.swift" "$app/OverviewModels.swift" "$app/LedgerActivity.swift" "$app/Components/Foundation/ThemePalette.swift" "$app/Components/Foundation/ProductPresentation.swift" \
         "$app/Components/Inputs/InputModels.swift" "$app/Components/Charts/FinancialChartData.swift" \
         "$app/Components/DataDisplay/FinancialText.swift" "$app/BridgeClient.swift" "${clients[@]}" \
         "$root/macOS/Checks/$source.swift" "$build/libnestworth.a" \

@@ -78,6 +78,7 @@ struct ReconciliationSession: Decodable, Sendable, Identifiable {
     struct CheckedAccount: Decodable, Sendable {
         let accountId: String
         let name: String
+        let currency, mode: String?
         let priorSuccessfulAt: String?
         let financialRevision: Int
         let recheckRequired: Bool
@@ -114,13 +115,37 @@ struct ReconciliationItem: Decodable, Sendable, Identifiable {
 }
 
 struct ReconciliationChange: Decodable, Sendable, Identifiable {
+    struct Evidence: Decodable, Sendable {
+        let activityId, kind, amount, currency, productName, instrumentName: String?
+    }
+
     let factId, accountId, family, effectiveAt: String
     let afterCompletion: Bool
+    let evidence: Evidence?
     var id: String { accountId + ":" + family + ":" + factId }
 }
 
 struct ReconciliationLinkRecord: Decodable, Sendable, Identifiable {
+    struct Evidence: Decodable, Sendable {
+        struct Committed: Decodable, Sendable {
+            struct Effect: Decodable, Sendable {
+                let accountId, amount, currency: String?
+
+                var money: Money? {
+                    guard let amount, let currency else { return nil }
+                    return Money(amount: amount, currency: currency)
+                }
+            }
+
+            let kind, effectiveAt: String?
+            let effects: [Effect]?
+        }
+
+        let committed: Committed?
+    }
+
     let accountId, itemId, operationId, family: String
+    let evidence: Evidence?
     var id: String { accountId + ":" + itemId + ":" + operationId }
 }
 

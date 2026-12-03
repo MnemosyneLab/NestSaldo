@@ -513,25 +513,33 @@ struct WealthHistoryScreen: View {
 
     @ViewBuilder
     private func trend(_ context: WealthHistoryContext) -> some View {
-        if let dates = context.dates, let bounds = calendarBounds(context, dates: dates) {
-            LedgerDateRangePicker(title: strings.history("trendRange"), selection: chartRange(dates), dates: dates,
-                                  referenceDay: bounds.upperBound, strings: strings, accessibilityID: "history-range",
-                                  allowedDays: bounds, rangeHint: strings.history("rangeLimit", strings.count(context.maxSeriesDays)),
-                                  maximumDays: context.maxSeriesDays)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-        }
         if let visibleSeries {
             WealthHistoryTrend(series: visibleSeries, selectedDay: Binding {
                 navigation.day == "current" ? nil : navigation.day
             } set: { day in
                 if let day { navigation.selectDay(day) }
-            }, strings: strings)
+            }, strings: strings) {
+                trendRange(context)
+            }
             .id("history-trend")
             if let seriesError { failure(seriesError, title: "seriesError") { seriesRevision += 1 } }
-        } else if let seriesError {
-            failure(seriesError, title: "seriesError") { seriesRevision += 1 }
-        } else if context.closedDays != nil {
-            ProgressView(strings.history("readingTrend")).frame(maxWidth: .infinity, minHeight: 160)
+        } else {
+            trendRange(context)
+            if let seriesError {
+                failure(seriesError, title: "seriesError") { seriesRevision += 1 }
+            } else if context.closedDays != nil {
+                ProgressView(strings.history("readingTrend")).frame(maxWidth: .infinity, minHeight: 160)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func trendRange(_ context: WealthHistoryContext) -> some View {
+        if let dates = context.dates, let bounds = calendarBounds(context, dates: dates) {
+            LedgerDateRangePicker(title: strings.history("trendRange"), selection: chartRange(dates), dates: dates,
+                                  referenceDay: bounds.upperBound, strings: strings, accessibilityID: "history-range",
+                                  allowedDays: bounds, rangeHint: strings.history("rangeLimit", strings.count(context.maxSeriesDays)),
+                                  maximumDays: context.maxSeriesDays, glass: true)
         }
     }
 

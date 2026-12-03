@@ -1,25 +1,5 @@
 import Foundation
 
-struct LedgerActivity: Decodable, Identifiable, Sendable {
-    let id, kind, reason, effectiveAt, effectiveLocalDate, createdAt: String
-    let note, reversesActivityId, correctionGroupId, transactionFxRate: String?
-    let repeatEligible: Bool
-    let repeatIneligibleReason: String
-    let effects: [LedgerEffect]
-    let resulting: [LedgerEndpoint]?
-}
-
-struct LedgerEffect: Decodable, Identifiable, Sendable {
-    let id, role, direction, target, classification: String
-    let accountId, holdingId, instrumentId, quantity, costUnitPrice: String?
-    let money: Money?
-}
-
-struct LedgerEndpoint: Decodable, Sendable {
-    let target, name: String
-    let accountId, holdingId, amount, currency, quantity, costUnitPrice: String?
-}
-
 struct LedgerReview: Decodable, Sendable {
     let target, accountName, before, delta, after: String
     let instrument, currency, accountId: String?

@@ -203,20 +203,12 @@ struct OverviewTrendPreset: Decodable, Sendable {
 struct Overview: Decodable, Sendable {
     struct Name: Decodable, Sendable {
         let id, name: String
+        let balanceSheetRole: String?
     }
 
     struct Holding: Decodable, Sendable {
+        let id, instrumentId: String?
         let accountId: String
-    }
-
-    struct RecentActivity: Decodable, Identifiable, Sendable {
-        struct Effect: Decodable, Sendable {
-            let accountId: String?
-        }
-
-        let id, kind, effectiveLocalDate: String
-        let note: String?
-        let effects: [Effect]
     }
 
     let accountCount: Int
@@ -233,8 +225,8 @@ struct Overview: Decodable, Sendable {
     let trendPresets: [OverviewTrendPreset]?
     let assetCategories, debtCategories: [OverviewCategory]?
     let assetsByType, liabilitiesByType, byInstitution, byAccountType, byMember, byGroup: [OverviewBreakdown]
-    let recentActivities: [RecentActivity]?
-    let accountLabels: [Name]?
+    let recentActivities: [LedgerActivity]?
+    let accountLabels, instrumentLabels: [Name]?
     let holdingLabels: [Holding]?
 }
 

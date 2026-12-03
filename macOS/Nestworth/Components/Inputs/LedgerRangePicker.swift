@@ -207,6 +207,7 @@ struct LedgerCalendarPopoverTrigger: NSViewRepresentable {
     let accessibilityID: String
     let iconOnly: Bool
     var help: String? = nil
+    var glass = false
     let content: (LedgerCalendarPopoverSession) -> AnyView
 
     func makeCoordinator() -> Coordinator { Coordinator(owner: self) }
@@ -226,7 +227,7 @@ struct LedgerCalendarPopoverTrigger: NSViewRepresentable {
     func updateNSView(_ button: Trigger, context: Context) {
         context.coordinator.owner = self
         context.coordinator.environment = context.environment
-        button.isBordered = !context.environment.isPageAction
+        button.isBordered = !glass && !context.environment.isPageAction
         let displayedTitle = iconOnly ? "" : title
         if button.title != displayedTitle { button.title = displayedTitle }
         button.imagePosition = iconOnly ? .imageOnly : .imageLeading
@@ -543,6 +544,7 @@ struct LedgerDateRangePicker: View {
     var shortcuts: [Shortcut]? = nil
     var selectedShortcut: Binding<String?>? = nil
     var allowsClearing = true
+    var glass = false
     // A filter panel can host the editor instead of opening another popover.
     var embeddedEditing: Binding<Bool>? = nil
 
@@ -562,10 +564,16 @@ struct LedgerDateRangePicker: View {
             }
         } else {
             let trigger = LedgerCalendarPopoverTrigger(title: display, label: title, value: value,
-                                         accessibilityID: accessibilityID, iconOnly: compactPageActions) { popover in
+                                         accessibilityID: accessibilityID, iconOnly: compactPageActions, glass: glass) { popover in
                 AnyView(editor(popover: popover, close: popover.close))
             }
-            if isPageAction { trigger.pageActionGlass(horizontalInset: 0) } else { trigger }
+            if glass {
+                trigger.fixedSize().pageActionGlass(horizontalInset: 0)
+            } else if isPageAction {
+                trigger.pageActionGlass(horizontalInset: 0)
+            } else {
+                trigger
+            }
         }
     }
 

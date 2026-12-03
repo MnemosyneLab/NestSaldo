@@ -14,7 +14,6 @@ struct DailyTrendChart: View {
     var overviewConnections: [OverviewTrendConnection]? = nil
     var observationValue: ((Money) -> String)? = nil
     @State private var hover: ChartHover?
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.themePalette) private var palette
 
     var body: some View {
@@ -33,7 +32,7 @@ struct DailyTrendChart: View {
 
             Chart {
                 ForEach(overviewConnections ?? []) { edge in
-                    overviewLine(edge, color: edge.provisional ? ProductTone.warning.color(in: colorScheme) : palette.series)
+                    overviewLine(edge, color: edge.provisional ? palette.chartTone(.warning) : palette.series)
                 }
                 ForEach(Array(points.enumerated()), id: \.offset) { _, point in
                     if let value = point.row.coordinate {
@@ -53,7 +52,7 @@ struct DailyTrendChart: View {
                             let mark = PointMark(x: .value(strings.text(.chartDate), point.date), y: .value(valueTitle, value))
                                 .symbol(.diamond)
                                 .symbolSize(60)
-                                .foregroundStyle(ProductTone.warning.color(in: colorScheme))
+                                .foregroundStyle(palette.chartTone(.warning))
                                 .accessibilityLabel(strings.text(.provisional))
                             accessible(mark, point)
                         }
@@ -69,7 +68,7 @@ struct DailyTrendChart: View {
                     ForEach(Array((byDay[hoveringDate] ?? []).enumerated()), id: \.offset) { _, point in
                         if let value = point.row.coordinate {
                             PointMark(x: .value(strings.text(.chartDate), hoveringDate), y: .value(valueTitle, value))
-                                .foregroundStyle(point.row.state == .verified ? palette.series : ProductTone.warning.color(in: colorScheme))
+                                .foregroundStyle(point.row.state == .verified ? palette.series : palette.chartTone(.warning))
                                 .symbol(.circle)
                                 .symbolSize(72)
                                 .accessibilityHidden(true)
