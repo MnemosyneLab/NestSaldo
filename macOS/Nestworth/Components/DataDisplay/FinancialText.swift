@@ -115,7 +115,9 @@ enum MoneyText {
     static func axis(_ value: Double, axis: AmountAxis, strings: AppLocalization) -> String {
         guard value.isFinite else { return strings.text(.notAvailableMark) }
         let scaled = value / axis.scale
-        let canonical = String(format: "%.16f", locale: Locale(identifier: "en_US_POSIX"), scaled)
+        // The unlocalized formatter retains the Double's fractional bits;
+        // localized Foundation formatting can round very large values early.
+        let canonical = String(format: "%.16f", scaled)
         return number(canonical, minimum: 0, maximum: axis.precision, strings: strings) + axis.suffix
     }
 

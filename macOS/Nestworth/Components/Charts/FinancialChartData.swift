@@ -20,7 +20,7 @@ struct AmountAxis {
         ticks = (0...3).map { lower + Double($0) * step }
         let largest = max(abs(lower), abs(upper))
         let unit = [(1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")].first {
-            largest >= $0.0 && step / $0.0 >= 1e-11
+            largest >= $0.0 && step / $0.0 >= 1e-11 && largest / step < 1e9
         }
         scale = unit?.0 ?? 1
         suffix = unit?.1 ?? ""
