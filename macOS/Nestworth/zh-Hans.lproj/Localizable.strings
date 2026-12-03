@@ -2169,8 +2169,13 @@
 "catalog.ledger.sentence.updatedValue" = "将%@的余额调整为%@";
 "catalog.ledger.sentence.valueRemoved" = "将%@的余额调减%@";
 "catalog.ledger.sentence.valueAdded" = "将%@的余额调增%@";
-"catalog.ledger.sentence.drewDebt" = "从%2$@借入%1$@";
-"catalog.ledger.sentence.paidDebt" = "向%2$@偿还%1$@";
+"catalog.ledger.sentence.drewDebt" = "从%2$@借入%1$@，款项进入%3$@";
+"catalog.ledger.sentence.paidDebt" = "从%2$@扣款%1$@，偿还至%3$@";
+"catalog.ledger.sentence.withDebtFee" = "%@（利息或手续费 %@）";
+"catalog.ledger.sentence.reversalFeeReturned" = "向%2$@退回手续费%1$@";
+"catalog.ledger.sentence.reversalFeeRemoved" = "从%2$@扣除手续费%1$@";
+"catalog.ledger.sentence.reversalDebtIncreased" = "%@的负债增加%@";
+"catalog.ledger.sentence.reversalDebtDecreased" = "%@的负债减少%@";
 "catalog.ledger.sentence.reversal" = "撤销了一笔账务记录";
 "catalog.ledger.sentence.withFee" = "%@（手续费 %@）";
 "catalog.ledger.sentence.productReversed" = "撤销了一笔产品记录";

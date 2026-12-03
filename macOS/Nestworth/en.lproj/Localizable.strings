@@ -2169,8 +2169,13 @@
 "catalog.ledger.sentence.updatedValue" = "Set the balance of %@ to %@";
 "catalog.ledger.sentence.valueRemoved" = "Adjusted the balance of %@ downward by %@";
 "catalog.ledger.sentence.valueAdded" = "Adjusted the balance of %@ upward by %@";
-"catalog.ledger.sentence.drewDebt" = "Drew %@ from %@";
-"catalog.ledger.sentence.paidDebt" = "Repaid %@ to %@";
+"catalog.ledger.sentence.drewDebt" = "Borrowed %@ from %@ into %@";
+"catalog.ledger.sentence.paidDebt" = "Repaid %@ from %@ to %@";
+"catalog.ledger.sentence.withDebtFee" = "%@ (interest or fee %@)";
+"catalog.ledger.sentence.reversalFeeReturned" = "Refunded %@ in fees to %@";
+"catalog.ledger.sentence.reversalFeeRemoved" = "Charged %@ in fees to %@";
+"catalog.ledger.sentence.reversalDebtIncreased" = "Debt in %@ increased by %@";
+"catalog.ledger.sentence.reversalDebtDecreased" = "Debt in %@ decreased by %@";
 "catalog.ledger.sentence.reversal" = "Reversed an earlier entry";
 "catalog.ledger.sentence.withFee" = "%@ (fee %@)";
 "catalog.ledger.sentence.productReversed" = "Reversed a product entry";

@@ -2166,8 +2166,13 @@
 "catalog.ledger.sentence.updatedValue" = "%@の残高を%@に修正";
 "catalog.ledger.sentence.valueRemoved" = "%@の残高を%@減額";
 "catalog.ledger.sentence.valueAdded" = "%@の残高を%@増額";
-"catalog.ledger.sentence.drewDebt" = "%2$@から%1$@を借入";
-"catalog.ledger.sentence.paidDebt" = "%2$@に%1$@を返済";
+"catalog.ledger.sentence.drewDebt" = "%2$@から%1$@を借り入れ、%3$@へ入金";
+"catalog.ledger.sentence.paidDebt" = "%2$@から%1$@を引き落とし、%3$@へ返済";
+"catalog.ledger.sentence.withDebtFee" = "%@（利息または手数料 %@）";
+"catalog.ledger.sentence.reversalFeeReturned" = "%2$@に手数料%1$@を返金";
+"catalog.ledger.sentence.reversalFeeRemoved" = "%2$@から手数料%1$@を引き落とし";
+"catalog.ledger.sentence.reversalDebtIncreased" = "%@の負債が%@増加";
+"catalog.ledger.sentence.reversalDebtDecreased" = "%@の負債が%@減少";
 "catalog.ledger.sentence.reversal" = "以前の取引を取り消し";
 "catalog.ledger.sentence.withFee" = "%@（手数料 %@）";
 "catalog.ledger.sentence.productReversed" = "商品取引を取り消し";

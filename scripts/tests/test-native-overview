@@ -127,7 +127,7 @@ ui_test() {
 }
 
 if [[ "$scope" == composition ]]; then
-    ui_test testOverviewCompositionKeepsDonutAndCopiesAllRows composition light normal
+    ui_test testOverviewCompositionKeepsDonutAndCopiesAllRows composition dark normal
     exit 0
 fi
 
@@ -155,6 +155,7 @@ if [[ "$scope" == all || "$scope" == sidebar-drag ]]; then
 fi
 
 if [[ "$scope" == all || "$scope" == date-time ]]; then
+    ui_test testWealthHistoryDateOpensOnCommittedDayAndDiscardsCancelledDraft complete dark normal
     ui_test testWealthHistoryOpensItsCompactTrendRange complete light narrow "" zh-CN
 fi
 

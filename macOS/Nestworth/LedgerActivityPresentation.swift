@@ -28,12 +28,12 @@ struct LedgerActivityPresentation {
     let strings: AppLocalization
 
     var sentence: String {
-        if activity.reversesActivityId != nil {
-            return copy(activity.productContext == nil ? "reversal" : "productReversed")
+        if activity.kind == "reversal" || activity.reversesActivityId != nil || activity.productContext?.purpose == "reversal" {
+            return reversalSentence
         }
         let core = productSentence ?? activitySentence
         let fee = activity.tradeDetail?.fee ?? effect("fee")?.money
-        return fee.map { copy("withFee", core, money($0)) } ?? core
+        return fee.map { copy(activity.kind == "debt_payment" ? "withDebtFee" : "withFee", core, money($0)) } ?? core
     }
 
     var reason: String? {
@@ -113,17 +113,48 @@ struct LedgerActivityPresentation {
                             account(primary), money(amount))
             }
         case "debt_draw", "debt_payment":
-            let debt = effect("debt") ?? primary
-            if let principal = debt?.money {
-                return copy(activity.kind == "debt_draw" ? "drewDebt" : "paidDebt",
-                            money(principal), account(debt))
-            }
+            return debtSentence
         default:
             break
         }
         let label = strings.ledgerLabel("kind", activity.kind)
         let facts = [primary.flatMap(accountName), amount.map(money)].compactMap { $0 }
         return ([label] + facts).joined(separator: " · ")
+    }
+
+    private var debtSentence: String {
+        let debt = effect("debt")
+        let cash = effect("principal")
+        guard let principal = debt?.money ?? cash?.money else { return strings.ledgerLabel("kind", activity.kind) }
+        if activity.kind == "debt_draw" {
+            return copy("drewDebt", money(principal), account(debt), account(cash))
+        }
+        return copy("paidDebt", money(principal), account(cash), account(debt))
+    }
+
+    private var reversalSentence: String {
+        let heading = copy(activity.productContext == nil ? "reversal" : "productReversed")
+        let changes = activity.effects.compactMap(reversalChange)
+        return ([heading] + changes).joined(separator: " · ")
+    }
+
+    private func reversalChange(_ effect: LedgerEffect) -> String? {
+        let destination = account(effect)
+        let added = effect.direction == "added"
+        if let amount = effect.money {
+            if effect.role == "fee" {
+                return copy(added ? "reversalFeeReturned" : "reversalFeeRemoved", money(amount), destination)
+            }
+            if effect.role == "debt" || names.liabilities.contains(effect.accountId ?? "") {
+                return copy(added ? "reversalDebtIncreased" : "reversalDebtDecreased", destination, money(amount))
+            }
+            return copy(added ? "added" : "removed", money(amount), destination)
+        }
+        if let quantity = effect.quantity {
+            return copy(added ? "addedQuantity" : "removedQuantity",
+                        MoneyText.quantity(quantity, strings: strings), instrument(effect), destination)
+        }
+        return nil
     }
 
     private var productSentence: String? {
@@ -142,8 +173,6 @@ struct LedgerActivityPresentation {
                         name, account(principal), value.map(money) ?? strings.text(.unavailable))
         case "interest":
             return copy("productInterestReceived", name, account(principal), value.map(money) ?? strings.text(.unavailable))
-        case "reversal":
-            return copy("productReversed")
         default:
             return nil
         }
@@ -153,7 +182,10 @@ struct LedgerActivityPresentation {
 
     private func accountName(_ effect: LedgerEffect) -> String? {
         let id = effect.accountId ?? effect.holdingId.flatMap { names.holdingAccounts[$0] }
-        return id.flatMap { names.accounts[$0] }
+        if let name = id.flatMap({ names.accounts[$0] }) { return name }
+        return activity.resulting?.first { endpoint in
+            (id != nil && endpoint.accountId == id) || (effect.holdingId != nil && endpoint.holdingId == effect.holdingId)
+        }?.name
     }
 
     private func account(_ effect: LedgerEffect?) -> String {

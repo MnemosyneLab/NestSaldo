@@ -12,6 +12,9 @@
 
 ### Changed
 
+- Show both loan endpoints and the recorded effects of reversals in native
+  activity summaries. Draw composition table stripes across each full row and
+  open the Wealth History date calendar on the selected ledger day.
 - Add asset breakdown bars and glass grouping controls to Overview. Space and
   round donut sectors, order Sankey branches by amount, and refresh chart and
   theme colors.
