@@ -834,19 +834,24 @@ struct MaintenanceScreen: View {
                     Text(strings.maintenanceLabel("error", code, fallback: "reviewFailed"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                if !reasons.isEmpty || !(job.items ?? []).isEmpty {
+                let items = job.items ?? []
+                if !reasons.isEmpty || !items.isEmpty {
                     Button(strings.maintenance("workDetails")) { showWork = true }
                         .accessibilityIdentifier("maintenance-work-details")
                         .popover(isPresented: $showWork) {
                             VStack(alignment: .leading, spacing: 10) {
                                 Text(strings.maintenance("jobDetailsTitle")).font(.headline)
                                 Divider()
-                                ScrollView {
-                                    MarketWorkList(strings: strings, catalog: navigation.catalog, items: job.items ?? [], blockers: reasons)
-                                        .padding(.trailing, 8)
+                                let list = MarketWorkList(strings: strings, catalog: navigation.catalog, items: items, blockers: reasons)
+                                if items.count + reasons.count > 4 {
+                                    ScrollView { list.padding(.trailing, 8) }.frame(height: 264)
+                                } else {
+                                    list.fixedSize(horizontal: false, vertical: true)
                                 }
                             }
-                            .padding(16).frame(width: 390, height: 320)
+                            .padding(16)
+                            .frame(width: 390)
+                            .background(.background, in: .rect(cornerRadius: 20))
                         }
                 }
             }
