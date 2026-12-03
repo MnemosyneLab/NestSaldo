@@ -483,12 +483,7 @@ struct InvestmentsScreen: View {
     }
 
     private var holdingsTable: some View {
-        GeometryReader { geometry in
-            let widths = tableWidths
-            ScrollView(.horizontal) {
-                table(widths).frame(width: max(geometry.size.width, widths.reduce(0, +) + 70), height: geometry.size.height)
-            }
-        }
+        table(tableWidths)
     }
 
     private var tableWidths: [CGFloat] {
