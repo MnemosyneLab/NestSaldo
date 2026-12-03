@@ -50,7 +50,10 @@ enum LocalDataBridgeChecks {
         try check(!created.cancelled && created.fileName == output.lastPathComponent && created.verificationResult == "ok", "Backup not verified")
         try check(try Data(contentsOf: sentinel) == unrelated, "Backup overwrote a preexisting file in the destination directory")
         let last = try await LocalDataClient.status(paths).last
-        try check(last.available && last.backupFileName == created.fileName && last.schemaVersion == 1, "Last backup readback")
+        // The fixture is created on the current native SQLite schema. Archive
+        // format and the archived/restored database are checked independently
+        // by the calling script.
+        try check(last.available && last.backupFileName == created.fileName && last.schemaVersion == 2, "Last backup readback")
         let original = try Data(contentsOf: output)
         let refused = try await LocalDataClient.backup(paths, destination: output, replace: false)
         try check(refused.cancelled && (try? Data(contentsOf: output)) == original, "Unconfirmed replacement")

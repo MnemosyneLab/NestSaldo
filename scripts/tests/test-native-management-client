@@ -151,6 +151,30 @@ run_checks() {
             fi
         fi
     done
+    if [[ "$kind" == local-data ]]; then
+        python3 -I - "$run/complete" <<'PY'
+import json
+import pathlib
+import sqlite3
+import sys
+import tempfile
+import zipfile
+
+directory = pathlib.Path(sys.argv[1])
+with zipfile.ZipFile(directory / "Verified.nestworthui-backup") as archive:
+    manifest = json.loads(archive.read("manifest.json"))
+    assert manifest["format_version"] == 2, manifest
+    assert manifest["schema_version"] == 2, manifest
+    with tempfile.TemporaryDirectory() as tmp:
+        archived = pathlib.Path(tmp) / "database.sqlite"
+        archived.write_bytes(archive.read("database.sqlite"))
+        with sqlite3.connect(archived) as db:
+            assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+with sqlite3.connect(directory / "ledger.sqlite3") as db:
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+print("Backup format 2, manifest schema 2, archived and restored SQLite schema 2 verified independently.")
+PY
+    fi
 }
 
 run_checks 2>&1 | tee "$run/$kind-bridge.log"
