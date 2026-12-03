@@ -241,12 +241,8 @@ struct WealthHistoryScreen: View {
                     moreDateActions(context, compact: compact)
                 }
             }
-            Button { revision += 1 } label: {
-                PageActionLabel(title: strings.history("refresh"), symbol: "arrow.clockwise", iconOnly: true)
-            }
-            .help(strings.history("refresh"))
-            .disabled(paths == nil || refreshing)
-            .accessibilityIdentifier("history-refresh")
+            PageRefreshButton(title: strings.history("refresh"), id: "history-refresh") { revision += 1 }
+                .disabled(paths == nil || refreshing)
         }
         .sheet(item: $inspection, onDismiss: {
             let action = afterInspection
@@ -597,23 +593,16 @@ struct WealthHistoryScreen: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(strings.history("composition")).font(.headline).accessibilityAddTraits(.isHeader)
                 if result.right != nil {
-                    Picker(strings.history("compositionScope"), selection: $navigation.role) {
-                        Text(strings.history("assets")).tag("asset")
-                        Text(strings.history("liabilities")).tag("liability")
+                    GlassSegmentedPicker(title: strings.history("compositionScope"), selection: $navigation.role,
+                                         options: ["asset", "liability"], accessibilityID: "history-composition-scope") {
+                        strings.history($0 == "asset" ? "assets" : "liabilities")
                     }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .accessibilityLabel(strings.history("compositionScope"))
-                    .accessibilityIdentifier("history-composition-scope")
                     .onChange(of: navigation.role) { navigation.category = nil }
                 }
-                Picker(strings.history("compositionDimension"), selection: $navigation.dimension) {
-                    dimensionControls
+                GlassSegmentedPicker(title: strings.history("compositionDimension"), selection: $navigation.dimension,
+                                     options: WealthHistoryNavigation.Dimension.allCases, accessibilityID: "history-composition-dimension") {
+                    strings.history($0.rawValue)
                 }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .accessibilityLabel(strings.history("compositionDimension"))
-                .accessibilityIdentifier("history-composition-dimension")
 
                 if result.right != nil {
                     let categories = result.categories?.filter { $0.role == navigation.role && $0.dimension == navigation.dimension.rawValue } ?? []
@@ -647,13 +636,6 @@ struct WealthHistoryScreen: View {
 
     private var noComposition: some View {
         Text(strings.history("noComposition")).font(.callout).foregroundStyle(.secondary)
-    }
-
-    @ViewBuilder
-    private var dimensionControls: some View {
-        ForEach(WealthHistoryNavigation.Dimension.allCases, id: \.self) { dimension in
-            Text(strings.history(dimension.rawValue)).tag(dimension)
-        }
     }
 
     private func categoryButton(name: String, key: String, role: String, detail: String, secondary: String) -> some View {

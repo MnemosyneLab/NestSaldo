@@ -1183,9 +1183,9 @@
 "catalog.maintenance.tab.market" = "行情与汇率";
 "catalog.maintenance.rescan" = "重新扫描";
 "catalog.maintenance.previewRepair" = "预览修复";
-"catalog.maintenance.previewLatest" = "预览最新行情更新";
-"catalog.maintenance.previewForce" = "预览强制刷新";
-"catalog.maintenance.updateActions" = "查看更新计划";
+"catalog.maintenance.updateLatest" = "更新行情";
+"catalog.maintenance.forceLatest" = "强制更新最新行情";
+"catalog.maintenance.repairHistory" = "修复历史行情";
 "catalog.maintenance.progressUnavailable" = "重新读取进度";
 "catalog.maintenance.checkedAt" = "上次成功扫描 %@";
 "catalog.maintenance.coverageThrough" = "最新已确认行情日 %@";

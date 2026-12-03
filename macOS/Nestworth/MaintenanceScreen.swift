@@ -367,25 +367,27 @@ struct MaintenanceScreen: View {
 
     @ViewBuilder
     private func pageActions(_ paths: LedgerPaths) -> some View {
-        Button { navigation.refresh(paths); navigation.watch(paths) } label: {
-            PageActionLabel(title: strings.maintenance("rescan"), symbol: "arrow.clockwise", iconOnly: true)
+        Button {
+            openReview(.market(MarketSyncRequest(scope: "repair_all", latestOnly: true)))
+        } label: {
+            PageActionLabel(title: strings.maintenance("updateLatest"), symbol: "chart.line.uptrend.xyaxis")
         }
-        .help(strings.maintenance("rescan"))
-        .disabled(navigation.checking)
-        .accessibilityIdentifier("maintenance-rescan")
-        PageActionMenu(title: strings.maintenance("updateActions"), symbol: "wrench.and.screwdriver") {
-            Button(strings.maintenance("previewLatest")) {
-                openReview(.market(MarketSyncRequest(scope: "repair_all", latestOnly: true)))
-            }
-            .accessibilityIdentifier("maintenance-review-latest")
-            Button(strings.maintenance("previewRepair")) { openReview(.market(MarketSyncRequest(scope: "repair_all"))) }
+        .help(strings.maintenance("updateLatest"))
+        .accessibilityIdentifier("maintenance-review-latest")
+        PageActionMenu(title: strings.catalog("catalog.pageFilter.moreActions"), symbol: "ellipsis", iconOnly: true) {
+            Button(strings.maintenance("repairHistory")) { openReview(.market(MarketSyncRequest(scope: "repair_all"))) }
                 .accessibilityIdentifier("maintenance-review-repair")
-            Button(strings.maintenance("previewForce")) {
+            Button(strings.maintenance("forceLatest")) {
                 openReview(.market(MarketSyncRequest(scope: "repair_all", forceRecheck: true, latestOnly: true)))
             }
             .accessibilityIdentifier("maintenance-review-force")
         }
         .accessibilityIdentifier("maintenance-actions")
+        PageRefreshButton(title: strings.maintenance("rescan"), id: "maintenance-rescan") {
+            navigation.refresh(paths)
+            navigation.watch(paths)
+        }
+        .disabled(navigation.checking)
     }
 
     private var healthSummary: some View {

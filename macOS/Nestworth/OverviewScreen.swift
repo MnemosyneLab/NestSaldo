@@ -169,12 +169,8 @@ struct OverviewScreen: View {
         .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in refresh() }
         .onDisappear { navigation.cancel() }
         .mainPage(strings: strings) {
-            Button(action: refresh) {
-                PageActionLabel(title: copy("refresh"), symbol: "arrow.clockwise", iconOnly: true)
-            }
-            .help(copy("refresh"))
-            .disabled(navigation.refreshing || paths == nil)
-            .accessibilityIdentifier("overview-refresh")
+            PageRefreshButton(title: copy("refresh"), id: "overview-refresh") { refresh() }
+                .disabled(navigation.refreshing || paths == nil)
         }
     }
 

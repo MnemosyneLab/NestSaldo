@@ -1183,9 +1183,9 @@
 "catalog.maintenance.tab.market" = "Quotes & FX";
 "catalog.maintenance.rescan" = "Scan Again";
 "catalog.maintenance.previewRepair" = "Preview Repair";
-"catalog.maintenance.previewLatest" = "Preview Latest Update";
-"catalog.maintenance.previewForce" = "Preview Forced Refresh";
-"catalog.maintenance.updateActions" = "Review Updates";
+"catalog.maintenance.updateLatest" = "Update Quotes";
+"catalog.maintenance.forceLatest" = "Force Update Latest Quotes";
+"catalog.maintenance.repairHistory" = "Repair Quote History";
 "catalog.maintenance.progressUnavailable" = "Reconnect to Progress";
 "catalog.maintenance.checkedAt" = "Last successful scan %@";
 "catalog.maintenance.coverageThrough" = "Latest finalized market day %@";

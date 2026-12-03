@@ -1183,9 +1183,9 @@
 "catalog.maintenance.tab.market" = "行情與匯率";
 "catalog.maintenance.rescan" = "重新掃描";
 "catalog.maintenance.previewRepair" = "預覽修復";
-"catalog.maintenance.previewLatest" = "預覽最新行情更新";
-"catalog.maintenance.previewForce" = "預覽強制重新整理";
-"catalog.maintenance.updateActions" = "查看更新計畫";
+"catalog.maintenance.updateLatest" = "更新行情";
+"catalog.maintenance.forceLatest" = "強制更新最新行情";
+"catalog.maintenance.repairHistory" = "修復歷史行情";
 "catalog.maintenance.progressUnavailable" = "重新讀取進度";
 "catalog.maintenance.checkedAt" = "上次成功掃描 %@";
 "catalog.maintenance.coverageThrough" = "最新已確認行情日 %@";

@@ -1183,9 +1183,9 @@
 "catalog.maintenance.tab.market" = "価格と為替";
 "catalog.maintenance.rescan" = "再スキャン";
 "catalog.maintenance.previewRepair" = "修復をプレビュー";
-"catalog.maintenance.previewLatest" = "最新値の更新をプレビュー";
-"catalog.maintenance.previewForce" = "強制更新をプレビュー";
-"catalog.maintenance.updateActions" = "更新を確認";
+"catalog.maintenance.updateLatest" = "相場を更新";
+"catalog.maintenance.forceLatest" = "最新の相場を強制更新";
+"catalog.maintenance.repairHistory" = "過去の相場を修復";
 "catalog.maintenance.progressUnavailable" = "進捗を再取得";
 "catalog.maintenance.checkedAt" = "最終スキャン成功 %@";
 "catalog.maintenance.coverageThrough" = "市場データの最終確定日 %@";

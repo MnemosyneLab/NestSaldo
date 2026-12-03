@@ -292,12 +292,8 @@ struct ReturnAnalysisScreen: View {
                     filtersOpen = true
                 }
             }
-            Button { revision += 1 } label: {
-                PageActionLabel(title: strings.performance("refresh"), symbol: "arrow.clockwise", iconOnly: true)
-            }
-            .help(strings.performance("refresh"))
-            .disabled(paths == nil || loading)
-            .accessibilityIdentifier("return-analysis-refresh")
+            PageRefreshButton(title: strings.performance("refresh"), id: "return-analysis-refresh") { revision += 1 }
+                .disabled(paths == nil || loading)
         }
     }
 

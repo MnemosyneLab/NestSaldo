@@ -761,14 +761,10 @@ struct InvestmentsScreen: View {
     private func quoteHistory(_ detail: InvestmentDetail) -> some View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 11) {
-                Picker(strings.investment("quoteRange"), selection: $navigation.range) {
-                    Text(strings.investment("range.30d")).tag("30d")
-                    Text(strings.investment("range.1y")).tag("1y")
-                    Text(strings.investment("range.all")).tag("all")
+                GlassSegmentedPicker(title: strings.investment("quoteRange"), selection: $navigation.range,
+                                     options: ["30d", "1y", "all"], accessibilityID: "investment-range") {
+                    strings.investment("range." + $0)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .accessibilityIdentifier("investment-range")
                 if detail.quoteSeries.points.isEmpty {
                     Text(strings.investment("noQuoteHistory")).foregroundStyle(.secondary)
                 } else {

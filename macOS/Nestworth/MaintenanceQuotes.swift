@@ -74,14 +74,10 @@ struct MaintenanceQuotes: View {
     }
 
     private var listKind: some View {
-        Picker(strings.maintenance("market.quotes"), selection: $kind) {
-            Text(strings.maintenance("market.instruments")).tag(MarketListKind.instruments)
-            Text(strings.maintenance("market.fx")).tag(MarketListKind.fx)
+        GlassSegmentedPicker(title: strings.maintenance("market.quotes"), selection: $kind,
+                             options: MarketListKind.allCases, accessibilityID: "maintenance-market-kind") {
+            strings.maintenance($0 == .fx ? "market.fx" : "market.instruments")
         }
-        .labelsHidden()
-        .accessibilityLabel(strings.maintenance("market.quotes"))
-        .pickerStyle(.segmented)
-        .accessibilityIdentifier("maintenance-market-kind")
         .onChange(of: kind) { _, _ in scrollID = nil }
     }
 

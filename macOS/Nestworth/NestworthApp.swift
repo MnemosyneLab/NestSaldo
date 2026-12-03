@@ -152,6 +152,13 @@ private struct ApplicationAppearance: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            if let window, ProcessInfo.processInfo.environment["NESTWORTHUI_QA_WINDOW"] == nil {
+                let name = "NestworthMainWindow"
+                if window.frameAutosaveName != name {
+                    window.setFrameUsingName(name)
+                    window.setFrameAutosaveName(name)
+                }
+            }
             scheduleUpdate()
         }
 

@@ -284,17 +284,6 @@ struct TasksChecksScreen: View {
             .padding(MainPageLayout.inset)
         }
         .mainPage(strings: strings, filters: filters, clearFilters: clearFilter) {
-            Button {
-                if navigation.route.section == .review {
-                    navigation.evaluateReviews(strings: strings)
-                } else {
-                    navigation.refresh(navigation.route.section)
-                }
-            } label: {
-                PageActionLabel(title: strings.checks("refresh"), symbol: "arrow.clockwise", iconOnly: true)
-            }
-            .disabled(paths == nil || navigation.reviewing)
-            .accessibilityIdentifier("tasks-refresh")
             if navigation.route.section == .reconciliation, let paths {
                 Button {
                     createSession = true
@@ -320,6 +309,14 @@ struct TasksChecksScreen: View {
                 }
                 .accessibilityIdentifier("tasks-review-actions")
             }
+            PageRefreshButton(title: strings.checks("refresh"), id: "tasks-refresh") {
+                if navigation.route.section == .review {
+                    navigation.evaluateReviews(strings: strings)
+                } else {
+                    navigation.refresh(navigation.route.section)
+                }
+            }
+            .disabled(paths == nil || navigation.reviewing)
         }
         .sheet(item: $reviewSheet) { route in
             if let paths {

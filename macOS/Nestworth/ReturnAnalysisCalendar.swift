@@ -90,14 +90,10 @@ struct ReturnAnalysisCalendar: View {
 
     private var options: some View {
         HStack(spacing: 8) {
-            Picker(strings.performance("calendarPeriod"), selection: $yearView) {
-                Text(strings.catalog("catalog.calendar.month")).tag(false)
-                Text(strings.catalog("catalog.calendar.year")).tag(true)
+            GlassSegmentedPicker(title: strings.performance("calendarPeriod"), selection: $yearView,
+                                 options: [false, true], accessibilityID: "return-calendar-period") {
+                strings.catalog($0 ? "catalog.calendar.year" : "catalog.calendar.month")
             }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .accessibilityLabel(strings.performance("calendarPeriod"))
-            .accessibilityIdentifier("return-calendar-period")
             Picker(strings.catalog("catalog.charts.unit"), selection: $metric) {
                 Text(strings.catalog("catalog.calendar.amount")).tag(ReturnCalendarValue.Metric.amount)
                 Text(strings.catalog("catalog.calendar.rate")).tag(ReturnCalendarValue.Metric.rate)

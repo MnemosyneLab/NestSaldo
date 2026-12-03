@@ -4,6 +4,7 @@ import SwiftUI
 extension EnvironmentValues {
     @Entry var mainPageHeader: MainPageHeader? = nil
     @Entry var compactPageActions = false
+    @Entry var isPageAction = false
 }
 
 struct MainPageHeader {
@@ -95,6 +96,40 @@ struct PageFilterFormActions: View {
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("page-filter-apply")
         }
+    }
+}
+
+extension View {
+    func pageActionGlass(horizontalInset: CGFloat = 10) -> some View {
+        padding(.horizontal, horizontalInset)
+            .frame(minWidth: 32, minHeight: 28, maxHeight: 28)
+            .contentShape(.capsule)
+            .glassEffect(.regular.interactive(), in: .capsule)
+    }
+}
+
+private struct PageActionButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .pageActionGlass()
+            .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.45)
+    }
+}
+
+struct PageRefreshButton: View {
+    let title: String
+    let id: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            PageActionLabel(title: title, symbol: "arrow.clockwise", iconOnly: true)
+        }
+        .keyboardShortcut("r", modifiers: .command)
+        .help(title)
+        .accessibilityIdentifier(id)
     }
 }
 
@@ -233,7 +268,8 @@ private struct MainPage<Content: View, Actions: View>: View {
         GlassEffectContainer(spacing: 7) {
             HStack(spacing: 7) { actions }
                 .fixedSize()
-                .buttonStyle(.glass)
+                .environment(\.isPageAction, true)
+                .buttonStyle(PageActionButtonStyle())
                 .buttonBorderShape(.capsule)
                 .controlSize(.regular)
                 .environment(\.compactPageActions, contentWidth < MainPageLayout.compactWidth)
@@ -344,11 +380,9 @@ struct PageActionMenu<Items: View>: View {
         Menu(content: items) {
             PageActionLabel(title: title, symbol: symbol, iconOnly: iconOnly)
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(PageActionButtonStyle())
         .menuIndicator(.hidden)
-        .padding(.horizontal, 10)
-        .frame(minHeight: 26)
-        .glassEffect(.regular.interactive(), in: .capsule)
         .help(title)
         .accessibilityLabel(title)
     }

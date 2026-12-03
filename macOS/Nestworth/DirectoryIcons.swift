@@ -152,11 +152,10 @@ struct DirectoryIconPicker: View {
         .popover(isPresented: $presented) {
             VStack(alignment: .leading, spacing: 10) {
                 if allowBanks {
-                    Picker(strings.directory("iconCategory"), selection: $banks) {
-                        Text(strings.directory("genericIcons")).tag(false)
-                        Text(strings.directory("bankLogos")).tag(true)
+                    GlassSegmentedPicker(title: strings.directory("iconCategory"), selection: $banks,
+                                         options: [false, true], accessibilityID: "directory-icon-category") {
+                        strings.directory($0 ? "bankLogos" : "genericIcons")
                     }
-                    .pickerStyle(.segmented)
                     .onChange(of: banks) { query = "" }
                 }
                 TextField(strings.directory("searchIcons"), text: $query)
