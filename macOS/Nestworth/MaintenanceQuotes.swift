@@ -356,7 +356,9 @@ struct MarketQuoteInspector: View {
     private var currentSource: String? { sourceOverride ?? instrument?.quoteSource ?? pair?.sourceKind }
     private var catalogQuote: MarketQuote? {
         if let instrument { return instrument.currentQuote }
-        return pair?.target == target ? pair?.currentQuote : nil
+        guard case let .fx(base, counter) = target, let quote = pair?.currentQuote,
+              quote.baseCurrency == base, quote.quoteCurrency == counter else { return nil }
+        return quote
     }
     private var canManage: Bool {
         if target.isFX { return true }
@@ -861,7 +863,9 @@ struct MarketQuoteInspector: View {
                 fxFetchFailed = true
             }
             do {
-                detail = try await MaintenanceClient.detail(paths, query.target, range: query.range, source: query.source)
+                let result = try await MaintenanceClient.detail(paths, query.target, range: query.range, source: query.source)
+                guard query == self.query else { return }
+                detail = result
                 detailFailed = false
             } catch {
                 detailFailed = true
@@ -875,7 +879,7 @@ struct MarketQuoteInspector: View {
         detailFailed = false
         do {
             let value = try await MaintenanceClient.detail(paths, query.target, range: query.range, source: query.source)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, query == self.query else { return }
             detail = value
         } catch {
             if !Task.isCancelled { detailFailed = true }
