@@ -352,6 +352,7 @@ struct AccountsScreen: View {
                         }
                     }
                 }
+                .fixedSize(horizontal: true, vertical: false)
                 .layoutPriority(1)
             }
             .padding(.horizontal, 9).padding(.vertical, 7)
