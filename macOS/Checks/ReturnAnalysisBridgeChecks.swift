@@ -60,7 +60,7 @@ enum ReturnAnalysisBridgeChecks {
         let days = try (3...6).map { try date(context, offset: $0) }
         let linked = "0.2328767123287671161670583290346"
         try require(catalog.timezone == "UTC" && catalog.baseCurrency == "CNY" &&
-                    context.defaultMonth == String(catalog.today.prefix(7)) &&
+                    context.defaultMonth == String((catalog.defaultTo ?? catalog.today).prefix(7)) &&
                     Set(context.trendPresets.map(\.key)) == ["30d", "ytd", "1y", "3y", "all"] &&
                     context.trendPresets.first { $0.key == "all" }?.range ==
                         WealthHistoryRange(from: catalog.originDate, to: catalog.lastClosedDate) &&

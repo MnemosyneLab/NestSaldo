@@ -24,7 +24,11 @@ func (s *Service) NativeReturnContext(ctx context.Context) (NativeReturnContextD
 	if err != nil {
 		return NativeReturnContextDTO{}, apierror.Wrap(err)
 	}
-	return NativeReturnContextDTO{AssetChangesContextDTO: catalog, DefaultMonth: catalog.Today[:len("2006-01")], TrendPresets: presets}, nil
+	calendarDate := catalog.DefaultTo
+	if calendarDate == "" {
+		calendarDate = catalog.Today
+	}
+	return NativeReturnContextDTO{AssetChangesContextDTO: catalog, DefaultMonth: calendarDate[:len("2006-01")], TrendPresets: presets}, nil
 }
 
 func (s *Service) NativeReturnCalendarBounds(ctx context.Context, request application.ReturnCalendarBoundsRequest) (application.ReturnCalendarBounds, error) {

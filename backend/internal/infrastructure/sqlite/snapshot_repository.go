@@ -241,6 +241,32 @@ func (r *Repository) ListDailyValuationSnapshots(ctx context.Context, householdI
 	return listDailyValuationSnapshotsQuery(ctx, r.database.SQL, householdID, since, until)
 }
 
+func (r *Repository) LatestCompleteValuationDate(ctx context.Context, householdID domain.HouseholdID, from, to, hashPrefix string) (string, error) {
+	// Filter for completeness after identifying each day's newest revision.
+	// A dirty range can contain current-generation rows rebuilt independently.
+	var date string
+	err := r.database.SQL.QueryRowContext(ctx, `
+		SELECT snapshot.local_date
+		FROM daily_valuation_snapshots snapshot
+		LEFT JOIN history_snapshot_state state ON state.household_id = snapshot.household_id
+		WHERE snapshot.household_id = ? AND snapshot.local_date BETWEEN ? AND ?
+		  AND snapshot.revision = (
+		    SELECT MAX(latest.revision) FROM daily_valuation_snapshots latest
+		    WHERE latest.household_id = snapshot.household_id AND latest.local_date = snapshot.local_date
+		  )
+		  AND snapshot.complete = 1 AND snapshot.net_worth_amount IS NOT NULL
+		  AND snapshot.resolver_policy_version = ? AND substr(snapshot.content_hash, 1, length(?)) = ?
+		  AND (state.dirty_from IS NULL OR snapshot.local_date < state.dirty_from
+		       OR snapshot.local_date > state.dirty_to
+		       OR (state.input_generation > 0 AND snapshot.input_generation = state.input_generation))
+		ORDER BY snapshot.local_date DESC LIMIT 1
+	`, householdID.String(), from, to, domain.MarketDataResolverPolicy, hashPrefix, hashPrefix).Scan(&date)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return date, err
+}
+
 func listDailyValuationSnapshotsQuery(ctx context.Context, db queryer, householdID domain.HouseholdID, since, until time.Time) ([]domain.DailyValuationSnapshot, error) {
 	return listDailyValuationSnapshotsForAccountQuery(ctx, db, householdID, since, until, "", nil)
 }

@@ -9,7 +9,7 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-func TestAssetChangesCalendarUsesClosedLocalMonthAndInclusivePresets(t *testing.T) {
+func TestAssetChangesCalendarUsesRollingLocalRangeAndInclusivePresets(t *testing.T) {
 	t.Parallel()
 	origin := domain.HistoryOrigin{Timezone: "Pacific/Kiritimati", StartedAt: time.Date(2025, 1, 2, 22, 0, 0, 0, time.UTC)}
 	for _, tc := range []struct {
@@ -17,7 +17,7 @@ func TestAssetChangesCalendarUsesClosedLocalMonthAndInclusivePresets(t *testing.
 		today, last, defaultFrom, monthStart string
 	}{
 		{time.Date(2026, 3, 30, 10, 0, 0, 0, time.UTC), "2026-03-31", "2026-03-30", "2026-03-01", "2026-03-01"},
-		{time.Date(2026, 3, 31, 10, 0, 0, 0, time.UTC), "2026-04-01", "2026-03-31", "", "2026-03-01"},
+		{time.Date(2026, 3, 31, 10, 0, 0, 0, time.UTC), "2026-04-01", "2026-03-31", "2026-03-02", "2026-03-01"},
 		{time.Date(2026, 5, 31, 9, 59, 59, 0, time.UTC), "2026-05-31", "2026-05-30", "2026-05-01", "2026-05-01"},
 	} {
 		t.Run(tc.today, func(t *testing.T) {
@@ -34,7 +34,7 @@ func TestAssetChangesCalendarUsesClosedLocalMonthAndInclusivePresets(t *testing.
 				result.Presets[6] != (AssetChangesPreset{Key: "all", From: "2025-01-03", To: tc.last}) {
 				t.Fatalf("presets: %+v", result.Presets)
 			}
-			if tc.defaultFrom == "" && result.DefaultTo != "" || tc.defaultFrom != "" && result.DefaultTo != tc.last {
+			if result.DefaultTo != tc.last {
 				t.Fatalf("default range: %+v", result)
 			}
 		})
@@ -43,6 +43,45 @@ func TestAssetChangesCalendarUsesClosedLocalMonthAndInclusivePresets(t *testing.
 	opening, err := assetChangesOpening(apia, domain.AnalysisQuery{From: "2011-12-31", To: "2011-12-31"})
 	if err != nil || opening.OpeningDate != "2011-12-29" || opening.OpeningBasis != "closed_day" {
 		t.Fatalf("previous actual day across date-line change: %+v, %v", opening, err)
+	}
+}
+
+func TestAssetChangesCalendarUsesLatestCompleteSnapshot(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, db, owner, now := overviewFixture(t)
+	overviewAccount(t, s, owner, "Household cash", "bank_account", "asset", "balance", "CNY", "100")
+	if _, err := s.CaptureSyntheticOrigin(ctx, "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.AddDate(0, 0, 4)
+	before, err := s.AssetChangesCalendar(ctx)
+	if err != nil || before.DefaultFrom != "2026-08-01" || before.DefaultTo != "2026-08-04" {
+		t.Fatalf("missing snapshot fallback: %+v, %v", before, err)
+	}
+	if _, err := s.RebuildHistoricalSnapshots(ctx, "2026-08-01", "2026-08-03"); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a saved day with missing valuation inputs.
+	if _, err := db.SQL.ExecContext(ctx, `
+		UPDATE daily_valuation_snapshots SET complete = 0 WHERE local_date = '2026-08-03'
+	`); err != nil {
+		t.Fatal(err)
+	}
+	calendar, err := s.AssetChangesCalendar(ctx)
+	if err != nil || calendar.DefaultFrom != "2026-08-01" || calendar.DefaultTo != "2026-08-02" ||
+		calendar.LastClosedDate != "2026-08-04" || calendar.Presets[0].To != "2026-08-04" {
+		t.Fatalf("complete endpoint with unchanged closed bounds: %+v, %v", calendar, err)
+	}
+	if _, err := db.SQL.ExecContext(ctx, `
+		UPDATE history_snapshot_state SET dirty_from = '2026-08-02', dirty_to = NULL,
+		    input_generation = input_generation + 1
+	`); err != nil {
+		t.Fatal(err)
+	}
+	dirty, err := s.AssetChangesCalendar(ctx)
+	if err != nil || dirty.DefaultTo != "2026-08-01" {
+		t.Fatalf("stale snapshot selected: %+v, %v", dirty, err)
 	}
 }
 
