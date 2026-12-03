@@ -62,10 +62,34 @@ struct ThemePalette {
         }
     }
 
-    var series: Color { accent }
+    var series: Color {
+        guard !increasedContrast, !dark else { return accent }
+        let shade: UInt32
+        switch theme {
+        case .system: return accent
+        case .indigo: shade = 0x696BE5
+        case .lavender: shade = 0xAA67C7
+        case .warmCopper: shade = 0xD66739
+        case .glacierBlue: shade = 0x288FC4
+        case .mint: shade = 0x289C88
+        case .sky: shade = 0x338DEF
+        case .peach: shade = 0xDF773C
+        }
+        return Self.color(shade)
+    }
     var chartText: Color { Color(nsColor: .labelColor) }
     var chartGrid: Color { increasedContrast ? chartText.opacity(0.48) : Color(nsColor: .separatorColor) }
     var chartNeutral: Color { increasedContrast ? chartText : chartText.opacity(0.72) }
+
+    func chartTone(_ tone: ProductTone) -> Color {
+        if increasedContrast { return tone.color(in: scheme) }
+        switch tone {
+        case .success: return Self.color(dark ? 0x6DD5BE : 0x259887)
+        case .warning: return Self.color(dark ? 0xFFC479 : 0xC47825)
+        case .loss: return Self.color(dark ? 0xF98CA5 : 0xD85A7D)
+        case .neutral: return chartNeutral
+        }
+    }
 
     func categorySeries(_ index: Int) -> Color {
         if index == 0 { return series }
@@ -93,10 +117,10 @@ struct ThemePalette {
     private var emphasis: Shades? {
         switch theme {
         case .system: nil
-        case .indigo: Shades(light: 0x44368F, dark: 0xAAA9F8, highLight: 0x2D206A, highDark: 0xCBCCFF)
-        case .lavender: Shades(light: 0x705184, dark: 0xD5B4E3, highLight: 0x522E68, highDark: 0xEECFF9)
-        case .warmCopper: Shades(light: 0x924C2A, dark: 0xEDAA87, highLight: 0x6D3217, highDark: 0xFFD2BA)
-        case .glacierBlue: Shades(light: 0x1C5A82, dark: 0x8ACBE9, highLight: 0x0A405F, highDark: 0xC1EBFF)
+        case .indigo: Shades(light: 0x574FC0, dark: 0xAAAFFF, highLight: 0x2D206A, highDark: 0xCBCCFF)
+        case .lavender: Shades(light: 0x82519F, dark: 0xD9A7F0, highLight: 0x522E68, highDark: 0xEECFF9)
+        case .warmCopper: Shades(light: 0xAA4C27, dark: 0xFFAF87, highLight: 0x6D3217, highDark: 0xFFD2BA)
+        case .glacierBlue: Shades(light: 0x166C9A, dark: 0x89D8FA, highLight: 0x0A405F, highDark: 0xC1EBFF)
         case .mint: Shades(light: 0x246F62, dark: 0x72CBBB, highLight: 0x145349, highDark: 0xA7EFDE)
         case .sky: Shades(light: 0x1C5D9E, dark: 0x79B7FA, highLight: 0x124A80, highDark: 0xB4D8FF)
         case .peach: Shades(light: 0x93521F, dark: 0xF0B17E, highLight: 0x6F3910, highDark: 0xFFD5AB)
@@ -104,32 +128,32 @@ struct ThemePalette {
     }
 
     private static let secondarySeries: [Shades] = [
-        Shades(light: 0x287064, dark: 0x71C7B1, highLight: 0x124C42, highDark: 0xA3EBD9),
-        Shades(light: 0x745331, dark: 0xD8B381, highLight: 0x533717, highDark: 0xF7DDB4),
-        Shades(light: 0x7A4770, dark: 0xD497BF, highLight: 0x59254F, highDark: 0xF8C4EA),
-        Shades(light: 0x3B6490, dark: 0x8FB6E0, highLight: 0x23466E, highDark: 0xB9DCFF),
-        Shades(light: 0x626234, dark: 0xC2C28A, highLight: 0x45451C, highDark: 0xE6E6B0),
-        Shades(light: 0x6D5E92, dark: 0xC0B4E8, highLight: 0x4C3C6D, highDark: 0xDDCFF9),
-        Shades(light: 0x8A5148, dark: 0xDEACA1, highLight: 0x632F26, highDark: 0xF7D2C9),
+        Shades(light: 0x259887, dark: 0x71C7B1, highLight: 0x124C42, highDark: 0xA3EBD9),
+        Shades(light: 0xD28B3A, dark: 0xD8B381, highLight: 0x533717, highDark: 0xF7DDB4),
+        Shades(light: 0xCD669B, dark: 0xD497BF, highLight: 0x59254F, highDark: 0xF8C4EA),
+        Shades(light: 0x4F8BE3, dark: 0x8FB6E0, highLight: 0x23466E, highDark: 0xB9DCFF),
+        Shades(light: 0x7C9A39, dark: 0xC2C28A, highLight: 0x45451C, highDark: 0xE6E6B0),
+        Shades(light: 0x9480CF, dark: 0xC0B4E8, highLight: 0x4C3C6D, highDark: 0xDDCFF9),
+        Shades(light: 0xD77E6F, dark: 0xDEACA1, highLight: 0x632F26, highDark: 0xF7D2C9),
     ]
 
     private static let donutShades: [Shades] = [
-        Shades(light: 0xAE543D, dark: 0xF0977D, highLight: 0x823F2D, highDark: 0xF4B6A4),
-        Shades(light: 0x7753AF, dark: 0xB69AE8, highLight: 0x593E83, highDark: 0xCBB8EE),
-        Shades(light: 0x247C88, dark: 0x68C4CE, highLight: 0x1B5D66, highDark: 0x95D5DC),
-        Shades(light: 0xAD771E, dark: 0xEDBA55, highLight: 0x815916, highDark: 0xF2CE88),
-        Shades(light: 0xA34F78, dark: 0xEB97BD, highLight: 0x7A3B5A, highDark: 0xF1B6D0),
-        Shades(light: 0x526D9B, dark: 0x8EABDC, highLight: 0x3D5174, highDark: 0xAFC4E6),
-        Shades(light: 0x805D4D, dark: 0xCDA284, highLight: 0x604539, highDark: 0xDCBDA8),
-        Shades(light: 0x5D6E3D, dark: 0xB1C578, highLight: 0x45522D, highDark: 0xC8D6A0),
-        Shades(light: 0x805492, dark: 0xCE96D9, highLight: 0x603F6D, highDark: 0xDCB5E4),
-        Shades(light: 0x366A76, dark: 0x84ACB7, highLight: 0x284F58, highDark: 0xA8C4CC),
-        Shades(light: 0xAC5F31, dark: 0xDBA261, highLight: 0x814724, highDark: 0xE5BD90),
-        Shades(light: 0x785765, dark: 0xBA95A4, highLight: 0x5A414B, highDark: 0xCEB4BF),
-        Shades(light: 0x545B84, dark: 0xA6A7D5, highLight: 0x3F4463, highDark: 0xC0C1E1),
-        Shades(light: 0x9B434A, dark: 0xE78B94, highLight: 0x743237, highDark: 0xEEADB4),
-        Shades(light: 0x655A22, dark: 0xCBC182, highLight: 0x4B4319, highDark: 0xDAD3A7),
-        Shades(light: 0x7C526F, dark: 0xC98DB4, highLight: 0x5D3D53, highDark: 0xD9AFCA),
+        Shades(light: 0xEB826F, dark: 0xF0977D, highLight: 0x823F2D, highDark: 0xF4B6A4),
+        Shades(light: 0xAC85E4, dark: 0xB69AE8, highLight: 0x593E83, highDark: 0xCBB8EE),
+        Shades(light: 0x39AEAF, dark: 0x68C4CE, highLight: 0x1B5D66, highDark: 0x95D5DC),
+        Shades(light: 0xE5AD43, dark: 0xEDBA55, highLight: 0x815916, highDark: 0xF2CE88),
+        Shades(light: 0xD973AC, dark: 0xEB97BD, highLight: 0x7A3B5A, highDark: 0xF1B6D0),
+        Shades(light: 0x65A2DF, dark: 0x8EABDC, highLight: 0x3D5174, highDark: 0xAFC4E6),
+        Shades(light: 0xC0957A, dark: 0xCDA284, highLight: 0x604539, highDark: 0xDCBDA8),
+        Shades(light: 0x89B85E, dark: 0xB1C578, highLight: 0x45522D, highDark: 0xC8D6A0),
+        Shades(light: 0xC389CD, dark: 0xCE96D9, highLight: 0x603F6D, highDark: 0xDCB5E4),
+        Shades(light: 0x66A6BB, dark: 0x84ACB7, highLight: 0x284F58, highDark: 0xA8C4CC),
+        Shades(light: 0xEE9C63, dark: 0xDBA261, highLight: 0x814724, highDark: 0xE5BD90),
+        Shades(light: 0xBF879E, dark: 0xBA95A4, highLight: 0x5A414B, highDark: 0xCEB4BF),
+        Shades(light: 0x8195CF, dark: 0xA6A7D5, highLight: 0x3F4463, highDark: 0xC0C1E1),
+        Shades(light: 0xE36F85, dark: 0xE78B94, highLight: 0x743237, highDark: 0xEEADB4),
+        Shades(light: 0xB29E54, dark: 0xCBC182, highLight: 0x4B4319, highDark: 0xDAD3A7),
+        Shades(light: 0xA97BBD, dark: 0xC98DB4, highLight: 0x5D3D53, highDark: 0xD9AFCA),
     ]
 
     private static func color(_ value: UInt32) -> Color {

@@ -156,8 +156,7 @@ struct CategoryDonutChart: View {
                           alignment: .leading, spacing: 10) {
                     legend(plot.slices)
                 }
-                .frame(maxWidth: 620, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .center)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             if plot.zeroCount > 0 || plot.unplottedCount > 0 {
                 Text(strings.catalog("catalog.charts.compositionExcluded",
@@ -169,9 +168,12 @@ struct CategoryDonutChart: View {
     }
 
     private func sectors(_ slices: [Slice]) -> some View {
-        Chart(Array(slices.enumerated()), id: \.element.id) { index, slice in
+        let total = slices.reduce(0) { $0 + $1.sectorSize }
+        return Chart(Array(slices.enumerated()), id: \.element.id) { index, slice in
+            let inset = sectorInset(slice, total: total, count: slices.count)
             SectorMark(angle: .value(strings.text(.composition), slice.sectorSize),
-                       innerRadius: .ratio(0.60))
+                       innerRadius: .ratio(0.60), angularInset: inset)
+                .cornerRadius(min(4, inset * 4))
                 .foregroundStyle(CategoryChartStyle.tint(slice.row, color: palette.donutSeries(index),
                                                          selection: hover?.detail.id ?? selection))
                 .accessibilityLabel(slice.row.label)
@@ -179,13 +181,13 @@ struct CategoryDonutChart: View {
         }
         .frame(height: 200)
         .chartPlotInteractions(hover: $hover, detail: { proxy, location in
-            guard let slice = slice(at: location, proxy: proxy, in: slices) else { return nil }
+            guard let slice = slice(at: location, proxy: proxy, in: slices, total: total) else { return nil }
             let row = slice.row
             let share = row.shareRatio.map { MoneyText.ratio($0, strings: strings) }
             return .init(id: row.id, title: row.label,
                          lines: [row.hoverValue(strings), share, row.qualityText(strings)].compactMap { $0 })
         }) { proxy, location in
-            if let slice = slice(at: location, proxy: proxy, in: slices) { selection = slice.id }
+            if let slice = slice(at: location, proxy: proxy, in: slices, total: total) { selection = slice.id }
         }
         .accessibilityIdentifier("catalog-category-donut-chart")
     }
@@ -231,7 +233,12 @@ struct CategoryDonutChart: View {
             .compactMap { $0 }.joined(separator: " · ")
     }
 
-    private func slice(at location: CGPoint, proxy: ChartProxy, in slices: [Slice]) -> Slice? {
+    private func sectorInset(_ slice: Slice, total: Double, count: Int) -> CGFloat {
+        // Cap the gap on small slices so it never consumes the sector.
+        count > 1 ? min(2, CGFloat(slice.sectorSize / total) * 100) : 0
+    }
+
+    private func slice(at location: CGPoint, proxy: ChartProxy, in slices: [Slice], total: Double) -> Slice? {
         let size = proxy.plotSize
         let radius = min(size.width, size.height) / 2
         let distance = hypot(location.x - size.width / 2, location.y - size.height / 2)
@@ -239,8 +246,13 @@ struct CategoryDonutChart: View {
               let angle = proxy.value(atAngle: proxy.angle(at: location), as: Double.self), angle >= 0 else { return nil }
         var end = 0.0
         for slice in slices {
+            let start = end
             end += slice.sectorSize
-            if angle <= end { return slice }
+            if angle <= end {
+                let inset = sectorInset(slice, total: total, count: slices.count)
+                let buffer = asin(min(1, Double(inset / distance))) / (2 * .pi) * total
+                return angle >= start + buffer && angle <= end - buffer ? slice : nil
+            }
         }
         return nil
     }

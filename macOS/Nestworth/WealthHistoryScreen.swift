@@ -196,10 +196,14 @@ struct WealthHistoryScreen: View {
     @State private var seriesRevision = 0
     @State private var inspection: Inspection?
     @State private var afterInspection: (() -> Void)?
-    @State private var editingDate = false
-    @State private var editingComparison = false
-    @State private var draftDay: Date?
+    @State private var editingDate: DateOpening?
+    @State private var editingComparison: DateOpening?
     @State private var refreshing = false
+
+    private struct DateOpening: Identifiable {
+        let id = UUID()
+        let day: Date
+    }
 
     private var visibleOverview: WealthHistoryOverview? {
         loadedRequest == navigation.request ? overview : nil
@@ -303,8 +307,8 @@ struct WealthHistoryScreen: View {
                 .accessibilityIdentifier("history-previous-day")
             }
             Button {
-                draftDay = navigation.day.flatMap(dates.day) ?? dates.day(context.lastClosedDate)
-                editingDate = true
+                let day = navigation.day.flatMap(dates.day) ?? dates.day(context.lastClosedDate)
+                editingDate = day.map(DateOpening.init(day:))
             } label: {
                 PageActionLabel(title: dateLabel(navigation.day, context: context), symbol: "calendar")
             }
@@ -312,8 +316,8 @@ struct WealthHistoryScreen: View {
             .accessibilityLabel(strings.history("valuationDay"))
             .accessibilityValue(dateLabel(navigation.day, context: context))
             .accessibilityIdentifier("history-selected-day")
-            .popover(isPresented: $editingDate, arrowEdge: .bottom) {
-                datePopover(context, dates: dates, compare: false)
+            .popover(item: $editingDate, arrowEdge: .bottom) { opening in
+                datePopover(context, dates: dates, opening: opening, compare: false)
             }
             if !compact {
                 Button { stepDay(1, context: context, dates: dates) } label: {
@@ -357,9 +361,9 @@ struct WealthHistoryScreen: View {
             let title = navigation.comparison.map { dateLabel($0, context: context) } ?? strings.history("compare")
             PageActionMenu(title: title, symbol: "calendar.badge.plus") {
                 Button(strings.history("compareDate")) {
-                    draftDay = navigation.comparison.flatMap(dates.day) ?? navigation.day.flatMap(dates.day)
+                    let day = navigation.comparison.flatMap(dates.day) ?? navigation.day.flatMap(dates.day)
                         ?? dates.day(context.lastClosedDate)
-                    editingComparison = true
+                    editingComparison = day.map(DateOpening.init(day:))
                 }
                 Button(strings.history("today")) { navigation.comparison = "current" }
                 if navigation.comparison != nil {
@@ -369,50 +373,69 @@ struct WealthHistoryScreen: View {
             .accessibilityLabel(strings.history("compare"))
             .accessibilityValue(navigation.comparison.map { dateLabel($0, context: context) } ?? "")
             .accessibilityIdentifier("history-comparison")
-            .popover(isPresented: $editingComparison, arrowEdge: .bottom) {
-                datePopover(context, dates: dates, compare: true)
+            .popover(item: $editingComparison, arrowEdge: .bottom) { opening in
+                datePopover(context, dates: dates, opening: opening, compare: true)
             }
         }
     }
 
-    private func datePopover(_ context: WealthHistoryContext, dates: LedgerCalendar, compare: Bool) -> some View {
-        let bounds = calendarBounds(context, dates: dates)
-        return VStack(alignment: .leading, spacing: 9) {
-            if let bounds {
-                let selected = Binding<Date> {
-                    draftDay ?? bounds.upperBound
-                } set: { date in
-                    draftDay = date
-                }
-                LedgerDateField(title: strings.history(compare ? "compareDate" : "valuationDay"), date: selected,
-                                bounds: bounds, dates: dates, strings: strings,
-                                clock: { dates.day(context.today) ?? bounds.upperBound },
+    @ViewBuilder
+    private func datePopover(_ context: WealthHistoryContext, dates: LedgerCalendar,
+                             opening: DateOpening, compare: Bool) -> some View {
+        if let bounds = calendarBounds(context, dates: dates) {
+            WealthHistoryDatePopover(
+                selection: opening.day, bounds: bounds, dates: dates, strings: strings,
+                today: dates.day(context.today) ?? bounds.upperBound,
+                defaultDay: context.defaultDate.flatMap(dates.day), compare: compare
+            ) { day in
+                chooseDate(dates.label(day), comparing: compare)
+            }
+        }
+    }
+
+    private struct WealthHistoryDatePopover: View {
+        @Environment(\.dismiss) private var dismiss
+        @State var selection: Date
+        let bounds: ClosedRange<Date>
+        let dates: LedgerCalendar
+        let strings: AppLocalization
+        let today: Date
+        let defaultDay: Date?
+        let compare: Bool
+        let commit: (Date) -> Void
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 9) {
+                LedgerDateField(title: strings.history(compare ? "compareDate" : "valuationDay"), date: $selection,
+                                bounds: bounds, dates: dates, strings: strings, clock: { today },
                                 accessibilityID: compare ? "history-comparison-picker" : "history-date-picker",
                                 presentation: .inlineCalendar)
                 HStack {
-                    Button(strings.history("firstDay")) { draftDay = bounds.lowerBound }
+                    Button(strings.history("firstDay")) { selection = bounds.lowerBound }
                     Spacer()
-                    if let defaultDate = context.defaultDate.flatMap(dates.day) {
-                        Button(strings.history("monthEnd")) { draftDay = defaultDate }
+                    if let defaultDay {
+                        Button(strings.history("monthEnd")) { selection = defaultDay }
                     }
-                    Button(strings.history("latestDay")) { draftDay = bounds.upperBound }
+                    Button(strings.history("latestDay")) { selection = bounds.upperBound }
                 }
                 HStack {
                     Spacer()
+                    Button(strings.catalog("catalog.cancel"), role: .cancel) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("history-date-cancel")
                     Button(strings.history("done")) {
-                        chooseDate(dates.label(selected.wrappedValue), comparing: compare)
-                        editingComparison = false
-                        editingDate = false
+                        commit(selection)
+                        dismiss()
                     }
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("history-date-done")
                 }
             }
+            .frame(width: 285)
+            .padding(14)
+            .environment(\.calendar, dates.calendar)
+            .environment(\.timeZone, dates.calendar.timeZone)
         }
-        .frame(width: 285)
-        .padding(14)
-        .environment(\.calendar, dates.calendar)
-        .environment(\.timeZone, dates.calendar.timeZone)
     }
 
     @ViewBuilder
@@ -513,25 +536,33 @@ struct WealthHistoryScreen: View {
 
     @ViewBuilder
     private func trend(_ context: WealthHistoryContext) -> some View {
-        if let dates = context.dates, let bounds = calendarBounds(context, dates: dates) {
-            LedgerDateRangePicker(title: strings.history("trendRange"), selection: chartRange(dates), dates: dates,
-                                  referenceDay: bounds.upperBound, strings: strings, accessibilityID: "history-range",
-                                  allowedDays: bounds, rangeHint: strings.history("rangeLimit", strings.count(context.maxSeriesDays)),
-                                  maximumDays: context.maxSeriesDays)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-        }
         if let visibleSeries {
             WealthHistoryTrend(series: visibleSeries, selectedDay: Binding {
                 navigation.day == "current" ? nil : navigation.day
             } set: { day in
                 if let day { navigation.selectDay(day) }
-            }, strings: strings)
+            }, strings: strings) {
+                trendRange(context)
+            }
             .id("history-trend")
             if let seriesError { failure(seriesError, title: "seriesError") { seriesRevision += 1 } }
-        } else if let seriesError {
-            failure(seriesError, title: "seriesError") { seriesRevision += 1 }
-        } else if context.closedDays != nil {
-            ProgressView(strings.history("readingTrend")).frame(maxWidth: .infinity, minHeight: 160)
+        } else {
+            trendRange(context)
+            if let seriesError {
+                failure(seriesError, title: "seriesError") { seriesRevision += 1 }
+            } else if context.closedDays != nil {
+                ProgressView(strings.history("readingTrend")).frame(maxWidth: .infinity, minHeight: 160)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func trendRange(_ context: WealthHistoryContext) -> some View {
+        if let dates = context.dates, let bounds = calendarBounds(context, dates: dates) {
+            LedgerDateRangePicker(title: strings.history("trendRange"), selection: chartRange(dates), dates: dates,
+                                  referenceDay: bounds.upperBound, strings: strings, accessibilityID: "history-range",
+                                  allowedDays: bounds, rangeHint: strings.history("rangeLimit", strings.count(context.maxSeriesDays)),
+                                  maximumDays: context.maxSeriesDays, glass: true)
         }
     }
 

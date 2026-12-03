@@ -5,7 +5,6 @@ struct AssetWaterfallChart: View {
     let strings: AppLocalization
     @Binding var selection: String?
     var selectable: (AssetWaterfallStep) -> Bool = { _ in true }
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.themePalette) private var palette
     @Namespace private var hoverSpace
     @State private var hover: ChartHover?
@@ -151,8 +150,8 @@ struct AssetWaterfallChart: View {
             return bar.step.kind == .opening || bar.step.kind == .closing ? palette.series : palette.chartNeutral
         }
         switch MoneyText.direction(of: amount.amount) {
-        case 1: return ProductTone.success.color(in: scheme)
-        case -1: return ProductTone.loss.color(in: scheme)
+        case 1: return palette.chartTone(.success)
+        case -1: return palette.chartTone(.loss)
         default: return palette.chartNeutral
         }
     }

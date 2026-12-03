@@ -12,6 +12,18 @@
 
 ### Changed
 
+- Show both loan endpoints and the recorded effects of reversals in native
+  activity summaries. Draw composition table stripes across each full row and
+  open the Wealth History date calendar on the selected ledger day.
+- Add asset breakdown bars and glass grouping controls to Overview. Space and
+  round donut sectors, order Sankey branches by amount, and refresh chart and
+  theme colors.
+- Group ledger records by day and describe transactions in plain language in
+  both the ledger and Overview.
+- Compact the asset history range control, align expanded content to the
+  leading edge, and give reconciliation sessions a stable layout with
+  account-specific links and changes.
+
 - Expand chart data tables to the available card width on Overview, in investment
   details and portfolios, and on the market history page.
 

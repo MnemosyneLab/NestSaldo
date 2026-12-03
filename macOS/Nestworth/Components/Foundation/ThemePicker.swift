@@ -145,12 +145,17 @@ struct ThemePicker: View {
         let title = strings.preference("accent." + theme.rawValue)
         let palette = ThemePalette(theme: theme, scheme: active.scheme, increasedContrast: active.increasedContrast)
         return Button { select(theme.rawValue) } label: {
-            HStack(spacing: 6) {
-                Circle().fill(palette.accent).frame(width: 14, height: 14)
+            HStack(spacing: 9) {
+                Circle().fill(palette.series).frame(width: 21, height: 21)
+                    .padding(3)
+                    .overlay {
+                        Circle().strokeBorder(selected ? palette.accent : .clear, lineWidth: 2)
+                    }
                     .overlay {
                         if selected {
-                            Image(systemName: "checkmark").font(.system(size: 8, weight: .bold))
-                                .foregroundStyle(palette.primaryText)
+                            Image(systemName: "checkmark").font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(theme == .system ? palette.primaryText :
+                                    active.increasedContrast ? palette.primaryText : .black)
                         }
                     }
                     .accessibilityHidden(true)
@@ -159,10 +164,7 @@ struct ThemePicker: View {
             }
             .padding(6)
             .frame(minHeight: 30)
-            .overlay {
-                RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(selected ? palette.selectionOutline : palette.chartGrid, lineWidth: selected ? 2 : 1)
-            }
+            .themedSelection(selected)
             .contentShape(.rect(cornerRadius: 6))
         }
         .buttonStyle(.plain)

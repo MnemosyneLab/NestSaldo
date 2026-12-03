@@ -237,7 +237,7 @@ struct ReturnCalendarGrid: View {
         .padding(.horizontal, 5)
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(color.opacity(value == nil ? 0.04 : 0.12), in: shape)
+        .background(palette.chartTone(tone).opacity(value == nil ? 0.04 : 0.16), in: shape)
         .overlay {
             if isHovered || isSelected || inRange {
                 shape.strokeBorder(palette.selectionOutline.opacity(isHovered || isSelected ? 1 : 0.32),

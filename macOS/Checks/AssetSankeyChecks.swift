@@ -6,7 +6,8 @@ enum AssetSankeyChecks {
         for sample in AssetSankeySample.allCases {
             let data = sample.fixture(strings: strings)
             precondition(Set(data.rows.map(\.id)).count == data.nodes.count)
-            let layout = AssetSankeyLayout(data: data, width: 640)
+            let reversed = AssetSankeyData(nodes: Array(data.nodes.reversed()), currency: "CNY")
+            let layout = AssetSankeyLayout(data: reversed, width: 640)
             precondition(Set(layout.marks.map { $0.node.level }) == Set(AssetFlowNode.Level.allCases))
             let ribbons = Dictionary(uniqueKeysWithValues: layout.ribbons.map { ($0.id, $0) })
             for parent in data.nodes where parent.level != .account {
@@ -20,7 +21,14 @@ enum AssetSankeyChecks {
                              == Decimal(string: parent.amount!)!)
                 let parentRect = layout.marks.first { $0.id == parent.id }!.rect
                 var bottom = parentRect.minY
-                for child in positive {
+                let ordered = positive.sorted { left, right in
+                    let leftAmount = Decimal(string: left.amount!)!
+                    let rightAmount = Decimal(string: right.amount!)!
+                    return leftAmount == rightAmount ? left.id < right.id : leftAmount > rightAmount
+                }
+                let drawn = layout.marks.filter { $0.node.parentID == parent.id }
+                precondition(drawn.map(\.id) == ordered.map(\.id))
+                for child in ordered {
                     let ribbon = ribbons[child.id]!
                     precondition(abs(ribbon.start.y - bottom) < 1e-8)
                     bottom += ribbon.height
@@ -48,7 +56,7 @@ enum AssetSankeyChecks {
                 precondition(data.labels["cash/north/2098"] == data.labels["bond/north/2098"])
                 precondition(data.rowsByID["cash/north/2098"]?.label != data.rowsByID["bond/north/2098"]?.label)
                 let viewport = CGRect(x: 0, y: 0, width: 510, height: 330)
-                let last = layout.marks.first { $0.id == "bond/bayside/4208" }!
+                let last = layout.marks.last!
                 let reveal = last.revealPoint(in: viewport, columnWidth: 160)!
                 precondition(reveal.x > 0 && reveal.y > 0)
                 let moved = CGRect(origin: reveal, size: viewport.size)

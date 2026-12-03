@@ -1,9 +1,10 @@
 import SwiftUI
 
-struct WealthHistoryTrend: View {
+struct WealthHistoryTrend<RangeControl: View>: View {
     let series: WealthHistorySeries
     @Binding var selectedDay: String?
     let strings: AppLocalization
+    @ViewBuilder let rangeControl: () -> RangeControl
 
     @State private var metric = WealthHistoryMetric.netWorth
     @State private var showsDailyValues = false
@@ -14,10 +15,17 @@ struct WealthHistoryTrend: View {
 
         SectionPanel {
             VStack(alignment: .leading, spacing: 13) {
-                Text(strings.text(.trend))
-                    .font(.title3.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        heading
+                        Spacer(minLength: 0)
+                        rangeControl()
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        heading
+                        rangeControl()
+                    }
+                }
                 metricPicker
 
                 if let dateDomain, plot.contains(where: { $0.row.coordinate != nil }) {
@@ -55,6 +63,13 @@ struct WealthHistoryTrend: View {
             }
         }
         .accessibilityIdentifier("wealth-history-trend")
+    }
+
+    private var heading: some View {
+        Text(strings.text(.trend))
+            .font(.title3.weight(.semibold))
+            .accessibilityAddTraits(.isHeader)
+            .fixedSize()
     }
 
     private struct Day: Identifiable {

@@ -103,6 +103,7 @@ struct AssetSankeyLayout {
         var layoutMarks: [Mark] = []
         var layoutRibbons: [Ribbon] = []
         var byID: [String: Mark] = [:]
+        var drawOrder: [String: Int] = [:]
         var consumed: [String: CGFloat] = [:]
         let flowHeight: CGFloat = 122
         let gap: CGFloat = 25
@@ -110,17 +111,24 @@ struct AssetSankeyLayout {
         let plotHeight = flowHeight + CGFloat(max(0, count - 1)) * gap
         height = Self.header + plotHeight + 16
         for level in AssetFlowNode.Level.allCases {
-            let drawable = (levels[level] ?? []).compactMap { node -> (AssetFlowNode, CGFloat)? in
+            let drawable = (levels[level] ?? []).compactMap { node -> (node: AssetFlowNode, thickness: CGFloat, amount: Decimal)? in
                 guard level == .total ? node.id == root.id : node.parentID.flatMap({ byID[$0] }) != nil,
-                      let value = node.amount.flatMap(Double.init), value.isFinite, value > 0 else { return nil }
+                      let raw = node.amount, let value = Double(raw), value.isFinite, value > 0 else { return nil }
                 let thickness = CGFloat(value / total) * flowHeight
                 guard thickness.isFinite, thickness > 0 else { return nil }
-                return (node, thickness)
+                return (node, thickness, Decimal(string: raw, locale: Locale(identifier: "en_US_POSIX")) ?? 0)
+            }.sorted { left, right in
+                // Keep each parent's ribbons together, then draw its largest children first.
+                let leftParent = left.node.parentID.flatMap { drawOrder[$0] } ?? 0
+                let rightParent = right.node.parentID.flatMap { drawOrder[$0] } ?? 0
+                if leftParent != rightParent { return leftParent < rightParent }
+                if left.amount != right.amount { return left.amount > right.amount }
+                return left.node.id < right.node.id
             }
-            let columnHeight = drawable.reduce(CGFloat(0)) { $0 + $1.1 } + CGFloat(max(0, drawable.count - 1)) * gap
+            let columnHeight = drawable.reduce(CGFloat(0)) { $0 + $1.thickness } + CGFloat(max(0, drawable.count - 1)) * gap
             let x = 4 + width / 4 * CGFloat(level.rawValue)
             var y = Self.header + (plotHeight - columnHeight) / 2 + 4
-            for (node, thickness) in drawable {
+            for (node, thickness, _) in drawable {
                 let rect = CGRect(x: x, y: y, width: 7, height: thickness)
                 let parent = node.parentID.flatMap { byID[$0] }
                 let branch = level == .assetClass ? node.entityID : parent?.branch ?? ""
@@ -132,6 +140,7 @@ struct AssetSankeyLayout {
                                                 end: rect.origin, height: thickness))
                     consumed[parent.id] = offset + thickness
                 }
+                drawOrder[node.id] = layoutMarks.count
                 layoutMarks.append(mark)
                 byID[node.id] = mark
                 y += thickness + gap

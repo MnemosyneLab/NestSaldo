@@ -119,7 +119,7 @@ struct ReturnAnalysisTrend: View {
         }
         if let sources = result.sources, !sources.isEmpty {
             DisclosureGroup(strings.performance("sources")) {
-                VStack(spacing: 7) {
+                VStack(alignment: .leading, spacing: 7) {
                     AlternatingRows(sources) { source in
                         LabeledContent(strings.performanceLabel("component", source.key, fallback: source.label)) {
                             HStack {

@@ -140,17 +140,6 @@ struct LedgerScreen: View {
     private static let regularRecordsWidth: CGFloat = 660
     private static let sideDetailWidth: CGFloat = 320
     private static var detailSplitWidth: CGFloat { regularRecordsWidth + sideDetailWidth + 1 }
-    private static let dateColumnWidth: CGFloat = 110
-    private static let kindColumnWidth: CGFloat = 120
-    private static let amountColumnWidth: CGFloat = 250
-
-    private struct AmountLine {
-        let role: String?
-        let value: String
-
-        var spokenLabel: String { [role, value].compactMap { $0 }.joined(separator: " ") }
-    }
-
     private var filter: LedgerFilter { navigation.filter(in: ledgerTimeZone) }
     private var query: LedgerPageState.Query { .init(filter: filter, revision: revision) }
     private var detailQuery: DetailQuery { DetailQuery(id: navigation.selection, revision: detailRevision) }
@@ -411,14 +400,27 @@ struct LedgerScreen: View {
     }
 
     private func activityTable(_ activities: [LedgerActivity], compact: Bool) -> some View {
-        ScrollView(.vertical) {
+        let names = LedgerActivityNames(options)
+        let days = LedgerActivity.days(activities)
+        return ScrollView(.vertical) {
             LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
-                Section {
-                    ForEach(activities.enumerated(), id: \.element.id) { index, activity in
-                        activityRow(activity, compact: compact).alternatingDataRow(index).id(activity.id)
+                ForEach(days, id: \.date) { day in
+                    Section {
+                        ForEach(day.activities.enumerated(), id: \.element.id) { index, activity in
+                            activityRow(activity, names: names).alternatingDataRow(index).id(activity.id)
+                        }
+                    } header: {
+                        Text(strings.civilDate(day.date))
+                            .font(.callout.weight(.semibold))
+                            .monospacedDigit()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .background(Color(nsColor: .controlBackgroundColor))
+                            .overlay(alignment: .bottom) { recordSeparator }
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("ledger-day-" + day.date)
                     }
-                } header: {
-                    activityHeader(compact: compact)
                 }
             }
             .scrollTargetLayout()
@@ -427,76 +429,32 @@ struct LedgerScreen: View {
         .accessibilityIdentifier(compact ? "ledger-compact-list" : "ledger-table")
     }
 
-    private func activityHeader(compact: Bool) -> some View {
-        HStack(spacing: 14) {
-            if !compact {
-                Text(strings.ledger("date")).frame(width: Self.dateColumnWidth, alignment: .leading)
-            }
-            Text(strings.ledger("kind"))
-                .frame(width: compact ? nil : Self.kindColumnWidth, alignment: .leading)
-            if !compact {
-                Text(strings.ledger("account")).frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                Spacer(minLength: 0)
-            }
-            Text(strings.ledger("amount"))
-                .frame(width: compact ? nil : Self.amountColumnWidth, alignment: .trailing)
-        }
-        .font(.callout.weight(.semibold))
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(Color(nsColor: .controlBackgroundColor))
-        .overlay(alignment: .bottom) { recordSeparator }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier("ledger-table-header")
-    }
-
-    private func activityRow(_ activity: LedgerActivity, compact: Bool) -> some View {
-        let date = strings.civilDate(activity.effectiveLocalDate)
-        let kind = strings.ledgerLabel("kind", activity.kind)
-        let account = accountsLabel(activity)
-        let amounts = amountLines(activity)
+    private func activityRow(_ activity: LedgerActivity, names: LedgerActivityNames) -> some View {
+        let presentation = LedgerActivityPresentation(activity: activity, names: names, strings: strings)
+        let sentence = presentation.sentence
+        let time = strings.withTimeZone(ledgerTimeZone).accountTime(activity.effectiveAt)
+        let detail = [presentation.reason, activity.note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         let selected = navigation.selection == activity.id
         return Button { selectActivity(activity.id) } label: {
-            Group {
-                if compact {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .top, spacing: 14) {
-                            compactActivityText(date: date, kind: kind, account: account)
-                                .frame(minWidth: 120, maxWidth: .infinity, alignment: .leading)
-                            displayedAmounts(amounts)
-                        }
-                        VStack(alignment: .leading, spacing: 8) {
-                            compactActivityText(date: date, kind: kind, account: account)
-                            displayedAmounts(amounts).frame(maxWidth: .infinity, alignment: .trailing)
-                        }
-                    }
-                } else {
-                    HStack(alignment: .top, spacing: 14) {
-                        Text(date).monospacedDigit()
-                            .frame(width: Self.dateColumnWidth, alignment: .leading)
-                        Text(kind).lineLimit(2).help(kind)
-                            .frame(width: Self.kindColumnWidth, alignment: .leading)
-                        Text(account).lineLimit(2).help(account)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        displayedAmounts(amounts)
-                            .frame(width: Self.amountColumnWidth, alignment: .trailing)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(sentence).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                    if !detail.isEmpty {
+                        Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2).help(detail)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(time).font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
             }
             .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .themedSelection(selected)
             .overlay(alignment: .bottom) { recordSeparator.opacity(0.6) }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .focused($focusedActivity, equals: activity.id)
-        .help(account)
-        .accessibilityLabel(([date, kind, account] + amounts.map(\.spokenLabel)).joined(separator: ", "))
+        .accessibilityLabel([sentence, detail, strings.civilDate(activity.effectiveLocalDate), time]
+            .filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityIdentifier("ledger-row-" + activity.id)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -504,30 +462,6 @@ struct LedgerScreen: View {
     private var recordSeparator: some View {
         Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1)
             .accessibilityHidden(true)
-    }
-
-    private func compactActivityText(date: String, kind: String, account: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(kind).font(.callout.weight(.semibold)).lineLimit(2).help(kind)
-            Text(account).font(.caption).foregroundStyle(.secondary).lineLimit(2).help(account)
-            Text(date).font(.caption).monospacedDigit().foregroundStyle(.secondary)
-        }
-    }
-
-    private func displayedAmounts(_ lines: [AmountLine]) -> some View {
-        VStack(alignment: .trailing, spacing: 5) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                VStack(alignment: .trailing, spacing: 1) {
-                    if let role = line.role {
-                        Text(role).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Text(line.value).monospacedDigit().lineLimit(1)
-                }
-            }
-        }
-        .fixedSize(horizontal: true, vertical: false)
-        .layoutPriority(1)
-        .multilineTextAlignment(.trailing)
     }
 
     private func detailSurface(compact: Bool) -> some View {
@@ -696,42 +630,6 @@ struct LedgerScreen: View {
                 .help(raw ?? value)
         }
         .frame(maxWidth: MainPageLayout.factsWidth, alignment: .leading)
-    }
-
-    private func accountsLabel(_ activity: LedgerActivity) -> String {
-        var visited: Set<String> = []
-        let linkedAccounts = activity.effects.compactMap { effect in
-            effect.accountId ?? options?.holdings?.first(where: { $0.id == effect.holdingId })?.accountId
-        }
-        let ids = linkedAccounts + (activity.resulting?.compactMap(\.accountId) ?? [])
-        let names = ids.filter { visited.insert($0).inserted }.compactMap { id -> String? in
-            guard let options, let name = options.accountName(id) else { return nil }
-            return options.disambiguatedAccount(id, fallback: name)
-        }
-        if !names.isEmpty { return names.joined(separator: " · ") }
-        if let id = activity.effects.compactMap(\.instrumentId).first,
-           let name = options?.instruments?.first(where: { $0.id == id })?.name { return name }
-        return strings.text(.notAvailableMark)
-    }
-
-    private func amountLines(_ activity: LedgerActivity) -> [AmountLine] {
-        let effects = activity.effects
-        if activity.kind == "cash_transfer" || activity.kind == "fx_conversion",
-           let sent = effects.first(where: { $0.role == "transfer_from" })?.money,
-           let received = effects.first(where: { $0.role == "transfer_to" })?.money,
-           sent.currency != received.currency {
-            let exchange = activity.kind == "fx_conversion"
-            return [
-                AmountLine(role: exchange ? strings.ledger("entry.sold") : strings.ledgerLabel("role", "transfer_from"),
-                           value: sent.display(strings)),
-                AmountLine(role: exchange ? strings.ledger("entry.bought") : strings.ledgerLabel("role", "transfer_to"),
-                           value: received.display(strings))
-            ]
-        }
-        let value = effects.compactMap(\.money).first?.display(strings)
-            ?? effects.compactMap(\.quantity).first.map { MoneyText.quantity($0, strings: strings) }
-            ?? strings.text(.notAvailableMark)
-        return [AmountLine(role: nil, value: value)]
     }
 
     private func load(_ paths: LedgerPaths, query: LedgerPageState.Query) async {

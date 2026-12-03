@@ -52,6 +52,14 @@ struct CompositionTable: View {
     var accessibilityPrefix = "overview-composition"
     @Environment(\.themePalette) private var palette
 
+    private struct RowBounds: PreferenceKey {
+        static var defaultValue: [String: [Anchor<CGRect>]] { [:] }
+
+        static func reduce(value: inout [String: [Anchor<CGRect>]], nextValue: () -> [String: [Anchor<CGRect>]]) {
+            value.merge(nextValue(), uniquingKeysWith: +)
+        }
+    }
+
     var body: some View {
         let colors = Dictionary(uniqueKeysWithValues: plot.slices.enumerated().map { ($0.element.id, $0.offset) })
         VStack(alignment: .leading, spacing: 8) {
@@ -61,25 +69,39 @@ struct CompositionTable: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     heading(1, alignment: .trailing)
                     heading(2, alignment: .trailing)
-                    copyButton
+                    Color.clear.frame(width: 24, height: 1).accessibilityHidden(true)
                 }
                 Divider().gridCellUnsizedAxes(.horizontal)
-                ForEach(data.rows.enumerated(), id: \.element.id) { index, row in
+                ForEach(data.rows) { row in
                     GridRow {
                         category(row, color: colors[row.id].map(palette.donutSeries))
                             .frame(maxWidth: .infinity, alignment: .leading)
                         number(row.hoverValue(data.strings), heading: data.headings[1], id: "amount-" + row.id,
                                help: row.amount?.exactDescription)
                         number(data.share(row), heading: data.headings[2], id: "share-" + row.id)
-                        Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
                     }
                     .padding(.vertical, 6)
-                    .themedSelection(selection == row.id)
-                    .alternatingDataRow(index)
+                    .anchorPreference(key: RowBounds.self, value: .bounds) { [row.id: [$0]] }
                     if row.id != data.rows.last?.id {
                         Divider().opacity(0.6).gridCellUnsizedAxes(.horizontal)
                     }
                 }
+            }
+            .backgroundPreferenceValue(RowBounds.self) { anchors in
+                GeometryReader { geometry in
+                    ForEach(data.rows.enumerated(), id: \.element.id) { index, row in
+                        if let cells = anchors[row.id] {
+                            let bounds = cells.reduce(CGRect.null) { $0.union(geometry[$1]) }
+                            Color.clear
+                                .frame(width: geometry.size.width, height: bounds.height)
+                                .themedSelection(selection == row.id)
+                                .alternatingDataRow(index)
+                                .position(x: geometry.size.width / 2, y: bounds.midY)
+                        }
+                    }
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
             .accessibilityRepresentation {
                 VStack {
@@ -90,19 +112,19 @@ struct CompositionTable: View {
                             .accessibilityAddTraits(.isHeader)
                             .accessibilityIdentifier(accessibilityPrefix + "-heading-\(index)")
                     }
-                    copyButton
                     ForEach(data.rows) { row in
                         Color.clear
                             .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(row.label)
-                            .accessibilityValue(accessibleValues(row))
+                            .accessibilityLabel(row.label + " · " + accessibleValues(row))
                             .accessibilityIdentifier(accessibilityPrefix + "-row-" + row.id)
+                            .accessibilityAddTraits(selection == row.id ? .isSelected : [])
                     }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(data.strings.catalog("catalog.overview.compositionTitle"))
                 .accessibilityIdentifier(accessibilityPrefix + "-table")
             }
+            .overlay(alignment: .topTrailing) { copyButton }
             Text(data.strings.catalog("catalog.overview.composition.shareBasis"))
                 .font(.caption).foregroundStyle(.secondary)
         }

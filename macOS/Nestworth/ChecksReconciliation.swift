@@ -11,10 +11,10 @@ struct ChecksReconciliation: View {
 
     var body: some View {
         if split {
-            HSplitView {
-                list.frame(minWidth: 300, idealWidth: 345)
-                detail.frame(minWidth: 345, maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.leading, 12)
+            HStack(alignment: .top, spacing: 16) {
+                list.frame(width: 304)
+                Divider()
+                detail.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         } else if navigation.route.sessionID != nil {
             VStack(alignment: .leading, spacing: 12) {
@@ -36,58 +36,79 @@ struct ChecksReconciliation: View {
                 navigation.route.accountID.map { session.accountIds?.contains($0) == true } ?? true
             }
             let active = scoped.filter { $0.status == "in_progress" || $0.status == "paused" }
-            Text(strings.checks("continueHeading")).font(.headline).accessibilityAddTraits(.isHeader)
-            if active.isEmpty { Text(strings.checks("noOpenSessions")).foregroundStyle(.secondary) }
-            AlternatingRows(active) { row($0) }
+            SectionPanel {
+                VStack(alignment: .leading, spacing: 10) {
+                    heading(strings.checks("continueHeading"))
+                    if active.isEmpty { Text(strings.checks("noOpenSessions")).foregroundStyle(.secondary) }
+                    ForEach(active) { row($0) }
+                }
+            }
 
-            Divider().padding(.vertical, 4)
-            DisclosureGroup(strings.reconciliation("history"), isExpanded: $historyOpen) {
-                Picker(strings.checks("status"), selection: $navigation.sessionFilter) {
-                    Text(strings.checks("all")).tag(SessionFilter.all)
-                    ForEach(SessionFilter.allCases.dropFirst(), id: \.self) { status in
-                        Text(strings.reconciliation("status." + status.rawValue)).tag(status)
+            SectionPanel {
+                DisclosureGroup(isExpanded: $historyOpen) {
+                    Picker(strings.checks("status"), selection: $navigation.sessionFilter) {
+                        Text(strings.checks("all")).tag(SessionFilter.all)
+                        ForEach(SessionFilter.allCases.dropFirst(), id: \.self) { status in
+                            Text(strings.reconciliation("status." + status.rawValue)).tag(status)
+                        }
                     }
-                }
-                .accessibilityIdentifier("tasks-session-status")
-            .onChange(of: navigation.sessionFilter) { navigation.sessionPage = 0 }
+                    .fixedSize()
+                    .accessibilityIdentifier("tasks-session-status")
+                    .onChange(of: navigation.sessionFilter) { navigation.sessionPage = 0 }
 
-                let filtered = scoped.filter {
-                    navigation.sessionFilter == .all || navigation.sessionFilter.rawValue == $0.status
-                }
-                let page = min(navigation.sessionPage, max(0, (filtered.count - 1) / 20))
-                if filtered.isEmpty {
-                    Text(strings.reconciliation("empty")).foregroundStyle(.secondary)
-                }
-                AlternatingRows(filtered.dropFirst(page * 20).prefix(20)) { row($0, historicalList: true) }
-                if filtered.count > 20 {
-                    ChecksPager(strings: strings, previous: page > 0, next: (page + 1) * 20 < filtered.count,
-                                moveBack: { navigation.sessionPage = page - 1 },
-                                moveForward: { navigation.sessionPage = page + 1 })
+                    let filtered = scoped.filter {
+                        navigation.sessionFilter == .all || navigation.sessionFilter.rawValue == $0.status
+                    }
+                    let page = min(navigation.sessionPage, max(0, (filtered.count - 1) / 20))
+                    if filtered.isEmpty {
+                        Text(strings.reconciliation("empty")).foregroundStyle(.secondary)
+                    }
+                    ForEach(filtered.dropFirst(page * 20).prefix(20)) { row($0, historicalList: true) }
+                    if filtered.count > 20 {
+                        ChecksPager(strings: strings, previous: page > 0, next: (page + 1) * 20 < filtered.count,
+                                    moveBack: { navigation.sessionPage = page - 1 },
+                                    moveForward: { navigation.sessionPage = page + 1 })
+                    }
+                } label: {
+                    heading(strings.reconciliation("history"))
                 }
             }
         }
     }
 
+    private func heading(_ title: String) -> some View {
+        Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+    }
+
     private func row(_ value: ReconciliationSession, historicalList: Bool = false) -> some View {
         let names = value.accountNames ?? value.accounts?.map(\.name) ?? []
-        let title = names.isEmpty ? strings.reconciliation("title") : names.joined(separator: " · ")
+        let scope = names.prefix(2).joined(separator: " · ")
+        let title = if names.count > 2 {
+            strings.checks("sessionScope", scope, strings.count(names.count - 2))
+        } else {
+            scope.isEmpty ? strings.reconciliation("title") : scope
+        }
+        let date = strings.accountDate(value.completedAt.nonempty ?? value.startedAt)
+        let status = strings.reconciliation("status." + value.status)
         let selected = navigation.route.sessionID == value.id
         return Button { select(value.id) } label: {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title).fontWeight(.medium)
-                    Text(strings.accountDate(value.completedAt.nonempty ?? value.startedAt))
-                        .font(.caption).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).fontWeight(.medium).lineLimit(2)
+                HStack {
+                    Text(date).monospacedDigit()
+                    Spacer(minLength: 4)
+                    Text(status)
                 }
-                Spacer(minLength: 0)
-                Text(strings.reconciliation("status." + value.status))
-                    .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(.secondary)
             }
             .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .themedSelection(selected)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .themedSelection(selected)
+        .help(names.isEmpty ? title : names.joined(separator: " · "))
+        .accessibilityLabel([title, date, status].joined(separator: ", "))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier((historicalList ? "tasks-session-history-" : "tasks-session-open-") + value.id)
         .id((historicalList ? "history-" : "open-") + value.id)
@@ -99,9 +120,10 @@ struct ChecksReconciliation: View {
                                 navigation: navigation, openLedger: openLedger)
                 .id(id)
         } else {
-            Text(strings.checks("selectSession"))
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            SectionPanel {
+                Label(strings.checks("selectSession"), systemImage: "checklist")
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -133,58 +155,39 @@ private struct ChecksSessionDetail: View {
 
     var body: some View {
         ChecksReadPanel(read: read, strings: strings, retry: { revision += 1 }) { session in
-            Text(strings.reconciliation("status." + session.status)).font(.headline)
-            LabeledContent(strings.checks("started"), value: strings.accountDate(session.startedAt))
-            if let date = session.completedAt.nonempty {
-                LabeledContent(strings.checks("completed"), value: strings.accountDate(date))
-            }
-            if let context { LabeledContent(strings.checks("timezone"), value: context.timezone) }
-            if session.partial {
-                StatusBadge(label: strings.reconciliation("partial"), symbol: "minus.circle", tone: .warning)
-            }
-            if !session.note.isEmpty { Text(session.note).textSelection(.enabled) }
-            if let note = session.closingNote.nonempty { Text(note).textSelection(.enabled) }
-
+            sessionSummary(session)
             let accounts = session.accounts ?? []
-            if accounts.count > 1 {
-                Picker(strings.text(.accounts), selection: $selectedAccount) {
-                    ForEach(accounts, id: \.accountId) { account in
-                        Text(account.name).tag(Optional(account.accountId))
-                    }
-                }
-                .accessibilityIdentifier("tasks-session-account")
-            }
             if let account = accounts.first(where: { $0.accountId == selectedAccount }) ?? accounts.first {
-                accountSummary(account)
-                Button(strings.checks(session.status == "completed" ? "inspect" : "continue"),
-                       systemImage: "checklist") { openEditor(account.accountId) }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(working || !read.isReady)
-                    .accessibilityIdentifier("tasks-session-continue")
-                if let issue { Label(issue, systemImage: "exclamationmark.circle") }
-            }
-
-            if historyFailed {
-                Button(strings.text(.retry), systemImage: "exclamationmark.circle") { revision += 1 }
-                    .help(strings.checks("historyUnavailable"))
-            }
-            if !links.isEmpty || !changes.isEmpty {
-                DisclosureGroup(strings.checks("linkedChanges")) {
-                    ForEach(links) { link in
-                        if link.family == "activity" {
-                            Button(strings.checks("openActivity"), systemImage: "arrow.up.right") {
-                                openLedger(link.accountId, link.operationId)
+                SectionPanel {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(strings.text(.accounts)).font(.headline).accessibilityAddTraits(.isHeader)
+                            Spacer(minLength: 6)
+                            if accounts.count > 1 {
+                                Picker(strings.text(.accounts), selection: $selectedAccount) {
+                                    ForEach(accounts, id: \.accountId) { account in
+                                        Text(accountLabel(account, among: accounts)).tag(Optional(account.accountId))
+                                    }
+                                }
+                                .labelsHidden()
+                                .frame(maxWidth: 250, alignment: .trailing)
+                                .accessibilityIdentifier("tasks-session-account")
                             }
-                            .accessibilityIdentifier("tasks-linked-activity-" + link.operationId)
-                        } else {
-                            Text(strings.checks("linkedProduct")).foregroundStyle(.secondary)
                         }
-                    }
-                    ForEach(changes) { change in
-                        LabeledContent(strings.checks(change.afterCompletion ? "afterCompletion" : "duringSession"),
-                                       value: strings.accountDate(change.effectiveAt))
+                        accountSummary(account, showsName: accounts.count == 1)
+                        Button(strings.checks(session.status == "completed" ? "inspect" : "continue"),
+                               systemImage: "checklist") { openEditor(account.accountId) }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(working || !read.isReady)
+                            .accessibilityIdentifier("tasks-session-continue")
+                        if let issue { Label(issue, systemImage: "exclamationmark.circle") }
                     }
                 }
+                relatedChanges(account)
+            }
+            if historyFailed {
+                Label(strings.checks("historyUnavailable"), systemImage: "exclamationmark.circle")
+                Button(strings.text(.retry)) { revision += 1 }
             }
         }
         .task(id: revision) { await load() }
@@ -199,9 +202,166 @@ private struct ChecksSessionDetail: View {
         }
     }
 
-    private func accountSummary(_ account: ReconciliationSession.CheckedAccount) -> some View {
+    private func sessionSummary(_ session: ReconciliationSession) -> some View {
+        SectionPanel {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack {
+                    Text(strings.reconciliation("title")).font(.title3.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    StatusBadge(label: strings.reconciliation("status." + session.status),
+                                symbol: session.status == "completed" ? "checkmark.circle" : "clock",
+                                tone: session.status == "completed" ? .success : .neutral)
+                }
+                DetailFactRow(label: strings.checks("started")) { Text(strings.accountDate(session.startedAt)).monospacedDigit() }
+                if let date = session.completedAt.nonempty {
+                    DetailFactRow(label: strings.checks("completed")) { Text(strings.accountDate(date)).monospacedDigit() }
+                }
+                if let context {
+                    DetailFactRow(label: strings.checks("timezone")) { Text(context.timezone) }
+                }
+                if session.partial {
+                    StatusBadge(label: strings.reconciliation("partial"), symbol: "minus.circle", tone: .warning)
+                }
+                if !session.note.isEmpty { Text(session.note).textSelection(.enabled) }
+                if let note = session.closingNote.nonempty { Text(note).textSelection(.enabled) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func relatedChanges(_ account: ReconciliationSession.CheckedAccount) -> some View {
+        let linked = links.filter { $0.accountId == account.accountId }
+        let linkedActivityIDs = Set(linked.filter { $0.family == "activity" }.map(\.operationId))
+        let linkedOperationIDs = Set(linked.map(\.operationId))
+        let other = changes.filter { change in
+            guard change.accountId == account.accountId else { return false }
+            if change.afterCompletion { return true }
+            if let id = change.evidence?.activityId { return !linkedActivityIDs.contains(id) }
+            return !linkedOperationIDs.contains(change.factId)
+        }
+        if !linked.isEmpty || !other.isEmpty {
+            SectionPanel {
+                DisclosureGroup {
+                    if !linked.isEmpty {
+                        Text(strings.checks("evidenceLinks")).font(.subheadline.weight(.semibold))
+                            .accessibilityAddTraits(.isHeader)
+                        AlternatingRows(linked.sorted {
+                            ($0.evidence?.committed?.effectiveAt ?? "", $0.id) >
+                            ($1.evidence?.committed?.effectiveAt ?? "", $1.id)
+                        }) { link in
+                            linkedRow(link, account: account)
+                        }
+                    }
+                    changeRows(other.filter { !$0.afterCompletion }, heading: strings.checks("duringSession"))
+                    changeRows(other.filter(\.afterCompletion), heading: strings.checks("afterCompletion"))
+                } label: {
+                    Text(strings.checks("linkedChanges")).accessibilityIdentifier("tasks-related-changes")
+                }
+            }
+            .id(account.accountId)
+        }
+    }
+
+    private func linkedRow(_ link: ReconciliationLinkRecord, account: ReconciliationSession.CheckedAccount) -> some View {
+        let committed = link.evidence?.committed
+        let item = account.items?.first { $0.id == link.itemId }
+        let activity = link.family == "activity" ? link.operationId : nil
+        let title = activity != nil
+            ? committed?.kind.map { strings.ledgerLabel("kind", $0) } ?? strings.checks("openActivity")
+            : strings.checks("linkedProduct")
+        let effects = committed?.effects ?? []
+        let amounts = effects.filter { $0.accountId == account.accountId }.compactMap(\.money)
+        let amount = amounts.count == 1 ? amounts.first.map { MoneyText.audit($0, strings: strings) } : nil
+        let detail = [item.map(itemTitle), amount].compactMap { $0 }.joined(separator: " · ")
+        return eventRow(title: title, date: committed?.effectiveAt, detail: detail.isEmpty ? nil : detail,
+                        account: account.accountId, activity: activity,
+                        accessibilityID: "tasks-linked-activity-" + link.operationId)
+    }
+
+    @ViewBuilder
+    private func changeRows(_ changes: [ReconciliationChange], heading: String) -> some View {
+        if !changes.isEmpty {
+            Text(heading).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            // Several effects of the same transaction can affect this account.
+            let groups = Dictionary(grouping: changes) { $0.evidence?.activityId ?? $0.id }
+            let rows = groups.values.compactMap { group in
+                group.first.map { (change: $0, count: group.count) }
+            }.sorted { ($0.change.effectiveAt, $0.change.id) > ($1.change.effectiveAt, $1.change.id) }
+            ForEach(rows, id: \.change.id) { row in
+                let change = row.change
+                let evidence = change.evidence
+                let activity = evidence?.activityId
+                let amount = row.count == 1 ? changeAmount(evidence) : nil
+                let title = activity == nil ? changeTitle(change) : evidence?.kind.map { strings.ledgerLabel("kind", $0) }
+                    ?? strings.text(.ledgerActivity)
+                let detail = evidence?.productName ?? evidence?.instrumentName ?? amount
+                eventRow(title: title, date: change.effectiveAt, detail: detail,
+                         account: change.accountId, activity: activity, accessibilityID: "tasks-change-" + change.factId)
+            }
+        }
+    }
+
+    private func changeAmount(_ evidence: ReconciliationChange.Evidence?) -> String? {
+        guard let amount = evidence?.amount, let currency = evidence?.currency else { return nil }
+        return MoneyText.audit(Money(amount: amount, currency: currency), strings: strings)
+    }
+
+    private func changeTitle(_ change: ReconciliationChange) -> String {
+        switch change.family {
+        case "account_values": strings.reconciliation("kind.balance")
+        case "account_cash_values": strings.reconciliation("kind.cash")
+        case "accounts": strings.text(.accounts)
+        case "holdings", "instrument_scope": strings.text(.investmentAssets)
+        case "product_contracts", "product_operation", "product_policy": strings.checks("linkedProduct")
+        default: strings.checks("accountChange")
+        }
+    }
+
+    @ViewBuilder
+    private func eventRow(title: String, date: String?, detail: String?, account: String, activity: String?,
+                          accessibilityID: String) -> some View {
+        let row = HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.callout.weight(.medium))
+                let context = [detail, date.nonempty.map(strings.accountDate)].compactMap { $0 }.joined(separator: " · ")
+                if !context.isEmpty { Text(context).font(.caption).foregroundStyle(.secondary) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if activity != nil {
+                Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 5)
+        .contentShape(.rect)
+
+        if let activity {
+            Button { openLedger(account, activity) } label: { row }
+                .buttonStyle(.plain)
+                .help(strings.checks("openActivity"))
+                .accessibilityIdentifier(accessibilityID)
+        } else {
+            row
+        }
+    }
+
+    private func itemTitle(_ item: ReconciliationItem) -> String {
+        ["scope", "balance", "cash"].contains(item.kind)
+            ? strings.reconciliation("kind." + item.kind) + (item.currency.map { " · " + $0 } ?? "")
+            : item.label
+    }
+
+    private func accountLabel(_ account: ReconciliationSession.CheckedAccount,
+                              among accounts: [ReconciliationSession.CheckedAccount]) -> String {
+        let peers = accounts.filter { $0.name == account.name }
+        guard peers.count > 1 else { return account.name }
+        let tracking = account.mode.map { strings.account("tracking." + $0) }
+        return [account.name, tracking, account.currency].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func accountSummary(_ account: ReconciliationSession.CheckedAccount, showsName: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(account.name).font(.headline)
+            if showsName { Text(account.name).font(.headline) }
             LabeledContent(strings.reconciliation("lastSuccess"),
                            value: account.priorSuccessfulAt.nonempty.map(strings.accountDate) ?? strings.reconciliation("never"))
             Text(strings.reconciliation("counts", strings.count(account.counts.confirmed), strings.count(account.counts.pending),
@@ -211,10 +371,7 @@ private struct ChecksSessionDetail: View {
                 Label(strings.reconciliation("coverage"), systemImage: "exclamationmark.triangle")
             }
             AlternatingRows(account.items ?? []) { item in
-                let title = ["scope", "balance", "cash"].contains(item.kind)
-                    ? strings.reconciliation("kind." + item.kind) + (item.currency.map { " · " + $0 } ?? "")
-                    : item.label
-                LabeledContent(title, value: strings.reconciliation("outcome." + item.outcome))
+                DetailFactRow(label: itemTitle(item)) { Text(strings.reconciliation("outcome." + item.outcome)) }
             }
         }
     }

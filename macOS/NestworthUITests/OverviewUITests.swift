@@ -226,6 +226,77 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testWealthHistoryOpensItsCompactTrendRange() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.buttons["sidebar-assetHistory"].click()
+        let range = app.buttons["history-range"]
+        XCTAssertTrue(range.waitForExistence(timeout: 8))
+        let page = app.scrollViews.firstMatch
+        for _ in 0..<8 where !range.isHittable {
+            page.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.72))
+                .scroll(byDeltaX: 0, deltaY: -240)
+        }
+        XCTAssertTrue(range.isHittable)
+        XCTAssertLessThan(range.frame.width, 260)
+        range.click()
+        let apply = app.buttons["history-range-apply"]
+        XCTAssertTrue(apply.waitForExistence(timeout: 5))
+        apply.click()
+        XCTAssertTrue(range.isHittable)
+    }
+
+    @MainActor
+    func testWealthHistoryDateOpensOnCommittedDayAndDiscardsCancelledDraft() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.buttons["sidebar-assetHistory"].click()
+        let date = app.buttons["history-selected-day"]
+        XCTAssertTrue(date.waitForExistence(timeout: 8))
+
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .gmt // The complete synthetic ledger uses UTC.
+        formatter.dateFormat = "yyyy-MM-dd"
+        let today = try XCTUnwrap(formatter.date(from: reference("complete").overview.valuationReadDate))
+        let lastClosed = try XCTUnwrap(formatter.calendar.date(byAdding: .day, value: -1, to: today))
+        if (date.value as? String) == formatter.string(from: lastClosed) {
+            app.buttons["history-previous-day"].click()
+        }
+        let initial = try XCTUnwrap(date.value as? String)
+        let initialDay = try XCTUnwrap(formatter.date(from: initial))
+        XCTAssertLessThan(initialDay, lastClosed)
+        formatter.dateFormat = "MMMM yyyy"
+
+        let picker = app.descendants(matching: .any)["history-date-picker"].firstMatch
+        let selected = picker.buttons["ledger-calendar-day-" + initial]
+        func verifyOpening() {
+            XCTAssertTrue(picker.waitForExistence(timeout: 5))
+            label(app, "ledger-calendar-month", contains: formatter.string(from: initialDay))
+            XCTAssertTrue(selected.isSelected, picker.debugDescription)
+        }
+
+        date.click()
+        verifyOpening()
+        try capture(app, "wealth-history-first-open", "en")
+        let alternate = try XCTUnwrap(picker.buttons
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "ledger-calendar-day-"))
+            .allElementsBoundByIndex.first { $0.isEnabled && $0.identifier != selected.identifier })
+        let alternateID = alternate.identifier
+        alternate.click()
+        XCTAssertTrue(picker.buttons[alternateID].isSelected)
+        app.buttons["history-date-cancel"].click()
+        XCTAssertEqual(date.value as? String, initial)
+
+        date.click()
+        verifyOpening()
+        picker.buttons[alternateID].click()
+        app.buttons["history-date-done"].click()
+        XCTAssertEqual(date.value as? String, String(alternateID.dropFirst("ledger-calendar-day-".count)))
+    }
+
+    @MainActor
     func testSidebarResizeClearsOverlayAndKeepsNavigationScrollable() async throws {
         let app = try runningApp()
         defer { app.terminate() }
@@ -838,6 +909,15 @@ final class OverviewUITests: XCTestCase {
     func testOverviewCompositionKeepsDonutAndCopiesAllRows() throws {
         let app = try runningApp()
         defer { app.terminate() }
+        let scroller = app.scrollViews["overview-scroll"]
+        let propertyLegend = app.buttons["catalog-chart-legend-property"]
+        for _ in 0..<8 where !propertyLegend.isHittable {
+            scroller.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.78))
+                .scroll(byDeltaX: 0, deltaY: -280)
+        }
+        XCTAssertTrue(propertyLegend.isHittable)
+        propertyLegend.click()
+        XCTAssertTrue(propertyLegend.isSelected)
         expandOverviewSection(app, "overview-composition-table-toggle")
 
         let disclosure = app.disclosureTriangles["overview-composition-table-toggle"]
@@ -888,6 +968,13 @@ final class OverviewUITests: XCTestCase {
         XCTAssertEqual(actual.split(separator: "\n").count, assetKeys.count + 1)
         XCTAssertTrue(actual.hasPrefix("Category\tAmount\tShare\t"))
         XCTAssertTrue(actual.contains("0.0001 CNY\t0.000037%"))
+
+        let window = app.windows.firstMatch
+        if copy.frame.midY > window.frame.midY {
+            scroller.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.78))
+                .scroll(byDeltaX: 0, deltaY: window.frame.midY - copy.frame.midY)
+        }
+        try capture(app, "overview-composition-rows", "en")
     }
 
     @MainActor
