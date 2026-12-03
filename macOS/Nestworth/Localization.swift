@@ -196,6 +196,10 @@ struct AppLocalization {
         localized(key, arguments)
     }
 
+    func account(_ key: String, _ arguments: String...) -> String {
+        localized("catalog.account." + key, arguments)
+    }
+
     private func localized(_ key: String, _ arguments: [String]) -> String {
         let template = bundle?.localizedString(forKey: key, value: nil, table: nil) ?? key
         guard !arguments.isEmpty else { return template }

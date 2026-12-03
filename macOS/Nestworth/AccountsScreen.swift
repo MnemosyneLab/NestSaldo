@@ -1,12 +1,6 @@
 import SwiftUI
 
 extension AppLocalization {
-    func account(_ key: String, _ arguments: String...) -> String {
-        let token = "catalog.account." + key
-        let template = catalog(token)
-        return arguments.isEmpty ? template : String(format: template, locale: locale, arguments: arguments)
-    }
-
     func accountTracking(_ tracking: String, type: String) -> String {
         account("tracking." + (tracking == "holdings" && type == "cash_on_hand" ? "multiCurrencyCash" : tracking))
     }
