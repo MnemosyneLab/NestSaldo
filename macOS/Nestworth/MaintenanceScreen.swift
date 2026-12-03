@@ -368,15 +368,17 @@ struct MaintenanceScreen: View {
     @ViewBuilder
     private func pageActions(_ paths: LedgerPaths) -> some View {
         Button {
-            openReview(.market(MarketSyncRequest(scope: "repair_all", latestOnly: true)))
+            openReview(.market(MarketSyncRequest(scope: "repair_all")))
         } label: {
-            PageActionLabel(title: strings.maintenance("updateLatest"), symbol: "chart.line.uptrend.xyaxis")
+            PageActionLabel(title: strings.maintenance("repairAction"), symbol: "wrench.and.screwdriver")
         }
-        .help(strings.maintenance("updateLatest"))
-        .accessibilityIdentifier("maintenance-review-latest")
+        .help(strings.maintenance("repairHistory"))
+        .accessibilityIdentifier("maintenance-review-repair")
         PageActionMenu(title: strings.catalog("catalog.pageFilter.moreActions"), symbol: "ellipsis", iconOnly: true) {
-            Button(strings.maintenance("repairHistory")) { openReview(.market(MarketSyncRequest(scope: "repair_all"))) }
-                .accessibilityIdentifier("maintenance-review-repair")
+            Button(strings.maintenance("updateLatest")) {
+                openReview(.market(MarketSyncRequest(scope: "repair_all", latestOnly: true)))
+            }
+            .accessibilityIdentifier("maintenance-review-latest")
             Button(strings.maintenance("forceLatest")) {
                 openReview(.market(MarketSyncRequest(scope: "repair_all", forceRecheck: true, latestOnly: true)))
             }
@@ -793,13 +795,14 @@ struct MaintenanceScreen: View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
-                    jobBadge(job.outcome, title: "marketWork")
+                    let title = job.scope.latestOnly == true ? "marketWork" : "repairAction"
+                    jobBadge(job.waitingForValuation ? "valuationPending" : job.outcome, title: title)
                     Spacer()
                     if job.running {
                         Button(strings.maintenance("stop")) { navigation.cancelMarket(paths) }
                             .disabled(navigation.cancelling)
                             .accessibilityIdentifier("maintenance-cancel-job")
-                    } else if ["partial", "failed", "cancelled"].contains(job.outcome) {
+                    } else if !job.waitingForValuation && ["partial", "failed", "cancelled"].contains(job.outcome) {
                         Button(strings.text(.retry)) { openReview(.market(job.scope)) }
                             .accessibilityIdentifier("maintenance-retry-job")
                     }
@@ -812,8 +815,10 @@ struct MaintenanceScreen: View {
                 Text(strings.maintenance("requestProgress", strings.count(job.completedRequests), strings.count(job.estimatedRequests),
                                          strings.count(max(0, job.estimatedRequests - job.completedRequests))))
                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                Text(strings.maintenance("targetProgress", strings.count(job.completedTargets), strings.count(job.targetCount),
-                                         strings.count(job.snapshotDaysRebuilt), strings.count(job.snapshotDaysPlanned)))
+                Text(job.scope.latestOnly == true || (job.snapshotDaysPlanned == 0 && job.snapshotDaysRebuilt == 0)
+                     ? strings.maintenance("quoteTargetProgress", strings.count(job.completedTargets), strings.count(job.targetCount))
+                     : strings.maintenance("targetProgress", strings.count(job.completedTargets), strings.count(job.targetCount),
+                                           strings.count(job.snapshotDaysRebuilt), strings.count(job.snapshotDaysPlanned)))
                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 if let next = job.nextEligibilityAt {
                     Text(strings.maintenance("rateNext", strings.accountDate(next))).font(.caption).foregroundStyle(.secondary)
@@ -829,14 +834,24 @@ struct MaintenanceScreen: View {
                     Text(strings.maintenanceLabel("error", code, fallback: "reviewFailed"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                if !reasons.isEmpty || !(job.items ?? []).isEmpty {
+                let items = job.items ?? []
+                if !reasons.isEmpty || !items.isEmpty {
                     Button(strings.maintenance("workDetails")) { showWork = true }
                         .accessibilityIdentifier("maintenance-work-details")
                         .popover(isPresented: $showWork) {
-                            ScrollView {
-                                MarketWorkList(strings: strings, catalog: navigation.catalog, items: job.items ?? [], blockers: reasons)
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text(strings.maintenance("jobDetailsTitle")).font(.headline)
+                                Divider()
+                                let list = MarketWorkList(strings: strings, catalog: navigation.catalog, items: items, blockers: reasons)
+                                if items.count + reasons.count > 4 {
+                                    ScrollView { list.padding(.trailing, 8) }.frame(height: 264)
+                                } else {
+                                    list.fixedSize(horizontal: false, vertical: true)
+                                }
                             }
-                            .padding(14).frame(width: 320, height: 260)
+                            .padding(16)
+                            .frame(width: 390)
+                            .background(.background, in: .rect(cornerRadius: 20))
                         }
                 }
             }
@@ -882,8 +897,11 @@ private struct MaintenanceReviewSheet: View {
     }
 
     var body: some View {
+        let title = if snapshotRange != nil { "reviewSnapshots" }
+            else if marketRequest?.latestOnly == true { "reviewTitle" }
+            else { "reviewRepairTitle" }
         VStack(alignment: .leading, spacing: 14) {
-            PageHeader(title: strings.maintenance(snapshotRange == nil ? "reviewTitle" : "reviewSnapshots")) {}
+            PageHeader(title: strings.maintenance(title)) {}
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
@@ -967,7 +985,8 @@ private struct MaintenanceReviewSheet: View {
         for issue in findings where issue.collapsed != true && issue.severity == "blocking" && !issue.executable {
             guard issueInScope(issue, plan.scope), known.insert(issue.targetKey).inserted else { continue }
             blockers.append(MarketBlocker(targetKey: issue.targetKey, code: issue.code ?? issue.kind,
-                                          reason: maintenanceIssueReason(issue) ?? issue.kind, label: issue.label))
+                                          reason: maintenanceIssueReason(issue) ?? issue.kind, label: issue.label,
+                                          startDate: issue.rangeStart, endDate: issue.rangeEnd))
         }
         return blockers
     }
@@ -1045,34 +1064,75 @@ private struct MarketWorkList: View {
     let blockers: [MarketBlocker]
 
     var body: some View {
-        LazyVStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(blockers.enumerated()), id: \.offset) { _, blocker in
-                VStack(alignment: .leading, spacing: 2) {
-                    Label(blocker.label.flatMap { $0.isEmpty ? nil : $0 } ?? targetName(blocker.targetKey),
-                          systemImage: "exclamationmark.circle").font(.callout)
-                    Text(strings.maintenanceLabel("reason", blocker.reason))
-                        .font(.caption).foregroundStyle(.secondary)
+        LazyVStack(alignment: .leading, spacing: 0) {
+            if !blockers.isEmpty {
+                heading("jobIssues")
+                ForEach(blockers.indices, id: \.self) { index in
+                    let blocker = blockers[index]
+                    row(title: blocker.label.flatMap { $0.isEmpty ? nil : $0 } ?? targetName(blocker.targetKey),
+                        dates: strings.maintenanceRange(blocker.startDate, blocker.endDate),
+                        detail: strings.maintenanceLabel("reason", blocker.reason),
+                        status: nil, symbol: "exclamationmark.circle", tone: .warning)
                 }
-                .accessibilityElement(children: .combine)
             }
-            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.label.flatMap { $0.isEmpty ? nil : $0 } ?? targetName(item.targetKey))
-                        if let dates = strings.maintenanceRange(item.startDate, item.endDate) {
-                            Text(dates).font(.caption).foregroundStyle(.secondary)
-                        }
-                        if let detail = item.detail, !detail.isEmpty {
-                            Text(strings.maintenanceLabel("reason", detail)).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer(minLength: 6)
-                    Text(strings.maintenanceLabel("item", item.status, fallback: "workItem"))
-                        .font(.caption).foregroundStyle(.secondary)
+            if !items.isEmpty {
+                heading("jobItems").padding(.top, blockers.isEmpty ? 0 : 10)
+                ForEach(items.indices, id: \.self) { index in
+                    let item = items[index]
+                    let success = ["fetched", "rebuilt"].contains(item.status)
+                    let warning = ["failed", "blocked", "rate_limited"].contains(item.status)
+                    row(title: item.label.flatMap { $0.isEmpty ? nil : $0 } ?? targetName(item.targetKey),
+                        dates: strings.maintenanceRange(item.startDate, item.endDate),
+                        detail: item.detail.flatMap(itemExplanation),
+                        status: strings.maintenanceLabel("item", item.status, fallback: "workItem"),
+                        symbol: success ? "checkmark.circle" : warning ? "exclamationmark.circle" : "circle",
+                        tone: success ? .success : warning ? .warning : .neutral)
                 }
-                .accessibilityElement(children: .combine)
             }
         }
+    }
+
+    private func heading(_ key: String) -> some View {
+        Text(strings.maintenance(key)).font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+            .padding(.bottom, 4)
+    }
+
+    private func row(title: String, dates: String?, detail: String?, status: String?,
+                     symbol: String, tone: ProductTone) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if status == nil {
+                    Image(systemName: symbol).foregroundStyle(.orange).accessibilityHidden(true)
+                }
+                Text(title).font(.callout.weight(.semibold))
+                Spacer(minLength: 8)
+                if let status {
+                    StatusBadge(label: status, symbol: symbol, tone: tone).font(.caption)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+            }
+            if let dates {
+                Text(strings.maintenance("jobDates", dates)).monospacedDigit()
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let detail {
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 7)
+        .overlay(alignment: .bottom) { Divider().accessibilityHidden(true) }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func itemExplanation(_ code: String) -> String? {
+        for family in ["reason", "error"] {
+            let key = "catalog.maintenance." + family + "." + code
+            let value = strings.catalog(key)
+            if value != key { return value }
+        }
+        return nil
     }
 
     private func targetName(_ key: String) -> String {

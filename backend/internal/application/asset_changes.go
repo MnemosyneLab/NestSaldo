@@ -50,7 +50,23 @@ func (s *Service) AssetChangesCalendar(ctx context.Context) (AssetChangesCalenda
 	if origin == nil {
 		return AssetChangesCalendar{}, missingHistoryOrigin()
 	}
-	return assetChangesCalendar(*origin, s.clock())
+	calendar, err := assetChangesCalendar(*origin, s.clock())
+	if err != nil || calendar.DefaultTo == "" {
+		return calendar, err
+	}
+	// Prefer a validated closed-day valuation when one is available. Keep the
+	// full closed-day bounds for explicit ranges and calendar navigation.
+	latest, err := s.repository.LatestCompleteValuationDate(ctx, origin.HouseholdID,
+		calendar.OriginDate, calendar.LastClosedDate, snapshotContentHashVersion+":")
+	if err != nil || latest == "" || latest == calendar.DefaultTo {
+		return calendar, err
+	}
+	location, err := time.LoadLocation(origin.Timezone)
+	if err != nil {
+		return AssetChangesCalendar{}, err
+	}
+	err = setAssetChangesDefaultRange(&calendar, latest, location)
+	return calendar, err
 }
 
 func assetChangesCalendar(origin domain.HistoryOrigin, now time.Time) (AssetChangesCalendar, error) {
@@ -67,8 +83,6 @@ func assetChangesCalendar(origin domain.HistoryOrigin, now time.Time) (AssetChan
 	if calendar.OriginDate > calendar.LastClosedDate {
 		return calendar, nil
 	}
-	year, month, _ := now.In(location).Date()
-	monthStart := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
 	first, err := time.Parse(time.DateOnly, calendar.OriginDate)
 	if err != nil {
 		return AssetChangesCalendar{}, err
@@ -77,12 +91,8 @@ func assetChangesCalendar(origin domain.HistoryOrigin, now time.Time) (AssetChan
 	if err != nil {
 		return AssetChangesCalendar{}, err
 	}
-	if !monthStart.After(last) {
-		from, err := assetChangesRangeStart(monthStart, first, location)
-		if err != nil {
-			return AssetChangesCalendar{}, err
-		}
-		calendar.DefaultFrom, calendar.DefaultTo = from.Format(time.DateOnly), calendar.LastClosedDate
+	if err := setAssetChangesDefaultRange(&calendar, calendar.LastClosedDate, location); err != nil {
+		return AssetChangesCalendar{}, err
 	}
 	for _, preset := range []struct {
 		key  string
@@ -105,6 +115,24 @@ func assetChangesCalendar(origin domain.HistoryOrigin, now time.Time) (AssetChan
 		}
 	}
 	return calendar, nil
+}
+
+func setAssetChangesDefaultRange(calendar *AssetChangesCalendar, end string, location *time.Location) error {
+	first, err := time.Parse(time.DateOnly, calendar.OriginDate)
+	if err != nil {
+		return err
+	}
+	last, err := time.Parse(time.DateOnly, end)
+	if err != nil {
+		return err
+	}
+	const defaultDays = 30
+	from, err := assetChangesRangeStart(last.AddDate(0, 0, 1-defaultDays), first, location)
+	if err != nil {
+		return err
+	}
+	calendar.DefaultFrom, calendar.DefaultTo = from.Format(time.DateOnly), end
+	return nil
 }
 
 func assetChangesRangeStart(from, origin time.Time, location *time.Location) (time.Time, error) {

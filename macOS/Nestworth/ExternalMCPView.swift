@@ -152,29 +152,19 @@ struct SettingsMCPView: View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
-                    Button {
-                        if expanded {
-                            hideConfiguration()
-                        } else {
-                            expanded = true
-                            if status.configurationAvailable { reveal() }
+                    FullWidthDisclosureHeader(isExpanded: Binding(
+                        get: { expanded },
+                        set: { next in
+                            if next {
+                                expanded = true
+                                if status.configurationAvailable { reveal() }
+                            } else {
+                                hideConfiguration()
+                            }
                         }
-                    } label: {
-                        Label {
-                            Text(t("connectionLabel")).font(.headline)
-                        } icon: {
-                            Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 12)
-                                .accessibilityHidden(true)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-                        .contentShape(Rectangle())
+                    ), accessibilityID: "mcp-configuration") {
+                        Text(t("connectionLabel")).font(.headline)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityValue(t(expanded ? "configurationExpanded" : "configurationCollapsed"))
-                    .accessibilityIdentifier("mcp-configuration")
 
                     if expanded, let configuration {
                         let title = t(copied ? "copied" : "copy")

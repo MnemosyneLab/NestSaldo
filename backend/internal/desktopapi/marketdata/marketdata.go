@@ -227,6 +227,16 @@ type SyncBlockerDTO struct {
 	TargetKey string `json:"targetKey"`
 	Code      string `json:"code"`
 	Reason    string `json:"reason"`
+	Label     string `json:"label,omitempty"`
+	StartDate string `json:"startDate,omitempty"`
+	EndDate   string `json:"endDate,omitempty"`
+}
+
+func fromSyncBlocker(blocker application.SyncBlocker) SyncBlockerDTO {
+	return SyncBlockerDTO{
+		TargetKey: blocker.TargetKey, Code: blocker.Code, Reason: blocker.Reason,
+		Label: blocker.Label, StartDate: blocker.StartDate, EndDate: blocker.EndDate,
+	}
 }
 
 type SyncItemDTO struct {
@@ -411,10 +421,10 @@ func SyncSnapshotDTO(snapshot application.SyncJobSnapshot) SyncJobDTO {
 		dto.Items = append(dto.Items, fromSyncItem(item))
 	}
 	for _, blocker := range snapshot.Blockers {
-		dto.Blockers = append(dto.Blockers, SyncBlockerDTO{TargetKey: blocker.TargetKey, Code: blocker.Code, Reason: blocker.Reason})
+		dto.Blockers = append(dto.Blockers, fromSyncBlocker(blocker))
 	}
 	for _, blocker := range snapshot.Prerequisites {
-		dto.Prerequisites = append(dto.Prerequisites, SyncBlockerDTO{TargetKey: blocker.TargetKey, Code: blocker.Code, Reason: blocker.Reason})
+		dto.Prerequisites = append(dto.Prerequisites, fromSyncBlocker(blocker))
 	}
 	if snapshot.NextEligibilityAt != nil {
 		dto.NextEligibilityAt = snapshot.NextEligibilityAt.UTC().Format(time.RFC3339)
@@ -478,7 +488,7 @@ func SyncPreviewDTO(preview application.SyncPlanPreview) SyncPlanPreviewDTO {
 		dto.Items = append(dto.Items, fromSyncItem(item))
 	}
 	for _, blocker := range preview.Unresolved {
-		dto.Unresolved = append(dto.Unresolved, SyncBlockerDTO{TargetKey: blocker.TargetKey, Code: blocker.Code, Reason: blocker.Reason})
+		dto.Unresolved = append(dto.Unresolved, fromSyncBlocker(blocker))
 	}
 	return dto
 }

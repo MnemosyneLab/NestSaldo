@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 private struct DirectoryScope: Equatable {
@@ -167,6 +168,7 @@ struct DirectoryScreen: View {
                 .frame(maxHeight: .infinity)
             } else {
                 List(rows, selection: selected) { entry in
+                    let isSelected = entry.id == active?.id
                     HStack(spacing: 9) {
                         EntityIcon(artwork: DirectoryIcons.artwork(entry.iconKey))
                         Text(entry.name).lineLimit(2)
@@ -177,7 +179,14 @@ struct DirectoryScreen: View {
                         if entry.archived { archivedBadge }
                     }
                     .contentShape(Rectangle())
-                    .padding(.vertical, 3)
+                    .padding(.vertical, 5)
+                    .padding(.horizontal, 6)
+                    .themedSelection(isSelected)
+                    .background {
+                        if isSelected {
+                            DirectorySelectionAppearance().accessibilityHidden(true).allowsHitTesting(false)
+                        }
+                    }
                     .tag(entry.id)
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("directory-row-" + entry.id)
@@ -311,6 +320,31 @@ struct DirectoryScreen: View {
         } catch {
             guard !Task.isCancelled, scope == request else { return }
             readError = true
+        }
+    }
+}
+
+// Keep the native table's selection, keyboard navigation and menu actions.
+// Supply the selection drawing in the row so it follows the app palette.
+private struct DirectorySelectionAppearance: NSViewRepresentable {
+    func makeNSView(context: Context) -> SelectionView { SelectionView() }
+    func updateNSView(_ view: SelectionView, context: Context) { view.applyToTable() }
+
+    final class SelectionView: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            applyToTable()
+        }
+
+        func applyToTable() {
+            var ancestor = superview
+            while let view = ancestor {
+                if let table = view as? NSTableView {
+                    table.selectionHighlightStyle = .none
+                    return
+                }
+                ancestor = view.superview
+            }
         }
     }
 }

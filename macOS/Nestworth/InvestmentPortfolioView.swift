@@ -111,7 +111,7 @@ struct InvestmentPortfolioView: View {
                         CompositionTable(data: .init(rows: rows, strings: strings), plot: .init(rows: rows, side: .assets),
                                          selection: category, accessibilityPrefix: "investment-portfolio-allocation")
                     }
-                    .accessibilityIdentifier("investment-portfolio-category-table")
+                    .disclosureIdentifier("investment-portfolio-category-table")
                 }
             }
         }
@@ -159,8 +159,7 @@ struct InvestmentPortfolioView: View {
     private func trendPanel(_ calendar: PortfolioAllocationPage.Calendar) -> some View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 10) {
-                Text(strings.investment("portfolio.trend")).font(.headline).accessibilityAddTraits(.isHeader)
-                rangeControl(calendar)
+                ChartHeader(title: strings.investment("portfolio.trend")) { rangeControl(calendar) }
                 if trendFailed {
                     Text(strings.investment("portfolio.failed")).foregroundStyle(.secondary)
                     Button(strings.text(.retry)) { retryTrend += 1 }
@@ -204,7 +203,7 @@ struct InvestmentPortfolioView: View {
                                 strings.text(row.state.label)]
                     }
                 }
-            }.accessibilityIdentifier("investment-portfolio-trend-table")
+            }.disclosureIdentifier("investment-portfolio-trend-table")
         }
     }
 
@@ -231,7 +230,7 @@ struct InvestmentPortfolioView: View {
                 LedgerDateRangePicker(title: strings.investment("portfolio.range"), selection: selection, dates: dates,
                                       referenceDay: today, strings: strings, accessibilityID: "investment-portfolio-range",
                                       allowedDays: bounds, shortcuts: shortcuts(bounds, dates: dates),
-                                      selectedShortcut: $navigation.portfolioShortcut, allowsClearing: false)
+                                      selectedShortcut: $navigation.portfolioShortcut, allowsClearing: false, glass: true)
             }
         }
     }

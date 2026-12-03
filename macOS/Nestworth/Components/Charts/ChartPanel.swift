@@ -7,6 +7,34 @@ struct ChartDataColumn {
     let values: [String: String]
 }
 
+struct ChartHeader<Controls: View>: View {
+    let title: String
+    var subtitle: String? = nil
+    @ViewBuilder let controls: () -> Controls
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                heading.fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 0)
+                controls().fixedSize(horizontal: true, vertical: false)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                heading
+                controls().fixedSize(horizontal: true, vertical: false)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+    }
+
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+        }
+    }
+}
+
 struct ChartPanel<Plot: View>: View {
     let title: String
     var subtitle: String? = nil
@@ -17,6 +45,7 @@ struct ChartPanel<Plot: View>: View {
     var itemHeading: String? = nil
     var amountHeading: String? = nil
     var dataColumns: [ChartDataColumn] = []
+    var headerControls: AnyView? = nil
     @ViewBuilder var plot: (Binding<String?>) -> Plot
 
     @Environment(\.themePalette) private var palette
@@ -28,11 +57,15 @@ struct ChartPanel<Plot: View>: View {
     var body: some View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 13) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 8)
-                    if let subtitle {
-                        Text(subtitle).font(.caption).foregroundStyle(palette.chartText)
+                if let headerControls {
+                    ChartHeader(title: title, subtitle: subtitle) { headerControls }
+                } else {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 8)
+                        if let subtitle {
+                            Text(subtitle).font(.caption).foregroundStyle(palette.chartText)
+                        }
                     }
                 }
                 plot(selection)
@@ -42,7 +75,7 @@ struct ChartPanel<Plot: View>: View {
                                                 itemHeading: itemHeading, amountHeading: amountHeading,
                                                 dataColumns: dataColumns)
                     }
-                    .accessibilityIdentifier("chart-data-toggle")
+                    .disclosureIdentifier("chart-data-toggle")
                 }
             }
         }

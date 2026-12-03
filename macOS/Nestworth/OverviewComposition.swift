@@ -33,8 +33,8 @@ struct OverviewComposition: View {
                                          plot: .init(rows: rows, side: side.plotSide), selection: selection)
                     } label: {
                         Label(strings.catalog("catalog.charts.data"), systemImage: "tablecells")
-                            .accessibilityIdentifier("overview-composition-table-toggle")
                     }
+                    .disclosureIdentifier("overview-composition-table-toggle")
                 }
             }
         }
@@ -213,16 +213,16 @@ struct OverviewAllocation: View {
                             pathTable
                         } label: {
                             Text(strings.catalog("catalog.overview.accountPaths"))
-                                .accessibilityIdentifier("overview-allocation-paths")
                         }
+                        .disclosureIdentifier("overview-allocation-paths")
                     }
                 }
                 .padding(.top, 12)
             } label: {
                 Text(strings.catalog("catalog.overview.allocationTitle"))
                     .font(.title3.weight(.semibold))
-                    .accessibilityIdentifier("overview-allocation-toggle")
             }
+            .disclosureIdentifier("overview-allocation-toggle")
         }
     }
 

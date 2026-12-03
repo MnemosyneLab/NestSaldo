@@ -306,16 +306,13 @@ struct WealthHistoryScreen: View {
                 .help(strings.history("previousDay"))
                 .accessibilityIdentifier("history-previous-day")
             }
-            Button {
+            let title = strings.history("valuationDay")
+            let value = dateLabel(navigation.day, context: context)
+            LedgerPickerTrigger(title: value, label: title, value: value,
+                                accessibilityID: "history-selected-day", help: title, presentation: .action {
                 let day = navigation.day.flatMap(dates.day) ?? dates.day(context.lastClosedDate)
                 editingDate = day.map(DateOpening.init(day:))
-            } label: {
-                PageActionLabel(title: dateLabel(navigation.day, context: context), symbol: "calendar")
-            }
-            .help(strings.history("valuationDay"))
-            .accessibilityLabel(strings.history("valuationDay"))
-            .accessibilityValue(dateLabel(navigation.day, context: context))
-            .accessibilityIdentifier("history-selected-day")
+            })
             .popover(item: $editingDate, arrowEdge: .bottom) { opening in
                 datePopover(context, dates: dates, opening: opening, compare: false)
             }
@@ -547,7 +544,7 @@ struct WealthHistoryScreen: View {
             .id("history-trend")
             if let seriesError { failure(seriesError, title: "seriesError") { seriesRevision += 1 } }
         } else {
-            trendRange(context)
+            ChartHeader(title: strings.text(.trend)) { trendRange(context) }
             if let seriesError {
                 failure(seriesError, title: "seriesError") { seriesRevision += 1 }
             } else if context.closedDays != nil {
@@ -614,7 +611,7 @@ struct WealthHistoryScreen: View {
                 }
                 .padding(.top, 7)
             }
-            .accessibilityIdentifier("history-difference-explanation")
+            .disclosureIdentifier("history-difference-explanation")
         }
         .id("history-explanation")
     }
@@ -736,26 +733,40 @@ struct WealthHistoryScreen: View {
                             (navigation.category?.matches(child) ?? true) &&
                                 (result.right == nil || !navigation.changesOnly || child.changed)
                         }
-                        let expanded = navigation.expanded.contains(account.id)
-                        Divider()
-                        HStack(spacing: 7) {
-                            if !members.isEmpty {
-                                Button {
-                                    if expanded { navigation.expanded.remove(account.id) }
-                                    else { navigation.expanded.insert(account.id) }
-                                } label: {
-                                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                                        .frame(width: 28, height: 32)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(strings.history(expanded ? "collapseAccount" : "expandAccount", account.name))
-                                .accessibilityIdentifier("history-expand-" + account.accountId)
+                        let expanded = Binding(
+                            get: { navigation.expanded.contains(account.id) },
+                            set: { next in
+                                if next { navigation.expanded.insert(account.id) }
+                                else { navigation.expanded.remove(account.id) }
                             }
-                            accountRow(account, result: result, child: false)
+                        )
+                        Divider()
+                        Group {
+                            if members.isEmpty {
+                                accountRow(account, result: result, child: false)
+                            } else {
+                                HStack(spacing: 7) {
+                                    FullWidthDisclosureHeader(isExpanded: expanded,
+                                                              accessibilityID: "history-expand-" + account.accountId) {
+                                        accountRowLabel(account, result: result, child: false)
+                                    }
+                                    Button {
+                                        inspection = Inspection(row: account, result: result)
+                                    } label: {
+                                        Image(systemName: "info.circle")
+                                            .foregroundStyle(.secondary)
+                                            .frame(width: 26, height: 28)
+                                            .contentShape(.rect)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help(strings.history("evidence"))
+                                    .accessibilityLabel(strings.text(.labeledValue, strings.history("evidence"), account.name))
+                                    .accessibilityIdentifier("history-row-" + account.id)
+                                }
+                            }
                         }
                         .alternatingDataRow(index)
-                        if expanded {
+                        if !members.isEmpty, expanded.wrappedValue {
                             AlternatingRows(members) { row in
                                 Divider().padding(.leading, 35)
                                 accountRow(row, result: result, child: true).padding(.leading, 35)
@@ -773,41 +784,48 @@ struct WealthHistoryScreen: View {
         Button {
             inspection = Inspection(row: row, result: result)
         } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 9) {
-                if !child {
-                    Image(systemName: row.role == "liability" ? "creditcard" : "building.columns")
-                        .foregroundStyle(.secondary)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(rowLabel(row)).fontWeight(child ? .regular : .semibold)
-                    if !child {
-                        Text(strings.history(row.role == "liability" ? "roleLiability" : "roleAsset"))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .help(rowLabel(row))
-                Spacer(minLength: 4)
-                VStack(alignment: .trailing, spacing: 3) {
-                    let left = cellValue(row.left, currency: result.left.currency)
-                    let right = result.right.map { cellValue(row.right, currency: $0.currency) }
-                    Text(right.map { strings.history("twoValues", left, $0) } ?? left)
-                        .monospacedDigit()
-                    if let change = row.baseChange ?? row.estimatedBaseChange {
-                        let exact = formatted(change, currency: result.left.currency)
-                        Text(row.baseChange == nil ? strings.history("estimatedDifference", exact) : strings.history("amountDifference", exact))
-                            .foregroundStyle(.secondary).font(.caption).monospacedDigit()
-                    }
-                }
+            HStack(spacing: 7) {
+                accountRowLabel(row, result: result, child: child)
                 Image(systemName: "info.circle").font(.callout).foregroundStyle(.secondary)
+                    .frame(width: 26)
                     .accessibilityHidden(true)
             }
-            .padding(.vertical, 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("history-row-" + row.id)
+    }
+
+    private func accountRowLabel(_ row: WealthHistoryRow, result: WealthHistoryOverview, child: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 9) {
+            if !child {
+                Image(systemName: row.role == "liability" ? "creditcard" : "building.columns")
+                    .foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(rowLabel(row)).fontWeight(child ? .regular : .semibold)
+                if !child {
+                    Text(strings.history(row.role == "liability" ? "roleLiability" : "roleAsset"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .help(rowLabel(row))
+            Spacer(minLength: 4)
+            VStack(alignment: .trailing, spacing: 3) {
+                let left = cellValue(row.left, currency: result.left.currency)
+                let right = result.right.map { cellValue(row.right, currency: $0.currency) }
+                Text(right.map { strings.history("twoValues", left, $0) } ?? left)
+                    .monospacedDigit()
+                if let change = row.baseChange ?? row.estimatedBaseChange {
+                    let exact = formatted(change, currency: result.left.currency)
+                    Text(row.baseChange == nil ? strings.history("estimatedDifference", exact) : strings.history("amountDifference", exact))
+                        .foregroundStyle(.secondary).font(.caption).monospacedDigit()
+                }
+            }
+        }
+        .padding(.vertical, 8)
     }
 
     private func rowLabel(_ row: WealthHistoryRow) -> String {
@@ -966,7 +984,7 @@ struct WealthHistoryScreen: View {
             .padding(.top, 6)
         }
         .font(.caption)
-        .accessibilityIdentifier("history-stored-snapshot")
+        .disclosureIdentifier("history-stored-snapshot")
     }
 
     private func historyAmount(_ strict: String?, valuation: Valuation, currency: String) -> String {

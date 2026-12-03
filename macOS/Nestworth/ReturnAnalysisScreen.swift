@@ -508,7 +508,7 @@ struct ReturnAnalysisScreen: View {
                     .padding(.top, 5)
                 }
                 .font(.callout)
-                .accessibilityIdentifier("return-analysis-invested-values")
+                .disclosureIdentifier("return-analysis-invested-values")
                 if navigation.mode == .calendar, let contributors = result.topContributors, !contributors.isEmpty {
                     DisclosureGroup(strings.performance("contributors")) {
                         VStack(alignment: .leading, spacing: 6) {

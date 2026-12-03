@@ -488,7 +488,7 @@
 "catalog.preferences.accent" = "テーマカラー";
 "catalog.preferences.accent.indigo" = "ディープインディゴ";
 "catalog.preferences.accent.lavender" = "ミストバイオレット";
-"catalog.preferences.accent.mint" = "ミント";
+"catalog.preferences.accent.mint" = "ライトミント";
 "catalog.preferences.accent.peach" = "ピーチ";
 "catalog.preferences.accent.sky" = "スカイブルー";
 "catalog.preferences.themeSaveHint" = "保存するとテーマが適用されます。";
@@ -1166,7 +1166,18 @@
 "catalog.maintenance.targetProgress" = "対象 %1$@ / %2$@ 件 · スナップショットを %3$@ 日再構築（予定 %4$@ 日）";
 "catalog.maintenance.rateNext" = "プロバイダの再試行可能時刻 %@";
 "catalog.maintenance.workDetails" = "処理の詳細を表示";
+"catalog.maintenance.repairAction" = "修復";
+"catalog.maintenance.outcome.valuationPending" = "実行完了、評価額の確定待ち";
+"catalog.maintenance.jobDetailsTitle" = "ジョブの詳細";
+"catalog.maintenance.jobIssues" = "未解決の問題";
+"catalog.maintenance.jobItems" = "相場とスナップショットの処理";
+"catalog.maintenance.jobDates" = "日付範囲 %@";
+"catalog.maintenance.quoteTargetProgress" = "相場データの対象 %1$@ / %2$@";
+"catalog.ledger.detail.record" = "記録の詳細";
+"catalog.ledger.detail.note" = "メモ";
+"catalog.ledger.detail.unitCost" = "単位取得原価";
 "catalog.maintenance.reviewTitle" = "市場データの処理計画を確認";
+"catalog.maintenance.reviewRepairTitle" = "修復計画を確認";
 "catalog.maintenance.reviewSnapshots" = "スナップショット修復を確認";
 "catalog.maintenance.preparing" = "計画を準備中";
 "catalog.maintenance.reviewFailed" = "計画を読み込めませんでした。もう一度確認してください。";

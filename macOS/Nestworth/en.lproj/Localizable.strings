@@ -488,7 +488,7 @@
 "catalog.preferences.accent" = "Color theme";
 "catalog.preferences.accent.indigo" = "Deep Indigo";
 "catalog.preferences.accent.lavender" = "Mist Violet";
-"catalog.preferences.accent.mint" = "Mint";
+"catalog.preferences.accent.mint" = "Light Mint";
 "catalog.preferences.accent.peach" = "Peach";
 "catalog.preferences.accent.sky" = "Sky Blue";
 "catalog.preferences.themeSaveHint" = "Save to apply this theme.";
@@ -1166,7 +1166,18 @@
 "catalog.maintenance.targetProgress" = "Targets %1$@ / %2$@ · Snapshot days rebuilt %3$@ · Planned %4$@";
 "catalog.maintenance.rateNext" = "Provider eligible again %@";
 "catalog.maintenance.workDetails" = "View Job Details";
+"catalog.maintenance.repairAction" = "Repair";
+"catalog.maintenance.outcome.valuationPending" = "Finished, valuation pending";
+"catalog.maintenance.jobDetailsTitle" = "Job Details";
+"catalog.maintenance.jobIssues" = "Outstanding Issues";
+"catalog.maintenance.jobItems" = "Quote and Snapshot Activity";
+"catalog.maintenance.jobDates" = "Affected dates %@";
+"catalog.maintenance.quoteTargetProgress" = "Quote targets %1$@ / %2$@";
+"catalog.ledger.detail.record" = "Record Details";
+"catalog.ledger.detail.note" = "Note";
+"catalog.ledger.detail.unitCost" = "Unit Cost";
 "catalog.maintenance.reviewTitle" = "Review Market Data Plan";
+"catalog.maintenance.reviewRepairTitle" = "Review Repair Plan";
 "catalog.maintenance.reviewSnapshots" = "Review Snapshot Repair";
 "catalog.maintenance.preparing" = "Preparing Plan";
 "catalog.maintenance.reviewFailed" = "The plan could not be loaded. Try reviewing it again.";

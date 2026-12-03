@@ -98,7 +98,9 @@ final class OverviewUITests: XCTestCase {
                 .scroll(byDeltaX: 0, deltaY: -340)
         }
         XCTAssertTrue(disclosure.isHittable)
-        disclosure.click()
+        let frame = scroller.frame
+        scroller.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.width * 0.87, dy: disclosure.frame.midY - frame.minY)).click()
     }
 
     @MainActor
@@ -119,6 +121,11 @@ final class OverviewUITests: XCTestCase {
         label(app, "fx-date", contains: result.fxReferenceDates.oldest)
         label(app, "trend-caption", contains: "Observed values in CNY")
         assertTrendDays(app, match: evidence.trend)
+        let range = app.buttons["overview-range"]
+        let chart = app.descendants(matching: .any)["net-worth-chart"].firstMatch
+        XCTAssertTrue(range.exists)
+        XCTAssertLessThan(range.frame.width, chart.frame.width * 0.55)
+        XCTAssertGreaterThan(range.frame.midX, chart.frame.midX)
         XCTAssertEqual(Set(result.assetComposition.paths.map(\.accountId)).count, 2)
         XCTAssertEqual(result.assetComposition.paths.map(\.amount), ["60", "40", "20"])
         expandOverviewSection(app, "overview-allocation-toggle")
@@ -216,7 +223,7 @@ final class OverviewUITests: XCTestCase {
         drag(to: 390)
         XCTAssertEqual(window.frame.width, 400, accuracy: 1)
         XCTAssertTrue(date.isHittable)
-        date.click()
+        date.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.5)).click()
         let done = app.buttons["history-date-done"]
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         done.click()
@@ -239,6 +246,21 @@ final class OverviewUITests: XCTestCase {
         }
         XCTAssertTrue(range.isHittable)
         XCTAssertLessThan(range.frame.width, 260)
+        XCTAssertGreaterThan(range.frame.midX, app.windows.firstMatch.frame.midX)
+        let chart = app.descendants(matching: .any)["wealth-history-trend-chart"].firstMatch
+        XCTAssertTrue(chart.waitForExistence(timeout: 5))
+        // The capsule and chart share a trailing edge. Measure from the chart
+        // rather than the button's AX frame, which used to omit the glass inset.
+        let edgeOffset = chart.frame.maxX - range.frame.midX - 4
+        XCTAssertGreaterThan(edgeOffset, 16)
+        let center = range.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let cancel = app.buttons["history-range-cancel"]
+        for offset in [-edgeOffset, edgeOffset] {
+            center.withOffset(CGVector(dx: offset, dy: 0)).click()
+            XCTAssertTrue(cancel.waitForExistence(timeout: 5), "Date capsule edge did not open the calendar")
+            cancel.click()
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
+        }
         range.click()
         let apply = app.buttons["history-range-apply"]
         XCTAssertTrue(apply.waitForExistence(timeout: 5))
@@ -923,7 +945,7 @@ final class OverviewUITests: XCTestCase {
         let disclosure = app.disclosureTriangles["overview-composition-table-toggle"]
         let table = app.descendants(matching: .any)["overview-composition-table"].firstMatch
         XCTAssertTrue(table.waitForExistence(timeout: 5))
-        // The native disclosure indents its content by one indicator width.
+        // The data table should retain nearly the full disclosure width.
         XCTAssertGreaterThanOrEqual(table.frame.width, disclosure.frame.width - 24)
 
         let donut = app.descendants(matching: .any)["catalog-category-donut-chart"].firstMatch

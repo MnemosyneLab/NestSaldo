@@ -1,33 +1,5 @@
 import SwiftUI
 
-struct EntryQuoteRequest: Encodable, Equatable, Sendable {
-    enum Kind: String, Encodable, Sendable { case fx, trade }
-
-    let kind: Kind
-    var currencyA: String? = nil
-    let currencyB: String
-    var instrumentId: String? = nil
-    var quantityUnit: String? = nil
-    var effectiveAt: String? = nil
-    var effectiveLocalDate: String? = nil
-    var effectiveLocalTime: String? = nil
-    var amountA: String? = nil
-    var amountB: String? = nil
-    var expectedQuoteId: String? = nil
-}
-
-struct EntryQuoteResult: Decodable, Sendable {
-    struct Reference: Decodable, Sendable {
-        let id, value, quoteCurrency, sourceKind, sourceKey, referenceDate: String
-        let baseCurrency, quantityUnit: String?
-        let delayed: Bool
-    }
-
-    let status: String
-    let quote: Reference?
-    let filledSide, value: String?
-}
-
 struct QuoteAmountAssistant: View {
     let paths: LedgerPaths
     let request: EntryQuoteRequest

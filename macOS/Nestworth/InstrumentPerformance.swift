@@ -41,7 +41,7 @@ struct InstrumentPerformancePanel: View {
                 DisclosureGroup(strings.investment("performance.compare"), isExpanded: $showReports) {
                     comparisons
                 }
-                .accessibilityIdentifier("investment-performance-compare")
+                .disclosureIdentifier("investment-performance-compare")
             }
         }
         .task(id: [instrument.id, period.rawValue, String(revision), String(retry)]) { await load() }

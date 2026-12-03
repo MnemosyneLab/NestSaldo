@@ -154,7 +154,7 @@ struct AssetChangesTrendView: View {
                     }
                 }
             }
-            .accessibilityIdentifier("asset-trend-data-toggle")
+            .disclosureIdentifier("asset-trend-data-toggle")
         }
     }
 

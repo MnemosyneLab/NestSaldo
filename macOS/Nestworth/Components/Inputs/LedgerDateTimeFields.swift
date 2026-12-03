@@ -70,9 +70,9 @@ struct LedgerDateField: View {
     }
 
     private var trigger: some View {
-        LedgerCalendarPopoverTrigger(title: display, label: title, value: display,
-                                     accessibilityID: accessibilityID, iconOnly: false,
-                                     help: strings.catalog("catalog.inputChooseDate")) { popover in
+        LedgerPickerTrigger(title: display, label: title, value: display, accessibilityID: accessibilityID,
+                            help: strings.catalog("catalog.inputChooseDate"), appearance: .form,
+                            presentation: .calendar { popover in
             let referenceDay = dates.calendar.startOfDay(for: clock())
             let original = selection
             return AnyView(
@@ -94,7 +94,7 @@ struct LedgerDateField: View {
                 .focusSection()
                 .onExitCommand(perform: popover.close)
             )
-        }
+        })
     }
 
     private func calendar(_ selected: Date?, reference: Date, popover: LedgerCalendarPopoverSession? = nil,
@@ -325,18 +325,14 @@ struct LedgerDateTimeField: View {
         LabeledContent(title) {
             let display = selection.map { strings.withTimeZone(dates.calendar.timeZone).timestamp($0, precision: precision) }
                 ?? strings.catalog("catalog.inputNone")
-            Button {
+            LedgerPickerTrigger(title: display, label: title, value: display, accessibilityID: accessibilityID,
+                                symbol: "calendar.badge.clock", appearance: .form, presentation: .action {
                 let original = selection
                 let now = clock()
                 let initial = original ?? max(lowerBound ?? .distantPast, min(now, upperBound ?? .distantFuture))
                 opening = Draft(referenceDay: dates.calendar.startOfDay(for: now), original: original,
                                 day: dates.calendar.startOfDay(for: initial), time: dates.localTime(at: initial))
-            } label: {
-                Label(display, systemImage: "calendar.badge.clock")
-            }
-            .accessibilityIdentifier(accessibilityID)
-            .accessibilityLabel(title)
-            .accessibilityValue(display)
+            })
             .disabled(!bounds.isValid)
             .popover(item: $opening, arrowEdge: .bottom) { draft in
                 Editor(selection: $selection, dates: dates, strings: strings, precision: precision,

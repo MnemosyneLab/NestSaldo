@@ -11,6 +11,7 @@ struct GlassSegmentedPicker<Value: Hashable>: View {
     @Namespace private var stripSpace
     @GestureState private var pointer: DragGesture.Value?
     @State private var frames: [Value: CGRect] = [:]
+    @State private var hoveredOption: Value?
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.layoutDirection) private var layoutDirection
@@ -52,6 +53,16 @@ struct GlassSegmentedPicker<Value: Hashable>: View {
                     .fixedSize()
                     .padding(.horizontal, 12)
                     .frame(minWidth: 40, minHeight: 28)
+                    .background {
+                        if isEnabled && pointer == nil && hoveredOption == option && selection != option {
+                            Capsule().fill(.primary.opacity(0.08)).allowsHitTesting(false)
+                        }
+                    }
+                    .contentShape(.capsule)
+                    .onHover { hovering in
+                        if hovering { hoveredOption = option }
+                        else if hoveredOption == option { hoveredOption = nil }
+                    }
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: {
                         frames[option] = $0
                     }
@@ -68,8 +79,8 @@ struct GlassSegmentedPicker<Value: Hashable>: View {
                 let right = frames.values.map(\.maxX).max() ?? frame.maxX
                 let x = min(right - frame.width, max(left, frame.minX + (pointer?.translation.width ?? 0)))
                 Capsule()
-                    .fill(.primary.opacity(0.08))
-                    .glassEffect(.regular, in: .capsule)
+                    .fill(.primary.opacity(isEnabled && hoveredOption == source ? 0.15 : 0.08))
+                    .glassEffect(.regular.interactive(), in: .capsule)
                     .overlay {
                         if keyboardFocused || contrast == .increased {
                             Capsule().strokeBorder(.primary.opacity(0.45))

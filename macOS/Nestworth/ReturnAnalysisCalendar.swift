@@ -174,7 +174,7 @@ struct ReturnAnalysisCalendar: View {
                     }
                     FinancialChartDataTable(rows: rows, strings: strings, itemHeading: strings.text(.chartDate))
                 }
-                .accessibilityIdentifier("return-calendar-data-toggle")
+                .disclosureIdentifier("return-calendar-data-toggle")
             }
 
             if let result = page.grid, !result.currency.isEmpty {

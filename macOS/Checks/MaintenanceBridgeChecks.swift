@@ -83,9 +83,10 @@ enum MaintenanceBridgeChecks {
         try require(partial.estimatedRequestCount == 0 && partial.snapshotWorkEstimate > 0,
                     "partial repair was not local-only snapshot work")
         let partialJob = try await finish(paths, plan: partial)
-        try require(partialJob.outcome == "partial" && partialJob.completedRequests == 0 &&
-                    partialJob.blockers?.contains { $0.reason == "snapshot_incomplete" } == true,
-                    "job hid the unresolved FX dependency or accessed a provider")
+        try require(partialJob.outcome == "partial" && partialJob.waitingForValuation &&
+                    partialJob.completedRequests == 0 &&
+                    partialJob.blockers?.contains { $0.reason == "snapshot_incomplete" && $0.startDate == priceDate && $0.endDate == priceDate } == true,
+                    "job lost the date of the remaining valuation gap or accessed a provider")
         let stillMissing = try await MaintenanceClient.health(paths)
         try require(!stillMissing.healthy && stillMissing.issues?.contains { $0.kind == "missing_manual_fx" } == true,
                     "local rebuild invented FX coverage")

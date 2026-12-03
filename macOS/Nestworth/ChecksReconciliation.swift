@@ -256,8 +256,9 @@ private struct ChecksSessionDetail: View {
                     changeRows(other.filter { !$0.afterCompletion }, heading: strings.checks("duringSession"))
                     changeRows(other.filter(\.afterCompletion), heading: strings.checks("afterCompletion"))
                 } label: {
-                    Text(strings.checks("linkedChanges")).accessibilityIdentifier("tasks-related-changes")
+                    Text(strings.checks("linkedChanges"))
                 }
+                .disclosureIdentifier("tasks-related-changes")
             }
             .id(account.accountId)
         }
