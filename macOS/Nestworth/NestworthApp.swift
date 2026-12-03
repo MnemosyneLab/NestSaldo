@@ -10,6 +10,9 @@ struct NestworthApp: App {
     @StateObject private var preferences: WindowPreferences
     @State private var settingsRequest = 0
     private let paths: LedgerPaths?
+#if DEBUG
+    private let testFixture: ComponentTestFixture?
+#endif
     private let qaWindowSize: String?
     private let systemAppearanceForQA: NSAppearance.Name?
     private let increasedContrastForQA: Bool
@@ -18,6 +21,9 @@ struct NestworthApp: App {
         let environment = ProcessInfo.processInfo.environment
         paths = LedgerPaths(environment: environment)
 #if DEBUG
+        testFixture = Self.isQABuild &&
+            environment["NESTWORTHUI_DATABASE_PATH"] != nil && environment["NESTWORTHUI_SETTINGS_PATH"] != nil
+            ? environment["NESTWORTHUI_QA_FIXTURE"].flatMap(ComponentTestFixture.init(rawValue:)) : nil
         let isolatedQA = paths != nil && Self.isQABuild &&
             environment["NESTWORTHUI_DATABASE_PATH"] != nil && environment["NESTWORTHUI_SETTINGS_PATH"] != nil
         systemAppearanceForQA = isolatedQA
@@ -77,6 +83,9 @@ struct NestworthApp: App {
                         .id(paths)
                     }
                 }
+#if DEBUG
+                    .modifier(ComponentFixtureHost(fixture: testFixture, strings: strings))
+#endif
                     .environmentObject(preferences)
                     .disclosureGroupStyle(FullWidthDisclosureStyle())
                     .task { if let paths { await preferences.load(paths) } }

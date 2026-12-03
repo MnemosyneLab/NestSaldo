@@ -21,7 +21,6 @@ struct AppSidebar: View {
     @StateObject private var assetChangesNavigation = AssetChangesNavigation()
     @StateObject private var returnNavigation = ReturnAnalysisNavigation()
     @StateObject private var directoryNavigation = DirectoryNavigation()
-    @StateObject private var previewNavigation = ComponentPreviewNavigation()
     @StateObject private var checksNavigation = ChecksNavigation()
     @State private var settingsSection = PreferenceSection.general
     @State private var destinations = NavigationHistory<NavigationVisit>()
@@ -180,7 +179,7 @@ struct AppSidebar: View {
 
                         Spacer(minLength: 6)
 
-                        group(.manage, pages: [.directory, .maintenance, .componentPreview, .settings], collapsed: collapsed)
+                        group(.manage, pages: [.directory, .maintenance, .settings], collapsed: collapsed)
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 12)
@@ -293,8 +292,6 @@ struct AppSidebar: View {
                 .mainPage(strings: strings)
         case .directory:
             DirectoryScreen(paths: paths, strings: strings, openAccount: openAccount, navigation: directoryNavigation)
-        case .componentPreview:
-            ComponentPreviewScreen(strings: strings, navigation: previewNavigation)
         case .reviews:
             TasksChecksScreen(paths: paths, strings: strings, navigation: checksNavigation,
                               visit: openChecks, openLedger: openAccountLedger, openInstrument: openInstrument,
@@ -574,8 +571,6 @@ struct AppSidebar: View {
             let destination = settingsSection
             let binding = $settingsSection
             return NavigationVisit(.settings(destination), restore: { binding.wrappedValue = destination })
-        case .componentPreview:
-            return NavigationVisit(.page(page), restore: navigationSnapshot(previewNavigation, \.selected, \.query))
         case .reviews:
             let state = checksNavigation
             return NavigationVisit(.checks(state.route),
@@ -782,7 +777,7 @@ private enum SidebarPage: String {
     case overview, accounts, investments
     case reviews, transactions
     case assetHistory, returns, assetChanges
-    case directory, maintenance, componentPreview, settings
+    case directory, maintenance, settings
 
     var title: AppText {
         switch self {
@@ -796,7 +791,6 @@ private enum SidebarPage: String {
         case .assetChanges: .assetChanges
         case .directory: .directory
         case .maintenance: .maintenance
-        case .componentPreview: .componentPreview
         case .settings: .settings
         }
     }
@@ -813,7 +807,6 @@ private enum SidebarPage: String {
         case .assetChanges: "arrow.left.arrow.right"
         case .directory: "person.2"
         case .maintenance: "arrow.clockwise"
-        case .componentPreview: "square.grid.2x2"
         case .settings: "gearshape"
         }
     }

@@ -16,26 +16,12 @@
 "assetChanges" = "資產變動";
 "directory" = "名錄";
 "maintenance" = "資料維護";
-"componentPreview" = "元件預覽";
-"previewButtons" = "按鈕";
-"previewShowAlert" = "顯示提示";
-"previewReset" = "重設";
-"previewGlassButton" = "玻璃按鈕";
-"previewDisabled" = "已停用";
-"previewAlertTitle" = "範例按鈕已觸發";
 "previewDismiss" = "好";
-"previewTextInput" = "文字輸入";
 "previewAccountName" = "帳戶名稱";
 "previewAccountPrompt" = "例如：儲蓄帳戶";
-"previewNotes" = "備註";
-"previewNotesPrompt" = "新增備註";
-"previewChoices" = "選擇控制項";
 "previewCurrency" = "幣別";
 "previewDate" = "日期";
 "previewPeriod" = "週期";
-"previewMonthly" = "每月";
-"previewYearly" = "每年";
-"previewIncludeClosed" = "包含已關閉的帳戶";
 "settings" = "設定";
 "placeholder" = "%1$@頁面待實作";
 "language" = "語言";
@@ -150,57 +136,13 @@
 "assetPension" = "退休金";
 "notAvailableMark" = "—";
 
-"catalog.title" = "元件目錄";
-"catalog.subtitle" = "使用合成資料的互動範例";
-"catalog.reset" = "重設範例";
-"catalog.search" = "搜尋元件";
-"catalog.noMatches" = "沒有符合的元件";
-"catalog.searchAgain" = "試試其他元件名稱或群組。";
 "catalog.clear" = "清除搜尋";
 "catalog.cancel" = "取消";
-"catalog.kind.native" = "原生控制項";
-"catalog.kind.shared" = "Nestworth 共用元件";
-"catalog.group.foundation" = "基礎";
-"catalog.group.forms" = "表單";
-"catalog.group.tables" = "表格與列表";
-"catalog.group.flows" = "對話框與流程";
-"catalog.group.finance" = "財務顯示";
-"catalog.group.charts" = "圖表";
-"catalog.example.systemControls" = "原生控制項";
-"catalog.example.systemControls.detail" = "按鈕、表單和短清單選擇直接使用系統樣式。";
-"catalog.example.productStates" = "產品狀態";
-"catalog.example.productStates.detail" = "切換範例，查看載入、空資料及重試的呈現。";
-"catalog.example.valuation" = "金額與估值";
-"catalog.example.valuation.detail" = "查看幣別精度、金額變動、估值品質及參考日期。";
-"catalog.native.password" = "範例密碼";
-"catalog.native.quantity" = "數量：%1$@";
-"catalog.native.more" = "更多選項";
-"catalog.state.label" = "範例狀態";
-"catalog.state.ready" = "就緒";
 "catalog.state.disabled" = "停用";
-"catalog.state.loading" = "正在載入範例資料…";
-"catalog.state.unconfigured" = "未設定資料來源";
-"catalog.state.unconfigured.detail" = "選取資料來源後才能載入資料。";
-"catalog.state.empty" = "沒有記錄";
-"catalog.state.empty.detail" = "範例資料來源中沒有項目。";
-"catalog.state.noMatches" = "沒有符合的記錄";
-"catalog.state.noMatches.detail" = "清除目前篩選條件即可查看可用記錄。";
-"catalog.state.partial" = "部分資料可用";
-"catalog.state.partial.detail" = "部分輸入不可用，保留最近已知值。";
-"catalog.state.failure" = "無法重新整理範例";
-"catalog.state.failure.detail" = "重試期間可以保留上次的資料。";
-"catalog.state.refreshed" = "範例已重新整理";
 "catalog.change.up" = "增加";
 "catalog.change.down" = "減少";
 "catalog.change.flat" = "無變動";
-"catalog.finance.change" = "金額變動";
-"catalog.finance.return" = "報酬率";
-"catalog.finance.entities" = "實體圖示範例";
 
-"catalog.example.account" = "帳戶表單與預覽";
-"catalog.example.account.detail" = "選擇參考帳戶，輸入精確金額，再預覽並確認。";
-"catalog.example.ledger" = "帳務表";
-"catalog.example.ledger.detail" = "排序和篩選 500 或 5,000 筆記錄，再開啟所選明細。";
 "catalog.inputAmountPlaceholder" = "輸入金額";
 "catalog.inputRequired" = "必填";
 "catalog.inputDecimalInvalid" = "請輸入以 %1$@ 為小數符號的十進位金額，不使用千位分隔符號。";
@@ -271,12 +213,6 @@
 "catalog.charts.fullRange" = "全部日期";
 "catalog.charts.recentRange" = "近 5 天";
 "catalog.charts.provisionalLegend" = "菱形表示暫估值。";
-"catalog.example.trend" = "趨勢與每日數值";
-"catalog.example.trend.detail" = "在趨勢圖或資料表中選取日期，查看暫估與缺漏日。";
-"catalog.example.bars" = "橫條與長條";
-"catalog.example.bars.detail" = "比較各類別的正負值，查看精確資料。";
-"catalog.example.donut" = "組成與負債";
-"catalog.example.donut.detail" = "分別查看資產和負債組成，零值與缺漏值分開列出。";
 "catalog.charts.barsTitle" = "淨值變動貢獻";
 "catalog.charts.barsAmountSubtitle" = "變動以本位幣 CNY 顯示";
 "catalog.charts.barsPercentSubtitle" = "相對 CN¥1,000 期初淨值的貢獻";
@@ -303,11 +239,7 @@
 "catalog.charts.personalLoan" = "個人貸款";
 "catalog.charts.autoLoan" = "車貸";
 
-"catalog.state.refreshing" = "正在重新整理範例資料…";
-"catalog.state.finishRefresh" = "完成重新整理";
 
-"catalog.example.waterfall" = "資產變動瀑布圖";
-"catalog.example.waterfall.detail" = "從期初餘額出發，查看現金流和市場變動如何影響期末餘額。";
 "catalog.waterfall.title" = "資產變動";
 "catalog.waterfall.opening" = "期初餘額";
 "catalog.waterfall.closing" = "期末餘額";
@@ -319,8 +251,6 @@
 "catalog.waterfall.marketSubtotal" = "投資變動小計";
 "catalog.waterfall.gaps" = "虛線表示該項金額或其起始餘額缺失。";
 
-"catalog.example.calendar" = "收益日曆";
-"catalog.example.calendar.detail" = "選擇日期或月份，查看收益和報酬率涵蓋情形。";
 "catalog.calendar.amount" = "收益金額";
 "catalog.calendar.rate" = "報酬率";
 "catalog.calendar.month" = "月";
@@ -329,8 +259,6 @@
 "catalog.calendar.openMonth" = "查看每日收益";
 "catalog.calendar.noObservation" = "無觀測記錄";
 
-"catalog.example.sankey" = "資產桑基圖";
-"catalog.example.sankey.detail" = "按資產類別、機構及帳戶查看資產分佈。選取流帶可查看精確金額。";
 "catalog.sankey.allocation" = "按帳戶查看資產配置";
 "catalog.sankey.class" = "資產類別";
 "catalog.sankey.complete" = "完整配置";
@@ -1878,8 +1806,6 @@
 "catalog.account.backToList" = "返回帳戶列表";
 
 /* Date and time pickers */
-"catalog.example.dateTime" = "日期與時間選擇器";
-"catalog.example.dateTime.detail" = "使用範例帳本的時區編輯日期、日期範圍和時間。";
 "catalog.inputChooseDate" = "選擇日期";
 "catalog.inputDateRange" = "日期範圍";
 "catalog.inputTime" = "時間";

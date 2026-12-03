@@ -16,26 +16,12 @@
 "assetChanges" = "资产变动";
 "directory" = "名录";
 "maintenance" = "数据维护";
-"componentPreview" = "组件预览";
-"previewButtons" = "按钮";
-"previewShowAlert" = "显示提示";
-"previewReset" = "重置";
-"previewGlassButton" = "玻璃按钮";
-"previewDisabled" = "已禁用";
-"previewAlertTitle" = "示例按钮已触发";
 "previewDismiss" = "好";
-"previewTextInput" = "文本输入";
 "previewAccountName" = "账户名称";
 "previewAccountPrompt" = "例如：储蓄账户";
-"previewNotes" = "备注";
-"previewNotesPrompt" = "添加备注";
-"previewChoices" = "选择控件";
 "previewCurrency" = "币种";
 "previewDate" = "日期";
 "previewPeriod" = "周期";
-"previewMonthly" = "每月";
-"previewYearly" = "每年";
-"previewIncludeClosed" = "包括已关闭的账户";
 "settings" = "设置";
 "placeholder" = "%1$@页面待实现";
 "language" = "语言";
@@ -150,57 +136,13 @@
 "assetPension" = "养老金";
 "notAvailableMark" = "—";
 
-"catalog.title" = "组件目录";
-"catalog.subtitle" = "使用合成数据的交互示例";
-"catalog.reset" = "恢复示例";
-"catalog.search" = "搜索组件";
-"catalog.noMatches" = "没有匹配的组件";
-"catalog.searchAgain" = "试试其他组件名称或分组。";
 "catalog.clear" = "清除搜索";
 "catalog.cancel" = "取消";
-"catalog.kind.native" = "原生控件";
-"catalog.kind.shared" = "通用 Nestworth 组件";
-"catalog.group.foundation" = "基础";
-"catalog.group.forms" = "表单";
-"catalog.group.tables" = "表格与列表";
-"catalog.group.flows" = "弹层与流程";
-"catalog.group.finance" = "账务展示";
-"catalog.group.charts" = "图表";
-"catalog.example.systemControls" = "原生控件";
-"catalog.example.systemControls.detail" = "按钮、表单和短列表选择直接使用系统样式。";
-"catalog.example.productStates" = "产品状态";
-"catalog.example.productStates.detail" = "切换示例，查看加载、空数据及重试的呈现。";
-"catalog.example.valuation" = "金额与估值";
-"catalog.example.valuation.detail" = "查看币种精度、金额变化、估值质量与引用日期。";
-"catalog.native.password" = "示例密码";
-"catalog.native.quantity" = "数量：%1$@";
-"catalog.native.more" = "更多选项";
-"catalog.state.label" = "示例状态";
-"catalog.state.ready" = "正常";
 "catalog.state.disabled" = "禁用";
-"catalog.state.loading" = "正在加载样例数据…";
-"catalog.state.unconfigured" = "未配置数据源";
-"catalog.state.unconfigured.detail" = "选择数据源后才能加载数据。";
-"catalog.state.empty" = "没有记录";
-"catalog.state.empty.detail" = "样本数据源里没有条目。";
-"catalog.state.noMatches" = "筛选无结果";
-"catalog.state.noMatches.detail" = "清除当前筛选以查看可用记录。";
-"catalog.state.partial" = "数据部分可用";
-"catalog.state.partial.detail" = "部分输入不可用，保留最近已知值。";
-"catalog.state.failure" = "样例刷新失败";
-"catalog.state.failure.detail" = "重试期间可以保留上一次的数据。";
-"catalog.state.refreshed" = "样例已刷新";
 "catalog.change.up" = "增加";
 "catalog.change.down" = "减少";
 "catalog.change.flat" = "无变化";
-"catalog.finance.change" = "金额变化";
-"catalog.finance.return" = "收益率";
-"catalog.finance.entities" = "实体图标示例";
 
-"catalog.example.account" = "账户表单与预览";
-"catalog.example.account.detail" = "选择参考账户，输入精确金额，再预览和确认。";
-"catalog.example.ledger" = "账务表";
-"catalog.example.ledger.detail" = "排序和筛选 500 或 5,000 条记录，再打开所选明细。";
 "catalog.inputAmountPlaceholder" = "输入金额";
 "catalog.inputRequired" = "必填";
 "catalog.inputDecimalInvalid" = "请输入以 %1$@ 为小数符号的十进制金额，不使用千位分隔符。";
@@ -271,12 +213,6 @@
 "catalog.charts.fullRange" = "全部日期";
 "catalog.charts.recentRange" = "最近 5 天";
 "catalog.charts.provisionalLegend" = "菱形表示暂估值。";
-"catalog.example.trend" = "趋势与每日数值";
-"catalog.example.trend.detail" = "在趋势图或数据表中选择日期，检查暂估和缺失日。";
-"catalog.example.bars" = "条形与柱形";
-"catalog.example.bars.detail" = "比较各类的正负数值，查看精确数据。";
-"catalog.example.donut" = "构成与负债";
-"catalog.example.donut.detail" = "分别查看资产和负债构成，零值与缺失值单独列出。";
 "catalog.charts.barsTitle" = "净值变动贡献";
 "catalog.charts.barsAmountSubtitle" = "变动以本位币 CNY 显示";
 "catalog.charts.barsPercentSubtitle" = "相对 CN¥1,000 期初净值的贡献";
@@ -303,11 +239,7 @@
 "catalog.charts.personalLoan" = "个人贷款";
 "catalog.charts.autoLoan" = "车贷";
 
-"catalog.state.refreshing" = "正在刷新样例数据…";
-"catalog.state.finishRefresh" = "完成刷新";
 
-"catalog.example.waterfall" = "资产变动瀑布图";
-"catalog.example.waterfall.detail" = "从期初余额出发，查看现金流和市场变动如何影响期末余额。";
 "catalog.waterfall.title" = "资产变动";
 "catalog.waterfall.opening" = "期初余额";
 "catalog.waterfall.closing" = "期末余额";
@@ -319,8 +251,6 @@
 "catalog.waterfall.marketSubtotal" = "投资变动小计";
 "catalog.waterfall.gaps" = "虚线表示该项金额或其起始余额缺失。";
 
-"catalog.example.calendar" = "收益日历";
-"catalog.example.calendar.detail" = "选择日期或月份，查看收益和收益率覆盖情况。";
 "catalog.calendar.amount" = "收益金额";
 "catalog.calendar.rate" = "收益率";
 "catalog.calendar.month" = "月";
@@ -329,8 +259,6 @@
 "catalog.calendar.openMonth" = "查看每日收益";
 "catalog.calendar.noObservation" = "无观测记录";
 
-"catalog.example.sankey" = "资产桑基图";
-"catalog.example.sankey.detail" = "按资产类别、机构和账户查看资产分布。选择流带可查看精确金额。";
 "catalog.sankey.allocation" = "按账户查看资产分配";
 "catalog.sankey.class" = "资产类别";
 "catalog.sankey.complete" = "完整分配";
@@ -1878,8 +1806,6 @@
 "catalog.account.backToList" = "返回账户列表";
 
 /* Date and time pickers */
-"catalog.example.dateTime" = "日期与时间选择器";
-"catalog.example.dateTime.detail" = "使用示例账本的时区编辑日期、日期范围和时间。";
 "catalog.inputChooseDate" = "选择日期";
 "catalog.inputDateRange" = "日期范围";
 "catalog.inputTime" = "时间";

@@ -35,6 +35,8 @@
 
 ### Removed
 
+- Remove the Component Preview page from the macOS app.
+
 - Built-in assistant, mobile interface, automatic cloud replication, and
   provider discovery of instrument candidates.
 - Historical database upgrades and imported process documentation.

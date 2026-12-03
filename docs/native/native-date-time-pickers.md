@@ -1,6 +1,6 @@
 # Native date and time fields
 
-Open **Component Preview → Forms → Date and Time Pickers** for four live examples in a
+The Debug QA date-time fixture exercises four fields in a
 synthetic Los Angeles ledger. Its reference instant is March 10, 2026 at 06:30
 UTC, which is March 9 at 23:30 in the ledger. The examples share the date and
 time format, locale, theme and accent of the app.
@@ -59,7 +59,7 @@ relative to the call site's reference day.
 | Return analysis | Custom analysis interval uses `LedgerDateRangePicker`. | Calendar month/year paging and day inspection browse results. Use this period applies the already displayed Go-defined interval. |
 | Data maintenance | Market history custom range uses `LedgerDateRangePicker`. Optional manual instrument quote and FX day use `LedgerDateField`. | Manual dates retain their civil-label contract. Provider market days retain their market semantics. Repair and snapshot review use the dates in their submitted plan or incoming route. |
 | Directory, settings, backup/recovery and the review placeholder | No editable civil date, range, wall time or instant. | Date/time format, time zone and week-start preferences control representation. Backup and diagnostic timestamps are read-only. |
-| Component preview | Date/time examples exercise all four shared inputs. Account filter demo uses `LedgerDateRangePicker`. | The performance calendar examples display and browse sample observations. |
+| Debug QA fixture | Date/time examples exercise all four shared inputs. Account filter demo uses `LedgerDateRangePicker`. | The performance calendar examples display and browse sample observations. |
 
 The native CI job checks for raw date pickers and clock text fields outside the
 shared implementation files. For new custom buttons or menus, review whether
@@ -117,8 +117,8 @@ scripts/qa/native-overview-qa-process.swift lock /bin/bash -c '
 
 Build the commit under test into the same fixed QA bundle. In the locked
 interactive command above, run only a fresh English `complete` case for this
-retest. Open **Component Preview → Forms → Date and Time Pickers** and enter
-`Date and Time Pickers` in Catalog search. Click the standalone seconds field
+retest with `NESTWORTHUI_QA_FIXTURE=dateTime` set for the launcher.
+Click **Open test fixture**. Click the standalone seconds field
 and press Up. Confirm `58 → 59` to establish that the background clock was
 receiving keys before the popover opened. Repeat the check before the range
 cases and confirm `59 → 00`.
@@ -189,7 +189,7 @@ The interactive runner verifies the QA bundle and fixture ownership and asks for
 Xcode and macOS versions, ledger and device zones, preferences, relevant
 screenshots and resulting values with the runner evidence.
 
-- In Component Preview, use all four fields in wide and narrow windows. Cover
+- In the date-time QA fixture, use all four fields in wide and narrow windows. Cover
   English and Simplified Chinese in detail, plus Traditional Chinese and
   Japanese labels and weekday headings. Check Light, Dark and both inherited
   System appearances. Tab to the controls, open the popovers from the keyboard,
