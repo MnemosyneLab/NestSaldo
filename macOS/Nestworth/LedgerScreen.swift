@@ -88,11 +88,6 @@ struct LedgerScreen: View {
     let openInstrument: (String) -> Void
     let selectActivity: (String) -> Void
 
-    private struct Query: Equatable {
-        let filter: LedgerFilter
-        let revision: Int
-    }
-
     private struct DetailQuery: Equatable {
         let id: String?
         let revision: Int
@@ -115,12 +110,8 @@ struct LedgerScreen: View {
     }
 
     @State private var options: LedgerFormContext?
-    @State private var activities: [LedgerActivity] = []
-    @State private var next: LedgerCursor?
-    @State private var ready = false
-    @State private var failed = false
-    @State private var appendFailed = false
-    @State private var appending = false
+    @Environment(\.timeZone) private var ledgerTimeZone
+    @State private var pages = LedgerPageState()
     @State private var revision = 0
     @State private var detail: LedgerActivityDetail?
     @State private var detailFailed = false
@@ -153,13 +144,13 @@ struct LedgerScreen: View {
     }
 
     private var filter: LedgerFilter {
-        let calendar = options?.calendar
+        let calendar = LedgerCalendar(timeZone: ledgerTimeZone)
         return LedgerFilter(accountId: navigation.accountID, instrumentId: navigation.instrumentID,
                             kinds: navigation.activityKind.map { [$0] } ?? [],
-                            fromLocalDate: navigation.range.flatMap { calendar?.label($0.start) },
-                            toLocalDate: navigation.range.flatMap { calendar?.label($0.end) })
+                            fromLocalDate: navigation.range.map { calendar.label($0.start) },
+                            toLocalDate: navigation.range.map { calendar.label($0.end) })
     }
-    private var query: Query { Query(filter: filter, revision: revision) }
+    private var query: LedgerPageState.Query { .init(filter: filter, revision: revision) }
     private var detailQuery: DetailQuery { DetailQuery(id: navigation.selection, revision: detailRevision) }
     private var selectedDetail: LedgerActivityDetail? { detail?.activity.id == navigation.selection ? detail : nil }
 
@@ -194,7 +185,7 @@ struct LedgerScreen: View {
                         }
                     }
                 }
-                .task(id: query) { await load(paths, query: query) }
+                .task(id: query) { [query] in await load(paths, query: query) }
                 .task(id: detailQuery) { await loadDetail(paths, query: detailQuery) }
                 .onChange(of: navigation.createRequest?.id) { presentRequestedEditor() }
                 .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in
@@ -247,37 +238,27 @@ struct LedgerScreen: View {
 
     private func recordsSurface(_ paths: LedgerPaths, compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            if !ready && !failed {
+            switch pages.phase(for: query) {
+            case .loading:
                 ProgressView(strings.ledger("loading")).frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if activities.isEmpty {
-                SectionPanel {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label(strings.ledger(failed ? "failed" : "empty"),
-                              systemImage: failed ? "exclamationmark.triangle" : "list.bullet")
-                            .font(.headline)
-                            .accessibilityIdentifier("ledger-empty")
-                        Text(strings.ledger(failed ? "failed.detail" : "empty.detail"))
-                            .foregroundStyle(.secondary)
-                        if failed { Button(strings.text(.retry)) { revision += 1 } }
-                    }
-                }
-            } else {
-                if failed {
-                    HStack {
-                        Text(strings.ledger("failed"))
-                        Button(strings.text(.retry)) { revision += 1 }
-                    }.foregroundStyle(.secondary)
-                }
-                activityTable(compact: compact)
-                if next != nil {
-                    HStack {
-                        if appendFailed { Text(strings.ledger("failed")).foregroundStyle(.secondary) }
-                        Spacer()
-                        if appending {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Button(strings.ledger(appendFailed ? "retry" : "loadOlder")) { appendPage(paths) }
-                                .accessibilityIdentifier("ledger-load-older")
+                    .accessibilityIdentifier("ledger-loading")
+            case .failed:
+                recordsMessage(failed: true)
+            case let .ready(rows):
+                if rows.activities.isEmpty {
+                    recordsMessage(failed: false)
+                } else {
+                    activityTable(rows.activities, compact: compact)
+                    if rows.next != nil {
+                        HStack {
+                            if rows.appendFailed { Text(strings.ledger("failed")).foregroundStyle(.secondary) }
+                            Spacer()
+                            if rows.appending {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Button(strings.ledger(rows.appendFailed ? "retry" : "loadOlder")) { appendPage(paths) }
+                                    .accessibilityIdentifier("ledger-load-older")
+                            }
                         }
                     }
                 }
@@ -288,6 +269,19 @@ struct LedgerScreen: View {
 #if DEBUG
         .task { await QAWindowCapture.captureIfRequested(suffix: "ledger") }
 #endif
+    }
+
+    private func recordsMessage(failed: Bool) -> some View {
+        SectionPanel {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(strings.ledger(failed ? "failed" : "empty"),
+                      systemImage: failed ? "exclamationmark.triangle" : "list.bullet")
+                    .font(.headline)
+                    .accessibilityIdentifier(failed ? "ledger-load-error" : "ledger-empty")
+                Text(strings.ledger(failed ? "failed.detail" : "empty.detail")).foregroundStyle(.secondary)
+                if failed { Button(strings.text(.retry)) { revision += 1 } }
+            }
+        }
     }
 
     private var addButton: some View {
@@ -389,7 +383,7 @@ struct LedgerScreen: View {
         navigation.range = nil
     }
 
-    private func activityTable(compact: Bool) -> some View {
+    private func activityTable(_ activities: [LedgerActivity], compact: Bool) -> some View {
         ScrollView(.vertical) {
             LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
                 Section {
@@ -552,7 +546,7 @@ struct LedgerScreen: View {
 
     private func closeDetail() {
         navigation.showDetail = false
-        if let id = navigation.selection, activities.contains(where: { $0.id == id }) {
+        if let id = navigation.selection, case let .ready(rows) = pages.phase(for: query), rows.activities.contains(where: { $0.id == id }) {
             Task { @MainActor in
                 await Task.yield()
                 focusedActivity = id
@@ -713,44 +707,30 @@ struct LedgerScreen: View {
         return [AmountLine(role: nil, value: value)]
     }
 
-    private func load(_ paths: LedgerPaths, query: Query) async {
-        failed = false
+    private func load(_ paths: LedgerPaths, query: LedgerPageState.Query) async {
+        guard !Task.isCancelled, self.query == query else { return }
+        let (request, readFilter) = pages.begin(query)
         do {
             if options == nil || query.revision > 0 {
                 let context = try await LedgerClient.options(paths)
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, self.query == query else { return }
                 options = context
                 presentRequestedEditor()
             }
-            var readFilter = query.filter
-            if ready { readFilter.limit = max(readFilter.limit, min(activities.count, 200)) }
             let page = try await LedgerClient.page(paths, filter: readFilter)
-            guard !Task.isCancelled, filter == query.filter else { return }
-            activities = page.activities
-            next = page.hasMore ? page.next : nil
-            ready = true
-            appendFailed = false
+            guard !Task.isCancelled, self.query == query else { return }
+            pages.finish(request, page: page)
         } catch {
-            if !Task.isCancelled { failed = true }
+            if !Task.isCancelled, self.query == query { pages.finish(request, page: nil) }
         }
     }
 
     private func appendPage(_ paths: LedgerPaths) {
-        guard let next, !appending else { return }
-        let current = query
-        appending = true
-        appendFailed = false
+        guard let (request, readFilter) = pages.beginAppend(query) else { return }
         Task {
-            defer { appending = false }
-            do {
-                let page = try await LedgerClient.page(paths, filter: current.filter.continuing(from: next))
-                guard query == current else { return }
-                let existing = Set(activities.map(\.id))
-                activities.append(contentsOf: page.activities.filter { !existing.contains($0.id) })
-                self.next = page.hasMore ? page.next : nil
-            } catch {
-                if query == current { appendFailed = true }
-            }
+            let page = try? await LedgerClient.page(paths, filter: readFilter)
+            guard !Task.isCancelled, query == request.query else { return }
+            pages.finishAppend(request, page: page)
         }
     }
 

@@ -66,6 +66,85 @@ struct LedgerFilter: Encodable, Equatable, Sendable {
     }
 }
 
+struct LedgerPageState {
+    struct Query: Equatable {
+        let filter: LedgerFilter
+        let revision: Int
+    }
+
+    struct Request: Equatable {
+        let query: Query
+        let id = UUID()
+    }
+
+    struct Rows {
+        var activities: [LedgerActivity]
+        var next: LedgerCursor?
+        fileprivate var appendRequest: Request?
+        fileprivate(set) var appendFailed = false
+
+        var appending: Bool { appendRequest != nil }
+    }
+
+    enum Phase {
+        case loading
+        case failed
+        case ready(Rows)
+    }
+
+    private var firstRequest: Request?
+    private var phase = Phase.loading
+    private var limit = 0
+
+    func phase(for query: Query) -> Phase {
+        firstRequest?.query == query ? phase : .loading
+    }
+
+    mutating func begin(_ query: Query) -> (Request, LedgerFilter) {
+        var filter = query.filter
+        if firstRequest?.query.filter == query.filter {
+            if case let .ready(rows) = phase { limit = max(limit, min(rows.activities.count, 200)) }
+            filter.limit = max(filter.limit, limit)
+        }
+        limit = filter.limit
+        let request = Request(query: query)
+        firstRequest = request
+        phase = .loading
+        return (request, filter)
+    }
+
+    mutating func finish(_ request: Request, page: LedgerPage?) {
+        guard firstRequest == request else { return }
+        if let page {
+            phase = .ready(Rows(activities: page.activities, next: page.hasMore ? page.next : nil))
+        } else {
+            phase = .failed
+        }
+    }
+
+    mutating func beginAppend(_ query: Query) -> (Request, LedgerFilter)? {
+        guard case var .ready(rows) = phase(for: query), let cursor = rows.next, !rows.appending else { return nil }
+        let request = Request(query: query)
+        rows.appendRequest = request
+        rows.appendFailed = false
+        phase = .ready(rows)
+        return (request, query.filter.continuing(from: cursor))
+    }
+
+    mutating func finishAppend(_ request: Request, page: LedgerPage?) {
+        guard case var .ready(rows) = phase(for: request.query), rows.appendRequest == request else { return }
+        rows.appendRequest = nil
+        if let page {
+            var existing = Set(rows.activities.map(\.id))
+            rows.activities.append(contentsOf: page.activities.filter { existing.insert($0.id).inserted })
+            rows.next = page.hasMore ? page.next : nil
+        } else {
+            rows.appendFailed = true
+        }
+        phase = .ready(rows)
+    }
+}
+
 struct LedgerFormContext: Decodable, Sendable {
     struct Instrument: Decodable, Identifiable, Sendable {
         let id, name: String
