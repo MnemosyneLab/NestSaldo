@@ -12,6 +12,10 @@
 
 ### Changed
 
+- Restore the main window size on relaunch and keep page controls usable while
+  resizing to minimum width. Segmented controls support dragging, and quote
+  updates open directly from Data Maintenance for review.
+
 - Start the native lineage at v2.0.0-dev.1 with isolated application storage
   and a baseline SQLite schema.
 - Keep local backups and market-price retrieval for configured instruments.
