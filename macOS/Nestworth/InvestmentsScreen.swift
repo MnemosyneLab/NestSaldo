@@ -288,8 +288,6 @@ struct InvestmentsScreen: View {
                                      detail: strings.investment(page.holdings.isEmpty ? "empty.detail" : "noMatches.detail"),
                                      titleID: "investments-empty") {}
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if compact {
-                    compactRows
                 } else {
                     holdingsTable
                 }
@@ -485,19 +483,38 @@ struct InvestmentsScreen: View {
     }
 
     private var holdingsTable: some View {
+        table(tableWidths)
+    }
+
+    private var tableWidths: [CGFloat] {
+        let columns: [[String]] = [
+            [strings.investment("instrument")],
+            [strings.investment("quantity")] + filtered.map { MoneyText.quantity($0.amounts.quantity, strings: strings) },
+            [strings.investment("cost")] + filtered.map { $0.amounts.totalCost?.display(strings) ?? strings.text(.notAvailableMark) },
+            [strings.investment("marketValue")] + filtered.map { $0.amounts.currentValue?.display(strings) ?? strings.text(.notAvailableMark) },
+            [strings.investment("gain")] + filtered.map { $0.amounts.unrealizedGain?.display(strings) ?? strings.text(.notAvailableMark) },
+            [strings.investment("weight")] + filtered.map { weight($0) }
+        ]
+        let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        return columns.enumerated().map { index, values in
+            max(index == 0 ? 180 : 72, values.map { ($0 as NSString).size(withAttributes: [.font: font]).width + 24 }.max() ?? 0)
+        }
+    }
+
+    private func table(_ widths: [CGFloat]) -> some View {
         Table(filtered, selection: tableSelection) {
             TableColumn(strings.investment("instrument")) { row in instrumentCell(row) }
-                .width(min: 141, ideal: 180)
+                .width(min: widths[0], ideal: widths[0])
             TableColumn(strings.investment("quantity")) { row in numberCell(MoneyText.quantity(row.amounts.quantity, strings: strings)).help(row.amounts.quantity) }
-                .width(min: 62, ideal: 72)
+                .width(min: widths[1], ideal: widths[1])
             TableColumn(strings.investment("cost")) { row in moneyCell(row.amounts.totalCost) }
-                .width(min: 88, ideal: 96)
+                .width(min: widths[2], ideal: widths[2])
             TableColumn(strings.investment("marketValue")) { row in moneyCell(row.amounts.currentValue) }
-                .width(min: 94, ideal: 108)
+                .width(min: widths[3], ideal: widths[3])
             TableColumn(strings.investment("gain")) { row in moneyCell(row.amounts.unrealizedGain) }
-                .width(min: 88, ideal: 103)
+                .width(min: widths[4], ideal: widths[4])
             TableColumn(strings.investment("weight")) { row in numberCell(weight(row)) }
-                .width(min: 64, ideal: 72)
+                .width(min: widths[5], ideal: widths[5])
         }
         .accessibilityIdentifier("investments-table")
     }

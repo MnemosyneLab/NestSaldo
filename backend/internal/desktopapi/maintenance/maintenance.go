@@ -123,6 +123,7 @@ type MarketDetailRequest struct {
 type MarketDetailDTO struct {
 	InstrumentQuote *wire.InstrumentQuoteDTO `json:"instrumentQuote,omitempty"`
 	FXQuote         *wire.FXQuoteDTO         `json:"fxQuote,omitempty"`
+	FXDisplayRate   string                   `json:"fxDisplayRate,omitempty"`
 	FXAvailability  *fxAvailabilityDTO       `json:"fxAvailability,omitempty"`
 	Series          quote.QuoteSeriesDTO     `json:"series"`
 }
@@ -182,7 +183,15 @@ func (s *Service) Detail(ctx context.Context, request MarketDetailRequest) (Mark
 				result.Series, err = service.InstrumentQuoteSeries(ctx, request.InstrumentID, request.Range, request.SourceFilter)
 			}
 		} else {
-			result.FXQuote, err = service.CurrentFXQuote(ctx, request.CurrencyA, request.CurrencyB)
+			base, _ := domain.ParseSupportedCurrency(request.CurrencyA)
+			counter, _ := domain.ParseSupportedCurrency(request.CurrencyB)
+			var observation *domain.FXQuote
+			observation, err = s.app.CurrentFXQuote(ctx, base, counter)
+			if err == nil && observation != nil {
+				result.FXQuote = wire.FromFXQuotePtr(observation)
+				result.FXDisplayRate, err = application.FXRateInDirection(*observation, base, counter)
+			}
+			err = apierror.Wrap(err)
 			if err == nil {
 				result.Series, err = service.FXQuoteSeries(ctx, request.CurrencyA, request.CurrencyB, request.Range, request.SourceFilter)
 			}

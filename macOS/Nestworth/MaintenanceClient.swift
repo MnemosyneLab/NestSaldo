@@ -88,6 +88,7 @@ struct MarketQuote: Decodable, Sendable {
 
 struct MarketDetail: Decodable, Sendable {
     let instrumentQuote, fxQuote: MarketQuote?
+    let fxDisplayRate: String?
     let fxAvailability: FXAvailability?
     let series: MarketSeries
 }

@@ -321,36 +321,20 @@ struct AccountsScreen: View {
         return Button {
             selectAccount(row.id, row.account.name)
         } label: {
-            HStack(alignment: .center, spacing: 8) {
-                EntityIcon(artwork: artwork(row.account))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(row.account.name).font(.callout.weight(.medium))
-                        .lineLimit(1).help(row.account.name)
-                    let type = strings.account("type." + row.account.accountType)
-                    Text(navigation.groupByInstitution ? type : (row.institutionName ?? type))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 8) {
+                    EntityIcon(artwork: artwork(row.account))
+                    accountName(row).frame(minWidth: 140, alignment: .leading)
+                    Spacer(minLength: 6)
+                    accountAmount(row)
                 }
-                Spacer(minLength: 6)
-                VStack(alignment: .trailing, spacing: 3) {
-                    if row.account.archived {
-                        Text(strings.account("archived")).font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        let native = row.displayValue?.value
-                        let headline = native ?? row.baseValue
-                        Text(headline?.display(strings) ?? strings.text(.notAvailableMark))
-                            .monospacedDigit()
-                        if let base = row.baseValue, let native, base.currency != native.currency {
-                            Text(base.display(strings)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                        }
-                        if !row.complete {
-                            Text(strings.text(headline == nil ? .unavailable : .partial))
-                                .font(.caption2).foregroundStyle(.secondary)
-                        }
+                HStack(alignment: .top, spacing: 8) {
+                    EntityIcon(artwork: artwork(row.account))
+                    VStack(alignment: .leading, spacing: 5) {
+                        accountName(row).frame(maxWidth: .infinity, alignment: .leading)
+                        accountAmount(row).frame(maxWidth: .infinity, alignment: .trailing)
                     }
                 }
-                .layoutPriority(1)
             }
             .padding(.horizontal, 9).padding(.vertical, 7)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -360,6 +344,37 @@ struct AccountsScreen: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("account-row-" + row.id)
+    }
+
+    private func accountName(_ row: LedgerAccountRow) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(row.account.name).font(.callout.weight(.medium))
+                .lineLimit(2).truncationMode(.middle).help(row.account.name)
+                .accessibilityLabel(row.account.name)
+            let type = strings.account("type." + row.account.accountType)
+            Text(navigation.groupByInstitution ? type : (row.institutionName ?? type))
+                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        }
+    }
+
+    private func accountAmount(_ row: LedgerAccountRow) -> some View {
+        VStack(alignment: .trailing, spacing: 3) {
+            if row.account.archived {
+                Text(strings.account("archived")).font(.caption).foregroundStyle(.secondary)
+            } else {
+                let native = row.displayValue?.value
+                let headline = native ?? row.baseValue
+                Text(headline?.display(strings) ?? strings.text(.notAvailableMark)).monospacedDigit()
+                if let base = row.baseValue, let native, base.currency != native.currency {
+                    Text(base.display(strings)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                }
+                if !row.complete {
+                    Text(strings.text(headline == nil ? .unavailable : .partial))
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private var appliedFilters: [AppliedPageFilter] {

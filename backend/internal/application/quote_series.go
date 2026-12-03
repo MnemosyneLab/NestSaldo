@@ -109,6 +109,15 @@ func fxRateInDirection(quote domain.FXQuote, base, quoteCurrency domain.Currency
 	return "", &domain.Error{Code: domain.ErrValidation, Field: "pair", Message: "FX quote does not match the requested pair"}
 }
 
+// FXRateInDirection projects an observation without changing the stored fact.
+func FXRateInDirection(quote domain.FXQuote, base, counter domain.CurrencyCode) (string, error) {
+	base, counter, err := parseOrientedPair(base, counter)
+	if err != nil {
+		return "", err
+	}
+	return fxRateInDirection(quote, base, counter)
+}
+
 func quoteHistoryQuery(trendRange domain.TrendRange, sourceFilter domain.QuoteSourceFilter, now time.Time, location *time.Location, currencyA, currencyB domain.CurrencyCode) QuoteHistoryQuery {
 	return domain.NewQuoteReadWindow(trendRange, sourceFilter, now, location, currencyA, currencyB)
 }

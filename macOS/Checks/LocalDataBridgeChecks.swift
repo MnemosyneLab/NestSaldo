@@ -35,6 +35,19 @@ enum LocalDataBridgeChecks {
         throw CheckFailure("Expected \(failure)")
     }
 
+    private static func databaseDump(_ paths: LedgerPaths) throws -> Data {
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/sqlite3")
+        process.arguments = ["-readonly", paths.database, ".dump"]
+        let output = Pipe()
+        process.standardOutput = output
+        try process.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        try check(process.terminationStatus == 0, "Could not read synthetic ledger")
+        return data
+    }
+
     private static func mutate(_ paths: LedgerPaths) async throws {
         let dir = URL(filePath: paths.database).deletingLastPathComponent()
         let output = dir.appending(path: "Verified.nestworthui-backup")
@@ -50,7 +63,10 @@ enum LocalDataBridgeChecks {
         try check(!created.cancelled && created.fileName == output.lastPathComponent && created.verificationResult == "ok", "Backup not verified")
         try check(try Data(contentsOf: sentinel) == unrelated, "Backup overwrote a preexisting file in the destination directory")
         let last = try await LocalDataClient.status(paths).last
-        try check(last.available && last.backupFileName == created.fileName && last.schemaVersion == 1, "Last backup readback")
+        // The fixture is created on the current native SQLite schema. Archive
+        // format and the archived/restored database are checked independently
+        // by the calling script.
+        try check(last.available && last.backupFileName == created.fileName && last.schemaVersion == 2, "Last backup readback")
         let original = try Data(contentsOf: output)
         let refused = try await LocalDataClient.backup(paths, destination: output, replace: false)
         try check(refused.cancelled && (try? Data(contentsOf: output)) == original, "Unconfirmed replacement")
@@ -84,6 +100,7 @@ enum LocalDataBridgeChecks {
         print("Confirmed replacement, changed-identity rejection and protected ledger/preferences aliases passed.")
         print("Backup verified, status read back, preexisting destination and unrelated file preserved.")
 
+        let beforeRejectedInspect = try databaseDump(paths)
         let bad = dir.appending(path: "Invalid.nestworthui-backup")
         try Data("Not a ledger archive".utf8).write(to: bad, options: .withoutOverwriting)
         try await expect(.backend("backup_invalid_format")) { _ = try await LocalDataClient.inspect(paths, source: bad) }
@@ -92,6 +109,7 @@ enum LocalDataBridgeChecks {
         try await expect(.backend("not_found")) {
             _ = try await LocalDataClient.restore(paths, token: cancelled.token, confirmation: "RESTORE", acknowledged: true, chrome: false, format: false)
         }
+        try check(try databaseDump(paths) == beforeRejectedInspect, "Invalid or cancelled restore changed the ledger")
 
         let fromLedger = try await BridgeClient.load(paths: paths).overview
         let rebuilt = try await LocalDataClient.rebuild(paths)
@@ -104,12 +122,14 @@ enum LocalDataBridgeChecks {
         try check(preview.currentHousehold == "Synthetic native overview QA" && preview.currentHousehold == preview.backupHousehold &&
                   preview.currentAccounts == 4 && preview.backupAccounts == 4 && preview.currentHoldings == 2 &&
                   preview.backupHoldings == 2 && preview.settingsReadable, "Restore comparison does not match fixture")
+        let beforeRejectedConfirmation = try databaseDump(paths)
         try await expect(.backend("backup_restore_confirmation_required")) {
             _ = try await LocalDataClient.restore(paths, token: preview.token, confirmation: "RESTORE", acknowledged: false, chrome: true, format: false)
         }
         try await expect(.backend("backup_restore_confirmation_required")) {
             _ = try await LocalDataClient.restore(paths, token: preview.token, confirmation: "wrong", acknowledged: true, chrome: true, format: false)
         }
+        try check(try databaseDump(paths) == beforeRejectedConfirmation, "Rejected confirmation changed the ledger")
         let installed = try await LocalDataClient.restore(paths, token: preview.token, confirmation: " RESTORE ",
                                                          acknowledged: true, chrome: true, format: false)
         try check(installed.restartRequired && installed.errorCode == nil, "Install did not request a clean restart")

@@ -80,6 +80,38 @@ func TestMaintenanceCatalogAndHistoryReadManualQuotes(t *testing.T) {
 	assertMaintenanceError(t, err, "validation", "quotedAt")
 }
 
+func TestFXDetailProjectsCurrentObservationInRequestedDirection(t *testing.T) {
+	ctx := t.Context()
+	app := apitest.NewService(t)
+	service := onboardMaintenance(t, app)
+	forward := maintenance.MarketTargetRequest{Kind: "fx", CurrencyA: "USD", CurrencyB: "CNY"}
+	reverse := maintenance.MarketTargetRequest{Kind: "fx", CurrencyA: "CNY", CurrencyB: "USD"}
+	if _, err := service.SaveManual(ctx, maintenance.ManualQuoteRequest{MarketTargetRequest: forward, Rate: "7.25", QuotedAt: "2026-10-03"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SetSource(ctx, maintenance.MarketSourceRequest{MarketTargetRequest: forward, SourceKind: "manual"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		target       maintenance.MarketTargetRequest
+		rate, filter string
+	}{
+		{forward, "7.25", "manual"}, {reverse, "0.137931034483", "manual"}, {reverse, "0.137931034483", "provider"}, {forward, "7.25", "manual"},
+	} {
+		detail, err := service.Detail(ctx, maintenance.MarketDetailRequest{MarketTargetRequest: tc.target, Range: "2026-10-03:2026-10-03", SourceFilter: tc.filter})
+		if err != nil || detail.FXQuote == nil || detail.FXDisplayRate != tc.rate || detail.FXQuote.Rate != "7.25" || detail.FXQuote.BaseCurrency != "USD" || detail.FXQuote.QuoteCurrency != "CNY" {
+			t.Fatalf("detail: %+v, %v", detail, err)
+		}
+		if tc.filter == "manual" && (len(detail.Series.Observations) != 1 || detail.Series.Observations[0].Value != tc.rate) {
+			t.Fatalf("history: %+v", detail.Series)
+		}
+	}
+	quotes, err := app.FXQuoteHistory(ctx)
+	if err != nil || len(quotes) != 1 || quotes[0].Rate.Canonical() != "7.25" || quotes[0].BaseCurrency != "USD" {
+		t.Fatalf("raw observation changed: %+v %v", quotes, err)
+	}
+}
+
 func TestSnapshotRepairPlanBindsLongRangeAndReplaysCompletedChunks(t *testing.T) {
 	ctx := t.Context()
 	app := apitest.NewService(t)
