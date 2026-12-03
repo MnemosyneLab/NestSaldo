@@ -38,7 +38,7 @@ struct ChecksReconciliation: View {
             let active = scoped.filter { $0.status == "in_progress" || $0.status == "paused" }
             Text(strings.checks("continueHeading")).font(.headline).accessibilityAddTraits(.isHeader)
             if active.isEmpty { Text(strings.checks("noOpenSessions")).foregroundStyle(.secondary) }
-            ForEach(active) { row($0) }
+            AlternatingRows(active) { row($0) }
 
             Divider().padding(.vertical, 4)
             DisclosureGroup(strings.reconciliation("history"), isExpanded: $historyOpen) {
@@ -58,7 +58,7 @@ struct ChecksReconciliation: View {
                 if filtered.isEmpty {
                     Text(strings.reconciliation("empty")).foregroundStyle(.secondary)
                 }
-                ForEach(filtered.dropFirst(page * 20).prefix(20)) { row($0, historicalList: true) }
+                AlternatingRows(filtered.dropFirst(page * 20).prefix(20)) { row($0, historicalList: true) }
                 if filtered.count > 20 {
                     ChecksPager(strings: strings, previous: page > 0, next: (page + 1) * 20 < filtered.count,
                                 moveBack: { navigation.sessionPage = page - 1 },
@@ -210,7 +210,7 @@ private struct ChecksSessionDetail: View {
             if account.inventoryCoverageGap == true {
                 Label(strings.reconciliation("coverage"), systemImage: "exclamationmark.triangle")
             }
-            ForEach(account.items ?? []) { item in
+            AlternatingRows(account.items ?? []) { item in
                 let title = ["scope", "balance", "cash"].contains(item.kind)
                     ? strings.reconciliation("kind." + item.kind) + (item.currency.map { " · " + $0 } ?? "")
                     : item.label

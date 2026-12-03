@@ -35,7 +35,7 @@ struct WealthHistoryTrend: View {
                 if !days.isEmpty {
                     DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsDailyValues) {
                         VStack(spacing: 0) {
-                            ForEach(days) { day in
+                            AlternatingRows(days) { day in
                                 if day.id != days.first?.id { Divider().accessibilityHidden(true) }
                                 dailyRow(day)
                             }

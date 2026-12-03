@@ -61,12 +61,10 @@ struct ReturnCalendarChart: View {
     }
 
     private var scopePicker: some View {
-        Picker(strings.text(.previewPeriod), selection: $yearView) {
-            Text(strings.catalog("catalog.calendar.month")).tag(false)
-            Text(strings.catalog("catalog.calendar.year")).tag(true)
+        GlassSegmentedPicker(title: strings.text(.previewPeriod), selection: $yearView,
+                             options: [false, true], accessibilityID: "calendar-period") {
+            strings.catalog($0 ? "catalog.calendar.year" : "catalog.calendar.month")
         }
-        .pickerStyle(.segmented)
-        .accessibilityIdentifier("calendar-period")
     }
 
     private var metricPicker: some View {

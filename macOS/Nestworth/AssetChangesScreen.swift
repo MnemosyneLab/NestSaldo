@@ -247,12 +247,8 @@ struct AssetChangesScreen: View {
                     filtersOpen = true
                 }
             }
-            Button { revision += 1 } label: {
-                PageActionLabel(title: strings.asset("refresh"), symbol: "arrow.clockwise", iconOnly: true)
-            }
-            .help(strings.asset("refresh"))
-            .disabled(paths == nil || loadingContext)
-            .accessibilityIdentifier("asset-changes-refresh")
+            PageRefreshButton(title: strings.asset("refresh"), id: "asset-changes-refresh") { revision += 1 }
+                .disabled(paths == nil || loadingContext)
         }
     }
 
@@ -609,13 +605,13 @@ struct AssetChangesScreen: View {
     @ViewBuilder
     private func contributionRows(_ groups: [AssetChangeGroup], rows: [AssetChangeDriver], query: AssetChangesQuery) -> some View {
         if groups.isEmpty {
-            ForEach(rows) { driverRow($0, query: query) }
+            AlternatingRows(rows) { driverRow($0, query: query) }
         } else {
             ForEach(groups) { group in
                 VStack(alignment: .leading, spacing: 5) {
                     Divider()
                     driverTotal(groupName(group), amount: group.amount, id: "asset-change-group-" + group.id)
-                    ForEach(group.rows ?? []) { driverRow($0, query: query) }
+                    AlternatingRows(group.rows ?? []) { driverRow($0, query: query) }
                 }
             }
         }

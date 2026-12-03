@@ -189,3 +189,31 @@ extension View {
         modifier(ThemedSelection(selected: selected, cornerRadius: cornerRadius))
     }
 }
+
+/// Keep custom data lists in step with the alternating rows of a native macOS table.
+struct AlternatingRows<Data: RandomAccessCollection, Row: View>: View where Data.Element: Identifiable {
+    let data: Data
+    let row: (Data.Element) -> Row
+
+    init(_ data: Data, @ViewBuilder row: @escaping (Data.Element) -> Row) {
+        self.data = data
+        self.row = row
+    }
+
+    var body: some View {
+        ForEach(data.enumerated(), id: \.element.id) { index, element in
+            VStack(alignment: .leading, spacing: 2) { row(element) }
+                .padding(.horizontal, 5)
+                .padding(.vertical, 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .alternatingDataRow(index)
+        }
+    }
+}
+
+extension View {
+    func alternatingDataRow(_ index: Int) -> some View {
+        let colors = NSColor.alternatingContentBackgroundColors
+        return background(Color(nsColor: colors[index % colors.count]), in: .rect(cornerRadius: 6))
+    }
+}

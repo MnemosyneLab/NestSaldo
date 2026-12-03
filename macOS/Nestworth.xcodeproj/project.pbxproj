@@ -978,10 +978,10 @@
 			path = "AppSidebar.swift";
 			sourceTree = "<group>";
 		};
-		4A7F62CF5FFD43D289ECD610 /* ComponentPreviewScreen.swift */ = {
+		4A7F62CF5FFD43D289ECD610 /* ComponentTestFixture.swift */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
-			path = "ComponentPreviewScreen.swift";
+			path = "Previews/ComponentTestFixture.swift";
 			sourceTree = "<group>";
 		};
 		96A80D9DBD2641E4A13657B4 /* Info.plist */ = {
@@ -1026,7 +1026,7 @@
 			isa = PBXBuildFile;
 			fileRef = 795E7D6DCD2A41FEBE2F54D0;
 		};
-		BA92258B307E4F798127B5AB /* ComponentPreviewScreen.swift build */ = {
+		BA92258B307E4F798127B5AB /* ComponentTestFixture.swift build */ = {
 			isa = PBXBuildFile;
 			fileRef = 4A7F62CF5FFD43D289ECD610;
 		};
@@ -1080,6 +1080,19 @@
 			isa = XCBuildConfiguration;
 			name = Release;
 			buildSettings ={
+				EXCLUDED_SOURCE_FILE_NAMES = (
+					"AccountCatalogDemo.swift",
+					"AssetSankeyExample.swift",
+					"AssetSankeyFixture.swift",
+					"CategoryChartExamples.swift",
+					"ComponentTestFixture.swift",
+					"LedgerCatalogData.swift",
+					"LedgerCatalogDemo.swift",
+					"ReturnCalendarExample.swift",
+					"ReturnCalendarSample.swift",
+					"TrendChartExample.swift",
+					"WaterfallChartExample.swift",
+				);
 				GENERATE_INFOPLIST_FILE = YES;
 				PRODUCT_MODULE_NAME = "Nestworth";
 				PRODUCT_NAME = "Nestworth QA";

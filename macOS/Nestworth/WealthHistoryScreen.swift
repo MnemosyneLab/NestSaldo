@@ -241,12 +241,8 @@ struct WealthHistoryScreen: View {
                     moreDateActions(context, compact: compact)
                 }
             }
-            Button { revision += 1 } label: {
-                PageActionLabel(title: strings.history("refresh"), symbol: "arrow.clockwise", iconOnly: true)
-            }
-            .help(strings.history("refresh"))
-            .disabled(paths == nil || refreshing)
-            .accessibilityIdentifier("history-refresh")
+            PageRefreshButton(title: strings.history("refresh"), id: "history-refresh") { revision += 1 }
+                .disabled(paths == nil || refreshing)
         }
         .sheet(item: $inspection, onDismiss: {
             let action = afterInspection
@@ -576,7 +572,7 @@ struct WealthHistoryScreen: View {
                 VStack(alignment: .leading, spacing: 7) {
                     LabeledContent(strings.history("explained"), value: formatted(value.supported, currency: currency))
                     LabeledContent(strings.history("unexplained"), value: formatted(value.residual, currency: currency))
-                    ForEach(value.contributions) { item in
+                    AlternatingRows(value.contributions) { item in
                         LabeledContent(strings.historyLabel("contribution", item.key, fallback: "otherContribution"),
                                        value: formatted(item.amount, currency: currency))
                     }
@@ -597,28 +593,21 @@ struct WealthHistoryScreen: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(strings.history("composition")).font(.headline).accessibilityAddTraits(.isHeader)
                 if result.right != nil {
-                    Picker(strings.history("compositionScope"), selection: $navigation.role) {
-                        Text(strings.history("assets")).tag("asset")
-                        Text(strings.history("liabilities")).tag("liability")
+                    GlassSegmentedPicker(title: strings.history("compositionScope"), selection: $navigation.role,
+                                         options: ["asset", "liability"], accessibilityID: "history-composition-scope") {
+                        strings.history($0 == "asset" ? "assets" : "liabilities")
                     }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .accessibilityLabel(strings.history("compositionScope"))
-                    .accessibilityIdentifier("history-composition-scope")
                     .onChange(of: navigation.role) { navigation.category = nil }
                 }
-                Picker(strings.history("compositionDimension"), selection: $navigation.dimension) {
-                    dimensionControls
+                GlassSegmentedPicker(title: strings.history("compositionDimension"), selection: $navigation.dimension,
+                                     options: WealthHistoryNavigation.Dimension.allCases, accessibilityID: "history-composition-dimension") {
+                    strings.history($0.rawValue)
                 }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .accessibilityLabel(strings.history("compositionDimension"))
-                .accessibilityIdentifier("history-composition-dimension")
 
                 if result.right != nil {
                     let categories = result.categories?.filter { $0.role == navigation.role && $0.dimension == navigation.dimension.rawValue } ?? []
                     if categories.isEmpty { noComposition }
-                    ForEach(categories, id: \.key) { item in
+                    ForEach(categories.enumerated(), id: \.element.key) { index, item in
                         let name = categoryName(item.key)
                         let before = categoryValue(item.left, currency: result.left.currency)
                         let after = categoryValue(item.right, currency: result.right?.currency ?? result.left.currency)
@@ -626,6 +615,7 @@ struct WealthHistoryScreen: View {
                         let shares = item.shareChangePp.map { strings.history("percentagePoints", $0) }
                         categoryButton(name: name, key: item.key, role: item.role, detail: strings.history("twoValues", before, after),
                                        secondary: [change, shares].compactMap { $0 }.joined(separator: " · "))
+                            .alternatingDataRow(index)
                     }
                 } else {
                     let day = result.left
@@ -634,7 +624,7 @@ struct WealthHistoryScreen: View {
                         Text(strings.history("compositionPartial")).foregroundStyle(.secondary).font(.callout)
                     }
                     if allocations.isEmpty { noComposition }
-                    ForEach(allocations) { allocation in
+                    AlternatingRows(allocations) { allocation in
                         categoryButton(name: categoryName(allocation.key), key: allocation.key, role: "asset",
                                        detail: formatted(allocation.amount, currency: day.currency),
                                        secondary: MoneyText.percentage(allocation.share, strings: strings))
@@ -647,13 +637,6 @@ struct WealthHistoryScreen: View {
 
     private var noComposition: some View {
         Text(strings.history("noComposition")).font(.callout).foregroundStyle(.secondary)
-    }
-
-    @ViewBuilder
-    private var dimensionControls: some View {
-        ForEach(WealthHistoryNavigation.Dimension.allCases, id: \.self) { dimension in
-            Text(strings.history(dimension.rawValue)).tag(dimension)
-        }
     }
 
     private func categoryButton(name: String, key: String, role: String, detail: String, secondary: String) -> some View {
@@ -717,7 +700,7 @@ struct WealthHistoryScreen: View {
                     Text(strings.history("noAccounts")).foregroundStyle(.secondary).font(.callout)
                 }
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(accounts) { account in
+                    ForEach(accounts.enumerated(), id: \.element.id) { index, account in
                         let members = (children[account.id] ?? []).filter { child in
                             (navigation.category?.matches(child) ?? true) &&
                                 (result.right == nil || !navigation.changesOnly || child.changed)
@@ -740,8 +723,9 @@ struct WealthHistoryScreen: View {
                             }
                             accountRow(account, result: result, child: false)
                         }
+                        .alternatingDataRow(index)
                         if expanded {
-                            ForEach(members) { row in
+                            AlternatingRows(members) { row in
                                 Divider().padding(.leading, 35)
                                 accountRow(row, result: result, child: true).padding(.leading, 35)
                             }

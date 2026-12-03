@@ -16,26 +16,12 @@
 "assetChanges" = "資産の増減";
 "directory" = "マスタ管理";
 "maintenance" = "データ管理";
-"componentPreview" = "コンポーネントプレビュー";
-"previewButtons" = "ボタン";
-"previewShowAlert" = "アラートを表示";
-"previewReset" = "リセット";
-"previewGlassButton" = "ガラスボタン";
-"previewDisabled" = "無効";
-"previewAlertTitle" = "サンプルボタンが押されました";
 "previewDismiss" = "OK";
-"previewTextInput" = "テキスト入力";
 "previewAccountName" = "口座名";
 "previewAccountPrompt" = "例：貯蓄口座";
-"previewNotes" = "メモ";
-"previewNotesPrompt" = "メモを追加";
-"previewChoices" = "選択";
 "previewCurrency" = "通貨";
 "previewDate" = "日付";
 "previewPeriod" = "集計間隔";
-"previewMonthly" = "月ごと";
-"previewYearly" = "年ごと";
-"previewIncludeClosed" = "閉鎖済みの口座を含める";
 "settings" = "設定";
 "placeholder" = "%1$@はまだ実装されていません。";
 "language" = "言語";
@@ -150,57 +136,13 @@
 "assetPension" = "年金";
 "notAvailableMark" = "—";
 
-"catalog.title" = "コンポーネントカタログ";
-"catalog.subtitle" = "サンプルデータを使った操作例";
-"catalog.reset" = "サンプルをリセット";
-"catalog.search" = "コンポーネントを検索";
-"catalog.noMatches" = "一致するコンポーネントがありません";
-"catalog.searchAgain" = "別のコンポーネント名やグループで検索してください。";
 "catalog.clear" = "検索をクリア";
 "catalog.cancel" = "キャンセル";
-"catalog.kind.native" = "システムコントロール";
-"catalog.kind.shared" = "Nestworth 共通コンポーネント";
-"catalog.group.foundation" = "基本";
-"catalog.group.forms" = "フォーム";
-"catalog.group.tables" = "表とリスト";
-"catalog.group.flows" = "ダイアログと手順";
-"catalog.group.finance" = "財務表示";
-"catalog.group.charts" = "チャート";
-"catalog.example.systemControls" = "システムコントロール";
-"catalog.example.systemControls.detail" = "ボタンやフォーム、短い選択肢にはシステム標準のスタイルを使います。";
-"catalog.example.productStates" = "画面の状態";
-"catalog.example.productStates.detail" = "状態を切り替えて、読み込み中やデータなし、再試行の表示を確認します。";
-"catalog.example.valuation" = "金額と評価額";
-"catalog.example.valuation.detail" = "通貨の精度、増減、評価額の品質、参照日を確認します。";
-"catalog.native.password" = "サンプルパスワード";
-"catalog.native.quantity" = "数量：%1$@";
-"catalog.native.more" = "その他の選択肢";
-"catalog.state.label" = "サンプルの状態";
-"catalog.state.ready" = "準備完了";
 "catalog.state.disabled" = "無効";
-"catalog.state.loading" = "サンプルデータを読み込み中…";
-"catalog.state.unconfigured" = "データソース未選択";
-"catalog.state.unconfigured.detail" = "値を読み込む前にデータソースを選択してください。";
-"catalog.state.empty" = "記録がありません";
-"catalog.state.empty.detail" = "サンプルのデータソースに項目がありません。";
-"catalog.state.noMatches" = "条件に一致する記録がありません";
-"catalog.state.noMatches.detail" = "フィルタを解除すると利用できる記録が表示されます。";
-"catalog.state.partial" = "一部のデータあり";
-"catalog.state.partial.detail" = "一部の入力データを取得できないため、直近の既知値を表示しています。";
-"catalog.state.failure" = "サンプルを更新できませんでした";
-"catalog.state.failure.detail" = "再試行中も前回の値を表示できます。";
-"catalog.state.refreshed" = "サンプルを更新しました";
 "catalog.change.up" = "増加";
 "catalog.change.down" = "減少";
 "catalog.change.flat" = "変化なし";
-"catalog.finance.change" = "金額の増減";
-"catalog.finance.return" = "収益率";
-"catalog.finance.entities" = "項目アイコンの例";
 
-"catalog.example.account" = "口座フォームと確認";
-"catalog.example.account.detail" = "参照口座と正確な金額を入力し、確定前に内容を確認します。";
-"catalog.example.ledger" = "取引一覧";
-"catalog.example.ledger.detail" = "500 件または 5,000 件を並べ替えたり絞り込んだりして、選んだ明細を開きます。";
 "catalog.inputAmountPlaceholder" = "金額を入力";
 "catalog.inputRequired" = "必須";
 "catalog.inputDecimalInvalid" = "小数点に %1$@ を使って入力してください。桁区切りは使えません。";
@@ -271,12 +213,6 @@
 "catalog.charts.fullRange" = "全期間";
 "catalog.charts.recentRange" = "直近 5 日";
 "catalog.charts.provisionalLegend" = "ひし形は暫定の推定値を示します。";
-"catalog.example.trend" = "推移と日次値";
-"catalog.example.trend.detail" = "グラフやデータ表から日を選び、暫定の推定値や欠損日を確認します。";
-"catalog.example.bars" = "横棒と縦棒";
-"catalog.example.bars.detail" = "項目ごとの正負の値を比較し、正確なデータを確認します。";
-"catalog.example.donut" = "構成と負債";
-"catalog.example.donut.detail" = "資産と負債の構成を分けて確認し、ゼロと欠損値を区別します。";
 "catalog.charts.barsTitle" = "純資産の増減要因";
 "catalog.charts.barsAmountSubtitle" = "基準通貨 CNY での増減";
 "catalog.charts.barsPercentSubtitle" = "期首純資産 CN¥1,000 に対する寄与率";
@@ -303,11 +239,7 @@
 "catalog.charts.personalLoan" = "個人ローン";
 "catalog.charts.autoLoan" = "自動車ローン";
 
-"catalog.state.refreshing" = "サンプルデータを更新中…";
-"catalog.state.finishRefresh" = "更新を完了";
 
-"catalog.example.waterfall" = "資産増減のウォーターフォール";
-"catalog.example.waterfall.detail" = "期首残高から期末残高まで、資金の流れと市場変動の内訳を確認します。";
 "catalog.waterfall.title" = "資産の増減";
 "catalog.waterfall.opening" = "期首残高";
 "catalog.waterfall.closing" = "期末残高";
@@ -319,8 +251,6 @@
 "catalog.waterfall.marketSubtotal" = "投資変動の小計";
 "catalog.waterfall.gaps" = "値または起点の残高が不明な箇所を点線で示します。";
 
-"catalog.example.calendar" = "リターンカレンダー";
-"catalog.example.calendar.detail" = "日または月を選ぶと、損益と収益率の算出状況を確認できます。";
 "catalog.calendar.amount" = "損益額";
 "catalog.calendar.rate" = "収益率";
 "catalog.calendar.month" = "月";
@@ -329,8 +259,6 @@
 "catalog.calendar.openMonth" = "日別に表示";
 "catalog.calendar.noObservation" = "記録なし";
 
-"catalog.example.sankey" = "資産のサンキー図";
-"catalog.example.sankey.detail" = "資産の内訳を分類・金融機関・口座の順に表示します。フローを選ぶと正確な金額を確認できます。";
 "catalog.sankey.allocation" = "口座別の資産配分";
 "catalog.sankey.class" = "資産クラス";
 "catalog.sankey.complete" = "全資産の評価額あり";
@@ -1183,9 +1111,9 @@
 "catalog.maintenance.tab.market" = "価格と為替";
 "catalog.maintenance.rescan" = "再スキャン";
 "catalog.maintenance.previewRepair" = "修復をプレビュー";
-"catalog.maintenance.previewLatest" = "最新値の更新をプレビュー";
-"catalog.maintenance.previewForce" = "強制更新をプレビュー";
-"catalog.maintenance.updateActions" = "更新を確認";
+"catalog.maintenance.updateLatest" = "相場を更新";
+"catalog.maintenance.forceLatest" = "最新の相場を強制更新";
+"catalog.maintenance.repairHistory" = "過去の相場を修復";
 "catalog.maintenance.progressUnavailable" = "進捗を再取得";
 "catalog.maintenance.checkedAt" = "最終スキャン成功 %@";
 "catalog.maintenance.coverageThrough" = "市場データの最終確定日 %@";
@@ -1875,8 +1803,6 @@
 "catalog.account.backToList" = "口座一覧に戻る";
 
 /* Date and time pickers */
-"catalog.example.dateTime" = "日付と時刻の選択";
-"catalog.example.dateTime.detail" = "サンプル台帳のタイムゾーンで日付、期間、時刻を編集します。";
 "catalog.inputChooseDate" = "日付を選択";
 "catalog.inputDateRange" = "期間";
 "catalog.inputTime" = "時刻";

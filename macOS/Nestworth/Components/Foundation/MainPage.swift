@@ -4,6 +4,7 @@ import SwiftUI
 extension EnvironmentValues {
     @Entry var mainPageHeader: MainPageHeader? = nil
     @Entry var compactPageActions = false
+    @Entry var isPageAction = false
 }
 
 struct MainPageHeader {
@@ -98,6 +99,40 @@ struct PageFilterFormActions: View {
     }
 }
 
+extension View {
+    func pageActionGlass(horizontalInset: CGFloat = 10) -> some View {
+        padding(.horizontal, horizontalInset)
+            .frame(minWidth: 32, minHeight: 28, maxHeight: 28)
+            .contentShape(.capsule)
+            .glassEffect(.regular.interactive(), in: .capsule)
+    }
+}
+
+private struct PageActionButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .pageActionGlass()
+            .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.45)
+    }
+}
+
+struct PageRefreshButton: View {
+    let title: String
+    let id: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            PageActionLabel(title: title, symbol: "arrow.clockwise", iconOnly: true)
+        }
+        .keyboardShortcut("r", modifiers: .command)
+        .help(title)
+        .accessibilityIdentifier(id)
+    }
+}
+
 struct PageActionLabel: View {
     @Environment(\.compactPageActions) private var compact
 
@@ -157,8 +192,19 @@ private struct MainPage<Content: View, Actions: View>: View {
         Actions.self != EmptyView.self && visibleBack?.replacesPageActions != true
     }
 
+    // At minimum width, AppKit can repeatedly invalidate hosted toolbar items
+    // while trying to fit the title between navigation and page actions.
+    private var titleInContent: Bool {
+        (header?.windowWidth ?? .infinity) < 600
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if titleInContent, let header {
+                titleView(header)
+                    .padding(.horizontal, MainPageLayout.inset)
+                    .padding(.vertical, 6)
+            }
             if !filters.isEmpty {
                 AppliedFilterStrip(strings: strings, filters: filters, clear: clearFilters)
                     .padding(.horizontal, MainPageLayout.inset)
@@ -175,10 +221,12 @@ private struct MainPage<Content: View, Actions: View>: View {
                     header.back
                     header.forward
                 }
-                ToolbarItem(placement: .navigation) {
-                    titleView(header)
+                if !titleInContent {
+                    ToolbarItem(placement: .navigation) {
+                        toolbarTitle(header)
+                    }
+                    .sharedBackgroundVisibility(.hidden)
                 }
-                .sharedBackgroundVisibility(.hidden)
                 if showsPageActions {
                     ToolbarSpacer(.flexible, placement: .automatic)
                     ToolbarItem(placement: .automatic) {
@@ -190,14 +238,26 @@ private struct MainPage<Content: View, Actions: View>: View {
         }
     }
 
-    private func titleView(_ header: MainPageHeader) -> some View {
+    private func toolbarTitle(_ header: MainPageHeader) -> some View {
         let gap: CGFloat = 7
         let leading = titleOrigin > 0 ? max(gap, header.contentLeading - titleOrigin) : gap
         // The toolbar can overflow whole items. Limit this item first so
         // compact controls stay available and the heading can truncate.
         let available = header.windowWidth - titleOrigin - leading - (showsPageActions ? actionWidth : 0)
         let width = max(32, available - 16)
-        return HStack(spacing: 9) {
+        return titleView(header)
+            .frame(maxWidth: width, alignment: .leading)
+            .padding(.leading, leading)
+            .fixedSize(horizontal: true, vertical: false)
+            .background {
+                ToolbarPositionReader { titleOrigin = $0 }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+    }
+
+    private func titleView(_ header: MainPageHeader) -> some View {
+        HStack(spacing: 9) {
             Text(header.title)
                 .font(.title3.weight(.semibold))
                 .lineLimit(1)
@@ -219,21 +279,14 @@ private struct MainPage<Content: View, Actions: View>: View {
                 .accessibilityIdentifier(visibleBack.id)
             }
         }
-        .frame(maxWidth: width, alignment: .leading)
-        .padding(.leading, leading)
-        .fixedSize(horizontal: true, vertical: false)
-        .background {
-            ToolbarPositionReader { titleOrigin = $0 }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
     }
 
     private var pageActions: some View {
         GlassEffectContainer(spacing: 7) {
             HStack(spacing: 7) { actions }
                 .fixedSize()
-                .buttonStyle(.glass)
+                .environment(\.isPageAction, true)
+                .buttonStyle(PageActionButtonStyle())
                 .buttonBorderShape(.capsule)
                 .controlSize(.regular)
                 .environment(\.compactPageActions, contentWidth < MainPageLayout.compactWidth)
@@ -344,11 +397,9 @@ struct PageActionMenu<Items: View>: View {
         Menu(content: items) {
             PageActionLabel(title: title, symbol: symbol, iconOnly: iconOnly)
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(PageActionButtonStyle())
         .menuIndicator(.hidden)
-        .padding(.horizontal, 10)
-        .frame(minHeight: 26)
-        .glassEffect(.regular.interactive(), in: .capsule)
         .help(title)
         .accessibilityLabel(title)
     }

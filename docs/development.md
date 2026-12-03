@@ -104,13 +104,13 @@ Keep QA files under `.local/` and generated build output under `.build/`.
 Format changed Go files with `gofmt`.
 
 
-## Native component catalog
+## Isolated component tests
 
-Open **Component Preview** in Nestworth QA. The catalog fixtures are local to
-the sample views. The account confirmation simulates its first retry and saves
+The native UI runner selects one synthetic fixture per test in Debug QA builds.
+Use **Open test fixture** during a configured run. The account confirmation simulates its first retry and saves
 only to view state. The ledger table samples contain 500 and 5,000 entries.
 
-Run the catalog’s standalone model checks with or without Go QA readbacks:
+Run the standalone model checks with or without Go QA readbacks:
 
 ```sh
 scripts/tests/test-native-catalog
@@ -122,7 +122,7 @@ UI scenarios. Use the same signed QA build and window size when comparing
 table sizes. Record the sample size, filter, native scroll, and sampled peak
 and idle RSS. Include whether the figures are for a Debug or Release build.
 
-The catalog includes financial chart previews with hover readouts and
+The chart fixtures exercise financial charts with hover readouts and
 independent, copyable data tables. Clicks still select a date or open
 the corresponding detail when the chart supports drill-down.
 

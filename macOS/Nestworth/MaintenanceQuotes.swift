@@ -74,14 +74,10 @@ struct MaintenanceQuotes: View {
     }
 
     private var listKind: some View {
-        Picker(strings.maintenance("market.quotes"), selection: $kind) {
-            Text(strings.maintenance("market.instruments")).tag(MarketListKind.instruments)
-            Text(strings.maintenance("market.fx")).tag(MarketListKind.fx)
+        GlassSegmentedPicker(title: strings.maintenance("market.quotes"), selection: $kind,
+                             options: MarketListKind.allCases, accessibilityID: "maintenance-market-kind") {
+            strings.maintenance($0 == .fx ? "market.fx" : "market.instruments")
         }
-        .labelsHidden()
-        .accessibilityLabel(strings.maintenance("market.quotes"))
-        .pickerStyle(.segmented)
-        .accessibilityIdentifier("maintenance-market-kind")
         .onChange(of: kind) { _, _ in scrollID = nil }
     }
 
@@ -137,19 +133,21 @@ struct MaintenanceQuotes: View {
                 ScrollView(.vertical) {
                     LazyVStack(spacing: 0) {
                         if kind == .instruments {
-                            ForEach(instruments) { instrument in
+                            ForEach(instruments.enumerated(), id: \.element.id) { index, instrument in
                                 row(target: .instrument(instrument.id), title: MarketPresentation.instrumentName(instrument),
                                     detail: [instrument.symbol, instrument.quoteCurrency].compactMap { $0 }.joined(separator: " · "),
                                     quote: instrument.currentQuote, source: instrument.quoteSource, timezone: catalog.timezone,
                                     state: instrument.archivedAt != nil ? strings.account("archived") :
                                         instrument.managedProductId != nil ? strings.maintenance("market.managed") : nil)
+                                .alternatingDataRow(index)
                                 .id(MarketTarget.instrument(instrument.id).id)
                             }
                         } else {
-                            ForEach(pairs) { pair in
+                            ForEach(pairs.enumerated(), id: \.element.id) { index, pair in
                                 row(target: pair.target, title: MarketPresentation.pairName(pair.target),
                                     detail: nil, quote: pair.currentQuote, source: pair.sourceKind,
                                     timezone: catalog.timezone, state: nil)
+                                .alternatingDataRow(index)
                                 .id(pair.id)
                             }
                         }
@@ -399,7 +397,8 @@ struct MarketQuoteInspector: View {
             footer
         }
         .padding(onCloseHistory == nil ? 20 : 0)
-        .frame(minWidth: onCloseHistory == nil ? 390 : nil, idealWidth: 560, maxWidth: 660)
+        .frame(minWidth: onCloseHistory == nil ? 390 : nil, idealWidth: 560,
+               maxWidth: onCloseHistory == nil ? 660 : .infinity, alignment: .leading)
         .interactiveDismissDisabled(working)
         .onExitCommand(perform: fxDoneIsPrimary ? { closeInspector() } : nil)
         .onChange(of: historyDestination) { _, next in onHistoryChange?(next) }
@@ -661,6 +660,7 @@ struct MarketQuoteInspector: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
+                .alternatingDataRow(index)
                 .accessibilityIdentifier("maintenance-market-observation-" + String(index))
                 Divider()
             }

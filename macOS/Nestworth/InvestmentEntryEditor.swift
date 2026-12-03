@@ -407,11 +407,10 @@ struct InvestmentEntryEditor: View {
         VStack(alignment: .leading, spacing: 9) {
             if draft.operation == .adjust {
                 row(.direction) {
-                    Picker(strings.investment("entry.direction"), selection: $draft.adding) {
-                        Text(strings.investment("entry.add")).tag(true)
-                        Text(strings.investment("entry.remove")).tag(false)
+                    GlassSegmentedPicker(title: strings.investment("entry.direction"), selection: $draft.adding,
+                                         options: [true, false], accessibilityID: "investment-entry-direction") {
+                        strings.investment($0 ? "entry.add" : "entry.remove")
                     }
-                    .pickerStyle(.segmented)
                     .focused($focus, equals: .direction)
                     .accessibilityIdentifier("investment-entry-direction")
                     .onChange(of: draft.adding) { _, adding in

@@ -102,7 +102,8 @@ struct InstrumentPerformancePanel: View {
                         }
                     }
                 }
-            }.padding(.top, 6).frame(maxWidth: MainPageLayout.factsWidth)
+            }
+            .padding(.top, 6)
         } else if let reports {
             Text(strings.investment("performance.reason." + (reports.unavailableReason ?? "insufficient_daily_history")))
                 .foregroundStyle(.secondary)

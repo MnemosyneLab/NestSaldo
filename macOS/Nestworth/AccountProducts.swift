@@ -32,7 +32,7 @@ struct AccountProductsPanel: View {
                             Button(strings.product("add"), systemImage: "plus") { request = Request(productID: nil) }
                                 .accessibilityIdentifier("account-product-add")
                         }
-                        ForEach(products) { detail in
+                        AlternatingRows(products) { detail in
                             Button {
                                 request = Request(productID: detail.id)
                             } label: {
@@ -241,7 +241,7 @@ struct AccountProductSheet: View {
             if !rows.isEmpty {
                 Divider()
                 Text(strings.product("history")).font(.headline)
-                ForEach(rows) { row in
+                AlternatingRows(rows) { row in
                     HStack {
                         Text(strings.product("operation." + row.kind))
                         if row.reversedByOperationId != nil {

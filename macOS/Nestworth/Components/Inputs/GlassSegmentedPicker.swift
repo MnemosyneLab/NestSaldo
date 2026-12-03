@@ -1,14 +1,17 @@
 import SwiftUI
 
 /// A single-selection view switch. A native menu takes over when the full labels do not fit.
-struct GlassSegmentedPicker<Value: Hashable & RawRepresentable>: View where Value.RawValue == String {
+struct GlassSegmentedPicker<Value: Hashable>: View {
     let title: String
     @Binding var selection: Value
     let options: [Value]
     let accessibilityID: String
     let label: (Value) -> String
 
-    @Environment(\.themePalette) private var palette
+    @Namespace private var stripSpace
+    @GestureState private var pointer: DragGesture.Value?
+    @State private var frames: [Value: CGRect] = [:]
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -32,7 +35,7 @@ struct GlassSegmentedPicker<Value: Hashable & RawRepresentable>: View where Valu
             ForEach(options, id: \.self) { option in
                 Text(label(option))
                     .tag(option)
-                    .accessibilityIdentifier(accessibilityID + "-" + option.rawValue)
+                    .accessibilityIdentifier(accessibilityID + "-" + optionID(option))
             }
         }
         .labelsHidden()
@@ -40,47 +43,57 @@ struct GlassSegmentedPicker<Value: Hashable & RawRepresentable>: View where Valu
     }
 
     private var glassStrip: some View {
-        HStack(spacing: 1) {
+        let space = stripSpace
+        return HStack(spacing: 1) {
             ForEach(options, id: \.self) { option in
-                Button {
-                    if selection != option { selection = option }
-                    keyboardFocused = true
-                } label: {
-                    Text(label(option))
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(.primary)
-                        .fixedSize()
-                        .padding(.horizontal, 12)
-                        .frame(minWidth: 40, minHeight: 28)
-                        .background {
-                            if selection == option {
-                                Capsule()
-                                    .fill(.background)
-                                    .overlay {
-                                        Capsule().fill(palette.selectionFill)
-                                    }
-                                    .overlay {
-                                        Capsule().strokeBorder(palette.selectionOutline)
-                                    }
-                            }
-                        }
-                        .contentShape(.capsule)
-                }
-                .buttonStyle(.plain)
-                .focusable(false)
+                Text(label(option))
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .fixedSize()
+                    .padding(.horizontal, 12)
+                    .frame(minWidth: 40, minHeight: 28)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: {
+                        frames[option] = $0
+                    }
+                    .accessibilityAddTraits(selection == option ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityIdentifier(accessibilityID + "-" + optionID(option))
+                    .accessibilityAction { selection = option }
             }
         }
         .padding(3)
-        .opacity(isEnabled ? 1 : 0.55)
-        .glassEffect(.regular.interactive(isEnabled && !reduceMotion), in: .capsule)
-        .overlay {
-            if keyboardFocused {
-                Capsule().strokeBorder(palette.accent, lineWidth: 2)
+        .background(alignment: layoutDirection == .leftToRight ? .topLeading : .topTrailing) {
+            let source = pointer.flatMap { option(at: $0.startLocation) } ?? selection
+            if let frame = frames[source] {
+                let left = frames.values.map(\.minX).min() ?? frame.minX
+                let right = frames.values.map(\.maxX).max() ?? frame.maxX
+                let x = min(right - frame.width, max(left, frame.minX + (pointer?.translation.width ?? 0)))
+                Capsule()
+                    .fill(.primary.opacity(0.08))
+                    .glassEffect(.regular, in: .capsule)
+                    .overlay {
+                        if keyboardFocused || contrast == .increased {
+                            Capsule().strokeBorder(.primary.opacity(0.45))
+                        }
+                    }
+                    .frame(width: frame.width, height: frame.height)
+                    .scaleEffect(pointer != nil && !reduceMotion ? 1.07 : 1)
+                    .offset(x: x, y: frame.minY)
+                    .animation(reduceMotion || pointer != nil ? nil : .spring(duration: 0.24), value: x)
                     .allowsHitTesting(false)
-                    .accessibilityHidden(true)
             }
         }
+        .coordinateSpace(.named(stripSpace))
+        .background(.quaternary.opacity(0.5), in: .capsule)
+        .opacity(isEnabled ? 1 : 0.55)
         .contentShape(.capsule)
+        .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(stripSpace))
+            .updating($pointer) { value, state, _ in state = value }
+            .onEnded { value in
+                if let target = option(at: value.location) {
+                    keyboardFocused = true
+                    selection = target
+                }
+            })
         // The strip edits a selection. Keep it in the keyboard loop even
         // when macOS limits Tab navigation to controls that take keyboard input.
         .focusable(isEnabled, interactions: .edit)
@@ -96,7 +109,17 @@ struct GlassSegmentedPicker<Value: Hashable & RawRepresentable>: View where Valu
             return .handled
         }
         .onKeyPress(.space) { .handled }
-        // Keep native selection semantics and accessibility actions on the same binding.
-        .accessibilityRepresentation { nativePicker.pickerStyle(.segmented) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier(accessibilityID)
+    }
+
+    private func optionID(_ option: Value) -> String {
+        if let option = option as? any RawRepresentable, let id = option.rawValue as? String { return id }
+        return String(describing: option)
+    }
+
+    private func option(at point: CGPoint) -> Value? {
+        options.first { frames[$0]?.insetBy(dx: -0.5, dy: -3).contains(point) == true }
     }
 }

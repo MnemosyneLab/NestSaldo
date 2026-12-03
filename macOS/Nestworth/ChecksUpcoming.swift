@@ -78,7 +78,7 @@ struct ChecksUpcoming: View {
                 VStack(alignment: .leading, spacing: 8) {
                     groupHeading(group, count: count(group, report: report))
                     if rows.isEmpty { Text(strings.checks("upcomingEmptyFilter")).foregroundStyle(.secondary) }
-                    ForEach(rows.prefix(navigation.upcomingLimit)) { item in
+                    AlternatingRows(rows.prefix(navigation.upcomingLimit)) { item in
                         actionRow(item, observedOn: report.localDate)
                         if item.id != rows.prefix(navigation.upcomingLimit).last?.id { Divider() }
                     }
@@ -94,7 +94,7 @@ struct ChecksUpcoming: View {
                 VStack(alignment: .leading, spacing: 8) {
                     groupHeading(.checks, count: report.counts.dataChecks)
                     if report.dataChecks.isEmpty { Text(strings.checks("upcomingEmptyFilter")).foregroundStyle(.secondary) }
-                    ForEach(report.dataChecks.prefix(navigation.upcomingLimit)) { check in
+                    AlternatingRows(report.dataChecks.prefix(navigation.upcomingLimit)) { check in
                         VStack(alignment: .leading, spacing: 5) {
                             Text(check.displayName).font(.headline)
                             if let day = check.anchorOn { Text(strings.civilDate(day)).font(.caption) }

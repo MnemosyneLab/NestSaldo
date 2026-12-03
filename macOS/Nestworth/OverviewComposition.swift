@@ -64,7 +64,7 @@ struct CompositionTable: View {
                     copyButton
                 }
                 Divider().gridCellUnsizedAxes(.horizontal)
-                ForEach(data.rows) { row in
+                ForEach(data.rows.enumerated(), id: \.element.id) { index, row in
                     GridRow {
                         category(row, color: colors[row.id].map(palette.donutSeries))
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -75,6 +75,7 @@ struct CompositionTable: View {
                     }
                     .padding(.vertical, 6)
                     .themedSelection(selection == row.id)
+                    .alternatingDataRow(index)
                     if row.id != data.rows.last?.id {
                         Divider().opacity(0.6).gridCellUnsizedAxes(.horizontal)
                     }
@@ -105,7 +106,6 @@ struct CompositionTable: View {
             Text(data.strings.catalog("catalog.overview.composition.shareBasis"))
                 .font(.caption).foregroundStyle(.secondary)
         }
-        .frame(maxWidth: 490, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 8)
     }
@@ -267,7 +267,7 @@ struct OverviewAllocation: View {
 
     private var pathTable: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(overview.assetComposition.paths) { path in
+            AlternatingRows(overview.assetComposition.paths) { path in
                 Button { openAccount(path.accountId) } label: {
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 3) {

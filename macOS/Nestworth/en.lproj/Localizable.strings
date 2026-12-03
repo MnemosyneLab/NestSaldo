@@ -16,26 +16,12 @@
 "assetChanges" = "Asset changes";
 "directory" = "Directory";
 "maintenance" = "Data maintenance";
-"componentPreview" = "Component Preview";
-"previewButtons" = "Buttons";
-"previewShowAlert" = "Show alert";
-"previewReset" = "Reset";
-"previewGlassButton" = "Glass button";
-"previewDisabled" = "Disabled";
-"previewAlertTitle" = "Example button pressed";
 "previewDismiss" = "OK";
-"previewTextInput" = "Text input";
 "previewAccountName" = "Account name";
 "previewAccountPrompt" = "e.g. Savings";
-"previewNotes" = "Notes";
-"previewNotesPrompt" = "Add a note";
-"previewChoices" = "Selections";
 "previewCurrency" = "Currency";
 "previewDate" = "Date";
 "previewPeriod" = "Interval";
-"previewMonthly" = "Monthly";
-"previewYearly" = "Yearly";
-"previewIncludeClosed" = "Include closed accounts";
 "settings" = "Settings";
 "placeholder" = "%1$@ is not implemented yet.";
 "language" = "Language";
@@ -150,57 +136,13 @@
 "assetPension" = "Pensions";
 "notAvailableMark" = "—";
 
-"catalog.title" = "Component Catalog";
-"catalog.subtitle" = "Interactive examples with synthetic data";
-"catalog.reset" = "Reset Example";
-"catalog.search" = "Search components";
-"catalog.noMatches" = "No matching components";
-"catalog.searchAgain" = "Try a different component name or group.";
 "catalog.clear" = "Clear Search";
 "catalog.cancel" = "Cancel";
-"catalog.kind.native" = "System controls";
-"catalog.kind.shared" = "Shared Nestworth component";
-"catalog.group.foundation" = "Foundation";
-"catalog.group.forms" = "Forms";
-"catalog.group.tables" = "Tables & Lists";
-"catalog.group.flows" = "Dialogs & Workflows";
-"catalog.group.finance" = "Financial Display";
-"catalog.group.charts" = "Charts";
-"catalog.example.systemControls" = "System Controls";
-"catalog.example.systemControls.detail" = "Use system styles for buttons, forms, and short selections.";
-"catalog.example.productStates" = "Product States";
-"catalog.example.productStates.detail" = "Choose a state to see how loading, empty data and retry are presented.";
-"catalog.example.valuation" = "Amounts & Valuation";
-"catalog.example.valuation.detail" = "Inspect currency precision, changes, valuation quality and reference dates.";
-"catalog.native.password" = "Sample password";
-"catalog.native.quantity" = "Quantity: %1$@";
-"catalog.native.more" = "More choices";
-"catalog.state.label" = "Example state";
-"catalog.state.ready" = "Ready";
 "catalog.state.disabled" = "Disabled";
-"catalog.state.loading" = "Loading sample data…";
-"catalog.state.unconfigured" = "No source selected";
-"catalog.state.unconfigured.detail" = "Select a source before loading values.";
-"catalog.state.empty" = "No records";
-"catalog.state.empty.detail" = "The sample source contains no entries.";
-"catalog.state.noMatches" = "No matching records";
-"catalog.state.noMatches.detail" = "Remove the current filter to see the available records.";
-"catalog.state.partial" = "Partial data";
-"catalog.state.partial.detail" = "Showing the last known values while some inputs are unavailable.";
-"catalog.state.failure" = "Couldn’t refresh the sample";
-"catalog.state.failure.detail" = "The previous values can stay visible while you retry.";
-"catalog.state.refreshed" = "Sample refreshed";
 "catalog.change.up" = "Increase";
 "catalog.change.down" = "Decrease";
 "catalog.change.flat" = "Unchanged";
-"catalog.finance.change" = "Change in value";
-"catalog.finance.return" = "Rate of return";
-"catalog.finance.entities" = "Entity icon examples";
 
-"catalog.example.account" = "Account Form & Review";
-"catalog.example.account.detail" = "Choose a reference account, enter an exact amount, and review before confirming.";
-"catalog.example.ledger" = "Ledger Table";
-"catalog.example.ledger.detail" = "Sort and filter 500 or 5,000 entries, then open a selected row.";
 "catalog.inputAmountPlaceholder" = "Enter an amount";
 "catalog.inputRequired" = "Required";
 "catalog.inputDecimalInvalid" = "Enter a decimal using %1$@. Grouping separators are not accepted.";
@@ -271,12 +213,6 @@
 "catalog.charts.fullRange" = "Full Range";
 "catalog.charts.recentRange" = "Last 5 Days";
 "catalog.charts.provisionalLegend" = "Diamonds mark provisional estimates.";
-"catalog.example.trend" = "Trend & Daily Values";
-"catalog.example.trend.detail" = "Select a day in the trend or its data table. Review provisional estimates and dates with gaps.";
-"catalog.example.bars" = "Bars & Columns";
-"catalog.example.bars.detail" = "Compare signed values across categories and inspect their exact data.";
-"catalog.example.donut" = "Composition & Liabilities";
-"catalog.example.donut.detail" = "Inspect positive and liability compositions with zero and missing values shown separately.";
 "catalog.charts.barsTitle" = "Net Worth Contributions";
 "catalog.charts.barsAmountSubtitle" = "Changes in reporting currency (CNY)";
 "catalog.charts.barsPercentSubtitle" = "Contribution relative to opening net worth of CN¥1,000";
@@ -303,11 +239,7 @@
 "catalog.charts.personalLoan" = "Personal loan";
 "catalog.charts.autoLoan" = "Auto loan";
 
-"catalog.state.refreshing" = "Refreshing sample data…";
-"catalog.state.finishRefresh" = "Complete Refresh";
 
-"catalog.example.waterfall" = "Asset change waterfall";
-"catalog.example.waterfall.detail" = "Trace the opening balance through cash flows and market changes to the closing balance.";
 "catalog.waterfall.title" = "Change in assets";
 "catalog.waterfall.opening" = "Opening balance";
 "catalog.waterfall.closing" = "Closing balance";
@@ -319,8 +251,6 @@
 "catalog.waterfall.marketSubtotal" = "Investment subtotal";
 "catalog.waterfall.gaps" = "Dotted lines mark gaps where a value or its starting balance is unavailable.";
 
-"catalog.example.calendar" = "Return calendar";
-"catalog.example.calendar.detail" = "Select a day or month to inspect its return and rate coverage.";
 "catalog.calendar.amount" = "Return amount";
 "catalog.calendar.rate" = "Return rate";
 "catalog.calendar.month" = "Month";
@@ -329,8 +259,6 @@
 "catalog.calendar.openMonth" = "View days";
 "catalog.calendar.noObservation" = "No observation";
 
-"catalog.example.sankey" = "Asset Sankey";
-"catalog.example.sankey.detail" = "Trace assets by class, institution and account. Select a flow to inspect its exact amount.";
 "catalog.sankey.allocation" = "Allocation by account";
 "catalog.sankey.class" = "Asset class";
 "catalog.sankey.complete" = "Complete allocation";
@@ -1183,9 +1111,9 @@
 "catalog.maintenance.tab.market" = "Quotes & FX";
 "catalog.maintenance.rescan" = "Scan Again";
 "catalog.maintenance.previewRepair" = "Preview Repair";
-"catalog.maintenance.previewLatest" = "Preview Latest Update";
-"catalog.maintenance.previewForce" = "Preview Forced Refresh";
-"catalog.maintenance.updateActions" = "Review Updates";
+"catalog.maintenance.updateLatest" = "Update Quotes";
+"catalog.maintenance.forceLatest" = "Force Update Latest Quotes";
+"catalog.maintenance.repairHistory" = "Repair Quote History";
 "catalog.maintenance.progressUnavailable" = "Reconnect to Progress";
 "catalog.maintenance.checkedAt" = "Last successful scan %@";
 "catalog.maintenance.coverageThrough" = "Latest finalized market day %@";
@@ -1878,8 +1806,6 @@
 "catalog.account.backToList" = "Back to Accounts";
 
 /* Date and time pickers */
-"catalog.example.dateTime" = "Date and Time Pickers";
-"catalog.example.dateTime.detail" = "Edit dates, ranges, and times using a sample ledger time zone.";
 "catalog.inputChooseDate" = "Choose date";
 "catalog.inputDateRange" = "Date range";
 "catalog.inputTime" = "Time";

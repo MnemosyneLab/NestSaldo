@@ -7,11 +7,10 @@ struct TrendChartExample: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Picker(strings.catalog("catalog.charts.range"), selection: $recentOnly) {
-                    Text(strings.catalog("catalog.charts.fullRange")).tag(false)
-                    Text(strings.catalog("catalog.charts.recentRange")).tag(true)
+                GlassSegmentedPicker(title: strings.catalog("catalog.charts.range"), selection: $recentOnly,
+                                     options: [false, true], accessibilityID: "trend-range") {
+                    strings.catalog($0 ? "catalog.charts.recentRange" : "catalog.charts.fullRange")
                 }
-                .pickerStyle(.segmented)
                 let points = Array(Self.points.suffix(recentOnly ? 5 : Self.points.count))
                 if let first = points.first, let last = points.last {
                     ChartPanel(title: strings.text(.trend), subtitle: strings.text(.dateRange, first.id, last.id),

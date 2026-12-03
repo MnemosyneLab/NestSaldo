@@ -273,13 +273,13 @@ struct AccountsScreen: View {
                             ForEach(displayedList.groups) { group in
                                 groupHeading(group)
                                     .padding(.top, 7)
-                                ForEach(group.accountIds.compactMap { byID[$0] }) { row in
-                                    accountRow(row).id(row.id)
+                                ForEach(group.accountIds.compactMap { byID[$0] }.enumerated(), id: \.element.id) { index, row in
+                                    accountRow(row).alternatingDataRow(index).id(row.id)
                                 }
                             }
                         } else {
-                            ForEach(visibleRows) { row in
-                                accountRow(row).id(row.id)
+                            ForEach(visibleRows.enumerated(), id: \.element.id) { index, row in
+                                accountRow(row).alternatingDataRow(index).id(row.id)
                             }
                         }
                     }
@@ -706,7 +706,7 @@ struct AccountsScreen: View {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 9) {
                     Text(strings.account("composition")).font(.headline)
-                    ForEach(composition.types) { row in
+                    AlternatingRows(composition.types) { row in
                         let name = switch row.typeKey {
                         case "cash": strings.account("cashBalances")
                         case "cash_like": strings.account("cashLike")
@@ -732,7 +732,7 @@ struct AccountsScreen: View {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 9) {
                     Text(strings.account("positions")).font(.headline)
-                    ForEach(positions) { row in
+                    AlternatingRows(positions) { row in
                         Button {
                             openInstrument(row.instrumentId)
                         } label: {
@@ -770,7 +770,7 @@ struct AccountsScreen: View {
                         if cashHistory.isEmpty {
                             Text(strings.account("cashHistoryEmpty")).foregroundStyle(.secondary)
                         }
-                        ForEach(cashHistory) { row in cashHistoryRow(row, account: account) }
+                        AlternatingRows(cashHistory) { row in cashHistoryRow(row, account: account) }
                     } else {
                         ProgressView().controlSize(.small)
                     }

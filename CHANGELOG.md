@@ -12,6 +12,13 @@
 
 ### Changed
 
+- Expand chart data tables to the available card width on Overview, in investment
+  details and portfolios, and on the market history page.
+
+- Restore the main window size on relaunch and keep page controls usable while
+  resizing to minimum width. Segmented controls support dragging, and quote
+  updates open directly from Data Maintenance for review.
+
 - Start the native lineage at v2.0.0-dev.1 with isolated application storage
   and a baseline SQLite schema.
 - Keep local backups and market-price retrieval for configured instruments.
@@ -27,6 +34,8 @@
   results for the current estimate, opening reference, and historical coverage.
 
 ### Removed
+
+- Remove the Component Preview page from the macOS app.
 
 - Built-in assistant, mobile interface, automatic cloud replication, and
   provider discovery of instrument candidates.

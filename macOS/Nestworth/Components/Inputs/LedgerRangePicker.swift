@@ -226,6 +226,7 @@ struct LedgerCalendarPopoverTrigger: NSViewRepresentable {
     func updateNSView(_ button: Trigger, context: Context) {
         context.coordinator.owner = self
         context.coordinator.environment = context.environment
+        button.isBordered = !context.environment.isPageAction
         let displayedTitle = iconOnly ? "" : title
         if button.title != displayedTitle { button.title = displayedTitle }
         button.imagePosition = iconOnly ? .imageOnly : .imageLeading
@@ -241,6 +242,20 @@ struct LedgerCalendarPopoverTrigger: NSViewRepresentable {
     }
 
     final class Trigger: NSButton {
+        override var intrinsicContentSize: NSSize {
+            let size = super.intrinsicContentSize
+            return isBordered ? size : NSSize(width: max(32, size.width + 20), height: 28)
+        }
+
+        override func accessibilityFrame() -> NSRect {
+            guard !isBordered, let window else { return super.accessibilityFrame() }
+            return window.convertToScreen(convert(bounds, to: nil))
+        }
+
+        override var alignmentRectInsets: NSEdgeInsets {
+            isBordered ? super.alignmentRectInsets : NSEdgeInsets()
+        }
+
         override var acceptsFirstResponder: Bool { isEnabled }
 
         override func keyDown(with event: NSEvent) {
@@ -507,6 +522,7 @@ struct LedgerCalendarPopoverKeyboard: NSViewRepresentable {
 }
 
 struct LedgerDateRangePicker: View {
+    @Environment(\.isPageAction) private var isPageAction
     @Environment(\.compactPageActions) private var compactPageActions
 
     struct Shortcut: Identifiable {
@@ -545,10 +561,11 @@ struct LedgerDateRangePicker: View {
                 .accessibilityIdentifier(accessibilityID)
             }
         } else {
-            LedgerCalendarPopoverTrigger(title: display, label: title, value: value,
+            let trigger = LedgerCalendarPopoverTrigger(title: display, label: title, value: value,
                                          accessibilityID: accessibilityID, iconOnly: compactPageActions) { popover in
                 AnyView(editor(popover: popover, close: popover.close))
             }
+            if isPageAction { trigger.pageActionGlass(horizontalInset: 0) } else { trigger }
         }
     }
 

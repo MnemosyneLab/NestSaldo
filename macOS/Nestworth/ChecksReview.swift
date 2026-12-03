@@ -149,12 +149,12 @@ struct ChecksReview: View {
                 if (report.items ?? []).isEmpty {
                     Text(strings.review(query.filter == .init() ? "noAlerts" : "noFilterResults")).foregroundStyle(.secondary)
                 }
-                ForEach(report.items ?? []) { item in
+                AlternatingRows(report.items ?? []) { item in
                     row(item.id, title: item.displayName, type: item.instrumentType, status: item.status)
                 }
             case .coverage(let report):
                 if (report.items ?? []).isEmpty { Text(strings.review("noCoverage")).foregroundStyle(.secondary) }
-                ForEach(report.items ?? []) { item in
+                AlternatingRows(report.items ?? []) { item in
                     row(item.id, title: item.displayName, type: item.instrumentType, status: item.status)
                 }
             }

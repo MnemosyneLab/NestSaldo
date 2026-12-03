@@ -194,6 +194,38 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testWealthHistoryRemainsInteractiveAtMinimumWindowWidth() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        let window = app.windows.firstMatch
+        app.buttons["sidebar-assetHistory"].click()
+        let date = app.buttons["history-selected-day"]
+        XCTAssertTrue(date.waitForExistence(timeout: 8))
+        let wide = window.frame.width
+        XCTAssertGreaterThan(wide, 800)
+
+        func drag(to width: CGFloat) {
+            let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                .withOffset(CGVector(dx: -1, dy: 0))
+            let target = edge.withOffset(CGVector(dx: width - window.frame.width, dy: 0))
+            edge.click(forDuration: 0.15, thenDragTo: target)
+        }
+
+        // The toolbar used to oscillate during live resize around 430 points.
+        drag(to: 435)
+        drag(to: 390)
+        XCTAssertEqual(window.frame.width, 400, accuracy: 1)
+        XCTAssertTrue(date.isHittable)
+        date.click()
+        let done = app.buttons["history-date-done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        done.click()
+        drag(to: wide)
+        XCTAssertEqual(window.frame.width, wide, accuracy: 3)
+        XCTAssertTrue(date.isHittable)
+    }
+
+    @MainActor
     func testSidebarResizeClearsOverlayAndKeepsNavigationScrollable() async throws {
         let app = try runningApp()
         defer { app.terminate() }
@@ -361,6 +393,7 @@ final class OverviewUITests: XCTestCase {
         let app = try runningApp()
         defer { app.terminate() }
         label(app, "overview-unconfigured", contains: "No ledger selected")
+        XCTAssertFalse(app.buttons["sidebar-componentPreview"].exists)
         app.buttons["sidebar-settings"].click()
         label(app, "settings-unconfigured", contains: "No ledger selected")
         app.buttons["sidebar-overview"].click()
@@ -368,61 +401,15 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
-    func testComponentPreviewWorksWithoutLedger() async throws {
-        let app = try runningApp()
-        defer { app.terminate() }
-        label(app, "overview-unconfigured", contains: "No ledger selected")
-
-        let preview = app.buttons["sidebar-componentPreview"]
-        let settings = app.buttons["sidebar-settings"]
-        XCTAssertTrue(preview.exists)
-        XCTAssertLessThan(preview.frame.maxY, settings.frame.minY)
-        preview.click()
-        XCTAssertEqual(app.windows.firstMatch.title, "Component Preview")
-
-        let field = app.textFields["preview-name"]
-        XCTAssertTrue(field.exists)
-        field.click()
-        field.typeText("Preview account")
-        XCTAssertEqual(field.value as? String, "Preview account")
-
-        let currency = app.descendants(matching: .any).matching(identifier: "preview-currency").firstMatch
-        currency.click()
-        let dollars = app.menuItems["USD"].firstMatch
-        XCTAssertTrue(dollars.waitForExistence(timeout: 5))
-        dollars.click()
-        label(app, "preview-currency", contains: "USD")
-
-        let disabled = app.buttons["preview-disabled"]
-        XCTAssertTrue(disabled.exists)
-        XCTAssertFalse(disabled.isEnabled)
-        app.buttons["preview-show-alert"].click()
-        let dismiss = app.buttons["OK"].firstMatch
-        XCTAssertTrue(dismiss.waitForExistence(timeout: 5))
-        dismiss.click()
-
-        app.buttons["preview-reset"].click()
-        label(app, "preview-currency", contains: "CNY")
-        XCTAssertNotEqual(field.value as? String, "Preview account")
-    }
-
-    @MainActor
-    private func searchCatalog(_ app: XCUIApplication, for example: String) {
-        let navigation = app.buttons["sidebar-componentPreview"]
-        XCTAssertTrue(navigation.waitForExistence(timeout: 5))
-        navigation.click()
-
-        let search = app.textFields["catalog-search"].firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 5))
-        search.click()
-        search.typeText(example)
+    private func toggleFixture(_ app: XCUIApplication) {
+        app.buttons["qa-toggle-fixture"].click()
     }
 
     @MainActor
     func testDateTimePopoversPresentContentOnFirstOpen() throws {
         let app = try runningApp()
         defer { app.terminate() }
-        searchCatalog(app, for: "Date and Time Pickers")
+        toggleFixture(app)
 
         let date = app.buttons["preview-date"]
         XCTAssertTrue(date.waitForExistence(timeout: 5))
@@ -459,7 +446,7 @@ final class OverviewUITests: XCTestCase {
     func testDatePopoverKeyboardFocusCannotReachBackgroundClock() throws {
         let app = try runningApp()
         defer { app.terminate() }
-        searchCatalog(app, for: "Date and Time Pickers")
+        toggleFixture(app)
 
         let secondID = "preview-time-second"
         let second = app.textFields[secondID]
@@ -567,14 +554,7 @@ final class OverviewUITests: XCTestCase {
             XCTAssertTrue(notice.waitForExistence(timeout: 5))
         }
 
-        app.buttons["sidebar-componentPreview"].click()
-        let catalog = app.popUpButtons["catalog-picker"]
-        XCTAssertTrue(catalog.waitForExistence(timeout: 5), "This case uses the narrow window")
-        catalog.click()
-        let example = localized.localizedString(forKey: "catalog.example.dateTime", value: nil, table: nil)
-        let item = app.menuItems[example].firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: 5))
-        item.click()
+        toggleFixture(app)
         let dateTime = app.buttons["preview-date-time"]
         XCTAssertTrue(dateTime.waitForExistence(timeout: 5))
         expectTimeValue(app, "preview-time-hour", "11")
@@ -594,6 +574,7 @@ final class OverviewUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["preview-date-time-time-second"].waitForNonExistence(timeout: 5))
         XCTAssertEqual(dateTime.value as? String, savedTimestamp)
 
+        toggleFixture(app)
         app.buttons["sidebar-transactions"].click()
         let record = app.buttons["ledger-new"]
         XCTAssertTrue(record.wait(for: \.isEnabled, toEqual: true, timeout: 8))
@@ -645,7 +626,7 @@ final class OverviewUITests: XCTestCase {
         let app = try runningApp()
         defer { app.terminate() }
         label(app, "overview-unconfigured", contains: "No ledger selected")
-        searchCatalog(app, for: "Account Form")
+        toggleFixture(app)
 
         let review = app.buttons["catalog-account-preview"]
         XCTAssertTrue(review.waitForExistence(timeout: 5))
@@ -693,7 +674,8 @@ final class OverviewUITests: XCTestCase {
         label(app, "catalog-account-exact", contains: "-12.34000001 CNY")
         app.buttons["catalog-account-retry"].click()
         label(app, "catalog-account-success", contains: "Saved sample account Catalog Savings.")
-        app.buttons["catalog-reset"].click()
+        toggleFixture(app)
+        toggleFixture(app)
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "catalog-account-success").firstMatch.exists)
     }
 
@@ -702,7 +684,7 @@ final class OverviewUITests: XCTestCase {
         let app = try runningApp()
         defer { app.terminate() }
         label(app, "overview-unconfigured", contains: "No ledger selected")
-        searchCatalog(app, for: "Ledger Table")
+        toggleFixture(app)
 
         label(app, "catalog-ledger-count", contains: "500 shown · 0 selected")
         let search = app.textFields["catalog-ledger-search"]
@@ -743,7 +725,7 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
-    private func chartExample(_ example: String, check: (XCUIApplication, Bundle, String) throws -> Void) throws {
+    private func chartExample(check: (XCUIApplication, Bundle, String) throws -> Void) throws {
         let app = try runningApp()
         defer { app.terminate() }
         let env = ProcessInfo.processInfo.environment
@@ -752,16 +734,7 @@ final class OverviewUITests: XCTestCase {
         let bundle = try XCTUnwrap(Bundle(path: appPath))
         let resource = try XCTUnwrap(bundle.url(forResource: locale, withExtension: "lproj"))
         let localized = try XCTUnwrap(Bundle(url: resource))
-        app.buttons["sidebar-componentPreview"].click()
-
-        let picker = app.popUpButtons["catalog-picker"]
-        if picker.exists {
-            picker.click()
-            let title = localized.localizedString(forKey: "catalog.example." + example, value: nil, table: nil)
-            app.menuItems[title].firstMatch.click()
-        } else {
-            app.descendants(matching: .any).matching(identifier: "catalog-" + example).firstMatch.click()
-        }
+        toggleFixture(app)
         try check(app, localized, locale)
     }
 
@@ -795,8 +768,8 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
-    func testBarsAndTrendHover() throws {
-        try chartExample("trend") { app, localized, locale in
+    func testTrendHover() throws {
+        try chartExample { app, localized, locale in
             let trend = app.descendants(matching: .any).matching(identifier: "net-worth-chart").firstMatch
             XCTAssertTrue(trend.waitForExistence(timeout: 5))
             trend.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.38)).hover()
@@ -806,7 +779,12 @@ final class OverviewUITests: XCTestCase {
             try expectHoverReadout([])
             try capture(app, "trend-hover-exit", locale)
 
-            app.descendants(matching: .any).matching(identifier: "catalog-bars").firstMatch.click()
+        }
+    }
+
+    @MainActor
+    func testBarsHover() throws {
+        try chartExample { app, localized, locale in
             let bars = app.descendants(matching: .any).matching(identifier: "catalog-category-bar-chart").firstMatch
             XCTAssertTrue(bars.waitForExistence(timeout: 5))
             bars.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.27)).hover()
@@ -862,6 +840,12 @@ final class OverviewUITests: XCTestCase {
         defer { app.terminate() }
         expandOverviewSection(app, "overview-composition-table-toggle")
 
+        let disclosure = app.disclosureTriangles["overview-composition-table-toggle"]
+        let table = app.descendants(matching: .any)["overview-composition-table"].firstMatch
+        XCTAssertTrue(table.waitForExistence(timeout: 5))
+        // The native disclosure indents its content by one indicator width.
+        XCTAssertGreaterThanOrEqual(table.frame.width, disclosure.frame.width - 24)
+
         let donut = app.descendants(matching: .any)["catalog-category-donut-chart"].firstMatch
         XCTAssertTrue(donut.waitForExistence(timeout: 5))
         XCTAssertFalse(app.descendants(matching: .any)["catalog-category-bar-chart"].firstMatch.exists)
@@ -908,7 +892,7 @@ final class OverviewUITests: XCTestCase {
 
     @MainActor
     func testDonutHoverClearsAtCenter() throws {
-        try chartExample("donut") { app, _, locale in
+        try chartExample { app, _, locale in
             let donut = app.descendants(matching: .any)["catalog-category-donut-chart"].firstMatch
             XCTAssertTrue(donut.waitForExistence(timeout: 5))
             let hole = donut.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50))
@@ -922,7 +906,7 @@ final class OverviewUITests: XCTestCase {
 
     @MainActor
     func testWaterfallChartSelection() throws {
-        try chartExample("waterfall") { app, _, locale in
+        try chartExample { app, _, locale in
             let row = app.buttons["waterfall-step-spending"]
             XCTAssertTrue(row.waitForExistence(timeout: 5))
             XCTAssertTrue((row.value as? String ?? "").contains("−CN¥\u{00A0}250.06"))
@@ -936,7 +920,7 @@ final class OverviewUITests: XCTestCase {
 
     @MainActor
     func testReturnCalendarSelection() throws {
-        try chartExample("calendar") { app, localized, locale in
+        try chartExample { app, localized, locale in
             let zero = app.descendants(matching: .any)["calendar-cell-2026-11-03"]
             let missing = app.descendants(matching: .any)["calendar-cell-2026-11-05"]
             let observed = app.descendants(matching: .any)["calendar-cell-2026-11-01"]
@@ -961,7 +945,7 @@ final class OverviewUITests: XCTestCase {
 
     @MainActor
     func testAssetSankeySelection() throws {
-        try chartExample("sankey") { app, _, locale in
+        try chartExample { app, _, locale in
             let node = app.buttons["sankey-node-cash/north/1042"]
             if !node.isHittable {
                 let chart = app.descendants(matching: .any).matching(identifier: "catalog-sankey-chart").firstMatch

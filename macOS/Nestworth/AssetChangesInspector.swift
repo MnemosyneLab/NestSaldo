@@ -132,7 +132,7 @@ struct AssetChangesInspector: View {
     private func dimensions(_ title: String, rows: [AssetChangeDimension]?) -> some View {
         if let rows, !rows.isEmpty {
             Text(strings.asset(title)).font(.headline).accessibilityAddTraits(.isHeader)
-            ForEach(rows) { row in
+            AlternatingRows(rows) { row in
                 let name = Self.dimensionName(row, strings: strings, context: context)
                 if row.accountId != nil || row.instrumentId != nil {
                     Button {

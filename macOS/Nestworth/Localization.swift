@@ -200,11 +200,10 @@ enum AppText: String, CaseIterable {
     case investmentAssets, tasks, ledgerActivity
     case wealthHistory, returnAnalysis, assetChanges, directory
     case maintenance, settings, placeholder, language
-    case componentPreview, previewButtons, previewShowAlert, previewReset
-    case previewGlassButton, previewDisabled, previewAlertTitle, previewDismiss
-    case previewTextInput, previewAccountName, previewAccountPrompt, previewNotes
-    case previewNotesPrompt, previewChoices, previewCurrency, previewDate
-    case previewPeriod, previewMonthly, previewYearly, previewIncludeClosed
+    case previewDismiss
+    case previewAccountName, previewAccountPrompt
+    case previewCurrency, previewDate
+    case previewPeriod
     case languageSystem, languageEnglish, languageSimplified, languageTraditional
     case languageJapanese, appearanceToggle, appearanceSystem, appearanceLight
     case appearanceDark, ledgerUnconfigured, ledgerUnconfiguredDetail, ledgerLoading

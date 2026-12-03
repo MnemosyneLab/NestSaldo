@@ -135,7 +135,7 @@ struct AssetChangesTrendView: View {
         if !timeline.entries.isEmpty {
             DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsData) {
                 LazyVStack(spacing: 0) {
-                    ForEach(timeline.entries) { entry in
+                    AlternatingRows(timeline.entries) { entry in
                         if entry.id != timeline.entries.first?.id { Divider().accessibilityHidden(true) }
                         Button {
                             selectedPeriod = entry.id
@@ -383,7 +383,7 @@ struct AssetChangesCategoriesView: View {
 
         if let rows = result.rows, !rows.isEmpty, result.available {
             LazyVStack(spacing: 0) {
-                ForEach(rows) { row in
+                AlternatingRows(rows) { row in
                     Divider().accessibilityHidden(true)
                     Button {
                         selectedCategory = row.id

@@ -183,7 +183,7 @@ struct DirectoryScreen: View {
                     .accessibilityIdentifier("directory-row-" + entry.id)
                 }
                 .listStyle(.inset)
-                .alternatingRowBackgrounds(.disabled)
+                .alternatingRowBackgrounds(.enabled)
                 .contextMenu(forSelectionType: String.self) { ids in
                     if let entry = rows.first(where: { ids.contains($0.id) }) {
                         actions(entry, paths: paths, showDetails: true)
@@ -332,7 +332,7 @@ private struct DirectoryInstitutionAccounts: View {
                     if accounts.isEmpty {
                         Text(strings.directory("noAccounts")).foregroundStyle(.secondary)
                     } else {
-                        ForEach(accounts) { account in
+                        AlternatingRows(accounts) { account in
                             Button {
                                 openAccount(account.id)
                             } label: {

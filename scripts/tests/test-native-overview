@@ -66,6 +66,18 @@ ui_test() {
     local language="${6-en}" locale="${7:-}" result="$name" suite="${8:-OverviewUITests}"
     if [[ -n "${NESTWORTHUI_QA_ONLY_CASE:-}" && "$name" != "$NESTWORTHUI_QA_ONLY_CASE" ]]; then return; fi
     if [[ -n "$locale" ]]; then result="$name-$locale"; fi
+    local fixture=""
+    case "$name" in
+        testAccountCatalogReviewsExactInputAndRetriesWithoutLedger) fixture=account ;;
+        testLedgerCatalogRetainsFiltersAndSelectionAtBothSampleSizes) fixture=ledger ;;
+        testDateTimePopoversPresentContentOnFirstOpen|testDatePopoverKeyboardFocusCannotReachBackgroundClock|testSimplifiedChineseTimeEditorsKeepSecondsFocus) fixture=dateTime ;;
+        testTrendHover) fixture=trend ;;
+        testBarsHover) fixture=bars ;;
+        testDonutHoverClearsAtCenter) fixture=donut ;;
+        testWaterfallChartSelection) fixture=waterfall ;;
+        testReturnCalendarSelection) fixture=calendar ;;
+        testAssetSankeySelection) fixture=sankey ;;
+    esac
     export TEST_RUNNER_NATIVE_CHART_LOCALE="$locale"
     if [[ -e "$qa_run/results/$result.xcresult" ]]; then
         result="$result-$(date +%Y%m%dT%H%M%S)"
@@ -97,11 +109,12 @@ ui_test() {
             fi
         elif [[ "$scenario" == unconfigured ]]; then
             "$process" launch "$app" \
+                --env "NESTWORTHUI_QA_FIXTURE=$fixture" \
                 --env "NESTWORTHUI_DATABASE_PATH=" \
                 --env "NESTWORTHUI_SETTINGS_PATH=" \
                 --env "NESTWORTHUI_QA_LANGUAGE=en"
         else
-            NESTWORTHUI_QA_LANGUAGE="$language" NESTWORTHUI_QA_CAPTURE_PATH="$capture_path" \
+            NESTWORTHUI_QA_FIXTURE="$fixture" NESTWORTHUI_QA_LANGUAGE="$language" NESTWORTHUI_QA_CAPTURE_PATH="$capture_path" \
                 "$root/scripts/qa/launch-native-overview-qa" "$app" "$qa_run/$scenario" "$appearance" "$window"
         fi
     fi
@@ -138,6 +151,7 @@ fi
 
 if [[ "$scope" == all || "$scope" == sidebar-drag ]]; then
     ui_test testSidebarDragSelectsOnDropAndCancelsOutsideNavigation complete light normal
+    ui_test testWealthHistoryRemainsInteractiveAtMinimumWindowWidth complete light normal "" zh-CN
 fi
 
 if [[ "$scope" == all ]]; then
@@ -148,7 +162,6 @@ if [[ "$scope" == all ]]; then
     ui_test testUnreadableLedgerThenRetryReadsRealFixture retry light normal
     ui_test testSidebarCollapseKeepsNavigationAndLedger complete light normal
     ui_test testUnconfiguredLaunchUsesOverviewRoute unconfigured system normal
-    ui_test testComponentPreviewWorksWithoutLedger unconfigured system normal
     ui_test testSidebarResizeClearsOverlayAndKeepsNavigationScrollable complete dark narrow
     ui_test testAccountCatalogReviewsExactInputAndRetriesWithoutLedger unconfigured system normal
     ui_test testLedgerCatalogRetainsFiltersAndSelectionAtBothSampleSizes unconfigured system normal
@@ -170,7 +183,8 @@ chart_tests() {
 
 if [[ "$scope" == all || "$scope" == charts || "$scope" == hover ]] &&
    [[ "$chart_locale" == all || "$chart_locale" == en ]]; then
-    ui_test testBarsAndTrendHover complete light normal hover-trend-bars en en
+    ui_test testTrendHover complete light normal hover-trend en en
+    ui_test testBarsHover complete light normal hover-bars en en
     ui_test testDonutHoverClearsAtCenter complete light normal hover-donut en en
     ui_test testBusinessHoverKeepsHistoryDay complete light normal hover-business-history en en
 fi

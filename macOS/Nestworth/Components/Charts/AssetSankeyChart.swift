@@ -24,7 +24,7 @@ struct AssetSankeyChart: View {
         if layout.marks.isEmpty {
             Text(strings.catalog("catalog.sankey.empty")).foregroundStyle(.secondary)
         } else {
-            ScrollView([.horizontal, .vertical]) {
+            ScrollView(.horizontal) {
                 ZStack(alignment: .topLeading) {
                     Canvas { context, _ in
                         for ribbon in layout.ribbons {
@@ -76,7 +76,7 @@ struct AssetSankeyChart: View {
                 }
                 .padding(.trailing, 4)
             }
-            .frame(height: min(layout.height + 12, 330))
+            .fixedSize(horizontal: false, vertical: true)
             .scrollPosition($position)
             .onScrollGeometryChange(for: CGRect.self) { $0.visibleRect } action: { _, rect in
                 visibleRect = rect
