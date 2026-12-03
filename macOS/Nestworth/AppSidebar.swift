@@ -285,6 +285,7 @@ struct AppSidebar: View {
         case .maintenance:
             MaintenanceScreen(paths: paths, strings: strings, navigation: maintenanceNavigation,
                               openMarketSettings: openMarketSettings, openAccount: openAccount,
+                              openMarketHistory: openHistoryMaintenance,
                               recordAccountValue: { openLedger($0, posting: "value_update") },
                               onMarketChanged: { overviewNavigation.load(paths) })
         case .settings:
@@ -316,10 +317,9 @@ struct AppSidebar: View {
 
     private func openReturnsLedger(_ hint: ReturnAnalysisContributionItem.HistoryHint) {
         guard let range = returnNavigation.context?.catalog.localRange(.init(from: hint.from, to: hint.to)) else { return }
-        let kinds = hint.kinds ?? []
         navigate(.transactions) {
             ledgerNavigation.openHistory(account: hint.accountId, instrument: hint.instrumentId,
-                                         range: range, kind: kinds.count == 1 ? kinds.first : nil)
+                                         range: range, kinds: hint.kinds ?? [])
         }
     }
 
@@ -388,14 +388,12 @@ struct AppSidebar: View {
         }
     }
 
-    private func openHistoryMaintenance(_ target: MarketTarget?, _ name: String, _ dates: WealthHistoryRange) {
+    private func openHistoryMaintenance(_ target: MarketTarget?, _ name: String, _ dates: WealthHistoryRange?) {
         navigate(.maintenance) { configureMaintenance(target, name, range: dates) }
     }
 
     private func configureMaintenance(_ target: MarketTarget?, _ name: String, range dates: WealthHistoryRange?) {
-        maintenanceNavigation.marketTarget = target
-        maintenanceNavigation.marketFocus = nil
-        maintenanceNavigation.historicalMarketRange = dates
+        maintenanceNavigation.openMarketHistory(target.map { MarketHistoryDestination(target: $0, range: dates) })
         if let target {
             maintenanceNavigation.marketKind = target.selection.kind == "fx" ? .fx : .instruments
             maintenanceNavigation.tab = .market
@@ -455,6 +453,7 @@ struct AppSidebar: View {
 
     private func openUpcomingMaintenance(_ day: String?) {
         navigate(.maintenance) {
+            maintenanceNavigation.openMarketHistory(nil)
             maintenanceNavigation.tab = .health
             maintenanceNavigation.severity = .all
             maintenanceNavigation.healthQuery = ""
@@ -535,9 +534,9 @@ struct AppSidebar: View {
                                             \.filter, \.groupByInstitution, \.openedDirectly, \.detailScrollID, \.cashHistoryOpen))
         case .transactions:
             let state = ledgerNavigation
-            return NavigationVisit(.ledger(state.showDetail ? state.selection : nil, state.accountID, state.instrumentID, state.range, state.activityKind),
+            return NavigationVisit(.ledger(state.showDetail ? state.selection : nil, state.accountID, state.instrumentID, state.range, state.activityKinds),
                 restore: navigationSnapshot(state, \.selection, \.showDetail, \.accountID, \.instrumentID,
-                                            \.scrollID, \.activityKind, \.range))
+                                            \.scrollID, \.activityKinds, \.range))
         case .investments:
             let state = investmentNavigation
             return NavigationVisit(.investment(state.showDetail ? state.selectedID : nil, state.accountID, state.viewTab),
@@ -561,9 +560,13 @@ struct AppSidebar: View {
                                             \.calendarMetric, \.trendDay, \.contribution, \.shortcut, \.scrollID))
         case .maintenance:
             let state = maintenanceNavigation
-            return NavigationVisit(.maintenance(state.tab, state.healthDateRange),
-                restore: navigationSnapshot(state, \.tab, \.severity, \.healthQuery, \.healthScrollID, \.healthDateRange,
-                                            \.includeRelated, \.marketKind, \.marketQuery, \.marketScrollID, \.historicalMarketRange))
+            let history = state.marketHistory
+            let restore = navigationSnapshot(state, \.tab, \.severity, \.healthQuery, \.healthScrollID, \.healthDateRange,
+                                             \.includeRelated, \.marketKind, \.marketQuery, \.marketScrollID)
+            return NavigationVisit(.maintenance(state.tab, state.healthDateRange, state.tab == .market ? history : nil)) {
+                restore()
+                state.openMarketHistory(history)
+            }
         case .directory:
             let state = directoryNavigation
             return NavigationVisit(.page(page), restore: navigationSnapshot(state, \.kind, \.queries, \.selection, \.archiveFilters))
@@ -848,11 +851,11 @@ struct NavigationHistory<Visit> {
 private enum NavigationTarget: Equatable {
     case page(SidebarPage)
     case accounts(String?, LedgerAccountFilter)
-    case ledger(String?, String?, String?, LedgerDayRange?, String?)
+    case ledger(String?, String?, String?, LedgerDayRange?, Set<String>)
     case investment(String?, String?, InvestmentNavigation.ViewTab)
     case wealth(String?, WealthHistoryRange?)
     case analysis(SidebarPage, AssetChangesQuery)
-    case maintenance(MaintenanceNavigation.Tab, WealthHistoryRange?)
+    case maintenance(MaintenanceNavigation.Tab, WealthHistoryRange?, MarketHistoryDestination?)
     case settings(PreferenceSection)
     case checks(ChecksRoute)
 

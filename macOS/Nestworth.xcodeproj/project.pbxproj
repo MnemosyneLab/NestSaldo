@@ -174,6 +174,16 @@
 			isa = PBXBuildFile;
 			fileRef = 5426E7C77F0C5CC6F2833B27;
 		};
+		5424116EA8AFA57C32742862 /* LedgerPageStateTests.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "LedgerPageStateTests.swift";
+			sourceTree = "<group>";
+		};
+		584CD23DD26766F37B53D85B /* LedgerPageStateTests.swift build */ = {
+			isa = PBXBuildFile;
+			fileRef = 5424116EA8AFA57C32742862;
+		};
 		3DAF1306DBEFCBEF428ED388 /* InputModelTests.swift */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -1107,7 +1117,7 @@
 		};
 		51474DE95AD93B38CB7C083F /* NestworthTests group */ = {
 			isa = PBXGroup;
-			children = (691BC5075B8696DB54E38C10, 2BE019D9C895A49086DCA42F, 3DAF1306DBEFCBEF428ED388,);
+			children = (691BC5075B8696DB54E38C10, 2BE019D9C895A49086DCA42F, 3DAF1306DBEFCBEF428ED388, 5424116EA8AFA57C32742862,);
 			path = "NestworthTests";
 			sourceTree = "<group>";
 		};
@@ -1124,7 +1134,7 @@
 		B98FBD35F322135E6F5A59CE /* NestworthTests sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (BC726671CEF658CA3C4438CA, B7F2FD40F1B7BB00048B11B7, 631560C951FB671C5F60B6A7,);
+			files = (BC726671CEF658CA3C4438CA, B7F2FD40F1B7BB00048B11B7, 631560C951FB671C5F60B6A7, 584CD23DD26766F37B53D85B,);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		0898CA051898766AB26E7FE7 /* NestworthTests frameworks */ = {

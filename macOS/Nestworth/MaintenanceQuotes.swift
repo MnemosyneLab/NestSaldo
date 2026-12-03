@@ -15,7 +15,6 @@ struct MaintenanceQuotes: View {
     @Binding var scrollID: String?
     @Binding var selection: MarketTarget?
     var manualPrefill: MaintenanceIssue? = nil
-    var historicalRange: WealthHistoryRange? = nil
     let onRefresh: () -> Void
     let onReview: (MarketSyncRequest) -> Void
     let onSaved: () -> Void
@@ -43,7 +42,6 @@ struct MaintenanceQuotes: View {
             if let catalog {
                 MarketQuoteInspector(paths: paths, catalog: catalog, target: target, strings: strings,
                                      focus: directSelection ? nil : matchingFocus(target), startsManual: target == newRateTarget,
-                                     historicalRange: directSelection ? nil : historicalRange,
                                      onSaved: onSaved) { request in
                     pendingReview = request
                     selection = nil
@@ -245,13 +243,15 @@ struct MaintenanceQuotes: View {
     }
 }
 
-private struct MarketQuoteInspector: View {
+struct MarketQuoteInspector: View {
     let paths: LedgerPaths
     let catalog: MaintenanceCatalog
     let strings: AppLocalization
     let allowChoosingPair: Bool
     let onSaved: () -> Void
     let onReview: (MarketSyncRequest) -> Void
+    private let onCloseHistory: (() -> Void)?
+    private let onHistoryChange: ((MarketHistoryDestination) -> Void)?
 
     private enum Surface: Equatable { case history, manual, source }
     private struct Query: Equatable {
@@ -295,7 +295,8 @@ private struct MarketQuoteInspector: View {
     @State private var fxFetchFailed = false
 
     init(paths: LedgerPaths, catalog: MaintenanceCatalog, target: MarketTarget, strings: AppLocalization,
-         focus: MaintenanceIssue?, startsManual: Bool, historicalRange: WealthHistoryRange? = nil,
+         focus: MaintenanceIssue?, startsManual: Bool, initialHistory: MarketHistoryDestination? = nil,
+         onCloseHistory: (() -> Void)? = nil, onHistoryChange: ((MarketHistoryDestination) -> Void)? = nil,
          onSaved: @escaping () -> Void,
          onReview: @escaping (MarketSyncRequest) -> Void) {
         self.paths = paths
@@ -304,16 +305,22 @@ private struct MarketQuoteInspector: View {
         self.allowChoosingPair = startsManual
         self.onSaved = onSaved
         self.onReview = onReview
+        self.onCloseHistory = onCloseHistory
+        self.onHistoryChange = onHistoryChange
         _target = State(initialValue: target)
 
-        let start = focus?.rangeStart ?? historicalRange?.from
+        if let initialHistory {
+            _preset = State(initialValue: initialHistory.preset)
+            _sourceFilter = State(initialValue: initialHistory.source)
+        }
+        let start = focus?.rangeStart ?? initialHistory?.range?.from
         let date = start.flatMap { catalog.calendar?.day($0) }
         let manualDate = date.flatMap { date in
             catalog.calendar?.day(catalog.today).flatMap { date <= $0 ? date : nil }
         }
         _stagedManualDate = State(initialValue: manualDate)
         if let calendar = catalog.calendar, let date,
-           let end = (focus?.rangeEnd ?? historicalRange?.to ?? start).flatMap(calendar.day) {
+           let end = (focus?.rangeEnd ?? initialHistory?.range?.to ?? start).flatMap(calendar.day) {
             _customRange = State(initialValue: calendar.range(start: date, end: end))
         }
         let instrument: MarketInstrument?
@@ -367,8 +374,15 @@ private struct MarketQuoteInspector: View {
     }
     private var fxDoneIsPrimary: Bool { surface == .history && canFetchFX && !needsFXFetch && !working }
     private var marketSources: [String] { catalog.quoteSources ?? ["manual", "provider", "agent"] }
+    private var historyDestination: MarketHistoryDestination {
+        let range = customRange.flatMap { selected in
+            catalog.calendar.map { WealthHistoryRange(from: $0.label(selected.start), to: $0.label(selected.end)) }
+        }
+        return MarketHistoryDestination(target: target, range: range, preset: preset, source: sourceFilter)
+    }
+
     private var query: Query {
-        let range = customRange.flatMap { selected in catalog.calendar.map { $0.label(selected.start) + ":" + $0.label(selected.end) } }
+        let range = historyDestination.range.map { $0.from + ":" + $0.to }
         return Query(target: target, range: range ?? preset, source: sourceFilter, revision: revision)
     }
 
@@ -379,48 +393,51 @@ private struct MarketQuoteInspector: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("maintenance-market-title")
             Divider()
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 13) {
-                    if fxFetchFailed && surface == .history {
-                        Label(strings.maintenance("market.fxFetchFailed"), systemImage: "exclamationmark.circle")
-                            .foregroundStyle(.red)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("maintenance-market-fetch-error")
-                    }
-                    if let receipt {
-                        Label(receipt, systemImage: partial ? "exclamationmark.circle" : "checkmark.circle")
-                            .foregroundStyle(partial ? Color.orange : Color.secondary)
-                            .accessibilityIdentifier("maintenance-market-receipt")
-                    }
-                    switch surface {
-                    case .history: history
-                    case .manual: manualEditor
-                    case .source: sourceEditor
-                    }
-                    if let draftError {
-                        Label(draftError, systemImage: "exclamationmark.circle")
-                            .foregroundStyle(.red)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("maintenance-market-form-error")
-                    }
-                }
-                .padding(.vertical, 3)
-                .padding(.trailing, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .disabled(working)
-            }
-            .frame(minHeight: 180, maxHeight: 480)
+            ScrollView(.vertical) { inspectorContent }
+            .frame(minHeight: 180, maxHeight: onCloseHistory == nil ? 480 : CGFloat.infinity)
             Divider()
             footer
         }
-        .padding(20)
-        .frame(minWidth: 390, idealWidth: 560, maxWidth: 660)
+        .padding(onCloseHistory == nil ? 20 : 0)
+        .frame(minWidth: onCloseHistory == nil ? 390 : nil, idealWidth: 560, maxWidth: 660)
         .interactiveDismissDisabled(working)
-        .onExitCommand(perform: fxDoneIsPrimary ? { dismiss() } : nil)
+        .onExitCommand(perform: fxDoneIsPrimary ? { closeInspector() } : nil)
+        .onChange(of: historyDestination) { _, next in onHistoryChange?(next) }
         .task(id: query) { await load(query) }
         .task(id: surface) {
             if surface == .manual { amountFocused = true }
         }
+    }
+
+    private var inspectorContent: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            if fxFetchFailed && surface == .history {
+                Label(strings.maintenance("market.fxFetchFailed"), systemImage: "exclamationmark.circle")
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("maintenance-market-fetch-error")
+            }
+            if let receipt {
+                Label(receipt, systemImage: partial ? "exclamationmark.circle" : "checkmark.circle")
+                    .foregroundStyle(partial ? Color.orange : Color.secondary)
+                    .accessibilityIdentifier("maintenance-market-receipt")
+            }
+            switch surface {
+            case .history: history
+            case .manual: manualEditor
+            case .source: sourceEditor
+            }
+            if let draftError {
+                Label(draftError, systemImage: "exclamationmark.circle")
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("maintenance-market-form-error")
+            }
+        }
+        .padding(.vertical, 3)
+        .padding(.trailing, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .disabled(working)
     }
 
     @ViewBuilder private var history: some View {
@@ -805,8 +822,12 @@ private struct MarketQuoteInspector: View {
     }
 
     private var doneButton: some View {
-        Button(strings.maintenance("market.done")) { dismiss() }
+        Button(strings.maintenance("market.done"), action: closeInspector)
             .accessibilityIdentifier("maintenance-market-close")
+    }
+
+    private func closeInspector() {
+        if let onCloseHistory { onCloseHistory() } else { dismiss() }
     }
 
     private func fetchFX() {

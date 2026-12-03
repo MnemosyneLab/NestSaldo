@@ -261,6 +261,28 @@ final class InputModelTests: XCTestCase {
 }
 
 extension InputModelTests {
+    @MainActor
+    func testMarketHistoryRestoresDistinctDestinationsAndRejectsEditsFromAnOldVisit() async {
+        let dates = WealthHistoryRange(from: "2026-11-25", to: "2026-11-29")
+        let prices = MarketHistoryDestination(target: .instrument("equity"), range: dates)
+        let rates = MarketHistoryDestination(target: .fx("USD", "CNY"), range: dates)
+        var visits = NavigationHistory<MarketHistoryDestination>()
+        visits.update(prices, then: rates, same: ==)
+        XCTAssertEqual(visits.previous, prices)
+
+        let navigation = MaintenanceNavigation()
+        navigation.openMarketHistory(rates)
+        let oldVisit = navigation.marketHistoryVisit
+        navigation.marketTarget = .fx("EUR", "CNY")
+        navigation.openMarketHistory(visits.move(-1, saving: rates))
+        XCTAssertEqual(navigation.marketHistory, prices)
+        XCTAssertNil(navigation.marketTarget)
+        navigation.updateMarketHistory(rates, visit: oldVisit)
+        XCTAssertEqual(navigation.marketHistory, prices)
+        navigation.openMarketHistory(visits.move(1, saving: prices))
+        XCTAssertEqual(navigation.marketHistory, rates)
+    }
+
     func testNavigationHistoryRetainsLatestStateAndRemovesForwardBranch() {
         struct Visit: Equatable {
             let destination: String
