@@ -43,6 +43,12 @@ Existing range callers keep their declared presets, period-width shifts, allowed
 days and inclusive limit. The built-in shortcuts remain the last 7 and 30 days
 relative to the call site's reference day.
 
+Chart range triggers use their intrinsic width. Overview, Wealth History,
+Investment Portfolio and Market History place them at the trailing edge of the
+chart header. When the title and trigger need more room, the trigger stays
+trailing-aligned on a second line. Calendar editors hosted inside a filter keep
+the space they need for their month grid.
+
 ## Entry-point audit
 
 | Page or flow | Editable date and time entry points | Existing behavior retained |

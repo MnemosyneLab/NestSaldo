@@ -8,22 +8,66 @@ enum MainPageLayout {
 }
 
 struct FullWidthDisclosureStyle: DisclosureGroupStyle {
+    var accessibilityID = ""
+
     func makeBody(configuration: Configuration) -> some View {
-        // Keep the native disclosure control and its accessibility semantics.
-        // The label owns the extra hit area beside the native arrow.
-        DisclosureGroup(isExpanded: configuration.$isExpanded) {
-            VStack(alignment: .leading, spacing: 8) {
-                configuration.content
+        VStack(alignment: .leading, spacing: 8) {
+            FullWidthDisclosureHeader(isExpanded: configuration.$isExpanded, accessibilityID: accessibilityID) {
+                configuration.label
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .disclosureGroupStyle(self)
-        } label: {
-            configuration.label
-                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-                .contentShape(Rectangle())
-                .onTapGesture { configuration.isExpanded.toggle() }
+            if configuration.isExpanded {
+                VStack(alignment: .leading, spacing: 8) { configuration.content }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .disclosureGroupStyle(FullWidthDisclosureStyle())
+            }
         }
-        .disclosureGroupStyle(.automatic)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension View {
+    func disclosureIdentifier(_ id: String) -> some View {
+        disclosureGroupStyle(FullWidthDisclosureStyle(accessibilityID: id))
+    }
+}
+
+struct FullWidthDisclosureHeader<Label: View>: View {
+    @Binding var isExpanded: Bool
+    var accessibilityID = ""
+    @ViewBuilder let label: () -> Label
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button {
+            isExpanded.toggle()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.forward")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 13)
+                    .accessibilityHidden(true)
+                label()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        // The visible button supplies one hit area. Expose the system
+        // disclosure role and expanded state for assistive technologies.
+        .accessibilityRepresentation {
+            DisclosureGroup(isExpanded: $isExpanded) {
+                EmptyView()
+            } label: {
+                label()
+                    .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier(accessibilityID, isEnabled: !accessibilityID.isEmpty)
+            }
+            .disclosureGroupStyle(.automatic)
+            .disabled(!isEnabled)
+        }
     }
 }
 

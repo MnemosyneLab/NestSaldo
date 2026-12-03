@@ -561,7 +561,7 @@ struct AssetChangesScreen: View {
                     DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsWaterfallData) {
                         FinancialChartDataTable(rows: steps.map(\.row), strings: strings)
                     }
-                    .accessibilityIdentifier("asset-changes-waterfall-data-toggle")
+                    .disclosureIdentifier("asset-changes-waterfall-data-toggle")
                 } else {
                     contributionRows(groups, rows: rows, query: query)
                 }

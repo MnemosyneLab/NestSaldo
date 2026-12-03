@@ -200,7 +200,7 @@ struct ReturnAnalysisContribution: View {
                     Text(strings.performance("noMatches")).font(.callout).foregroundStyle(.secondary)
                 }
             }
-            .accessibilityIdentifier("return-contribution-table")
+            .disclosureIdentifier("return-contribution-table")
         }
     }
 

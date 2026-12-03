@@ -15,17 +15,7 @@ struct WealthHistoryTrend<RangeControl: View>: View {
 
         SectionPanel {
             VStack(alignment: .leading, spacing: 13) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) {
-                        heading
-                        Spacer(minLength: 0)
-                        rangeControl()
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        heading
-                        rangeControl()
-                    }
-                }
+                ChartHeader(title: strings.text(.trend), controls: rangeControl)
                 metricPicker
 
                 if let dateDomain, plot.contains(where: { $0.row.coordinate != nil }) {
@@ -58,18 +48,11 @@ struct WealthHistoryTrend<RangeControl: View>: View {
                             }
                         }
                     }
-                    .accessibilityIdentifier("wealth-history-trend-table-toggle")
+                    .disclosureIdentifier("wealth-history-trend-table-toggle")
                 }
             }
         }
         .accessibilityIdentifier("wealth-history-trend")
-    }
-
-    private var heading: some View {
-        Text(strings.text(.trend))
-            .font(.title3.weight(.semibold))
-            .accessibilityAddTraits(.isHeader)
-            .fixedSize()
     }
 
     private struct Day: Identifiable {

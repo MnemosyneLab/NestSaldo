@@ -463,8 +463,7 @@ struct AccountEditor: View {
             }
             .padding(.vertical, 8)
         }
-        .disclosureGroupStyle(FullWidthDisclosureStyle())
-        .accessibilityIdentifier("account-editor-options")
+        .disclosureIdentifier("account-editor-options")
     }
 
     @ViewBuilder private func referencePicker(_ title: String, entries: [DirectoryEntry], retainedID: String?,

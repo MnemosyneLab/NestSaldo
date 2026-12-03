@@ -359,18 +359,9 @@ struct OverviewScreen: View {
         return ChartPanel(title: strings.text(.trend), subtitle: coverageLabel(trend), rows: rows, strings: strings,
                           suppliedSelection: $navigation.selectedDay, suppliedDisclosure: $navigation.trendTable,
                           itemHeading: strings.text(.chartDate), amountHeading: strings.text(.netWorth),
-                          dataColumns: trendColumns(rows, pointRecords)) { selection in
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    rangePicker(page)
-                    Spacer(minLength: 0)
-                    grainPicker.fixedSize()
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    rangePicker(page)
-                    grainPicker
-                }
-            }
+                          dataColumns: trendColumns(rows, pointRecords),
+                          headerControls: AnyView(rangePicker(page))) { selection in
+            grainPicker
             if page.trendFailed {
                 HStack {
                     Text(copy("trendError")).font(.callout)
@@ -451,7 +442,7 @@ struct OverviewScreen: View {
                                       referenceDay: max, strings: strings, accessibilityID: "overview-range",
                                       allowedDays: min...max, shortcuts: shortcuts(overview, dates: dates),
                                       selectedShortcut: Binding(get: { navigation.range == nil ? "1m" : navigation.shortcut },
-                                                                set: { navigation.shortcut = $0 }))
+                                                                set: { navigation.shortcut = $0 }), glass: true)
             }
         }
     }

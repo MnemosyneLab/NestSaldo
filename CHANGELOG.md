@@ -12,6 +12,10 @@
 
 ### Changed
 
+- Make disclosure headers clickable across the row in pages and popovers.
+  Align compact chart date controls with their titles, with a trailing-aligned
+  second line on narrow layouts.
+
 - Open Asset Changes and Return Analysis on a rolling 30-day period ending at
   the latest closed day with a confirmed complete valuation, when available.
 - Put repair first in Data Maintenance and show outstanding valuation inputs

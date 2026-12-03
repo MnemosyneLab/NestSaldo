@@ -500,10 +500,8 @@ struct MarketQuoteInspector: View {
 
     private var historyControls: some View {
         VStack(alignment: .leading, spacing: 7) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { periodControl; customPeriodControl }
-                VStack(alignment: .leading, spacing: 7) { periodControl; customPeriodControl }
-            }
+            ChartHeader(title: strings.maintenance("market.quotes")) { customPeriodControl }
+            periodControl.fixedSize()
             HStack {
                 Picker(strings.maintenance(target.isFX ? "market.historySourceFilter" : "market.source"), selection: $sourceFilter) {
                     Text(strings.maintenance("market.allSources")).tag("all")
@@ -542,7 +540,8 @@ struct MarketQuoteInspector: View {
     @ViewBuilder private var customPeriodControl: some View {
         if let calendar = catalog.calendar, let today = calendar.day(catalog.today) {
             LedgerDateRangePicker(title: strings.maintenance("market.custom"), selection: $customRange, dates: calendar,
-                                  referenceDay: today, strings: strings, accessibilityID: "maintenance-market-custom-range")
+                                  referenceDay: today, strings: strings, accessibilityID: "maintenance-market-custom-range",
+                                  glass: true)
         }
     }
 

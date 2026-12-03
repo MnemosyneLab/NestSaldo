@@ -773,7 +773,7 @@ struct AccountsScreen: View {
             } label: {
                 Text(strings.account("cashHistory")).font(.headline)
             }
-            .accessibilityIdentifier("account-cash-history")
+            .disclosureIdentifier("account-cash-history")
         }
         .id("account-cash-history")
     }

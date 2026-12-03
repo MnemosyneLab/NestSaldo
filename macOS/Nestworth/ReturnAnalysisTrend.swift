@@ -115,7 +115,7 @@ struct ReturnAnalysisTrend: View {
                     }
                 }
             }
-            .accessibilityIdentifier("return-trend-table")
+            .disclosureIdentifier("return-trend-table")
         }
         if let sources = result.sources, !sources.isEmpty {
             DisclosureGroup(strings.performance("sources")) {

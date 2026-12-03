@@ -98,7 +98,9 @@ final class OverviewUITests: XCTestCase {
                 .scroll(byDeltaX: 0, deltaY: -340)
         }
         XCTAssertTrue(disclosure.isHittable)
-        disclosure.click()
+        let frame = scroller.frame
+        scroller.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.width * 0.87, dy: disclosure.frame.midY - frame.minY)).click()
     }
 
     @MainActor
@@ -119,6 +121,11 @@ final class OverviewUITests: XCTestCase {
         label(app, "fx-date", contains: result.fxReferenceDates.oldest)
         label(app, "trend-caption", contains: "Observed values in CNY")
         assertTrendDays(app, match: evidence.trend)
+        let range = app.buttons["overview-range"]
+        let chart = app.descendants(matching: .any)["net-worth-chart"].firstMatch
+        XCTAssertTrue(range.exists)
+        XCTAssertLessThan(range.frame.width, chart.frame.width * 0.55)
+        XCTAssertGreaterThan(range.frame.midX, chart.frame.midX)
         XCTAssertEqual(Set(result.assetComposition.paths.map(\.accountId)).count, 2)
         XCTAssertEqual(result.assetComposition.paths.map(\.amount), ["60", "40", "20"])
         expandOverviewSection(app, "overview-allocation-toggle")
@@ -239,6 +246,7 @@ final class OverviewUITests: XCTestCase {
         }
         XCTAssertTrue(range.isHittable)
         XCTAssertLessThan(range.frame.width, 260)
+        XCTAssertGreaterThan(range.frame.midX, app.windows.firstMatch.frame.midX)
         range.click()
         let apply = app.buttons["history-range-apply"]
         XCTAssertTrue(apply.waitForExistence(timeout: 5))
@@ -923,7 +931,7 @@ final class OverviewUITests: XCTestCase {
         let disclosure = app.disclosureTriangles["overview-composition-table-toggle"]
         let table = app.descendants(matching: .any)["overview-composition-table"].firstMatch
         XCTAssertTrue(table.waitForExistence(timeout: 5))
-        // The native disclosure indents its content by one indicator width.
+        // The data table should retain nearly the full disclosure width.
         XCTAssertGreaterThanOrEqual(table.frame.width, disclosure.frame.width - 24)
 
         let donut = app.descendants(matching: .any)["catalog-category-donut-chart"].firstMatch

@@ -357,7 +357,7 @@ struct LedgerScreen: View {
         } label: {
             LabeledContent(strings.ledger("kind"), value: kindNames(filterDraft.kinds))
         }
-        .accessibilityIdentifier("ledger-filter-kind")
+        .disclosureIdentifier("ledger-filter-kind")
     }
 
     private func kindNames(_ kinds: Set<String>) -> String {

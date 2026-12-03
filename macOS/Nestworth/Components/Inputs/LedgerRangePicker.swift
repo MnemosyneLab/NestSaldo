@@ -307,6 +307,7 @@ struct LedgerCalendarPopoverTrigger: NSViewRepresentable {
                 .environment(\.calendar, environment.calendar)
                 .environment(\.timeZone, environment.timeZone)
                 .tint(environment.themePalette.accent)
+                .disclosureGroupStyle(FullWidthDisclosureStyle())
             let hosting = NSHostingController(rootView: view)
             popover.behavior = .transient
             popover.contentViewController = hosting
@@ -568,9 +569,10 @@ struct LedgerDateRangePicker: View {
                 AnyView(editor(popover: popover, close: popover.close))
             }
             if glass || isPageAction {
-                trigger.fixedSize().pageActionGlass(horizontalInset: compactPageActions ? 5 : 10)
+                trigger.fixedSize(horizontal: true, vertical: false)
+                    .pageActionGlass(horizontalInset: compactPageActions ? 5 : 10)
             } else {
-                trigger
+                trigger.fixedSize(horizontal: true, vertical: false)
             }
         }
     }

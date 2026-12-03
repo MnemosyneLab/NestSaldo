@@ -247,7 +247,7 @@ struct ChecksReview: View {
                             Text(strings.reviewReason(reason)).font(.caption).foregroundStyle(.secondary)
                         }
                         Button(strings.review("dailyEvidence")) { evidence = rule }
-                            .accessibilityIdentifier("review-evidence-" + rule.id)
+                            .disclosureIdentifier("review-evidence-" + rule.id)
                         if rule.actionable {
                             Button(strings.review("acknowledge")) {
                                 confirmation = .acknowledge(rule, .init(episodeId: rule.episodeId, expectedRevision: rule.episodeRevision))
