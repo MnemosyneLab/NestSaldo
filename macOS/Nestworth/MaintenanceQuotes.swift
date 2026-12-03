@@ -441,7 +441,7 @@ struct MarketQuoteInspector: View {
 
     @ViewBuilder private var history: some View {
         if let quote = detail?.instrumentQuote ?? detail?.fxQuote ?? catalogQuote {
-            widthAwareFact(strings.maintenance("market.latest"), MarketPresentation.quoteValue(quote, target: target, strings: strings))
+            widthAwareFact(strings.maintenance("market.latest"), latestValue(quote))
                 .accessibilityIdentifier("maintenance-market-latest")
             widthAwareFact(strings.maintenance("market.provenance"),
                            MarketPresentation.source(quote.sourceKind, key: quote.sourceKey, strings: strings))
@@ -465,6 +465,13 @@ struct MarketQuoteInspector: View {
         Divider()
         historyControls
         historyResults
+    }
+
+    private func latestValue(_ quote: MarketQuote) -> String {
+        if case let .fx(base, counter) = target, let rate = detail?.fxDisplayRate {
+            return MoneyText.exchangeRate(rate, base: base, quote: counter, strings: strings)
+        }
+        return MarketPresentation.quoteValue(quote, target: target, strings: strings)
     }
 
     private func fxStatus(_ status: FXAvailability) -> some View {
