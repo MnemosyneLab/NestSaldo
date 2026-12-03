@@ -316,10 +316,9 @@ struct AppSidebar: View {
 
     private func openReturnsLedger(_ hint: ReturnAnalysisContributionItem.HistoryHint) {
         guard let range = returnNavigation.context?.catalog.localRange(.init(from: hint.from, to: hint.to)) else { return }
-        let kinds = hint.kinds ?? []
         navigate(.transactions) {
             ledgerNavigation.openHistory(account: hint.accountId, instrument: hint.instrumentId,
-                                         range: range, kind: kinds.count == 1 ? kinds.first : nil)
+                                         range: range, kinds: hint.kinds ?? [])
         }
     }
 
@@ -535,9 +534,9 @@ struct AppSidebar: View {
                                             \.filter, \.groupByInstitution, \.openedDirectly, \.detailScrollID, \.cashHistoryOpen))
         case .transactions:
             let state = ledgerNavigation
-            return NavigationVisit(.ledger(state.showDetail ? state.selection : nil, state.accountID, state.instrumentID, state.range, state.activityKind),
+            return NavigationVisit(.ledger(state.showDetail ? state.selection : nil, state.accountID, state.instrumentID, state.range, state.activityKinds),
                 restore: navigationSnapshot(state, \.selection, \.showDetail, \.accountID, \.instrumentID,
-                                            \.scrollID, \.activityKind, \.range))
+                                            \.scrollID, \.activityKinds, \.range))
         case .investments:
             let state = investmentNavigation
             return NavigationVisit(.investment(state.showDetail ? state.selectedID : nil, state.accountID, state.viewTab),
@@ -848,7 +847,7 @@ struct NavigationHistory<Visit> {
 private enum NavigationTarget: Equatable {
     case page(SidebarPage)
     case accounts(String?, LedgerAccountFilter)
-    case ledger(String?, String?, String?, LedgerDayRange?, String?)
+    case ledger(String?, String?, String?, LedgerDayRange?, Set<String>)
     case investment(String?, String?, InvestmentNavigation.ViewTab)
     case wealth(String?, WealthHistoryRange?)
     case analysis(SidebarPage, AssetChangesQuery)

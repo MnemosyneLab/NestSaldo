@@ -73,6 +73,24 @@ final class LedgerPageStateTests: XCTestCase {
         XCTAssertEqual(try rows(state, refreshed).activities.map(\.id), ["refreshed", "older"])
     }
 
+    @MainActor
+    func testHistoryHandoffKeepsAllActivityKindsWithAccountInstrumentAndCivilDates() async throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Asia/Singapore"))
+        let calendar = LedgerCalendar(timeZone: zone)
+        let from = try XCTUnwrap(calendar.day("2026-11-23"))
+        let to = try XCTUnwrap(calendar.day("2026-11-25"))
+        let range = try XCTUnwrap(calendar.range(start: from, end: to))
+        let navigation = LedgerNavigation()
+        navigation.openHistory(account: "brokerage", instrument: "equity", range: range, kinds: ["sell", "buy", "sell"])
+        XCTAssertEqual(navigation.filter(in: zone),
+                       LedgerFilter(accountId: "brokerage", instrumentId: "equity", kinds: ["buy", "sell"],
+                                    fromLocalDate: "2026-11-23", toLocalDate: "2026-11-25"))
+        navigation.activityKinds.remove("buy")
+        XCTAssertEqual(navigation.filter(in: zone).kinds, ["sell"])
+        navigation.showAll()
+        XCTAssertEqual(navigation.filter(in: zone), LedgerFilter())
+    }
+
     private func query(_ kind: String, revision: Int = 0) -> LedgerPageState.Query {
         .init(filter: LedgerFilter(kinds: [kind]), revision: revision)
     }
