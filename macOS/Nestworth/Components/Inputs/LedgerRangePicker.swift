@@ -198,17 +198,63 @@ struct LedgerCalendarMonthPicker: View {
     }
 }
 
-// The two date-only popovers own their AppKit trigger and close lifecycle so
-// the source window can restore the actual responder after the popover closes.
-struct LedgerCalendarPopoverTrigger: NSViewRepresentable {
+struct LedgerPickerTrigger: View {
+    enum Appearance { case automatic, form, glass }
+
+    enum Presentation {
+        case action(() -> Void)
+        case calendar((LedgerCalendarPopoverSession) -> AnyView)
+    }
+
+    @Environment(\.isPageAction) private var isPageAction
+    @Environment(\.compactPageActions) private var compactPageActions
+
     let title: String
     let label: String
     let value: String
     let accessibilityID: String
-    let iconOnly: Bool
+    var symbol = "calendar"
     var help: String? = nil
-    var glass = false
-    let content: (LedgerCalendarPopoverSession) -> AnyView
+    var appearance: Appearance = .automatic
+    let presentation: Presentation
+
+    var body: some View {
+        if appearance == .glass || (appearance == .automatic && isPageAction) {
+            let inset = compactPageActions ? PageActionGlassMetrics.compactHorizontalInset : PageActionGlassMetrics.horizontalInset
+            // Give the native button the whole capsule, including the glass inset.
+            nativeButton(inset: inset, iconOnly: compactPageActions)
+                .fixedSize(horizontal: true, vertical: false)
+                .pageActionGlass(horizontalInset: 0)
+        } else if case let .action(action) = presentation {
+            Button(action: action) { Label(title, systemImage: symbol) }
+                .accessibilityLabel(label)
+                .accessibilityValue(value)
+                .accessibilityIdentifier(accessibilityID)
+        } else {
+            nativeButton(inset: nil, iconOnly: false)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+    }
+
+    private func nativeButton(inset: CGFloat?, iconOnly: Bool) -> some View {
+        NativeLedgerPickerButton(title: title, label: label, value: value, accessibilityID: accessibilityID,
+                                 symbol: symbol, iconOnly: iconOnly, help: help, glassHorizontalInset: inset,
+                                 presentation: presentation)
+    }
+}
+
+// Native date-only popovers own their close lifecycle and restore the actual
+// responder of the source window when they close.
+private struct NativeLedgerPickerButton: NSViewRepresentable {
+    let title: String
+    let label: String
+    let value: String
+    let accessibilityID: String
+    let symbol: String
+    let iconOnly: Bool
+    let help: String?
+    let glassHorizontalInset: CGFloat?
+    let presentation: LedgerPickerTrigger.Presentation
 
     func makeCoordinator() -> Coordinator { Coordinator(owner: self) }
 
@@ -216,7 +262,7 @@ struct LedgerCalendarPopoverTrigger: NSViewRepresentable {
         let button = Trigger(frame: .zero)
         button.bezelStyle = .rounded
         button.setButtonType(.momentaryPushIn)
-        button.image = NSImage(systemSymbolName: "calendar", accessibilityDescription: nil)
+        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         button.setAccessibilityElement(true)
         button.setAccessibilityRole(.button)
         button.target = context.coordinator
@@ -225,12 +271,17 @@ struct LedgerCalendarPopoverTrigger: NSViewRepresentable {
     }
 
     func updateNSView(_ button: Trigger, context: Context) {
+        if context.coordinator.owner.symbol != symbol {
+            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        }
         context.coordinator.owner = self
         context.coordinator.environment = context.environment
-        button.isBordered = !glass && !context.environment.isPageAction
+        button.isBordered = glassHorizontalInset == nil
+        button.glassHorizontalInset = glassHorizontalInset
         let displayedTitle = iconOnly ? "" : title
         if button.title != displayedTitle { button.title = displayedTitle }
         button.imagePosition = iconOnly ? .imageOnly : .imageLeading
+        button.imageHugsTitle = glassHorizontalInset != nil
         button.toolTip = help
         if button.isEnabled != context.environment.isEnabled { button.isEnabled = context.environment.isEnabled }
         button.setAccessibilityIdentifier(accessibilityID)
@@ -243,9 +294,17 @@ struct LedgerCalendarPopoverTrigger: NSViewRepresentable {
     }
 
     final class Trigger: NSButton {
+        var glassHorizontalInset: CGFloat? {
+            didSet {
+                if oldValue != glassHorizontalInset { invalidateIntrinsicContentSize() }
+            }
+        }
+
         override var intrinsicContentSize: NSSize {
             let size = super.intrinsicContentSize
-            return isBordered ? size : NSSize(width: max(22, size.width), height: 28)
+            guard let glassHorizontalInset else { return size }
+            let width = max(22, size.width) + 2 * glassHorizontalInset
+            return NSSize(width: max(PageActionGlassMetrics.minimumWidth, width), height: PageActionGlassMetrics.height)
         }
 
         override func accessibilityFrame() -> NSRect {
@@ -270,7 +329,7 @@ struct LedgerCalendarPopoverTrigger: NSViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, NSPopoverDelegate {
-        var owner: LedgerCalendarPopoverTrigger
+        var owner: NativeLedgerPickerButton
         var environment = EnvironmentValues()
 
         private var popover: NSPopover?
@@ -279,14 +338,28 @@ struct LedgerCalendarPopoverTrigger: NSViewRepresentable {
         private var returnFocusOnClose = false
         private var presentationID = UUID()
 
-        init(owner: LedgerCalendarPopoverTrigger) { self.owner = owner }
+        init(owner: NativeLedgerPickerButton) { self.owner = owner }
 
         @objc func activate(_ button: Trigger) {
+            guard button.isEnabled else { return }
+            let content: (LedgerCalendarPopoverSession) -> AnyView
+            switch owner.presentation {
+            case let .action(action):
+                // SwiftUI restores the source responder when its panel closes.
+                // A mouse press on a borderless AppKit button may not move it.
+                if let window = button.window, window.firstResponder !== button {
+                    window.makeFirstResponder(button)
+                }
+                action()
+                return
+            case let .calendar(calendar):
+                content = calendar
+            }
             if let popover, popover.isShown {
                 session?.close()
                 return
             }
-            guard let source = button.window, button.isEnabled else { return }
+            guard let source = button.window else { return }
             let popover = NSPopover()
             let session = LedgerCalendarPopoverSession(sourceWindow: source)
             session.close = { [weak self, weak popover] in
@@ -295,7 +368,7 @@ struct LedgerCalendarPopoverTrigger: NSViewRepresentable {
                 popover.performClose(nil)
             }
 
-            let view = owner.content(session)
+            let view = content(session)
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGSize.self, of: { $0.size }) { [weak popover] size in
                     guard let popover, size.width > 0, size.height > 0, popover.contentSize != size else { return }
@@ -524,9 +597,6 @@ struct LedgerCalendarPopoverKeyboard: NSViewRepresentable {
 }
 
 struct LedgerDateRangePicker: View {
-    @Environment(\.isPageAction) private var isPageAction
-    @Environment(\.compactPageActions) private var compactPageActions
-
     struct Shortcut: Identifiable {
         let id, title: String
         let range: LedgerDayRange
@@ -556,24 +626,14 @@ struct LedgerDateRangePicker: View {
             if embeddedEditing.wrappedValue {
                 editor { embeddedEditing.wrappedValue = false }
             } else {
-                Button { embeddedEditing.wrappedValue = true } label: {
-                    Label(display, systemImage: "calendar")
-                }
-                .accessibilityLabel(title)
-                .accessibilityValue(value)
-                .accessibilityIdentifier(accessibilityID)
+                LedgerPickerTrigger(title: display, label: title, value: value, accessibilityID: accessibilityID, appearance: .form,
+                                    presentation: .action { embeddedEditing.wrappedValue = true })
             }
         } else {
-            let trigger = LedgerCalendarPopoverTrigger(title: display, label: title, value: value,
-                                         accessibilityID: accessibilityID, iconOnly: compactPageActions, glass: glass) { popover in
+            LedgerPickerTrigger(title: display, label: title, value: value, accessibilityID: accessibilityID,
+                                appearance: glass ? .glass : .automatic, presentation: .calendar { popover in
                 AnyView(editor(popover: popover, close: popover.close))
-            }
-            if glass || isPageAction {
-                trigger.fixedSize(horizontal: true, vertical: false)
-                    .pageActionGlass(horizontalInset: compactPageActions ? 5 : 10)
-            } else {
-                trigger.fixedSize(horizontal: true, vertical: false)
-            }
+            })
         }
     }
 

@@ -223,7 +223,7 @@ final class OverviewUITests: XCTestCase {
         drag(to: 390)
         XCTAssertEqual(window.frame.width, 400, accuracy: 1)
         XCTAssertTrue(date.isHittable)
-        date.click()
+        date.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.5)).click()
         let done = app.buttons["history-date-done"]
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         done.click()
@@ -247,6 +247,20 @@ final class OverviewUITests: XCTestCase {
         XCTAssertTrue(range.isHittable)
         XCTAssertLessThan(range.frame.width, 260)
         XCTAssertGreaterThan(range.frame.midX, app.windows.firstMatch.frame.midX)
+        let chart = app.descendants(matching: .any)["wealth-history-trend-chart"].firstMatch
+        XCTAssertTrue(chart.waitForExistence(timeout: 5))
+        // The capsule and chart share a trailing edge. Measure from the chart
+        // rather than the button's AX frame, which used to omit the glass inset.
+        let edgeOffset = chart.frame.maxX - range.frame.midX - 4
+        XCTAssertGreaterThan(edgeOffset, 16)
+        let center = range.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let cancel = app.buttons["history-range-cancel"]
+        for offset in [-edgeOffset, edgeOffset] {
+            center.withOffset(CGVector(dx: offset, dy: 0)).click()
+            XCTAssertTrue(cancel.waitForExistence(timeout: 5), "Date capsule edge did not open the calendar")
+            cancel.click()
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
+        }
         range.click()
         let apply = app.buttons["history-range-apply"]
         XCTAssertTrue(apply.waitForExistence(timeout: 5))

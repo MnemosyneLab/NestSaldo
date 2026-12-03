@@ -49,6 +49,15 @@ chart header. When the title and trigger need more room, the trigger stays
 trailing-aligned on a second line. Calendar editors hosted inside a filter keep
 the space they need for their month grid.
 
+Glass date and time entries use `LedgerPickerTrigger`. It sizes the native
+button to the capsule, centers the icon and title together, and uses the
+shared page-action glass for hover and appearance. The overview, wealth trend,
+investment portfolio, market history, asset changes and return-analysis ranges
+use this trigger, as does the single-day Wealth History toolbar action. The
+comparison menu offers several actions and opens the existing inline date
+editor for its custom day. Form date and date-time buttons keep their form
+appearance. The standalone clock and inline calendar remain direct editors.
+
 ## Entry-point audit
 
 | Page or flow | Editable date and time entry points | Existing behavior retained |

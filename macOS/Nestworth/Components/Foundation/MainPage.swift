@@ -99,8 +99,15 @@ struct PageFilterFormActions: View {
     }
 }
 
+enum PageActionGlassMetrics {
+    static let minimumWidth: CGFloat = 32
+    static let height: CGFloat = 28
+    static let horizontalInset: CGFloat = 10
+    static let compactHorizontalInset: CGFloat = 5
+}
+
 extension View {
-    func pageActionGlass(horizontalInset: CGFloat = 10) -> some View {
+    func pageActionGlass(horizontalInset: CGFloat = PageActionGlassMetrics.horizontalInset) -> some View {
         modifier(PageActionGlass(horizontalInset: horizontalInset))
     }
 }
@@ -113,7 +120,8 @@ private struct PageActionGlass: ViewModifier {
 
     func body(content: Content) -> some View {
         content.padding(.horizontal, horizontalInset)
-            .frame(minWidth: 32, minHeight: 28, maxHeight: 28)
+            .frame(minWidth: PageActionGlassMetrics.minimumWidth,
+                   minHeight: PageActionGlassMetrics.height, maxHeight: PageActionGlassMetrics.height)
             .contentShape(.capsule)
             .background(reduceTransparency ? Color(nsColor: .controlBackgroundColor) : .clear, in: .capsule)
             .glassEffect(reduceTransparency ? .identity : .regular.interactive(), in: .capsule)

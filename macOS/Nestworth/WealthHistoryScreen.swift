@@ -306,16 +306,13 @@ struct WealthHistoryScreen: View {
                 .help(strings.history("previousDay"))
                 .accessibilityIdentifier("history-previous-day")
             }
-            Button {
+            let title = strings.history("valuationDay")
+            let value = dateLabel(navigation.day, context: context)
+            LedgerPickerTrigger(title: value, label: title, value: value,
+                                accessibilityID: "history-selected-day", help: title, presentation: .action {
                 let day = navigation.day.flatMap(dates.day) ?? dates.day(context.lastClosedDate)
                 editingDate = day.map(DateOpening.init(day:))
-            } label: {
-                PageActionLabel(title: dateLabel(navigation.day, context: context), symbol: "calendar")
-            }
-            .help(strings.history("valuationDay"))
-            .accessibilityLabel(strings.history("valuationDay"))
-            .accessibilityValue(dateLabel(navigation.day, context: context))
-            .accessibilityIdentifier("history-selected-day")
+            })
             .popover(item: $editingDate, arrowEdge: .bottom) { opening in
                 datePopover(context, dates: dates, opening: opening, compare: false)
             }
