@@ -25,7 +25,7 @@ import (
 const (
 	yahooProviderKey    = "yahoo_finance"
 	yahooRequestTimeout = 8 * time.Second
-	yahooAdapterVersion = "go-yfinance-v1.7.0"
+	yahooAdapterVersion = "go-yfinance-v1.8.0"
 )
 
 var sharedYahooSemaphore = make(chan struct{}, 2)

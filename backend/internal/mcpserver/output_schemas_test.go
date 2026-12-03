@@ -269,15 +269,18 @@ func (s outputSchemas) call(t *testing.T, client *mcp.ClientSession, tool string
 
 func (s outputSchemas) validate(t *testing.T, tool string, structured any) map[string]any {
 	t.Helper()
+	// The SDK preserves wire numbers as json.Number, which the schema validator
+	// classifies as strings. Decode the JSON response using its normal value types.
+	out := jsonObject(t, structured)
 	for name, schema := range map[string]*jsonschema.Resolved{"published outputSchema": s[tool].published, "strict oracle": s[tool].strict} {
 		if schema == nil {
 			t.Fatalf("%s has no %s", tool, name)
 		}
-		if err := schema.Validate(structured); err != nil {
+		if err := schema.Validate(out); err != nil {
 			t.Fatalf("%s violates %s: %v", tool, name, err)
 		}
 	}
-	return structured.(map[string]any)["data"].(map[string]any)
+	return out["data"].(map[string]any)
 }
 
 // Corrupt one field of the actual response. Some nested types are intentionally
