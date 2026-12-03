@@ -20,12 +20,12 @@ case "$kind" in
         cases=(mutate reopen partial accounts-empty) ;;
     activity)
         source=LedgerActivityBridgeChecks
-        clients=("$app/LedgerClient.swift" "$app/AccountClient.swift" "$app/DirectoryClient.swift")
+        clients=("$app/LedgerClient.swift" "$app/AccountClient.swift" "$app/AccountServices.swift" "$app/DirectoryClient.swift")
         scenarios=(complete accounts-empty)
         cases=(mutate reopen accounts-empty) ;;
     investments)
         source=InvestmentBridgeChecks
-        clients=("$app/InvestmentClient.swift" "$app/LedgerClient.swift" "$app/AccountClient.swift" "$app/DirectoryClient.swift")
+        clients=("$app/InvestmentClient.swift" "$app/LedgerClient.swift" "$app/AccountClient.swift" "$app/AccountServices.swift" "$app/DirectoryClient.swift")
         scenarios=(complete partial investment-trades accounts-empty)
         mutation_scenario=investment-trades
         cases=(complete partial mutate reopen accounts-empty) ;;

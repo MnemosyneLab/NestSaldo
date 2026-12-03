@@ -488,7 +488,7 @@
 "catalog.preferences.accent" = "颜色主题";
 "catalog.preferences.accent.indigo" = "深靛蓝";
 "catalog.preferences.accent.lavender" = "雾紫";
-"catalog.preferences.accent.mint" = "薄荷";
+"catalog.preferences.accent.mint" = "浅薄荷绿";
 "catalog.preferences.accent.peach" = "蜜桃";
 "catalog.preferences.accent.sky" = "天空蓝";
 "catalog.preferences.themeSaveHint" = "保存后应用此主题。";
@@ -1166,7 +1166,18 @@
 "catalog.maintenance.targetProgress" = "对象 %1$@ / %2$@ · 已重建 %3$@ 天快照（计划 %4$@ 天）";
 "catalog.maintenance.rateNext" = "供应商可再次请求时间 %@";
 "catalog.maintenance.workDetails" = "查看任务明细";
+"catalog.maintenance.repairAction" = "修复";
+"catalog.maintenance.outcome.valuationPending" = "已执行，估值待补全";
+"catalog.maintenance.jobDetailsTitle" = "任务明细";
+"catalog.maintenance.jobIssues" = "待处理问题";
+"catalog.maintenance.jobItems" = "行情与快照记录";
+"catalog.maintenance.jobDates" = "涉及日期 %@";
+"catalog.maintenance.quoteTargetProgress" = "行情对象 %1$@ / %2$@";
+"catalog.ledger.detail.record" = "记录详情";
+"catalog.ledger.detail.note" = "备注";
+"catalog.ledger.detail.unitCost" = "单位成本";
 "catalog.maintenance.reviewTitle" = "检查行情更新计划";
+"catalog.maintenance.reviewRepairTitle" = "检查修复计划";
 "catalog.maintenance.reviewSnapshots" = "检查快照修复计划";
 "catalog.maintenance.preparing" = "正在准备计划";
 "catalog.maintenance.reviewFailed" = "无法载入计划。请重新预览。";

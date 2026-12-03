@@ -12,6 +12,15 @@
 
 ### Changed
 
+- Open Asset Changes and Return Analysis on a rolling 30-day period ending at
+  the latest closed day with a confirmed complete valuation, when available.
+- Put repair first in Data Maintenance and show outstanding valuation inputs
+  separately from quote activity in the job details.
+- Improve the ledger's day groups and record details, match Directory selection
+  to the active theme, and add a light mint theme. Refine sidebar spacing,
+  glass control hover and date selector insets, and use the full width of the
+  instrument catalog.
+
 - Show both loan endpoints and the recorded effects of reversals in native
   activity summaries. Draw composition table stripes across each full row and
   open the Wealth History date calendar on the selected ledger day.

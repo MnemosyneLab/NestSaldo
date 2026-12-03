@@ -7,7 +7,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
     case glacierBlue = "glacier_blue"
     case mint, sky, peach
 
-    static let choices: [Self] = [.system, .indigo, .lavender, .warmCopper, .glacierBlue]
+    static let choices: [Self] = [.system, .indigo, .lavender, .warmCopper, .glacierBlue, .mint]
 
     var id: String { rawValue }
     var isLegacy: Bool { !Self.choices.contains(self) }
@@ -18,7 +18,6 @@ enum AppTheme: String, CaseIterable, Identifiable {
 
     var legacyTint: Color? {
         switch self {
-        case .mint: .mint
         case .sky: .blue
         case .peach: .orange
         default: nil
@@ -36,14 +35,13 @@ struct ThemePalette {
         return Self.color(shades.resolve(dark: dark, increased: increasedContrast))
     }
 
-    // Preserve the three legacy native tint colors. Thin accents and plot
-    // marks have separate contrast-safe shades selected for the active surface.
+    // Native controls and thin accents use a contrast-safe shade.
     var controlTint: Color? {
         theme == .system ? nil : theme.legacyTint ?? accent
     }
 
     var selectionFill: Color {
-        accent.opacity(increasedContrast ? (dark ? 0.23 : 0.20) : (dark ? 0.19 : 0.13))
+        (increasedContrast ? accent : series).opacity(increasedContrast ? 0.23 : 0.18)
     }
 
     var selectionOutline: Color {
@@ -51,14 +49,22 @@ struct ThemePalette {
     }
 
     var primaryFill: Color {
-        controlTint ?? Color(nsColor: .controlAccentColor)
+        guard !increasedContrast, !dark else { return controlTint ?? accent }
+        switch theme {
+        case .indigo: return Self.color(0xB8C0FF)
+        case .lavender: return Self.color(0xE0B3FA)
+        case .warmCopper: return Self.color(0xFFC39C)
+        case .glacierBlue: return Self.color(0x9FE0FF)
+        case .mint: return Self.color(0xA8E7B9)
+        case .system, .sky, .peach: return controlTint ?? accent
+        }
     }
 
     var primaryText: Color {
         switch theme {
         case .system: Color(nsColor: .alternateSelectedControlTextColor)
-        case .mint, .peach, .sky: .black
-        default: dark ? .black : .white
+        case .peach, .sky: .black
+        default: increasedContrast && !dark ? .white : .black
         }
     }
 
@@ -67,11 +73,11 @@ struct ThemePalette {
         let shade: UInt32
         switch theme {
         case .system: return accent
-        case .indigo: shade = 0x696BE5
-        case .lavender: shade = 0xAA67C7
-        case .warmCopper: shade = 0xD66739
-        case .glacierBlue: shade = 0x288FC4
-        case .mint: shade = 0x289C88
+        case .indigo: shade = 0x787FF0
+        case .lavender: shade = 0xB575D8
+        case .warmCopper: shade = 0xE77C49
+        case .glacierBlue: shade = 0x39A4D5
+        case .mint: shade = 0x5CBF83
         case .sky: shade = 0x338DEF
         case .peach: shade = 0xDF773C
         }
@@ -117,11 +123,11 @@ struct ThemePalette {
     private var emphasis: Shades? {
         switch theme {
         case .system: nil
-        case .indigo: Shades(light: 0x574FC0, dark: 0xAAAFFF, highLight: 0x2D206A, highDark: 0xCBCCFF)
-        case .lavender: Shades(light: 0x82519F, dark: 0xD9A7F0, highLight: 0x522E68, highDark: 0xEECFF9)
-        case .warmCopper: Shades(light: 0xAA4C27, dark: 0xFFAF87, highLight: 0x6D3217, highDark: 0xFFD2BA)
-        case .glacierBlue: Shades(light: 0x166C9A, dark: 0x89D8FA, highLight: 0x0A405F, highDark: 0xC1EBFF)
-        case .mint: Shades(light: 0x246F62, dark: 0x72CBBB, highLight: 0x145349, highDark: 0xA7EFDE)
+        case .indigo: Shades(light: 0x545FD0, dark: 0xB8C0FF, highLight: 0x2D206A, highDark: 0xCBCCFF)
+        case .lavender: Shades(light: 0x8E50AB, dark: 0xE0B3FA, highLight: 0x522E68, highDark: 0xEECFF9)
+        case .warmCopper: Shades(light: 0xAD501F, dark: 0xFFC39C, highLight: 0x6D3217, highDark: 0xFFD2BA)
+        case .glacierBlue: Shades(light: 0x08729F, dark: 0x9FE0FF, highLight: 0x0A405F, highDark: 0xC1EBFF)
+        case .mint: Shades(light: 0x277846, dark: 0xA8E7B9, highLight: 0x14502D, highDark: 0xCEF8D9)
         case .sky: Shades(light: 0x1C5D9E, dark: 0x79B7FA, highLight: 0x124A80, highDark: 0xB4D8FF)
         case .peach: Shades(light: 0x93521F, dark: 0xF0B17E, highLight: 0x6F3910, highDark: 0xFFD5AB)
         }

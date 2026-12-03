@@ -182,7 +182,8 @@ struct AppSidebar: View {
                         group(.manage, pages: [.directory, .maintenance, .settings], collapsed: collapsed)
                     }
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 12)
+                    .padding(.top, 12)
+                    .padding(.bottom, 6)
                     .frame(minHeight: viewport.size.height)
                     .background(alignment: .topLeading) {
                         if (drag == nil || reduceTransparency), let frame = rowFrames[drag?.source ?? selection] {
@@ -207,7 +208,6 @@ struct AppSidebar: View {
 
             preferences(collapsed: collapsed)
                 .disabled(windowPreferences.savingShortcut)
-                .frame(height: 79, alignment: .bottom)
         }
     }
 

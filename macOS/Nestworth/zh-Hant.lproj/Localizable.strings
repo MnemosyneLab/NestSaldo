@@ -488,7 +488,7 @@
 "catalog.preferences.accent" = "顏色主題";
 "catalog.preferences.accent.indigo" = "深靛藍";
 "catalog.preferences.accent.lavender" = "霧紫";
-"catalog.preferences.accent.mint" = "薄荷";
+"catalog.preferences.accent.mint" = "淺薄荷綠";
 "catalog.preferences.accent.peach" = "蜜桃";
 "catalog.preferences.accent.sky" = "天空藍";
 "catalog.preferences.themeSaveHint" = "儲存後套用此主題。";
@@ -1166,7 +1166,18 @@
 "catalog.maintenance.targetProgress" = "對象 %1$@ / %2$@ · 已重建 %3$@ 天快照（計畫 %4$@ 天）";
 "catalog.maintenance.rateNext" = "供應商可再次請求時間 %@";
 "catalog.maintenance.workDetails" = "查看工作明細";
+"catalog.maintenance.repairAction" = "修復";
+"catalog.maintenance.outcome.valuationPending" = "已執行，估值待補全";
+"catalog.maintenance.jobDetailsTitle" = "工作明細";
+"catalog.maintenance.jobIssues" = "待處理問題";
+"catalog.maintenance.jobItems" = "行情與快照記錄";
+"catalog.maintenance.jobDates" = "涉及日期 %@";
+"catalog.maintenance.quoteTargetProgress" = "行情對象 %1$@ / %2$@";
+"catalog.ledger.detail.record" = "記錄詳情";
+"catalog.ledger.detail.note" = "備註";
+"catalog.ledger.detail.unitCost" = "單位成本";
 "catalog.maintenance.reviewTitle" = "檢查行情更新計畫";
+"catalog.maintenance.reviewRepairTitle" = "檢查修復計畫";
 "catalog.maintenance.reviewSnapshots" = "檢查快照修復計畫";
 "catalog.maintenance.preparing" = "正在準備計畫";
 "catalog.maintenance.reviewFailed" = "無法載入計畫。請重新預覽。";

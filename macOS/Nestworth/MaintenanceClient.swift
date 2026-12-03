@@ -126,6 +126,7 @@ struct MarketSyncRequest: Codable, Equatable, Sendable {
 struct MarketBlocker: Decodable, Sendable {
     let targetKey, code, reason: String
     var label: String? = nil
+    var startDate, endDate: String?
 }
 
 struct MarketWork: Decodable, Sendable {
@@ -154,6 +155,12 @@ struct MarketJob: Decodable, Sendable {
     let nextEligibilityAt, errorCode: String?
 
     var running: Bool { outcome == "running" }
+
+    var waitingForValuation: Bool {
+        let blockers = self.blockers ?? []
+        return outcome == "partial" && errorCode == nil && nextEligibilityAt == nil && !blockers.isEmpty &&
+            blockers.allSatisfy { $0.reason == "snapshot_incomplete" } && (prerequisites ?? []).isEmpty
+    }
 }
 
 struct MarketStart: Decodable, Sendable {

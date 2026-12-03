@@ -101,10 +101,30 @@ struct PageFilterFormActions: View {
 
 extension View {
     func pageActionGlass(horizontalInset: CGFloat = 10) -> some View {
-        padding(.horizontal, horizontalInset)
+        modifier(PageActionGlass(horizontalInset: horizontalInset))
+    }
+}
+
+private struct PageActionGlass: ViewModifier {
+    let horizontalInset: CGFloat
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var hovering = false
+
+    func body(content: Content) -> some View {
+        content.padding(.horizontal, horizontalInset)
             .frame(minWidth: 32, minHeight: 28, maxHeight: 28)
             .contentShape(.capsule)
-            .glassEffect(.regular.interactive(), in: .capsule)
+            .background(reduceTransparency ? Color(nsColor: .controlBackgroundColor) : .clear, in: .capsule)
+            .glassEffect(reduceTransparency ? .identity : .regular.interactive(), in: .capsule)
+            .overlay {
+                if hovering && isEnabled {
+                    Capsule().fill(.primary.opacity(0.07))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .onHover { hovering = $0 }
     }
 }
 
@@ -272,6 +292,7 @@ private struct MainPage<Content: View, Actions: View>: View {
                     Label(visibleBack.title, systemImage: "chevron.backward").labelStyle(.iconOnly)
                 }
                 .buttonStyle(.glass)
+                .tint(nil)
                 .buttonBorderShape(.capsule)
                 .controlSize(.regular)
                 .keyboardShortcut(visibleBack.closesOnEscape ? .cancelAction : nil)

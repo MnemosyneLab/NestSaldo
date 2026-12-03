@@ -245,7 +245,7 @@ struct LedgerCalendarPopoverTrigger: NSViewRepresentable {
     final class Trigger: NSButton {
         override var intrinsicContentSize: NSSize {
             let size = super.intrinsicContentSize
-            return isBordered ? size : NSSize(width: max(32, size.width + 20), height: 28)
+            return isBordered ? size : NSSize(width: max(22, size.width), height: 28)
         }
 
         override func accessibilityFrame() -> NSRect {
@@ -567,10 +567,8 @@ struct LedgerDateRangePicker: View {
                                          accessibilityID: accessibilityID, iconOnly: compactPageActions, glass: glass) { popover in
                 AnyView(editor(popover: popover, close: popover.close))
             }
-            if glass {
-                trigger.fixedSize().pageActionGlass(horizontalInset: 0)
-            } else if isPageAction {
-                trigger.pageActionGlass(horizontalInset: 0)
+            if glass || isPageAction {
+                trigger.fixedSize().pageActionGlass(horizontalInset: compactPageActions ? 5 : 10)
             } else {
                 trigger
             }

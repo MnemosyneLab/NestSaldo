@@ -129,8 +129,9 @@ struct InstrumentCatalogView<Actions: View>: View {
                         }
                     }
                     .padding(.trailing, 12)
-                    .frame(maxWidth: 800, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityIdentifier("instrument-catalog")
             }
         }
