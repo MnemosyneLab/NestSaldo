@@ -325,13 +325,15 @@ struct AccountsScreen: View {
                 EntityIcon(artwork: artwork(row.account))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(row.account.name).font(.callout.weight(.medium))
-                        .lineLimit(1).help(row.account.name)
+                        .lineLimit(2).truncationMode(.middle).help(row.account.name)
+                        .accessibilityLabel(row.account.name)
                     let type = strings.account("type." + row.account.accountType)
                     Text(navigation.groupByInstitution ? type : (row.institutionName ?? type))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
+                .layoutPriority(2)
                 Spacer(minLength: 6)
                 VStack(alignment: .trailing, spacing: 3) {
                     if row.account.archived {
