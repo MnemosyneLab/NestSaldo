@@ -512,7 +512,7 @@ struct ReturnAnalysisScreen: View {
                 if navigation.mode == .calendar, let contributors = result.topContributors, !contributors.isEmpty {
                     DisclosureGroup(strings.performance("contributors")) {
                         VStack(spacing: 6) {
-                            ForEach(contributors) { contributor in
+                            AlternatingRows(contributors) { contributor in
                                 let label = navigation.context?.catalog.instrumentName(contributor.key) ??
                                     (contributor.key == "cash" ? strings.asset("cash") : contributor.label)
                                 LabeledContent(label, value: strings.assetAmount(contributor.amount, signed: true))
@@ -730,7 +730,7 @@ struct ReturnDayInspector: View {
         LabeledContent(strings.performance("ending"), value: strings.assetAmount(day.endingInvestedValue))
         if let components = day.composition, !components.isEmpty {
             Text(strings.performance("components")).font(.headline).accessibilityAddTraits(.isHeader)
-            ForEach(components) { value in
+            AlternatingRows(components) { value in
                 LabeledContent(strings.performanceLabel("component", value.component, fallback: strings.performance("otherComponent")),
                                value: strings.assetAmount(value.amount, signed: true))
                     .monospacedDigit()
@@ -738,7 +738,7 @@ struct ReturnDayInspector: View {
         }
         if let contributors = day.contributors, !contributors.isEmpty {
             Text(strings.performance("contributors")).font(.headline).accessibilityAddTraits(.isHeader)
-            ForEach(contributors) { value in
+            AlternatingRows(contributors) { value in
                 let fallback = value.key == "cash" ? strings.asset("cash") : value.label
                 let label = catalog.instrumentName(value.key) ?? catalog.accountName(value.key) ?? fallback
                 LabeledContent(label, value: strings.assetAmount(value.amount, signed: true))

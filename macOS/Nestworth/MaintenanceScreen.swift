@@ -503,8 +503,8 @@ struct MaintenanceScreen: View {
                     LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
                         ForEach(sections, id: \.severity) { section in
                             Section {
-                                ForEach(section.issues) { issue in
-                                    issueRow(issue).id(issue.id)
+                                ForEach(section.issues.enumerated(), id: \.element.id) { index, issue in
+                                    issueRow(issue).alternatingDataRow(index).id(issue.id)
                                 }
                             } header: {
                                 Text(strings.maintenance("severity." + section.severity))

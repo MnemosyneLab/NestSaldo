@@ -96,7 +96,7 @@ struct ReturnAnalysisTrend: View {
         if !days.isEmpty {
             DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $table) {
                 LazyVStack(spacing: 0) {
-                    ForEach(days) { point in
+                    AlternatingRows(days) { point in
                         if point.id != days.first?.id { Divider().accessibilityHidden(true) }
                         Button { selectedDay = point.date } label: { line(point, rate: rate) }
                             .buttonStyle(.plain)
@@ -120,7 +120,7 @@ struct ReturnAnalysisTrend: View {
         if let sources = result.sources, !sources.isEmpty {
             DisclosureGroup(strings.performance("sources")) {
                 VStack(spacing: 7) {
-                    ForEach(sources) { source in
+                    AlternatingRows(sources) { source in
                         LabeledContent(strings.performanceLabel("component", source.key, fallback: source.label)) {
                             HStack {
                                 Text(strings.assetAmount(source.amount, signed: true))

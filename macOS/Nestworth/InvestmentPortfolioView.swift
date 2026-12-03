@@ -124,7 +124,7 @@ struct InvestmentPortfolioView: View {
                 if accounts.isEmpty {
                     Text(strings.investment("portfolio.noAccounts")).foregroundStyle(.secondary)
                 } else {
-                    ForEach(accounts) { row in
+                    AlternatingRows(accounts) { row in
                         Button { openAccount(row.id) } label: {
                             HStack(alignment: .top, spacing: 9) {
                                 EntityIcon(artwork: DirectoryIcons.artwork(row.account.iconKey))
@@ -192,7 +192,7 @@ struct InvestmentPortfolioView: View {
         if !trend.points.isEmpty {
             DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsDailyValues) {
                 LazyVStack(alignment: .leading, spacing: 7) {
-                    ForEach(trend.points.reversed()) { point in
+                    AlternatingRows(trend.points.reversed()) { point in
                         trendRow(point)
                         Divider()
                     }

@@ -186,7 +186,7 @@ struct ReturnAnalysisContribution: View {
                     .textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("return-contribution-search")
                 LazyVStack(spacing: 0) {
-                    ForEach(table) { row in
+                    AlternatingRows(table) { row in
                         if row.id != table.first?.id { Divider().accessibilityHidden(true) }
                         Button { open(row) } label: {
                             tableRow(row)
@@ -420,7 +420,7 @@ private struct ReturnContributionInspector: View {
     private func amounts(_ values: [ReturnAnalysisContributionItem.Component]?, title: String) -> some View {
         if let values, !values.isEmpty {
             Text(strings.performance(title)).font(.headline).accessibilityAddTraits(.isHeader)
-            ForEach(values) { value in
+            AlternatingRows(values) { value in
                 let name = value.accountId.flatMap(catalog.accountName)
                     ?? value.instrumentId.flatMap(catalog.instrumentName)
                     ?? strings.performanceLabel("component", value.key, fallback: value.currency ?? strings.performance("otherComponent"))

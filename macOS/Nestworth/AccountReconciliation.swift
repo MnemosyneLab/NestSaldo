@@ -191,7 +191,7 @@ struct AccountReconciliationSheet: View {
             if summary.sessions.isEmpty {
                 Text(strings.reconciliation("empty")).foregroundStyle(.secondary)
             }
-            ForEach(summary.sessions) { value in
+            AlternatingRows(summary.sessions) { value in
                 Button {
                     show(value.id)
                 } label: {
@@ -241,7 +241,7 @@ struct AccountReconciliationSheet: View {
                 if checked.inventoryCoverageGap == true {
                     StatusBadge(label: strings.reconciliation("coverage"), symbol: "exclamationmark.circle", tone: .warning)
                 }
-                ForEach(checked.items ?? []) { item in
+                AlternatingRows(checked.items ?? []) { item in
                     itemRow(item)
                 }
             }

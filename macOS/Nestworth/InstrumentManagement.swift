@@ -96,7 +96,7 @@ struct InstrumentCatalogView<Actions: View>: View {
                         ForEach(types, id: \.self) { type in
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(strings.investmentLabel("type", type)).font(.headline).accessibilityAddTraits(.isHeader)
-                                ForEach(groups[type] ?? []) { item in
+                                AlternatingRows(groups[type] ?? []) { item in
                                     HStack(spacing: 8) {
                                         Button { open(item.id) } label: {
                                             HStack(spacing: 10) {

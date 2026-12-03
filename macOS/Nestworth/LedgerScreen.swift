@@ -414,8 +414,8 @@ struct LedgerScreen: View {
         ScrollView(.vertical) {
             LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
                 Section {
-                    ForEach(activities) { activity in
-                        activityRow(activity, compact: compact).id(activity.id)
+                    ForEach(activities.enumerated(), id: \.element.id) { index, activity in
+                        activityRow(activity, compact: compact).alternatingDataRow(index).id(activity.id)
                     }
                 } header: {
                     activityHeader(compact: compact)
@@ -645,7 +645,7 @@ struct LedgerScreen: View {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(strings.ledger("effects")).font(.headline)
-                    ForEach(activity.effects) { effect in
+                    AlternatingRows(activity.effects) { effect in
                         effectRow(effect)
                     }
                 }

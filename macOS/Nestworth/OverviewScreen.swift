@@ -555,7 +555,7 @@ struct OverviewScreen: View {
                 if items.isEmpty {
                     Text(strings.text(.compositionEmpty)).foregroundStyle(.secondary)
                 }
-                ForEach(items) { item in
+                AlternatingRows(items) { item in
                     let label = breakdownLabel(item, dimension: navigation.breakdown)
                     if let filter = navigation.breakdown.filter(item.key) {
                         Button { openAccounts(filter) } label: {
@@ -618,7 +618,7 @@ struct OverviewScreen: View {
                 if activities.isEmpty {
                     Text(copy("noRecent")).foregroundStyle(.secondary)
                 }
-                ForEach(activities) { item in
+                AlternatingRows(activities) { item in
                     let name = activityAccounts(item, labels: labels)
                     Button {
                         openLedger(item.id, item.effectiveLocalDate, overview.valuationTimezone)

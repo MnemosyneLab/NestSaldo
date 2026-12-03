@@ -133,19 +133,21 @@ struct MaintenanceQuotes: View {
                 ScrollView(.vertical) {
                     LazyVStack(spacing: 0) {
                         if kind == .instruments {
-                            ForEach(instruments) { instrument in
+                            ForEach(instruments.enumerated(), id: \.element.id) { index, instrument in
                                 row(target: .instrument(instrument.id), title: MarketPresentation.instrumentName(instrument),
                                     detail: [instrument.symbol, instrument.quoteCurrency].compactMap { $0 }.joined(separator: " · "),
                                     quote: instrument.currentQuote, source: instrument.quoteSource, timezone: catalog.timezone,
                                     state: instrument.archivedAt != nil ? strings.account("archived") :
                                         instrument.managedProductId != nil ? strings.maintenance("market.managed") : nil)
+                                .alternatingDataRow(index)
                                 .id(MarketTarget.instrument(instrument.id).id)
                             }
                         } else {
-                            ForEach(pairs) { pair in
+                            ForEach(pairs.enumerated(), id: \.element.id) { index, pair in
                                 row(target: pair.target, title: MarketPresentation.pairName(pair.target),
                                     detail: nil, quote: pair.currentQuote, source: pair.sourceKind,
                                     timezone: catalog.timezone, state: nil)
+                                .alternatingDataRow(index)
                                 .id(pair.id)
                             }
                         }
@@ -658,6 +660,7 @@ struct MarketQuoteInspector: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
+                .alternatingDataRow(index)
                 .accessibilityIdentifier("maintenance-market-observation-" + String(index))
                 Divider()
             }

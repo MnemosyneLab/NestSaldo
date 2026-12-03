@@ -505,7 +505,7 @@ struct InvestmentsScreen: View {
     private var compactRows: some View {
         ScrollView {
             LazyVStack(spacing: 3) {
-                ForEach(filtered) { row in
+                ForEach(filtered.enumerated(), id: \.element.id) { index, row in
                     Button { showInstrument(row.id) } label: {
                         HStack(spacing: 8) {
                             instrumentCell(row)
@@ -523,6 +523,7 @@ struct InvestmentsScreen: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("investment-row-" + row.id)
+                    .alternatingDataRow(index)
                     .id(row.id)
                 }
             }
@@ -769,12 +770,13 @@ struct InvestmentsScreen: View {
                     Text(strings.investment("noQuoteHistory")).foregroundStyle(.secondary)
                 } else {
                     LazyVStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(detail.quoteSeries.points.reversed().enumerated()), id: \.offset) { _, quote in
+                        ForEach(Array(detail.quoteSeries.points.reversed().enumerated()), id: \.offset) { index, quote in
                             DetailFactRow(label: quote.effectiveDate.map(strings.civilDate) ?? strings.accountDate(quote.quotedAt)) {
                                 let currency = quote.currency ?? detail.instrument.quoteCurrency
                                 Text(MoneyText.unitPrice(quote.value, currency: currency, strings: strings))
                                     .monospacedDigit().help(quote.value)
                             }
+                            .alternatingDataRow(index)
                             Divider().opacity(0.6)
                         }
                     }
@@ -795,7 +797,7 @@ struct InvestmentsScreen: View {
                     Button(strings.text(.retry)) { activityRevision += 1 }
                 } else if let activity {
                     if activity.isEmpty { Text(strings.investment("noActivity")).foregroundStyle(.secondary) }
-                    ForEach(activity) { item in
+                    AlternatingRows(activity) { item in
                         Divider().opacity(0.6)
                         Button { openLedger(instrumentID, item.id) } label: {
                             DetailFactRow(label: strings.ledgerLabel("kind", item.kind)) {

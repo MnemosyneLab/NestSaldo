@@ -572,7 +572,7 @@ struct WealthHistoryScreen: View {
                 VStack(alignment: .leading, spacing: 7) {
                     LabeledContent(strings.history("explained"), value: formatted(value.supported, currency: currency))
                     LabeledContent(strings.history("unexplained"), value: formatted(value.residual, currency: currency))
-                    ForEach(value.contributions) { item in
+                    AlternatingRows(value.contributions) { item in
                         LabeledContent(strings.historyLabel("contribution", item.key, fallback: "otherContribution"),
                                        value: formatted(item.amount, currency: currency))
                     }
@@ -607,7 +607,7 @@ struct WealthHistoryScreen: View {
                 if result.right != nil {
                     let categories = result.categories?.filter { $0.role == navigation.role && $0.dimension == navigation.dimension.rawValue } ?? []
                     if categories.isEmpty { noComposition }
-                    ForEach(categories, id: \.key) { item in
+                    ForEach(categories.enumerated(), id: \.element.key) { index, item in
                         let name = categoryName(item.key)
                         let before = categoryValue(item.left, currency: result.left.currency)
                         let after = categoryValue(item.right, currency: result.right?.currency ?? result.left.currency)
@@ -615,6 +615,7 @@ struct WealthHistoryScreen: View {
                         let shares = item.shareChangePp.map { strings.history("percentagePoints", $0) }
                         categoryButton(name: name, key: item.key, role: item.role, detail: strings.history("twoValues", before, after),
                                        secondary: [change, shares].compactMap { $0 }.joined(separator: " · "))
+                            .alternatingDataRow(index)
                     }
                 } else {
                     let day = result.left
@@ -623,7 +624,7 @@ struct WealthHistoryScreen: View {
                         Text(strings.history("compositionPartial")).foregroundStyle(.secondary).font(.callout)
                     }
                     if allocations.isEmpty { noComposition }
-                    ForEach(allocations) { allocation in
+                    AlternatingRows(allocations) { allocation in
                         categoryButton(name: categoryName(allocation.key), key: allocation.key, role: "asset",
                                        detail: formatted(allocation.amount, currency: day.currency),
                                        secondary: MoneyText.percentage(allocation.share, strings: strings))
@@ -699,7 +700,7 @@ struct WealthHistoryScreen: View {
                     Text(strings.history("noAccounts")).foregroundStyle(.secondary).font(.callout)
                 }
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(accounts) { account in
+                    ForEach(accounts.enumerated(), id: \.element.id) { index, account in
                         let members = (children[account.id] ?? []).filter { child in
                             (navigation.category?.matches(child) ?? true) &&
                                 (result.right == nil || !navigation.changesOnly || child.changed)
@@ -722,8 +723,9 @@ struct WealthHistoryScreen: View {
                             }
                             accountRow(account, result: result, child: false)
                         }
+                        .alternatingDataRow(index)
                         if expanded {
-                            ForEach(members) { row in
+                            AlternatingRows(members) { row in
                                 Divider().padding(.leading, 35)
                                 accountRow(row, result: result, child: true).padding(.leading, 35)
                             }

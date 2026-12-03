@@ -153,7 +153,7 @@ struct ReviewEvidenceSheet: View {
             Text(strings.review(historical ? "historical" : "dailyEvidence")).foregroundStyle(.secondary)
             if showEvents {
                 ChecksReadPanel(read: events, strings: strings, retry: { version += 1 }) { page in
-                    ForEach(page.items ?? []) { event in
+                    AlternatingRows(page.items ?? []) { event in
                         LabeledContent(strings.review("historyEvent." + event.kind), value: strings.accountDate(event.createdAt))
                     }
                     if eventCursors.count > 1 || page.nextCursor != nil {
@@ -292,7 +292,7 @@ struct ReviewManagementSheet: View {
                 .buttonStyle(.borderedProminent).accessibilityIdentifier("review-new-rule")
             ChecksReadPanel(read: rules, strings: strings, retry: { version += 1 }) { rows in
                 if rows.isEmpty { Text(strings.review("noRules")) }
-                ForEach(rows) { rule in
+                AlternatingRows(rows) { rule in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(rule.name).font(.headline)
                         let state = rule.archivedAt != nil ? "archived" : (rule.enabled ? "enabled" : "paused")
@@ -329,7 +329,7 @@ struct ReviewManagementSheet: View {
     private var ignoredList: some View {
         ChecksReadPanel(read: suppressed, strings: strings, retry: { version += 1 }) { rows in
             if rows.isEmpty { Text(strings.review("noSuppressions")) }
-            ForEach(rows) { item in
+            AlternatingRows(rows) { item in
                 let name = instrumentName(item.instrumentID)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(name).font(.headline)
@@ -367,7 +367,7 @@ struct ReviewManagementSheet: View {
                         (historyStatus == "all" || historyStatus == $0.status)
                     }
                     if rows.isEmpty { Text(strings.review("historyEmptyPage")) }
-                    ForEach(rows) { item in
+                    AlternatingRows(rows) { item in
                         Button {
                             seen = item
                         } label: {
