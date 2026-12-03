@@ -152,7 +152,7 @@ struct CategoryDonutChart: View {
                 ContentUnavailableView(strings.catalog("catalog.charts.noSlices"), systemImage: "chart.pie")
             } else {
                 sectors(plot.slices)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 125, maximum: 178), spacing: 10, alignment: .leading)],
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 10, alignment: .leading), count: 2),
                           alignment: .leading, spacing: 10) {
                     legend(plot.slices)
                 }

@@ -26,6 +26,7 @@ struct DailyTrendChart: View {
                 NetWorthTrend.civilCalendar.component(.year, from: dates.upperBound)
             let format = distinctYears ? monthDay.year(.twoDigits) : monthDay
             let ticks = NetWorthTrend.axisDates(in: dates, maximumCount: compact ? 3 : 5)
+            let amountAxis = percentageAxis ? nil : AmountAxis(values: points.compactMap { $0.row.coordinate })
             let byDay = Dictionary(grouping: points, by: \.date)
             let hoveringDate = hover.flatMap { NetWorthTrend.date($0.detail.id) }
             let highlightedDate = hoveringDate ?? points.first(where: { $0.id == selection })?.date
@@ -78,7 +79,7 @@ struct DailyTrendChart: View {
             }
             .environment(\.timeZone, NetWorthTrend.civilTimeZone)
             .chartXScale(domain: dates)
-            .chartYScale(domain: .automatic(includesZero: false))
+            .amountAxisScale(amountAxis)
             .chartPlotInteractions(hover: $hover, detail: { proxy, location in
                 guard let date = proxy.value(atX: location.x, as: Date.self) else { return nil }
                 let civil = LedgerCalendar(timeZone: NetWorthTrend.civilTimeZone)
@@ -113,12 +114,24 @@ struct DailyTrendChart: View {
                 }
             }
             .chartYAxis {
-                AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { mark in
-                    AxisGridLine().foregroundStyle(palette.chartGrid)
-                    AxisValueLabel {
-                        if let value = mark.as(Double.self) {
-                            Text(MoneyText.axis(value, strings: strings, percentage: percentageAxis))
-                                .foregroundStyle(palette.chartText).monospacedDigit()
+                if let amountAxis {
+                    AxisMarks(position: .leading, values: amountAxis.ticks) { mark in
+                        AxisGridLine().foregroundStyle(palette.chartGrid)
+                        AxisValueLabel {
+                            if let value = mark.as(Double.self) {
+                                Text(MoneyText.axis(value, axis: amountAxis, strings: strings))
+                                    .foregroundStyle(palette.chartText).monospacedDigit()
+                            }
+                        }
+                    }
+                } else {
+                    AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { mark in
+                        AxisGridLine().foregroundStyle(palette.chartGrid)
+                        AxisValueLabel {
+                            if let value = mark.as(Double.self) {
+                                Text(MoneyText.axis(value, strings: strings, percentage: percentageAxis))
+                                    .foregroundStyle(palette.chartText).monospacedDigit()
+                            }
                         }
                     }
                 }
@@ -155,6 +168,16 @@ struct DailyTrendChart: View {
     private func accessible(_ mark: some ChartContent, _ point: DailyChartPoint) -> some ChartContent {
         mark.accessibilityLabel(strings.text(.joinedDetails, strings.civilDate(point.id), strings.text(point.row.state.label)))
             .accessibilityValue(readoutValue(point))
+    }
+}
+
+private extension View {
+    @ViewBuilder func amountAxisScale(_ axis: AmountAxis?) -> some View {
+        if let axis, let first = axis.ticks.first, let last = axis.ticks.last {
+            chartYScale(domain: first...last)
+        } else {
+            chartYScale(domain: .automatic(includesZero: false))
+        }
     }
 }
 

@@ -112,6 +112,13 @@ enum MoneyText {
         return number(canonical, minimum: 0, maximum: 2, strings: strings) + (step?.suffix ?? (percentage ? "%" : ""))
     }
 
+    static func axis(_ value: Double, axis: AmountAxis, strings: AppLocalization) -> String {
+        guard value.isFinite else { return strings.text(.notAvailableMark) }
+        let scaled = value / axis.scale
+        let canonical = String(format: "%.16f", locale: Locale(identifier: "en_US_POSIX"), scaled)
+        return number(canonical, minimum: 0, maximum: axis.precision, strings: strings) + axis.suffix
+    }
+
     private static func number(_ value: String, minimum: Int, maximum: Int, strings: AppLocalization) -> String {
         guard let digits = Digits(value) else { return strings.text(.notAvailableMark) }
         return sign(digits, signed: false) + magnitude(digits, minimum: minimum, maximum: maximum, strings: strings)

@@ -1,5 +1,33 @@
 import Foundation
 
+// Explicit ticks give every amount label the same unit and precision. They
+// affect only chart geometry, never the underlying observations.
+struct AmountAxis {
+    let ticks: [Double]
+    let scale: Double
+    let suffix: String
+    let precision: Int
+
+    init?(values: [Double]) {
+        let finite = values.filter(\.isFinite)
+        guard let low = finite.min(), let high = finite.max() else { return nil }
+        let span = high - low
+        let padding = span > 0 ? span * 0.1 : max(abs(low) * 0.01, 1)
+        let lower = low - padding, upper = high + padding
+        guard lower.isFinite, upper.isFinite, upper > lower else { return nil }
+        let step = (upper - lower) / 3
+        guard step.isFinite, step > 0 else { return nil }
+        ticks = (0...3).map { lower + Double($0) * step }
+        let largest = max(abs(lower), abs(upper))
+        let unit = [(1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")].first {
+            largest >= $0.0 && step / $0.0 >= 1e-11
+        }
+        scale = unit?.0 ?? 1
+        suffix = unit?.1 ?? ""
+        precision = min(12, max(2, Int(ceil(-log10(step / scale))) + 1))
+    }
+}
+
 enum ChartValueState: Equatable {
     case verified, provisional, knownSubtotal, partial, missing
 
