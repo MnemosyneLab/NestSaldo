@@ -192,8 +192,19 @@ private struct MainPage<Content: View, Actions: View>: View {
         Actions.self != EmptyView.self && visibleBack?.replacesPageActions != true
     }
 
+    // At minimum width, AppKit can repeatedly invalidate hosted toolbar items
+    // while trying to fit the title between navigation and page actions.
+    private var titleInContent: Bool {
+        (header?.windowWidth ?? .infinity) < 600
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if titleInContent, let header {
+                titleView(header)
+                    .padding(.horizontal, MainPageLayout.inset)
+                    .padding(.vertical, 6)
+            }
             if !filters.isEmpty {
                 AppliedFilterStrip(strings: strings, filters: filters, clear: clearFilters)
                     .padding(.horizontal, MainPageLayout.inset)
@@ -210,10 +221,12 @@ private struct MainPage<Content: View, Actions: View>: View {
                     header.back
                     header.forward
                 }
-                ToolbarItem(placement: .navigation) {
-                    titleView(header)
+                if !titleInContent {
+                    ToolbarItem(placement: .navigation) {
+                        toolbarTitle(header)
+                    }
+                    .sharedBackgroundVisibility(.hidden)
                 }
-                .sharedBackgroundVisibility(.hidden)
                 if showsPageActions {
                     ToolbarSpacer(.flexible, placement: .automatic)
                     ToolbarItem(placement: .automatic) {
@@ -225,14 +238,26 @@ private struct MainPage<Content: View, Actions: View>: View {
         }
     }
 
-    private func titleView(_ header: MainPageHeader) -> some View {
+    private func toolbarTitle(_ header: MainPageHeader) -> some View {
         let gap: CGFloat = 7
         let leading = titleOrigin > 0 ? max(gap, header.contentLeading - titleOrigin) : gap
         // The toolbar can overflow whole items. Limit this item first so
         // compact controls stay available and the heading can truncate.
         let available = header.windowWidth - titleOrigin - leading - (showsPageActions ? actionWidth : 0)
         let width = max(32, available - 16)
-        return HStack(spacing: 9) {
+        return titleView(header)
+            .frame(maxWidth: width, alignment: .leading)
+            .padding(.leading, leading)
+            .fixedSize(horizontal: true, vertical: false)
+            .background {
+                ToolbarPositionReader { titleOrigin = $0 }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+    }
+
+    private func titleView(_ header: MainPageHeader) -> some View {
+        HStack(spacing: 9) {
             Text(header.title)
                 .font(.title3.weight(.semibold))
                 .lineLimit(1)
@@ -253,14 +278,6 @@ private struct MainPage<Content: View, Actions: View>: View {
                 .help(visibleBack.title)
                 .accessibilityIdentifier(visibleBack.id)
             }
-        }
-        .frame(maxWidth: width, alignment: .leading)
-        .padding(.leading, leading)
-        .fixedSize(horizontal: true, vertical: false)
-        .background {
-            ToolbarPositionReader { titleOrigin = $0 }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
         }
     }
 

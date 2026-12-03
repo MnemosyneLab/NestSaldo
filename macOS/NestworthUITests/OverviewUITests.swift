@@ -194,6 +194,38 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testWealthHistoryRemainsInteractiveAtMinimumWindowWidth() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        let window = app.windows.firstMatch
+        app.buttons["sidebar-assetHistory"].click()
+        let date = app.buttons["history-selected-day"]
+        XCTAssertTrue(date.waitForExistence(timeout: 8))
+        let wide = window.frame.width
+        XCTAssertGreaterThan(wide, 800)
+
+        func drag(to width: CGFloat) {
+            let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                .withOffset(CGVector(dx: -1, dy: 0))
+            let target = edge.withOffset(CGVector(dx: width - window.frame.width, dy: 0))
+            edge.click(forDuration: 0.15, thenDragTo: target)
+        }
+
+        // The toolbar used to oscillate during live resize around 430 points.
+        drag(to: 435)
+        drag(to: 390)
+        XCTAssertEqual(window.frame.width, 400, accuracy: 1)
+        XCTAssertTrue(date.isHittable)
+        date.click()
+        let done = app.buttons["history-date-done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        done.click()
+        drag(to: wide)
+        XCTAssertEqual(window.frame.width, wide, accuracy: 3)
+        XCTAssertTrue(date.isHittable)
+    }
+
+    @MainActor
     func testSidebarResizeClearsOverlayAndKeepsNavigationScrollable() async throws {
         let app = try runningApp()
         defer { app.terminate() }

@@ -138,6 +138,7 @@ fi
 
 if [[ "$scope" == all || "$scope" == sidebar-drag ]]; then
     ui_test testSidebarDragSelectsOnDropAndCancelsOutsideNavigation complete light normal
+    ui_test testWealthHistoryRemainsInteractiveAtMinimumWindowWidth complete light normal "" zh-CN
 fi
 
 if [[ "$scope" == all ]]; then
