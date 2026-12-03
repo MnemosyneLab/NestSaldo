@@ -163,6 +163,19 @@ func TestFXQuoteSeriesRejectsSameCurrency(t *testing.T) {
 
 func TestPortfolioTrendSumsInstrumentItemsAndExcludesCash(t *testing.T) {
 	t.Parallel()
+	for _, test := range []struct {
+		name         string
+		inNetWorth   bool
+		wantNetWorth string
+	}{{"included in net worth", true, "1000"}, {"excluded from net worth", false, "800"}} {
+		t.Run(test.name, func(t *testing.T) {
+			assertPortfolioTrendUsesInvestmentScope(t, test.inNetWorth, test.wantNetWorth)
+		})
+	}
+}
+
+func assertPortfolioTrendUsesInvestmentScope(t *testing.T, includeInNetWorth bool, wantNetWorth string) {
+	t.Helper()
 	service, ctx, bootstrap, setClock := newOnboardedService(t, "portfolio-trend", []string{"Owner"})
 	owner := bootstrap.Members[0].ID
 	if _, err := service.fixtureCreateAccount(ctx, AccountInput{
@@ -174,7 +187,7 @@ func TestPortfolioTrendSumsInstrumentItemsAndExcludesCash(t *testing.T) {
 	}
 	brokerage, err := service.fixtureCreateAccount(ctx, AccountInput{
 		Name: "Brokerage", AccountType: "brokerage", BalanceSheetRole: "asset", TrackingMode: "holdings",
-		DefaultCurrency: "CNY", IncludeInNetWorth: true, IncludeInPortfolio: true,
+		DefaultCurrency: "CNY", IncludeInNetWorth: includeInNetWorth, IncludeInPortfolio: true,
 		Ownership: []domain.OwnershipShare{{MemberID: owner, ShareBPS: domain.TotalOwnershipBPS}},
 	})
 	if err != nil {
@@ -220,8 +233,13 @@ func TestPortfolioTrendSumsInstrumentItemsAndExcludesCash(t *testing.T) {
 	if portfolio.Points[0].ValuedSubtotal == nil || portfolio.Points[0].ValuedSubtotal.CanonicalAmount() != "200" {
 		t.Fatalf("portfolio closed day = %+v, want holdings-only 200 (cash 800 excluded)", portfolio.Points[0])
 	}
-	if wealth.Points[0].NetWorth != nil && wealth.Points[0].NetWorth.CanonicalAmount() == portfolio.Points[0].ValuedSubtotal.CanonicalAmount() {
-		t.Fatal("portfolio trend must not equal net worth when cash exists")
+	if got := wealth.Points[0].NetWorth.CanonicalAmount(); got != wantNetWorth {
+		t.Fatalf("net worth = %s, want %s", got, wantNetWorth)
+	}
+	for _, point := range []domain.PortfolioTrendPoint{portfolio.Points[0], portfolio.Points[len(portfolio.Points)-1]} {
+		if point.DisplayValuation.Total == nil || point.DisplayValuation.Total.Amount != "200" {
+			t.Fatalf("portfolio evidence has a different scope at %s: %+v", point.LocalDate, point.DisplayValuation)
+		}
 	}
 }
 

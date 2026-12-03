@@ -8,6 +8,9 @@ import "C"
 import (
 	"context"
 
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/quote"
+
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/history"
 )
 
@@ -79,5 +82,18 @@ func nw_ledger_discard(handle C.uint64_t, planID C.nw_text, out *C.nw_buffer) C.
 		}
 		service.DiscardLedgerPlan(id)
 		return nil, nil
+	})
+}
+
+//export nw_ledger_entry_quote
+func nw_ledger_entry_quote(handle C.uint64_t, payload C.nw_text, out *C.nw_buffer) C.int32_t {
+	return respond(out, func() (any, error) {
+		return withManagement(handle, func(s *managementSession) (any, error) {
+			var request application.EntryQuoteRequest
+			if err := readJSONRequest(payload, &request); err != nil {
+				return nil, err
+			}
+			return quote.NewService(s.app).EntryQuote(context.Background(), request)
+		})
 	})
 }

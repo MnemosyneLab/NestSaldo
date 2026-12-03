@@ -7,6 +7,7 @@ import (
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apierror"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/catalog"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/wire"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
@@ -86,6 +87,37 @@ func (s *Service) ListInstruments(ctx context.Context, includeArchived bool) ([]
 		result[n].ManagedProductID = ownership[result[n].ID]
 	}
 	return result, nil
+}
+
+type ManagementCatalog struct {
+	Instruments     []wire.InstrumentDTO `json:"instruments"`
+	InstrumentTypes []string             `json:"instrumentTypes"`
+	QuoteSources    []string             `json:"quoteSources"`
+	Providers       []string             `json:"providers"`
+	Countries       []string             `json:"countries"`
+	Markets         []string             `json:"markets"`
+	MarketTimezones map[string]string    `json:"marketTimezones"`
+}
+
+func (s *Service) ManagementCatalog(ctx context.Context) (ManagementCatalog, error) {
+	instruments, err := s.ListInstruments(ctx, true)
+	if err != nil {
+		return ManagementCatalog{}, err
+	}
+	if instruments == nil {
+		instruments = []wire.InstrumentDTO{}
+	}
+	options := catalog.NewService().Catalog()
+	zones := make(map[string]string)
+	for _, item := range instruments {
+		if item.MarketCode != nil {
+			if schedule, ok := domain.EquitySessionScheduleForMarket(*item.MarketCode); ok {
+				zones[*item.MarketCode] = schedule.Timezone
+			}
+		}
+	}
+	return ManagementCatalog{Instruments: instruments, InstrumentTypes: options.InstrumentTypes, QuoteSources: options.QuoteSources,
+		Providers: options.InstrumentProviders, Countries: options.InstrumentCountryCodes, Markets: options.InstrumentMarketCodes, MarketTimezones: zones}, nil
 }
 
 func (s *Service) ArchiveInstrument(ctx context.Context, id string, archived bool) error {

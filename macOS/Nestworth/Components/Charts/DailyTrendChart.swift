@@ -12,6 +12,7 @@ struct DailyTrendChart: View {
     var percentageAxis = false
     var groupedDates = false
     var overviewConnections: [OverviewTrendConnection]? = nil
+    var observationValue: ((Money) -> String)? = nil
     @State private var hover: ChartHover?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.themePalette) private var palette
@@ -90,7 +91,7 @@ struct DailyTrendChart: View {
                 let id = civil.label(day)
                 let matched = byDay[day] ?? []
                 let lines = matched.map { point in
-                    let readout = strings.text(.joinedDetails, point.row.hoverValue(strings), strings.text(point.row.state.label))
+                    let readout = strings.text(.joinedDetails, readoutValue(point), strings.text(point.row.state.label))
                     return matched.count == 1 ? readout : strings.text(.labeledValue, point.row.label, readout)
                 }
                 return ChartHoverDetail(id: id, title: strings.civilDate(id),
@@ -146,10 +147,15 @@ struct DailyTrendChart: View {
         }
     }
 
+    private func readoutValue(_ point: DailyChartPoint) -> String {
+        if let observationValue, let amount = point.row.amount { return observationValue(amount) }
+        return point.row.hoverValue(strings)
+    }
+
     @ChartContentBuilder
     private func accessible(_ mark: some ChartContent, _ point: DailyChartPoint) -> some ChartContent {
         mark.accessibilityLabel(strings.text(.joinedDetails, strings.civilDate(point.id), strings.text(point.row.state.label)))
-            .accessibilityValue(point.row.hoverValue(strings))
+            .accessibilityValue(readoutValue(point))
     }
 }
 

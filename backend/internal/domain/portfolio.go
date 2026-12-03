@@ -143,29 +143,30 @@ type QuoteSeries struct {
 // Instrument is a household-scoped quoted asset. Provider metadata is kept as
 // opaque application data; the domain never knows a Yahoo response shape.
 type Instrument struct {
-	ID                      InstrumentID
-	HouseholdID             HouseholdID
-	Name                    string
-	ShortName               string `json:"shortName,omitempty"`
-	Type                    InstrumentType
-	MetalTemplate           string
-	QuantityUnit            string
-	QuoteCurrency           CurrencyCode
-	Symbol                  *string
-	MarketCode              *string
-	CountryCode             *string
-	ISIN                    *string
-	Note                    *string
-	IconKey                 *string
-	SortOrder               int
-	QuoteSource             QuoteSourceKind
-	ProviderKey             *string
-	ProviderSymbol          *string
-	ProviderBindingRevision int
-	PreferenceObservationID *InstrumentPreferenceObservationID
-	CreatedAt               time.Time
-	UpdatedAt               time.Time
-	ArchivedAt              *time.Time
+	ID                           InstrumentID
+	HouseholdID                  HouseholdID
+	Name                         string
+	ShortName                    string `json:"shortName,omitempty"`
+	Type                         InstrumentType
+	MetalTemplate                string
+	QuantityUnit                 string
+	QuoteCurrency                CurrencyCode
+	Symbol                       *string
+	MarketCode                   *string
+	CountryCode                  *string
+	ISIN                         *string
+	Note                         *string
+	IconKey                      *string
+	SortOrder                    int
+	QuoteSource                  QuoteSourceKind
+	ProviderKey                  *string
+	ProviderSymbol               *string
+	ProviderBindingRevision      int
+	ProviderBindingEffectiveFrom time.Time `json:"-"`
+	PreferenceObservationID      *InstrumentPreferenceObservationID
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
+	ArchivedAt                   *time.Time
 }
 
 type InstrumentInput struct {

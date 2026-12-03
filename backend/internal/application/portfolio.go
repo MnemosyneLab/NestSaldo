@@ -328,15 +328,17 @@ func (s *Service) editInstrument(ctx context.Context, id domain.InstrumentID, me
 	if observationErr != nil {
 		return domain.Instrument{}, observationErr
 	}
+	var saved domain.Instrument
 	if updated.QuoteSource != current.QuoteSource {
-		if err := s.repository.UpdateInstrumentWithObservation(ctx, updated, preferenceObservation); err != nil {
-			return domain.Instrument{}, err
-		}
-	} else if err := s.repository.UpdateInstrument(ctx, updated); err != nil {
+		saved, err = s.repository.UpdateInstrumentWithObservation(ctx, updated, preferenceObservation)
+	} else {
+		saved, err = s.repository.UpdateInstrument(ctx, updated)
+	}
+	if err != nil {
 		return domain.Instrument{}, err
 	}
 	s.invalidateAnalysis()
-	return updated, nil
+	return saved, nil
 }
 
 func (s *Service) ArchiveInstrument(ctx context.Context, id domain.InstrumentID, archived bool) error {

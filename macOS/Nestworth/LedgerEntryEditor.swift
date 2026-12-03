@@ -155,6 +155,15 @@ struct LedgerEntryEditor: View {
         draft.kind == .conversion || (draft.kind == .transfer && currency != otherCurrency)
     }
 
+    private var fxQuoteRequest: EntryQuoteRequest? {
+        guard hasReceived, currency != otherCurrency, draft.accountID != nil,
+              draft.kind == .conversion || draft.peerID != nil else { return nil }
+        let calendar = options.calendar
+        return EntryQuoteRequest(kind: .fx, currencyA: currency, currencyB: otherCurrency, effectiveAt: draft.exactTime,
+                                 effectiveLocalDate: draft.exactTime == nil ? calendar?.label(draft.date) : nil,
+                                 effectiveLocalTime: draft.exactTime == nil ? draft.time.wireValue : nil)
+    }
+
     private var allowedKinds: [Kind] {
         Kind.allCases.filter { kind in
             if let accountAction { return kind == accountAction }
@@ -358,6 +367,10 @@ struct LedgerEntryEditor: View {
             if hasReceived {
                 amountField(kind == .conversion ? "entry.bought" : "entry.received", value: $draft.received, currency: otherCurrency,
                             focus: $receivedFocused, field: .received, identifier: "ledger-entry-received")
+            }
+            if let request = fxQuoteRequest {
+                QuoteAmountAssistant(paths: paths, request: request, amountA: $draft.amount,
+                                     amountB: $draft.received, strings: strings)
             }
             if kind.hasFee {
                 amountField(kind == .payment ? "entry.interestFee" : "entry.fee", value: $draft.fee, currency: currency,

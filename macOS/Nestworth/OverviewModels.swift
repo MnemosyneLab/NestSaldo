@@ -158,7 +158,9 @@ struct OverviewCompositionTableData {
     }
 
     func share(_ row: FinancialChartRow) -> String {
-        row.shareRatio.map { MoneyText.ratio($0, strings: strings) } ?? strings.text(.notAvailableMark)
+        if let ratio = row.shareRatio { return MoneyText.ratio(ratio, strings: strings) }
+        if let basisPoints = row.shareBps { return MoneyText.basisPoints(basisPoints, strings: strings) }
+        return strings.text(.notAvailableMark)
     }
 
     var tsv: String {

@@ -116,8 +116,7 @@ func (r *Repository) UpdateInstrumentMetadataBatch(ctx context.Context, househol
 	err := r.database.WithTx(ctx, func(tx *sql.Tx) error {
 		updated := []domain.Instrument{}
 		for _, item := range items {
-			row := tx.QueryRowContext(ctx, `SELECT i.id,i.household_id,i.name,i.short_name,i.instrument_type,i.quote_currency,i.symbol,i.market_code,i.country_code,i.isin,i.note,i.icon_key,i.sort_order,i.quote_source,i.provider_key,i.provider_symbol,i.metal_template,i.quantity_unit,i.created_at,i.updated_at,i.archived_at,0 FROM instruments i WHERE i.id=? AND i.household_id=?`, item.ID, household.String())
-			current, err := scanInstrumentColumns(row)
+			current, err := instrumentQuery(ctx, tx, household, item.ID)
 			if err != nil {
 				return err
 			}

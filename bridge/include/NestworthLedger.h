@@ -14,6 +14,8 @@ extern "C" {
 int32_t nw_ledger_list(uint64_t session, nw_text request, nw_buffer *response);
 int32_t nw_ledger_detail(uint64_t session, nw_text activity_id, nw_buffer *response);
 int32_t nw_ledger_options(uint64_t session, nw_buffer *response);
+/* Read-only current local quote and optional suggested missing draft side. */
+int32_t nw_ledger_entry_quote(uint64_t session, nw_text request, nw_buffer *response);
 int32_t nw_ledger_preview(uint64_t session, nw_text request, nw_buffer *response);
 int32_t nw_ledger_confirm(uint64_t session, nw_text plan_id, nw_buffer *response);
 int32_t nw_ledger_discard(uint64_t session, nw_text plan_id, nw_buffer *response);

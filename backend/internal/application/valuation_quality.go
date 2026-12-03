@@ -278,7 +278,7 @@ func currentHouseholdDisplay(accounts []domain.AccountValuation, p domain.Portfo
 	}
 	return householdDisplay(assets, liabilities, p.Household.BaseCurrency)
 }
-func currentPortfolioDisplay(accounts []domain.AccountValuation, p domain.PortfolioSnapshot, now time.Time) (domain.ValuationAmount, error) {
+func portfolioDisplay(accounts []domain.AccountValuation, p domain.PortfolioSnapshot, now time.Time, current bool) (domain.ValuationAmount, error) {
 	location, err := displayLedgerLocation(p.Origin)
 	if err != nil {
 		return domain.ValuationAmount{}, err
@@ -290,7 +290,7 @@ func currentPortfolioDisplay(accounts []domain.AccountValuation, p domain.Portfo
 			if c.InstrumentID == nil {
 				continue
 			}
-			if err := a.add(c, c.MissingInputs, date, true); err != nil {
+			if err := a.add(c, c.MissingInputs, date, current); err != nil {
 				return domain.ValuationAmount{}, err
 			}
 		}

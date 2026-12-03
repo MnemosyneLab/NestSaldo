@@ -21,6 +21,7 @@ struct FinancialChartRow: Identifiable {
     var state: ChartValueState = .verified
     var percentage: String? = nil
     var shareRatio: String? = nil
+    var shareBps: Int? = nil
     var hasProvisionalValue = false
 
     func qualityText(_ strings: AppLocalization) -> String {

@@ -464,7 +464,7 @@ func (s *Stager) editInstrument(ctx context.Context, id domain.InstrumentID, mer
 	if err := s.writer.UpdateInstrument(ctx, updated); err != nil {
 		return domain.Instrument{}, err
 	}
-	return updated, nil
+	return s.repository.Instrument(ctx, updated.HouseholdID, updated.ID)
 }
 
 func (s *Stager) SetInstrumentQuoteSource(ctx context.Context, id domain.InstrumentID, source string) error {

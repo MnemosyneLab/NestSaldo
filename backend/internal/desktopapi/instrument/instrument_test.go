@@ -209,3 +209,35 @@ func TestDuplicateAliasesRetainShareClassAndArchivedIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestManagementCatalogKeepsUnheldAndArchivedInstruments(t *testing.T) {
+	service := onboardedService(t)
+	ctx := t.Context()
+	market, provider, symbol := "NASDAQ", "yahoo_finance", "QA"
+	request := instrument.InstrumentRequest{
+		Name: "Synthetic unheld", Type: "stock", QuoteCurrency: "USD",
+		MarketCode: &market, QuoteSource: "provider", ProviderKey: &provider, ProviderSymbol: &symbol,
+	}
+	item, err := service.CreateInstrument(ctx, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Replace, request.Name, request.QuoteSource = true, "Synthetic edited", "manual"
+	if _, err := service.UpdateInstrument(ctx, item.ID, request); err != nil {
+		t.Fatal(err)
+	}
+	for _, archived := range []bool{true, false} {
+		if err := service.ArchiveInstrument(ctx, item.ID, archived); err != nil {
+			t.Fatal(err)
+		}
+		catalog, err := service.ManagementCatalog(ctx)
+		if err != nil || len(catalog.Instruments) != 1 || catalog.MarketTimezones[market] != "America/New_York" {
+			t.Fatalf("catalog %+v: %v", catalog, err)
+		}
+		got := catalog.Instruments[0]
+		if got.ID != item.ID || got.Name != request.Name || got.QuoteSource != "manual" ||
+			got.ProviderKey == nil || *got.ProviderKey != provider || (got.ArchivedAt != nil) != archived {
+			t.Fatalf("catalog instrument %+v", got)
+		}
+	}
+}

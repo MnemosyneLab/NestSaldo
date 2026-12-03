@@ -45,10 +45,11 @@ struct OverviewComposition: View {
     }
 }
 
-private struct CompositionTable: View {
+struct CompositionTable: View {
     let data: OverviewCompositionTableData
     let plot: CategoryDonutPlot
     let selection: String?
+    var accessibilityPrefix = "overview-composition"
     @Environment(\.themePalette) private var palette
 
     var body: some View {
@@ -86,7 +87,7 @@ private struct CompositionTable: View {
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(title)
                             .accessibilityAddTraits(.isHeader)
-                            .accessibilityIdentifier("overview-composition-heading-\(index)")
+                            .accessibilityIdentifier(accessibilityPrefix + "-heading-\(index)")
                     }
                     copyButton
                     ForEach(data.rows) { row in
@@ -94,12 +95,12 @@ private struct CompositionTable: View {
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(row.label)
                             .accessibilityValue(accessibleValues(row))
-                            .accessibilityIdentifier("overview-composition-row-" + row.id)
+                            .accessibilityIdentifier(accessibilityPrefix + "-row-" + row.id)
                     }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(data.strings.catalog("catalog.overview.compositionTitle"))
-                .accessibilityIdentifier("overview-composition-table")
+                .accessibilityIdentifier(accessibilityPrefix + "-table")
             }
             Text(data.strings.catalog("catalog.overview.composition.shareBasis"))
                 .font(.caption).foregroundStyle(.secondary)
@@ -119,7 +120,7 @@ private struct CompositionTable: View {
         }
         .controlSize(.small)
         .help(title)
-        .accessibilityIdentifier("overview-composition-copy")
+        .accessibilityIdentifier(accessibilityPrefix + "-copy")
     }
 
     private func accessibleValues(_ row: FinancialChartRow) -> String {
@@ -137,7 +138,7 @@ private struct CompositionTable: View {
             .fixedSize(horizontal: true, vertical: false)
             .gridColumnAlignment(alignment)
             .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("overview-composition-heading-\(index)")
+            .accessibilityIdentifier(accessibilityPrefix + "-heading-\(index)")
     }
 
     private func category(_ row: FinancialChartRow, color: Color?) -> some View {
@@ -166,7 +167,7 @@ private struct CompositionTable: View {
             .help(help ?? value)
             .accessibilityLabel(heading)
             .accessibilityValue(value)
-            .accessibilityIdentifier("overview-composition-" + id)
+            .accessibilityIdentifier(accessibilityPrefix + "-" + id)
     }
 }
 

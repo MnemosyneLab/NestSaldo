@@ -82,8 +82,8 @@ type PortfolioRepository interface {
 	ReadPortfolioSnapshot(context.Context, domain.AccountFilter) (domain.PortfolioSnapshot, error)
 	ReadGainSnapshot(context.Context) (domain.GainSnapshot, error)
 	CreateInstrumentWithObservation(context.Context, domain.Instrument, domain.InstrumentPreferenceObservation) error
-	UpdateInstrument(context.Context, domain.Instrument) error
-	UpdateInstrumentWithObservation(context.Context, domain.Instrument, domain.InstrumentPreferenceObservation) error
+	UpdateInstrument(context.Context, domain.Instrument) (domain.Instrument, error)
+	UpdateInstrumentWithObservation(context.Context, domain.Instrument, domain.InstrumentPreferenceObservation) (domain.Instrument, error)
 	Instrument(context.Context, domain.HouseholdID, domain.InstrumentID) (domain.Instrument, error)
 	ListInstruments(context.Context, domain.HouseholdID, bool) ([]domain.Instrument, error)
 	SetInstrumentArchive(context.Context, domain.HouseholdID, domain.InstrumentID, bool, time.Time) error
