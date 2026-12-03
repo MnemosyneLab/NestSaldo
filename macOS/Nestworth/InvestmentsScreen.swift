@@ -780,7 +780,7 @@ struct InvestmentsScreen: View {
                     }
                 }
             }
-            .frame(maxWidth: 590, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

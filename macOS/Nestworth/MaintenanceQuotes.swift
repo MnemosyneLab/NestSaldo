@@ -395,7 +395,8 @@ struct MarketQuoteInspector: View {
             footer
         }
         .padding(onCloseHistory == nil ? 20 : 0)
-        .frame(minWidth: onCloseHistory == nil ? 390 : nil, idealWidth: 560, maxWidth: 660)
+        .frame(minWidth: onCloseHistory == nil ? 390 : nil, idealWidth: 560,
+               maxWidth: onCloseHistory == nil ? 660 : .infinity, alignment: .leading)
         .interactiveDismissDisabled(working)
         .onExitCommand(perform: fxDoneIsPrimary ? { closeInspector() } : nil)
         .onChange(of: historyDestination) { _, next in onHistoryChange?(next) }

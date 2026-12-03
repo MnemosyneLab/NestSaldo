@@ -12,6 +12,9 @@
 
 ### Changed
 
+- Expand chart data tables to the available card width on Overview, in investment
+  details and portfolios, and on the market history page.
+
 - Restore the main window size on relaunch and keep page controls usable while
   resizing to minimum width. Segmented controls support dragging, and quote
   updates open directly from Data Maintenance for review.

@@ -894,6 +894,12 @@ final class OverviewUITests: XCTestCase {
         defer { app.terminate() }
         expandOverviewSection(app, "overview-composition-table-toggle")
 
+        let disclosure = app.disclosureTriangles["overview-composition-table-toggle"]
+        let table = app.descendants(matching: .any)["overview-composition-table"].firstMatch
+        XCTAssertTrue(table.waitForExistence(timeout: 5))
+        // The native disclosure indents its content by one indicator width.
+        XCTAssertGreaterThanOrEqual(table.frame.width, disclosure.frame.width - 24)
+
         let donut = app.descendants(matching: .any)["catalog-category-donut-chart"].firstMatch
         XCTAssertTrue(donut.waitForExistence(timeout: 5))
         XCTAssertFalse(app.descendants(matching: .any)["catalog-category-bar-chart"].firstMatch.exists)

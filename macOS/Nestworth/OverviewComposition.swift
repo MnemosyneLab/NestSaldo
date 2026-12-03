@@ -105,7 +105,6 @@ struct CompositionTable: View {
             Text(data.strings.catalog("catalog.overview.composition.shareBasis"))
                 .font(.caption).foregroundStyle(.secondary)
         }
-        .frame(maxWidth: 490, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 8)
     }
