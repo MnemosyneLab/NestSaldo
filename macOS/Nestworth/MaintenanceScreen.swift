@@ -20,6 +20,13 @@ extension AppLocalization {
     }
 }
 
+struct MarketHistoryDestination: Equatable {
+    let target: MarketTarget
+    var range: WealthHistoryRange?
+    var preset = "30d"
+    var source = "all"
+}
+
 @MainActor
 final class MaintenanceNavigation: ObservableObject {
     enum Tab: String, CaseIterable { case health, market }
@@ -47,7 +54,20 @@ final class MaintenanceNavigation: ObservableObject {
     @Published var marketScrollID: String?
     @Published var marketTarget: MarketTarget?
     @Published var marketFocus: MaintenanceIssue?
-    @Published var historicalMarketRange: WealthHistoryRange?
+    @Published private(set) var marketHistory: MarketHistoryDestination?
+    private(set) var marketHistoryVisit = UUID()
+
+    func openMarketHistory(_ destination: MarketHistoryDestination?) {
+        marketTarget = nil
+        marketFocus = nil
+        marketHistoryVisit = UUID()
+        marketHistory = destination
+    }
+
+    func updateMarketHistory(_ destination: MarketHistoryDestination, visit: UUID) {
+        guard marketHistoryVisit == visit, marketHistory != destination else { return }
+        marketHistory = destination
+    }
 
     @Published private(set) var health: MaintenanceHealth?
     @Published private(set) var catalog: MaintenanceCatalog?
@@ -229,6 +249,7 @@ struct MaintenanceScreen: View {
     @ObservedObject var navigation: MaintenanceNavigation
     let openMarketSettings: () -> Void
     let openAccount: (String) -> Void
+    let openMarketHistory: (MarketTarget, String, WealthHistoryRange?) -> Void
     let recordAccountValue: (String) -> Void
     let onMarketChanged: () -> Void
 
@@ -276,28 +297,14 @@ struct MaintenanceScreen: View {
 
                     switch navigation.tab {
                     case .health: healthTable(paths)
-                    case .market:
-                        MaintenanceQuotes(catalog: navigation.catalog, loading: navigation.readingCatalog, failed: navigation.catalogFailed,
-                                          paths: paths, strings: strings, query: $navigation.marketQuery,
-                                          kind: $navigation.marketKind, scrollID: $navigation.marketScrollID,
-                                          selection: $navigation.marketTarget, manualPrefill: navigation.marketFocus,
-                                          historicalRange: navigation.historicalMarketRange,
-                                          onRefresh: { navigation.refresh(paths) },
-                                          onReview: { openReview(.market($0)) },
-                                          onSaved: {
-                                              navigation.refresh(paths)
-                                              onMarketChanged()
-                                          })
+                    case .market: marketContent(paths)
                     }
                 }
                 .padding(MainPageLayout.inset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .task(id: paths) { navigation.enter(paths) }
                 .onChange(of: navigation.marketTarget) { _, target in
-                    if target == nil {
-                        navigation.marketFocus = nil
-                        navigation.historicalMarketRange = nil
-                    }
+                    if target == nil { navigation.marketFocus = nil }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in navigation.refresh(paths) }
                 .sheet(item: $sheet, onDismiss: {
@@ -318,6 +325,43 @@ struct MaintenanceScreen: View {
         }
         .mainPage(strings: strings) {
             if let paths { pageActions(paths) }
+        }
+    }
+
+    @ViewBuilder private func marketContent(_ paths: LedgerPaths) -> some View {
+        let onSaved = {
+            navigation.refresh(paths)
+            onMarketChanged()
+        }
+        let onReview: (MarketSyncRequest) -> Void = { openReview(.market($0)) }
+        if let history = navigation.marketHistory {
+            let visit = navigation.marketHistoryVisit
+            if let catalog = navigation.catalog {
+                MarketQuoteInspector(paths: paths, catalog: catalog, target: history.target, strings: strings,
+                                     focus: nil, startsManual: false, initialHistory: history,
+                                     onCloseHistory: { navigation.openMarketHistory(nil) },
+                                     onHistoryChange: { navigation.updateMarketHistory($0, visit: visit) },
+                                     onSaved: onSaved, onReview: onReview)
+                    .id(visit)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                VStack(spacing: 10) {
+                    if navigation.catalogFailed {
+                        Label(strings.maintenance("market.failed"), systemImage: "exclamationmark.triangle")
+                        Button(strings.text(.retry)) { navigation.refresh(paths) }
+                    } else {
+                        ProgressView(strings.maintenance("market.loading"))
+                    }
+                    Button(strings.maintenance("market.done")) { navigation.openMarketHistory(nil) }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        } else {
+            MaintenanceQuotes(catalog: navigation.catalog, loading: navigation.readingCatalog, failed: navigation.catalogFailed,
+                              paths: paths, strings: strings, query: $navigation.marketQuery,
+                              kind: $navigation.marketKind, scrollID: $navigation.marketScrollID,
+                              selection: $navigation.marketTarget, manualPrefill: navigation.marketFocus,
+                              onRefresh: { navigation.refresh(paths) }, onReview: onReview, onSaved: onSaved)
         }
     }
 
@@ -596,7 +640,10 @@ struct MaintenanceScreen: View {
             HStack {
                 if let target = issue.marketTarget, issue.action != "manual_entry", issue.action != "instrument_editor",
                    !(target.selection.kind == "fx" && issue.action == "repair" && issue.executable) {
-                    Button(strings.maintenance("viewMarket")) { showMarket(target, focus: issue) }
+                    Button(strings.maintenance("viewMarket")) {
+                        let range = issue.rangeStart.map { WealthHistoryRange(from: $0, to: issue.rangeEnd ?? $0) }
+                        afterClosing { openMarketHistory(target, issue.label ?? "", range) }
+                    }
                         .accessibilityIdentifier("maintenance-view-market")
                 } else if let id = issue.accountId, issue.action != "account_value" {
                     Button(strings.text(.accounts)) { afterClosing { openAccount(id) } }
@@ -651,7 +698,7 @@ struct MaintenanceScreen: View {
     private func showMarket(_ target: MarketTarget, focus: MaintenanceIssue) {
         afterClosing {
             navigation.marketKind = target.selection.kind == "fx" ? .fx : .instruments
-            navigation.historicalMarketRange = nil
+            navigation.openMarketHistory(nil)
             navigation.marketFocus = focus
             navigation.marketTarget = target
             navigation.tab = .market
