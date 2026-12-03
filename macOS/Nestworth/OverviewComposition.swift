@@ -61,7 +61,7 @@ struct CompositionTable: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     heading(1, alignment: .trailing)
                     heading(2, alignment: .trailing)
-                    copyButton
+                    Color.clear.frame(width: 24, height: 1).accessibilityHidden(true)
                 }
                 Divider().gridCellUnsizedAxes(.horizontal)
                 ForEach(data.rows.enumerated(), id: \.element.id) { index, row in
@@ -71,7 +71,6 @@ struct CompositionTable: View {
                         number(row.hoverValue(data.strings), heading: data.headings[1], id: "amount-" + row.id,
                                help: row.amount?.exactDescription)
                         number(data.share(row), heading: data.headings[2], id: "share-" + row.id)
-                        Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
                     }
                     .padding(.vertical, 6)
                     .themedSelection(selection == row.id)
@@ -90,7 +89,6 @@ struct CompositionTable: View {
                             .accessibilityAddTraits(.isHeader)
                             .accessibilityIdentifier(accessibilityPrefix + "-heading-\(index)")
                     }
-                    copyButton
                     ForEach(data.rows) { row in
                         Color.clear
                             .accessibilityElement(children: .ignore)
@@ -102,6 +100,7 @@ struct CompositionTable: View {
                 .accessibilityLabel(data.strings.catalog("catalog.overview.compositionTitle"))
                 .accessibilityIdentifier(accessibilityPrefix + "-table")
             }
+            .overlay(alignment: .topTrailing) { copyButton }
             Text(data.strings.catalog("catalog.overview.composition.shareBasis"))
                 .font(.caption).foregroundStyle(.secondary)
         }
