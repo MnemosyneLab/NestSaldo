@@ -42,7 +42,7 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 	}
 	switch scenario {
 	case "complete", "partial", "composition", "empty", "accounts-empty", "activity-page", "activity-funding", "investment-trades",
-		"maintenance-manual", "maintenance-blocked", "maintenance-snapshot", "wealth-boundary", "asset-changes", "asset-changes-balanced":
+		"maintenance-manual", "maintenance-blocked", "maintenance-snapshot", "maintenance-scroll", "wealth-boundary", "asset-changes", "asset-changes-balanced":
 	default:
 		return Evidence{}, fmt.Errorf("unknown native QA scenario %q", scenario)
 	}
@@ -85,14 +85,14 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 			return Evidence{}, err
 		}
 	case "complete", "partial", "composition", "activity-page", "activity-funding", "investment-trades",
-		"maintenance-manual", "maintenance-blocked", "maintenance-snapshot":
+		"maintenance-manual", "maintenance-blocked", "maintenance-snapshot", "maintenance-scroll":
 		if err := populate(ctx, app, scenario, now); err != nil {
 			return Evidence{}, err
 		}
 	}
 	testfixture.SetClock(app, func() time.Time { return now })
 	switch scenario {
-	case "maintenance-manual", "maintenance-blocked", "maintenance-snapshot":
+	case "maintenance-manual", "maintenance-blocked", "maintenance-snapshot", "maintenance-scroll":
 		report, err := app.ScanMarketDataHealth(ctx)
 		if err != nil {
 			return Evidence{}, err
@@ -251,6 +251,14 @@ func populate(ctx context.Context, app *application.Service, scenario string, no
 		}
 		if _, err := addAccount("Foreign cash", "bank_account", "asset", "balance", "EUR", bank.ID.String(), "20"); err != nil {
 			return err
+		}
+	}
+	if scenario == "maintenance-scroll" {
+		testfixture.SetClock(app, func() time.Time { return day.AddDate(0, 0, -1).Add(9 * time.Hour) })
+		for index := range 16 {
+			if _, _, err := addStock(fmt.Sprintf("Synthetic unpriced equity %02d", index+1), "manual"); err != nil {
+				return err
+			}
 		}
 	}
 	testfixture.SetClock(app, func() time.Time { return now })

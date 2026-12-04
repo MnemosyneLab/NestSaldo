@@ -1111,7 +1111,8 @@
 
 "catalog.maintenance.areas" = "Data maintenance sections";
 "catalog.maintenance.tab.health" = "Data Health";
-"catalog.maintenance.tab.market" = "Quotes & FX";
+"catalog.maintenance.tab.instruments" = "Instrument Quotes";
+"catalog.maintenance.tab.fx" = "FX Rates";
 "catalog.maintenance.rescan" = "Scan Again";
 "catalog.maintenance.previewRepair" = "Preview Repair";
 "catalog.maintenance.updateLatest" = "Update Quotes";
@@ -1274,8 +1275,6 @@
 "catalog.maintenance.market.effectiveDate" = "Effective date";
 "catalog.maintenance.market.emptyRange" = "No observations in this range";
 "catalog.maintenance.market.failed" = "Could not read quotes.";
-"catalog.maintenance.market.fx" = "Exchange Rates";
-"catalog.maintenance.market.instruments" = "Instruments";
 "catalog.maintenance.market.invalidValue" = "Enter a valid price or exchange rate.";
 "catalog.maintenance.market.latest" = "Latest quote";
 "catalog.maintenance.market.loading" = "Reading quotes…";
@@ -1301,7 +1300,8 @@
 "catalog.maintenance.market.reviewTarget" = "Review History Repair";
 "catalog.maintenance.market.saveFailed" = "Could not save. Check the details and try again.";
 "catalog.maintenance.market.saved" = "Saved";
-"catalog.maintenance.market.search" = "Search instruments or currencies";
+"catalog.maintenance.market.searchFX" = "Search currency or currency pair";
+"catalog.maintenance.market.searchInstruments" = "Search instrument name or symbol";
 "catalog.maintenance.market.source" = "Source";
 "catalog.maintenance.market.sourceMissing" = "Source not configured";
 "catalog.maintenance.market.swap" = "Swap Currencies";

@@ -1060,6 +1060,220 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testMaintenanceTabsScrollTheWholePage() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.activate()
+        app.buttons["sidebar-maintenance"].click()
+
+        let summary = app.descendants(matching: .any)["maintenance-summary"].firstMatch
+        let title = app.descendants(matching: .any)["page-title"].firstMatch
+        let tabs = app.descendants(matching: .any)["maintenance-tabs"].firstMatch
+        let quotesTab = tabs.buttons["maintenance-tabs-instruments"]
+        let fxTab = tabs.buttons["maintenance-tabs-fx"]
+
+        func checkPage(_ scroll: XCUIElement, controls: XCUIElement) {
+            XCTAssertTrue(scroll.waitForExistence(timeout: 8))
+            XCTAssertTrue(quotesTab.waitForExistence(timeout: 8))
+            XCTAssertTrue(controls.waitForExistence(timeout: 8), controls.debugDescription)
+            let tabsY = quotesTab.frame.minY
+            let controlsY = controls.frame.minY
+            let titleY = title.frame.minY
+            XCTAssertLessThan(quotesTab.frame.maxY, controlsY)
+            let upperPage = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.20))
+            upperPage.scroll(byDeltaX: 0, deltaY: -55)
+            XCTAssertTrue(!quotesTab.exists || quotesTab.frame.minY < tabsY - 8)
+            XCTAssertLessThan(controls.frame.minY, controlsY - 8)
+            XCTAssertEqual(title.frame.minY, titleY, accuracy: 1)
+
+            let lowerPage = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.80))
+            lowerPage.scroll(byDeltaX: 0, deltaY: 600)
+            XCTAssertEqual(quotesTab.frame.minY, tabsY, accuracy: 2)
+        }
+
+        XCTAssertTrue(summary.waitForExistence(timeout: 8))
+        XCTAssertEqual(tabs.buttons.allElementsBoundByIndex.map(\.label), ["Data Health", "Instrument Quotes", "FX Rates"])
+        XCTAssertLessThan(quotesTab.frame.maxY, summary.frame.minY)
+        let severity = app.descendants(matching: .any)["maintenance-severity"].firstMatch
+        checkPage(app.scrollViews["maintenance-issues"], controls: severity)
+        quotesTab.click()
+        let market = app.scrollViews["maintenance-market-list"]
+        checkPage(market, controls: app.textFields["maintenance-market-search"])
+        XCTAssertFalse(summary.exists)
+        XCTAssertTrue(quotesTab.isSelected)
+        XCTAssertFalse(app.descendants(matching: .any)["maintenance-market-kind"].firstMatch.exists)
+        let addRate = app.buttons["maintenance-add-fx"]
+        XCTAssertFalse(addRate.exists)
+        let instrumentRows = market.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "maintenance-market-row-instrument:"))
+        XCTAssertTrue(instrumentRows.firstMatch.exists)
+
+        fxTab.click()
+        XCTAssertTrue(addRate.waitForExistence(timeout: 8))
+        XCTAssertTrue(fxTab.isSelected)
+        let rateRows = market.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "maintenance-market-row-fx:"))
+        XCTAssertTrue(rateRows.firstMatch.exists)
+        XCTAssertFalse(instrumentRows.firstMatch.exists)
+        XCTAssertFalse(summary.exists)
+    }
+
+    @MainActor
+    func testMaintenanceMarketRestoresSeparateSearchesAndBackPosition() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.activate()
+        app.buttons["sidebar-maintenance"].click()
+
+        let instruments = app.buttons["maintenance-tabs-instruments"]
+        let fx = app.buttons["maintenance-tabs-fx"]
+        let search = app.textFields["maintenance-market-search"]
+        XCTAssertTrue(instruments.waitForExistence(timeout: 8))
+        instruments.click()
+        XCTAssertTrue(search.waitForExistence(timeout: 8))
+        search.click()
+        search.typeText("Synthetic unpriced")
+
+        fx.click()
+        XCTAssertTrue(app.buttons["maintenance-add-fx"].waitForExistence(timeout: 8))
+        XCTAssertTrue((search.value as? String ?? "").isEmpty)
+        search.click()
+        search.typeText("USD")
+        instruments.click()
+        XCTAssertEqual(search.value as? String, "Synthetic unpriced")
+        fx.click()
+        XCTAssertEqual(search.value as? String, "USD")
+        instruments.click()
+
+        let list = app.scrollViews["maintenance-market-list"]
+        let row = list.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic unpriced equity 10")).firstMatch
+        let point = list.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.72))
+        for _ in 0..<4 where !row.isHittable { point.scroll(byDeltaX: 0, deltaY: -180) }
+        XCTAssertTrue(row.isHittable)
+        app.buttons["sidebar-overview"].click()
+        app.buttons["navigation-back"].click()
+        XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 8))
+
+        let later = list.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic unpriced equity 15")).firstMatch
+        for _ in 0..<4 where !later.isHittable { point.scroll(byDeltaX: 0, deltaY: -180) }
+        XCTAssertTrue(later.isHittable)
+        app.buttons["sidebar-overview"].click()
+        app.buttons["navigation-back"].click()
+        XCTAssertTrue(later.wait(for: \.isHittable, toEqual: true, timeout: 8))
+    }
+
+    @MainActor
+    func testMaintenanceRepairProgressLivesInHealthTab() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.activate()
+        app.buttons["sidebar-maintenance"].click()
+
+        let healthTab = app.buttons["maintenance-tabs-health"]
+        let marketTab = app.buttons["maintenance-tabs-instruments"]
+        let marketSearch = app.textFields["maintenance-market-search"]
+        let progress = app.descendants(matching: .any)["maintenance-market-progress"].firstMatch
+        XCTAssertTrue(marketTab.waitForExistence(timeout: 8))
+        marketTab.click()
+        XCTAssertTrue(marketSearch.waitForExistence(timeout: 8))
+
+        app.buttons["maintenance-review-repair"].click()
+        let confirm = app.buttons["maintenance-confirm-plan"]
+        XCTAssertTrue(confirm.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        confirm.click()
+
+        XCTAssertTrue(progress.waitForExistence(timeout: 10))
+        XCTAssertTrue(healthTab.isSelected)
+        XCTAssertLessThan(healthTab.frame.maxY, progress.frame.minY)
+        marketTab.click()
+        XCTAssertTrue(marketSearch.waitForExistence(timeout: 8))
+        XCTAssertFalse(progress.exists)
+    }
+
+    @MainActor
+    func testMaintenanceWorkRowsStayTogetherWhenScrolling() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.activate()
+        toggleFixture(app)
+        app.buttons["maintenance-work-details"].click()
+
+        let scroll = app.scrollViews["maintenance-work-scroll"]
+        XCTAssertTrue(scroll.waitForExistence(timeout: 5))
+        let issue = scroll.descendants(matching: .any)["maintenance-work-issue-2"].firstMatch
+        let firstQuote = scroll.descendants(matching: .any)["maintenance-work-item-0"].firstMatch
+        let secondQuote = scroll.descendants(matching: .any)["maintenance-work-item-1"].firstMatch
+        let scroller = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+        let initialQuoteY = firstQuote.frame.minY
+        scroller.scroll(byDeltaX: 0, deltaY: -110)
+        XCTAssertLessThan(firstQuote.frame.minY, initialQuoteY - 20)
+
+        func checkAdjacentRows() {
+            XCTAssertTrue(issue.exists)
+            XCTAssertTrue(firstQuote.exists)
+            XCTAssertTrue(secondQuote.exists)
+            let sectionGap = firstQuote.frame.minY - issue.frame.maxY
+            XCTAssertGreaterThanOrEqual(sectionGap, 0)
+            XCTAssertLessThan(sectionGap, 48)
+            let quoteGap = secondQuote.frame.minY - firstQuote.frame.maxY
+            XCTAssertGreaterThanOrEqual(quoteGap, 0)
+            XCTAssertLessThan(quoteGap, 16)
+        }
+
+        checkAdjacentRows()
+        scroller.scroll(byDeltaX: 0, deltaY: -250)
+        scroller.scroll(byDeltaX: 0, deltaY: 250)
+        checkAdjacentRows()
+    }
+
+    @MainActor
+    func testOverviewCompositionLegendAdaptsToWindowWidth() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        let window = app.windows.firstMatch
+        let scroll = app.scrollViews["overview-scroll"]
+        let donut = app.descendants(matching: .any)["catalog-category-donut-chart"].firstMatch
+        let property = app.buttons["catalog-chart-legend-property"]
+        let cash = app.buttons["catalog-chart-legend-cash"]
+        let stock = app.buttons["catalog-chart-legend-stock"]
+
+        XCTAssertTrue(scroll.waitForExistence(timeout: 10))
+
+        func revealLegend() {
+            for _ in 0..<8 where !stock.isHittable {
+                scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.78))
+                    .scroll(byDeltaX: 0, deltaY: -180)
+            }
+            XCTAssertTrue(stock.isHittable)
+            XCTAssertTrue(property.exists)
+            XCTAssertTrue(cash.exists)
+        }
+
+        func resize(to width: CGFloat, expecting expectedWidths: ClosedRange<CGFloat>) {
+            let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                .withOffset(CGVector(dx: -1, dy: 0))
+            edge.click(forDuration: 0.15, thenDragTo: edge.withOffset(CGVector(dx: width - window.frame.width, dy: 0)))
+            let actualWidth = window.frame.width
+            XCTAssertTrue(expectedWidths.contains(actualWidth), "Window width \(actualWidth) outside \(expectedWidths)")
+            revealLegend()
+        }
+
+        revealLegend()
+        XCTAssertTrue(donut.exists)
+        XCTAssertGreaterThanOrEqual(property.frame.minY - donut.frame.maxY, 18)
+        XCTAssertEqual(property.frame.minY, cash.frame.minY, accuracy: 2)
+        XCTAssertEqual(cash.frame.minY, stock.frame.minY, accuracy: 2)
+        XCTAssertGreaterThan(stock.frame.minX, cash.frame.maxX)
+
+        resize(to: 550, expecting: 500...630)
+        XCTAssertEqual(property.frame.minY, cash.frame.minY, accuracy: 2)
+        XCTAssertGreaterThan(stock.frame.minY, property.frame.maxY)
+
+        resize(to: 390, expecting: 398...450)
+        XCTAssertEqual(property.frame.minX, cash.frame.minX, accuracy: 2)
+        XCTAssertGreaterThan(cash.frame.minY, property.frame.maxY)
+        XCTAssertGreaterThan(stock.frame.minY, cash.frame.maxY)
+    }
+
+    @MainActor
     func testOverviewCompositionKeepsDonutAndCopiesAllRows() throws {
         let app = try runningApp()
         defer { app.terminate() }

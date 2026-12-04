@@ -40,7 +40,7 @@ final class OverviewNavigation: ObservableObject {
     @Published var allocationNode: String?
     @Published var composition = OverviewCompositionSide.assets
     @Published var breakdown = OverviewBreakdownDimension.institution
-    @Published var scrollSection: String?
+    var scrollOffset: CGFloat = 0
 
     @Published private var trendState: (request: TrendRequest, status: TrendStatus)?
     private let readOverview: (LedgerPaths) async throws -> Overview
@@ -72,7 +72,7 @@ final class OverviewNavigation: ObservableObject {
             trendSelection = .initial
             selectedDay = nil
             allocationNode = nil
-            scrollSection = nil
+            scrollOffset = 0
             operating = nil
             operatingFailed = false
             state = .loading
@@ -257,6 +257,31 @@ enum OverviewBreakdownDimension: String, CaseIterable {
     }
 }
 
+private struct OverviewDashboardScroll<Content: View>: View {
+    @Binding private var offset: CGFloat
+    @State private var position: ScrollPosition
+    let content: Content
+
+    init(offset: Binding<CGFloat>, @ViewBuilder content: () -> Content) {
+        _offset = offset
+        _position = State(initialValue: ScrollPosition(y: offset.wrappedValue))
+        self.content = content()
+    }
+
+    var body: some View {
+        ScrollView { content }
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                max(0, geometry.contentOffset.y + geometry.contentInsets.top)
+            } action: { _, visibleOffset in
+                // Capture user scrolling for the next visit without installing a live section anchor.
+                if position.isPositionedByUser { offset = visibleOffset }
+            }
+            .scrollEdgeEffectStyle(.hard, for: .top)
+            .accessibilityIdentifier("overview-scroll")
+    }
+}
+
 struct OverviewScreen: View {
     @Environment(\.themePalette) private var palette
     let paths: LedgerPaths?
@@ -325,23 +350,20 @@ struct OverviewScreen: View {
 
     private func dashboard(_ overview: Overview) -> some View {
         let status = navigation.trendStatus(for: paths)
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18) {
-                summary(overview, trend: status.result?.trend).id("overview-summary")
-                trend(overview, status: status).id("overview-trend")
-                composition(overview).id("overview-composition")
-                allocation(overview).id("overview-allocation")
-                breakdown(overview).id("overview-breakdown")
-                operatingSummary.id("overview-operating")
-                recent(overview).id("overview-recent")
+        return OverviewDashboardScroll(offset: $navigation.scrollOffset) {
+            // Keep the seven dashboard sections measured as a disclosure changes height.
+            VStack(alignment: .leading, spacing: 18) {
+                summary(overview, trend: status.result?.trend)
+                trend(overview, status: status)
+                composition(overview)
+                allocation(overview)
+                breakdown(overview)
+                operatingSummary
+                recent(overview)
             }
-            .scrollTargetLayout()
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(MainPageLayout.inset)
         }
-        .scrollPosition(id: $navigation.scrollSection)
-        .scrollEdgeEffectStyle(.hard, for: .top)
-        .accessibilityIdentifier("overview-scroll")
         .task { if let paths { navigation.loadOperating(paths) } }
     }
 

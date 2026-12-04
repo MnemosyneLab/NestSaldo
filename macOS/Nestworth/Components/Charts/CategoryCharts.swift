@@ -153,11 +153,12 @@ struct CategoryDonutChart: View {
                 ContentUnavailableView(strings.catalog("catalog.charts.noSlices"), systemImage: "chart.pie")
             } else {
                 sectors(plot.slices)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 10, alignment: .leading), count: 2),
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 168), spacing: 16, alignment: .topLeading)],
                           alignment: .leading, spacing: 10) {
                     legend(plot.slices)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 10)
             }
             if plot.zeroCount > 0 || plot.unplottedCount > 0 {
                 Text(strings.catalog("catalog.charts.compositionExcluded",
@@ -211,7 +212,7 @@ struct CategoryDonutChart: View {
                             .fixedSize(horizontal: false, vertical: true)
                         Text(slice.row.hoverValue(strings))
                             .font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                            .fixedSize(horizontal: true, vertical: false)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     if slice.row.state == .partial || (showsProvisionalQuality && slice.row.state == .provisional) {
                         Image(systemName: slice.row.state == .partial ? "exclamationmark.circle" : "clock")

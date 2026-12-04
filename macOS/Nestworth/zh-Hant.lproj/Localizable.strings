@@ -1111,7 +1111,8 @@
 
 "catalog.maintenance.areas" = "資料維護區段";
 "catalog.maintenance.tab.health" = "資料健康";
-"catalog.maintenance.tab.market" = "行情與匯率";
+"catalog.maintenance.tab.instruments" = "標的行情";
+"catalog.maintenance.tab.fx" = "匯率";
 "catalog.maintenance.rescan" = "重新掃描";
 "catalog.maintenance.previewRepair" = "預覽修復";
 "catalog.maintenance.updateLatest" = "更新行情";
@@ -1274,8 +1275,6 @@
 "catalog.maintenance.market.effectiveDate" = "生效日期";
 "catalog.maintenance.market.emptyRange" = "此區間沒有觀測記錄";
 "catalog.maintenance.market.failed" = "無法讀取行情。";
-"catalog.maintenance.market.fx" = "匯率";
-"catalog.maintenance.market.instruments" = "標的";
 "catalog.maintenance.market.invalidValue" = "請輸入有效的價格或匯率。";
 "catalog.maintenance.market.latest" = "最新行情";
 "catalog.maintenance.market.loading" = "正在讀取行情…";
@@ -1301,7 +1300,8 @@
 "catalog.maintenance.market.reviewTarget" = "預覽歷史修復";
 "catalog.maintenance.market.saveFailed" = "儲存失敗，請檢查輸入後重試。";
 "catalog.maintenance.market.saved" = "已儲存";
-"catalog.maintenance.market.search" = "搜尋標的或幣別";
+"catalog.maintenance.market.searchFX" = "搜尋幣別或貨幣對";
+"catalog.maintenance.market.searchInstruments" = "搜尋標的名稱或代碼";
 "catalog.maintenance.market.source" = "來源";
 "catalog.maintenance.market.sourceMissing" = "尚未設定來源";
 "catalog.maintenance.market.swap" = "交換幣別方向";

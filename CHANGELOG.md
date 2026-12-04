@@ -43,6 +43,12 @@ The first native macOS release is in preparation. See the
   sizing and compact layouts. Expanded chart data tables, added asset
   breakdown bars and refined donut and Sankey charts. Appearance and accent
   are independently configurable.
+- The Overview composition legend fits its columns to the available width.
+  Directory aligns blank stripes with data rows, and the investment instrument
+  list uses alternating row backgrounds.
+- Data Maintenance uses a single switcher for Data Health, Instrument Quotes
+  and FX Rates. Its tabs scroll as a whole, and task detail rows stay aligned
+  when scrolling between sections.
 
 ### Removed from the native product scope
 

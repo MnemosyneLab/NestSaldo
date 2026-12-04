@@ -39,7 +39,7 @@ with sqlite3.connect(db.as_uri() + read_only, uri=True) as conn:
     assert marker is not None
     scenario = json.loads(marker[0])
     assert scenario in ("complete", "partial", "composition", "empty", "accounts-empty", "activity-page", "activity-funding", "investment-trades",
-                        "maintenance-manual", "maintenance-blocked", "maintenance-snapshot", "wealth-boundary", "asset-changes", "asset-changes-balanced")
+                        "maintenance-manual", "maintenance-blocked", "maintenance-snapshot", "maintenance-scroll", "wealth-boundary", "asset-changes", "asset-changes-balanced")
     households = conn.execute("SELECT name FROM households").fetchall()
     assert households == ([] if scenario == "empty" else [("Synthetic native overview QA",)])
 assert json.loads(preferences.read_text())["schema_version"] == 2

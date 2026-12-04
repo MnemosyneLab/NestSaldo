@@ -270,7 +270,17 @@ qa_run="$(scripts/qa/native-accounts-qa prepare maintenance maintenance-manual m
 scripts/qa/native-accounts-qa run \
   "$PWD/.build/native-accounts/Build/Products/Debug/Nestworth QA.app" \
   "$qa_run" maintenance-manual maintenance-manual-reopen maintenance-blocked maintenance-snapshot
+
+scroll_run="$(scripts/qa/native-accounts-qa prepare maintenance-scroll maintenance-scroll maintenance-snapshot)"
+scripts/tests/test-native-overview "$scroll_run" "$PWD/.build/native-overview" maintenance-scroll
 ```
+
+The `maintenance-scroll` cases require a macOS GUI session. They verify the
+single Data Health, Instrument Quotes, and FX Rates switcher, page scrolling,
+and the repair progress shown in Data Health. They also check that task detail
+rows stay adjacent when scrolling across the section boundary. Use a fresh
+`maintenance-snapshot` fixture for the repair progress case, which confirms a
+local repair.
 
 Use the health scan to find the exact target IDs and civil dates in each
 run's `*-go.json` evidence. The manual ledger has a missing CNY instrument

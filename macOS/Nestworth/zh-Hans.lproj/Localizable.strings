@@ -1111,7 +1111,8 @@
 
 "catalog.maintenance.areas" = "数据维护分区";
 "catalog.maintenance.tab.health" = "数据健康";
-"catalog.maintenance.tab.market" = "行情与汇率";
+"catalog.maintenance.tab.instruments" = "标的行情";
+"catalog.maintenance.tab.fx" = "汇率";
 "catalog.maintenance.rescan" = "重新扫描";
 "catalog.maintenance.previewRepair" = "预览修复";
 "catalog.maintenance.updateLatest" = "更新行情";
@@ -1274,8 +1275,6 @@
 "catalog.maintenance.market.effectiveDate" = "生效日期";
 "catalog.maintenance.market.emptyRange" = "该区间没有观测记录";
 "catalog.maintenance.market.failed" = "无法读取行情。";
-"catalog.maintenance.market.fx" = "汇率";
-"catalog.maintenance.market.instruments" = "标的";
 "catalog.maintenance.market.invalidValue" = "请输入有效的价格或汇率。";
 "catalog.maintenance.market.latest" = "最新行情";
 "catalog.maintenance.market.loading" = "正在读取行情…";
@@ -1301,7 +1300,8 @@
 "catalog.maintenance.market.reviewTarget" = "预览历史修复";
 "catalog.maintenance.market.saveFailed" = "保存失败，请检查输入后重试。";
 "catalog.maintenance.market.saved" = "已保存";
-"catalog.maintenance.market.search" = "搜索标的或币种";
+"catalog.maintenance.market.searchFX" = "搜索币种或货币对";
+"catalog.maintenance.market.searchInstruments" = "搜索标的名称或代码";
 "catalog.maintenance.market.source" = "来源";
 "catalog.maintenance.market.sourceMissing" = "尚未配置来源";
 "catalog.maintenance.market.swap" = "交换币种方向";

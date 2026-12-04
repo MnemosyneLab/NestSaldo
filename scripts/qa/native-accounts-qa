@@ -14,7 +14,7 @@ usage: native-accounts-qa prepare [LABEL [EXTRA_FIXTURE ...]]
 
 Cases: empty, complete, reopen, partial, zh-Hans, zh-Hant, ja.
 Extra fixtures: activity-page, activity-funding, investment-trades,
-maintenance-manual, maintenance-blocked, maintenance-snapshot, wealth-boundary, asset-changes, asset-changes-balanced.
+maintenance-manual, maintenance-blocked, maintenance-snapshot, maintenance-scroll, wealth-boundary, asset-changes, asset-changes-balanced.
 Use reopen for a second launch of the same complete ledger.
 For theme QA, prepare with theme-legacy-light, theme-legacy-dark and theme-legacy-system.
 Run theme-system-light or theme-system-dark to inject an inherited appearance for
@@ -45,6 +45,7 @@ case_config() {
         maintenance-manual-reopen) seed=maintenance-manual; scenario=maintenance-manual; appearance=dark; window=narrow ;;
         maintenance-blocked) scenario=maintenance-blocked; appearance=dark; window=narrow ;;
         maintenance-snapshot) scenario=maintenance-snapshot ;;
+        maintenance-scroll) scenario=maintenance-scroll; window=short ;;
         wealth-boundary) scenario=wealth-boundary ;;
         wealth-boundary-narrow) seed=wealth-boundary; scenario=wealth-boundary; appearance=dark; window=narrow ;;
         asset-changes) scenario=asset-changes ;;
@@ -202,7 +203,7 @@ case "${1:-}" in
     prepare)
         for extra in "${@:3}"; do
             case "$extra" in
-                activity-page|activity-funding|investment-trades|maintenance-manual|maintenance-blocked|maintenance-snapshot|wealth-boundary|asset-changes|asset-changes-balanced)
+                activity-page|activity-funding|investment-trades|maintenance-manual|maintenance-blocked|maintenance-snapshot|maintenance-scroll|wealth-boundary|asset-changes|asset-changes-balanced)
                     cases+=("$extra") ;;
                 theme-legacy-light|theme-legacy-dark|theme-legacy-system)
                     cases+=("$extra") ;;

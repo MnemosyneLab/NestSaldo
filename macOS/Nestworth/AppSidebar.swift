@@ -336,8 +336,9 @@ struct AppSidebar: View {
 
     private func openOverviewMaintenance(_ target: MarketTarget?, _ range: WealthHistoryRange?) {
         navigate(.maintenance) {
-            maintenanceNavigation.healthScrollID = nil
-            maintenanceNavigation.marketQuery = ""
+            maintenanceNavigation.healthScrollOffset = 0
+            maintenanceNavigation.instrumentList.query = ""
+            maintenanceNavigation.fxList.query = ""
             configureMaintenance(target, "", range: range)
         }
     }
@@ -371,7 +372,7 @@ struct AppSidebar: View {
 
     private func openAssetChangesMaintenance(_ dates: WealthHistoryRange) {
         navigate(.maintenance) {
-            maintenanceNavigation.healthScrollID = nil
+            maintenanceNavigation.healthScrollOffset = 0
             configureMaintenance(nil, "", range: dates)
         }
     }
@@ -389,8 +390,7 @@ struct AppSidebar: View {
     private func configureMaintenance(_ target: MarketTarget?, _ name: String, range dates: WealthHistoryRange?) {
         maintenanceNavigation.openMarketHistory(target.map { MarketHistoryDestination(target: $0, range: dates) })
         if let target {
-            maintenanceNavigation.marketKind = target.selection.kind == "fx" ? .fx : .instruments
-            maintenanceNavigation.tab = .market
+            maintenanceNavigation.tab = .init(target: target)
         } else {
             maintenanceNavigation.severity = .all
             maintenanceNavigation.healthQuery = name
@@ -457,7 +457,7 @@ struct AppSidebar: View {
             maintenanceNavigation.tab = .health
             maintenanceNavigation.severity = .all
             maintenanceNavigation.healthQuery = ""
-            maintenanceNavigation.healthScrollID = nil
+            maintenanceNavigation.healthScrollOffset = 0
             maintenanceNavigation.healthDateRange = day.map { .init(from: $0, to: $0) }
         }
     }
@@ -526,7 +526,7 @@ struct AppSidebar: View {
         case .overview:
             return NavigationVisit(.page(page), restore: navigationSnapshot(overviewNavigation,
                 \.trendSelection, \.selectedDay, \.trendTable, \.allocationExpanded,
-                \.allocationTable, \.allocationNode, \.composition, \.breakdown, \.scrollSection))
+                \.allocationTable, \.allocationNode, \.composition, \.breakdown, \.scrollOffset))
         case .accounts:
             let state = accountsNavigation
             return NavigationVisit(.accounts(state.selectedID, state.filter),
@@ -561,9 +561,9 @@ struct AppSidebar: View {
         case .maintenance:
             let state = maintenanceNavigation
             let history = state.marketHistory
-            let restore = navigationSnapshot(state, \.tab, \.severity, \.healthQuery, \.healthScrollID, \.healthDateRange,
-                                             \.includeRelated, \.marketKind, \.marketQuery, \.marketScrollID)
-            return NavigationVisit(.maintenance(state.tab, state.healthDateRange, state.tab == .market ? history : nil)) {
+            let restore = navigationSnapshot(state, \.tab, \.severity, \.healthQuery, \.healthScrollOffset, \.healthDateRange,
+                                             \.includeRelated, \.instrumentList, \.fxList)
+            return NavigationVisit(.maintenance(state.tab, state.healthDateRange, state.visibleMarketHistory)) {
                 restore()
                 state.openMarketHistory(history)
             }

@@ -192,6 +192,8 @@ struct DirectoryScreen: View {
                     .accessibilityIdentifier("directory-row-" + entry.id)
                 }
                 .listStyle(.inset)
+                // Match the empty stripes to a standard icon row, including its insets.
+                .environment(\.defaultMinListRowHeight, 44)
                 .alternatingRowBackgrounds(.enabled)
                 .contextMenu(forSelectionType: String.self) { ids in
                     if let entry = rows.first(where: { ids.contains($0.id) }) {
