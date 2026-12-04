@@ -142,6 +142,39 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testReviewSheetsKeepHeaderAndActionsAtTheirEdges() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.buttons["sidebar-reviews"].click()
+        let review = app.buttons["tasks-sections-review"]
+        XCTAssertTrue(review.waitForExistence(timeout: 8))
+        review.click()
+
+        let actions = app.descendants(matching: .any)["tasks-review-actions"].firstMatch
+        XCTAssertTrue(actions.waitForExistence(timeout: 8))
+        for label in ["History", "Ignored investments", "Rules"] {
+            actions.click()
+            let item = app.menuItems[label].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5))
+            item.click()
+
+            let title = app.descendants(matching: .any)["review-management-title"].firstMatch
+            let close = app.buttons["review-management-close"]
+            XCTAssertTrue(title.waitForExistence(timeout: 8))
+            XCTAssertTrue(close.exists)
+            let sheet = app.sheets.firstMatch
+            XCTAssertTrue(sheet.exists)
+            let top = title.frame.minY - sheet.frame.minY
+            let bottom = sheet.frame.maxY - close.frame.maxY
+            XCTAssertTrue((0..<50).contains(top), "\(label) title is \(top) points below the top")
+            XCTAssertTrue((0..<50).contains(bottom), "\(label) action is \(bottom) points above the bottom")
+
+            close.click()
+            XCTAssertTrue(title.waitForNonExistence(timeout: 8))
+        }
+    }
+
+    @MainActor
     func testNarrowDark() async throws {
         let app = try runningApp()
         defer { app.terminate() }

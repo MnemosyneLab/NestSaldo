@@ -200,7 +200,7 @@ struct InstrumentEditor: View {
             }.padding(15)
         }
         .frame(minWidth: 390, idealWidth: 500, maxWidth: 550)
-        .frame(height: 530)
+        .frame(height: 530, alignment: .topLeading)
         .interactiveDismissDisabled(saving)
         .onChange(of: input.type) { _, type in
             if instrument == nil && type != "precious_metal" { input.metalTemplate = "" }

@@ -691,7 +691,8 @@ struct ReturnDayInspector: View {
             .padding(16)
             .accessibilityIdentifier("return-day-to-asset")
         }
-        .frame(minWidth: 340, idealWidth: 500, maxWidth: 565, minHeight: 310, idealHeight: 490, maxHeight: 585)
+        .frame(minWidth: 340, idealWidth: 500, maxWidth: 565,
+               minHeight: 310, idealHeight: 490, maxHeight: 585, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("return-day-inspector")
         .task(id: revision) { await load() }

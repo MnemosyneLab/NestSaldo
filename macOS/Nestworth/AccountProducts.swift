@@ -196,7 +196,7 @@ struct AccountProductSheet: View {
             footer
         }
         .padding(20)
-        .frame(minWidth: 360, idealWidth: 540, minHeight: 430, idealHeight: 590)
+        .frame(minWidth: 360, idealWidth: 540, minHeight: 430, idealHeight: 590, alignment: .topLeading)
         .interactiveDismissDisabled(busy || uncertain)
         .task {
             if let selectedID { await load(selectedID) }

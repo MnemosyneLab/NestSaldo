@@ -74,7 +74,8 @@ struct AssetChangesInspector: View {
                     .accessibilityIdentifier("asset-driver-to-returns")
             }
         }
-        .frame(minWidth: 350, idealWidth: 535, maxWidth: 570, minHeight: 320, idealHeight: 530, maxHeight: 620)
+        .frame(minWidth: 350, idealWidth: 535, maxWidth: 570,
+               minHeight: 320, idealHeight: 530, maxHeight: 620, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("asset-change-inspector")
         .task(id: revision) { await load() }

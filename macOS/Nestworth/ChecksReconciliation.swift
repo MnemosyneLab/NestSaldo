@@ -507,7 +507,7 @@ struct ChecksReconciliationStart: View {
             }
         }
         .padding(20)
-        .frame(minWidth: 350, idealWidth: 490, minHeight: 380, idealHeight: 475)
+        .frame(minWidth: 350, idealWidth: 490, minHeight: 380, idealHeight: 475, alignment: .topLeading)
         .interactiveDismissDisabled(busy || uncertain)
         .onAppear { load() }
     }

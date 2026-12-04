@@ -359,7 +359,7 @@ struct RestoreReview: View {
         }
         .disabled(busy)
         .padding(20)
-        .frame(minWidth: 330, idealWidth: 460, maxWidth: 510, minHeight: 330, idealHeight: 490)
+        .frame(minWidth: 330, idealWidth: 460, maxWidth: 510, minHeight: 330, idealHeight: 490, alignment: .topLeading)
     }
 
     private func comparison(_ key: String, _ household: String?, _ currency: String?,

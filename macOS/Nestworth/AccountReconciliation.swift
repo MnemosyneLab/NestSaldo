@@ -159,7 +159,7 @@ struct AccountReconciliationSheet: View {
             footer
         }
         .padding(20)
-        .frame(minWidth: 360, idealWidth: 535, minHeight: 390, idealHeight: 525)
+        .frame(minWidth: 360, idealWidth: 535, minHeight: 390, idealHeight: 525, alignment: .topLeading)
         .interactiveDismissDisabled(busy || uncertain || review != nil)
         .task { await load() }
         .sheet(item: $correction) { target in

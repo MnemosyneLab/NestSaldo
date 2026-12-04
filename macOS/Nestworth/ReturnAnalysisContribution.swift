@@ -384,7 +384,8 @@ private struct ReturnContributionInspector: View {
                 .padding(16)
             }
         }
-        .frame(minWidth: 345, idealWidth: 515, maxWidth: 565, minHeight: 325, idealHeight: 500, maxHeight: 595)
+        .frame(minWidth: 345, idealWidth: 515, maxWidth: 565,
+               minHeight: 325, idealHeight: 500, maxHeight: 595, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("return-contribution-inspector")
         .task(id: revision) { await load() }

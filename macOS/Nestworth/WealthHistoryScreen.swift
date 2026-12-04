@@ -865,7 +865,8 @@ struct WealthHistoryScreen: View {
             }
             .padding(16)
         }
-        .frame(minWidth: 340, idealWidth: 520, maxWidth: 580, minHeight: 310, idealHeight: 505, maxHeight: 580)
+        .frame(minWidth: 340, idealWidth: 520, maxWidth: 580,
+               minHeight: 310, idealHeight: 505, maxHeight: 580, alignment: .topLeading)
         .accessibilityIdentifier("history-inspector")
     }
 

@@ -845,7 +845,8 @@ struct AssetChangesFilters: View {
             }
             .padding(16)
         }
-        .frame(minWidth: 385, idealWidth: 520, maxWidth: 580, minHeight: 345, idealHeight: 490, maxHeight: 545)
+        .frame(minWidth: 385, idealWidth: 520, maxWidth: 580,
+               minHeight: 345, idealHeight: 490, maxHeight: 545, alignment: .topLeading)
         .accessibilityIdentifier("asset-changes-filter-sheet")
     }
 

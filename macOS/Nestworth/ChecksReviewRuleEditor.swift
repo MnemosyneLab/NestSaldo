@@ -69,7 +69,7 @@ struct ReviewRuleEditor: View {
             }.disabled(busy)
         }
         .padding(20)
-        .frame(minWidth: 355, idealWidth: 585, minHeight: 480, idealHeight: 670)
+        .frame(minWidth: 355, idealWidth: 585, minHeight: 480, idealHeight: 670, alignment: .topLeading)
         .interactiveDismissDisabled(busy)
         .task(id: version) { await load() }
         .onChange(of: specification) { trial = nil; saveRequest = nil }
