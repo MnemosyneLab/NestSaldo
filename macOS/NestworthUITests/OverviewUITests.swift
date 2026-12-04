@@ -152,6 +152,8 @@ final class OverviewUITests: XCTestCase {
         let quarter = app.buttons["overview-preset-3m"]
         XCTAssertTrue(month.waitForExistence(timeout: 10))
         XCTAssertTrue(month.isSelected)
+        let refreshingValuation = app.descendants(matching: .any)["overview-updating-valuation"].firstMatch
+        let refresh = app.buttons["overview-refresh"]
         let chart = app.descendants(matching: .any)["net-worth-chart"].firstMatch
         let points = chart.children(matching: .other)
         let before = points.count
@@ -166,6 +168,8 @@ final class OverviewUITests: XCTestCase {
 
         week.click()
         XCTAssertTrue(week.isSelected)
+        XCTAssertFalse(refreshingValuation.exists)
+        XCTAssertTrue(refresh.isEnabled)
         XCTAssertTrue(oldestPoint.waitForNonExistence(timeout: 10))
         XCTAssertTrue(weekStartPoint.exists)
         XCTAssertEqual(points.count, 7)
@@ -177,12 +181,14 @@ final class OverviewUITests: XCTestCase {
         previous.click()
         app.buttons["overview-range-apply"].click()
         XCTAssertFalse(week.isSelected)
+        XCTAssertFalse(refreshingValuation.exists)
         XCTAssertTrue(weekStartPoint.waitForNonExistence(timeout: 10))
         XCTAssertTrue(oldestPoint.exists)
         XCTAssertEqual(points.count, dates.count - 7)
 
         quarter.click()
         XCTAssertTrue(quarter.isSelected)
+        XCTAssertFalse(refreshingValuation.exists)
         XCTAssertTrue(oldestPoint.waitForExistence(timeout: 10))
         assertTrendDays(app, match: evidence.trend)
     }

@@ -6,6 +6,7 @@ struct GlassSegmentedPicker<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [Value]
     let accessibilityID: String
+    var unselectedLabel: String? = nil
     let label: (Value) -> String
 
     @Namespace private var stripSpace
@@ -33,6 +34,9 @@ struct GlassSegmentedPicker<Value: Hashable>: View {
 
     private var nativePicker: some View {
         Picker(title, selection: $selection) {
+            if let unselectedLabel, !options.contains(selection) {
+                Text(unselectedLabel).tag(selection).disabled(true)
+            }
             ForEach(options, id: \.self) { option in
                 Text(label(option))
                     .tag(option)
@@ -112,9 +116,13 @@ struct GlassSegmentedPicker<Value: Hashable>: View {
         .focusEffectDisabled()
         .onKeyPress(keys: [.leftArrow, .rightArrow], phases: [.down, .repeat]) { key in
             let shortcuts: EventModifiers = [.command, .control, .option, .shift]
-            guard key.modifiers.intersection(shortcuts).isEmpty,
-                  let index = options.firstIndex(of: selection) else { return .ignored }
+            guard key.modifiers.intersection(shortcuts).isEmpty else { return .ignored }
             let forward = (key.key == .rightArrow) == (layoutDirection == .leftToRight)
+            guard let index = options.firstIndex(of: selection) else {
+                guard let target = forward ? options.first : options.last else { return .ignored }
+                selection = target
+                return .handled
+            }
             let next = index + (forward ? 1 : -1)
             if options.indices.contains(next) { selection = options[next] }
             return .handled

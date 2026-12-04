@@ -30,6 +30,7 @@ final class OverviewNavigation: ObservableObject {
     func load(_ paths: LedgerPaths?) {
         read?.cancel()
         guard let paths else {
+            refreshing = false
             state = .unconfigured
             return
         }
@@ -46,17 +47,15 @@ final class OverviewNavigation: ObservableObject {
         if case .loaded = state {
             refreshing = true
         } else {
+            refreshing = false
             state = .loading
         }
         refreshFailed = false
         let selection = trendSelection
         read = Task {
-            defer { if !Task.isCancelled { refreshing = false } }
             do {
-                let page = switch selection {
-                case let .preset(key): try await BridgeClient.load(paths: paths, preset: key)
-                case let .dates(range, _): try await BridgeClient.load(paths: paths, range: range)
-                }
+                let page = try await BridgeClient.load(paths: paths, range: selection.range,
+                                                       preset: selection.shortcut ?? "1m")
                 guard !Task.isCancelled else { return }
                 state = page.overview.accountCount == 0 ? .empty : .loaded(page)
             } catch {
@@ -66,6 +65,26 @@ final class OverviewNavigation: ObservableObject {
                 } else {
                     state = .failed(error as? LedgerFailure ?? .invalidResponse)
                 }
+            }
+            refreshing = false
+            if selection != trendSelection { loadTrend(paths) }
+        }
+    }
+
+    func loadTrend(_ paths: LedgerPaths?) {
+        guard let paths, paths == loadedPaths, !refreshing, case .loaded(let page) = state else { return }
+        read?.cancel()
+        let selection = trendSelection
+        read = Task {
+            do {
+                let updated = try await BridgeClient.loadOverviewTrend(paths: paths, overview: page.overview,
+                                                                       range: selection.range,
+                                                                       preset: selection.shortcut ?? "1m")
+                guard !Task.isCancelled else { return }
+                state = .loaded(updated)
+            } catch {
+                guard !Task.isCancelled else { return }
+                state = .loaded(OverviewPage(overview: page.overview, trend: nil, trendFailed: true))
             }
         }
     }
@@ -98,6 +117,11 @@ enum OverviewTrendSelection: Equatable {
     case dates(ClosedRange<String>, shortcut: String?)
 
     static let initial = Self.preset("1m")
+
+    var range: ClosedRange<String>? {
+        guard case .dates(let range, _) = self else { return nil }
+        return range
+    }
 
     var shortcut: String? {
         switch self {
@@ -178,7 +202,8 @@ struct OverviewScreen: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: navigation.trendSelection) { navigation.load(paths) }
+        .task(id: paths) { navigation.load(paths) }
+        .onChange(of: navigation.trendSelection) { navigation.loadTrend(paths) }
         .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in refresh() }
         .onDisappear { navigation.cancel() }
         .mainPage(strings: strings) {
@@ -259,6 +284,7 @@ struct OverviewScreen: View {
                 if navigation.refreshing {
                     Label(copy("updating"), systemImage: "arrow.trianglehead.clockwise")
                         .font(.caption).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("overview-updating-valuation")
                 } else if navigation.refreshFailed {
                     HStack {
                         Text(copy("priorResult")).font(.caption).foregroundStyle(.secondary)
@@ -376,7 +402,7 @@ struct OverviewScreen: View {
             if page.trendFailed {
                 HStack {
                     Text(copy("trendError")).font(.callout)
-                    Button(strings.text(.retry)) { navigation.load(paths) }
+                    Button(strings.text(.retry)) { navigation.loadTrend(paths) }
                 }
             } else if let dates = trend?.dateDomain {
                 if points.contains(where: { $0.row.coordinate != nil }) {
@@ -427,53 +453,21 @@ struct OverviewScreen: View {
     @ViewBuilder
     private func trendShortcuts(_ overview: Overview) -> some View {
         let featured = Set(["1w", "1m", "3m", "6m", "1y"])
-        let presets = (overview.trendPresets ?? []).filter { featured.contains($0.key) }
+        let presets = (overview.trendPresets ?? []).map(\.key).filter { featured.contains($0) }
         if !presets.isEmpty {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 3) {
-                    ForEach(presets, id: \.key) { preset in
-                        let selection = OverviewTrendSelection.preset(preset.key)
-                        let active = navigation.trendSelection == selection
-                        Button {
-                            navigation.trendSelection = selection
-                        } label: {
-                            Text(copy("preset." + preset.key))
-                                .font(.callout.weight(.medium))
-                                .padding(.horizontal, 10)
-                                .frame(minHeight: 26)
-                                .themedSelection(active, cornerRadius: 8)
-                                .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(active ? [.isSelected] : [])
-                        .accessibilityIdentifier("overview-preset-" + preset.key)
-                    }
-                }
-                .padding(3)
-                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 10))
-                .fixedSize(horizontal: true, vertical: false)
-
-                Menu {
-                    ForEach(presets, id: \.key) { preset in
-                        let selection = OverviewTrendSelection.preset(preset.key)
-                        Button {
-                            navigation.trendSelection = selection
-                        } label: {
-                            if navigation.trendSelection == selection {
-                                Label(copy("preset." + preset.key), systemImage: "checkmark")
-                            } else {
-                                Text(copy("preset." + preset.key))
-                            }
-                        }
-                        .accessibilityIdentifier("overview-preset-" + preset.key)
-                    }
-                } label: {
-                    Label(strings.catalog("catalog.inputQuickRanges"), systemImage: "calendar")
-                }
+            let selectedPreset = Binding {
+                guard case let .preset(key) = navigation.trendSelection else { return "" }
+                return key
+            } set: { key in
+                if presets.contains(key) { navigation.trendSelection = .preset(key) }
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(strings.catalog("catalog.inputQuickRanges"))
-            .accessibilityIdentifier("overview-presets")
+            let key = selectedPreset.wrappedValue
+            let unselectedLabel = key.isEmpty ? strings.catalog("catalog.maintenance.market.custom") : copy("preset." + key)
+            GlassSegmentedPicker(title: strings.catalog("catalog.inputQuickRanges"), selection: selectedPreset,
+                                 options: presets, accessibilityID: "overview-preset",
+                                 unselectedLabel: unselectedLabel) {
+                copy("preset." + $0)
+            }
         }
     }
 

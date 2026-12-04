@@ -96,13 +96,25 @@ enum BridgeClient {
         try await withManagement(paths: paths) { handle in
             let overview: Overview = try read { nw_overview(handle, $0) }
             guard overview.accountCount > 0 else { return OverviewPage(overview: overview, trend: nil, trendFailed: false) }
-            let presetRange = overview.trendPresets?.first { $0.key == preset }.map { "\($0.from):\($0.to)" }
-            let query = range.map { "\($0.lowerBound):\($0.upperBound)" } ?? presetRange ?? "30d"
-            let trend: NetWorthTrend? = try? withText(query) { request in
-                try read { nw_net_worth_trend(handle, request, $0) }
-            }
-            return OverviewPage(overview: overview, trend: trend, trendFailed: trend == nil)
+            return readOverviewTrend(handle, overview: overview, range: range, preset: preset)
         }
+    }
+
+    static func loadOverviewTrend(paths: LedgerPaths, overview: Overview, range: ClosedRange<String>?,
+                                  preset: String) async throws -> OverviewPage {
+        try await withManagement(paths: paths) { handle in
+            readOverviewTrend(handle, overview: overview, range: range, preset: preset)
+        }
+    }
+
+    private static func readOverviewTrend(_ handle: UInt64, overview: Overview, range: ClosedRange<String>?,
+                                          preset: String) -> OverviewPage {
+        let presetRange = overview.trendPresets?.first { $0.key == preset }.map { "\($0.from):\($0.to)" }
+        let query = range.map { "\($0.lowerBound):\($0.upperBound)" } ?? presetRange ?? "30d"
+        let trend: NetWorthTrend? = try? withText(query) { request in
+            try read { nw_net_worth_trend(handle, request, $0) }
+        }
+        return OverviewPage(overview: overview, trend: trend, trendFailed: trend == nil)
     }
 
     static func loadOverviewOperatingSummary(paths: LedgerPaths) async throws -> OverviewOperatingSummary {
