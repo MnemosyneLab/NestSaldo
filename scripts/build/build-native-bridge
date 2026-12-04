@@ -12,6 +12,14 @@ fi
 mkdir -p "$output"
 output="$(cd "$output" && pwd)"
 
+build_flags=(-mod=readonly -trimpath -ldflags='-s -w' -buildmode=c-archive)
+# Xcode can buffer script-phase output until the phase has completed.
+if [[ -n "${NESTWORTH_GO_BUILD_LOG:-}" ]]; then
+    exec >>"$NESTWORTH_GO_BUILD_LOG" 2>&1
+    printf '%s\n' 'Resolving Go dependencies (downloading missing modules)'
+    build_flags+=(-x)
+fi
+
 export CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 GOWORK=off
 export SDKROOT="${SDKROOT:-$(xcrun --sdk macosx --show-sdk-path)}"
 # Xcode can expose SDKROOT as the SDK name instead of the full path.
@@ -21,7 +29,9 @@ export CC="$(xcrun --sdk macosx --find clang)"
 cd "$root/backend"
 staging="$(mktemp -d "$output/.bridge.XXXXXX")"
 trap 'rm -rf "$staging"' EXIT
-"$go_tool" build -mod=readonly -trimpath -ldflags='-s -w' -buildmode=c-archive \
-    -o "$staging/libnestworth.a" ./cmd/nestworth-bridge
+"$go_tool" build "${build_flags[@]}" -o "$staging/libnestworth.a" ./cmd/nestworth-bridge
 mv -f "$staging/libnestworth.h" "$output/libnestworth.h"
 mv -f "$staging/libnestworth.a" "$output/libnestworth.a"
+if [[ -n "${NESTWORTH_GO_BUILD_LOG:-}" ]]; then
+    printf '%s\n' 'Go backend and cgo archive ready'
+fi

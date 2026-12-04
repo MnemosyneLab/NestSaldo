@@ -5,6 +5,7 @@ import fcntl
 import os
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -19,38 +20,95 @@ LOCK = BUILD / ".macos-build.lock"
 GO_DIRECTORIES = {"go-cache", "go-mod", "go-path"}
 BUILD_SCHEME = "Nestworth QA"
 BUILD_PROGRESS_INTERVAL = 15
+BUILD_POLL_INTERVAL = 0.25
+
+GO_STAGES = (
+    (re.compile(r"^Resolving Go dependencies"), "Resolving Go dependencies (downloading missing modules)"),
+    (re.compile(r'^\S.*?/compile"? -o '), "Compiling Go backend packages"),
+    (re.compile(r'^\S.*?/cgo"? -objdir '), "Running cgo and compiling C code"),
+    (re.compile(r'^\S.*?/link"? -o '), "Linking the Go backend archive"),
+    (re.compile(r"^Go backend and cgo archive ready$"), "Go backend and cgo archive ready"),
+)
+XCODE_STAGES = (
+    (re.compile(r"^SwiftDriver "), "Preparing Swift compilation"),
+    (re.compile(r"^(SwiftCompile|SwiftEmitModule|CompileSwift) "), "Compiling Swift sources"),
+    (re.compile(r"^Ld "), "Linking the macOS executable"),
+    (re.compile(r"^CodeSign "), "Finalizing and signing the .app bundle"),
+)
 
 
 def progress(message):
     print(f"macos-build: {message}", file=sys.stderr, flush=True)
 
 
+def build_lines(log, finished):
+    while True:
+        position = log.tell()
+        line = log.readline()
+        if not line:
+            return
+        if not line.endswith("\n") and not finished:
+            log.seek(position)
+            return
+        yield line.rstrip()
+
+
 def build_app(app_name, bundle_id, staging, env):
     command = [
-        "xcodebuild", "-quiet",
+        "xcodebuild",
         "-project", str(ROOT / "macOS/Nestworth.xcodeproj"),
         "-scheme", BUILD_SCHEME, "-configuration", "Release",
         "-destination", "platform=macOS,arch=arm64",
-        "-derivedDataPath", staging,
+        "-derivedDataPath", str(staging),
         f"PRODUCT_NAME={app_name}", f"PRODUCT_BUNDLE_IDENTIFIER={bundle_id}",
         f"INFOPLIST_KEY_CFBundleDisplayName={app_name}", "build",
     ]
-    progress("Building the Go archive and native macOS app with Xcode…")
-    started = time.monotonic()
-    with subprocess.Popen(command, cwd=ROOT, env=env, stdout=sys.stderr) as build:
+    go_path = staging / "go-build.log"
+    xcode_path = staging / "xcode-build.log"
+    go_path.touch()
+    env = {**env, "NESTWORTH_GO_BUILD_LOG": str(go_path), "NSUnbufferedIO": "YES"}
+    stage = "Preparing the Xcode build"
+    progress(f"{stage}…")
+    reported = set()
+    started = last_report = time.monotonic()
+    with (
+        go_path.open(errors="replace") as go_log,
+        xcode_path.open("wb") as output,
+        xcode_path.open(errors="replace") as xcode_log,
+        subprocess.Popen(command, cwd=ROOT, env=env, stdout=output, stderr=subprocess.STDOUT) as build,
+    ):
         try:
             while True:
-                try:
-                    status = build.wait(timeout=BUILD_PROGRESS_INTERVAL)
+                status = build.poll()
+                for log, stages in ((go_log, GO_STAGES), (xcode_log, XCODE_STAGES)):
+                    for line in build_lines(log, status is not None):
+                        for pattern, label in stages:
+                            if label not in reported and pattern.match(line):
+                                reported.add(label)
+                                stage = label
+                                progress(f"{stage} ({int(time.monotonic() - started)}s elapsed)")
+                                last_report = time.monotonic()
+                                break
+                        if line.startswith("go: downloading "):
+                            progress(line.removeprefix("go: "))
+                        elif log is xcode_log and re.search(r"(?:^|: )(?:warning|error): ", line):
+                            print(line, file=sys.stderr, flush=True)
+                if status is not None:
                     break
-                except subprocess.TimeoutExpired:
-                    elapsed = int(time.monotonic() - started)
-                    progress(f"Xcode build still running ({elapsed}s elapsed)…")
+                now = time.monotonic()
+                if now - last_report >= BUILD_PROGRESS_INTERVAL:
+                    progress(f"Last reported stage: {stage} ({int(now - started)}s elapsed)")
+                    last_report = now
+                time.sleep(BUILD_POLL_INTERVAL)
         except BaseException:
-            build.kill()
+            if build.poll() is None:
+                build.kill()
             raise
     if status:
-        raise subprocess.CalledProcessError(status, command)
+        logs = Path(tempfile.mkdtemp(prefix="macos-build-failure.", dir=BUILD))
+        go_path.rename(logs / go_path.name)
+        xcode_path.rename(logs / xcode_path.name)
+        raise RuntimeError(f"Xcode build exited with status {status}. Last reported stage: {stage}. Logs: {logs}")
 
 
 def package(qa):
@@ -69,7 +127,7 @@ def package(qa):
     env.setdefault("GOMODCACHE", str(BUILD / "go-mod"))
     with tempfile.TemporaryDirectory(prefix="macos-release.", dir=BUILD) as staging:
         derived = Path(staging)
-        build_app(app_name, bundle_id, staging, env)
+        build_app(app_name, bundle_id, derived, env)
         progress("Verifying bundle identity, architecture and code signature…")
         product = derived / "Build/Products/Release" / destination.name
         with (product / "Contents/Info.plist").open("rb") as handle:
