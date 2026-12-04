@@ -74,13 +74,14 @@ type ReturnCalendarMonthResult struct {
 
 type ReturnCalendarResult struct {
 	AnalysisAvailability
-	Valuation       domain.Valuation
-	Currency        domain.CurrencyCode
-	Summary         ReturnCalendarSummary
-	Months          []ReturnCalendarMonthResult
-	Days            []ReturnDayResult
-	TopContributors []ReturnContributor
-	Issues          []ReturnIssue
+	Valuation         domain.Valuation
+	Currency          domain.CurrencyCode
+	Summary           ReturnCalendarSummary
+	Months            []ReturnCalendarMonthResult
+	Days              []ReturnDayResult
+	PartialDailyRates map[domain.LocalDate]decimal.Decimal
+	TopContributors   []ReturnContributor
+	Issues            []ReturnIssue
 }
 
 type ReturnContributor struct {
@@ -595,6 +596,14 @@ func projectReturnCalendar(result domain.PeriodAnalysisResult, forced, cursor st
 		return ReturnCalendarResult{}, err
 	}
 	calendar := ReturnCalendarResult{Valuation: result.Query.Valuation, Currency: resultCurrency(result), AnalysisAvailability: returnAvailability(result, forced), Months: months, Days: days, Issues: make([]ReturnIssue, 0), TopContributors: topContributors}
+	for _, day := range result.DailyReturns {
+		if day.PartialRate != nil && (month == "" || strings.HasPrefix(string(day.Date), month)) {
+			if calendar.PartialDailyRates == nil {
+				calendar.PartialDailyRates = make(map[domain.LocalDate]decimal.Decimal)
+			}
+			calendar.PartialDailyRates[day.Date] = *day.PartialRate
+		}
+	}
 	for _, day := range allDays {
 		calendar.Issues = append(calendar.Issues, day.Issues...)
 	}

@@ -20,6 +20,7 @@ type AnalysisService struct {
 	repository      Repository
 	now             func() time.Time
 	ensureSnapshots func(context.Context, string, string) error
+	valueOpening    func(context.Context, *domain.HistoryOrigin, time.Time, string) (domain.DailyValuationSnapshot, error)
 
 	// memoMu protects the bounded memo and generation. The generation is
 	// intentionally process-local: persisted analytics inputs remain the
@@ -50,7 +51,8 @@ func NewAnalysisService(repository Repository, clocks ...func() time.Time) *Anal
 	if len(clocks) > 0 && clocks[0] != nil {
 		now = clocks[0]
 	}
-	return &AnalysisService{repository: repository, now: now}
+	builder := &Service{repository: repository, now: now}
+	return &AnalysisService{repository: repository, now: now, valueOpening: builder.valueHistoricalSnapshot}
 }
 
 func (s *AnalysisService) SetSnapshotEnsurer(ensure func(context.Context, string, string) error) {
@@ -399,8 +401,7 @@ func (s *AnalysisService) loadInputs(ctx context.Context, query domain.AnalysisQ
 		batch.Activities = nil
 		openingCtx := context.WithValue(ctx, historicalSnapshotBatchKey{}, &batch)
 		openingDate := origin.StartedAt.In(location).AddDate(0, 0, -1).Format("2006-01-02")
-		builder := NewService(s.repository)
-		opening, valueErr := builder.valueHistoricalSnapshot(openingCtx, origin, origin.StartedAt, openingDate)
+		opening, valueErr := s.valueOpening(openingCtx, origin, origin.StartedAt, openingDate)
 		if valueErr != nil {
 			return AnalysisInputs{}, valueErr
 		}
@@ -445,11 +446,17 @@ func (s *Service) Analyze(ctx context.Context, query domain.AnalysisQuery) (doma
 
 func (s *Service) analysisService() *AnalysisService {
 	if s.analysis == nil {
-		analysis := NewAnalysisService(s.repository, s.clock)
-		analysis.SetSnapshotEnsurer(s.ensureClosedDaySnapshots)
-		s.analysis = analysis
+		s.analysis = s.newAnalysisService()
 	}
 	return s.analysis
+}
+
+func (s *Service) newAnalysisService() *AnalysisService {
+	analysis := NewAnalysisService(s.repository, s.clock)
+	analysis.SetSnapshotEnsurer(s.ensureClosedDaySnapshots)
+	// Use the same valuation and FX provider selection as the stored closes.
+	analysis.valueOpening = s.valueHistoricalSnapshot
+	return analysis
 }
 
 // invalidateAnalysis is intentionally best-effort and has no repository

@@ -33,6 +33,7 @@ final class OverviewUITests: XCTestCase {
         }
         struct Trend: Decodable {
             struct Point: Decodable {
+                let localDate: String
                 let complete: Bool
             }
             let points: [Point]
@@ -139,6 +140,133 @@ final class OverviewUITests: XCTestCase {
         }
         XCTAssertGreaterThan(app.windows.firstMatch.frame.width, 800)
         try assertCapturedWindow()
+    }
+
+    @MainActor
+    func testOverviewTrendShortcutsKeepDailyPoints() throws {
+        let evidence = try reference("complete")
+        let app = try runningApp()
+        defer { app.terminate() }
+        let month = app.buttons["overview-preset-1m"]
+        let week = app.buttons["overview-preset-1w"]
+        let quarter = app.buttons["overview-preset-3m"]
+        XCTAssertTrue(month.waitForExistence(timeout: 10))
+        XCTAssertTrue(month.isSelected)
+        let refreshingValuation = app.descendants(matching: .any)["overview-updating-valuation"].firstMatch
+        let refresh = app.buttons["overview-refresh"]
+        let chart = app.descendants(matching: .any)["net-worth-chart"].firstMatch
+        XCTAssertTrue(chart.waitForExistence(timeout: 10))
+        let points = chart.children(matching: .other)
+        let before = points.count
+        XCTAssertGreaterThan(before, 7)
+        let range = app.buttons["overview-range"]
+        let initialRange = range.value as? String
+        let dates = evidence.trend.points.filter(\.complete).map(\.localDate)
+        let weekStart = try XCTUnwrap(dates.suffix(7).first)
+        let weekStartPoint = points.matching(NSPredicate(format: "label BEGINSWITH %@", weekStart)).firstMatch
+        let oldest = try XCTUnwrap(dates.first)
+        let oldestPoint = points.matching(NSPredicate(format: "label BEGINSWITH %@", oldest)).firstMatch
+
+        week.click()
+        XCTAssertTrue(week.isSelected)
+        XCTAssertFalse(refreshingValuation.exists)
+        XCTAssertTrue(refresh.isEnabled)
+        XCTAssertTrue(oldestPoint.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(weekStartPoint.waitForExistence(timeout: 10))
+        XCTAssertEqual(points.count, 7)
+        XCTAssertNotEqual(range.value as? String, initialRange)
+
+        range.click()
+        let previous = app.buttons["Previous period"]
+        XCTAssertTrue(previous.waitForExistence(timeout: 5))
+        previous.click()
+        app.buttons["overview-range-apply"].click()
+        XCTAssertFalse(week.isSelected)
+        XCTAssertFalse(refreshingValuation.exists)
+        XCTAssertTrue(weekStartPoint.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(oldestPoint.waitForExistence(timeout: 10))
+        XCTAssertEqual(points.count, dates.count - 7)
+
+        quarter.click()
+        XCTAssertTrue(quarter.isSelected)
+        XCTAssertFalse(refreshingValuation.exists)
+        XCTAssertTrue(oldestPoint.waitForExistence(timeout: 10))
+        assertTrendDays(app, match: evidence.trend)
+    }
+
+    @MainActor
+    func testReviewFiltersUseToolbarAndApplyDraft() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.buttons["sidebar-reviews"].click()
+        let reviewTab = app.buttons["tasks-sections-review"]
+        XCTAssertTrue(reviewTab.waitForExistence(timeout: 8))
+        reviewTab.click()
+
+        let filters = app.buttons["tasks-review-filters"]
+        let search = app.textFields["review-search"]
+        let searchChip = app.buttons["page-filter-chip-review-search"]
+        XCTAssertTrue(filters.waitForExistence(timeout: 8))
+        XCTAssertFalse(search.exists)
+
+        filters.click()
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        app.typeText("discard-this-draft")
+        XCTAssertEqual(search.value as? String, "discard-this-draft")
+        XCTAssertFalse(searchChip.exists)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(searchChip.exists)
+
+        filters.click()
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        XCTAssertNotEqual(search.value as? String, "discard-this-draft")
+        app.typeText("synthetic-no-matching-investment")
+        XCTAssertEqual(search.value as? String, "synthetic-no-matching-investment")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(searchChip.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["No alerts match these filters."].waitForExistence(timeout: 10))
+
+        filters.click()
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        XCTAssertEqual(search.value as? String, "synthetic-no-matching-investment")
+        app.typeKey(.escape, modifierFlags: [])
+        app.buttons["page-filters-clear"].click()
+        XCTAssertTrue(searchChip.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testReviewSheetsKeepHeaderAndActionsAtTheirEdges() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.buttons["sidebar-reviews"].click()
+        let review = app.buttons["tasks-sections-review"]
+        XCTAssertTrue(review.waitForExistence(timeout: 8))
+        review.click()
+
+        let actions = app.descendants(matching: .any)["tasks-review-actions"].firstMatch
+        XCTAssertTrue(actions.waitForExistence(timeout: 8))
+        for label in ["History", "Ignored investments", "Rules"] {
+            actions.click()
+            let item = app.menuItems[label].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5))
+            item.click()
+
+            let title = app.descendants(matching: .any)["review-management-title"].firstMatch
+            let close = app.buttons["review-management-close"]
+            XCTAssertTrue(title.waitForExistence(timeout: 8))
+            XCTAssertTrue(close.exists)
+            let sheet = app.sheets.firstMatch
+            XCTAssertTrue(sheet.exists)
+            let top = title.frame.minY - sheet.frame.minY
+            let bottom = sheet.frame.maxY - close.frame.maxY
+            XCTAssertTrue((0..<50).contains(top), "\(label) title is \(top) points below the top")
+            XCTAssertTrue((0..<50).contains(bottom), "\(label) action is \(bottom) points above the bottom")
+
+            close.click()
+            XCTAssertTrue(title.waitForNonExistence(timeout: 8))
+        }
     }
 
     @MainActor
@@ -635,6 +763,10 @@ final class OverviewUITests: XCTestCase {
         app.buttons["sidebar-settings"].click()
         let format = app.popUpButtons["settings-timeFormat"]
         XCTAssertTrue(format.waitForExistence(timeout: 8))
+        let settings = app.scrollViews["settings-scroll"]
+        for _ in 0..<4 where format.frame.isEmpty || !settings.frame.contains(format.frame) {
+            settings.scroll(byDeltaX: 0, deltaY: -300)
+        }
         format.click()
         let twelveHour = localized.localizedString(forKey: "catalog.preferences.time.12h", value: nil, table: nil)
         let option = app.menuItems[twelveHour].firstMatch
@@ -958,7 +1090,9 @@ final class OverviewUITests: XCTestCase {
         for key in assetKeys {
             XCTAssertTrue(app.descendants(matching: .any)["overview-composition-row-" + key].firstMatch.exists)
         }
-        label(app, "overview-composition-row-etf", contains: "Provisional")
+        let etfRow = app.descendants(matching: .any)["overview-composition-row-etf"].firstMatch
+        XCTAssertFalse(etfRow.label.contains("Provisional"))
+        XCTAssertFalse((app.buttons["catalog-chart-legend-etf"].value as? String ?? "").contains("Provisional"))
         label(app, "overview-composition-row-collectible", contains: "0.0001")
         label(app, "overview-composition-row-collectible", contains: "0.000037%")
         label(app, "overview-composition-row-receivable", contains: "0.00%")
@@ -990,6 +1124,7 @@ final class OverviewUITests: XCTestCase {
         XCTAssertEqual(actual.split(separator: "\n").count, assetKeys.count + 1)
         XCTAssertTrue(actual.hasPrefix("Category\tAmount\tShare\t"))
         XCTAssertTrue(actual.contains("0.0001 CNY\t0.000037%"))
+        XCTAssertFalse(actual.contains("Provisional"))
 
         let window = app.windows.firstMatch
         if copy.frame.midY > window.frame.midY {

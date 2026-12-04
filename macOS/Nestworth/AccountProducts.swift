@@ -196,7 +196,7 @@ struct AccountProductSheet: View {
             footer
         }
         .padding(20)
-        .frame(minWidth: 360, idealWidth: 540, minHeight: 430, idealHeight: 590)
+        .frame(minWidth: 360, idealWidth: 540, minHeight: 430, idealHeight: 590, alignment: .topLeading)
         .interactiveDismissDisabled(busy || uncertain)
         .task {
             if let selectedID { await load(selectedID) }
@@ -412,11 +412,9 @@ struct AccountProductSheet: View {
     }
 
     private func picker(_ field: String, choice: Binding<String>, choices: [String]) -> some View {
-        LabeledContent(strings.product(field)) {
-            Picker(strings.product(field), selection: choice) {
-                ForEach(choices, id: \.self) { value in Text(strings.product(field + "." + value)).tag(value) }
-            }
-            .labelsHidden().accessibilityIdentifier("account-product-field-" + field)
+        FormPickerRow(title: strings.product(field), selection: choice, options: choices,
+                      accessibilityID: "account-product-field-" + field) {
+            strings.product(field + "." + $0)
         }
     }
 

@@ -30,6 +30,7 @@ struct AppSidebar: View {
     @State private var rowFrames: [SidebarPage: CGRect] = [:]
     @State private var visibleNavigation = CGRect.zero
     @State private var hoveredPage: SidebarPage?
+    @State private var pressedPage: SidebarPage?
     @GestureState private var drag: SidebarDrag?
     @Environment(\.accessibilityShowBorders) private var showControlBorders
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -213,23 +214,24 @@ struct AppSidebar: View {
 
     private func selectionGlass(in frame: CGRect) -> some View {
         let lifted = drag != nil
+        let expanded = lifted || pressedPage == selection
         let translation = drag?.translation ?? .zero
-        let glass: Glass = lifted ? .clear : .regular.tint(palette.selectionFill)
+        let fill = reduceTransparency ? 0.16 : hoveredPage == (drag?.source ?? selection) ? 0.15 : 0.08
         let settle: Animation? = reduceMotion || lifted ? nil : .spring(duration: 0.24, bounce: 0.12)
         return Capsule()
-            .fill(reduceTransparency ? palette.selectionFill : .clear)
-            .glassEffect(reduceTransparency ? .identity : glass.interactive(), in: .capsule)
+            .fill(.primary.opacity(fill))
+            .glassEffect(reduceTransparency ? .identity : .regular.interactive(), in: .capsule)
             .overlay {
                 if palette.increasedContrast {
-                    Capsule().strokeBorder(palette.selectionOutline, lineWidth: 1.25)
+                    Capsule().strokeBorder(.primary.opacity(0.45), lineWidth: 1.25)
                 }
             }
             .opacity(lifted && !reduceTransparency ? 0.62 : 1)
             .frame(width: frame.width, height: frame.height)
-            .scaleEffect(x: lifted && !reduceMotion ? 1.025 : 1, y: lifted && !reduceMotion ? 1.14 : 1)
+            .scaleEffect(x: expanded && !reduceMotion ? 1.025 : 1, y: expanded && !reduceMotion ? 1.07 : 1)
             .offset(x: frame.minX + min(7, max(-7, translation.width * 0.16)),
                     y: frame.minY + translation.height)
-            .animation(settle, value: lifted)
+            .animation(settle, value: expanded)
             .animation(settle, value: selection)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -270,16 +272,16 @@ struct AppSidebar: View {
             WealthHistoryScreen(paths: paths, strings: strings, navigation: historyNavigation,
                                 openLedger: openHistoryLedger, openAccount: openAccount,
                                 openInstrument: openInstrument, openMaintenance: openHistoryMaintenance,
-                                openAssetChanges: openAssetChangesFromHistory, returnToChanges: showAssetChanges)
+                                openAssetChanges: openAssetChangesFromHistory)
         case .assetChanges:
             AssetChangesScreen(paths: paths, strings: strings, navigation: assetChangesNavigation,
                                 openLedger: openAssetChangesLedger, openWealthHistory: openWealthHistoryFromChanges,
-                                returnToHistory: showWealthHistory, openMaintenance: openAssetChangesMaintenance,
-                                openReturns: openReturnsFromChanges, returnToReturns: showReturns)
+                                openMaintenance: openAssetChangesMaintenance,
+                                openReturns: openReturnsFromChanges)
         case .returns:
             ReturnAnalysisScreen(paths: paths, strings: strings, weekStart: windowPreferences.saved?.weekStart ?? "monday",
                                  navigation: returnNavigation, openAssetChanges: openChangesFromReturns,
-                                 returnToAssetChanges: showAssetChanges, openLedger: openReturnsLedger,
+                                 openLedger: openReturnsLedger,
                                  openMaintenance: openAssetChangesMaintenance)
         case .maintenance:
             MaintenanceScreen(paths: paths, strings: strings, navigation: maintenanceNavigation,
@@ -299,10 +301,6 @@ struct AppSidebar: View {
                               openMaintenance: openUpcomingMaintenance)
         }
     }
-
-    private func showReturns() { navigate(.returns) }
-    private func showAssetChanges() { navigate(.assetChanges) }
-    private func showWealthHistory() { navigate(.assetHistory) }
 
     private func openReturnsFromChanges(_ handoff: ReturnAnalysisNavigation.Handoff) {
         navigate(.returns) { returnNavigation.open(handoff) }
@@ -325,7 +323,6 @@ struct AppSidebar: View {
             accountsNavigation.filter = filter
             accountsNavigation.query = ""
             accountsNavigation.selectedID = nil
-            accountsNavigation.showCompactDetail = false
             accountsNavigation.openedDirectly = false
             accountsNavigation.firstVisibleID = nil
         }
@@ -407,7 +404,10 @@ struct AppSidebar: View {
     }
 
     private func showAccountList() {
-        navigate(.accounts) { accountsNavigation.showCompactDetail = false }
+        navigate(.accounts) {
+            accountsNavigation.selectedID = nil
+            accountsNavigation.openedDirectly = false
+        }
     }
 
     private func selectAccount(_ id: String, _ name: String) {
@@ -420,7 +420,7 @@ struct AppSidebar: View {
     }
 
     private func selectInstrument(_ id: String) {
-        guard selection != .investments || !investmentNavigation.showDetail || investmentNavigation.selectedID != id else { return }
+        guard selection != .investments || investmentNavigation.selectedID != id else { return }
         navigate(.investments) {
             investmentNavigation.detailTab = .holdings
             investmentNavigation.range = "1y"
@@ -441,7 +441,10 @@ struct AppSidebar: View {
     }
 
     private func openChecks(_ route: ChecksRoute) {
-        navigate(.reviews) { checksNavigation.route = route }
+        navigate(.reviews) {
+            if route.section != checksNavigation.route.section { checksNavigation.reviewSelection = nil }
+            checksNavigation.route = route
+        }
     }
 
     private func openAccountReconciliation(_ account: String, _ session: String?) {
@@ -522,12 +525,12 @@ struct AppSidebar: View {
         switch page {
         case .overview:
             return NavigationVisit(.page(page), restore: navigationSnapshot(overviewNavigation,
-                \.range, \.shortcut, \.selectedDay, \.trendTable, \.grain, \.allocationExpanded,
+                \.trendSelection, \.selectedDay, \.trendTable, \.allocationExpanded,
                 \.allocationTable, \.allocationNode, \.composition, \.breakdown, \.scrollSection))
         case .accounts:
             let state = accountsNavigation
-            return NavigationVisit(.accounts(state.showCompactDetail ? state.selectedID : nil, state.filter),
-                restore: navigationSnapshot(state, \.selectedID, \.showCompactDetail, \.firstVisibleID, \.query,
+            return NavigationVisit(.accounts(state.selectedID, state.filter),
+                restore: navigationSnapshot(state, \.selectedID, \.firstVisibleID, \.query,
                                             \.filter, \.groupByInstitution, \.openedDirectly, \.detailScrollID, \.cashHistoryOpen))
         case .transactions:
             let state = ledgerNavigation
@@ -536,25 +539,25 @@ struct AppSidebar: View {
                                             \.scrollID, \.activityKinds, \.range))
         case .investments:
             let state = investmentNavigation
-            return NavigationVisit(.investment(state.showDetail ? state.selectedID : nil, state.accountID, state.viewTab),
-                restore: navigationSnapshot(state, \.selectedID, \.accountID, \.search, \.includeClosed, \.showDetail,
+            return NavigationVisit(.investment(state.selectedID, state.accountID, state.viewTab),
+                restore: navigationSnapshot(state, \.selectedID, \.accountID, \.search, \.includeClosed,
                                             \.sort, \.detailTab, \.range, \.scrollID, \.viewTab, \.catalogSearch, \.showArchivedInstruments, \.performancePeriod,
                                             \.portfolioRange, \.portfolioShortcut, \.portfolioDay, \.portfolioScrollID))
         case .assetHistory:
             let state = historyNavigation
             return NavigationVisit(.wealth(state.day, state.range),
                 restore: navigationSnapshot(state, \.day, \.comparison, \.range, \.dimension, \.category,
-                                            \.role, \.expanded, \.changesOnly, \.scrollID, \.canReturnToChanges))
+                                            \.role, \.expanded, \.changesOnly, \.scrollID))
         case .assetChanges:
             let state = assetChangesNavigation
             return NavigationVisit(.analysis(page, state.query),
                 restore: navigationSnapshot(state, \.query, \.mode, \.categoryType, \.metric, \.granularity,
-                                            \.scrollID, \.selectedShortcut, \.canReturnToHistory))
+                                            \.scrollID, \.selectedShortcut, \.preservesReturnsRange))
         case .returns:
             let state = returnNavigation
             return NavigationVisit(.analysis(page, state.query),
                 restore: navigationSnapshot(state, \.query, \.mode, \.trendDisplay, \.month, \.yearView,
-                                            \.calendarMetric, \.trendDay, \.contribution, \.shortcut, \.scrollID))
+                                            \.trendDay, \.contribution, \.shortcut, \.scrollID))
         case .maintenance:
             let state = maintenanceNavigation
             let history = state.marketHistory
@@ -627,7 +630,7 @@ struct AppSidebar: View {
                 } label: {
                     Label {
                         HStack(spacing: 6) {
-                            Text(title)
+                            Text(title).foregroundStyle(selected ? palette.accent : Color.primary)
                             if count > 0 {
                                 Spacer(minLength: 2)
                                 Text(count > 99 ? "99+" : strings.count(count))
@@ -657,15 +660,17 @@ struct AppSidebar: View {
                         .contentShape(rowShape)
                         .overlay {
                             if showControlBorders {
-                                rowShape.strokeBorder(selected ? palette.selectionOutline : Color.secondary)
+                                rowShape.strokeBorder(selected ? Color.primary.opacity(0.45) : .secondary)
                                     .allowsHitTesting(false)
                                     .accessibilityHidden(true)
                             }
                         }
                 }
                 .buttonStyle(SidebarRowFeedback(hovered: hoveredPage == page, selected: selected,
-                                                dragging: drag != nil, reduceMotion: reduceMotion,
-                                                highlight: palette.accent))
+                                                dragging: drag != nil, reduceMotion: reduceMotion) { pressed in
+                    if pressed { pressedPage = page }
+                    else if pressedPage == page { pressedPage = nil }
+                })
                 .onHover { inside in
                     if inside { hoveredPage = page }
                     else if hoveredPage == page { hoveredPage = nil }
@@ -737,24 +742,25 @@ private struct SidebarRowFeedback: ButtonStyle {
     let selected: Bool
     let dragging: Bool
     let reduceMotion: Bool
-    let highlight: Color
+    let onPressChanged: (Bool) -> Void
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = isEnabled && configuration.isPressed && !dragging
         let hovering = isEnabled && hovered && !dragging
-        let opacity = pressed ? 0.17 : hovering ? (selected ? 0.07 : 0.10) : 0
+        let opacity = selected ? 0 : pressed ? 0.15 : hovering ? 0.08 : 0
         return configuration.label
             .background {
                 Capsule()
-                    .fill(highlight.opacity(opacity))
+                    .fill(.primary.opacity(opacity))
                     .scaleEffect(x: pressed && !reduceMotion ? 1.025 : 1,
-                                 y: pressed && !reduceMotion ? 1.09 : 1)
+                                 y: pressed && !reduceMotion ? 1.07 : 1)
                     .animation(reduceMotion || dragging ? nil : .easeOut(duration: 0.13), value: pressed)
                     .animation(reduceMotion || dragging ? nil : .easeOut(duration: 0.13), value: hovering)
                     .transaction { if dragging { $0.animation = nil } }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
+            .onChange(of: pressed) { _, pressed in onPressChanged(pressed) }
     }
 }
 

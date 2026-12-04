@@ -1,9 +1,15 @@
 import Foundation
 
 struct WealthHistoryContext: Decodable, Sendable {
+    struct AccountIcon: Decodable, Sendable {
+        let key, accountType: String
+        let institutionId: String?
+    }
+
     let timezone, originDate, today, lastClosedDate: String
     let defaultDate, defaultFrom, defaultTo: String?
     let maxSeriesDays: Int
+    let accountIcons: [String: AccountIcon]
 
     var dates: LedgerCalendar? { TimeZone(identifier: timezone).map(LedgerCalendar.init(timeZone:)) }
     var closedDays: ClosedRange<String>? {

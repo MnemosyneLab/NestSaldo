@@ -177,7 +177,7 @@ func TestIncompleteCashSnapshotHealthIdentifiesEachCurrency(t *testing.T) {
 		}
 		labels[issue.Label]++
 	}
-	if labels["USD"] != 2 || labels["EUR"] != 2 || labels["SGD"] != 2 || len(issues) != 6 {
-		t.Fatalf("cash snapshot issues should identify each currency on both days: %+v", issues)
+	if labels["USD"] != 0 || labels["EUR"] != 2 || labels["SGD"] != 2 || len(issues) != 4 {
+		t.Fatalf("cash snapshot issues should identify only currencies missing FX on both days: %+v", issues)
 	}
 }

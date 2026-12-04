@@ -8,6 +8,10 @@ enum MainPageLayout {
 }
 
 struct FullWidthDisclosureStyle: DisclosureGroupStyle {
+    static let indicatorWidth: CGFloat = 13
+    static let indicatorSpacing: CGFloat = 8
+    static var labelInset: CGFloat { indicatorWidth + indicatorSpacing }
+
     var accessibilityID = ""
 
     func makeBody(configuration: Configuration) -> some View {
@@ -41,11 +45,11 @@ struct FullWidthDisclosureHeader<Label: View>: View {
         Button {
             isExpanded.toggle()
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: FullWidthDisclosureStyle.indicatorSpacing) {
                 Image(systemName: isExpanded ? "chevron.down" : "chevron.forward")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 13)
+                    .frame(width: FullWidthDisclosureStyle.indicatorWidth)
                     .accessibilityHidden(true)
                 label()
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -73,21 +77,12 @@ struct FullWidthDisclosureHeader<Label: View>: View {
 
 enum ProductTone {
     case success, warning, loss, neutral
-
-    func color(in scheme: ColorScheme) -> Color {
-        switch self {
-        case .success:
-            scheme == .dark ? Color(red: 0.41, green: 0.78, blue: 0.73) : Color(red: 0.10, green: 0.42, blue: 0.40)
-        case .warning: scheme == .dark ? .orange : Color(red: 0.58, green: 0.31, blue: 0.05)
-        case .loss: scheme == .dark ? .pink : Color(red: 0.67, green: 0.14, blue: 0.24)
-        case .neutral: .secondary
-        }
-    }
 }
 
 struct PageHeader<Actions: View>: View {
     let title: String
     var subtitle: String? = nil
+    var artwork: EntityIcon.Artwork? = nil
     @ViewBuilder var actions: () -> Actions
 
     var body: some View {
@@ -107,7 +102,12 @@ struct PageHeader<Actions: View>: View {
 
     private var heading: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            HStack(spacing: 8) {
+                if let artwork {
+                    EntityIcon(artwork: artwork)
+                }
+                Text(title).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            }
             if let subtitle {
                 Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
             }
@@ -164,11 +164,11 @@ struct StatusBadge: View {
     let label: String
     let symbol: String
     let tone: ProductTone
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.themePalette) private var palette
 
     var body: some View {
         Label(label, systemImage: symbol)
-            .foregroundStyle(tone.color(in: colorScheme))
+            .foregroundStyle(palette.textTone(tone))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
     }
@@ -197,25 +197,38 @@ struct ProductStateView<Actions: View>: View {
 
 struct EntityIcon: View {
     enum Artwork {
-        case brand(Image)
-        case symbol(String)
+        case brand(Image, background: Color = .clear)
+        case symbol(String, tint: Color = .secondary)
         case emoji(String)
         case initials(String)
     }
 
     let artwork: Artwork
+    var size: CGFloat = 26
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        Group {
+        ZStack {
             switch artwork {
-            case let .brand(image): image.resizable().scaledToFit()
-            case let .symbol(name): Image(systemName: name)
-            case let .emoji(value): Text(value)
-            case let .initials(value): Text(String(value.prefix(2))).font(.caption.weight(.semibold))
+            case let .brand(image, background):
+                background
+                image.resizable().scaledToFit().padding(size * 0.10)
+            case let .symbol(name, tint):
+                tint.opacity(scheme == .dark ? 0.24 : 0.16)
+                Image(systemName: name)
+                    .font(.system(size: size * 0.53, weight: .medium))
+                    .foregroundStyle(contrast == .increased ? Color.primary : tint)
+            case let .emoji(value):
+                Rectangle().fill(.quaternary)
+                Text(value)
+            case let .initials(value):
+                Rectangle().fill(.quaternary)
+                Text(String(value.prefix(2))).font(.caption.weight(.semibold))
             }
         }
-        .frame(width: 25, height: 25)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+        .frame(width: size, height: size)
+        .clipShape(.rect(cornerRadius: size / 3))
         .accessibilityHidden(true)
     }
 }

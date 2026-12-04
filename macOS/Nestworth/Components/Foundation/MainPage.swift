@@ -40,7 +40,70 @@ struct PageBackAction {
     var belowWidth: CGFloat? = nil
     var closesOnEscape = false
     var replacesPageActions = false
+    var splitCloseID: String? = nil
     let action: () -> Void
+}
+
+enum ListDetailLayout {
+    case listSidebar(width: CGFloat, minimumDetailWidth: CGFloat)
+    case detailSidebar(width: CGFloat, minimumListWidth: CGFloat)
+
+    static let workspace = Self.listSidebar(width: 340, minimumDetailWidth: 360)
+
+    var splitWidth: CGFloat {
+        switch self {
+        case let .listSidebar(width, minimum), let .detailSidebar(width, minimum): width + minimum + 1
+        }
+    }
+
+    func listWidth(in width: CGFloat) -> CGFloat {
+        switch self {
+        case let .listSidebar(listWidth, _): listWidth
+        case let .detailSidebar(detailWidth, _): width - detailWidth - 1
+        }
+    }
+}
+
+/// Keep the list mounted while inspecting an item so closing the detail
+/// restores the same list, including its filters and scroll position.
+struct ListDetailView<Items: View, Detail: View>: View {
+    let layout: ListDetailLayout
+    let back: PageBackAction?
+    let accessibilityID: String
+    @ViewBuilder let items: (CGFloat) -> Items
+    @ViewBuilder let detail: (Bool) -> Detail
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            let split = back != nil && width >= layout.splitWidth
+            let overlay = back != nil && !split
+            let listWidth = split ? layout.listWidth(in: width) : width
+            ZStack {
+                HStack(spacing: 0) {
+                    items(listWidth).frame(width: listWidth)
+                    if split {
+                        Divider()
+                        detail(false)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier(accessibilityID + "-pane")
+                    }
+                }
+                .disabled(overlay)
+                .accessibilityHidden(overlay)
+                .allowsHitTesting(!overlay)
+
+                if overlay {
+                    detail(true)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color(nsColor: .underPageBackgroundColor))
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier(accessibilityID + "-overlay")
+                }
+            }
+        }
+    }
 }
 
 struct AppliedPageFilter: Identifiable {
@@ -217,7 +280,8 @@ private struct MainPage<Content: View, Actions: View>: View {
     }
 
     private var showsPageActions: Bool {
-        Actions.self != EmptyView.self && visibleBack?.replacesPageActions != true
+        (Actions.self != EmptyView.self || (visibleBack == nil && back?.splitCloseID != nil))
+            && visibleBack?.replacesPageActions != true
     }
 
     // At minimum width, AppKit can repeatedly invalidate hosted toolbar items
@@ -312,7 +376,18 @@ private struct MainPage<Content: View, Actions: View>: View {
 
     private var pageActions: some View {
         GlassEffectContainer(spacing: 7) {
-            HStack(spacing: 7) { actions }
+            HStack(spacing: 7) {
+                actions
+                if let back, visibleBack == nil, let id = back.splitCloseID {
+                    Button(action: back.action) {
+                        PageActionLabel(title: back.title, symbol: "xmark", iconOnly: true)
+                    }
+                    .tint(nil)
+                    .keyboardShortcut(back.closesOnEscape ? .cancelAction : nil)
+                    .help(back.title)
+                    .accessibilityIdentifier(id)
+                }
+            }
                 .fixedSize()
                 .environment(\.isPageAction, true)
                 .buttonStyle(PageActionButtonStyle())

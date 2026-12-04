@@ -9,7 +9,7 @@ struct ChecksReview: View {
     let paths: LedgerPaths
     let strings: AppLocalization
     @ObservedObject var navigation: ChecksNavigation
-    let split: Bool
+    let detailBack: PageBackAction?
     let openInstrument, openReturns: (String) -> Void
 
     @State private var filtered = ChecksRead<Page>.idle
@@ -50,7 +50,6 @@ struct ChecksReview: View {
         .init(filter: navigation.reviewFilter, cursor: navigation.reviewCursors.last ?? "",
               revision: navigation.reviewRevision, reload: reload)
     }
-    private let statuses = ["unignored", "all", "pending", "acknowledged", "ignored", "unknown", "confirming", "paused", "coverage"]
     private var read: ChecksRead<Page> {
         guard query.defaults else { return filtered }
         switch navigation.reviews {
@@ -63,24 +62,22 @@ struct ChecksReview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            filterBar
             if navigation.reviewing { ProgressView(strings.review("refresh")).controlSize(.small) }
             if let problem = navigation.reviewIssue ?? notice {
                 Label(problem, systemImage: "info.circle").font(.callout).accessibilityIdentifier("review-feedback")
             }
 
-            if split {
-                HSplitView {
-                    list.frame(minWidth: 300, idealWidth: 350)
-                    detail.frame(minWidth: 345, maxWidth: .infinity).padding(.leading, 12)
-                }
-            } else if navigation.reviewSelection != nil {
-                Button(strings.reconciliation("back"), systemImage: "chevron.left") { navigation.reviewSelection = nil }
-                    .buttonStyle(.link).keyboardShortcut(.cancelAction)
-                detail
-            } else {
+            ListDetailView(layout: .workspace, back: detailBack, accessibilityID: "review-detail") { _ in
                 list
+            } detail: { compact in
+                detail.padding(.leading, compact ? 0 : 12)
             }
+        }
+        .onChange(of: navigation.reviewFilter) {
+            navigation.reviewCursors = [""]
+            navigation.reviewSelection = nil
+            filtered = .idle
+            notice = nil
         }
         .task(id: query) { await load(query) }
         .sheet(item: $evidence) { rule in
@@ -98,42 +95,6 @@ struct ChecksReview: View {
                 ReviewIgnoreSheet(paths: paths, strings: strings, item: item) { changed() }
             }
         }
-    }
-
-    private var filterBar: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) { statusPicker.fixedSize(); typePicker.fixedSize(); search }
-            VStack(alignment: .leading, spacing: 6) {
-                HStack { statusPicker; typePicker }
-                search
-            }
-        }
-        .onChange(of: navigation.reviewFilter) {
-            navigation.reviewCursors = [""]
-            navigation.reviewSelection = nil
-            filtered = .idle
-            notice = nil
-        }
-    }
-    private var statusPicker: some View {
-        Picker(strings.review("statusFilter"), selection: $navigation.reviewFilter.status) {
-            ForEach(statuses, id: \.self) { value in Text(strings.review("status." + value)).tag(value) }
-        }
-        .labelsHidden().accessibilityLabel(strings.review("statusFilter")).accessibilityIdentifier("review-status")
-    }
-    private var typePicker: some View {
-        Picker(strings.review("typeFilter"), selection: $navigation.reviewFilter.instrumentType) {
-            Text(strings.review("allTypes")).tag("")
-            ForEach(["stock", "etf", "mutual_fund", "bank_investment_product", "bond", "precious_metal", "crypto", "other"], id: \.self) {
-                Text(strings.review("types." + $0)).tag($0)
-            }
-        }
-        .labelsHidden().accessibilityLabel(strings.review("typeFilter")).accessibilityIdentifier("review-instrument-type")
-    }
-    private var search: some View {
-        TextField(strings.review("search"), text: $navigation.reviewFilter.query)
-            .textFieldStyle(.roundedBorder).frame(minWidth: 115, maxWidth: 270)
-            .accessibilityIdentifier("review-search")
     }
 
     private var list: some View {
@@ -303,7 +264,6 @@ struct ChecksReview: View {
         do {
             var filter = query.filter
             filter.query = filter.query.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !filter.query.isEmpty { try await Task.sleep(for: .milliseconds(180)) }
             if filter.status == "coverage" { filter.status = "all" }
             let request = ChecksClient.AlertRequest(filter: filter, cursor: query.cursor)
             let result: Page

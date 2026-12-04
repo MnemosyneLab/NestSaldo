@@ -41,7 +41,7 @@ extension AppLocalization {
 @MainActor
 final class ReturnAnalysisNavigation: ObservableObject {
     enum Mode: String, CaseIterable {
-        case trend, calendar, contribution
+        case calendar, trend, contribution
     }
 
     struct Handoff {
@@ -51,17 +51,15 @@ final class ReturnAnalysisNavigation: ObservableObject {
 
     @Published var context: ReturnAnalysisContext?
     @Published var query = AssetChangesQuery(from: "", to: "")
-    @Published var mode = Mode.trend
+    @Published var mode = Mode.calendar
     @Published var trendDisplay = "cumulative_amount"
     @Published var month = ""
     @Published var yearView = false
-    @Published var calendarMetric = ReturnCalendarValue.Metric.amount
     @Published var selectedDay: String?
     @Published var trendDay: String?
     @Published var contribution = ReturnContributionSelection()
     @Published var shortcut: String?
     @Published var scrollID: String?
-    @Published private(set) var canReturnToAssetChanges = false
     @Published private(set) var hasAppliedRange = false
 
     private var paths: LedgerPaths?
@@ -90,17 +88,15 @@ final class ReturnAnalysisNavigation: ObservableObject {
         self.paths = paths
         context = nil
         query = pendingAccount ?? AssetChangesQuery(from: "", to: "")
-        mode = .trend
+        mode = .calendar
         trendDisplay = "cumulative_amount"
         month = ""
         yearView = false
-        calendarMetric = .amount
         selectedDay = nil
         trendDay = nil
         contribution = ReturnContributionSelection()
         shortcut = nil
         scrollID = nil
-        canReturnToAssetChanges = pending != nil
         hasAppliedRange = false
     }
 
@@ -126,7 +122,6 @@ final class ReturnAnalysisNavigation: ObservableObject {
 
     func openAccount(_ id: String, range: WealthHistoryRange?) {
         pending = nil
-        canReturnToAssetChanges = false
         let scoped = AssetChangesQuery.account(id, range: range, context: context?.catalog)
         apply(.init(query: scoped))
         contribution = ReturnContributionSelection()
@@ -136,7 +131,6 @@ final class ReturnAnalysisNavigation: ObservableObject {
 
     func openInstrument(_ id: String) {
         pending = nil
-        canReturnToAssetChanges = false
         let dates = context?.catalog.defaultRange
         let scoped = AssetChangesQuery(from: dates?.from ?? "", to: dates?.to ?? "", instrumentId: id)
         apply(.init(query: scoped))
@@ -147,7 +141,6 @@ final class ReturnAnalysisNavigation: ObservableObject {
 
     func open(_ handoff: Handoff) {
         pendingAccount = nil
-        canReturnToAssetChanges = true
         if context != nil { apply(handoff) }
         else { pending = handoff }
     }
@@ -200,6 +193,7 @@ final class ReturnAnalysisNavigation: ObservableObject {
     }
 
     func leaveCalendar() {
+        if query.from.isEmpty, !hasAppliedRange { setRange(context?.catalog.defaultRange) }
         if !query.from.isEmpty { hasAppliedRange = true }
     }
 
@@ -217,7 +211,6 @@ struct ReturnAnalysisScreen: View {
     let weekStart: String
     @ObservedObject var navigation: ReturnAnalysisNavigation
     let openAssetChanges: (AssetChangesQuery) -> Void
-    let returnToAssetChanges: () -> Void
     let openLedger: (ReturnAnalysisContributionItem.HistoryHint) -> Void
     let openMaintenance: (WealthHistoryRange) -> Void
 
@@ -330,7 +323,7 @@ struct ReturnAnalysisScreen: View {
                             ReturnAnalysisCalendar(paths: paths, query: navigation.calendarQuery, strings: strings, context: context,
                                                    revision: summaryRevision, weekStart: weekStart,
                                                    month: $navigation.month, yearView: $navigation.yearView,
-                                                   metric: $navigation.calendarMetric, selectedDay: $navigation.selectedDay,
+                                                   selectedDay: $navigation.selectedDay,
                                                    applyRange: navigation.selectCalendarRange, displayRange: navigation.showCalendarRange,
                                                    openDay: { date, query in openDay(date, query) })
                         } else if let query = navigation.readyQuery {
@@ -356,13 +349,6 @@ struct ReturnAnalysisScreen: View {
     private func heading(_ catalog: AssetChangesContext) -> some View {
         let query = navigation.query
         return VStack(alignment: .leading, spacing: 5) {
-            if navigation.canReturnToAssetChanges {
-                Button(action: returnToAssetChanges) {
-                    Label(strings.performance("backToAssetChanges"), systemImage: "chevron.left")
-                }
-                .buttonStyle(.link)
-                .accessibilityIdentifier("return-analysis-back-asset")
-            }
             if !query.from.isEmpty {
                 HStack(alignment: .firstTextBaseline) {
                     Text(strings.assetPeriod(query.range)).font(.headline)
@@ -467,15 +453,19 @@ struct ReturnAnalysisScreen: View {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: 24) {
                         headlineMetric(strings.performance("returnRate"), strings.performanceRate(summary.returnRate),
-                                       help: summary.returnRate, detail: rateDetail, id: "rate")
+                                       help: summary.returnRate, detail: rateDetail, id: "rate",
+                                       tone: MoneyText.changeTone(for: summary.returnRate))
                         headlineMetric(strings.performance("returnAmount"), strings.assetAmount(summary.returnAmount, signed: true),
-                                       help: exact(summary.returnAmount), detail: amountDetail, id: "amount")
+                                       help: exact(summary.returnAmount), detail: amountDetail, id: "amount",
+                                       font: .financialAmount(.title2), tone: MoneyText.changeTone(summary.returnAmount))
                     }
                     VStack(alignment: .leading, spacing: 9) {
                         compactMetric(strings.performance("returnRate"), strings.performanceRate(summary.returnRate),
-                                      help: summary.returnRate, detail: rateDetail, id: "rate")
+                                      help: summary.returnRate, detail: rateDetail, id: "rate",
+                                      tone: MoneyText.changeTone(for: summary.returnRate))
                         compactMetric(strings.performance("returnAmount"), strings.assetAmount(summary.returnAmount, signed: true),
-                                      help: exact(summary.returnAmount), detail: amountDetail, id: "amount")
+                                      help: exact(summary.returnAmount), detail: amountDetail, id: "amount",
+                                      tone: MoneyText.changeTone(summary.returnAmount))
                     }
                 }
                 HStack(spacing: 6) {
@@ -515,7 +505,7 @@ struct ReturnAnalysisScreen: View {
                             AlternatingRows(contributors) { contributor in
                                 let label = navigation.context?.catalog.instrumentName(contributor.key) ??
                                     (contributor.key == "cash" ? strings.asset("cash") : contributor.label)
-                                LabeledContent(label, value: strings.assetAmount(contributor.amount, signed: true))
+                                DetailFactRow(label: label) { strings.signedAssetAmount(contributor.amount) }
                             }
                         }
                         .font(.callout).monospacedDigit()
@@ -553,10 +543,11 @@ struct ReturnAnalysisScreen: View {
         }
     }
 
-    private func headlineMetric(_ name: String, _ value: String, help: String?, detail: String?, id: String) -> some View {
+    private func headlineMetric(_ name: String, _ value: String, help: String?, detail: String?, id: String,
+                                font: Font = .title2.weight(.semibold).monospacedDigit(), tone: ProductTone? = nil) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(name).font(.callout).foregroundStyle(.secondary)
-            Text(value).font(.title2.weight(.semibold)).monospacedDigit()
+            Text(value).font(font).financialValueTone(tone)
                 .help(help ?? detail ?? name)
                 .textSelection(.enabled)
             if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
@@ -567,9 +558,10 @@ struct ReturnAnalysisScreen: View {
         .accessibilityIdentifier("return-analysis-" + id)
     }
 
-    private func compactMetric(_ name: String, _ value: String, help: String?, detail: String?, id: String) -> some View {
+    private func compactMetric(_ name: String, _ value: String, help: String?, detail: String?, id: String,
+                               tone: ProductTone? = nil) -> some View {
         LabeledContent {
-            Text(value).font(.headline).monospacedDigit().help(help ?? detail ?? name)
+            Text(value).font(.headline).monospacedDigit().financialValueTone(tone).help(help ?? detail ?? name)
         } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(name)
@@ -691,7 +683,8 @@ struct ReturnDayInspector: View {
             .padding(16)
             .accessibilityIdentifier("return-day-to-asset")
         }
-        .frame(minWidth: 340, idealWidth: 500, maxWidth: 565, minHeight: 310, idealHeight: 490, maxHeight: 585)
+        .frame(minWidth: 340, idealWidth: 500, maxWidth: 565,
+               minHeight: 310, idealHeight: 490, maxHeight: 585, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("return-day-inspector")
         .task(id: revision) { await load() }
@@ -699,19 +692,22 @@ struct ReturnDayInspector: View {
 
     @ViewBuilder
     private func evidence(_ day: ReturnAnalysisDay) -> some View {
-        LabeledContent(strings.performance("returnAmount")) {
-            Text(strings.assetAmount(day.returnAmount, signed: true)).monospacedDigit()
+        DetailFactRow(label: strings.performance("returnAmount")) {
+            strings.signedAssetAmount(day.returnAmount)
                 .help(day.returnAmount.map { $0.amount + " " + $0.currency } ?? strings.text(.unavailable))
                 .accessibilityIdentifier("return-day-amount")
         }
+        .padding(.horizontal, 5)
         if day.amountStatus != "complete" {
             Text(strings.performanceAmountStatus(day.amountStatus)).font(.caption).foregroundStyle(.secondary)
         }
-        LabeledContent(strings.performance("dailyRate")) {
+        DetailFactRow(label: strings.performance("dailyRate")) {
             Text(strings.performanceRate(day.returnRate)).monospacedDigit()
+                .financialValueTone(MoneyText.changeTone(for: day.returnRate))
                 .help(day.returnRate ?? strings.text(.unavailable))
                 .accessibilityIdentifier("return-day-rate")
         }
+        .padding(.horizontal, 5)
         if day.returnRate == nil {
             Text(strings.performanceRateReason(day.rateMissingReason, rated: day.ratedDays, total: day.totalDays))
                 .font(.caption).foregroundStyle(.secondary)
@@ -726,14 +722,21 @@ struct ReturnDayInspector: View {
             Text(strings.performance("forcedValuation")).font(.caption).foregroundStyle(.secondary)
         }
         Divider()
-        LabeledContent(strings.performance("beginning"), value: strings.assetAmount(day.beginningInvestedValue))
-        LabeledContent(strings.performance("ending"), value: strings.assetAmount(day.endingInvestedValue))
+        Group {
+            DetailFactRow(label: strings.performance("beginning")) {
+                Text(strings.assetAmount(day.beginningInvestedValue))
+            }
+            DetailFactRow(label: strings.performance("ending")) {
+                Text(strings.assetAmount(day.endingInvestedValue))
+            }
+        }
+        .monospacedDigit()
+        .padding(.horizontal, 5)
         if let components = day.composition, !components.isEmpty {
             Text(strings.performance("components")).font(.headline).accessibilityAddTraits(.isHeader)
             AlternatingRows(components) { value in
-                LabeledContent(strings.performanceLabel("component", value.component, fallback: strings.performance("otherComponent")),
-                               value: strings.assetAmount(value.amount, signed: true))
-                    .monospacedDigit()
+                let label = strings.performanceLabel("component", value.component, fallback: strings.performance("otherComponent"))
+                DetailFactRow(label: label) { strings.signedAssetAmount(value.amount).monospacedDigit() }
             }
         }
         if let contributors = day.contributors, !contributors.isEmpty {
@@ -741,8 +744,7 @@ struct ReturnDayInspector: View {
             AlternatingRows(contributors) { value in
                 let fallback = value.key == "cash" ? strings.asset("cash") : value.label
                 let label = catalog.instrumentName(value.key) ?? catalog.accountName(value.key) ?? fallback
-                LabeledContent(label, value: strings.assetAmount(value.amount, signed: true))
-                    .monospacedDigit()
+                DetailFactRow(label: label) { strings.signedAssetAmount(value.amount).monospacedDigit() }
             }
         }
         if let issues = day.issues, !issues.isEmpty {

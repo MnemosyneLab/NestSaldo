@@ -9,7 +9,6 @@ extension AppLocalization {
 @MainActor
 final class AccountsNavigation: ObservableObject {
     @Published var selectedID: String?
-    @Published var showCompactDetail = false
     @Published var firstVisibleID: String?
     @Published var detailScrollID: String?
     @Published var cashHistoryOpen = false
@@ -25,7 +24,6 @@ final class AccountsNavigation: ObservableObject {
         }
         selectedID = id
         openedDirectly = directly
-        showCompactDetail = true
     }
 }
 
@@ -134,20 +132,10 @@ struct AccountsScreen: View {
     var body: some View {
         Group {
             if let paths {
-                GeometryReader { geometry in
-                    let compact = geometry.size.width < MainPageLayout.compactWidth
-                    if compact && navigation.showCompactDetail && navigation.selectedID != nil {
-                        detailPane
-                    } else {
-                        HStack(spacing: 0) {
-                            listPane
-                                .frame(width: compact ? nil : min(340, max(270, geometry.size.width * 0.35)))
-                            if !compact {
-                                Divider()
-                                detailPane
-                            }
-                        }
-                    }
+                ListDetailView(layout: .workspace, back: detailBack, accessibilityID: "account-detail") { _ in
+                    listPane
+                } detail: { _ in
+                    detailPane
                 }
                 .task(id: listQuery) { await readList(paths, query: listQuery) }
                 .task(id: detailQuery) { await readDetail(paths, query: detailQuery) }
@@ -219,9 +207,10 @@ struct AccountsScreen: View {
     }
 
     private var detailBack: PageBackAction? {
-        guard navigation.showCompactDetail && navigation.selectedID != nil else { return nil }
-        return PageBackAction(title: strings.account("backToList"), id: "account-detail-back",
-                              belowWidth: MainPageLayout.compactWidth, action: showAccountList)
+        guard navigation.selectedID != nil else { return nil }
+        return PageBackAction(title: strings.catalog("catalog.closeDetail"), id: "account-detail-back",
+                              belowWidth: ListDetailLayout.workspace.splitWidth, closesOnEscape: true,
+                              replacesPageActions: true, splitCloseID: "account-detail-close", action: showAccountList)
     }
 
     private var searchTerms: [Substring] { navigation.query.split(whereSeparator: \.isWhitespace) }
@@ -318,22 +307,16 @@ struct AccountsScreen: View {
 
     private func accountRow(_ row: LedgerAccountRow) -> some View {
         let selected = row.id == navigation.selectedID
+        let artwork = DirectoryIcons.artwork(row.displayIconKey,
+                                             kind: .account(type: row.account.accountType, institutionID: row.account.institutionId))
         return Button {
             selectAccount(row.id, row.account.name)
         } label: {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 8) {
-                    EntityIcon(artwork: artwork(row.account))
-                    accountName(row).frame(minWidth: 140, alignment: .leading)
-                    Spacer(minLength: 6)
+            HStack(spacing: 8) {
+                EntityIcon(artwork: artwork)
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    accountName(row).frame(maxWidth: .infinity, alignment: .leading)
                     accountAmount(row)
-                }
-                HStack(alignment: .top, spacing: 8) {
-                    EntityIcon(artwork: artwork(row.account))
-                    VStack(alignment: .leading, spacing: 5) {
-                        accountName(row).frame(maxWidth: .infinity, alignment: .leading)
-                        accountAmount(row).frame(maxWidth: .infinity, alignment: .trailing)
-                    }
                 }
             }
             .padding(.horizontal, 9).padding(.vertical, 7)
@@ -362,10 +345,13 @@ struct AccountsScreen: View {
             if row.account.archived {
                 Text(strings.account("archived")).font(.caption).foregroundStyle(.secondary)
             } else {
-                let native = row.displayValue?.value
-                let headline = native ?? row.baseValue
+                let liability = row.account.liability
+                let native = row.displayValue?.value?.signedAccountValue(liability: liability)
+                let base = row.baseValue?.signedAccountValue(liability: liability)
+                let headline = native ?? base
                 Text(headline?.display(strings) ?? strings.text(.notAvailableMark)).monospacedDigit()
-                if let base = row.baseValue, let native, base.currency != native.currency {
+                    .financialValueTone(liability ? MoneyText.changeTone(headline) : nil)
+                if let base, let native, base.currency != native.currency {
                     Text(base.display(strings)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
                 }
                 if !row.complete {
@@ -421,28 +407,29 @@ struct AccountsScreen: View {
 
     private var filterPane: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TextField(strings.account("search"), text: $searchDraft)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityIdentifier("accounts-search")
-            Toggle(strings.account("showArchived"), isOn: $filterDraft.includeArchived)
-                .accessibilityIdentifier("accounts-show-archived")
-            if let options {
-                filterEntity("member", entries: options.members, selection: $filterDraft.memberId)
-                filterEntity("institution", entries: options.institutions, selection: $filterDraft.institutionId)
-                filterEntity("group", entries: options.groups, selection: $filterDraft.groupId)
-                Picker(strings.account("type"), selection: $filterDraft.accountType) {
-                    Text(strings.account("all")).tag(nil as String?)
-                    ForEach(options.accountTypes, id: \.self) { type in
-                        Text(strings.account("type." + type)).tag(Optional(type))
+            ResponsiveFormRows {
+                VStack(alignment: .leading, spacing: 9) {
+                    LabeledContent(strings.account("search")) {
+                        TextField(strings.account("search"), text: $searchDraft)
+                            .labelsHidden().accessibilityIdentifier("accounts-search")
+                    }
+                    Toggle(strings.account("showArchived"), isOn: $filterDraft.includeArchived)
+                        .labeledContentStyle(.automatic)
+                        .accessibilityIdentifier("accounts-show-archived")
+                    if let options {
+                        filterEntity("member", entries: options.members, selection: $filterDraft.memberId)
+                        filterEntity("institution", entries: options.institutions, selection: $filterDraft.institutionId)
+                        filterEntity("group", entries: options.groups, selection: $filterDraft.groupId)
+                        FormPickerRow(title: strings.account("type"), selection: $filterDraft.accountType,
+                                      options: [nil] + options.accountTypes.map(Optional.some), accessibilityID: "accounts-filter-type") {
+                            $0.map { strings.account("type." + $0) } ?? strings.account("all")
+                        }
+                        FormPickerRow(title: strings.account("ownership"), selection: $filterDraft.ownershipScope,
+                                      options: [nil, "sole", "shared"], accessibilityID: "accounts-filter-ownership") {
+                            strings.account($0 ?? "all")
+                        }
                     }
                 }
-                .accessibilityIdentifier("accounts-filter-type")
-                Picker(strings.account("ownership"), selection: $filterDraft.ownershipScope) {
-                    Text(strings.account("all")).tag(nil as String?)
-                    Text(strings.account("sole")).tag(Optional("sole"))
-                    Text(strings.account("shared")).tag(Optional("shared"))
-                }
-                .accessibilityIdentifier("accounts-filter-ownership")
             }
             Divider()
             PageFilterFormActions(strings: strings, cancel: { filtersOpen = false }) {
@@ -510,7 +497,9 @@ struct AccountsScreen: View {
     @ViewBuilder private func accountDetail(_ detail: LedgerAccountDetail) -> some View {
         let account = detail.record.account
         PageHeader(title: account.name, subtitle: [detail.record.institutionName,
-                    strings.account("type." + account.accountType)].compactMap { $0 }.joined(separator: " · ")) {
+                    strings.account("type." + account.accountType)].compactMap { $0 }.joined(separator: " · "),
+                   artwork: DirectoryIcons.artwork(detail.record.displayIconKey,
+                                                    kind: .account(type: account.accountType, institutionID: account.institutionId))) {
             Menu {
                 Button(strings.text(.returnAnalysis)) { openAnalysis(account.id, true) }
                     .accessibilityIdentifier("account-returns")
@@ -613,14 +602,14 @@ struct AccountsScreen: View {
                 let valuation = detail.valuation
                 let last = detail.record.latestValue
                 let native = valuation?.displayValue?.value
-                let mainAmount = valuation == nil ? last?.amount : native
                 let account = detail.record.account
+                let mainAmount = (valuation == nil ? last?.amount : native)?.signedAccountValue(liability: account.liability)
                 let header = account.archived ? "recordedValue"
-                    : account.liability ? "amountOwed"
                     : account.trackingMode == "balance" ? "value" : "marketValue"
                 Text(strings.account(header)).font(.headline)
                 Text(mainAmount?.display(strings) ?? strings.text(.unavailable))
-                    .font(.system(.title, design: .default, weight: .semibold)).monospacedDigit()
+                    .font(.financialAmount(.title))
+                    .financialValueTone(account.liability ? MoneyText.changeTone(mainAmount) : nil)
                     .accessibilityIdentifier("account-native-value")
                     .help(mainAmount?.exactDescription ?? strings.text(.unavailable))
                 if let valuation {
@@ -635,7 +624,7 @@ struct AccountsScreen: View {
                             .accessibilityIdentifier("account-valuation-status")
                     }
                     if let base = valuation.baseValue, base.currency != native?.currency || valuation.displayValue?.complete != valuation.complete {
-                        amountRow(strings.account("convertedValue"), amount: base,
+                        amountRow(strings.account("convertedValue"), amount: base.signedAccountValue(liability: account.liability),
                                   partial: !valuation.complete, id: "account-converted-value")
                     }
                     ForEach(Array(valuation.missingInputs.enumerated()), id: \.offset) { _, input in
@@ -644,8 +633,9 @@ struct AccountsScreen: View {
                     }
                 }
                 if let last {
-                    if mainAmount != nil && mainAmount != last.amount {
-                        amountRow(strings.account("recordedValue"), amount: last.amount, id: "account-recorded-value")
+                    let lastBalance = last.amount.signedAccountValue(liability: account.liability)
+                    if mainAmount != nil && mainAmount != lastBalance {
+                        amountRow(strings.account("recordedValue"), amount: lastBalance, id: "account-recorded-value")
                     }
                     Text(strings.account("lastRecordedAt", strings.accountDate(last.effectiveAt)))
                         .font(.caption).foregroundStyle(.secondary)
@@ -868,11 +858,6 @@ struct AccountsScreen: View {
         }
     }
 
-    private func artwork(_ account: LedgerAccount) -> EntityIcon.Artwork {
-        account.iconKey.isEmpty ? .symbol(account.liability ? "creditcard" : "wallet.bifold")
-            : DirectoryIcons.artwork(account.iconKey)
-    }
-
     private func readList(_ paths: LedgerPaths, query: Query) async {
         listFailed = false
         do {
@@ -882,7 +867,6 @@ struct AccountsScreen: View {
             options = updatedOptions
             list = result
             loadedFilter = query.filter
-            if navigation.selectedID == nil { navigation.selectedID = result.rows.first?.id }
         } catch {
             guard !Task.isCancelled else { return }
             listFailed = true

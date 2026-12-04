@@ -11,6 +11,7 @@ struct ReturnCalendarValue {
     let ratio: String?
     let ratedDays: Int
     let totalDays: Int
+    var isEstimatedRate = false
 
     // The wire rate is a decimal ratio. Move the decimal point two places
     // as text so even very small rates and long exact digits survive.
@@ -36,7 +37,7 @@ struct ReturnCalendarValue {
             return FinancialChartRow(id: id, label: id, amount: state == .missing ? nil : amount, state: state)
         case .rate:
             let percent = percentage
-            let state: ChartValueState = percent == nil ? .missing : ratedDays < totalDays ? .partial : .verified
+            let state: ChartValueState = percent == nil ? .missing : isEstimatedRate ? .provisional : ratedDays < totalDays ? .partial : .verified
             return FinancialChartRow(id: id, label: id, amount: nil, state: state, percentage: percent)
         }
     }

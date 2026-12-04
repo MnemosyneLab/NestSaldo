@@ -249,41 +249,42 @@ struct TasksChecksScreen: View {
     let openMaintenance: (String?) -> Void
     @State private var createSession = false
     @State private var reviewSheet: ReviewSheetRoute?
+    @State private var reviewFiltersOpen = false
+    @State private var reviewFilterDraft = ChecksClient.AlertRequest.Filter()
+    @FocusState private var reviewSearchFocused: Bool
 
     var body: some View {
-        GeometryReader { geometry in
-            VStack(alignment: .leading, spacing: 12) {
-                GlassSegmentedPicker(title: strings.text(.tasks), selection: section,
-                                     options: ChecksSection.allCases, accessibilityID: "tasks-sections") { option in
-                    let title = strings.checks(option.rawValue)
-                    guard let count = navigation.count(option), count > 0 else { return title }
-                    return strings.checks("withCount", title, strings.count(count))
-                }
-                if navigation.allClear {
-                    Label(strings.checks("allClear"), systemImage: "checkmark.circle")
-                        .font(.callout).foregroundStyle(.secondary)
-                        .accessibilityIdentifier("tasks-all-clear")
-                }
-                if let paths {
-                    switch navigation.route.section {
-                    case .reconciliation:
-                        ChecksReconciliation(paths: paths, strings: strings, navigation: navigation,
-                                             split: geometry.size.width >= 760, visit: visit, openLedger: openLedger)
-                    case .review:
-                        ChecksReview(paths: paths, strings: strings, navigation: navigation,
-                                     split: geometry.size.width >= 760, openInstrument: openInstrument, openReturns: openReturns)
-                    case .upcoming:
-                        ChecksUpcoming(paths: paths, strings: strings, navigation: navigation,
-                                       openMaintenance: openMaintenance)
-                    }
-                } else {
-                    ProductStateView(title: strings.text(.ledgerUnconfigured), symbol: "folder",
-                                     detail: strings.text(.ledgerUnconfiguredDetail)) {}
-                }
+        VStack(alignment: .leading, spacing: 12) {
+            GlassSegmentedPicker(title: strings.text(.tasks), selection: section,
+                                 options: ChecksSection.allCases, accessibilityID: "tasks-sections") { option in
+                let title = strings.checks(option.rawValue)
+                guard let count = navigation.count(option), count > 0 else { return title }
+                return strings.checks("withCount", title, strings.count(count))
             }
-            .padding(MainPageLayout.inset)
+            if navigation.allClear {
+                Label(strings.checks("allClear"), systemImage: "checkmark.circle")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("tasks-all-clear")
+            }
+            if let paths {
+                switch navigation.route.section {
+                case .reconciliation:
+                    ChecksReconciliation(paths: paths, strings: strings, navigation: navigation,
+                                         detailBack: detailBack, visit: visit, openLedger: openLedger)
+                case .review:
+                    ChecksReview(paths: paths, strings: strings, navigation: navigation,
+                                 detailBack: detailBack, openInstrument: openInstrument, openReturns: openReturns)
+                case .upcoming:
+                    ChecksUpcoming(paths: paths, strings: strings, navigation: navigation,
+                                   openMaintenance: openMaintenance)
+                }
+            } else {
+                ProductStateView(title: strings.text(.ledgerUnconfigured), symbol: "folder",
+                                 detail: strings.text(.ledgerUnconfiguredDetail)) {}
+            }
         }
-        .mainPage(strings: strings, filters: filters, clearFilters: clearFilter) {
+        .padding(MainPageLayout.inset)
+        .mainPage(strings: strings, back: detailBack, filters: filters, clearFilters: clearFilter) {
             if navigation.route.section == .reconciliation, let paths {
                 Button {
                     createSession = true
@@ -302,6 +303,7 @@ struct TasksChecksScreen: View {
                 }
             }
             if navigation.route.section == .review {
+                reviewFilterButton
                 PageActionMenu(title: strings.checks("review"), symbol: "ellipsis", iconOnly: true) {
                     ForEach(ReviewSheetRoute.allCases) { destination in
                         Button(strings.review(destination.rawValue)) { reviewSheet = destination }
@@ -322,6 +324,27 @@ struct TasksChecksScreen: View {
             if let paths {
                 ReviewManagementSheet(paths: paths, strings: strings, route: route) { navigation.refresh(.review) }
             }
+        }
+    }
+
+    private var detailBack: PageBackAction? {
+        let width = ListDetailLayout.workspace.splitWidth + 2 * MainPageLayout.inset
+        let title = strings.catalog("catalog.closeDetail")
+        switch navigation.route.section {
+        case .reconciliation where navigation.route.sessionID != nil:
+            return PageBackAction(title: title, id: "tasks-session-back", belowWidth: width,
+                                  closesOnEscape: true, replacesPageActions: true, splitCloseID: "tasks-session-detail-close") {
+                var route = navigation.route
+                route.sessionID = nil
+                visit(route)
+            }
+        case .review where navigation.reviewSelection != nil:
+            return PageBackAction(title: title, id: "review-detail-back", belowWidth: width,
+                                  closesOnEscape: true, replacesPageActions: true, splitCloseID: "review-detail-close") {
+                navigation.reviewSelection = nil
+            }
+        default:
+            return nil
         }
     }
 
@@ -355,6 +378,49 @@ struct TasksChecksScreen: View {
             navigation.upcomingScrollID = nil
         case .review: navigation.reviewFilter = .init(); navigation.reviewCursors = [""]
         }
+    }
+
+    private var reviewFilterButton: some View {
+        PageFilterButton(strings: strings, count: reviewChips.count, id: "tasks-review-filters") {
+            reviewFilterDraft = navigation.reviewFilter
+            reviewFiltersOpen = true
+        }
+        .disabled(paths == nil)
+        .popover(isPresented: $reviewFiltersOpen, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 11) {
+                TextField(strings.review("search"), text: $reviewFilterDraft.query)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("review-search")
+                    .focused($reviewSearchFocused)
+                    .onSubmit(applyReviewFilters)
+                ResponsiveFormRows {
+                    VStack(alignment: .leading, spacing: 9) {
+                        FormPickerRow(title: strings.review("statusFilter"), selection: $reviewFilterDraft.status,
+                                      options: ["unignored", "all", "pending", "acknowledged", "ignored",
+                                                "unknown", "confirming", "paused", "coverage"],
+                                      accessibilityID: "review-status") { strings.review("status." + $0) }
+                        FormPickerRow(title: strings.review("typeFilter"), selection: $reviewFilterDraft.instrumentType,
+                                      options: ["", "stock", "etf", "mutual_fund", "bank_investment_product",
+                                                "bond", "precious_metal", "crypto", "other"],
+                                      accessibilityID: "review-instrument-type") {
+                            $0.isEmpty ? strings.review("allTypes") : strings.review("types." + $0)
+                        }
+                    }
+                }
+                Divider()
+                PageFilterFormActions(strings: strings, cancel: { reviewFiltersOpen = false }, apply: applyReviewFilters)
+            }
+            .padding(14)
+            .frame(width: 270)
+            .defaultFocus($reviewSearchFocused, true)
+        }
+    }
+
+    private func applyReviewFilters() {
+        var filter = reviewFilterDraft
+        filter.query = filter.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        navigation.reviewFilter = filter
+        reviewFiltersOpen = false
     }
 
     private var reviewChips: [AppliedPageFilter] {

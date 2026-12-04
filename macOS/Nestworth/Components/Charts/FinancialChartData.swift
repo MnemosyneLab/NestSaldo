@@ -60,6 +60,11 @@ struct FinancialChartRow: Identifiable {
         return quality
     }
 
+    func qualityText(_ strings: AppLocalization, showsProvisional: Bool) -> String? {
+        if showsProvisional { return qualityText(strings) }
+        return state == .provisional ? nil : strings.text(state.label)
+    }
+
     // Floating point is confined to plot geometry. Table/detail keep the input strings.
     var coordinate: Double? {
         guard state != .missing, state != .knownSubtotal, let input = percentage ?? amount?.amount,

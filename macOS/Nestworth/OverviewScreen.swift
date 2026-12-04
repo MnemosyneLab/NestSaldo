@@ -3,7 +3,22 @@ import SwiftUI
 @MainActor
 final class OverviewNavigation: ObservableObject {
     enum State {
-        case unconfigured, loading, empty, loaded(OverviewPage), failed(LedgerFailure)
+        case unconfigured, loading, empty, loaded(Overview), failed(LedgerFailure)
+    }
+
+    enum TrendStatus {
+        case loading, failed, ready(OverviewTrendResult)
+
+        var result: OverviewTrendResult? {
+            guard case let .ready(result) = self else { return nil }
+            return result
+        }
+    }
+
+    private struct TrendRequest: Equatable {
+        let paths: LedgerPaths
+        let selection: OverviewTrendSelection
+        let id = UUID()
     }
 
     @Published private(set) var state: State = .loading
@@ -11,11 +26,15 @@ final class OverviewNavigation: ObservableObject {
     @Published private(set) var refreshFailed = false
     @Published private(set) var operating: OverviewOperatingSummary?
     @Published private(set) var operatingFailed = false
-    @Published var range: ClosedRange<String>?
-    @Published var shortcut: String? = "1m"
+    @Published var trendSelection = OverviewTrendSelection.initial {
+        didSet {
+            guard oldValue != trendSelection else { return }
+            selectedDay = nil
+            loadTrend(loadedPaths)
+        }
+    }
     @Published var selectedDay: String?
     @Published var trendTable = false
-    @Published var grain = OverviewGrain.daily
     @Published var allocationExpanded = false
     @Published var allocationTable = false
     @Published var allocationNode: String?
@@ -23,19 +42,34 @@ final class OverviewNavigation: ObservableObject {
     @Published var breakdown = OverviewBreakdownDimension.institution
     @Published var scrollSection: String?
 
+    @Published private var trendState: (request: TrendRequest, status: TrendStatus)?
+    private let readOverview: (LedgerPaths) async throws -> Overview
+    private let readTrend: (LedgerPaths, Overview, ClosedRange<String>?, String) async throws -> NetWorthTrend
     private var loadedPaths: LedgerPaths?
+    private var overviewRequest: UUID?
     private var read: Task<Void, Never>?
+    private(set) var trendRead: Task<Void, Never>?
     private var operatingRead: Task<Void, Never>?
 
-    func load(_ paths: LedgerPaths?) {
+    init(readOverview: @escaping (LedgerPaths) async throws -> Overview = BridgeClient.loadOverview,
+         readTrend: @escaping (LedgerPaths, Overview, ClosedRange<String>?, String) async throws -> NetWorthTrend = BridgeClient.loadOverviewTrend) {
+        self.readOverview = readOverview
+        self.readTrend = readTrend
+    }
+
+    @discardableResult
+    func load(_ paths: LedgerPaths?) -> Task<Void, Never>? {
         read?.cancel()
+        overviewRequest = nil
+        invalidateTrend()
         guard let paths else {
+            loadedPaths = nil
+            refreshing = false
             state = .unconfigured
-            return
+            return nil
         }
         if let loadedPaths, loadedPaths != paths {
-            range = nil
-            shortcut = "1m"
+            trendSelection = .initial
             selectedDay = nil
             allocationNode = nil
             scrollSection = nil
@@ -47,25 +81,65 @@ final class OverviewNavigation: ObservableObject {
         if case .loaded = state {
             refreshing = true
         } else {
+            refreshing = false
             state = .loading
         }
         refreshFailed = false
-        let request = range
+        let request = UUID()
+        overviewRequest = request
         read = Task {
-            defer { if !Task.isCancelled { refreshing = false } }
             do {
-                let page = try await BridgeClient.load(paths: paths, range: request)
-                guard !Task.isCancelled else { return }
-                state = page.overview.accountCount == 0 ? .empty : .loaded(page)
+                let overview = try await readOverview(paths)
+                guard !Task.isCancelled, overviewRequest == request else { return }
+                state = overview.accountCount == 0 ? .empty : .loaded(overview)
             } catch {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, overviewRequest == request else { return }
                 if case .loaded = state {
                     refreshFailed = true
                 } else {
                     state = .failed(error as? LedgerFailure ?? .invalidResponse)
                 }
             }
+            refreshing = false
+            loadTrend(paths)
         }
+        return read
+    }
+
+    func loadTrend(_ paths: LedgerPaths?) {
+        guard paths == loadedPaths else { return }
+        invalidateTrend()
+        guard let paths, overviewRequest != nil, !refreshing, case .loaded(let overview) = state else { return }
+        let request = TrendRequest(paths: paths, selection: trendSelection)
+        trendState = (request, .loading)
+        trendRead = Task {
+            let status: TrendStatus
+            do {
+                let trend = try await readTrend(paths, overview, request.selection.range, request.selection.shortcut ?? "1m")
+                status = .ready(OverviewTrendResult(id: request.id, trend: trend))
+            } catch {
+                status = .failed
+            }
+            guard !Task.isCancelled, trendState?.request == request, loadedPaths == paths,
+                  trendSelection == request.selection else { return }
+            trendState = (request, status)
+        }
+    }
+
+    func trendStatus(for paths: LedgerPaths?) -> TrendStatus {
+        guard let paths, let trendState, trendState.request.paths == paths,
+              trendState.request.selection == trendSelection else { return .loading }
+        return trendState.status
+    }
+
+    func isCurrentTrend(_ result: OverviewTrendResult, for paths: LedgerPaths?) -> Bool {
+        trendStatus(for: paths).result?.id == result.id
+    }
+
+    private func invalidateTrend() {
+        trendRead?.cancel()
+        trendRead = nil
+        trendState = nil
     }
 
     func loadOperating(_ paths: LedgerPaths) {
@@ -86,13 +160,67 @@ final class OverviewNavigation: ObservableObject {
 
     func cancel() {
         read?.cancel()
+        overviewRequest = nil
+        invalidateTrend()
         operatingRead?.cancel()
         refreshing = false
     }
 }
 
-enum OverviewGrain: String, CaseIterable {
-    case daily, weekly, monthly
+struct OverviewTrendResult {
+    let id: UUID
+    let trend: NetWorthTrend
+
+    var range: WealthHistoryRange? {
+        guard let from = trend.startDate, let to = trend.endDate else { return nil }
+        return WealthHistoryRange(from: from, to: to)
+    }
+
+    func historyDay(selection: String?) -> String? {
+        if let point = trend.points.first(where: { $0.localDate == selection }) {
+            return point.current == true ? "current" : point.localDate
+        }
+        guard let end = trend.endDate else { return nil }
+        return end == trend.currentDate ? "current" : end
+    }
+
+    func dayGap(selection: String?) -> WealthHistoryRange? {
+        guard let point = trend.points.first(where: { $0.localDate == selection }),
+              point.current != true, point.verifiedAmount == nil else { return nil }
+        return .init(from: point.localDate, to: point.localDate)
+    }
+
+    var periodGaps: WealthHistoryRange? {
+        guard let missing = trend.historicalCoverage?.missingDays, missing > 0,
+              let first = trend.points.first(where: { $0.current != true }),
+              let last = trend.points.last(where: { $0.current != true }) else { return nil }
+        return .init(from: first.localDate, to: last.localDate)
+    }
+
+    func rows(_ strings: AppLocalization) -> [FinancialChartRow] {
+        trend.chartPoints.map {
+            FinancialChartRow(id: $0.id, label: strings.civilDate($0.id), amount: $0.row.amount, state: $0.row.state)
+        }
+    }
+}
+
+enum OverviewTrendSelection: Equatable {
+    case preset(String)
+    case dates(ClosedRange<String>, shortcut: String?)
+
+    static let initial = Self.preset("1m")
+
+    var range: ClosedRange<String>? {
+        guard case .dates(let range, _) = self else { return nil }
+        return range
+    }
+
+    var shortcut: String? {
+        switch self {
+        case let .preset(key): key
+        case let .dates(_, shortcut): shortcut
+        }
+    }
 }
 
 enum OverviewBreakdownDimension: String, CaseIterable {
@@ -116,6 +244,17 @@ enum OverviewBreakdownDimension: String, CaseIterable {
         case .group: return LedgerAccountFilter(groupId: key)
         }
     }
+
+    @MainActor
+    func artwork(for item: OverviewBreakdown) -> EntityIcon.Artwork {
+        let kind: DirectoryIcons.Kind = switch self {
+        case .institution: .directory(.institution, id: item.key)
+        case .accountType: .account(type: item.key)
+        case .member: .directory(.member, id: item.key)
+        case .group: .directory(.group, id: item.key)
+        }
+        return DirectoryIcons.artwork(item.iconKey ?? "", kind: kind)
+    }
 }
 
 struct OverviewScreen: View {
@@ -132,7 +271,6 @@ struct OverviewScreen: View {
     @ObservedObject var checks: ChecksNavigation
     let openChecks: (ChecksRoute) -> Void
 
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Group {
@@ -166,7 +304,7 @@ struct OverviewScreen: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: navigation.range) { navigation.load(paths) }
+        .task(id: paths) { navigation.load(paths) }
         .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in refresh() }
         .onDisappear { navigation.cancel() }
         .mainPage(strings: strings) {
@@ -185,16 +323,17 @@ struct OverviewScreen: View {
         return arguments.isEmpty ? template : String(format: template, locale: strings.locale, arguments: arguments)
     }
 
-    private func dashboard(_ page: OverviewPage) -> some View {
-        ScrollView {
+    private func dashboard(_ overview: Overview) -> some View {
+        let status = navigation.trendStatus(for: paths)
+        return ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
-                summary(page).id("overview-summary")
-                trend(page).id("overview-trend")
-                composition(page.overview).id("overview-composition")
-                allocation(page.overview).id("overview-allocation")
-                breakdown(page.overview).id("overview-breakdown")
+                summary(overview, trend: status.result?.trend).id("overview-summary")
+                trend(overview, status: status).id("overview-trend")
+                composition(overview).id("overview-composition")
+                allocation(overview).id("overview-allocation")
+                breakdown(overview).id("overview-breakdown")
                 operatingSummary.id("overview-operating")
-                recent(page.overview).id("overview-recent")
+                recent(overview).id("overview-recent")
             }
             .scrollTargetLayout()
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -206,19 +345,18 @@ struct OverviewScreen: View {
         .task { if let paths { navigation.loadOperating(paths) } }
     }
 
-    private func summary(_ page: OverviewPage) -> some View {
-        let overview = page.overview
+    private func summary(_ overview: Overview, trend: NetWorthTrend?) -> some View {
         let valuation = overview.displayValuation
         return SectionPanel {
             VStack(alignment: .leading, spacing: 14) {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: 18) {
                         metric(.netWorth, valuation.netWorth, id: "net-worth", prominent: true).frame(minWidth: 210)
-                        periodChange(page.trend).frame(minWidth: 210, alignment: .leading)
+                        periodChange(trend).frame(minWidth: 210, alignment: .leading)
                     }
                     VStack(alignment: .leading, spacing: 12) {
                         metric(.netWorth, valuation.netWorth, id: "net-worth", prominent: true)
-                        periodChange(page.trend)
+                        periodChange(trend)
                     }
                 }
                 if let date = overview.oldestCarriedMarketDate {
@@ -247,6 +385,7 @@ struct OverviewScreen: View {
                 if navigation.refreshing {
                     Label(copy("updating"), systemImage: "arrow.trianglehead.clockwise")
                         .font(.caption).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("overview-updating-valuation")
                 } else if navigation.refreshFailed {
                     HStack {
                         Text(copy("priorResult")).font(.caption).foregroundStyle(.secondary)
@@ -262,7 +401,8 @@ struct OverviewScreen: View {
     }
 
     private func metric(_ title: AppText, _ value: Valuation, id: String, prominent: Bool = false) -> some View {
-        MetricCard(title: strings.text(title), value: value, id: id, prominent: prominent, strings: strings)
+        MetricCard(title: strings.text(title), value: value, id: id, prominent: prominent, strings: strings,
+                   tone: title == .liabilities && value.amount != nil ? .loss : nil)
     }
 
     private func completeness(_ overview: Overview) -> some View {
@@ -275,7 +415,8 @@ struct OverviewScreen: View {
             Text(copy(trend?.change == nil && value != nil ? "estimatedChange" : "periodChange"))
                 .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
             Text(value?.display(strings) ?? strings.text(.notAvailableMark))
-                .font(.title2.weight(.semibold)).monospacedDigit()
+                .font(.financialAmount(.title2))
+                .financialValueTone(MoneyText.changeTone(value))
                 .accessibilityIdentifier("overview-period-change")
             if let trend, let from = trend.startDate, let to = trend.endDate {
                 Text(dateLabel(from, to)).font(.caption).foregroundStyle(.secondary)
@@ -307,7 +448,7 @@ struct OverviewScreen: View {
         return VStack(alignment: .leading, spacing: 7) {
             Label(copy("attention"), systemImage: "exclamationmark.circle")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(ProductTone.warning.color(in: scheme))
+                .foregroundStyle(palette.textTone(.warning))
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("missing-inputs")
             ForEach(Array(overview.missingInputs.prefix(3).enumerated()), id: \.offset) { index, input in
@@ -348,101 +489,147 @@ struct OverviewScreen: View {
         }
     }
 
-    private func trend(_ page: OverviewPage) -> some View {
-        let trend = page.trend
-        let all = trend?.chartPoints ?? []
-        let shown = plotPoints(trend, daily: all)
+    private func trend(_ overview: Overview, status: OverviewNavigation.TrendStatus) -> some View {
+        let result = status.result
+        let trend = result?.trend
+        let points = trend?.chartPoints ?? []
         let pointRecords = Dictionary(uniqueKeysWithValues: (trend?.points ?? []).map { ($0.localDate, $0) })
-        let rows = shown.map {
-            FinancialChartRow(id: $0.id, label: strings.civilDate($0.id), amount: $0.row.amount, state: $0.row.state)
-        }
+        let rows = result?.rows(strings) ?? []
         return ChartPanel(title: strings.text(.trend), subtitle: coverageLabel(trend), rows: rows, strings: strings,
                           suppliedSelection: $navigation.selectedDay, suppliedDisclosure: $navigation.trendTable,
                           itemHeading: strings.text(.chartDate), amountHeading: strings.text(.netWorth),
                           dataColumns: trendColumns(rows, pointRecords),
-                          headerControls: AnyView(rangePicker(page))) { selection in
-            grainPicker
-            if page.trendFailed {
+                          headerControls: AnyView(rangePicker(overview)),
+                          canCopyData: { result.map { navigation.isCurrentTrend($0, for: paths) } ?? false }) { selection in
+            trendShortcuts(overview)
+            switch status {
+            case .loading:
+                ProgressView(strings.text(.ledgerLoading))
+                    .frame(maxWidth: .infinity, minHeight: 120)
+                    .accessibilityIdentifier("overview-trend-loading")
+            case .failed:
                 HStack {
                     Text(copy("trendError")).font(.callout)
-                    Button(strings.text(.retry)) { navigation.load(paths) }
+                    Button(strings.text(.retry)) { navigation.loadTrend(paths) }
+                        .accessibilityIdentifier("overview-trend-retry")
                 }
-            } else if let dates = trend?.dateDomain {
-                if shown.contains(where: { $0.row.coordinate != nil }) {
-                    DailyTrendChart(points: shown, dates: dates, valueTitle: strings.text(.netWorth),
-                                    accessibilityTitle: strings.text(.trendCurrency, page.overview.currency),
-                                    strings: strings, selection: selection,
-                                    groupedDates: navigation.grain != .daily,
-                                    overviewConnections: OverviewTrendConnection.make(daily: all, shown: shown))
-                } else {
-                    Label(strings.text(.trendEmpty), systemImage: "chart.xyaxis.line")
-                        .foregroundStyle(.secondary).padding(.vertical, 22)
-                        .accessibilityIdentifier("trend-unavailable")
-                }
-                let hasGaps = all.contains { $0.row.coordinate == nil } || zip(all, all.dropFirst()).contains {
-                    NetWorthTrend.civilCalendar.date(byAdding: .day, value: 1, to: $0.date) != $1.date
-                }
-                Text(hasGaps ? copy("trendUnavailableGaps") : copy("valuesInCurrency", page.overview.currency))
-                    .font(.caption).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("trend-caption")
-                if all.contains(where: { $0.row.state == .provisional && $0.row.coordinate != nil }) {
-                    Label(copy("trendProvisionalLinks"), systemImage: "diamond.fill")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            HStack {
-                Button {
-                    let selected = selection.wrappedValue.flatMap { pointRecords[$0] }
-                    let defaultDay = trend.flatMap { $0.endDate == $0.currentDate ? "current" : $0.endDate }
-                    openWealthHistory(selected.map { $0.current == true ? "current" : $0.localDate } ?? defaultDay, trendRange(trend))
-                } label: {
-                    Label(strings.text(.wealthHistory), systemImage: "calendar")
-                }
-                .accessibilityIdentifier("overview-open-wealth-history")
-                if let id = selection.wrappedValue, let point = pointRecords[id],
-                   point.current != true && point.verifiedAmount == nil {
-                    Button(copy("dayGap")) {
-                        openMaintenance(nil, WealthHistoryRange(from: point.localDate, to: point.localDate))
+                .accessibilityIdentifier("overview-trend-error")
+            case .ready(let result):
+                if let dates = result.trend.dateDomain {
+                    if points.contains(where: { $0.row.coordinate != nil }) {
+                        DailyTrendChart(points: points, dates: dates, valueTitle: strings.text(.netWorth),
+                                        accessibilityTitle: strings.text(.trendCurrency, overview.currency),
+                                        strings: strings, selection: selection,
+                                        overviewConnections: OverviewTrendConnection.make(daily: points, shown: points))
+                    } else {
+                        Label(strings.text(.trendEmpty), systemImage: "chart.xyaxis.line")
+                            .foregroundStyle(.secondary).padding(.vertical, 22)
+                            .accessibilityIdentifier("trend-unavailable")
                     }
-                    .accessibilityIdentifier("overview-day-gap")
+                    let hasGaps = points.contains { $0.row.coordinate == nil } || zip(points, points.dropFirst()).contains {
+                        NetWorthTrend.civilCalendar.date(byAdding: .day, value: 1, to: $0.date) != $1.date
+                    }
+                    Text(hasGaps ? copy("trendUnavailableGaps") : copy("valuesInCurrency", overview.currency))
+                        .font(.caption).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("trend-caption")
+                    if points.contains(where: { $0.row.state == .provisional && $0.row.coordinate != nil }) {
+                        Label(copy("trendProvisionalLinks"), systemImage: "diamond.fill")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
-                if let range = closedTrendRange(trend), let gaps = trend?.historicalCoverage?.missingDays, gaps > 0 {
-                    Button(copy("periodGaps")) { openMaintenance(nil, range) }
-                        .accessibilityIdentifier("overview-period-gaps")
-                }
+                trendActions(result, selection: selection)
             }
         }
     }
 
-    private var grainPicker: some View {
-        GlassSegmentedPicker(title: copy("grain"), selection: $navigation.grain,
-                             options: OverviewGrain.allCases, accessibilityID: "overview-grain") {
-            copy($0.rawValue)
+    private func trendActions(_ result: OverviewTrendResult, selection: Binding<String?>) -> some View {
+        HStack {
+            Button {
+                guard navigation.isCurrentTrend(result, for: paths) else { return }
+                openWealthHistory(result.historyDay(selection: selection.wrappedValue), result.range)
+            } label: {
+                Label(strings.text(.wealthHistory), systemImage: "calendar")
+            }
+            .accessibilityIdentifier("overview-open-wealth-history")
+            if result.dayGap(selection: selection.wrappedValue) != nil {
+                Button(copy("dayGap")) {
+                    guard navigation.isCurrentTrend(result, for: paths),
+                          let day = result.dayGap(selection: selection.wrappedValue) else { return }
+                    openMaintenance(nil, day)
+                }
+                .accessibilityIdentifier("overview-day-gap")
+            }
+            if let range = result.periodGaps {
+                Button(copy("periodGaps")) {
+                    guard navigation.isCurrentTrend(result, for: paths) else { return }
+                    openMaintenance(nil, range)
+                }
+                .accessibilityIdentifier("overview-period-gaps")
+            }
         }
     }
 
     @ViewBuilder
-    private func rangePicker(_ page: OverviewPage) -> some View {
-        let overview = page.overview
+    private func trendShortcuts(_ overview: Overview) -> some View {
+        let featured = Set(["1w", "1m", "3m", "6m", "1y"])
+        let presets = (overview.trendPresets ?? []).map(\.key).filter { featured.contains($0) }
+        if !presets.isEmpty {
+            let selectedPreset = Binding {
+                guard case let .preset(key) = navigation.trendSelection else { return "" }
+                return key
+            } set: { key in
+                if presets.contains(key) { navigation.trendSelection = .preset(key) }
+            }
+            let key = selectedPreset.wrappedValue
+            let unselectedLabel = key.isEmpty ? strings.catalog("catalog.maintenance.market.custom") : copy("preset." + key)
+            GlassSegmentedPicker(title: strings.catalog("catalog.inputQuickRanges"), selection: selectedPreset,
+                                 options: presets, accessibilityID: "overview-preset",
+                                 unselectedLabel: unselectedLabel) {
+                copy("preset." + $0)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func rangePicker(_ overview: Overview) -> some View {
         if let zone = overview.valuationTimezone.flatMap(TimeZone.init(identifier:)),
            let current = overview.valuationReadDate, let origin = overview.historyOriginDate {
             let dates = LedgerCalendar(timeZone: zone)
             if let min = dates.day(origin), let max = dates.day(current), min <= max {
+                let presets = shortcuts(overview, dates: dates)
                 let selection = Binding<LedgerDayRange?> {
-                    let picked = navigation.range
-                    if let from = (picked?.lowerBound ?? page.trend?.startDate).flatMap(dates.day),
-                       let to = (picked?.upperBound ?? page.trend?.endDate).flatMap(dates.day) {
+                    switch navigation.trendSelection {
+                    case let .preset(key):
+                        if let preset = presets.first(where: { $0.id == key }) { return preset.range }
+                        guard let range = navigation.trendStatus(for: paths).result?.range,
+                              let from = dates.day(range.from), let to = dates.day(range.to) else { return nil }
+                        return dates.range(start: from, end: to)
+                    case let .dates(range, _):
+                        guard let from = dates.day(range.lowerBound), let to = dates.day(range.upperBound) else { return nil }
                         return dates.range(start: from, end: to)
                     }
-                    return nil
                 } set: { range in
-                    navigation.range = range.map { dates.label($0.start)...dates.label($0.end) }
+                    if let range {
+                        navigation.trendSelection = .dates(dates.label(range.start)...dates.label(range.end), shortcut: nil)
+                    } else {
+                        navigation.trendSelection = .initial
+                    }
+                }
+                let selectedShortcut = Binding {
+                    navigation.trendSelection.shortcut
+                } set: { key in
+                    guard case let .dates(range, _) = navigation.trendSelection else { return }
+                    if let key, let preset = presets.first(where: { $0.id == key }),
+                       range.lowerBound == dates.label(preset.range.start), range.upperBound == dates.label(preset.range.end) {
+                        navigation.trendSelection = .preset(key)
+                    } else {
+                        navigation.trendSelection = .dates(range, shortcut: key)
+                    }
                 }
                 LedgerDateRangePicker(title: copy("trendRange"), selection: selection, dates: dates,
                                       referenceDay: max, strings: strings, accessibilityID: "overview-range",
-                                      allowedDays: min...max, shortcuts: shortcuts(overview, dates: dates),
-                                      selectedShortcut: Binding(get: { navigation.range == nil ? "1m" : navigation.shortcut },
-                                                                set: { navigation.shortcut = $0 }), glass: true)
+                                      allowedDays: min...max, shortcuts: presets,
+                                      selectedShortcut: selectedShortcut, glass: true)
             }
         }
     }
@@ -465,50 +652,20 @@ struct OverviewScreen: View {
         }
     }
 
-    private func plotPoints(_ trend: NetWorthTrend?, daily: [DailyChartPoint]) -> [DailyChartPoint] {
-        guard let trend else { return daily }
-        let chosen: [String]? = switch navigation.grain {
-        case .daily: nil
-        case .weekly: trend.weeklyDates
-        case .monthly: trend.monthlyDates
-        }
-        guard let chosen else { return daily }
-        let dates = Set(chosen)
-        let dailySelection = navigation.selectedDay
-        return daily.filter { dates.contains($0.id) || $0.id == trend.currentDate || $0.id == dailySelection || $0.row.coordinate == nil }
-    }
-
     private func trendColumns(_ rows: [FinancialChartRow], _ points: [String: NetWorthTrend.Point])
         -> [ChartDataColumn] {
         [
             .init(title: strings.text(.assets), values: Dictionary(uniqueKeysWithValues: rows.compactMap { row in
-                points[row.id].map { (row.id, valuationText($0.displayValuation.assets)) }
+                points[row.id].map { (row.id, trendAmountText($0.displayValuation.assets)) }
             })),
             .init(title: strings.text(.liabilities), values: Dictionary(uniqueKeysWithValues: rows.compactMap { row in
-                points[row.id].map { (row.id, valuationText($0.displayValuation.liabilities)) }
+                points[row.id].map { (row.id, trendAmountText($0.displayValuation.liabilities)) }
             })),
         ]
     }
 
-    private func valuationText(_ value: Valuation) -> String {
-        guard let amount = value.amount else { return strings.text(.notAvailableMark) }
-        let formatted = amount.display(strings)
-        if let qualifier = value.qualifier {
-            return strings.text(.joinedDetails, formatted, strings.text(qualifier))
-        }
-        return formatted
-    }
-
-    private func trendRange(_ trend: NetWorthTrend?) -> WealthHistoryRange? {
-        guard let from = trend?.startDate, let to = trend?.endDate else { return nil }
-        return WealthHistoryRange(from: from, to: to)
-    }
-
-    private func closedTrendRange(_ trend: NetWorthTrend?) -> WealthHistoryRange? {
-        guard let points = trend?.points,
-              let first = points.first(where: { $0.current != true }),
-              let last = points.last(where: { $0.current != true }) else { return nil }
-        return WealthHistoryRange(from: first.localDate, to: last.localDate)
+    private func trendAmountText(_ valuation: Valuation) -> String {
+        valuation.amount?.display(strings) ?? strings.text(.notAvailableMark)
     }
 
     private func coverageLabel(_ trend: NetWorthTrend?) -> String? {
@@ -541,7 +698,9 @@ struct OverviewScreen: View {
                     copy("by." + $0.rawValue)
                 }
                 Text(copy("assetsByHint")).font(.caption).foregroundStyle(.secondary)
-                let items = navigation.breakdown.items(overview)
+                let dimension = navigation.breakdown
+                let items = dimension.items(overview)
+                let seriesIndices = Dictionary(uniqueKeysWithValues: items.enumerated().map { ($0.element.id, $0.offset) })
                 let values = items.compactMap { breakdownCoordinate($0) }
                 let lower = min(0, values.min() ?? 0)
                 let upper = lower < 0 ? max(0, values.max() ?? 0) : values.reduce(0, +)
@@ -549,18 +708,21 @@ struct OverviewScreen: View {
                     Text(strings.text(.compositionEmpty)).foregroundStyle(.secondary)
                 }
                 AlternatingRows(items) { item in
-                    let label = breakdownLabel(item, dimension: navigation.breakdown)
+                    let label = breakdownLabel(item, dimension: dimension)
+                    let artwork = dimension.artwork(for: item)
+                    let color = palette.donutSeries(seriesIndices[item.id, default: 0])
                     let coordinate = breakdownCoordinate(item)
                     let bar = lower < upper ? coordinate.map { (zero: -lower / (upper - lower),
                                                                  end: ($0 - lower) / (upper - lower)) } : nil
-                    if let filter = navigation.breakdown.filter(item.key) {
-                        Button { openAccounts(filter) } label: {
-                            breakdownRow(label, item, overview.currency, bar: bar, hasLink: true)
-                        }
+                    let filter = dimension.filter(item.key)
+                    let row = breakdownRow(label, item, overview.currency, artwork: artwork, color: color,
+                                           bar: bar, hasLink: filter != nil)
+                    if let filter {
+                        Button { openAccounts(filter) } label: { row }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("overview-breakdown-\(item.id)")
                     } else {
-                        breakdownRow(label, item, overview.currency, bar: bar, hasLink: false)
+                        row
                     }
                 }
             }
@@ -584,6 +746,7 @@ struct OverviewScreen: View {
     }
 
     private func breakdownRow(_ label: String, _ item: OverviewBreakdown, _ currency: String,
+                              artwork: EntityIcon.Artwork, color: Color,
                               bar: (zero: Double, end: Double)?, hasLink: Bool) -> some View {
         let hasValue = item.hasKnownValue != false
         let unavailable = strings.text(.notAvailableMark)
@@ -592,6 +755,7 @@ struct OverviewScreen: View {
         let qualifier: AppText? = !hasValue ? .unavailable : (item.missingCount ?? 0) > 0 ? .knownAmount : nil
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
+                EntityIcon(artwork: artwork, size: 24)
                 Text(label).lineLimit(1).help(label)
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 2) {
@@ -609,7 +773,7 @@ struct OverviewScreen: View {
                     ZStack(alignment: .leading) {
                         Capsule().fill(.quaternary)
                         Capsule()
-                            .fill(palette.series.opacity(qualifier == nil ? 1 : 0.60))
+                            .fill(color.opacity(qualifier == nil ? 1 : 0.60))
                             .frame(width: width * abs(bar.end - bar.zero))
                             .offset(x: width * min(bar.end, bar.zero))
                         if bar.zero > 0 && bar.zero < 1 {
@@ -652,17 +816,20 @@ struct OverviewScreen: View {
                             Button {
                                 openLedger(item.id, item.effectiveLocalDate, overview.valuationTimezone)
                             } label: {
-                                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(presentation.sentence).fixedSize(horizontal: false, vertical: true)
-                                        if let reason = presentation.reason {
-                                            Text(reason).font(.caption).foregroundStyle(.secondary)
+                                HStack(spacing: 10) {
+                                    LedgerActivityIcon(activity: item)
+                                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(presentation.sentence).fixedSize(horizontal: false, vertical: true)
+                                            if let reason = presentation.reason {
+                                                Text(reason).font(.caption).foregroundStyle(.secondary)
+                                            }
                                         }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        Text(timeStrings.accountTime(item.effectiveAt))
+                                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                                        Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.secondary)
                                     }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    Text(timeStrings.accountTime(item.effectiveAt))
-                                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
-                                    Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.secondary)
                                 }
                                 .padding(.vertical, 4)
                                 .contentShape(Rectangle())

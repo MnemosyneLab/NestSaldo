@@ -58,8 +58,7 @@ func NewService(repository Repository, registries ...MarketDataRegistryPort) *Se
 	service.writes.init()
 	service.valuation = NewValuationService(repository, service.clock)
 	service.gain = NewGainService(repository, service.clock)
-	service.analysis = NewAnalysisService(repository, service.clock)
-	service.analysis.SetSnapshotEnsurer(service.ensureClosedDaySnapshots)
+	service.analysis = service.newAnalysisService()
 	if len(registries) > 0 {
 		service.marketData = registries[0]
 	}
@@ -203,6 +202,21 @@ type Bootstrap struct {
 	Members      []domain.Member
 	Institutions []domain.Institution
 	Groups       []domain.Group
+}
+
+// withAccountInstitution refreshes the institution metadata on mutation responses.
+func (bootstrap Bootstrap) withAccountInstitution(record domain.AccountRecord) domain.AccountRecord {
+	record.InstitutionName, record.InstitutionIconKey = "", ""
+	if id := record.Account.InstitutionID; id != nil {
+		for _, institution := range bootstrap.Institutions {
+			if institution.ID == *id {
+				record.InstitutionName = institution.Name
+				record.InstitutionIconKey = institution.DisplayIconKey()
+				break
+			}
+		}
+	}
+	return record
 }
 
 func (s *Service) Bootstrap(ctx context.Context) (Bootstrap, error) {
@@ -902,7 +916,7 @@ func (s *Service) CreateAccount(ctx context.Context, input AccountInput) (domain
 			return domain.AccountRecord{}, err
 		}
 		s.invalidateAnalysis()
-		return domain.AccountRecord{Account: account, Ownership: ownership, LatestValue: value}, nil
+		return bootstrap.withAccountInstitution(domain.AccountRecord{Account: account, Ownership: ownership, LatestValue: value}), nil
 	}
 	zero, zeroErr := domain.ParseMoney("0", account.DefaultCurrency)
 	if zeroErr != nil {
@@ -926,7 +940,7 @@ func (s *Service) CreateAccount(ctx context.Context, input AccountInput) (domain
 	if valueErr != nil {
 		return domain.AccountRecord{}, valueErr
 	}
-	return domain.AccountRecord{Account: account, Ownership: ownership, LatestValue: &resultValue}, nil
+	return bootstrap.withAccountInstitution(domain.AccountRecord{Account: account, Ownership: ownership, LatestValue: &resultValue}), nil
 }
 
 // UpdateAccount changes metadata and ownership without rewriting AccountValue history.
@@ -1092,6 +1106,9 @@ func (s *Service) UpdateAccount(ctx context.Context, id domain.AccountID, input 
 	}
 	s.invalidateAnalysis()
 	current.Account, current.Ownership = account, ownership
+	if input.InstitutionIDSet {
+		return bootstrap.withAccountInstitution(*current), nil
+	}
 	return *current, nil
 }
 
@@ -1315,18 +1332,29 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 	memberLabels := map[string]string{}
 	institutionLabels := map[string]string{}
 	groupLabels := map[string]string{}
+	memberIcons := map[string]string{}
+	institutionIcons := map[string]string{}
+	groupIcons := map[string]string{}
+	accountTypeIcons := map[string]string{}
 	instruments := map[domain.InstrumentID]domain.Instrument{}
 	for _, instrument := range snapshot.Instruments {
 		instruments[instrument.ID] = instrument
 	}
 	for _, current := range snapshot.Members {
 		memberLabels[current.ID.String()] = current.Name
+		if current.IconKey != nil {
+			memberIcons[current.ID.String()] = *current.IconKey
+		}
 	}
 	for _, current := range snapshot.Institutions {
 		institutionLabels[current.ID.String()] = current.Name
+		institutionIcons[current.ID.String()] = current.DisplayIconKey()
 	}
 	for _, current := range snapshot.Groups {
 		groupLabels[current.ID.String()] = current.Name
+		if current.IconKey != nil {
+			groupIcons[current.ID.String()] = *current.IconKey
+		}
 	}
 	for _, valuation := range valuations {
 		if !domain.AccountEligibleForNetWorth(valuation.Account) {
@@ -1418,6 +1446,7 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 		group.add(groupKey, value, coverage)
 		typeKey := valuation.Account.AccountType.String()
 		accountType.add(typeKey, value, coverage)
+		accountTypeIcons[typeKey] = domain.DefaultAccountIcon(valuation.Account.AccountType)
 	}
 	sortMissing(result.MissingInputs)
 	result.MissingInputs = deduplicateMissing(result.MissingInputs)
@@ -1432,10 +1461,10 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 	result.DebtCategories = debtCategories.finish()
 	result.AssetsByType = makeBreakdown(assetsByType, result.Assets)
 	result.LiabilitiesByType = makeBreakdown(liabilitiesByType, result.Liabilities)
-	result.ByMember = member.finish(result.Assets, memberLabels)
-	result.ByInstitution = institution.finish(result.Assets, institutionLabels)
-	result.ByGroup = group.finish(result.Assets, groupLabels)
-	result.ByAccountType = accountType.finish(result.Assets, nil)
+	result.ByMember = member.finish(result.Assets, memberLabels, memberIcons)
+	result.ByInstitution = institution.finish(result.Assets, institutionLabels, institutionIcons)
+	result.ByGroup = group.finish(result.Assets, groupLabels, groupIcons)
+	result.ByAccountType = accountType.finish(result.Assets, nil, accountTypeIcons)
 	if err := s.attachOverviewHeadlines(ctx, snapshot, &result); err != nil {
 		return domain.OverviewResult{}, err
 	}

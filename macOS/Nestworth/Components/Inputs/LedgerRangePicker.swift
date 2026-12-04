@@ -208,6 +208,7 @@ struct LedgerPickerTrigger: View {
 
     @Environment(\.isPageAction) private var isPageAction
     @Environment(\.compactPageActions) private var compactPageActions
+    @Environment(\.fillsFormControlColumn) private var fillsFormControlColumn
 
     let title: String
     let label: String
@@ -226,20 +227,27 @@ struct LedgerPickerTrigger: View {
                 .fixedSize(horizontal: true, vertical: false)
                 .pageActionGlass(horizontalInset: 0)
         } else if case let .action(action) = presentation {
-            Button(action: action) { Label(title, systemImage: symbol) }
+            Button(action: action) {
+                HStack {
+                    Label(title, systemImage: symbol)
+                    if appearance == .form && fillsFormControlColumn { Spacer(minLength: 0) }
+                }
+            }
                 .accessibilityLabel(label)
                 .accessibilityValue(value)
                 .accessibilityIdentifier(accessibilityID)
+        } else if appearance == .form && fillsFormControlColumn {
+            nativeButton(inset: nil, iconOnly: false, fillsColumn: true)
         } else {
             nativeButton(inset: nil, iconOnly: false)
                 .fixedSize(horizontal: true, vertical: false)
         }
     }
 
-    private func nativeButton(inset: CGFloat?, iconOnly: Bool) -> some View {
+    private func nativeButton(inset: CGFloat?, iconOnly: Bool, fillsColumn: Bool = false) -> some View {
         NativeLedgerPickerButton(title: title, label: label, value: value, accessibilityID: accessibilityID,
                                  symbol: symbol, iconOnly: iconOnly, help: help, glassHorizontalInset: inset,
-                                 presentation: presentation)
+                                 fillsColumn: fillsColumn, presentation: presentation)
     }
 }
 
@@ -254,6 +262,7 @@ private struct NativeLedgerPickerButton: NSViewRepresentable {
     let iconOnly: Bool
     let help: String?
     let glassHorizontalInset: CGFloat?
+    let fillsColumn: Bool
     let presentation: LedgerPickerTrigger.Presentation
 
     func makeCoordinator() -> Coordinator { Coordinator(owner: self) }
@@ -281,12 +290,18 @@ private struct NativeLedgerPickerButton: NSViewRepresentable {
         let displayedTitle = iconOnly ? "" : title
         if button.title != displayedTitle { button.title = displayedTitle }
         button.imagePosition = iconOnly ? .imageOnly : .imageLeading
-        button.imageHugsTitle = glassHorizontalInset != nil
+        button.imageHugsTitle = glassHorizontalInset != nil || fillsColumn
+        button.alignment = fillsColumn ? .left : .center
         button.toolTip = help
         if button.isEnabled != context.environment.isEnabled { button.isEnabled = context.environment.isEnabled }
         button.setAccessibilityIdentifier(accessibilityID)
         button.setAccessibilityLabel(label)
         button.setAccessibilityValue(value)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView button: Trigger, context: Context) -> CGSize? {
+        guard fillsColumn, let width = proposal.width, width.isFinite else { return nil }
+        return CGSize(width: width, height: button.intrinsicContentSize.height)
     }
 
     static func dismantleNSView(_ button: Trigger, coordinator: Coordinator) {

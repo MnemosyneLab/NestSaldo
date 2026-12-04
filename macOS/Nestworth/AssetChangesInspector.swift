@@ -50,7 +50,8 @@ struct AssetChangesInspector: View {
                 LazyVStack(alignment: .leading, spacing: 13) {
                     LabeledContent(strings.asset("contribution")) {
                         Text(strings.assetAmount(item.amount, signed: true))
-                            .font(.title3.weight(.semibold)).monospacedDigit()
+                            .font(.financialAmount(.title3))
+                            .financialValueTone(MoneyText.changeTone(item.amount))
                     }
                     if let result {
                         details(result)
@@ -74,7 +75,8 @@ struct AssetChangesInspector: View {
                     .accessibilityIdentifier("asset-driver-to-returns")
             }
         }
-        .frame(minWidth: 350, idealWidth: 535, maxWidth: 570, minHeight: 320, idealHeight: 530, maxHeight: 620)
+        .frame(minWidth: 350, idealWidth: 535, maxWidth: 570,
+               minHeight: 320, idealHeight: 530, maxHeight: 620, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("asset-change-inspector")
         .task(id: revision) { await load() }
@@ -190,7 +192,7 @@ struct AssetChangesInspector: View {
                 Text(title).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                 if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
             }
-            Text(strings.assetAmount(amount, signed: true)).monospacedDigit()
+            strings.signedAssetAmount(amount)
                 .fixedSize(horizontal: true, vertical: false)
             if let action {
                 Image(systemName: action).font(.caption).foregroundStyle(.secondary)

@@ -123,7 +123,7 @@ struct ReturnAnalysisTrend: View {
                     AlternatingRows(sources) { source in
                         LabeledContent(strings.performanceLabel("component", source.key, fallback: source.label)) {
                             HStack {
-                                Text(strings.assetAmount(source.amount, signed: true))
+                                strings.signedAssetAmount(source.amount)
                                 if let share = source.share {
                                     Text(strings.performanceRate(share)).font(.caption).foregroundStyle(.secondary)
                                 }
@@ -145,6 +145,7 @@ struct ReturnAnalysisTrend: View {
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 2) {
                 Text(value).monospacedDigit().help(hint ?? strings.text(.unavailable))
+                    .financialValueTone(MoneyText.changeTone(for: rate ? point.rate : amount?.amount))
                 if point.valuationMissing == true {
                     Text(strings.performance("rateReason.valuation_missing")).font(.caption).foregroundStyle(.secondary)
                 } else if rate && point.rate == nil {

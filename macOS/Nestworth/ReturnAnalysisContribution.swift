@@ -87,13 +87,21 @@ struct ReturnAnalysisContribution: View {
 
     private var choices: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 15) { typePicker.fixedSize(); groupPicker.fixedSize(); orderPicker.fixedSize() }
-            VStack(alignment: .leading, spacing: 7) { typePicker; groupPicker; orderPicker }
+            HStack(spacing: 12) {
+                typePicker.fixedSize()
+                groupPicker.fixedSize()
+                orderPicker.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                typePicker
+                groupPicker
+                orderPicker
+            }
         }
     }
 
     private var typePicker: some View {
-        Picker(strings.performance("returnType"), selection: Binding {
+        choiceMenu(title: strings.performance("returnType"), symbol: "chart.line.uptrend.xyaxis", selection: Binding {
             selection.returnType
         } set: { type in
             var updated = selection
@@ -102,25 +110,38 @@ struct ReturnAnalysisContribution: View {
             if type != "total_return", updated.ordering.hasPrefix("rate_") { updated.ordering = "amount_desc" }
             updated.row = nil
             selection = updated
-        }) {
-            ForEach(types, id: \.self) { type in Text(strings.performance("type." + type)).tag(type) }
-        }
-        .accessibilityIdentifier("return-contribution-type")
+        }, options: types, accessibilityID: "return-contribution-type") { strings.performance("type." + $0) }
     }
 
     private var groupPicker: some View {
-        Picker(strings.performance("groupBy"), selection: $selection.groupBy) {
-            ForEach(groups, id: \.self) { group in Text(strings.performance("group." + group)).tag(group) }
-        }
-        .onChange(of: selection.groupBy) { selection.row = nil }
-        .accessibilityIdentifier("return-contribution-group")
+        choiceMenu(title: strings.performance("groupBy"), symbol: "square.grid.2x2", selection: $selection.groupBy,
+                   options: groups, accessibilityID: "return-contribution-group") { strings.performance("group." + $0) }
+            .onChange(of: selection.groupBy) { selection.row = nil }
     }
 
     private var orderPicker: some View {
-        Picker(strings.performance("sort"), selection: $selection.ordering) {
-            ForEach(ordering, id: \.self) { sort in Text(strings.performance("sort." + sort)).tag(sort) }
+        choiceMenu(title: strings.performance("sort"), symbol: "arrow.up.arrow.down", selection: $selection.ordering,
+                   options: ordering, accessibilityID: "return-contribution-sort") { strings.performance("sort." + $0) }
+    }
+
+    private func choiceMenu<Value: Hashable>(title: String, symbol: String, selection: Binding<Value>,
+                                             options: [Value], accessibilityID: String,
+                                             name: @escaping (Value) -> String) -> some View {
+        let selected = name(selection.wrappedValue)
+        return Menu {
+            Picker(title, selection: selection) {
+                ForEach(options, id: \.self) { option in Text(name(option)).tag(option) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label(selected, systemImage: symbol).lineLimit(1)
         }
-        .accessibilityIdentifier("return-contribution-sort")
+        .menuIndicator(.visible)
+        .menuStyle(.borderlessButton)
+        .help(title)
+        .accessibilityLabel(title)
+        .accessibilityValue(selected)
+        .accessibilityIdentifier(accessibilityID)
     }
 
     @ViewBuilder
@@ -144,7 +165,7 @@ struct ReturnAnalysisContribution: View {
         }
         HStack(spacing: 14) {
             LabeledContent(strings.performance("contributionTotal")) {
-                Text(strings.assetAmount(result.summary.total, signed: true)).monospacedDigit().fontWeight(.semibold)
+                strings.signedAssetAmount(result.summary.total).fontWeight(.semibold)
             }
             if selection.returnType == "total_return" {
                 Text(strings.performanceCoverage(result.ratedDays, result.totalDays))
@@ -155,12 +176,12 @@ struct ReturnAnalysisContribution: View {
         if let positive = result.summary.positive, let negative = result.summary.negative {
             ViewThatFits(in: .horizontal) {
                 HStack {
-                    LabeledContent(strings.performance("direction.positive"), value: strings.assetAmount(positive, signed: true))
-                    LabeledContent(strings.performance("direction.negative"), value: strings.assetAmount(negative, signed: true))
+                    LabeledContent(strings.performance("direction.positive")) { strings.signedAssetAmount(positive) }
+                    LabeledContent(strings.performance("direction.negative")) { strings.signedAssetAmount(negative) }
                 }
                 VStack(alignment: .leading, spacing: 5) {
-                    LabeledContent(strings.performance("direction.positive"), value: strings.assetAmount(positive, signed: true))
-                    LabeledContent(strings.performance("direction.negative"), value: strings.assetAmount(negative, signed: true))
+                    LabeledContent(strings.performance("direction.positive")) { strings.signedAssetAmount(positive) }
+                    LabeledContent(strings.performance("direction.negative")) { strings.signedAssetAmount(negative) }
                 }
             }
             .font(.caption).monospacedDigit()
@@ -216,21 +237,17 @@ struct ReturnAnalysisContribution: View {
     }
 
     private var directionPicker: some View {
-        Picker(strings.performance("direction"), selection: $selection.direction) {
-            ForEach(["all", "positive", "negative"], id: \.self) { key in
-                Text(strings.performance("direction." + key)).tag(key)
-            }
+        GlassSegmentedPicker(title: strings.performance("direction"), selection: $selection.direction,
+                             options: ["all", "positive", "negative"], accessibilityID: "return-contribution-direction") {
+            strings.performance("direction." + $0)
         }
-        .accessibilityIdentifier("return-contribution-direction")
     }
 
     private var limitPicker: some View {
-        Picker(strings.performance("rankLimit"), selection: $selection.limit) {
-            Text(strings.performance("topCount", strings.count(10))).tag(10)
-            Text(strings.performance("topCount", strings.count(20))).tag(20)
-            Text(strings.performance("direction.all")).tag(0)
+        choiceMenu(title: strings.performance("rankLimit"), symbol: "list.number", selection: $selection.limit,
+                   options: [10, 20, 0], accessibilityID: "return-contribution-limit") { count in
+            count == 0 ? strings.performance("direction.all") : strings.performance("topCount", strings.count(count))
         }
-        .accessibilityIdentifier("return-contribution-limit")
     }
 
     private func rankingRow(_ row: ReturnAnalysisContributionRow, scale: Double) -> some View {
@@ -257,11 +274,12 @@ struct ReturnAnalysisContribution: View {
             Text(label).lineLimit(2).help(label)
             Spacer(minLength: 7)
             VStack(alignment: .trailing, spacing: 3) {
-                Text(strings.assetAmount(row.amount, signed: true)).monospacedDigit()
+                strings.signedAssetAmount(row.amount)
                     .help(row.amount.map { $0.amount + " " + $0.currency } ?? strings.text(.unavailable))
                 if selection.returnType == "total_return" {
                     Text(strings.performanceRate(row.rate))
-                        .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        .font(.caption).monospacedDigit()
+                        .financialValueTone(MoneyText.changeTone(for: row.rate) ?? .neutral)
                         .help(row.rate ?? strings.performanceRateReason(row.rateMissingReason, rated: row.ratedDays, total: row.totalDays))
                 }
             }
@@ -323,7 +341,7 @@ struct ReturnAnalysisContribution: View {
 
 private struct ContributionBar: View {
     let value, scale: Double
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.themePalette) private var palette
 
     var body: some View {
         GeometryReader { geometry in
@@ -332,7 +350,7 @@ private struct ContributionBar: View {
             let tone: ProductTone = value < 0 ? .loss : value == 0 ? .neutral : .success
             ZStack(alignment: .leading) {
                 Rectangle().fill(.secondary.opacity(0.4)).frame(width: 1, height: 10).offset(x: half)
-                Capsule().fill(tone.color(in: colorScheme)).frame(width: max(2, width), height: 5)
+                Capsule().fill(palette.textTone(tone)).frame(width: max(2, width), height: 5)
                     .offset(x: value < 0 ? half - width : half)
             }
         }
@@ -388,7 +406,8 @@ private struct ReturnContributionInspector: View {
                 .padding(16)
             }
         }
-        .frame(minWidth: 345, idealWidth: 515, maxWidth: 565, minHeight: 325, idealHeight: 500, maxHeight: 595)
+        .frame(minWidth: 345, idealWidth: 515, maxWidth: 565,
+               minHeight: 325, idealHeight: 500, maxHeight: 595, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("return-contribution-inspector")
         .task(id: revision) { await load() }
@@ -396,10 +415,12 @@ private struct ReturnContributionInspector: View {
 
     private func display(_ item: ReturnAnalysisContributionItem) -> some View {
         Group {
-            LabeledContent(strings.performance("returnAmount"), value: strings.assetAmount(item.amount, signed: true))
+            LabeledContent(strings.performance("returnAmount")) { strings.signedAssetAmount(item.amount) }
             if type == "total_return" {
-                LabeledContent(strings.performance("returnRate"), value: strings.performanceRate(item.rate))
-                    .help(item.rate ?? strings.text(.unavailable))
+                LabeledContent(strings.performance("returnRate")) {
+                    Text(strings.performanceRate(item.rate)).financialValueTone(MoneyText.changeTone(for: item.rate))
+                }
+                .help(item.rate ?? strings.text(.unavailable))
                 Text(strings.performanceCoverage(item.ratedDays, item.totalDays))
                     .font(.caption).foregroundStyle(.secondary)
                 if item.rate == nil {
@@ -424,7 +445,7 @@ private struct ReturnContributionInspector: View {
                 let name = value.accountId.flatMap(catalog.accountName)
                     ?? value.instrumentId.flatMap(catalog.instrumentName)
                     ?? strings.performanceLabel("component", value.key, fallback: value.currency ?? strings.performance("otherComponent"))
-                LabeledContent(name, value: strings.assetAmount(value.amount, signed: true))
+                LabeledContent(name) { strings.signedAssetAmount(value.amount) }
             }
         }
     }

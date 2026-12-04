@@ -27,3 +27,11 @@ asset values, real zero and missing components are disclosed separately.
 An unassigned row describes accounts with no institution or group. Native
 breakdown rows also carry Go's valuation coverage. A row can show a genuine
 zero, a known subtotal, or an unavailable amount.
+
+The net worth trend is scoped to the active ledger and date request. While
+that request loads or fails, the overview cards remain available and the
+trend's table, copy action, and drill-downs wait for a matching result.
+The hosted macOS test `OverviewTests.testOverviewTrendRejectsLateResponsesAndRetriesCurrentRange`
+controls response ordering for preset switches, overview refresh, and retry.
+It verifies the chart and table data and drill-down arguments without clicking
+through the native UI or writing to the system clipboard.

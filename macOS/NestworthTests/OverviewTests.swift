@@ -65,4 +65,169 @@ final class OverviewTests: XCTestCase {
         let nextDay = try XCTUnwrap(NetWorthTrend.date("2026-11-20"))
         XCTAssertEqual(NetWorthTrend.axisDates(in: start...nextDay, maximumCount: 5), [start, nextDay])
     }
+
+    @MainActor
+    func testOverviewTrendRejectsLateResponsesAndRetriesCurrentRange() async throws {
+        let ledger = try XCTUnwrap(LedgerPaths(environment: [
+            "NESTWORTHUI_DATABASE_PATH": "/tmp/overview-trend-test.sqlite3",
+            "NESTWORTHUI_SETTINGS_PATH": "/tmp/overview-trend-test.json",
+        ]))
+        let overviews = ControlledRead<LedgerPaths, Overview>()
+        let trends = ControlledRead<String, NetWorthTrend>()
+        let navigation = OverviewNavigation(readOverview: { try await overviews.read($0) },
+                                            readTrend: { _, _, _, preset in try await trends.read(preset) })
+        let overview = try overviewFixture()
+        let month = try trendFixture("2026-11-04", change: "20")
+        let year = try trendFixture("2025-12-04", change: "100")
+
+        let initial = navigation.load(ledger)
+        let initialRead = await overviews.next()
+        XCTAssertEqual(initialRead.input, ledger)
+        initialRead.result.resume(returning: overview)
+        await initial?.value
+        let firstMonth = await trends.next()
+        let firstMonthTask = navigation.trendRead
+        XCTAssertEqual(firstMonth.input, "1m")
+
+        navigation.trendSelection = .preset("1y")
+        XCTAssertNil(navigation.trendStatus(for: ledger).result)
+        if case .loaded = navigation.state {} else { XCTFail("Overview cards should stay available") }
+        let firstYear = await trends.next()
+        let firstYearTask = navigation.trendRead
+        XCTAssertEqual(firstYear.input, "1y")
+        firstMonth.result.resume(returning: month)
+        await firstMonthTask?.value
+        XCTAssertNil(navigation.trendStatus(for: ledger).result)
+        firstYear.result.resume(returning: year)
+        await firstYearTask?.value
+        let yearResult = try XCTUnwrap(navigation.trendStatus(for: ledger).result)
+        assertTrend(yearResult, startsOn: "2025-12-04", change: "100")
+
+        navigation.trendSelection = .preset("1m")
+        let staleMonth = await trends.next()
+        let staleMonthTask = navigation.trendRead
+        navigation.trendSelection = .preset("1y")
+        let staleYear = await trends.next()
+        let staleYearTask = navigation.trendRead
+        navigation.trendSelection = .preset("1m")
+        let currentMonth = await trends.next()
+        let currentMonthTask = navigation.trendRead
+        XCTAssertFalse(navigation.isCurrentTrend(yearResult, for: ledger))
+        staleMonth.result.resume(returning: try trendFixture("2026-11-04", change: "99"))
+        staleYear.result.resume(throwing: LedgerFailure.invalidResponse)
+        await staleMonthTask?.value
+        await staleYearTask?.value
+        if case .loading = navigation.trendStatus(for: ledger) {} else { XCTFail("Superseded results must leave the latest request loading") }
+        currentMonth.result.resume(returning: month)
+        await currentMonthTask?.value
+        let monthResult = try XCTUnwrap(navigation.trendStatus(for: ledger).result)
+        assertTrend(monthResult, startsOn: "2026-11-04", change: "20")
+
+        navigation.loadTrend(ledger)
+        let supersededByRefresh = await trends.next()
+        let supersededTask = navigation.trendRead
+        let refresh = navigation.load(ledger)
+        let refreshRead = await overviews.next()
+        navigation.trendSelection = .preset("1y")
+        supersededByRefresh.result.resume(returning: month)
+        await supersededTask?.value
+        XCTAssertTrue(navigation.refreshing)
+        XCTAssertFalse(navigation.isCurrentTrend(monthResult, for: ledger))
+        XCTAssertNil(navigation.trendStatus(for: ledger).result)
+        XCTAssertNil(navigation.trendRead)
+        refreshRead.result.resume(returning: overview)
+        await refresh?.value
+        let refreshedTrend = await trends.next()
+        let refreshedTask = navigation.trendRead
+        XCTAssertEqual(refreshedTrend.input, "1y")
+        refreshedTrend.result.resume(throwing: LedgerFailure.invalidResponse)
+        await refreshedTask?.value
+        if case .failed = navigation.trendStatus(for: ledger) {} else { XCTFail("Current failure should be retryable") }
+        XCTAssertFalse(navigation.isCurrentTrend(yearResult, for: ledger))
+
+        navigation.loadTrend(ledger)
+        let retry = await trends.next()
+        let retryTask = navigation.trendRead
+        XCTAssertEqual(retry.input, "1y")
+        XCTAssertNil(navigation.trendStatus(for: ledger).result)
+        retry.result.resume(returning: year)
+        await retryTask?.value
+        let retriedYear = try XCTUnwrap(navigation.trendStatus(for: ledger).result)
+        assertTrend(retriedYear, startsOn: "2025-12-04", change: "100")
+        XCTAssertTrue(navigation.isCurrentTrend(retriedYear, for: ledger))
+        XCTAssertFalse(navigation.isCurrentTrend(yearResult, for: ledger))
+        let otherLedger = try XCTUnwrap(LedgerPaths(environment: [
+            "NESTWORTHUI_DATABASE_PATH": "/tmp/other-overview-trend-test.sqlite3",
+            "NESTWORTHUI_SETTINGS_PATH": "/tmp/other-overview-trend-test.json",
+        ]))
+        XCTAssertNil(navigation.trendStatus(for: otherLedger).result)
+    }
+
+    private func assertTrend(_ result: OverviewTrendResult, startsOn start: String, change: String,
+                             file: StaticString = #filePath, line: UInt = #line) {
+        let end = "2026-12-03"
+        let range = WealthHistoryRange(from: start, to: end)
+        XCTAssertEqual(result.trend.change?.amount, change, file: file, line: line)
+        XCTAssertEqual(result.trend.chartPoints.map(\.id), [start, end], file: file, line: line)
+        XCTAssertEqual(result.rows(AppLocalization(.english)).map(\.id), [start, end], file: file, line: line)
+        XCTAssertEqual(result.range, range, file: file, line: line)
+        XCTAssertEqual(result.historyDay(selection: nil), end, file: file, line: line)
+        XCTAssertEqual(result.historyDay(selection: start), start, file: file, line: line)
+        XCTAssertEqual(result.dayGap(selection: start), .init(from: start, to: start), file: file, line: line)
+        XCTAssertEqual(result.periodGaps, range, file: file, line: line)
+    }
+
+    private var displayValuation: String {
+        let value = #"{"total":{"amount":"100","currency":"CNY"},"quality":{"availability":"full","coverage":"verified","unpricedCount":0,"provisionalCount":0}}"#
+        return #"{"assets":\#(value),"liabilities":\#(value),"netWorth":\#(value)}"#
+    }
+
+    private func overviewFixture() throws -> Overview {
+        let json = #"""
+        {"accountCount":1,"currency":"CNY","complete":true,"displayValuation":\#(displayValuation),
+         "assetComposition":{"positive":"100","negative":"0","missingCount":0,"zeroCount":0,"paths":[]},
+         "missingInputs":[],"assetsByType":[],"liabilitiesByType":[],"byInstitution":[],"byAccountType":[],"byMember":[],"byGroup":[]}
+        """#
+        return try JSONDecoder().decode(Overview.self, from: Data(json.utf8))
+    }
+
+    private func trendFixture(_ start: String, change: String) throws -> NetWorthTrend {
+        let json = #"""
+        {"startDate":"\#(start)","endDate":"2026-12-03","currentDate":"2026-12-04",
+         "change":{"amount":"\#(change)","currency":"CNY"},"historicalCoverage":{"totalDays":2,"valuedDays":1,"missingDays":1},
+         "points":[{"localDate":"\#(start)","status":"missing","complete":false,"displayValuation":\#(displayValuation)},
+                   {"localDate":"2026-12-03","status":"complete","complete":true,"netWorth":{"amount":"100","currency":"CNY"},
+                    "displayValuation":\#(displayValuation)}]}
+        """#
+        return try JSONDecoder().decode(NetWorthTrend.self, from: Data(json.utf8))
+    }
+}
+
+// Resume reads explicitly under the macOS QA unit-test host, with no live ledger.
+@MainActor
+private final class ControlledRead<Input: Sendable, Output: Sendable> {
+    struct Request {
+        let input: Input
+        let result: CheckedContinuation<Output, any Error>
+    }
+
+    private var requests: [Request] = []
+    private var waiting: CheckedContinuation<Request, Never>?
+
+    func read(_ input: Input) async throws -> Output {
+        try await withCheckedThrowingContinuation { result in
+            let request = Request(input: input, result: result)
+            if let waiting {
+                self.waiting = nil
+                waiting.resume(returning: request)
+            } else {
+                requests.append(request)
+            }
+        }
+    }
+
+    func next() async -> Request {
+        if !requests.isEmpty { return requests.removeFirst() }
+        return await withCheckedContinuation { waiting = $0 }
+    }
 }

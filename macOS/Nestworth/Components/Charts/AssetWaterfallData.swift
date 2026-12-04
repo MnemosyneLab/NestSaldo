@@ -5,6 +5,7 @@ struct AssetWaterfallStep: Identifiable {
     let kind: Kind
     let row: FinancialChartRow
     var id: String { row.id }
+    var showsChange: Bool { kind == .change || kind == .groupSubtotal }
 }
 
 struct AssetWaterfallPlot {

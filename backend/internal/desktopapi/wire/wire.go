@@ -191,7 +191,7 @@ type InstitutionDTO struct {
 
 func FromInstitution(value domain.Institution) InstitutionDTO {
 	dto := InstitutionDTO{
-		ID: value.ID.String(), Name: value.Name, IconKey: iconValue(value.IconKey, domain.DefaultIconForInstitutionType(value.InstitutionType)), InstitutionType: string(value.InstitutionType),
+		ID: value.ID.String(), Name: value.Name, IconKey: value.DisplayIconKey(), InstitutionType: string(value.InstitutionType),
 		CountryCode: value.CountryCode, Website: value.Website, Note: value.Note, SortOrder: value.SortOrder,
 		CreatedAt: FormatTime(value.CreatedAt), UpdatedAt: FormatTime(value.UpdatedAt),
 		ArchivedAt: FormatTimePtr(value.ArchivedAt),
@@ -345,8 +345,20 @@ func FromAccountValue(value domain.AccountValue) AccountValueDTO {
 	}
 }
 
+// AccountDisplayIcon keeps the stored account key separate from its live fallback.
+func AccountDisplayIcon(account domain.Account, institutionIcon string) string {
+	if key := iconValue(account.IconKey, institutionIcon); key != "" {
+		return key
+	}
+	if key := domain.DefaultAccountIcon(account.AccountType); key != "" {
+		return key
+	}
+	return "account"
+}
+
 // AccountRecordDTO mirrors domain.AccountRecord.
 type AccountRecordDTO struct {
+	DisplayIconKey  string              `json:"displayIconKey"`
 	Account         AccountDTO          `json:"account"`
 	Ownership       []OwnershipShareDTO `json:"ownership"`
 	LatestValue     *AccountValueDTO    `json:"latestValue,omitempty"`
@@ -357,6 +369,7 @@ type AccountRecordDTO struct {
 func FromAccountRecord(value domain.AccountRecord) AccountRecordDTO {
 	dto := AccountRecordDTO{
 		Account: FromAccount(value.Account), Ownership: FromOwnershipShares(value.Ownership.Shares()),
+		DisplayIconKey:  AccountDisplayIcon(value.Account, value.InstitutionIconKey),
 		InstitutionName: value.InstitutionName, GroupName: value.GroupName,
 	}
 	if value.LatestValue != nil {
@@ -503,6 +516,7 @@ func FromAccountDisplayValue(value *domain.AccountDisplayValue) *AccountDisplayV
 
 // AccountValuationDTO mirrors domain.AccountValuation.
 type AccountValuationDTO struct {
+	DisplayIconKey  string                  `json:"displayIconKey"`
 	DisplayValue    *AccountDisplayValueDTO `json:"displayValue,omitempty"`
 	Composition     *AccountCompositionDTO  `json:"composition,omitempty"`
 	Account         AccountDTO              `json:"account"`
@@ -518,6 +532,7 @@ type AccountValuationDTO struct {
 func FromAccountValuation(value domain.AccountValuation) AccountValuationDTO {
 	return AccountValuationDTO{
 		Account: FromAccount(value.Account), Ownership: FromOwnershipShares(value.Ownership.Shares()),
+		DisplayIconKey:  AccountDisplayIcon(value.Account, value.InstitutionIconKey),
 		Composition:     FromAccountComposition(value.Composition),
 		DisplayValue:    FromAccountDisplayValue(value.DisplayValue),
 		InstitutionName: value.InstitutionName, GroupName: value.GroupName, BaseValue: FromMoneyView(value.BaseValue),

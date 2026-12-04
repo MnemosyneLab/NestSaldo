@@ -67,6 +67,7 @@ struct MaintenanceCatalog: Decodable, Sendable {
 struct MarketInstrument: Decodable, Identifiable, Sendable {
     let id, name, type, quoteCurrency, quoteSource: String
     let shortName, symbol, providerKey, providerSymbol, archivedAt, managedProductId: String?
+    let iconKey: String
     let currentQuote: MarketQuote?
 }
 

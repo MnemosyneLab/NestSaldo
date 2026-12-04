@@ -35,18 +35,17 @@ final class InvestmentNavigation: ObservableObject {
     @Published var accountID: String?
     @Published var search = ""
     @Published var includeClosed = false
-    @Published var showDetail = false
     @Published var scrollID: String?
 
     func open(instrumentID: String) {
+        if viewTab == .portfolio { viewTab = .holdings }
         selectedID = instrumentID
-        showDetail = true
     }
 
     func open(accountID: String) {
         self.accountID = accountID
         viewTab = .holdings
-        showDetail = false
+        selectedID = nil
     }
 }
 
@@ -117,23 +116,28 @@ struct InvestmentsScreen: View {
         Group {
             if let paths {
                 GeometryReader { geometry in
-                    if navigation.showDetail, navigation.selectedID != nil {
-                        instrumentDetail
-                    } else {
-                        VStack(alignment: .leading, spacing: 0) {
-                            GlassSegmentedPicker(title: strings.text(.investmentAssets), selection: $navigation.viewTab,
+                    VStack(alignment: .leading, spacing: 0) {
+                        if detailBack == nil || geometry.size.width >= ListDetailLayout.workspace.splitWidth {
+                            GlassSegmentedPicker(title: strings.text(.investmentAssets), selection: viewTab,
                                                  options: InvestmentNavigation.ViewTab.allCases,
                                                  accessibilityID: "investment-views") { strings.investment($0.rawValue) }
                                 .padding(.horizontal, MainPageLayout.inset)
                                 .padding(.top, MainPageLayout.inset)
-                            switch navigation.viewTab {
-                            case .holdings: investments(paths, compact: geometry.size.width < MainPageLayout.compactWidth)
-                            case .instruments: instrumentCatalog
-                            case .portfolio:
-                                InvestmentPortfolioView(paths: paths, navigation: navigation, revision: revision,
-                                                        strings: strings, openAccount: openAccount)
-                                    .padding(.horizontal, MainPageLayout.inset)
-                                    .padding(.top, MainPageLayout.inset)
+                        }
+                        if navigation.viewTab == .portfolio {
+                            InvestmentPortfolioView(paths: paths, navigation: navigation, revision: revision,
+                                                    strings: strings, openAccount: openAccount)
+                                .padding(.horizontal, MainPageLayout.inset)
+                                .padding(.top, MainPageLayout.inset)
+                        } else {
+                            ListDetailView(layout: .workspace, back: detailBack, accessibilityID: "investment-detail") { width in
+                                if navigation.viewTab == .holdings {
+                                    investments(compact: width < MainPageLayout.compactWidth)
+                                } else {
+                                    instrumentCatalog
+                                }
+                            } detail: { _ in
+                                instrumentDetail
                             }
                         }
                     }
@@ -190,9 +194,9 @@ struct InvestmentsScreen: View {
             }
         }
         .mainPage(strings: strings, back: detailBack,
-                  filters: navigation.showDetail || navigation.viewTab != .holdings ? [] : appliedFilters, clearFilters: clearFilters) {
+                  filters: navigation.selectedID != nil || navigation.viewTab != .holdings ? [] : appliedFilters, clearFilters: clearFilters) {
             if paths != nil {
-                if navigation.showDetail {
+                if navigation.selectedID != nil {
                     if let selection, selection.instrument.archivedAt == nil, selection.instrument.managedProductId == nil {
                         recordInstrument(selection.instrument.id)
                     }
@@ -217,10 +221,18 @@ struct InvestmentsScreen: View {
         }
     }
 
+    private var viewTab: Binding<InvestmentNavigation.ViewTab> {
+        Binding(get: { navigation.viewTab }, set: { tab in
+            guard tab != navigation.viewTab else { return }
+            navigation.selectedID = nil
+            navigation.viewTab = tab
+        })
+    }
+
     private var instrumentCatalog: some View {
         InstrumentCatalogView(catalog: catalog, failed: catalogFailed, feedback: catalogMessage,
                               writeFailed: catalogWriteFailed, query: $navigation.catalogSearch,
-                              showArchived: $navigation.showArchivedInstruments, strings: strings,
+                              showArchived: $navigation.showArchivedInstruments, selectedID: navigation.selectedID, strings: strings,
                               retry: { revision += 1 }, open: showInstrument) { item in
             if item.managedProductId == nil {
                 Menu {
@@ -273,7 +285,7 @@ struct InvestmentsScreen: View {
         }
     }
 
-    private func investments(_ paths: LedgerPaths, compact: Bool) -> some View {
+    private func investments(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if let page {
                 summary(page.summary)
@@ -288,6 +300,8 @@ struct InvestmentsScreen: View {
                                      detail: strings.investment(page.holdings.isEmpty ? "empty.detail" : "noMatches.detail"),
                                      titleID: "investments-empty") {}
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if compact {
+                    compactRows
                 } else {
                     holdingsTable
                 }
@@ -308,9 +322,11 @@ struct InvestmentsScreen: View {
     }
 
     private var detailBack: PageBackAction? {
-        guard navigation.showDetail && navigation.selectedID != nil else { return nil }
-        return PageBackAction(title: strings.investment("backToList"), id: "investment-detail-back") {
-            navigation.showDetail = false
+        guard navigation.selectedID != nil else { return nil }
+        return PageBackAction(title: strings.catalog("catalog.closeDetail"), id: "investment-detail-back",
+                              belowWidth: ListDetailLayout.workspace.splitWidth, closesOnEscape: true,
+                              splitCloseID: "investment-detail-close") {
+            navigation.selectedID = nil
         }
     }
 
@@ -338,7 +354,6 @@ struct InvestmentsScreen: View {
     private var search: some View {
         TextField(strings.investment("search"), text: $filterDraft.search)
             .textFieldStyle(.roundedBorder)
-            .frame(maxWidth: 270)
             .accessibilityIdentifier("investments-search")
     }
 
@@ -350,22 +365,27 @@ struct InvestmentsScreen: View {
         }
         .popover(isPresented: $filtersOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 11) {
-                search
-                if let options {
-                    EntitySearchPicker(title: strings.ledger("account"), options: options.accounts.filter { $0.account.holdings }.map {
-                        EntitySearchOption(id: $0.account.id, title: $0.account.name,
-                                           detail: $0.institutionName ?? strings.account("type." + $0.account.accountType))
-                    }, selection: $filterDraft.accountID, strings: strings, accessibilityID: "investments-account-filter",
-                       emptySelectionTitle: strings.ledger("allAccounts"))
-                }
-                Toggle(strings.investment("showClosed"), isOn: $filterDraft.includeClosed)
-                    .accessibilityIdentifier("investments-show-closed")
-                Picker(strings.investment("sort"), selection: $filterDraft.sort) {
-                    ForEach(InvestmentNavigation.Sort.allCases, id: \.self) { item in
-                        Text(strings.investment("sort." + item.rawValue)).tag(item)
+                ResponsiveFormRows {
+                    VStack(alignment: .leading, spacing: 9) {
+                        LabeledContent(strings.investment("search")) { search.labelsHidden() }
+                        if let options {
+                            LabeledContent(strings.ledger("account")) {
+                                EntitySearchPicker(title: strings.ledger("account"), options: options.accounts.filter { $0.account.holdings }.map {
+                                    EntitySearchOption(id: $0.account.id, title: $0.account.name,
+                                                       detail: $0.institutionName ?? strings.account("type." + $0.account.accountType))
+                                }, selection: $filterDraft.accountID, strings: strings, accessibilityID: "investments-account-filter",
+                                   emptySelectionTitle: strings.ledger("allAccounts"))
+                            }
+                        }
+                        Toggle(strings.investment("showClosed"), isOn: $filterDraft.includeClosed)
+                            .labeledContentStyle(.automatic)
+                            .accessibilityIdentifier("investments-show-closed")
+                        FormPickerRow(title: strings.investment("sort"), selection: $filterDraft.sort,
+                                      options: InvestmentNavigation.Sort.allCases, accessibilityID: "investments-sort") {
+                            strings.investment("sort." + $0.rawValue)
+                        }
                     }
                 }
-                .accessibilityIdentifier("investments-sort")
                 Divider()
                 PageFilterFormActions(strings: strings, cancel: { filtersOpen = false }) {
                     navigation.search = filterDraft.search
@@ -457,7 +477,7 @@ struct InvestmentsScreen: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(strings.investment("marketValue")).font(.subheadline).foregroundStyle(.secondary)
             Text(summary.valuation.amount?.display(strings) ?? strings.text(.unavailable))
-                .font(.title2.weight(.semibold)).monospacedDigit()
+                .font(.financialAmount(.title2))
                 .accessibilityIdentifier("investments-market-value")
         }
         .fixedSize(horizontal: true, vertical: false)
@@ -539,6 +559,7 @@ struct InvestmentsScreen: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(navigation.selectedID == row.id ? .isSelected : [])
                     .accessibilityIdentifier("investment-row-" + row.id)
                     .alternatingDataRow(index)
                     .id(row.id)
@@ -617,12 +638,15 @@ struct InvestmentsScreen: View {
         let instrument = detail.instrument
         let subtitle = [instrument.symbol, instrument.quoteCurrency].compactMap { $0 }.joined(separator: " · ")
         return VStack(alignment: .leading, spacing: 4) {
-            Text(instrument.name)
-                .font(.title2.weight(.semibold))
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("investment-detail-name")
+            HStack(spacing: 8) {
+                EntityIcon(artwork: DirectoryIcons.artwork(instrument.iconKey, kind: .instrument(id: instrument.id)))
+                Text(instrument.name)
+                    .font(.title2.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("investment-detail-name")
+            }
             Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -833,11 +857,12 @@ struct InvestmentsScreen: View {
                     ProgressView().controlSize(.small)
                 }
             }
-            .frame(maxWidth: 520, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private func showInstrument(_ id: String) {
+        guard navigation.selectedID != id else { return }
         activity = nil
         selectInstrument(id)
     }

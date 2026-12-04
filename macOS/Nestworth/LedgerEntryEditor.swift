@@ -296,13 +296,10 @@ struct LedgerEntryEditor: View {
         row(.kind) {
             if allowedKinds.count > 1 {
                 LabeledContent(strings.ledger("entry.kind")) {
-                    Picker(strings.ledger("entry.kind"), selection: Binding(get: { draft.kind }, set: changeKind)) {
-                        ForEach(allowedKinds, id: \.self) { kind in Text(kindLabel(kind)).tag(kind) }
-                    }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
+                    FormMenuPicker(title: strings.ledger("entry.kind"),
+                                   selection: Binding(get: { draft.kind }, set: changeKind),
+                                   options: allowedKinds, accessibilityID: "ledger-entry-kind", optionTitle: kindLabel)
                     .focused($focused, equals: .kind)
-                    .accessibilityIdentifier("ledger-entry-kind")
                 }
             } else {
                 LabeledContent(strings.ledger("entry.kind"), value: kindLabel(draft.kind))
@@ -392,13 +389,14 @@ struct LedgerEntryEditor: View {
 
     private var reasonField: some View {
         row(.reason) {
-            Picker(strings.ledger("entry.reason"), selection: Binding(get: { selectedReason }, set: { draft.reason = $0 })) {
-                ForEach(reasons, id: \.self) { reason in
-                    Text(strings.ledger("reason." + reason)).tag(reason)
+            LabeledContent(strings.ledger("entry.reason")) {
+                FormMenuPicker(title: strings.ledger("entry.reason"),
+                               selection: Binding(get: { selectedReason }, set: { draft.reason = $0 }),
+                               options: reasons, accessibilityID: "ledger-entry-reason") {
+                    strings.ledger("reason." + $0)
                 }
+                .focused($focused, equals: .reason)
             }
-            .focused($focused, equals: .reason)
-            .accessibilityIdentifier("ledger-entry-reason")
         }
     }
 

@@ -75,7 +75,8 @@ func TestNativeAccountReadsPreserveOwnershipAndArchivedDetails(t *testing.T) {
 	if options.BaseCurrency != "USD" || options.HistoryStartDate != "2000-02-29" || options.Timezone != "Pacific/Kiritimati" ||
 		len(options.Members) != 2 || len(options.Institutions) == 0 || len(options.Groups) == 0 ||
 		!slices.Contains(options.Currencies, "JPY") || !slices.Contains(options.AccountTypes, "loan") ||
-		len(options.AccountCombinations) != len(domain.LegalAccountCombinations()) {
+		len(options.AccountCombinations) != len(domain.LegalAccountCombinations()) ||
+		options.DefaultIconsByType["loan"] != "banknote-down" || options.DefaultIconsByType["bank_account"] != "bank" {
 		t.Fatalf("native options do not expose the available choices: %+v", options)
 	}
 	request := account.CreateAccountRequest{
@@ -145,6 +146,71 @@ func TestNativeAccountReadsPreserveOwnershipAndArchivedDetails(t *testing.T) {
 	request.OpenedOn = strPtr("2000-02-28")
 	_, err = service.CreateAccount(ctx, request)
 	assertNativeAccountError(t, err, "invalid_change_time", "openedOn")
+}
+
+func TestNativeAccountDisplayIconInheritsCurrentInstitution(t *testing.T) {
+	ctx := t.Context()
+	app, members := onboardedApp(t)
+	service := account.NewService(app)
+	bank, err := app.CreateInstitution(ctx, "Synthetic bank", domain.InstitutionBank, "bank-logo:cmbchina")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bankID := bank.ID.String()
+	request := account.CreateAccountRequest{
+		Name: "Synthetic credit card", AccountType: "credit_card", BalanceSheetRole: "liability",
+		TrackingMode: "balance", DefaultCurrency: "USD", InstitutionID: &bankID,
+		OwnerIDs: []string{members[0].ID}, InitialAmount: "10",
+	}
+	created, err := service.CreateAccount(ctx, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if created.DisplayIconKey != "bank-logo:cmbchina" || created.Account.IconKey != "" {
+		t.Fatalf("automatic icon on create = %q (stored %q)", created.DisplayIconKey, created.Account.IconKey)
+	}
+
+	check := func(wantDisplay, wantStored string) {
+		t.Helper()
+		rows, err := service.ListRows(ctx, account.AccountFilterRequest{})
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("account rows = %+v, %v", rows, err)
+		}
+		detail, err := service.Detail(ctx, created.Account.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rows[0].DisplayIconKey != wantDisplay || detail.Record.DisplayIconKey != wantDisplay ||
+			rows[0].Account.IconKey != wantStored || detail.Record.Account.IconKey != wantStored {
+			t.Fatalf("list icon = %q (stored %q), detail icon = %q (stored %q), want %q (stored %q)",
+				rows[0].DisplayIconKey, rows[0].Account.IconKey, detail.Record.DisplayIconKey, detail.Record.Account.IconKey, wantDisplay, wantStored)
+		}
+		if detail.Valuation == nil || detail.Valuation.DisplayIconKey != wantDisplay {
+			t.Fatalf("valuation icon did not resolve to %q: %+v", wantDisplay, detail.Valuation)
+		}
+	}
+
+	check("bank-logo:cmbchina", "")
+	if err := app.SetInstitutionIcon(ctx, bank.ID, "bank-logo:bochk"); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.ArchiveInstitution(ctx, bank.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	check("bank-logo:bochk", "")
+	if _, err := service.UpdateAccount(ctx, created.Account.ID, account.UpdateAccountRequest{
+		IconKey: strPtr("wallet"), IconKeySet: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check("wallet", "wallet")
+	if _, err := service.UpdateAccount(ctx, created.Account.ID, account.UpdateAccountRequest{
+		IconKeySet: true, InstitutionIDSet: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check("credit-card", "")
 }
 
 func TestNativeAccountShowsCashSleevesAndPartialValuation(t *testing.T) {

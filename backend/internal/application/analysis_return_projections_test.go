@@ -11,6 +11,54 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+func TestReturnCalendarEstimatesRateFromCompleteComponentsOnly(t *testing.T) {
+	t.Parallel()
+	account := domain.ComponentID{AccountID: domain.NewAccountID(), Currency: "USD", Cash: true}
+	incomplete := domain.ComponentID{AccountID: domain.NewAccountID(), Currency: "USD", Cash: true}
+	universe := analysisUniverse{investmentComponentKeys: map[string]struct{}{account.Key(): {}, incomplete.Key(): {}}}
+	query := domain.AnalysisQuery{From: "2026-08-02", To: "2026-08-04", IncludeCash: true}
+	amount, partialAmount := testReturnMoney(t, "15"), testReturnMoney(t, "25")
+	result := domain.PeriodAnalysisResult{Query: query, AnalysisDayTimezone: "UTC", Days: []domain.ComponentDay{
+		{Date: query.From, Component: account, Status: domain.CompletenessOK,
+			BeginningValue: testReturnMoney(t, "100"), ReturnAmount: &amount,
+			DietzCapitalFlows: []domain.DietzCapitalFlow{{Amount: testReturnMoney(t, "100"),
+				EffectiveAt: time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)}}},
+		{Date: query.From, Component: incomplete, Status: domain.CompletenessPartial,
+			BeginningValue: testReturnMoney(t, "500"), ReturnAmount: &partialAmount},
+		{Date: "2026-08-03", Component: account, Status: domain.CompletenessOK,
+			BeginningValue: testReturnMoney(t, "0"), ReturnAmount: &amount},
+		{Date: "2026-08-03", Component: incomplete, Status: domain.CompletenessUnavailable, ValuationMissing: true},
+		{Date: query.To, Component: account, Status: domain.CompletenessOK,
+			BeginningValue: testReturnMoney(t, "100"), ReturnAmount: &amount,
+			AttributedEffects: []domain.AttributedEffect{{PotentialDietzCapitalFlow: &domain.DietzCapitalFlow{
+				Amount: testReturnMoney(t, "100"), EffectiveAt: time.Date(2026, 8, 4, 12, 0, 0, 0, time.UTC),
+			}}}},
+		{Date: query.To, Component: incomplete, Status: domain.CompletenessUnavailable, ValuationMissing: true},
+	}}
+	input := AnalysisInputs{
+		Origin:    domain.HistoryOrigin{Timezone: "UTC"},
+		Portfolio: domain.PortfolioSnapshot{Household: &domain.Household{BaseCurrency: "USD"}},
+	}
+	if err := finalizeAnalysisReturns(t.Context(), &result, universe, input, query); err != nil {
+		t.Fatal(err)
+	}
+	calendar, err := projectReturnCalendar(result, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := calendar.PartialDailyRates[query.From]; len(calendar.PartialDailyRates) != 1 || !got.Equal(decimal.RequireFromString("0.1")) {
+		t.Fatalf("partial daily rates = %+v, want only 15 / (100 + 50)", calendar.PartialDailyRates)
+	}
+	day := calendar.Days[0]
+	if day.ReturnAmount == nil || !day.ReturnAmount.Amount().Equal(decimal.NewFromInt(40)) || day.AmountStatus != ReturnAmountPartial {
+		t.Fatalf("partial day amount = %v, status = %s", day.ReturnAmount, day.AmountStatus)
+	}
+	if day.ReturnRate != nil || day.Coverage.RatedDays != 0 || calendar.Months[0].ReturnRate != nil ||
+		calendar.Summary.ReturnRate != nil || calendar.Summary.Coverage.RatedDays != 0 {
+		t.Fatalf("partial rate was counted in linked returns: %+v", calendar)
+	}
+}
+
 func TestReturnCalendarProjectsCompositionCoverageAndIssues(t *testing.T) {
 	t.Parallel()
 	account := domain.NewAccountID()

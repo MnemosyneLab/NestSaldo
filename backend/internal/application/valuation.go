@@ -326,7 +326,7 @@ func (v *ValuationService) evaluate(snapshot domain.PortfolioSnapshot) ([]valued
 }
 
 func (v *ValuationService) valueAccount(snapshot domain.PortfolioSnapshot, record domain.AccountRecord, instruments map[domain.InstrumentID]domain.Instrument, holdings []domain.Holding, cash []domain.AccountCashValue) (valuedAccount, error) {
-	model := domain.AccountValuation{Account: record.Account, Ownership: record.Ownership, InstitutionName: record.InstitutionName, GroupName: record.GroupName, Complete: true}
+	model := domain.AccountValuation{Account: record.Account, Ownership: record.Ownership, InstitutionName: record.InstitutionName, InstitutionIconKey: record.InstitutionIconKey, GroupName: record.GroupName, Complete: true}
 	var componentMissing [][]domain.MissingInputView
 	baseTotal := decimal.Zero
 	hasBase := false

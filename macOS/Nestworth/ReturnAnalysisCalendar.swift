@@ -9,7 +9,6 @@ struct ReturnAnalysisCalendar: View {
     let weekStart: String
     @Binding var month: String
     @Binding var yearView: Bool
-    @Binding var metric: ReturnCalendarValue.Metric
     @Binding var selectedDay: String?
     let applyRange: (WealthHistoryRange) -> Void
     let displayRange: (WealthHistoryRange?) -> Void
@@ -89,18 +88,9 @@ struct ReturnAnalysisCalendar: View {
     }
 
     private var options: some View {
-        HStack(spacing: 8) {
-            GlassSegmentedPicker(title: strings.performance("calendarPeriod"), selection: $yearView,
-                                 options: [false, true], accessibilityID: "return-calendar-period") {
-                strings.catalog($0 ? "catalog.calendar.year" : "catalog.calendar.month")
-            }
-            Picker(strings.catalog("catalog.charts.unit"), selection: $metric) {
-                Text(strings.catalog("catalog.calendar.amount")).tag(ReturnCalendarValue.Metric.amount)
-                Text(strings.catalog("catalog.calendar.rate")).tag(ReturnCalendarValue.Metric.rate)
-            }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .accessibilityIdentifier("return-calendar-metric")
+        GlassSegmentedPicker(title: strings.performance("calendarPeriod"), selection: $yearView,
+                             options: [false, true], accessibilityID: "return-calendar-period") {
+            strings.catalog($0 ? "catalog.calendar.year" : "catalog.calendar.month")
         }
     }
 
@@ -137,12 +127,12 @@ struct ReturnAnalysisCalendar: View {
         let request = page.request
         let values = request.yearView
             ? observations(page.grid?.months ?? [])
-            : observations(page.grid?.cells ?? [])
+            : observations(page.grid?.cells ?? [], estimatedRates: page.grid?.partialDailyRates ?? [:])
         let year = Int(request.cursor.prefix(4)) ?? 0
         let period: ReturnCalendarGrid.Period = request.yearView ? .year(year) : .month(request.cursor)
         let selectedRange = request.hasAppliedRange ? request.query.range : nil
         return VStack(alignment: .leading, spacing: 9) {
-            ReturnCalendarGrid(period: period, values: values, metric: metric, strings: strings,
+            ReturnCalendarGrid(period: period, values: values, strings: strings,
                                selected: request.yearView ? request.cursor : selectedDay,
                                weekStart: request.weekStart, ledgerToday: context.catalog.today,
                                openDayTitle: strings.performance("calendarOpenDay"), includesAdjacentDays: true,
@@ -163,19 +153,6 @@ struct ReturnAnalysisCalendar: View {
             })
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("return-calendar-grid")
-
-            if !values.isEmpty {
-                DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsData) {
-                    let rows = values.sorted { $0.key < $1.key }.map { id, value in
-                        let row = value.row(id: id, metric: metric)
-                        let label = request.yearView ? ReturnCalendarGrid.monthLabel(id, strings: strings) : strings.civilDate(id)
-                        return FinancialChartRow(id: id, label: label, amount: row.amount,
-                                                 state: row.state, percentage: row.percentage)
-                    }
-                    FinancialChartDataTable(rows: rows, strings: strings, itemHeading: strings.text(.chartDate))
-                }
-                .disclosureIdentifier("return-calendar-data-toggle")
-            }
 
             if let result = page.grid, !result.currency.isEmpty {
                 Text(strings.performance("calendarValuedIn", result.currency))
@@ -200,18 +177,84 @@ struct ReturnAnalysisCalendar: View {
                 Button(strings.performance("calendarUsePeriod")) { applyRange(period) }
                     .accessibilityIdentifier("return-calendar-use-period")
             }
+            if !values.isEmpty {
+                DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsData) {
+                    dataTable(values, yearView: request.yearView)
+                }
+                .disclosureIdentifier("return-calendar-data-toggle")
+            }
         }
     }
 
-    private func observations<T: ReturnAnalysisObservation & Identifiable>(_ items: [T]) -> [String: ReturnCalendarValue] where T.ID == String {
+    private func dataTable(_ values: [String: ReturnCalendarValue], yearView: Bool) -> some View {
+        let rows = values.sorted { $0.key < $1.key }.map { id, value in
+            CalendarDataRow(id: id, date: yearView ? ReturnCalendarGrid.monthLabel(id, strings: strings) : strings.civilDate(id),
+                            amount: value.row(id: id, metric: .amount), rate: value.row(id: id, metric: .rate))
+        }
+        let dateHeading = strings.text(.chartDate)
+        let amountHeading = strings.catalog("catalog.calendar.amount")
+        let rateHeading = strings.catalog("catalog.calendar.rate")
+        let qualityHeading = strings.catalog("catalog.charts.quality")
+        return LazyVStack(spacing: 0) {
+            dataLine(dateHeading, amount: Text(amountHeading), rate: Text(rateHeading), quality: qualityHeading)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 5)
+                .accessibilityAddTraits(.isHeader)
+            Divider()
+            AlternatingRows(rows) { row in
+                dataLine(row.date, amount: dataValue(row.amount), rate: dataValue(row.rate), quality: strings.text(row.amount.state.label))
+                    .accessibilityIdentifier("chart-row-" + row.id)
+            }
+        }
+        .padding(.top, 6)
+        .textSelection(.enabled)
+        .accessibilityIdentifier("chart-data-table")
+        .chartDataCopy(strings) {
+            [[dateHeading, amountHeading, rateHeading, qualityHeading]] + rows.map { row in
+                let rate = row.rate.percentage.map { (row.rate.state == .provisional ? "≈ " : "") + $0 }
+                return [row.date, row.amount.amount?.exactDescription ?? row.amount.hoverValue(strings),
+                        rate ?? row.rate.hoverValue(strings), strings.text(row.amount.state.label)]
+            }
+        }
+    }
+
+    private struct CalendarDataRow: Identifiable {
+        let id, date: String
+        let amount, rate: FinancialChartRow
+    }
+
+    private func dataValue(_ row: FinancialChartRow) -> some View {
+        let estimate = row.state == .provisional
+        return Text((estimate ? "≈ " : "") + row.hoverValue(strings)).monospacedDigit()
+            .financialValueTone(MoneyText.changeTone(for: row.percentage ?? row.amount?.amount))
+            .help(estimate ? strings.catalog("catalog.calendar.estimatedRate") :
+                row.amount?.exactDescription ?? row.percentage ?? strings.text(row.state.label))
+    }
+
+    private func dataLine(_ date: String, amount: some View, rate: some View, quality: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(date).frame(maxWidth: .infinity, alignment: .leading)
+            amount.frame(maxWidth: .infinity, alignment: .trailing)
+            rate.frame(maxWidth: .infinity, alignment: .trailing)
+            Text(quality).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+    }
+
+    private func observations<T: ReturnAnalysisObservation & Identifiable>(_ items: [T],
+        estimatedRates: [String: String] = [:]) -> [String: ReturnCalendarValue] where T.ID == String {
         Dictionary(items.map { item in
             let amountStatus: ReturnCalendarValue.AmountStatus = switch item.amountStatus {
             case "complete": .complete
             case "partial": .partial
             default: .unavailable
             }
-            let value = ReturnCalendarValue(amount: item.returnAmount, amountStatus: amountStatus, ratio: item.returnRate,
-                                            ratedDays: item.ratedDays, totalDays: item.totalDays)
+            let estimate = item.returnRate == nil ? estimatedRates[item.id] : nil
+            let value = ReturnCalendarValue(amount: item.returnAmount, amountStatus: amountStatus,
+                                            ratio: item.returnRate ?? estimate, ratedDays: item.ratedDays,
+                                            totalDays: item.totalDays, isEstimatedRate: estimate != nil)
             return (item.id, value)
         }, uniquingKeysWith: { first, _ in first })
     }

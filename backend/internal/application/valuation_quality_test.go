@@ -154,6 +154,84 @@ func TestDelayedNAVDisplayRolloverLateRevisionAndReadOnlyCapture(t *testing.T) {
 		t.Fatalf("display created fake observations: %d", len(records))
 	}
 }
+
+func TestDecember3TrendKeepsCashTotalWithCarriedFX(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, db, owner, now := overviewFixture(t)
+	*now = time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	account := overviewAccount(t, s, owner, "Multi-currency cash", "brokerage", "asset", "holdings", "CNY", "")
+	for currency, amount := range map[string]string{"CNY": "100", "SGD": "20"} {
+		if _, err := s.fixtureAppendAccountCashValue(ctx, account.Account.ID, amount, currency, "2026-12-02"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.SetFXPreference(ctx, "CNY", "SGD", "agent"); err != nil {
+		t.Fatal(err)
+	}
+	fx := AgentMarketDataItem{BaseCurrency: "CNY", QuoteCurrency: "SGD", Value: "0.2", Kind: "daily_reference", Date: "2026-12-02", Timezone: "UTC", SourceTitle: "Synthetic daily FX"}
+	if _, err := s.ImportAgentMarketData(ctx, domain.NewActivityID().String(), AgentMarketDataInput{Items: []AgentMarketDataItem{fx}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CaptureSyntheticOrigin(ctx, "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	*now = time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	const date = "2026-12-03"
+	trend, err := s.NetWorthTrend(ctx, domain.TrendRange(date+":"+date))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertProvisionalPoint := func(trend domain.NetWorthTrend) {
+		t.Helper()
+		if len(trend.Points) != 1 {
+			t.Fatalf("expected one closed point: %+v", trend.Points)
+		}
+		p := trend.Points[0]
+		v := p.DisplayValuation.NetWorth
+		if p.LocalDate != date || p.Status != domain.TrendPointIncomplete || v.Total == nil || v.Total.Amount != "200" ||
+			v.Quality.Availability != domain.ValuationFull || v.Quality.Coverage != domain.CoverageProvisional ||
+			v.Quality.UnpricedCount != 0 || v.Quality.CarriedCount != 1 || v.Quality.ProvisionalCount != 1 {
+			t.Fatalf("expected a plottable provisional total: %+v", v)
+		}
+	}
+	var domestic, foreign bool
+	if err := db.SQL.QueryRow(`SELECT
+		max(CASE WHEN i.native_currency='CNY' THEN i.complete END),
+		max(CASE WHEN i.native_currency='SGD' THEN i.complete END)
+		FROM daily_valuation_snapshot_items i JOIN daily_valuation_snapshots s ON s.id=i.snapshot_id
+		WHERE s.local_date=? AND i.account_id=?`, date, account.Account.ID).Scan(&domestic, &foreign); err != nil {
+		t.Fatal(err)
+	}
+	if !domestic || foreign {
+		t.Fatalf("cash completeness: CNY=%t SGD=%t", domestic, foreign)
+	}
+	assertProvisionalPoint(trend)
+
+	// Recreate a snapshot written before cash gap matching included currency.
+	if _, err := db.SQL.Exec(`UPDATE daily_valuation_snapshot_items SET complete=0, missing_reason=?
+		WHERE native_currency='CNY' AND account_id=? AND snapshot_id IN
+		(SELECT id FROM daily_valuation_snapshots WHERE local_date=?)`, snapshotHistoryCoverageMissingReason, account.Account.ID, date); err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := s.NetWorthTrend(WithReadOnlyTrend(ctx), domain.TrendRange(date+":"+date))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertProvisionalPoint(legacy)
+	origin, err := s.HistoryOrigin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issues, err := s.incompleteSnapshotHealth(ctx, origin, HistoryRepairPlan{OriginLocalDate: date, YesterdayLocal: date}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(issues) != 1 || issues[0].Label != "SGD" || issues[0].Kind != HealthKindValuationProvisional {
+		t.Fatalf("old snapshot should retain only the SGD coverage issue: %+v", issues)
+	}
+}
+
 func TestDelayedNAVQuantityAndNoLookahead(t *testing.T) {
 	t.Parallel()
 	id := domain.NewInstrumentID()

@@ -140,6 +140,7 @@ struct CategoryDonutChart: View {
     let side: CategoryDonutSide
     let strings: AppLocalization
     @Binding var selection: String?
+    var showsProvisionalQuality = true
     @Environment(\.themePalette) private var palette
     @State private var hover: ChartHover?
 
@@ -175,9 +176,11 @@ struct CategoryDonutChart: View {
                        innerRadius: .ratio(0.60), angularInset: inset)
                 .cornerRadius(min(4, inset * 4))
                 .foregroundStyle(CategoryChartStyle.tint(slice.row, color: palette.donutSeries(index),
-                                                         selection: hover?.detail.id ?? selection))
+                                                         selection: hover?.detail.id ?? selection,
+                                                         showsProvisional: showsProvisionalQuality))
                 .accessibilityLabel(slice.row.label)
-                .accessibilityValue(CategoryChartStyle.valueLabel(slice.row, strings: strings))
+                .accessibilityValue(CategoryChartStyle.valueLabel(slice.row, strings: strings,
+                                                                   showsProvisional: showsProvisionalQuality))
         }
         .frame(height: 200)
         .chartPlotInteractions(hover: $hover, detail: { proxy, location in
@@ -185,7 +188,8 @@ struct CategoryDonutChart: View {
             let row = slice.row
             let share = row.shareRatio.map { MoneyText.ratio($0, strings: strings) }
             return .init(id: row.id, title: row.label,
-                         lines: [row.hoverValue(strings), share, row.qualityText(strings)].compactMap { $0 })
+                         lines: [row.hoverValue(strings), share,
+                                 row.qualityText(strings, showsProvisional: showsProvisionalQuality)].compactMap { $0 })
         }) { proxy, location in
             if let slice = slice(at: location, proxy: proxy, in: slices, total: total) { selection = slice.id }
         }
@@ -209,7 +213,7 @@ struct CategoryDonutChart: View {
                             .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                             .fixedSize(horizontal: true, vertical: false)
                     }
-                    if slice.row.state == .partial || slice.row.state == .provisional {
+                    if slice.row.state == .partial || (showsProvisionalQuality && slice.row.state == .provisional) {
                         Image(systemName: slice.row.state == .partial ? "exclamationmark.circle" : "clock")
                             .font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
                     }
@@ -229,7 +233,7 @@ struct CategoryDonutChart: View {
 
     private func legendDetail(_ row: FinancialChartRow) -> String {
         let share = row.shareRatio.map { MoneyText.ratio($0, strings: strings) }
-        return [row.amount?.exactDescription, share, row.qualityText(strings)]
+        return [row.amount?.exactDescription, share, row.qualityText(strings, showsProvisional: showsProvisionalQuality)]
             .compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -259,15 +263,16 @@ struct CategoryDonutChart: View {
 }
 
 private enum CategoryChartStyle {
-    static func tint(_ row: FinancialChartRow, color: Color, selection: String?) -> Color {
-        let qualityOpacity = row.state == .provisional ? 0.76 : 1
+    static func tint(_ row: FinancialChartRow, color: Color, selection: String?, showsProvisional: Bool = true) -> Color {
+        let qualityOpacity = showsProvisional && row.state == .provisional ? 0.76 : 1
         return color.opacity(qualityOpacity * (selection == nil || selection == row.id ? 1 : 0.32))
     }
 
-    static func valueLabel(_ row: FinancialChartRow, strings: AppLocalization) -> String {
+    static func valueLabel(_ row: FinancialChartRow, strings: AppLocalization, showsProvisional: Bool = true) -> String {
         let value = row.percentage.map { MoneyText.percentage($0, strings: strings) } ?? row.amount?.display(strings) ?? strings.text(.unavailable)
-        if row.state == .provisional || row.state == .partial {
-            return strings.text(.joinedDetails, value, row.qualityText(strings))
+        if row.state == .provisional || row.state == .partial,
+           let quality = row.qualityText(strings, showsProvisional: showsProvisional) {
+            return strings.text(.joinedDetails, value, quality)
         }
         return value
     }

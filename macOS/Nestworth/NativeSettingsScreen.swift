@@ -79,6 +79,7 @@ struct NativeSettingsScreen: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 1)
                         }
+                        .accessibilityIdentifier("settings-scroll")
                         if [.general, .market, .diagnostics].contains(section) || !changes.isEmpty {
                             Divider()
                             actions(paths)
@@ -128,14 +129,9 @@ struct NativeSettingsScreen: View {
     }
 
     private func picker(_ field: String, _ key: KeyPath<NativePreferences, String>, _ options: [String],
-                        label: (String) -> String) -> some View {
-        LabeledContent(strings.preference(field)) {
-            Picker(strings.preference(field), selection: binding(field, key)) {
-                ForEach(options.map { ($0, label($0)) }, id: \.0) { value, title in Text(title).tag(value) }
-            }
-            .labelsHidden()
-            .accessibilityIdentifier("settings-" + field)
-        }
+                        label: @escaping (String) -> String) -> some View {
+        FormPickerRow(title: strings.preference(field), selection: binding(field, key), options: options,
+                      accessibilityID: "settings-" + field, optionTitle: label)
     }
 
     private var decimal: String { value("decimalSeparator", \.decimalSeparator) }
@@ -160,7 +156,7 @@ struct NativeSettingsScreen: View {
                 .disabled(preferences.savingShortcut)
             }
             SectionPanel {
-                Form {
+                ResponsiveFormRows {
                     picker("language", \.language, AppLanguage.allCases.map(\.rawValue)) {
                         AppLanguage(rawValue: $0).map { strings.text($0.menuKey) } ?? $0
                     }
@@ -168,7 +164,7 @@ struct NativeSettingsScreen: View {
             }
             SectionPanel {
                 ResponsiveFormRows {
-                    Form {
+                    VStack(alignment: .leading, spacing: 10) {
                         LabeledContent(strings.preference("timezone")) {
                             Text(snapshot?.historyTimezone ?? strings.text(.notAvailableMark))
                                 .accessibilityIdentifier("settings-timezone")
@@ -181,7 +177,7 @@ struct NativeSettingsScreen: View {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 8) {
                     ResponsiveFormRows {
-                        Form {
+                        VStack(alignment: .leading, spacing: 10) {
                             picker("decimalSeparator", \.decimalSeparator, [".", ","]) { strings.preference(Self.separatorKey($0)) }
                             picker("groupingSeparator", \.groupingSeparator, [",", ".", "space", "'", "none"]) { strings.preference(Self.separatorKey($0)) }
                             LabeledContent(strings.preference("baseCurrency"), value: snapshot?.baseCurrency ?? strings.text(.notAvailableMark))

@@ -259,6 +259,13 @@ func coverageOnlySnapshotItem(item domain.DailyValuationSnapshotItem) bool {
 	return !item.Complete && snapshotItemBaseAmountString(item) != "" && item.MissingReason != nil && *item.MissingReason == snapshotHistoryCoverageMissingReason
 }
 
+func misclassifiedSnapshotCashCoverage(item domain.DailyValuationSnapshotItem) bool {
+	// Older snapshots copied another currency's FX gap onto same-account
+	// domestic cash. Its recorded balance needs no price or FX evidence.
+	return coverageOnlySnapshotItem(item) && item.InstrumentID == nil && item.BaseAmount != nil &&
+		item.NativeCurrency == item.BaseAmount.Currency() && item.QuoteID == nil && item.FXQuoteID == nil
+}
+
 func currentHouseholdDisplay(accounts []domain.AccountValuation, p domain.PortfolioSnapshot, date string, location *time.Location) (domain.HouseholdDisplayValuation, error) {
 	assets := displayAccumulator{ledgerLocation: location}
 	liabilities := displayAccumulator{ledgerLocation: location}
@@ -416,6 +423,9 @@ func snapshotDisplayItem(item domain.DailyValuationSnapshotItem, e snapshotDispl
 			}
 			return c, missing, false
 		}
+	}
+	if misclassifiedSnapshotCashCoverage(item) {
+		return c, nil, false
 	}
 	if coverageOnlySnapshotItem(item) && hydrated && (c.PriceEvidence != nil || c.FXEvidence != nil) {
 		return c, []domain.MissingInputView{{Kind: domain.MissingHistoryCoverage}}, false

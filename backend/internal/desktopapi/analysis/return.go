@@ -111,6 +111,12 @@ func fromReturnCalendar(value application.ReturnCalendarResult) wire.ReturnCalen
 	for _, day := range value.Days {
 		result.Cells = append(result.Cells, fromReturnDay(day))
 	}
+	if len(value.PartialDailyRates) > 0 {
+		result.PartialDailyRates = make(map[string]string, len(value.PartialDailyRates))
+		for date, rate := range value.PartialDailyRates {
+			result.PartialDailyRates[string(date)] = rate.String()
+		}
+	}
 	setAvailability(&result.Available, &result.Status, &result.MissingReason, &result.ValuationForced, value.AnalysisAvailability)
 	return result
 }

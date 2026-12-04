@@ -316,7 +316,7 @@ func missingForComponent(component domain.ValuationComponent, missing []domain.M
 			}
 			continue
 		}
-		if item.InstrumentID == nil {
+		if item.InstrumentID == nil && (item.QuoteCurrency == "" || item.QuoteCurrency == component.NativeCurrency) {
 			result = append(result, item)
 		}
 	}

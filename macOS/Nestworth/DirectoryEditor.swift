@@ -71,18 +71,17 @@ struct DirectoryEditor: View {
                             .accessibilityIdentifier("directory-name")
                     }
                     if kind == .institution && existing == nil {
-                        Picker(strings.directory("institutionType"), selection: $institutionType) {
-                            ForEach(data.institutionTypes, id: \.self) { type in
-                                Text(strings.directory("type." + type)).tag(type)
-                            }
+                        FormPickerRow(title: strings.directory("institutionType"), selection: $institutionType,
+                                      options: data.institutionTypes, accessibilityID: "directory-institution-type") {
+                            strings.directory("type." + $0)
                         }
-                        .accessibilityIdentifier("directory-institution-type")
                         .onChange(of: institutionType) { _, type in
                             if !customIcon { iconKey = data.defaultIconsByType[type] ?? kind.defaultIcon }
                         }
                     }
                     LabeledContent(strings.directory("icon")) {
-                        DirectoryIconPicker(available: data.icons, allowBanks: kind == .institution, strings: strings,
+                        DirectoryIconPicker(available: data.icons, allowBanks: kind == .institution,
+                                            kind: .directory(kind, id: existing?.id), strings: strings,
                                             key: Binding(get: { iconKey }, set: { iconKey = $0; customIcon = true }))
                     }
                 }

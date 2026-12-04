@@ -6,14 +6,15 @@ struct MetricCard: View {
     let id: String
     var prominent = false
     let strings: AppLocalization
+    var tone: ProductTone? = nil
 
     var body: some View {
         let display = value.amount?.display(strings)
         VStack(alignment: .leading, spacing: prominent ? 5 : 4) {
             Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
             Text(display ?? strings.text(.notAvailableMark))
-                .font(.system(size: prominent ? 46 : 24, weight: prominent ? .semibold : .medium))
-                .monospacedDigit()
+                .font(.financialAmount(size: prominent ? 46 : 24, weight: prominent ? .semibold : .medium))
+                .financialValueTone(tone)
                 .lineLimit(1)
                 .minimumScaleFactor(0.55)
                 .accessibilityElement(children: .ignore)

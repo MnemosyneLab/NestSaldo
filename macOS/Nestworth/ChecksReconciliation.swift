@@ -4,28 +4,16 @@ struct ChecksReconciliation: View {
     let paths: LedgerPaths
     let strings: AppLocalization
     @ObservedObject var navigation: ChecksNavigation
-    let split: Bool
+    let detailBack: PageBackAction?
     let visit: (ChecksRoute) -> Void
     let openLedger: (String, String) -> Void
     @State private var historyOpen = true
 
     var body: some View {
-        if split {
-            HStack(alignment: .top, spacing: 16) {
-                list.frame(width: 304)
-                Divider()
-                detail.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-        } else if navigation.route.sessionID != nil {
-            VStack(alignment: .leading, spacing: 12) {
-                Button(strings.reconciliation("back"), systemImage: "chevron.left") { select(nil) }
-                    .buttonStyle(.link)
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("tasks-session-back")
-                detail
-            }
-        } else {
+        ListDetailView(layout: .workspace, back: detailBack, accessibilityID: "tasks-session-detail") { _ in
             list
+        } detail: { compact in
+            detail.padding(.leading, compact ? 0 : 12)
         }
     }
 
@@ -127,7 +115,7 @@ struct ChecksReconciliation: View {
         }
     }
 
-    private func select(_ id: String?) {
+    private func select(_ id: String) {
         var route = navigation.route
         route.sessionID = id
         visit(route)
@@ -507,7 +495,7 @@ struct ChecksReconciliationStart: View {
             }
         }
         .padding(20)
-        .frame(minWidth: 350, idealWidth: 490, minHeight: 380, idealHeight: 475)
+        .frame(minWidth: 350, idealWidth: 490, minHeight: 380, idealHeight: 475, alignment: .topLeading)
         .interactiveDismissDisabled(busy || uncertain)
         .onAppear { load() }
     }

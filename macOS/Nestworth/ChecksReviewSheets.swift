@@ -151,46 +151,50 @@ struct ReviewEvidenceSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title).font(.title2.weight(.semibold))
             Text(strings.review(historical ? "historical" : "dailyEvidence")).foregroundStyle(.secondary)
-            if showEvents {
-                ChecksReadPanel(read: events, strings: strings, retry: { version += 1 }) { page in
-                    AlternatingRows(page.items ?? []) { event in
-                        LabeledContent(strings.review("historyEvent." + event.kind), value: strings.accountDate(event.createdAt))
-                    }
-                    if eventCursors.count > 1 || page.nextCursor != nil {
-                        ChecksPager(strings: strings, previous: eventCursors.count > 1, next: page.nextCursor != nil,
-                                    moveBack: { eventCursors.removeLast() },
-                                    moveForward: { if let cursor = page.nextCursor { eventCursors.append(cursor) } })
-                    }
-                }
-            } else {
-                ChecksReadPanel(read: read, strings: strings, retry: { version += 1 }) { page in
-                    Text(strings.review("conditionVersion", strings.count(page.conditionVersion))).font(.caption)
-                    if let rows = page.items, !rows.isEmpty {
-                        Picker(strings.review("selectDay"), selection: $selected) {
-                            ForEach(rows) { row in Text(strings.civilDate(row.on)).tag(Optional(row.on)) }
+            Group {
+                if showEvents {
+                    ChecksReadPanel(read: events, strings: strings, retry: { version += 1 }) { page in
+                        AlternatingRows(page.items ?? []) { event in
+                            LabeledContent(strings.review("historyEvent." + event.kind), value: strings.accountDate(event.createdAt))
                         }
-                        .accessibilityIdentifier("review-evidence-date")
-                        if let result = rows.first(where: { $0.on == selected }) {
-                            ReviewAssessmentDetails(value: result, strings: strings)
+                        if eventCursors.count > 1 || page.nextCursor != nil {
+                            ChecksPager(strings: strings, previous: eventCursors.count > 1, next: page.nextCursor != nil,
+                                        moveBack: { eventCursors.removeLast() },
+                                        moveForward: { if let cursor = page.nextCursor { eventCursors.append(cursor) } })
                         }
-                    } else { Text(strings.review("noDailyEvidence")) }
-                    if let known = page.latestKnownResult, known.on != selected {
-                        DisclosureGroup(strings.review("latestKnown")) { ReviewAssessmentDetails(value: known, strings: strings) }
                     }
-                    if cursors.count > 1 || page.nextCursor != nil {
-                        ChecksPager(strings: strings, previous: cursors.count > 1, next: page.nextCursor != nil,
-                                    moveBack: { cursors.removeLast() },
-                                    moveForward: { if let cursor = page.nextCursor { cursors.append(cursor) } })
+                } else {
+                    ChecksReadPanel(read: read, strings: strings, retry: { version += 1 }) { page in
+                        Text(strings.review("conditionVersion", strings.count(page.conditionVersion))).font(.caption)
+                        if let rows = page.items, !rows.isEmpty {
+                            Picker(strings.review("selectDay"), selection: $selected) {
+                                ForEach(rows) { row in Text(strings.civilDate(row.on)).tag(Optional(row.on)) }
+                            }
+                            .accessibilityIdentifier("review-evidence-date")
+                            if let result = rows.first(where: { $0.on == selected }) {
+                                ReviewAssessmentDetails(value: result, strings: strings)
+                            }
+                        } else { Text(strings.review("noDailyEvidence")) }
+                        if let known = page.latestKnownResult, known.on != selected {
+                            DisclosureGroup(strings.review("latestKnown")) { ReviewAssessmentDetails(value: known, strings: strings) }
+                        }
+                        if cursors.count > 1 || page.nextCursor != nil {
+                            ChecksPager(strings: strings, previous: cursors.count > 1, next: page.nextCursor != nil,
+                                        moveBack: { cursors.removeLast() },
+                                        moveForward: { if let cursor = page.nextCursor { cursors.append(cursor) } })
+                        }
                     }
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            Divider()
             HStack {
                 if historical { Toggle(strings.review("historyEvents"), isOn: $showEvents) }
                 Spacer()
                 Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
             }
         }
-        .padding(20).frame(minWidth: 350, idealWidth: 500, minHeight: 390, idealHeight: 550)
+        .padding(20).frame(minWidth: 350, idealWidth: 500, minHeight: 390, idealHeight: 550, alignment: .topLeading)
         .task(id: [String(version), cursors.last ?? "", eventCursors.last ?? "", String(showEvents)]) { await load() }
     }
 
@@ -253,18 +257,26 @@ struct ReviewManagementSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(strings.review(route.rawValue)).font(.title2.weight(.semibold))
-            switch route {
-            case .rules: ruleList
-            case .ignoredList: ignoredList
-            case .historyTitle: historyList
+            Text(strings.review(route.rawValue))
+                .font(.title2.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("review-management-title")
+            Group {
+                switch route {
+                case .rules: ruleList
+                case .ignoredList: ignoredList
+                case .historyTitle: historyList
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            Divider()
             HStack {
                 Spacer()
                 Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("review-management-close")
             }
         }
-        .padding(20).frame(minWidth: 350, idealWidth: 540, minHeight: 390, idealHeight: 580)
+        .padding(20).frame(minWidth: 350, idealWidth: 540, minHeight: 390, idealHeight: 580, alignment: .topLeading)
         .task(id: [String(version), cursors.last ?? "", ruleID ?? ""]) { await load() }
         .sheet(item: $editing) { destination in
             ReviewRuleEditor(paths: paths, strings: strings, rule: destination.rule) { refresh() }
@@ -347,17 +359,23 @@ struct ReviewManagementSheet: View {
 
     private var historyList: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Picker(strings.review("historyRule"), selection: $ruleID) {
-                Text(strings.review("selectRule")).tag(Optional<String>.none)
-                ForEach(rules.value ?? []) { rule in Text(rule.name).tag(Optional(rule.id)) }
-            }.onChange(of: ruleID) { cursors = [""] }
-            Picker(strings.review("instrumentCondition"), selection: $historyInstrument) {
-                Text(strings.checks("all")).tag(Optional<String>.none)
-                ForEach(catalog?.instruments ?? []) { item in Text(item.name).tag(Optional(item.id)) }
-            }
-            Picker(strings.review("statusFilter"), selection: $historyStatus) {
-                ForEach(["all", "pending", "acknowledged", "resolved"], id: \.self) { value in
-                    Text(strings.review("status." + value)).tag(value)
+            ResponsiveFormRows {
+                VStack(alignment: .leading, spacing: 8) {
+                    let historyRules = rules.value ?? []
+                    let instruments = catalog?.instruments ?? []
+                    FormPickerRow(title: strings.review("historyRule"), selection: $ruleID,
+                                  options: [nil] + historyRules.map { Optional($0.id) }) { id in
+                        historyRules.first { $0.id == id }?.name ?? strings.review("selectRule")
+                    }
+                    .onChange(of: ruleID) { cursors = [""] }
+                    FormPickerRow(title: strings.review("instrumentCondition"), selection: $historyInstrument,
+                                  options: [nil] + instruments.map { Optional($0.id) }) { id in
+                        instruments.first { $0.id == id }?.name ?? strings.checks("all")
+                    }
+                    FormPickerRow(title: strings.review("statusFilter"), selection: $historyStatus,
+                                  options: ["all", "pending", "acknowledged", "resolved"]) {
+                        strings.review("status." + $0)
+                    }
                 }
             }
             if ruleID != nil {

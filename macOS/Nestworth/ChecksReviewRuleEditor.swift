@@ -37,19 +37,21 @@ struct ReviewRuleEditor: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(strings.review(rule == nil ? "newRule" : "editRule")).font(.title2.weight(.semibold))
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    if let catalog, let spec = Binding($specification) {
-                        fields(spec, catalog: catalog)
-                        trialPanel(spec, catalog: catalog)
-                    } else if issue == nil {
-                        ProgressView(strings.text(.ledgerLoading)).controlSize(.small)
+                ResponsiveFormRows {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let catalog, let spec = Binding($specification) {
+                            fields(spec, catalog: catalog)
+                            trialPanel(spec, catalog: catalog)
+                        } else if issue == nil {
+                            ProgressView(strings.text(.ledgerLoading)).controlSize(.small)
+                        }
+                        if let issue {
+                            Label(issue, systemImage: "exclamationmark.circle")
+                                .accessibilityIdentifier("review-rule-error")
+                        }
                     }
-                    if let issue {
-                        Label(issue, systemImage: "exclamationmark.circle")
-                            .accessibilityIdentifier("review-rule-error")
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .disabled(busy)
             Divider()
@@ -67,7 +69,7 @@ struct ReviewRuleEditor: View {
             }.disabled(busy)
         }
         .padding(20)
-        .frame(minWidth: 355, idealWidth: 585, minHeight: 480, idealHeight: 670)
+        .frame(minWidth: 355, idealWidth: 585, minHeight: 480, idealHeight: 670, alignment: .topLeading)
         .interactiveDismissDisabled(busy)
         .task(id: version) { await load() }
         .onChange(of: specification) { trial = nil; saveRequest = nil }
@@ -78,27 +80,26 @@ struct ReviewRuleEditor: View {
     private func fields(_ spec: Binding<ReviewRuleSpec>, catalog: LedgerFormContext) -> some View {
         let mode = spec.wrappedValue.target.kind
         return VStack(alignment: .leading, spacing: 10) {
-            TextField(strings.review("name"), text: $name).accessibilityIdentifier("review-rule-name")
-            Toggle(strings.review("enabled"), isOn: $enabled)
-            Picker(strings.review("severity"), selection: $severity) {
-                ForEach(["p0", "p1", "p2"], id: \.self) { Text(strings.review("priority." + $0)).tag($0) }
+            LabeledContent(strings.review("name")) {
+                TextField(strings.review("name"), text: $name).labelsHidden().accessibilityIdentifier("review-rule-name")
             }
-            Picker(strings.review("target"), selection: Binding(
+            Toggle(strings.review("enabled"), isOn: $enabled)
+            FormPickerRow(title: strings.review("severity"), selection: $severity, options: ["p0", "p1", "p2"]) {
+                strings.review("priority." + $0)
+            }
+            FormPickerRow(title: strings.review("target"), selection: Binding(
                 get: { spec.wrappedValue.target.kind },
-                set: { spec.wrappedValue.target = .init(kind: $0, instrumentIds: $0 == "instruments" ? [] : nil) })) {
-                Text(strings.review("allCurrent")).tag("all_current")
-                Text(strings.review("selectedInstruments")).tag("instruments")
+                set: { spec.wrappedValue.target = .init(kind: $0, instrumentIds: $0 == "instruments" ? [] : nil) }
+            ), options: ["all_current", "instruments"]) {
+                strings.review($0 == "all_current" ? "allCurrent" : "selectedInstruments")
             }
             if mode == "instruments" {
                 ReviewInstrumentChoices(selection: spec.target.instrumentIds, items: catalog.instruments ?? [], strings: strings)
             }
             Text(strings.review("positiveHoldings")).font(.caption).foregroundStyle(.secondary)
-            Picker(strings.review("timezone"), selection: spec.schedule.timezone) {
-                ForEach(Set(TimeZone.knownTimeZoneIdentifiers + [spec.wrappedValue.schedule.timezone]).sorted(), id: \.self) {
-                    Text($0).tag($0)
-                }
-            }
-            Picker(strings.review("trigger"), selection: Binding(
+            FormPickerRow(title: strings.review("timezone"), selection: spec.schedule.timezone,
+                          options: Set(TimeZone.knownTimeZoneIdentifiers + [spec.wrappedValue.schedule.timezone]).sorted()) { $0 }
+            FormPickerRow(title: strings.review("trigger"), selection: Binding(
                 get: { spec.wrappedValue.triggerPolicy.kind },
                 set: { mode in
                     spec.wrappedValue.triggerPolicy = switch mode {
@@ -107,9 +108,7 @@ struct ReviewRuleEditor: View {
                     default: .init()
                     }
                 }
-            )) {
-                ForEach(["single", "consecutive", "rolling"], id: \.self) { Text(strings.review($0)).tag($0) }
-            }
+            ), options: ["single", "consecutive", "rolling"]) { strings.review($0) }
             if spec.wrappedValue.triggerPolicy.kind == "consecutive" {
                 integer("consecutiveDays", value: spec.triggerPolicy.count, fallback: 3)
             }
@@ -123,8 +122,11 @@ struct ReviewRuleEditor: View {
     }
 
     private func integer(_ key: String, value: Binding<Int?>, fallback: Int) -> some View {
-        TextField(strings.review(key), value: Binding(
-            get: { value.wrappedValue ?? fallback }, set: { value.wrappedValue = $0 }), format: .number)
+        LabeledContent(strings.review(key)) {
+            TextField(strings.review(key), value: Binding(
+                get: { value.wrappedValue ?? fallback }, set: { value.wrappedValue = $0 }), format: .number)
+                .labelsHidden()
+        }
     }
 
     private func trialPanel(_ spec: Binding<ReviewRuleSpec>, catalog: LedgerFormContext) -> some View {
@@ -136,19 +138,18 @@ struct ReviewRuleEditor: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(strings.review("preview")).font(.headline)
                 Text(strings.review("previewReadOnly")).font(.caption).foregroundStyle(.secondary)
-                Picker(strings.review("previewInstrument"), selection: $instrument) {
-                    Text(strings.review("selectInstrument")).tag(Optional<String>.none)
-                    ForEach(candidates) { Text($0.name).tag(Optional($0.id)) }
-                }.accessibilityIdentifier("review-trial-instrument")
+                FormPickerRow(title: strings.review("previewInstrument"), selection: $instrument,
+                              options: [nil] + candidates.map { Optional($0.id) }, accessibilityID: "review-trial-instrument") { id in
+                    candidates.first { $0.id == id }?.name ?? strings.review("selectInstrument")
+                }
                 Button(strings.review("preview")) { preview() }
                     .disabled(!candidates.contains { $0.id == instrument })
                     .accessibilityIdentifier("review-preview-rule")
                 if let trial {
                     ReviewWindowDetails(value: trial.window, strings: strings)
                     if let days = trial.days, !days.isEmpty {
-                        Picker(strings.review("selectDay"), selection: $trialDay) {
-                            ForEach(days) { Text(strings.civilDate($0.on)).tag(Optional($0.on)) }
-                        }
+                        FormPickerRow(title: strings.review("selectDay"), selection: $trialDay,
+                                      options: days.map { Optional($0.on) }) { $0.map(strings.civilDate) ?? "" }
                         if let day = days.first(where: { $0.on == trialDay }) {
                             ReviewAssessmentDetails(value: day.result, strings: strings)
                             ForEach(day.coverage.missing ?? [], id: \.self) { Text(strings.reviewReason($0)) }
@@ -223,10 +224,10 @@ private struct ReviewPredicateEditor: View {
             if let leaf = Binding($node.leaf) {
                 ReviewLeafEditor(strings: strings, catalog: catalog, leaf: leaf)
             } else {
-                Picker(strings.review("matchMode"), selection: Binding(
-                    get: { node.group }, set: { node = node.replacing(node.children, mode: $0) })) {
-                    Text(strings.review("allConditions")).tag("all")
-                    Text(strings.review("anyCondition")).tag("any")
+                FormPickerRow(title: strings.review("matchMode"), selection: Binding(
+                    get: { node.group }, set: { node = node.replacing(node.children, mode: $0) }
+                ), options: ["all", "any"]) {
+                    strings.review($0 == "all" ? "allConditions" : "anyCondition")
                 }
                 ForEach(Array(node.children.indices), id: \.self) { index in
                     let child = Binding<ReviewPredicate>(
@@ -271,11 +272,10 @@ private struct ReviewLeafEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Picker(strings.review("metric"), selection: Binding(
-                get: { leaf.metric }, set: { leaf = .make($0, currency: catalog.baseCurrency) })) {
-                ForEach(["amount", "cost", "price_change", "annualized", "type", "instrument"], id: \.self) {
-                    Text(strings.review("metrics." + $0)).tag($0)
-                }
+            FormPickerRow(title: strings.review("metric"), selection: Binding(
+                get: { leaf.metric }, set: { leaf = .make($0, currency: catalog.baseCurrency) }
+            ), options: ["amount", "cost", "price_change", "annualized", "type", "instrument"]) {
+                strings.review("metrics." + $0)
             }
             switch leaf.metric {
             case "type":
@@ -283,31 +283,28 @@ private struct ReviewLeafEditor: View {
                     Toggle(strings.review("types." + type), isOn: membership(type, in: $leaf.types))
                 }
             case "instrument":
-                Picker(strings.review("instrumentOperator"), selection: text($leaf.comparison, fallback: "in")) {
-                    Text(strings.review("includesAny")).tag("in")
-                    Text(strings.review("excludesAll")).tag("not_in")
+                FormPickerRow(title: strings.review("instrumentOperator"), selection: text($leaf.comparison, fallback: "in"),
+                              options: ["in", "not_in"]) {
+                    strings.review($0 == "in" ? "includesAny" : "excludesAll")
                 }
                 ReviewInstrumentChoices(selection: $leaf.instrumentIds, items: catalog.instruments ?? [], strings: strings)
             default:
-                Picker(strings.review("operator"), selection: text($leaf.comparison, fallback: ">")) {
-                    ForEach([">", ">=", "<", "<="], id: \.self) { Text($0).tag($0) }
+                FormPickerRow(title: strings.review("operator"), selection: text($leaf.comparison, fallback: ">"),
+                              options: [">", ">=", "<", "<="]) { $0 }
+                LabeledContent(strings.review("value")) {
+                    TextField(strings.review("value"), text: text($leaf.value)).labelsHidden().monospacedDigit()
                 }
-                TextField(strings.review("value"), text: text($leaf.value)).monospacedDigit()
                 if ["amount", "cost"].contains(leaf.metric) {
-                    Picker(strings.review("currency"), selection: text($leaf.currency, fallback: catalog.baseCurrency)) {
-                        ForEach(Set(catalog.currencies + [leaf.currency ?? catalog.baseCurrency]).sorted(), id: \.self) { Text($0).tag($0) }
-                    }
-                    Picker(strings.review("fxMode"), selection: text($leaf.fxMode, fallback: "native")) {
-                        Text(strings.review("nativeCurrency")).tag("native")
-                        Text(strings.review("convertOnDay")).tag("convert_on_day")
+                    FormPickerRow(title: strings.review("currency"), selection: text($leaf.currency, fallback: catalog.baseCurrency),
+                                  options: Set(catalog.currencies + [leaf.currency ?? catalog.baseCurrency]).sorted()) { $0 }
+                    FormPickerRow(title: strings.review("fxMode"), selection: text($leaf.fxMode, fallback: "native"),
+                                  options: ["native", "convert_on_day"]) {
+                        strings.review($0 == "native" ? "nativeCurrency" : "convertOnDay")
                     }
                 } else {
-                    Picker(strings.review("lookbackDays"), selection: Binding(
-                        get: { leaf.lookbackDays ?? 30 }, set: { leaf.lookbackDays = $0 })) {
-                        ForEach([7, 30, 90, 180, 365], id: \.self) {
-                            Text(strings.review("daysCount", strings.count($0))).tag($0)
-                        }
-                    }
+                    FormPickerRow(title: strings.review("lookbackDays"), selection: Binding(
+                        get: { leaf.lookbackDays ?? 30 }, set: { leaf.lookbackDays = $0 }
+                    ), options: [7, 30, 90, 180, 365]) { strings.review("daysCount", strings.count($0)) }
                 }
             }
         }

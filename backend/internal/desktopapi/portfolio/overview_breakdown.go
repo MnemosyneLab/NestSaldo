@@ -28,8 +28,9 @@ type OverviewCategoryDTO struct {
 
 type OverviewBreakdownDTO struct {
 	wire.BreakdownDTO
-	HasKnownValue bool `json:"hasKnownValue"`
-	MissingCount  int  `json:"missingCount"`
+	HasKnownValue bool   `json:"hasKnownValue"`
+	MissingCount  int    `json:"missingCount"`
+	IconKey       string `json:"iconKey,omitempty"`
 }
 
 func (s *Service) NativeOverview(ctx context.Context, request account.AccountFilterRequest) (NativeOverviewDTO, error) {
@@ -55,6 +56,7 @@ func fromOverviewBreakdown(values []domain.BreakdownItem) []OverviewBreakdownDTO
 			BreakdownDTO:  wire.FromBreakdown(value),
 			HasKnownValue: value.OverviewCoverage.HasKnownValue,
 			MissingCount:  value.OverviewCoverage.MissingCount,
+			IconKey:       value.OverviewIconKey,
 		})
 	}
 	return result

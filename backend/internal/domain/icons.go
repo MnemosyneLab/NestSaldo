@@ -39,6 +39,13 @@ func DefaultIconForInstitutionType(institutionType InstitutionType) string {
 	return institutionTypeDefaultIcons[institutionType]
 }
 
+func (institution Institution) DisplayIconKey() string {
+	if institution.IconKey != nil && *institution.IconKey != "" {
+		return *institution.IconKey
+	}
+	return DefaultIconForInstitutionType(institution.InstitutionType)
+}
+
 var supportedIconKeys = map[string]struct{}{
 	"bank-logo:standard-chartered": {},
 	"bank-logo:bochk":              {},

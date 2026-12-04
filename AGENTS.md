@@ -7,6 +7,13 @@ baseline and the included synthetic fixtures.
 - Keep financial rules, exact decimal amounts and persistence in Go. Preserve
   date semantics, data provenance and transaction boundaries for the native
   ledger format.
+- Use `ResponsiveFormRows` for multi-field native forms on pages, sheets and
+  popovers. Use `LabeledContent` for field rows and `FormPickerRow` for ordinary
+  dropdowns so inputs share a label column and fill the available width.
+  Left-align labels, including wrapped labels, and stack them at narrow widths.
+  Forms with one or two inputs can stay compact.
+- In fixed-height or resizable sheets, keep the title and body top-aligned
+  and keep the action row outside scrollable content.
 - For a user-editable date, date range, wall time or combined instant, reuse
   `LedgerDateField`, `LedgerDateRangePicker`, `LedgerLocalTimeField` or
   `LedgerDateTimeField`, respectively. Keep native picker controls, input parsing

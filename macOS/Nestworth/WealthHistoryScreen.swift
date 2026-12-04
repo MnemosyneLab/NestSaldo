@@ -40,7 +40,6 @@ final class WealthHistoryNavigation: ObservableObject {
     @Published var expanded: Set<String> = []
     @Published var changesOnly = false
     @Published var scrollID: String?
-    @Published var canReturnToChanges = false
 
     private var ledger: LedgerPaths?
     private var pendingChanges: (day: String, range: WealthHistoryRange)?
@@ -63,7 +62,6 @@ final class WealthHistoryNavigation: ObservableObject {
         expanded = []
         changesOnly = false
         scrollID = nil
-        canReturnToChanges = pendingChanges != nil
     }
 
     func setContext(_ updated: WealthHistoryContext) {
@@ -89,7 +87,6 @@ final class WealthHistoryNavigation: ObservableObject {
 
     func openFromChanges(_ day: String, range: WealthHistoryRange) {
         pendingOverview = nil
-        canReturnToChanges = true
         if let context, context.closedDays?.contains(day) == true {
             applyChanges(day, range: range, context: context)
         } else {
@@ -100,7 +97,6 @@ final class WealthHistoryNavigation: ObservableObject {
     func openFromOverview(_ day: String, range: WealthHistoryRange?) {
         pendingChanges = nil
         pendingOverview = nil
-        canReturnToChanges = false
         if let context, day == "current" || context.closedDays?.contains(day) == true {
             applyOverview(day, range: range, context: context)
         } else {
@@ -166,7 +162,6 @@ struct WealthHistoryScreen: View {
     let openInstrument: (String) -> Void
     let openMaintenance: (MarketTarget?, String, WealthHistoryRange) -> Void
     let openAssetChanges: (WealthHistoryRange, String?) -> Void
-    let returnToChanges: () -> Void
 
     private struct OverviewQuery: Equatable {
         let request: WealthHistoryRequest?
@@ -264,13 +259,6 @@ struct WealthHistoryScreen: View {
                     failure(contextError, title: "contextError") { revision += 1 }
                 }
                 if let context = navigation.context {
-                    if navigation.canReturnToChanges {
-                        Button(action: returnToChanges) {
-                            Label(strings.asset("backToChanges"), systemImage: "chevron.left")
-                        }
-                        .buttonStyle(.link)
-                        .accessibilityIdentifier("wealth-history-back-to-changes")
-                    }
                     if context.closedDays == nil {
                         Text(strings.history("noClosed")).font(.callout).foregroundStyle(.secondary)
                     }
@@ -505,10 +493,12 @@ struct WealthHistoryScreen: View {
         ForEach(WealthHistoryMetric.allCases) { metric in
             let value = metric.coverage(in: day.displayValuation)
             let amount = historyAmount(metric.amount(in: day.totals), valuation: value, currency: day.currency)
+            let tone: ProductTone? = metric == .liabilities && value.amount != nil ? .loss : nil
             if large {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(strings.history(metric.titleKey)).font(.callout).foregroundStyle(.secondary)
-                    Text(amount).font((metric == .netWorth ? Font.title2 : .title3).weight(.semibold)).monospacedDigit()
+                    Text(amount).font(.financialAmount(metric == .netWorth ? .title2 : .title3))
+                        .financialValueTone(tone)
                         .fixedSize(horizontal: true, vertical: false)
                     if let qualifier = qualifier(value, metric: metric) {
                         Text(qualifier).font(.caption).foregroundStyle(.secondary)
@@ -520,7 +510,7 @@ struct WealthHistoryScreen: View {
             } else {
                 LabeledContent(strings.history(metric.titleKey)) {
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(amount).font(.headline.monospacedDigit())
+                        Text(amount).font(.headline.monospacedDigit()).financialValueTone(tone)
                         if let qualifier = qualifier(value, metric: metric) {
                             Text(qualifier).font(.caption).foregroundStyle(.secondary)
                         }
@@ -670,13 +660,15 @@ struct WealthHistoryScreen: View {
     private func categoryButton(name: String, key: String, role: String, detail: String, secondary: String) -> some View {
         let filter = WealthHistoryNavigation.Category(dimension: navigation.dimension, role: role, key: key)
         let selected = navigation.category == filter
+        let artwork = navigation.dimension == .byClass ? DirectoryIcons.assetClassArtwork(key) : DirectoryIcons.currencyArtwork(key)
         return Button {
             navigation.category = selected ? nil : filter
             if !selected {
                 navigation.scrollID = "history-accounts"
             }
         } label: {
-            HStack(alignment: .firstTextBaseline) {
+            HStack(spacing: 9) {
+                EntityIcon(artwork: artwork)
                 Text(name)
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 2) {
@@ -786,6 +778,7 @@ struct WealthHistoryScreen: View {
         } label: {
             HStack(spacing: 7) {
                 accountRowLabel(row, result: result, child: child)
+                    .padding(.leading, child ? 0 : FullWidthDisclosureStyle.labelInset)
                 Image(systemName: "info.circle").font(.callout).foregroundStyle(.secondary)
                     .frame(width: 26)
                     .accessibilityHidden(true)
@@ -797,31 +790,37 @@ struct WealthHistoryScreen: View {
     }
 
     private func accountRowLabel(_ row: WealthHistoryRow, result: WealthHistoryOverview, child: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 9) {
+        let liability = row.role == "liability"
+        return HStack(spacing: 9) {
             if !child {
-                Image(systemName: row.role == "liability" ? "creditcard" : "building.columns")
-                    .foregroundStyle(.secondary)
+                let icon = navigation.context?.accountIcons[row.accountId]
+                let artwork = DirectoryIcons.artwork(icon?.key ?? (liability ? "card" : "bank"),
+                                                     kind: .account(type: icon?.accountType ?? (liability ? "credit_card" : "bank_account"),
+                                                                    institutionID: icon?.institutionId))
+                EntityIcon(artwork: artwork)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(rowLabel(row)).fontWeight(child ? .regular : .semibold)
-                if !child {
-                    Text(strings.history(row.role == "liability" ? "roleLiability" : "roleAsset"))
-                        .font(.caption).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(rowLabel(row)).fontWeight(child ? .regular : .semibold)
+                    if !child {
+                        Text(strings.history(liability ? "roleLiability" : "roleAsset"))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
-            }
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .help(rowLabel(row))
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 3) {
-                let left = cellValue(row.left, currency: result.left.currency)
-                let right = result.right.map { cellValue(row.right, currency: $0.currency) }
-                Text(right.map { strings.history("twoValues", left, $0) } ?? left)
-                    .monospacedDigit()
-                if let change = row.baseChange ?? row.estimatedBaseChange {
-                    let exact = formatted(change, currency: result.left.currency)
-                    Text(row.baseChange == nil ? strings.history("estimatedDifference", exact) : strings.history("amountDifference", exact))
-                        .foregroundStyle(.secondary).font(.caption).monospacedDigit()
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(rowLabel(row))
+                Spacer(minLength: 4)
+                VStack(alignment: .trailing, spacing: 3) {
+                    let left = cellValue(row.left, currency: result.left.currency, liability: liability)
+                    let right = result.right.map { cellValue(row.right, currency: $0.currency, liability: liability) }
+                    Text(right.map { strings.history("twoValues", left, $0) } ?? left)
+                        .monospacedDigit()
+                    if let change = row.baseChange ?? row.estimatedBaseChange {
+                        let exact = formatted(change, currency: result.left.currency, liability: liability)
+                        Text(row.baseChange == nil ? strings.history("estimatedDifference", exact) : strings.history("amountDifference", exact))
+                            .foregroundStyle(.secondary).font(.caption).monospacedDigit()
+                    }
                 }
             }
         }
@@ -865,19 +864,21 @@ struct WealthHistoryScreen: View {
             }
             .padding(16)
         }
-        .frame(minWidth: 340, idealWidth: 520, maxWidth: 580, minHeight: 310, idealHeight: 505, maxHeight: 580)
+        .frame(minWidth: 340, idealWidth: 520, maxWidth: 580,
+               minHeight: 310, idealHeight: 505, maxHeight: 580, alignment: .topLeading)
         .accessibilityIdentifier("history-inspector")
     }
 
     private func cellDetails(_ cell: WealthHistoryCell?, row: WealthHistoryRow, day: WealthHistoryDay,
                              result: WealthHistoryOverview) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
+        let liability = row.role == "liability"
+        return VStack(alignment: .leading, spacing: 7) {
             dayHeading(day, result: result)
             if let cell {
                 LabeledContent(strings.history("rowStatus"), value: cellStatus(cell))
-                LabeledContent(strings.history("baseAmount"), value: cellValue(cell, currency: day.currency))
+                LabeledContent(strings.history("baseAmount"), value: cellValue(cell, currency: day.currency, liability: liability))
                 if let native = cell.nativeAmount, !cell.currency.isEmpty {
-                    LabeledContent(strings.history("nativeAmount"), value: formatted(native, currency: cell.currency))
+                    LabeledContent(strings.history("nativeAmount"), value: formatted(native, currency: cell.currency, liability: liability))
                 }
                 if let quantity = cell.quantity { LabeledContent(strings.history("quantity"), value: MoneyText.quantity(quantity, strings: strings)).help(quantity) }
                 if !cell.valueSourceAt.isEmpty {
@@ -987,9 +988,9 @@ struct WealthHistoryScreen: View {
         .disclosureIdentifier("history-stored-snapshot")
     }
 
-    private func historyAmount(_ strict: String?, valuation: Valuation, currency: String) -> String {
-        if let total = valuation.total { return formatted(strict ?? total.amount, currency: currency) }
-        return formatted(valuation.knownSubtotal?.amount, currency: currency)
+    private func historyAmount(_ strict: String?, valuation: Valuation, currency: String, liability: Bool = false) -> String {
+        let amount = valuation.total.map { strict ?? $0.amount } ?? valuation.knownSubtotal?.amount
+        return formatted(amount, currency: currency, liability: liability)
     }
 
     private func qualifier(_ value: Valuation, metric: WealthHistoryMetric) -> String? {
@@ -1020,10 +1021,10 @@ struct WealthHistoryScreen: View {
             .accessibilityIdentifier("history-coverage")
     }
 
-    private func cellValue(_ cell: WealthHistoryCell?, currency: String) -> String {
+    private func cellValue(_ cell: WealthHistoryCell?, currency: String, liability: Bool) -> String {
         guard let cell else { return strings.history("status.absent") }
-        guard let valuation = cell.displayValuation else { return formatted(cell.baseAmount, currency: currency) }
-        let amount = historyAmount(cell.baseAmount, valuation: valuation, currency: currency)
+        guard let valuation = cell.displayValuation else { return formatted(cell.baseAmount, currency: currency, liability: liability) }
+        let amount = historyAmount(cell.baseAmount, valuation: valuation, currency: currency, liability: liability)
         if let marker = qualifier(valuation, metric: .assets) {
             return strings.history("qualifiedAmount", amount, marker)
         }
@@ -1057,8 +1058,9 @@ struct WealthHistoryScreen: View {
         return strings.historyLabel("status", value.status)
     }
 
-    private func formatted(_ amount: String?, currency: String) -> String {
-        amount.map { MoneyText.format($0, currency: currency, strings: strings) } ?? strings.text(.notAvailableMark)
+    private func formatted(_ amount: String?, currency: String, liability: Bool = false) -> String {
+        guard let amount else { return strings.text(.notAvailableMark) }
+        return Money(amount: amount, currency: currency).signedAccountValue(liability: liability).display(strings)
     }
 
     private func gapLabel(_ gap: WealthHistoryMissing, row: WealthHistoryRow) -> String {

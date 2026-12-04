@@ -26,6 +26,10 @@ struct LedgerActivity: Decodable, Identifiable, Sendable {
     let dividendDetail: Dividend?
     let productContext: Product?
 
+    var isReversal: Bool {
+        kind == "reversal" || reversesActivityId != nil || productContext?.purpose == "reversal"
+    }
+
     static func days(_ activities: [Self]) -> [(date: String, activities: [Self])] {
         let byDate = Dictionary(grouping: activities, by: \.effectiveLocalDate)
         return byDate.keys.sorted(by: >).map { ($0, byDate[$0, default: []]) }

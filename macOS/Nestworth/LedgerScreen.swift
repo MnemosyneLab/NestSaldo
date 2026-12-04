@@ -139,8 +139,7 @@ struct LedgerScreen: View {
     @FocusState private var focusedActivity: String?
 
     private static let regularRecordsWidth: CGFloat = 660
-    private static let sideDetailWidth: CGFloat = 352
-    private static var detailSplitWidth: CGFloat { regularRecordsWidth + sideDetailWidth + 1 }
+    private static let detailLayout = ListDetailLayout.detailSidebar(width: 352, minimumListWidth: regularRecordsWidth)
     private var filter: LedgerFilter { navigation.filter(in: ledgerTimeZone) }
     private var query: LedgerPageState.Query { .init(filter: filter, revision: revision) }
     private var detailQuery: DetailQuery { DetailQuery(id: navigation.selection, revision: detailRevision) }
@@ -149,33 +148,10 @@ struct LedgerScreen: View {
     var body: some View {
         Group {
             if let paths {
-                GeometryReader { geometry in
-                    let showsDetail = navigation.showDetail && navigation.selection != nil
-                    let split = showsDetail && geometry.size.width >= Self.detailSplitWidth
-                    let overlay = showsDetail && !split
-                    let recordsWidth = geometry.size.width - (split ? Self.sideDetailWidth + 1 : 0)
-                    ZStack {
-                        HStack(spacing: 0) {
-                            recordsSurface(paths, compact: recordsWidth < Self.regularRecordsWidth)
-                            if split {
-                                Divider()
-                                detailSurface(compact: false)
-                                    .frame(width: Self.sideDetailWidth)
-                                    .accessibilityElement(children: .contain)
-                                    .accessibilityIdentifier("ledger-detail-pane")
-                            }
-                        }
-                        .disabled(overlay)
-                        .accessibilityHidden(overlay)
-                        .allowsHitTesting(!overlay)
-
-                        if overlay {
-                            detailSurface(compact: true)
-                                .background(Color(nsColor: .underPageBackgroundColor))
-                                .accessibilityElement(children: .contain)
-                                .accessibilityIdentifier("ledger-detail-overlay")
-                        }
-                    }
+                ListDetailView(layout: Self.detailLayout, back: detailBack, accessibilityID: "ledger-detail") { width in
+                    recordsSurface(paths, compact: width < Self.regularRecordsWidth)
+                } detail: { compact in
+                    detailSurface(compact: compact)
                 }
                 .task(id: query) { [query] in await load(paths, query: query) }
                 .task(id: detailQuery) { await loadDetail(paths, query: detailQuery) }
@@ -224,8 +200,8 @@ struct LedgerScreen: View {
     private var detailBack: PageBackAction? {
         guard navigation.showDetail && navigation.selection != nil else { return nil }
         return PageBackAction(title: strings.ledger("closeDetail"), id: "ledger-detail-back",
-                              belowWidth: Self.detailSplitWidth, closesOnEscape: true,
-                              replacesPageActions: true, action: closeDetail)
+                              belowWidth: Self.detailLayout.splitWidth, closesOnEscape: true,
+                              replacesPageActions: true, splitCloseID: "ledger-detail-close", action: closeDetail)
     }
 
     private func recordsSurface(_ paths: LedgerPaths, compact: Bool) -> some View {
@@ -297,26 +273,39 @@ struct LedgerScreen: View {
         .popover(isPresented: $filtersOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
                 if let options {
-                    if !filterDatesOpen {
-                        let accounts = options.accounts.map {
-                            EntitySearchOption(id: $0.account.id, title: $0.account.name,
-                                               detail: $0.institutionName ?? strings.account("type." + $0.account.accountType))
+                    ResponsiveFormRows {
+                        VStack(alignment: .leading, spacing: 9) {
+                            if !filterDatesOpen {
+                                let accounts = options.accounts.map {
+                                    EntitySearchOption(id: $0.account.id, title: $0.account.name,
+                                                       detail: $0.institutionName ?? strings.account("type." + $0.account.accountType))
+                                }
+                                LabeledContent(strings.ledger("account")) {
+                                    EntitySearchPicker(title: strings.ledger("account"), options: accounts, selection: $filterDraft.accountID,
+                                                       strings: strings, accessibilityID: "ledger-filter-account",
+                                                       emptySelectionTitle: strings.ledger("allAccounts"))
+                                }
+                                if let instruments = options.instruments, !instruments.isEmpty {
+                                    LabeledContent(strings.ledger("instrument")) {
+                                        EntitySearchPicker(title: strings.ledger("instrument"), options: instruments.map {
+                                            EntitySearchOption(id: $0.id, title: $0.name, detail: "")
+                                        }, selection: $filterDraft.instrumentID, strings: strings, accessibilityID: "ledger-filter-instrument",
+                                           emptySelectionTitle: strings.ledger("allInstruments"))
+                                    }
+                                }
+                                kindChoices(options.activityKinds)
+                            }
+                            if let calendar = options.calendar, let today = calendar.day(options.today) {
+                                let range = LedgerDateRangePicker(title: strings.ledger("date"), selection: $filterDraft.range,
+                                                                  dates: calendar, referenceDay: today, strings: strings,
+                                                                  accessibilityID: "ledger-filter-dates", embeddedEditing: $filterDatesOpen)
+                                if filterDatesOpen {
+                                    range
+                                } else {
+                                    LabeledContent(strings.ledger("date")) { range }
+                                }
+                            }
                         }
-                        EntitySearchPicker(title: strings.ledger("account"), options: accounts, selection: $filterDraft.accountID,
-                                           strings: strings, accessibilityID: "ledger-filter-account",
-                                           emptySelectionTitle: strings.ledger("allAccounts"))
-                        if let instruments = options.instruments, !instruments.isEmpty {
-                            EntitySearchPicker(title: strings.ledger("instrument"), options: instruments.map {
-                                EntitySearchOption(id: $0.id, title: $0.name, detail: "")
-                            }, selection: $filterDraft.instrumentID, strings: strings, accessibilityID: "ledger-filter-instrument",
-                               emptySelectionTitle: strings.ledger("allInstruments"))
-                        }
-                        kindChoices(options.activityKinds)
-                    }
-                    if let calendar = options.calendar, let today = calendar.day(options.today) {
-                        LedgerDateRangePicker(title: strings.ledger("date"), selection: $filterDraft.range,
-                                              dates: calendar, referenceDay: today, strings: strings,
-                                              accessibilityID: "ledger-filter-dates", embeddedEditing: $filterDatesOpen)
                     }
                 }
                 if !filterDatesOpen {
@@ -448,15 +437,18 @@ struct LedgerScreen: View {
         let detail = [presentation.reason, activity.note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         let selected = navigation.selection == activity.id
         return Button { selectActivity(activity.id) } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(sentence).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
-                    if !detail.isEmpty {
-                        Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2).help(detail)
+            HStack(spacing: 10) {
+                LedgerActivityIcon(activity: activity)
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(sentence).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                        if !detail.isEmpty {
+                            Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2).help(detail)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(time).font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Text(time).font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
             }
             .padding(.horizontal, 13)
             .padding(.vertical, 11)
@@ -479,20 +471,6 @@ struct LedgerScreen: View {
 
     private func detailSurface(compact: Bool) -> some View {
         VStack(spacing: 0) {
-            if !compact {
-                HStack {
-                    Spacer()
-                    let label = strings.ledger("closeDetail")
-                    Button(action: closeDetail) {
-                        Label(label, systemImage: "xmark").labelStyle(.iconOnly)
-                    }
-                    .keyboardShortcut(.cancelAction)
-                    .help(label)
-                    .accessibilityIdentifier("ledger-detail-close")
-                }
-                .padding(12)
-                Divider()
-            }
             if let selection = selectedDetail {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) { activityDetail(selection) }

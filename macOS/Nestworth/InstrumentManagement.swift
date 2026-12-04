@@ -21,6 +21,21 @@ enum InstrumentSheet: Identifiable {
     }
 }
 
+struct InstrumentTypeGroup<Item>: Identifiable {
+    let id: String
+    let title: String
+    let items: [Item]
+
+    static func grouped(_ items: [Item], by type: KeyPath<Item, String>, strings: AppLocalization) -> [Self] {
+        Dictionary(grouping: items) { $0[keyPath: type] }
+            .map { Self(id: $0.key, title: strings.investmentLabel("type", $0.key), items: $0.value) }
+            .sorted {
+                let order = $0.title.localizedStandardCompare($1.title)
+                return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
+            }
+    }
+}
+
 struct InstrumentCatalogView<Actions: View>: View {
     let catalog: InstrumentCatalog?
     let failed: Bool
@@ -28,6 +43,7 @@ struct InstrumentCatalogView<Actions: View>: View {
     let writeFailed: Bool
     @Binding var query: String
     @Binding var showArchived: Bool
+    let selectedID: String?
     let strings: AppLocalization
     let retry: () -> Void
     let open: (String) -> Void
@@ -81,10 +97,7 @@ struct InstrumentCatalogView<Actions: View>: View {
                 [item.name, item.shortName, item.symbol, item.isin, item.marketCode, item.providerSymbol, item.quoteCurrency]
                     .compactMap { $0 }.contains { $0.localizedStandardContains(search) })
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        let groups = Dictionary(grouping: items, by: \.type)
-        let types = groups.keys.sorted {
-            strings.investmentLabel("type", $0).localizedStandardCompare(strings.investmentLabel("type", $1)) == .orderedAscending
-        }
+        let groups = InstrumentTypeGroup.grouped(items, by: \.type, strings: strings)
         return Group {
             if items.isEmpty {
                 ProductStateView(title: strings.investment(search.isEmpty ? "instrument.empty" : "instrument.noMatches"),
@@ -93,14 +106,14 @@ struct InstrumentCatalogView<Actions: View>: View {
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 13) {
-                        ForEach(types, id: \.self) { type in
+                        ForEach(groups) { group in
                             VStack(alignment: .leading, spacing: 6) {
-                                Text(strings.investmentLabel("type", type)).font(.headline).accessibilityAddTraits(.isHeader)
-                                AlternatingRows(groups[type] ?? []) { item in
+                                Text(group.title).font(.headline).accessibilityAddTraits(.isHeader)
+                                AlternatingRows(group.items) { item in
                                     HStack(spacing: 8) {
                                         Button { open(item.id) } label: {
                                             HStack(spacing: 10) {
-                                                EntityIcon(artwork: DirectoryIcons.artwork(item.iconKey))
+                                                EntityIcon(artwork: DirectoryIcons.artwork(item.iconKey, kind: .instrument(id: item.id)))
                                                 VStack(alignment: .leading, spacing: 3) {
                                                     Text(item.shortName ?? item.name).font(.body.weight(.medium))
                                                     Text([item.symbol, item.quoteCurrency,
@@ -118,11 +131,13 @@ struct InstrumentCatalogView<Actions: View>: View {
                                             .contentShape(Rectangle())
                                         }
                                         .buttonStyle(.plain)
+                                        .accessibilityAddTraits(selectedID == item.id ? .isSelected : [])
                                         .help(item.name)
                                         .accessibilityIdentifier("instrument-catalog-row")
                                         actions(item)
                                     }
                                     .padding(.vertical, 6)
+                                    .themedSelection(selectedID == item.id)
                                     Divider()
                                 }
                             }
@@ -172,76 +187,18 @@ struct InstrumentEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title).font(.title2.weight(.semibold)).padding([.top, .horizontal], 17)
-            Form {
-                Section {
-                    TextField(strings.investment("instrumentName"), text: $input.name)
-                        .focused($nameFocused).accessibilityIdentifier("investment-instrument-name")
-                    TextField(strings.investment("instrument.shortName"), text: $input.shortName)
-                        .accessibilityIdentifier("investment-instrument-short-name")
-                    Picker(strings.investment("instrumentType"), selection: $input.type) {
-                        ForEach(catalog.instrumentTypes, id: \.self) { key in
-                            Text(strings.investmentLabel("type", key)).tag(key)
-                        }
-                    }
-                    .disabled(instrument?.metalTemplate?.isEmpty == false)
-                    if input.type == "precious_metal" {
-                        Picker(strings.investment("instrument.metal"), selection: $input.metalTemplate) {
-                            Text(strings.investment("instrument.custom")).tag("")
-                            Text(strings.investment("instrument.gold")).tag("gold")
-                            Text(strings.investment("instrument.silver")).tag("silver")
-                        }.disabled(instrument != nil)
-                        if metal {
-                            Picker(strings.investment("quantity"), selection: $input.quantityUnit) {
-                                Text(strings.investment("instrument.gram")).tag("g")
-                                Text(strings.investment("instrument.ounce")).tag("troy_oz")
-                            }.disabled(instrument != nil)
-                        }
-                    }
-                    LabeledContent(strings.directory("icon")) {
-                        DirectoryIconPicker(available: ["investment", "stock", "fund", "bond", "market", "coins",
-                                                        "gem", "property", "collectible", "crypto-logo:btc", "crypto-logo:eth"],
-                                            allowBanks: false, strings: strings, key: $input.iconKey)
-                    }
-                    TextField(strings.ledger("entry.note"), text: $input.note)
-                }
-                Section(strings.investment("instrument.identity")) {
-                    TextField(strings.investment("symbol"), text: $input.symbol).disabled(metal)
-                    choice(strings.investment("instrument.market"), items: catalog.markets, value: $input.marketCode) { $0 }
-                        .disabled(metal)
-                    choice(strings.investment("instrument.country"), items: catalog.countries, value: $input.countryCode) {
-                        strings.locale.localizedString(forRegionCode: $0) ?? $0
-                    }.disabled(metal)
-                    TextField("ISIN", text: $input.isin).disabled(metal)
-                }
-                Section(strings.investment("instrument.quotes")) {
-                    if instrument != nil {
-                        LabeledContent(strings.ledger("entry.currency"), value: input.quoteCurrency)
-                            .help(strings.investment("instrument.currencyFixed"))
-                    } else {
-                        EntitySearchPicker(title: strings.ledger("entry.currency"), options: options.currencies.map {
-                            EntitySearchOption(id: $0, title: strings.locale.localizedString(forCurrencyCode: $0) ?? $0, detail: $0)
-                        }, selection: Binding(get: { input.quoteCurrency }, set: { if let value = $0 { input.quoteCurrency = value } }),
-                           strings: strings, accessibilityID: "investment-instrument-currency")
-                    }
-                    Picker(strings.investment("quoteSource"), selection: $input.quoteSource) {
-                        ForEach(catalog.quoteSources, id: \.self) { key in
-                            Text(strings.investmentLabel("quote", key)).tag(key)
-                        }
-                    }.accessibilityIdentifier("investment-instrument-quote-source")
-                    if input.quoteSource == "provider" && !metal {
-                        choice(strings.catalog("catalog.maintenance.market.provider"), items: providers, value: $input.providerKey) {
-                            switch $0 {
-                            case "yahoo_finance": "Yahoo Finance"
-                            case "coingecko": "CoinGecko"
-                            default: $0
-                            }
-                        }.accessibilityIdentifier("investment-instrument-provider")
-                        TextField(strings.catalog("catalog.maintenance.market.providerSymbol"), text: $input.providerSymbol)
-                            .accessibilityIdentifier("investment-instrument-provider-symbol")
+            ScrollView {
+                ResponsiveFormRows {
+                    VStack(alignment: .leading, spacing: 12) {
+                        identityFields
+                        Divider()
+                        instrumentIdentity
+                        Divider()
+                        quoteFields
                     }
                 }
+                .padding(17)
             }
-            .formStyle(.grouped)
             .disabled(saving)
             Divider()
             VStack(alignment: .leading, spacing: 9) {
@@ -257,7 +214,8 @@ struct InstrumentEditor: View {
                 }.disabled(saving)
             }.padding(15)
         }
-        .frame(width: 440, height: 530)
+        .frame(minWidth: 390, idealWidth: 500, maxWidth: 550)
+        .frame(height: 530, alignment: .topLeading)
         .interactiveDismissDisabled(saving)
         .onChange(of: input.type) { _, type in
             if instrument == nil && type != "precious_metal" { input.metalTemplate = "" }
@@ -277,12 +235,101 @@ struct InstrumentEditor: View {
         .task { nameFocused = true }
     }
 
-    private func choice(_ title: String, items: [String], value: Binding<String>, label: @escaping (String) -> String) -> some View {
-        Picker(title, selection: value) {
-            Text(strings.investment("instrument.unspecified")).tag("")
-            ForEach(items + (value.wrappedValue.isEmpty || items.contains(value.wrappedValue) ? [] : [value.wrappedValue]), id: \.self) { key in
-                Text(label(key)).tag(key)
+    private var identityFields: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            LabeledContent(strings.investment("instrumentName")) {
+                TextField(strings.investment("instrumentName"), text: $input.name)
+                    .labelsHidden().focused($nameFocused).accessibilityIdentifier("investment-instrument-name")
             }
+            LabeledContent(strings.investment("instrument.shortName")) {
+                TextField(strings.investment("instrument.shortName"), text: $input.shortName)
+                    .labelsHidden().accessibilityIdentifier("investment-instrument-short-name")
+            }
+            FormPickerRow(title: strings.investment("instrumentType"), selection: $input.type,
+                          options: catalog.instrumentTypes) { strings.investmentLabel("type", $0) }
+                .disabled(instrument?.metalTemplate?.isEmpty == false)
+            if input.type == "precious_metal" {
+                FormPickerRow(title: strings.investment("instrument.metal"), selection: $input.metalTemplate,
+                              options: ["", "gold", "silver"]) {
+                    strings.investment("instrument." + ($0.isEmpty ? "custom" : $0))
+                }
+                .disabled(instrument != nil)
+                if metal {
+                    FormPickerRow(title: strings.investment("quantity"), selection: $input.quantityUnit,
+                                  options: ["g", "troy_oz"]) {
+                        strings.investment($0 == "g" ? "instrument.gram" : "instrument.ounce")
+                    }
+                    .disabled(instrument != nil)
+                }
+            }
+            LabeledContent(strings.directory("icon")) {
+                DirectoryIconPicker(available: ["investment", "stock", "fund", "bond", "market", "coins",
+                                                "gem", "property", "collectible", "crypto-logo:btc", "crypto-logo:eth",
+                                                "crypto-logo:sol", "crypto-logo:usdc"],
+                                    allowBanks: false, kind: .instrument(id: instrument?.id), strings: strings, key: $input.iconKey)
+            }
+            LabeledContent(strings.ledger("entry.note")) {
+                TextField(strings.ledger("entry.note"), text: $input.note).labelsHidden()
+            }
+        }
+    }
+
+    private var instrumentIdentity: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(strings.investment("instrument.identity")).font(.headline).accessibilityAddTraits(.isHeader)
+            LabeledContent(strings.investment("symbol")) {
+                TextField(strings.investment("symbol"), text: $input.symbol).labelsHidden()
+            }
+            choice(strings.investment("instrument.market"), items: catalog.markets, value: $input.marketCode) { $0 }
+            choice(strings.investment("instrument.country"), items: catalog.countries, value: $input.countryCode) {
+                strings.locale.localizedString(forRegionCode: $0) ?? $0
+            }
+            LabeledContent("ISIN") { TextField("ISIN", text: $input.isin).labelsHidden() }
+        }
+        .disabled(metal)
+    }
+
+    private var quoteFields: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(strings.investment("instrument.quotes")).font(.headline).accessibilityAddTraits(.isHeader)
+            LabeledContent(strings.ledger("entry.currency")) {
+                if instrument != nil {
+                    Text(input.quoteCurrency).help(strings.investment("instrument.currencyFixed"))
+                } else {
+                    EntitySearchPicker(title: strings.ledger("entry.currency"), options: options.currencies.map {
+                        EntitySearchOption(id: $0, title: strings.locale.localizedString(forCurrencyCode: $0) ?? $0, detail: $0)
+                    }, selection: Binding(get: { input.quoteCurrency }, set: { if let value = $0 { input.quoteCurrency = value } }),
+                       strings: strings, accessibilityID: "investment-instrument-currency")
+                }
+            }
+            FormPickerRow(title: strings.investment("quoteSource"), selection: $input.quoteSource,
+                          options: catalog.quoteSources, accessibilityID: "investment-instrument-quote-source") {
+                strings.investmentLabel("quote", $0)
+            }
+            if input.quoteSource == "provider" && !metal {
+                choice(strings.catalog("catalog.maintenance.market.provider"), items: providers, value: $input.providerKey,
+                       accessibilityID: "investment-instrument-provider") {
+                    switch $0 {
+                    case "yahoo_finance": "Yahoo Finance"
+                    case "coingecko": "CoinGecko"
+                    default: $0
+                    }
+                }
+                let label = strings.catalog("catalog.maintenance.market.providerSymbol")
+                LabeledContent(label) {
+                    TextField(label, text: $input.providerSymbol)
+                        .labelsHidden().accessibilityIdentifier("investment-instrument-provider-symbol")
+                }
+            }
+        }
+    }
+
+    private func choice(_ title: String, items: [String], value: Binding<String>, accessibilityID: String? = nil,
+                        label: @escaping (String) -> String) -> some View {
+        let current = value.wrappedValue
+        let choices = [""] + items + (current.isEmpty || items.contains(current) ? [] : [current])
+        return FormPickerRow(title: title, selection: value, options: choices, accessibilityID: accessibilityID) {
+            $0.isEmpty ? strings.investment("instrument.unspecified") : label($0)
         }
     }
 

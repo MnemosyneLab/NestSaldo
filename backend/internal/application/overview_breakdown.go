@@ -22,10 +22,12 @@ func (b overviewBreakdown) add(key string, amount decimal.Decimal, coverage doma
 	b.coverage[key] = existing
 }
 
-func (b overviewBreakdown) finish(denominator decimal.Decimal, labels map[string]string) []domain.BreakdownItem {
+func (b overviewBreakdown) finish(denominator decimal.Decimal, labels, icons map[string]string) []domain.BreakdownItem {
 	rows := makeBreakdownWithLabels(b.amounts, denominator, labels)
 	for index := range rows {
-		rows[index].OverviewCoverage = b.coverage[rows[index].Key]
+		key := rows[index].Key
+		rows[index].OverviewCoverage = b.coverage[key]
+		rows[index].OverviewIconKey = icons[key]
 	}
 	return rows
 }

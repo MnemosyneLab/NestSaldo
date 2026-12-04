@@ -30,6 +30,7 @@ struct AssetChangesTrendView: View {
         "dividend_interest", "price_change", "fx_impact", "fx_conversion_spread", "investment_return",
         "return_rate", "net_change", "residual",
     ]
+    private static let levelMetrics = ["net_worth", "assets", "liabilities"]
     private static let intervals = ["day", "week", "month"]
 
     private var request: Request {
@@ -90,11 +91,13 @@ struct AssetChangesTrendView: View {
         if let change = result.valueChange {
             levelSummary(change)
         } else if metric == "return_rate", let rate = percentage(result.rate) {
-            LabeledContent(strings.asset("trendRate"), value: MoneyText.percentage(rate, strings: strings))
-                .monospacedDigit()
+            LabeledContent(strings.asset("trendRate")) {
+                Text(MoneyText.percentage(rate, strings: strings))
+                    .monospacedDigit()
+                    .financialValueTone(MoneyText.changeTone(for: result.rate))
+            }
         } else if let total = result.summary {
-            LabeledContent(strings.asset("trendPeriodTotal"), value: strings.assetAmount(total, signed: true))
-                .monospacedDigit()
+            LabeledContent(strings.asset("trendPeriodTotal")) { strings.signedAssetAmount(total) }
         }
 
         AssetSecondaryCoverage(status: result.status, forced: result.valuationForced, strings: strings)
@@ -159,15 +162,30 @@ struct AssetChangesTrendView: View {
     }
 
     private func levelSummary(_ change: AssetChangeSnapshot) -> some View {
-        VStack(spacing: 6) {
-            LabeledContent(strings.asset("trendBegin"), value: strings.assetAmount(change.beginningValue))
-            LabeledContent(strings.asset("trendEnd"), value: strings.assetAmount(change.endingValue))
-            LabeledContent(strings.asset("trendChange"), value: strings.assetAmount(change.change, signed: true))
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
+            GridRow {
+                Text(strings.asset("trendBegin"))
+                Text(strings.assetAmount(change.beginningValue))
+            }
+            GridRow {
+                Text(strings.asset("trendEnd"))
+                Text(strings.assetAmount(change.endingValue))
+            }
+            GridRow {
+                Text(strings.asset("trendChange"))
+                strings.signedAssetAmount(change.change)
+            }
             if let rate = percentage(change.changeRate) {
-                LabeledContent(strings.asset("trendChangeRate"), value: MoneyText.percentage(rate, strings: strings))
+                GridRow {
+                    Text(strings.asset("trendChangeRate"))
+                    Text(MoneyText.percentage(rate, strings: strings))
+                        .financialValueTone(MoneyText.changeTone(for: change.changeRate))
+                }
             } else if let reason = change.changeRateMissingReason, !reason.isEmpty {
-                LabeledContent(strings.asset("trendChangeRate"),
-                               value: strings.assetLabel("rateReason", reason, fallback: strings.text(.unavailable)))
+                GridRow {
+                    Text(strings.asset("trendChangeRate"))
+                    Text(strings.assetLabel("rateReason", reason, fallback: strings.text(.unavailable)))
+                }
             }
         }
         .font(.callout)
@@ -179,6 +197,8 @@ struct AssetChangesTrendView: View {
         let state = entry.row.state
         let value = entry.row.percentage.map { MoneyText.percentage($0, strings: strings) }
             ?? strings.assetAmount(entry.row.amount)
+        let tone = Self.levelMetrics.contains(metric) ? nil
+            : MoneyText.changeTone(for: entry.row.percentage ?? entry.row.amount?.amount)
         let status = state == .verified ? nil : strings.text(state.label)
         let rated = entry.point.flatMap { point in
             metric == "return_rate" && point.totalDays > 0
@@ -191,6 +211,7 @@ struct AssetChangesTrendView: View {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(value).monospacedDigit()
                     .help(entry.row.amount.map { $0.amount + " " + $0.currency } ?? value)
+                    .financialValueTone(tone)
                 if let status { Text(status).font(.caption).foregroundStyle(.secondary) }
                 if let rated { Text(rated).font(.caption).foregroundStyle(.secondary) }
             }
@@ -376,8 +397,8 @@ struct AssetChangesCategoriesView: View {
     @ViewBuilder private func contents(_ result: AssetChangesCategories) -> some View {
         AssetSecondaryCoverage(status: result.status, forced: result.valuationForced, strings: strings)
         if let money = result.total {
-            LabeledContent(strings.asset("categoryTotal"), value: strings.assetAmount(money, signed: true))
-                .font(.headline).monospacedDigit()
+            LabeledContent(strings.asset("categoryTotal")) { strings.signedAssetAmount(money) }
+                .font(.headline)
                 .accessibilityIdentifier("asset-category-total")
         }
 
@@ -394,8 +415,7 @@ struct AssetChangesCategoriesView: View {
                                 .lineLimit(2)
                                 .help(name(row))
                             Spacer(minLength: 8)
-                            Text(strings.assetAmount(row.amount, signed: true))
-                                .monospacedDigit()
+                            strings.signedAssetAmount(row.amount)
                                 .multilineTextAlignment(.trailing)
                                 .help(row.amount.map { $0.amount + " " + $0.currency } ?? strings.text(.unavailable))
                             Image(systemName: "chevron.right")

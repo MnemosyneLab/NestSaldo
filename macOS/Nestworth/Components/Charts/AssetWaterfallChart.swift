@@ -54,6 +54,7 @@ struct AssetWaterfallChart: View {
                 Text(exact(bar))
                     .monospacedDigit()
                     .frame(width: compact ? nil : 120, alignment: .trailing)
+                    .financialValueTone(bar.step.showsChange ? MoneyText.changeTone(bar.step.row.amount) : nil)
             }
             if compact { track(bar) }
         }
@@ -72,7 +73,7 @@ struct AssetWaterfallChart: View {
     private func detail(_ bar: AssetWaterfallPlot.Bar) -> ChartHoverDetail {
         let row = bar.step.row
         let lines: [String]
-        if bar.step.kind == .change || bar.step.kind == .groupSubtotal {
+        if bar.step.showsChange {
             let opening = plot.bars.first { $0.step.kind == .opening }?.step.row.amount
             let closing = plot.bars.first { $0.step.kind == .closing }?.step.row.amount
             lines = [
@@ -125,9 +126,7 @@ struct AssetWaterfallChart: View {
 
     private func exact(_ bar: AssetWaterfallPlot.Bar) -> String {
         guard let money = bar.step.row.amount else { return strings.text(.unavailable) }
-        let signed = bar.step.kind == .change || bar.step.kind == .groupSubtotal
-        let sign = signed && MoneyText.direction(of: money.amount) > 0 ? "+" : ""
-        return sign + money.display(strings)
+        return strings.assetAmount(money, signed: bar.step.showsChange)
     }
 
     private func symbol(_ bar: AssetWaterfallPlot.Bar) -> String {

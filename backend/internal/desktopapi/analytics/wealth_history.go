@@ -5,6 +5,8 @@ import (
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apierror"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/wire"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
 )
 
 type WealthHistoryOverviewRequest struct {
@@ -17,9 +19,39 @@ type WealthHistorySeriesRequest struct {
 	To   string `json:"to"`
 }
 
-func (s *Service) WealthHistoryContext(ctx context.Context) (application.WealthHistoryCalendar, error) {
+type wealthHistoryAccountIcon struct {
+	Key           string `json:"key"`
+	AccountType   string `json:"accountType"`
+	InstitutionID string `json:"institutionId,omitempty"`
+}
+
+type WealthHistoryContextDTO struct {
+	application.WealthHistoryCalendar
+	AccountIcons map[string]wealthHistoryAccountIcon `json:"accountIcons"`
+}
+
+func (s *Service) WealthHistoryContext(ctx context.Context) (WealthHistoryContextDTO, error) {
 	calendar, err := s.app.WealthHistoryCalendar(ctx)
-	return calendar, apierror.Wrap(err)
+	if err != nil {
+		return WealthHistoryContextDTO{}, apierror.Wrap(err)
+	}
+	accounts, err := s.app.ListAccounts(ctx, domain.AccountFilter{IncludeArchived: true})
+	if err != nil {
+		return WealthHistoryContextDTO{}, apierror.Wrap(err)
+	}
+	icons := make(map[string]wealthHistoryAccountIcon, len(accounts))
+	for _, record := range accounts {
+		account := record.Account
+		icon := wealthHistoryAccountIcon{
+			Key:         wire.AccountDisplayIcon(account, record.InstitutionIconKey),
+			AccountType: string(account.AccountType),
+		}
+		if account.InstitutionID != nil {
+			icon.InstitutionID = account.InstitutionID.String()
+		}
+		icons[account.ID.String()] = icon
+	}
+	return WealthHistoryContextDTO{WealthHistoryCalendar: calendar, AccountIcons: icons}, nil
 }
 
 func (s *Service) WealthHistoryCurrent(ctx context.Context) (application.HistoricalOverviewResult, error) {

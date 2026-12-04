@@ -239,9 +239,12 @@ type DailyReturn struct {
 	Amount *SignedMoney
 	// AmountExact preserves the unrounded daily aggregate for higher-period
 	// projections. Amount is the four-decimal display/value boundary.
-	AmountExact      *decimal.Decimal
-	InvestedCapital  *SignedMoney
-	Rate             *decimal.Decimal
+	AmountExact     *decimal.Decimal
+	InvestedCapital *SignedMoney
+	Rate            *decimal.Decimal
+	// PartialRate covers only components with complete inputs. Calendar
+	// cells can display it separately from the portfolio rate used for linking.
+	PartialRate      *decimal.Decimal
 	Status           Completeness
 	ValuationMissing bool
 }

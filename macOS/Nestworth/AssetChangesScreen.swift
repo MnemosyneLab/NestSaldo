@@ -18,6 +18,13 @@ extension AppLocalization {
         return sign + amount.display(self)
     }
 
+    @MainActor
+    func signedAssetAmount(_ amount: Money?) -> some View {
+        Text(assetAmount(amount, signed: true))
+            .monospacedDigit()
+            .financialValueTone(MoneyText.changeTone(amount))
+    }
+
     func assetPeriod(_ range: WealthHistoryRange) -> String {
         let start = civilDate(range.from)
         let end = civilDate(range.to)
@@ -48,8 +55,7 @@ final class AssetChangesNavigation: ObservableObject {
     @Published var granularity = "day"
     @Published var scrollID: String?
     @Published var selectedShortcut: String?
-    @Published var canReturnToHistory = false
-    @Published private(set) var canReturnToReturns = false
+    @Published var preservesReturnsRange = false
 
     private var paths: LedgerPaths?
     private var pendingAccount: AssetChangesQuery?
@@ -74,8 +80,7 @@ final class AssetChangesNavigation: ObservableObject {
         selectedPeriod = nil
         scrollID = nil
         selectedShortcut = nil
-        canReturnToHistory = pendingHistory != nil
-        canReturnToReturns = pendingReturns != nil
+        preservesReturnsRange = pendingReturns != nil
     }
 
     func setContext(_ context: AssetChangesContext) {
@@ -89,7 +94,7 @@ final class AssetChangesNavigation: ObservableObject {
         } else if let pendingHistory {
             self.pendingHistory = nil
             applyHistory(pendingHistory.range, account: pendingHistory.account, context: context)
-        } else if query.from.isEmpty || (!canReturnToReturns &&
+        } else if query.from.isEmpty || (!preservesReturnsRange &&
                   (query.from < context.originDate || query.to > context.lastClosedDate)) {
             setRange(context.defaultRange)
             selectedShortcut = nil
@@ -106,8 +111,7 @@ final class AssetChangesNavigation: ObservableObject {
     func openAccount(_ id: String, range: WealthHistoryRange?) {
         pendingHistory = nil
         pendingReturns = nil
-        canReturnToHistory = false
-        canReturnToReturns = false
+        preservesReturnsRange = false
         let scoped = AssetChangesQuery.account(id, range: range, context: context)
         query = scoped
         if context == nil { pendingAccount = scoped }
@@ -121,14 +125,13 @@ final class AssetChangesNavigation: ObservableObject {
 
     func openFromHistory(_ range: WealthHistoryRange, account: String?) {
         pendingAccount = nil
-        canReturnToHistory = true
         if let context { applyHistory(range, account: account, context: context) }
         else { pendingHistory = (range, account) }
     }
 
     func openFromReturns(_ exactQuery: AssetChangesQuery) {
         pendingAccount = nil
-        canReturnToReturns = true
+        preservesReturnsRange = true
         if context == nil { pendingReturns = exactQuery }
         else { applyReturns(exactQuery) }
     }
@@ -168,10 +171,8 @@ struct AssetChangesScreen: View {
     @ObservedObject var navigation: AssetChangesNavigation
     let openLedger: (AssetChangeDayLink, WealthHistoryRange) -> Void
     let openWealthHistory: (String, WealthHistoryRange) -> Void
-    let returnToHistory: () -> Void
     let openMaintenance: (WealthHistoryRange) -> Void
     let openReturns: (ReturnAnalysisNavigation.Handoff) -> Void
-    let returnToReturns: () -> Void
 
     private struct Request: Equatable {
         let query: AssetChangesQuery?
@@ -304,20 +305,6 @@ struct AssetChangesScreen: View {
 
     private func heading(_ context: AssetChangesContext, query: AssetChangesQuery) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            if navigation.canReturnToReturns {
-                Button(action: returnToReturns) {
-                    Label(strings.performance("backToReturns"), systemImage: "chevron.left")
-                }
-                .buttonStyle(.link)
-                .accessibilityIdentifier("asset-changes-back-returns")
-            }
-            if navigation.canReturnToHistory {
-                Button(action: returnToHistory) {
-                    Label(strings.asset("backToHistory"), systemImage: "chevron.left")
-                }
-                .buttonStyle(.link)
-                .accessibilityIdentifier("asset-changes-back-history")
-            }
             HStack(alignment: .firstTextBaseline) {
                 if !query.from.isEmpty {
                     Text(strings.assetPeriod(query.range))
@@ -441,8 +428,12 @@ struct AssetChangesScreen: View {
         let percent = ReturnCalendarValue(amount: nil, amountStatus: .unavailable, ratio: change.changeRate,
                                           ratedDays: 0, totalDays: 0).percentage
         if let percent {
-            LabeledContent(strings.asset("trendChangeRate"), value: MoneyText.percentage(percent, strings: strings))
-                .font(.callout).monospacedDigit()
+            LabeledContent(strings.asset("trendChangeRate")) {
+                Text(MoneyText.percentage(percent, strings: strings))
+                    .monospacedDigit()
+                    .financialValueTone(MoneyText.changeTone(for: change.changeRate))
+            }
+            .font(.callout)
         } else if let reason = change.changeRateMissingReason, !reason.isEmpty {
             LabeledContent(strings.asset("trendChangeRate"),
                            value: strings.assetLabel("rateReason", reason, fallback: strings.text(.unavailable)))
@@ -475,7 +466,8 @@ struct AssetChangesScreen: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(label).foregroundStyle(.secondary).font(.callout)
             Text(strings.assetAmount(amount, signed: signed))
-                .font((prominent ? Font.title2 : .title3).weight(.semibold)).monospacedDigit()
+                .font(.financialAmount(prominent ? .title2 : .title3))
+                .financialValueTone(signed ? MoneyText.changeTone(amount) : nil)
             if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
         }
         .fixedSize(horizontal: true, vertical: false)
@@ -488,6 +480,7 @@ struct AssetChangesScreen: View {
                                signed: Bool = false, id: String) -> some View {
         LabeledContent {
             Text(strings.assetAmount(value, signed: signed)).font(.headline).monospacedDigit()
+                .financialValueTone(signed ? MoneyText.changeTone(value) : nil)
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label)
@@ -559,7 +552,9 @@ struct AssetChangesScreen: View {
                     }, selectable: { $0.kind == .change })
                     .accessibilityIdentifier("asset-changes-waterfall")
                     DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsWaterfallData) {
-                        FinancialChartDataTable(rows: steps.map(\.row), strings: strings)
+                        let changes = Set(steps.filter(\.showsChange).map(\.id))
+                        FinancialChartDataTable(rows: steps.map(\.row), strings: strings,
+                                                colorBySign: { changes.contains($0.id) })
                     }
                     .disclosureIdentifier("asset-changes-waterfall-data-toggle")
                 } else {
@@ -619,7 +614,7 @@ struct AssetChangesScreen: View {
 
     private func driverTotal(_ label: String, amount: Money?, id: String) -> some View {
         LabeledContent(label) {
-            Text(strings.assetAmount(amount, signed: true)).monospacedDigit()
+            strings.signedAssetAmount(amount)
         }
         .font(.callout.weight(.semibold))
         .accessibilityIdentifier(id)
@@ -633,7 +628,7 @@ struct AssetChangesScreen: View {
             HStack(alignment: .firstTextBaseline, spacing: 9) {
                 Text(driverName(row))
                 Spacer(minLength: 8)
-                Text(strings.assetAmount(row.amount, signed: true)).monospacedDigit()
+                strings.signedAssetAmount(row.amount)
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
@@ -811,14 +806,16 @@ struct AssetChangesFilters: View {
             .padding(16)
             Divider()
             ScrollView {
-                VStack(alignment: .leading, spacing: 13) {
-                    scopeControls
-                    Divider()
-                    valuationControls
-                    Divider()
-                    detailControls
+                ResponsiveFormRows {
+                    VStack(alignment: .leading, spacing: 13) {
+                        scopeControls
+                        Divider()
+                        valuationControls
+                        Divider()
+                        detailControls
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
             }
             Divider()
@@ -843,7 +840,8 @@ struct AssetChangesFilters: View {
             }
             .padding(16)
         }
-        .frame(minWidth: 385, idealWidth: 520, maxWidth: 580, minHeight: 345, idealHeight: 490, maxHeight: 545)
+        .frame(minWidth: 385, idealWidth: 520, maxWidth: 580,
+               minHeight: 345, idealHeight: 490, maxHeight: 545, alignment: .topLeading)
         .accessibilityIdentifier("asset-changes-filter-sheet")
     }
 
@@ -851,19 +849,16 @@ struct AssetChangesFilters: View {
 
     private var scopeControls: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Picker(strings.asset("scope"), selection: Binding {
+            FormPickerRow(title: strings.asset("scope"), selection: Binding {
                 chosen.scopeKind
             } set: { kind in
                 var changed = chosen
                 changed.scopeKind = kind
                 changed.scopeId = nil
                 draft = changed
-            }) {
-                ForEach(context.scopeKinds, id: \.self) { kind in
-                    Text(strings.assetLabel("scope", kind, fallback: strings.asset("scope.household"))).tag(kind)
-                }
+            }, options: context.scopeKinds, accessibilityID: "asset-changes-scope-kind") {
+                strings.assetLabel("scope", $0, fallback: strings.asset("scope.household"))
             }
-            .accessibilityIdentifier("asset-changes-scope-kind")
             if chosen.scopeKind == "account" || chosen.scopeKind == "instrument" {
                 entity(strings.asset("scope." + chosen.scopeKind),
                        options: chosen.scopeKind == "account" ? context.accounts : activeInstruments,
@@ -874,11 +869,10 @@ struct AssetChangesFilters: View {
 
     private var valuationControls: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Picker(strings.asset("valuation"), selection: binding(\.valuation)) {
-                Text(strings.asset("baseCurrency", context.baseCurrency)).tag("base")
-                Text(strings.asset("nativeCurrency")).tag("native")
+            FormPickerRow(title: strings.asset("valuation"), selection: binding(\.valuation),
+                          options: ["base", "native"], accessibilityID: "asset-changes-valuation") {
+                $0 == "base" ? strings.asset("baseCurrency", context.baseCurrency) : strings.asset("nativeCurrency")
             }
-            .accessibilityIdentifier("asset-changes-valuation")
             Toggle(cashTitle ?? strings.asset("includeCash"), isOn: binding(\.includeCash))
                 .accessibilityIdentifier("asset-changes-include-cash")
         }
@@ -893,16 +887,14 @@ struct AssetChangesFilters: View {
                    selection: binding(\.instrumentId), id: "instrument")
             entity(strings.asset("member"), options: context.members,
                    selection: binding(\.memberId), id: "member")
-            Picker(strings.asset("currency"), selection: binding(\.currency)) {
-                Text(strings.asset("any")).tag(String?.none)
-                ForEach(context.currencies, id: \.self) { currency in Text(currency).tag(Optional(currency)) }
+            FormPickerRow(title: strings.asset("currency"), selection: binding(\.currency),
+                          options: [nil] + context.currencies.map(Optional.some), accessibilityID: "asset-changes-filter-currency") {
+                $0 ?? strings.asset("any")
             }
-            .accessibilityIdentifier("asset-changes-filter-currency")
-            Picker(strings.asset("assetClass"), selection: binding(\.assetClass)) {
-                Text(strings.asset("any")).tag(String?.none)
-                ForEach(context.assetClasses, id: \.self) { key in Text(strings.assetClass(key)).tag(Optional(key)) }
+            FormPickerRow(title: strings.asset("assetClass"), selection: binding(\.assetClass),
+                          options: [nil] + context.assetClasses.map(Optional.some), accessibilityID: "asset-changes-filter-class") {
+                $0.map(strings.assetClass) ?? strings.asset("any")
             }
-            .accessibilityIdentifier("asset-changes-filter-class")
         }
     }
 

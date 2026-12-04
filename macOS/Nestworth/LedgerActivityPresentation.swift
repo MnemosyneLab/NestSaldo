@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 struct LedgerActivityNames {
     var accounts: [String: String] = [:]
@@ -28,7 +29,7 @@ struct LedgerActivityPresentation {
     let strings: AppLocalization
 
     var sentence: String {
-        if activity.kind == "reversal" || activity.reversesActivityId != nil || activity.productContext?.purpose == "reversal" {
+        if activity.isReversal {
             return reversalSentence
         }
         let core = productSentence ?? activitySentence
@@ -104,9 +105,10 @@ struct LedgerActivityPresentation {
             let endpoint = activity.resulting?.first { $0.amount != nil }
             if let endpoint, let balance = endpoint.amount, let currency = endpoint.currency {
                 // A liability endpoint stores the owed amount. Present its signed balance.
-                let signed = names.liabilities.contains(endpoint.accountId ?? "") ? negated(balance) : balance
+                let value = Money(amount: balance, currency: currency)
+                    .signedAccountValue(liability: names.liabilities.contains(endpoint.accountId ?? ""))
                 let label = endpoint.accountId.flatMap { names.accounts[$0] } ?? endpoint.name
-                return copy("updatedValue", label, money(Money(amount: signed, currency: currency)))
+                return copy("updatedValue", label, money(value))
             }
             if let amount, let direction = primary?.direction, ["added", "removed"].contains(direction) {
                 return copy(direction == "removed" ? "valueRemoved" : "valueAdded",
@@ -199,13 +201,36 @@ struct LedgerActivityPresentation {
 
     private func money(_ value: Money) -> String { MoneyText.audit(value, strings: strings) }
 
-    private func negated(_ value: String) -> String {
-        if value.hasPrefix("-") { return String(value.dropFirst()) }
-        return "-" + value
-    }
-
     private func copy(_ key: String, _ arguments: String...) -> String {
         let template = strings.catalog("catalog.ledger.sentence." + key)
         return arguments.isEmpty ? template : String(format: template, locale: strings.locale, arguments: arguments)
+    }
+}
+
+struct LedgerActivityIcon: View {
+    let activity: LedgerActivity
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        let style = style
+        EntityIcon(artwork: .symbol(style.symbol, tint: style.tint), size: 28)
+    }
+
+    private var style: (symbol: String, tint: Color) {
+        if activity.isReversal { return ("arrow.uturn.backward", .secondary) }
+        switch activity.kind {
+        case "cash_in", "money_added": return ("arrow.down.to.line", palette.chartTone(.success))
+        case "cash_out", "money_removed": return ("arrow.up.to.line", .red)
+        case "cash_dividend": return ("centsign.circle", palette.chartTone(.warning))
+        case "cash_transfer": return ("arrow.left.arrow.right", .blue)
+        case "fx_conversion": return ("arrow.trianglehead.clockwise", .teal)
+        case "value_update", "cash_balance", "cost_adjustment": return ("pencil.line", .purple)
+        case "buy": return ("chart.line.uptrend.xyaxis", .blue)
+        case "sell": return ("chart.line.downtrend.xyaxis", .orange)
+        case "position_transfer": return ("repeat", .purple)
+        case "debt_draw": return ("banknote", .pink)
+        case "debt_payment": return ("receipt", .pink)
+        default: return ("circle.dotted", .secondary)
+        }
     }
 }

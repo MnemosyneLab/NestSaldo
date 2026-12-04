@@ -1,6 +1,31 @@
 import Foundation
 import SwiftUI
 
+extension Font {
+    static func financialAmount(_ style: TextStyle) -> Font {
+        .system(style, design: .serif, weight: .semibold).monospacedDigit()
+    }
+
+    static func financialAmount(size: CGFloat, weight: Weight) -> Font {
+        .system(size: size, weight: weight, design: .serif).monospacedDigit()
+    }
+}
+
+private struct FinancialValueTone: ViewModifier {
+    let tone: ProductTone?
+    @Environment(\.themePalette) private var palette
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(tone.map(palette.textTone) ?? Color.primary)
+    }
+}
+
+extension View {
+    func financialValueTone(_ tone: ProductTone?) -> some View {
+        modifier(FinancialValueTone(tone: tone))
+    }
+}
+
 enum MoneyText {
     // Position currency marks consistently even when the configured grouping
     // separator is a space. Currency marks and the value stay together.
@@ -47,6 +72,30 @@ enum MoneyText {
     static func direction(of amount: String) -> Int {
         guard let digits = Digits(amount), !digits.isZero else { return 0 }
         return digits.negative ? -1 : 1
+    }
+
+    // Liability accounts store the amount owed. In balance views the same
+    // amount is a deduction, with its original decimal precision preserved.
+    static func signedAccountValue(_ amount: String, liability: Bool) -> String {
+        guard liability else { return amount }
+        switch direction(of: amount) {
+        case -1: return String(amount.dropFirst())
+        case 1: return "-" + (amount.hasPrefix("+") ? String(amount.dropFirst()) : amount)
+        default: return amount
+        }
+    }
+
+    static func changeTone(_ amount: Money?) -> ProductTone? {
+        changeTone(for: amount?.amount)
+    }
+
+    static func changeTone(for value: String?) -> ProductTone? {
+        guard let value else { return nil }
+        switch direction(of: value) {
+        case 1: return .success
+        case -1: return .loss
+        default: return nil
+        }
     }
 
     static func format(_ amount: String, currency: String, strings: AppLocalization = AppLocalization(.english)) -> String {
@@ -189,7 +238,7 @@ enum MoneyText {
 struct ChangeText: View {
     let value: Money
     let strings: AppLocalization
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.themePalette) private var palette
 
     var body: some View {
         let direction = MoneyText.direction(of: value.amount)
@@ -201,7 +250,7 @@ struct ChangeText: View {
         } icon: {
             Image(systemName: symbol)
         }
-        .foregroundStyle(tone.color(in: colorScheme))
+        .foregroundStyle(palette.textTone(tone))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(strings.text(.labeledValue, description, value.display(strings)))
     }

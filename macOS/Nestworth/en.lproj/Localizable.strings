@@ -182,6 +182,7 @@
 "catalog.accountSaving" = "Saving sample…";
 "catalog.accountRetry" = "Retry";
 "catalog.accountConfirm" = "Confirm";
+"catalog.closeDetail" = "Close Details";
 "catalog.ledger.closeDetail" = "Close Activity Details";
 "catalog.ledger.search" = "Search entries";
 "catalog.ledger.sample" = "Sample";
@@ -255,6 +256,7 @@
 "catalog.calendar.rate" = "Return rate";
 "catalog.calendar.month" = "Month";
 "catalog.calendar.year" = "Year";
+"catalog.calendar.estimatedRate" = "Estimated return rate for valued positions";
 "catalog.calendar.coverage" = "Rate available on %1$@ of %2$@ days";
 "catalog.calendar.openMonth" = "View days";
 "catalog.calendar.noObservation" = "No observation";
@@ -316,6 +318,7 @@
 "catalog.directory.searchIcons" = "Search icons";
 "catalog.directory.name" = "Name";
 "catalog.directory.icon" = "Icon";
+"catalog.directory.automaticIcon" = "Automatic";
 "catalog.directory.iconCategory" = "Icon category";
 "catalog.directory.genericIcons" = "General icons";
 "catalog.directory.edit.member" = "Edit member";
@@ -1460,8 +1463,6 @@
 "catalog.assetChanges.chooseScopeHint" = "Choose a scope before calculating its changes.";
 "catalog.assetChanges.closedEmpty" = "No closed days in this period";
 "catalog.assetChanges.closedEmptyHint" = "Choose a closed period in the date control. Today’s estimate is available in Wealth History.";
-"catalog.assetChanges.backToHistory" = "Back to Wealth History";
-"catalog.assetChanges.backToChanges" = "Back to Asset Changes";
 "catalog.assetChanges.openPeriodChanges" = "View Changes in This Period";
 "catalog.assetChanges.openAccountChanges" = "View Account Changes";
 "catalog.assetChanges.baseCurrency" = "Base currency · %@";
@@ -1608,8 +1609,6 @@
 "catalog.returnAnalysis.calendarError" = "Couldn’t read the ledger calendar";
 "catalog.returnAnalysis.summaryError" = "Couldn’t read period returns";
 "catalog.returnAnalysis.loading" = "Reading investment performance…";
-"catalog.returnAnalysis.backToAssetChanges" = "Back to Asset Changes";
-"catalog.returnAnalysis.backToReturns" = "Back to Return Analysis";
 "catalog.returnAnalysis.viewInvestmentReturns" = "View Investment Returns";
 "catalog.returnAnalysis.viewAssetChanges" = "View Asset Changes";
 "catalog.returnAnalysis.viewDayChanges" = "View Asset Changes on This Day";
@@ -1731,10 +1730,6 @@
 "catalog.overview.attention" = "Valuation inputs to review";
 "catalog.overview.allGaps" = "Review data gaps";
 "catalog.overview.trendRange" = "Trend dates";
-"catalog.overview.grain" = "Trend interval";
-"catalog.overview.daily" = "Daily";
-"catalog.overview.weekly" = "Weekly";
-"catalog.overview.monthly" = "Monthly";
 "catalog.overview.preset.1d" = "Today";
 "catalog.overview.preset.1w" = "1 week";
 "catalog.overview.preset.1m" = "1 month";
@@ -2014,6 +2009,9 @@
 "catalog.tasks.review.suppressedUntil" = "Resumes on %1$@";
 "catalog.tasks.review.target" = "Applies to";
 "catalog.tasks.review.timezone" = "Rule timezone";
+"catalog.tasks.review.consecutiveDays" = "Consecutive days";
+"catalog.tasks.review.windowDays" = "Window length (days)";
+"catalog.tasks.review.minHits" = "Minimum hits";
 "catalog.tasks.review.trigger" = "Alert after";
 "catalog.tasks.review.typeFilter" = "Type";
 "catalog.tasks.review.types.bank_investment_product" = "Bank investment";
