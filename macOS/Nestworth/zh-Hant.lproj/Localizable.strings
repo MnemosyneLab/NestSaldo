@@ -1300,7 +1300,8 @@
 "catalog.maintenance.market.reviewTarget" = "預覽歷史修復";
 "catalog.maintenance.market.saveFailed" = "儲存失敗，請檢查輸入後重試。";
 "catalog.maintenance.market.saved" = "已儲存";
-"catalog.maintenance.market.search" = "搜尋標的或幣別";
+"catalog.maintenance.market.searchFX" = "搜尋幣別或貨幣對";
+"catalog.maintenance.market.searchInstruments" = "搜尋標的名稱或代碼";
 "catalog.maintenance.market.source" = "來源";
 "catalog.maintenance.market.sourceMissing" = "尚未設定來源";
 "catalog.maintenance.market.swap" = "交換幣別方向";

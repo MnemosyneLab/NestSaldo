@@ -1300,7 +1300,8 @@
 "catalog.maintenance.market.reviewTarget" = "预览历史修复";
 "catalog.maintenance.market.saveFailed" = "保存失败，请检查输入后重试。";
 "catalog.maintenance.market.saved" = "已保存";
-"catalog.maintenance.market.search" = "搜索标的或币种";
+"catalog.maintenance.market.searchFX" = "搜索币种或货币对";
+"catalog.maintenance.market.searchInstruments" = "搜索标的名称或代码";
 "catalog.maintenance.market.source" = "来源";
 "catalog.maintenance.market.sourceMissing" = "尚未配置来源";
 "catalog.maintenance.market.swap" = "交换币种方向";

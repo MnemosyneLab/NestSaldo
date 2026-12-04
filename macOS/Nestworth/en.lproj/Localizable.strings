@@ -1300,7 +1300,8 @@
 "catalog.maintenance.market.reviewTarget" = "Review History Repair";
 "catalog.maintenance.market.saveFailed" = "Could not save. Check the details and try again.";
 "catalog.maintenance.market.saved" = "Saved";
-"catalog.maintenance.market.search" = "Search instruments or currencies";
+"catalog.maintenance.market.searchFX" = "Search currency or currency pair";
+"catalog.maintenance.market.searchInstruments" = "Search instrument name or symbol";
 "catalog.maintenance.market.source" = "Source";
 "catalog.maintenance.market.sourceMissing" = "Source not configured";
 "catalog.maintenance.market.swap" = "Swap Currencies";

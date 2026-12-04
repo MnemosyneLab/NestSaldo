@@ -69,7 +69,7 @@ struct MaintenanceQuotes<Intro: View>: View {
     }
 
     private var search: some View {
-        TextField(strings.maintenance("market.search"), text: $query)
+        TextField(strings.maintenance(showsFX ? "market.searchFX" : "market.searchInstruments"), text: $query)
             .textFieldStyle(.roundedBorder)
             .accessibilityIdentifier("maintenance-market-search")
     }

@@ -1300,7 +1300,8 @@
 "catalog.maintenance.market.reviewTarget" = "履歴の修復内容を確認";
 "catalog.maintenance.market.saveFailed" = "保存できませんでした。入力内容を確認して再試行してください。";
 "catalog.maintenance.market.saved" = "保存しました";
-"catalog.maintenance.market.search" = "銘柄または通貨を検索";
+"catalog.maintenance.market.searchFX" = "通貨または通貨ペアを検索";
+"catalog.maintenance.market.searchInstruments" = "銘柄名または銘柄コードを検索";
 "catalog.maintenance.market.source" = "ソース";
 "catalog.maintenance.market.sourceMissing" = "ソース未設定";
 "catalog.maintenance.market.swap" = "通貨の方向を入れ替え";
