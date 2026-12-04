@@ -87,8 +87,20 @@ struct ThemePalette {
     var chartGrid: Color { increasedContrast ? chartText.opacity(0.48) : Color(nsColor: .separatorColor) }
     var chartNeutral: Color { increasedContrast ? chartText : chartText.opacity(0.72) }
 
+    func textTone(_ tone: ProductTone) -> Color {
+        // Follow the Wails semantic hues, with stronger contrast for small native labels.
+        let shades: Shades
+        switch tone {
+        case .success: shades = Shades(light: 0x007C46, dark: 0x52CD86, highLight: 0x00572F, highDark: 0x8DF0AD)
+        case .warning: shades = Shades(light: 0xA05C14, dark: 0xF2C36A, highLight: 0x743C03, highDark: 0xFFDB96)
+        case .loss: shades = Shades(light: 0xCC3238, dark: 0xFF777C, highLight: 0x9D2229, highDark: 0xFFAAA9)
+        case .neutral: return .secondary
+        }
+        return Self.color(shades.resolve(dark: dark, increased: increasedContrast))
+    }
+
     func chartTone(_ tone: ProductTone) -> Color {
-        if increasedContrast { return tone.color(in: scheme) }
+        if increasedContrast { return textTone(tone) }
         switch tone {
         case .success: return Self.color(dark ? 0x6DD5BE : 0x259887)
         case .warning: return Self.color(dark ? 0xFFC479 : 0xC47825)

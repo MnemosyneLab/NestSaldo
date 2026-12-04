@@ -468,14 +468,16 @@ struct ReturnAnalysisScreen: View {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: 24) {
                         headlineMetric(strings.performance("returnRate"), strings.performanceRate(summary.returnRate),
-                                       help: summary.returnRate, detail: rateDetail, id: "rate")
+                                       help: summary.returnRate, detail: rateDetail, id: "rate",
+                                       tone: MoneyText.changeTone(for: summary.returnRate))
                         headlineMetric(strings.performance("returnAmount"), strings.assetAmount(summary.returnAmount, signed: true),
                                        help: exact(summary.returnAmount), detail: amountDetail, id: "amount",
                                        font: .financialAmount(.title2), tone: MoneyText.changeTone(summary.returnAmount))
                     }
                     VStack(alignment: .leading, spacing: 9) {
                         compactMetric(strings.performance("returnRate"), strings.performanceRate(summary.returnRate),
-                                      help: summary.returnRate, detail: rateDetail, id: "rate")
+                                      help: summary.returnRate, detail: rateDetail, id: "rate",
+                                      tone: MoneyText.changeTone(for: summary.returnRate))
                         compactMetric(strings.performance("returnAmount"), strings.assetAmount(summary.returnAmount, signed: true),
                                       help: exact(summary.returnAmount), detail: amountDetail, id: "amount",
                                       tone: MoneyText.changeTone(summary.returnAmount))
@@ -518,7 +520,7 @@ struct ReturnAnalysisScreen: View {
                             AlternatingRows(contributors) { contributor in
                                 let label = navigation.context?.catalog.instrumentName(contributor.key) ??
                                     (contributor.key == "cash" ? strings.asset("cash") : contributor.label)
-                                LabeledContent(label, value: strings.assetAmount(contributor.amount, signed: true))
+                                LabeledContent(label) { strings.signedAssetAmount(contributor.amount) }
                             }
                         }
                         .font(.callout).monospacedDigit()
@@ -706,7 +708,7 @@ struct ReturnDayInspector: View {
     @ViewBuilder
     private func evidence(_ day: ReturnAnalysisDay) -> some View {
         LabeledContent(strings.performance("returnAmount")) {
-            Text(strings.assetAmount(day.returnAmount, signed: true)).monospacedDigit()
+            strings.signedAssetAmount(day.returnAmount)
                 .help(day.returnAmount.map { $0.amount + " " + $0.currency } ?? strings.text(.unavailable))
                 .accessibilityIdentifier("return-day-amount")
         }
@@ -715,6 +717,7 @@ struct ReturnDayInspector: View {
         }
         LabeledContent(strings.performance("dailyRate")) {
             Text(strings.performanceRate(day.returnRate)).monospacedDigit()
+                .financialValueTone(MoneyText.changeTone(for: day.returnRate))
                 .help(day.returnRate ?? strings.text(.unavailable))
                 .accessibilityIdentifier("return-day-rate")
         }
@@ -737,9 +740,9 @@ struct ReturnDayInspector: View {
         if let components = day.composition, !components.isEmpty {
             Text(strings.performance("components")).font(.headline).accessibilityAddTraits(.isHeader)
             AlternatingRows(components) { value in
-                LabeledContent(strings.performanceLabel("component", value.component, fallback: strings.performance("otherComponent")),
-                               value: strings.assetAmount(value.amount, signed: true))
-                    .monospacedDigit()
+                LabeledContent(strings.performanceLabel("component", value.component, fallback: strings.performance("otherComponent"))) {
+                    strings.signedAssetAmount(value.amount)
+                }
             }
         }
         if let contributors = day.contributors, !contributors.isEmpty {
@@ -747,8 +750,7 @@ struct ReturnDayInspector: View {
             AlternatingRows(contributors) { value in
                 let fallback = value.key == "cash" ? strings.asset("cash") : value.label
                 let label = catalog.instrumentName(value.key) ?? catalog.accountName(value.key) ?? fallback
-                LabeledContent(label, value: strings.assetAmount(value.amount, signed: true))
-                    .monospacedDigit()
+                LabeledContent(label) { strings.signedAssetAmount(value.amount) }
             }
         }
         if let issues = day.issues, !issues.isEmpty {

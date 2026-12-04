@@ -18,6 +18,13 @@ extension AppLocalization {
         return sign + amount.display(self)
     }
 
+    @MainActor
+    func signedAssetAmount(_ amount: Money?) -> some View {
+        Text(assetAmount(amount, signed: true))
+            .monospacedDigit()
+            .financialValueTone(MoneyText.changeTone(amount))
+    }
+
     func assetPeriod(_ range: WealthHistoryRange) -> String {
         let start = civilDate(range.from)
         let end = civilDate(range.to)
@@ -441,8 +448,12 @@ struct AssetChangesScreen: View {
         let percent = ReturnCalendarValue(amount: nil, amountStatus: .unavailable, ratio: change.changeRate,
                                           ratedDays: 0, totalDays: 0).percentage
         if let percent {
-            LabeledContent(strings.asset("trendChangeRate"), value: MoneyText.percentage(percent, strings: strings))
-                .font(.callout).monospacedDigit()
+            LabeledContent(strings.asset("trendChangeRate")) {
+                Text(MoneyText.percentage(percent, strings: strings))
+                    .monospacedDigit()
+                    .financialValueTone(MoneyText.changeTone(for: change.changeRate))
+            }
+            .font(.callout)
         } else if let reason = change.changeRateMissingReason, !reason.isEmpty {
             LabeledContent(strings.asset("trendChangeRate"),
                            value: strings.assetLabel("rateReason", reason, fallback: strings.text(.unavailable)))
@@ -561,7 +572,9 @@ struct AssetChangesScreen: View {
                     }, selectable: { $0.kind == .change })
                     .accessibilityIdentifier("asset-changes-waterfall")
                     DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsWaterfallData) {
-                        FinancialChartDataTable(rows: steps.map(\.row), strings: strings)
+                        let changes = Set(steps.filter(\.showsChange).map(\.id))
+                        FinancialChartDataTable(rows: steps.map(\.row), strings: strings,
+                                                colorBySign: { changes.contains($0.id) })
                     }
                     .disclosureIdentifier("asset-changes-waterfall-data-toggle")
                 } else {
@@ -621,7 +634,7 @@ struct AssetChangesScreen: View {
 
     private func driverTotal(_ label: String, amount: Money?, id: String) -> some View {
         LabeledContent(label) {
-            Text(strings.assetAmount(amount, signed: true)).monospacedDigit()
+            strings.signedAssetAmount(amount)
         }
         .font(.callout.weight(.semibold))
         .accessibilityIdentifier(id)
@@ -635,7 +648,7 @@ struct AssetChangesScreen: View {
             HStack(alignment: .firstTextBaseline, spacing: 9) {
                 Text(driverName(row))
                 Spacer(minLength: 8)
-                Text(strings.assetAmount(row.amount, signed: true)).monospacedDigit()
+                strings.signedAssetAmount(row.amount)
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }

@@ -13,10 +13,10 @@ extension Font {
 
 private struct FinancialValueTone: ViewModifier {
     let tone: ProductTone?
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.themePalette) private var palette
 
     func body(content: Content) -> some View {
-        content.foregroundStyle(tone?.color(in: colorScheme) ?? Color.primary)
+        content.foregroundStyle(tone.map(palette.textTone) ?? Color.primary)
     }
 }
 
@@ -75,8 +75,12 @@ enum MoneyText {
     }
 
     static func changeTone(_ amount: Money?) -> ProductTone? {
-        guard let amount else { return nil }
-        switch direction(of: amount.amount) {
+        changeTone(for: amount?.amount)
+    }
+
+    static func changeTone(for value: String?) -> ProductTone? {
+        guard let value else { return nil }
+        switch direction(of: value) {
         case 1: return .success
         case -1: return .loss
         default: return nil
@@ -223,7 +227,7 @@ enum MoneyText {
 struct ChangeText: View {
     let value: Money
     let strings: AppLocalization
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.themePalette) private var palette
 
     var body: some View {
         let direction = MoneyText.direction(of: value.amount)
@@ -235,7 +239,7 @@ struct ChangeText: View {
         } icon: {
             Image(systemName: symbol)
         }
-        .foregroundStyle(tone.color(in: colorScheme))
+        .foregroundStyle(palette.textTone(tone))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(strings.text(.labeledValue, description, value.display(strings)))
     }

@@ -179,7 +179,6 @@ struct OverviewScreen: View {
     @ObservedObject var checks: ChecksNavigation
     let openChecks: (ChecksRoute) -> Void
 
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Group {
@@ -358,7 +357,7 @@ struct OverviewScreen: View {
         return VStack(alignment: .leading, spacing: 7) {
             Label(copy("attention"), systemImage: "exclamationmark.circle")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(ProductTone.warning.color(in: scheme))
+                .foregroundStyle(palette.textTone(.warning))
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("missing-inputs")
             ForEach(Array(overview.missingInputs.prefix(3).enumerated()), id: \.offset) { index, input in

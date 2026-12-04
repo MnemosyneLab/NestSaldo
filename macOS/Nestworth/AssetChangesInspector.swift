@@ -192,7 +192,7 @@ struct AssetChangesInspector: View {
                 Text(title).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                 if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
             }
-            Text(strings.assetAmount(amount, signed: true)).monospacedDigit()
+            strings.signedAssetAmount(amount)
                 .fixedSize(horizontal: true, vertical: false)
             if let action {
                 Image(systemName: action).font(.caption).foregroundStyle(.secondary)

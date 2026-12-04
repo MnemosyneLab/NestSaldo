@@ -137,7 +137,6 @@ struct ReturnCalendarGrid: View {
     let canOpen: (String) -> Bool
     let onSelect: (String) -> Void
 
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.themePalette) private var palette
     @Namespace private var hoverSpace
     @State private var hover: ChartHover?
@@ -205,7 +204,7 @@ struct ReturnCalendarGrid: View {
         let digits = row?.percentage ?? row?.amount?.amount
         let sign = digits.map(MoneyText.direction)
         let tone: ProductTone = sign == 1 ? .success : sign == -1 ? .loss : .neutral
-        let color = sign == 1 || sign == -1 ? tone.color(in: scheme) : palette.chartNeutral
+        let color = sign == 1 || sign == -1 ? palette.textTone(tone) : palette.chartNeutral
         let open = id == ledgerToday
         let compact = sign == 1 ? "↑" : sign == -1 ? "↓" : sign == 0 ? strings.count(0) : strings.text(.notAvailableMark)
         let shown = if let rate = row?.percentage {

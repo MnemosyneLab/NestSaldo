@@ -95,6 +95,7 @@ struct FinancialChartDataTable: View {
     var itemHeading: String? = nil
     var amountHeading: String? = nil
     var dataColumns: [ChartDataColumn] = []
+    var colorBySign: (FinancialChartRow) -> Bool = { _ in false }
     @State private var wideTable = false
     @State private var selectedID: String?
 
@@ -111,6 +112,7 @@ struct FinancialChartDataTable: View {
                 Text(amount(row)).monospacedDigit()
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .help(row.amount?.exactDescription ?? row.percentage ?? amount(row))
+                    .financialValueTone(colorBySign(row) ? MoneyText.changeTone(for: row.percentage ?? row.amount?.amount) : nil)
                     .accessibilityIdentifier("chart-value-" + row.id)
             }.width(min: 78, ideal: 108)
             TableColumnForEach(wideTable ? Array(dataColumns.enumerated()) : [], id: \.offset) { _, column in

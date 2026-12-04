@@ -73,16 +73,6 @@ struct FullWidthDisclosureHeader<Label: View>: View {
 
 enum ProductTone {
     case success, warning, loss, neutral
-
-    func color(in scheme: ColorScheme) -> Color {
-        switch self {
-        case .success:
-            scheme == .dark ? Color(red: 0.41, green: 0.78, blue: 0.73) : Color(red: 0.10, green: 0.42, blue: 0.40)
-        case .warning: scheme == .dark ? .orange : Color(red: 0.58, green: 0.31, blue: 0.05)
-        case .loss: scheme == .dark ? .pink : Color(red: 0.67, green: 0.14, blue: 0.24)
-        case .neutral: .secondary
-        }
-    }
 }
 
 struct PageHeader<Actions: View>: View {
@@ -170,11 +160,11 @@ struct StatusBadge: View {
     let label: String
     let symbol: String
     let tone: ProductTone
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.themePalette) private var palette
 
     var body: some View {
         Label(label, systemImage: symbol)
-            .foregroundStyle(tone.color(in: colorScheme))
+            .foregroundStyle(palette.textTone(tone))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
     }
