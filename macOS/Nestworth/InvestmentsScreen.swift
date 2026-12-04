@@ -857,7 +857,7 @@ struct InvestmentsScreen: View {
                     ProgressView().controlSize(.small)
                 }
             }
-            .frame(maxWidth: 520, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

@@ -1509,8 +1509,6 @@
 "catalog.assetChanges.chooseScopeHint" = "増減を計算する対象を選んでください。";
 "catalog.assetChanges.closedEmpty" = "この期間に締め済みの日がありません";
 "catalog.assetChanges.closedEmptyHint" = "日付の選択欄から締め済みの期間を選んでください。今日の推定評価額は「資産の履歴」で確認できます。";
-"catalog.assetChanges.backToHistory" = "資産の履歴に戻る";
-"catalog.assetChanges.backToChanges" = "資産の増減に戻る";
 "catalog.assetChanges.openPeriodChanges" = "この期間の増減を表示";
 "catalog.assetChanges.openAccountChanges" = "口座の増減を表示";
 "catalog.assetChanges.baseCurrency" = "基準通貨 · %@";
@@ -1618,8 +1616,6 @@
 "catalog.returnAnalysis.calendarError" = "帳簿のカレンダーを読み込めませんでした";
 "catalog.returnAnalysis.summaryError" = "期間の収益を読み込めませんでした";
 "catalog.returnAnalysis.loading" = "投資収益を読み込み中…";
-"catalog.returnAnalysis.backToAssetChanges" = "資産の増減に戻る";
-"catalog.returnAnalysis.backToReturns" = "収益分析に戻る";
 "catalog.returnAnalysis.viewInvestmentReturns" = "投資収益を表示";
 "catalog.returnAnalysis.viewAssetChanges" = "資産の増減を表示";
 "catalog.returnAnalysis.viewDayChanges" = "この日の資産の増減を表示";

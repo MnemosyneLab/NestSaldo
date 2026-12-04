@@ -55,8 +55,7 @@ final class AssetChangesNavigation: ObservableObject {
     @Published var granularity = "day"
     @Published var scrollID: String?
     @Published var selectedShortcut: String?
-    @Published var canReturnToHistory = false
-    @Published private(set) var canReturnToReturns = false
+    @Published var preservesReturnsRange = false
 
     private var paths: LedgerPaths?
     private var pendingAccount: AssetChangesQuery?
@@ -81,8 +80,7 @@ final class AssetChangesNavigation: ObservableObject {
         selectedPeriod = nil
         scrollID = nil
         selectedShortcut = nil
-        canReturnToHistory = pendingHistory != nil
-        canReturnToReturns = pendingReturns != nil
+        preservesReturnsRange = pendingReturns != nil
     }
 
     func setContext(_ context: AssetChangesContext) {
@@ -96,7 +94,7 @@ final class AssetChangesNavigation: ObservableObject {
         } else if let pendingHistory {
             self.pendingHistory = nil
             applyHistory(pendingHistory.range, account: pendingHistory.account, context: context)
-        } else if query.from.isEmpty || (!canReturnToReturns &&
+        } else if query.from.isEmpty || (!preservesReturnsRange &&
                   (query.from < context.originDate || query.to > context.lastClosedDate)) {
             setRange(context.defaultRange)
             selectedShortcut = nil
@@ -113,8 +111,7 @@ final class AssetChangesNavigation: ObservableObject {
     func openAccount(_ id: String, range: WealthHistoryRange?) {
         pendingHistory = nil
         pendingReturns = nil
-        canReturnToHistory = false
-        canReturnToReturns = false
+        preservesReturnsRange = false
         let scoped = AssetChangesQuery.account(id, range: range, context: context)
         query = scoped
         if context == nil { pendingAccount = scoped }
@@ -128,14 +125,13 @@ final class AssetChangesNavigation: ObservableObject {
 
     func openFromHistory(_ range: WealthHistoryRange, account: String?) {
         pendingAccount = nil
-        canReturnToHistory = true
         if let context { applyHistory(range, account: account, context: context) }
         else { pendingHistory = (range, account) }
     }
 
     func openFromReturns(_ exactQuery: AssetChangesQuery) {
         pendingAccount = nil
-        canReturnToReturns = true
+        preservesReturnsRange = true
         if context == nil { pendingReturns = exactQuery }
         else { applyReturns(exactQuery) }
     }
@@ -175,10 +171,8 @@ struct AssetChangesScreen: View {
     @ObservedObject var navigation: AssetChangesNavigation
     let openLedger: (AssetChangeDayLink, WealthHistoryRange) -> Void
     let openWealthHistory: (String, WealthHistoryRange) -> Void
-    let returnToHistory: () -> Void
     let openMaintenance: (WealthHistoryRange) -> Void
     let openReturns: (ReturnAnalysisNavigation.Handoff) -> Void
-    let returnToReturns: () -> Void
 
     private struct Request: Equatable {
         let query: AssetChangesQuery?
@@ -311,20 +305,6 @@ struct AssetChangesScreen: View {
 
     private func heading(_ context: AssetChangesContext, query: AssetChangesQuery) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            if navigation.canReturnToReturns {
-                Button(action: returnToReturns) {
-                    Label(strings.performance("backToReturns"), systemImage: "chevron.left")
-                }
-                .buttonStyle(.link)
-                .accessibilityIdentifier("asset-changes-back-returns")
-            }
-            if navigation.canReturnToHistory {
-                Button(action: returnToHistory) {
-                    Label(strings.asset("backToHistory"), systemImage: "chevron.left")
-                }
-                .buttonStyle(.link)
-                .accessibilityIdentifier("asset-changes-back-history")
-            }
             HStack(alignment: .firstTextBaseline) {
                 if !query.from.isEmpty {
                     Text(strings.assetPeriod(query.range))

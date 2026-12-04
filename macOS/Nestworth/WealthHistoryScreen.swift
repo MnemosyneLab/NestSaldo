@@ -40,7 +40,6 @@ final class WealthHistoryNavigation: ObservableObject {
     @Published var expanded: Set<String> = []
     @Published var changesOnly = false
     @Published var scrollID: String?
-    @Published var canReturnToChanges = false
 
     private var ledger: LedgerPaths?
     private var pendingChanges: (day: String, range: WealthHistoryRange)?
@@ -63,7 +62,6 @@ final class WealthHistoryNavigation: ObservableObject {
         expanded = []
         changesOnly = false
         scrollID = nil
-        canReturnToChanges = pendingChanges != nil
     }
 
     func setContext(_ updated: WealthHistoryContext) {
@@ -89,7 +87,6 @@ final class WealthHistoryNavigation: ObservableObject {
 
     func openFromChanges(_ day: String, range: WealthHistoryRange) {
         pendingOverview = nil
-        canReturnToChanges = true
         if let context, context.closedDays?.contains(day) == true {
             applyChanges(day, range: range, context: context)
         } else {
@@ -100,7 +97,6 @@ final class WealthHistoryNavigation: ObservableObject {
     func openFromOverview(_ day: String, range: WealthHistoryRange?) {
         pendingChanges = nil
         pendingOverview = nil
-        canReturnToChanges = false
         if let context, day == "current" || context.closedDays?.contains(day) == true {
             applyOverview(day, range: range, context: context)
         } else {
@@ -166,7 +162,6 @@ struct WealthHistoryScreen: View {
     let openInstrument: (String) -> Void
     let openMaintenance: (MarketTarget?, String, WealthHistoryRange) -> Void
     let openAssetChanges: (WealthHistoryRange, String?) -> Void
-    let returnToChanges: () -> Void
 
     private struct OverviewQuery: Equatable {
         let request: WealthHistoryRequest?
@@ -264,13 +259,6 @@ struct WealthHistoryScreen: View {
                     failure(contextError, title: "contextError") { revision += 1 }
                 }
                 if let context = navigation.context {
-                    if navigation.canReturnToChanges {
-                        Button(action: returnToChanges) {
-                            Label(strings.asset("backToChanges"), systemImage: "chevron.left")
-                        }
-                        .buttonStyle(.link)
-                        .accessibilityIdentifier("wealth-history-back-to-changes")
-                    }
                     if context.closedDays == nil {
                         Text(strings.history("noClosed")).font(.callout).foregroundStyle(.secondary)
                     }

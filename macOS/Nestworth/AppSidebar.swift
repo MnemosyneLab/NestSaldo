@@ -272,16 +272,16 @@ struct AppSidebar: View {
             WealthHistoryScreen(paths: paths, strings: strings, navigation: historyNavigation,
                                 openLedger: openHistoryLedger, openAccount: openAccount,
                                 openInstrument: openInstrument, openMaintenance: openHistoryMaintenance,
-                                openAssetChanges: openAssetChangesFromHistory, returnToChanges: showAssetChanges)
+                                openAssetChanges: openAssetChangesFromHistory)
         case .assetChanges:
             AssetChangesScreen(paths: paths, strings: strings, navigation: assetChangesNavigation,
                                 openLedger: openAssetChangesLedger, openWealthHistory: openWealthHistoryFromChanges,
-                                returnToHistory: showWealthHistory, openMaintenance: openAssetChangesMaintenance,
-                                openReturns: openReturnsFromChanges, returnToReturns: showReturns)
+                                openMaintenance: openAssetChangesMaintenance,
+                                openReturns: openReturnsFromChanges)
         case .returns:
             ReturnAnalysisScreen(paths: paths, strings: strings, weekStart: windowPreferences.saved?.weekStart ?? "monday",
                                  navigation: returnNavigation, openAssetChanges: openChangesFromReturns,
-                                 returnToAssetChanges: showAssetChanges, openLedger: openReturnsLedger,
+                                 openLedger: openReturnsLedger,
                                  openMaintenance: openAssetChangesMaintenance)
         case .maintenance:
             MaintenanceScreen(paths: paths, strings: strings, navigation: maintenanceNavigation,
@@ -301,10 +301,6 @@ struct AppSidebar: View {
                               openMaintenance: openUpcomingMaintenance)
         }
     }
-
-    private func showReturns() { navigate(.returns) }
-    private func showAssetChanges() { navigate(.assetChanges) }
-    private func showWealthHistory() { navigate(.assetHistory) }
 
     private func openReturnsFromChanges(_ handoff: ReturnAnalysisNavigation.Handoff) {
         navigate(.returns) { returnNavigation.open(handoff) }
@@ -551,12 +547,12 @@ struct AppSidebar: View {
             let state = historyNavigation
             return NavigationVisit(.wealth(state.day, state.range),
                 restore: navigationSnapshot(state, \.day, \.comparison, \.range, \.dimension, \.category,
-                                            \.role, \.expanded, \.changesOnly, \.scrollID, \.canReturnToChanges))
+                                            \.role, \.expanded, \.changesOnly, \.scrollID))
         case .assetChanges:
             let state = assetChangesNavigation
             return NavigationVisit(.analysis(page, state.query),
                 restore: navigationSnapshot(state, \.query, \.mode, \.categoryType, \.metric, \.granularity,
-                                            \.scrollID, \.selectedShortcut, \.canReturnToHistory))
+                                            \.scrollID, \.selectedShortcut, \.preservesReturnsRange))
         case .returns:
             let state = returnNavigation
             return NavigationVisit(.analysis(page, state.query),

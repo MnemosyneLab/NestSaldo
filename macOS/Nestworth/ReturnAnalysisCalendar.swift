@@ -38,7 +38,7 @@ struct ReturnAnalysisCalendar: View {
     @State private var page: CalendarPage?
     @State private var failure: Request?
     @State private var retry = 0
-    @State private var showsData = true
+    @State private var showsData = false
 
     private var request: Request {
         Request(paths: paths, query: query, cursor: month.isEmpty ? context.defaultMonth : month,
