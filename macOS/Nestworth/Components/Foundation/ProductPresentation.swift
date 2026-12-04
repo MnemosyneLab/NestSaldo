@@ -8,6 +8,10 @@ enum MainPageLayout {
 }
 
 struct FullWidthDisclosureStyle: DisclosureGroupStyle {
+    static let indicatorWidth: CGFloat = 13
+    static let indicatorSpacing: CGFloat = 8
+    static var labelInset: CGFloat { indicatorWidth + indicatorSpacing }
+
     var accessibilityID = ""
 
     func makeBody(configuration: Configuration) -> some View {
@@ -41,11 +45,11 @@ struct FullWidthDisclosureHeader<Label: View>: View {
         Button {
             isExpanded.toggle()
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: FullWidthDisclosureStyle.indicatorSpacing) {
                 Image(systemName: isExpanded ? "chevron.down" : "chevron.forward")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 13)
+                    .frame(width: FullWidthDisclosureStyle.indicatorWidth)
                     .accessibilityHidden(true)
                 label()
                     .frame(maxWidth: .infinity, alignment: .leading)

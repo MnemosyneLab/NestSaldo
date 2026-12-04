@@ -672,23 +672,27 @@ struct WealthHistoryScreen: View {
     private func categoryButton(name: String, key: String, role: String, detail: String, secondary: String) -> some View {
         let filter = WealthHistoryNavigation.Category(dimension: navigation.dimension, role: role, key: key)
         let selected = navigation.category == filter
+        let artwork = navigation.dimension == .byClass ? DirectoryIcons.assetClassArtwork(key) : DirectoryIcons.currencyArtwork(key)
         return Button {
             navigation.category = selected ? nil : filter
             if !selected {
                 navigation.scrollID = "history-accounts"
             }
         } label: {
-            HStack(alignment: .firstTextBaseline) {
-                Text(name)
-                Spacer(minLength: 8)
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(detail).monospacedDigit()
-                    if !secondary.isEmpty {
-                        Text(secondary).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            HStack(spacing: 9) {
+                EntityIcon(artwork: artwork)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(name)
+                    Spacer(minLength: 8)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(detail).monospacedDigit()
+                        if !secondary.isEmpty {
+                            Text(secondary).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        }
                     }
+                    Image(systemName: selected ? "checkmark" : "chevron.right")
+                        .font(.caption).foregroundStyle(selected ? palette.accent : .secondary)
                 }
-                Image(systemName: selected ? "checkmark" : "chevron.right")
-                    .font(.caption).foregroundStyle(selected ? palette.accent : .secondary)
             }
             .padding(.vertical, 4)
             .contentShape(Rectangle())
@@ -788,6 +792,7 @@ struct WealthHistoryScreen: View {
         } label: {
             HStack(spacing: 7) {
                 accountRowLabel(row, result: result, child: child)
+                    .padding(.leading, child ? 0 : FullWidthDisclosureStyle.labelInset)
                 Image(systemName: "info.circle").font(.callout).foregroundStyle(.secondary)
                     .frame(width: 26)
                     .accessibilityHidden(true)
@@ -800,31 +805,36 @@ struct WealthHistoryScreen: View {
 
     private func accountRowLabel(_ row: WealthHistoryRow, result: WealthHistoryOverview, child: Bool) -> some View {
         let liability = row.role == "liability"
-        return HStack(alignment: .firstTextBaseline, spacing: 9) {
+        return HStack(spacing: 9) {
             if !child {
-                Image(systemName: liability ? "creditcard" : "building.columns")
-                    .foregroundStyle(.secondary)
+                let icon = navigation.context?.accountIcons[row.accountId]
+                let artwork = DirectoryIcons.artwork(icon?.key ?? (liability ? "card" : "bank"),
+                                                     kind: .account(type: icon?.accountType ?? (liability ? "credit_card" : "bank_account"),
+                                                                    institutionID: icon?.institutionId))
+                EntityIcon(artwork: artwork)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(rowLabel(row)).fontWeight(child ? .regular : .semibold)
-                if !child {
-                    Text(strings.history(liability ? "roleLiability" : "roleAsset"))
-                        .font(.caption).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(rowLabel(row)).fontWeight(child ? .regular : .semibold)
+                    if !child {
+                        Text(strings.history(liability ? "roleLiability" : "roleAsset"))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
-            }
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .help(rowLabel(row))
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 3) {
-                let left = cellValue(row.left, currency: result.left.currency, liability: liability)
-                let right = result.right.map { cellValue(row.right, currency: $0.currency, liability: liability) }
-                Text(right.map { strings.history("twoValues", left, $0) } ?? left)
-                    .monospacedDigit()
-                if let change = row.baseChange ?? row.estimatedBaseChange {
-                    let exact = formatted(change, currency: result.left.currency, liability: liability)
-                    Text(row.baseChange == nil ? strings.history("estimatedDifference", exact) : strings.history("amountDifference", exact))
-                        .foregroundStyle(.secondary).font(.caption).monospacedDigit()
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(rowLabel(row))
+                Spacer(minLength: 4)
+                VStack(alignment: .trailing, spacing: 3) {
+                    let left = cellValue(row.left, currency: result.left.currency, liability: liability)
+                    let right = result.right.map { cellValue(row.right, currency: $0.currency, liability: liability) }
+                    Text(right.map { strings.history("twoValues", left, $0) } ?? left)
+                        .monospacedDigit()
+                    if let change = row.baseChange ?? row.estimatedBaseChange {
+                        let exact = formatted(change, currency: result.left.currency, liability: liability)
+                        Text(row.baseChange == nil ? strings.history("estimatedDifference", exact) : strings.history("amountDifference", exact))
+                            .foregroundStyle(.secondary).font(.caption).monospacedDigit()
+                    }
                 }
             }
         }

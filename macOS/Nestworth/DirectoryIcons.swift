@@ -104,6 +104,49 @@ enum DirectoryIcons {
         return .symbol(symbols[key] ?? symbols[kind.fallback] ?? "circle.dashed", tint: kind.tint)
     }
 
+    static func assetClassArtwork(_ key: String) -> EntityIcon.Artwork {
+        let appearance: (key: String, tint: Color) = switch key {
+        case "cash": ("cash", .green)
+        case "stock": ("stock", .blue)
+        case "etf": ("pie-chart", .indigo)
+        case "mutual_fund": ("fund", .purple)
+        case "bond": ("bond", .teal)
+        case "bank_investment_product": ("bank", .blue)
+        case "precious_metal": ("gem", .orange)
+        case "crypto": ("bitcoin", .orange)
+        case "pension": ("retirement", .teal)
+        case "property": ("property", .green)
+        case "vehicle": ("car", .indigo)
+        case "receivable": ("receivable", .teal)
+        case "insurance": ("insurance", .blue)
+        case "collectible": ("collectible", .purple)
+        case "unclassified_investment": ("investment", .secondary)
+        case "credit_card": ("credit-card", .red)
+        case "loan": ("lending", .pink)
+        case "other_liability": ("liability", .secondary)
+        default: ("grid", .secondary)
+        }
+        return .symbol(symbols[appearance.key] ?? "square.grid.2x2", tint: appearance.tint)
+    }
+
+    static func currencyArtwork(_ code: String) -> EntityIcon.Artwork {
+        let appearance: (symbol: String, tint: Color) = switch code {
+        case "CNY": ("yensign", .orange)
+        case "JPY": ("yensign", .pink)
+        case "USD": ("dollarsign", .green)
+        case "SGD": ("dollarsign", .teal)
+        case "HKD": ("dollarsign", .blue)
+        case "AUD": ("dollarsign", .purple)
+        case "TWD": ("dollarsign", .indigo)
+        case "EUR": ("eurosign", .blue)
+        case "GBP": ("sterlingsign", .purple)
+        case "KRW": ("wonsign", .indigo)
+        case "CHF": ("banknote", .teal)
+        default: ("banknote", .secondary)
+        }
+        return .symbol(appearance.symbol, tint: appearance.tint)
+    }
+
     static func name(_ key: String, _ strings: AppLocalization) -> String {
         if let bank = bank(key) { return bank.name }
         if symbols[key] != nil || crypto[key] != nil { return strings.directory("icon." + key) }

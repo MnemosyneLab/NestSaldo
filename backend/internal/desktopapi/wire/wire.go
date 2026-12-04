@@ -345,8 +345,8 @@ func FromAccountValue(value domain.AccountValue) AccountValueDTO {
 	}
 }
 
-// accountDisplayIcon keeps the stored account key separate from its live fallback.
-func accountDisplayIcon(account domain.Account, institutionIcon string) string {
+// AccountDisplayIcon keeps the stored account key separate from its live fallback.
+func AccountDisplayIcon(account domain.Account, institutionIcon string) string {
 	if key := iconValue(account.IconKey, institutionIcon); key != "" {
 		return key
 	}
@@ -369,7 +369,7 @@ type AccountRecordDTO struct {
 func FromAccountRecord(value domain.AccountRecord) AccountRecordDTO {
 	dto := AccountRecordDTO{
 		Account: FromAccount(value.Account), Ownership: FromOwnershipShares(value.Ownership.Shares()),
-		DisplayIconKey:  accountDisplayIcon(value.Account, value.InstitutionIconKey),
+		DisplayIconKey:  AccountDisplayIcon(value.Account, value.InstitutionIconKey),
 		InstitutionName: value.InstitutionName, GroupName: value.GroupName,
 	}
 	if value.LatestValue != nil {
@@ -532,7 +532,7 @@ type AccountValuationDTO struct {
 func FromAccountValuation(value domain.AccountValuation) AccountValuationDTO {
 	return AccountValuationDTO{
 		Account: FromAccount(value.Account), Ownership: FromOwnershipShares(value.Ownership.Shares()),
-		DisplayIconKey:  accountDisplayIcon(value.Account, value.InstitutionIconKey),
+		DisplayIconKey:  AccountDisplayIcon(value.Account, value.InstitutionIconKey),
 		Composition:     FromAccountComposition(value.Composition),
 		DisplayValue:    FromAccountDisplayValue(value.DisplayValue),
 		InstitutionName: value.InstitutionName, GroupName: value.GroupName, BaseValue: FromMoneyView(value.BaseValue),
