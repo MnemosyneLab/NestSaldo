@@ -275,11 +275,12 @@ scroll_run="$(scripts/qa/native-accounts-qa prepare maintenance-scroll maintenan
 scripts/tests/test-native-overview "$scroll_run" "$PWD/.build/native-overview" maintenance-scroll
 ```
 
-The `maintenance-scroll` cases require a macOS GUI session. They verify that
-the tabs and filters move with the page, that the health summary and repair
-progress appear in Data Health, and that task detail rows stay adjacent when
-scrolling across the section boundary. Use a fresh `maintenance-snapshot`
-fixture for the repair progress case, which confirms a local repair.
+The `maintenance-scroll` cases require a macOS GUI session. They verify the
+single Data Health, Instrument Quotes, and FX Rates switcher, page scrolling,
+and the repair progress shown in Data Health. They also check that task detail
+rows stay adjacent when scrolling across the section boundary. Use a fresh
+`maintenance-snapshot` fixture for the repair progress case, which confirms a
+local repair.
 
 Use the health scan to find the exact target IDs and civil dates in each
 run's `*-go.json` evidence. The manual ledger has a missing CNY instrument

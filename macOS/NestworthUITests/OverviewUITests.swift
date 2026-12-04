@@ -1068,33 +1068,51 @@ final class OverviewUITests: XCTestCase {
 
         let summary = app.descendants(matching: .any)["maintenance-summary"].firstMatch
         let title = app.descendants(matching: .any)["page-title"].firstMatch
-        let marketTab = app.buttons["maintenance-tabs-market"]
+        let tabs = app.descendants(matching: .any)["maintenance-tabs"].firstMatch
+        let quotesTab = tabs.buttons["maintenance-tabs-instruments"]
+        let fxTab = tabs.buttons["maintenance-tabs-fx"]
 
         func checkPage(_ scroll: XCUIElement, controls: XCUIElement) {
             XCTAssertTrue(scroll.waitForExistence(timeout: 8))
-            XCTAssertTrue(marketTab.waitForExistence(timeout: 8))
+            XCTAssertTrue(quotesTab.waitForExistence(timeout: 8))
             XCTAssertTrue(controls.waitForExistence(timeout: 8), controls.debugDescription)
-            let tabsY = marketTab.frame.minY
+            let tabsY = quotesTab.frame.minY
             let controlsY = controls.frame.minY
             let titleY = title.frame.minY
-            XCTAssertLessThan(marketTab.frame.maxY, controlsY)
+            XCTAssertLessThan(quotesTab.frame.maxY, controlsY)
             let upperPage = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.20))
             upperPage.scroll(byDeltaX: 0, deltaY: -55)
-            XCTAssertTrue(!marketTab.exists || marketTab.frame.minY < tabsY - 8)
+            XCTAssertTrue(!quotesTab.exists || quotesTab.frame.minY < tabsY - 8)
             XCTAssertLessThan(controls.frame.minY, controlsY - 8)
             XCTAssertEqual(title.frame.minY, titleY, accuracy: 1)
 
             let lowerPage = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.80))
             lowerPage.scroll(byDeltaX: 0, deltaY: 600)
-            XCTAssertEqual(marketTab.frame.minY, tabsY, accuracy: 2)
+            XCTAssertEqual(quotesTab.frame.minY, tabsY, accuracy: 2)
         }
 
         XCTAssertTrue(summary.waitForExistence(timeout: 8))
-        XCTAssertLessThan(marketTab.frame.maxY, summary.frame.minY)
+        XCTAssertEqual(tabs.buttons.allElementsBoundByIndex.map(\.label), ["Data Health", "Instrument Quotes", "FX Rates"])
+        XCTAssertLessThan(quotesTab.frame.maxY, summary.frame.minY)
         let severity = app.descendants(matching: .any)["maintenance-severity"].firstMatch
         checkPage(app.scrollViews["maintenance-issues"], controls: severity)
-        marketTab.click()
-        checkPage(app.scrollViews["maintenance-market-list"], controls: app.textFields["maintenance-market-search"])
+        quotesTab.click()
+        let market = app.scrollViews["maintenance-market-list"]
+        checkPage(market, controls: app.textFields["maintenance-market-search"])
+        XCTAssertFalse(summary.exists)
+        XCTAssertTrue(quotesTab.isSelected)
+        XCTAssertFalse(app.descendants(matching: .any)["maintenance-market-kind"].firstMatch.exists)
+        let addRate = app.buttons["maintenance-add-fx"]
+        XCTAssertFalse(addRate.exists)
+        let instrumentRows = market.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "maintenance-market-row-instrument:"))
+        XCTAssertTrue(instrumentRows.firstMatch.exists)
+
+        fxTab.click()
+        XCTAssertTrue(addRate.waitForExistence(timeout: 8))
+        XCTAssertTrue(fxTab.isSelected)
+        let rateRows = market.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "maintenance-market-row-fx:"))
+        XCTAssertTrue(rateRows.firstMatch.exists)
+        XCTAssertFalse(instrumentRows.firstMatch.exists)
         XCTAssertFalse(summary.exists)
     }
 
@@ -1106,7 +1124,7 @@ final class OverviewUITests: XCTestCase {
         app.buttons["sidebar-maintenance"].click()
 
         let healthTab = app.buttons["maintenance-tabs-health"]
-        let marketTab = app.buttons["maintenance-tabs-market"]
+        let marketTab = app.buttons["maintenance-tabs-instruments"]
         let marketSearch = app.textFields["maintenance-market-search"]
         let progress = app.descendants(matching: .any)["maintenance-market-progress"].firstMatch
         XCTAssertTrue(marketTab.waitForExistence(timeout: 8))

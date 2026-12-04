@@ -1111,7 +1111,8 @@
 
 "catalog.maintenance.areas" = "データメンテナンスの区分";
 "catalog.maintenance.tab.health" = "データの健全性";
-"catalog.maintenance.tab.market" = "価格と為替";
+"catalog.maintenance.tab.instruments" = "銘柄価格";
+"catalog.maintenance.tab.fx" = "為替レート";
 "catalog.maintenance.rescan" = "再スキャン";
 "catalog.maintenance.previewRepair" = "修復をプレビュー";
 "catalog.maintenance.updateLatest" = "相場を更新";
@@ -1274,8 +1275,6 @@
 "catalog.maintenance.market.effectiveDate" = "適用日";
 "catalog.maintenance.market.emptyRange" = "この期間の観測データはありません";
 "catalog.maintenance.market.failed" = "相場データを読み込めませんでした。";
-"catalog.maintenance.market.fx" = "為替レート";
-"catalog.maintenance.market.instruments" = "銘柄";
 "catalog.maintenance.market.invalidValue" = "有効な価格または為替レートを入力してください。";
 "catalog.maintenance.market.latest" = "最新の相場";
 "catalog.maintenance.market.loading" = "相場データを読み込み中…";

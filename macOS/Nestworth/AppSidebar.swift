@@ -389,8 +389,7 @@ struct AppSidebar: View {
     private func configureMaintenance(_ target: MarketTarget?, _ name: String, range dates: WealthHistoryRange?) {
         maintenanceNavigation.openMarketHistory(target.map { MarketHistoryDestination(target: $0, range: dates) })
         if let target {
-            maintenanceNavigation.marketKind = target.selection.kind == "fx" ? .fx : .instruments
-            maintenanceNavigation.tab = .market
+            maintenanceNavigation.tab = .init(target: target)
         } else {
             maintenanceNavigation.severity = .all
             maintenanceNavigation.healthQuery = name
@@ -562,8 +561,8 @@ struct AppSidebar: View {
             let state = maintenanceNavigation
             let history = state.marketHistory
             let restore = navigationSnapshot(state, \.tab, \.severity, \.healthQuery, \.healthScrollID, \.healthDateRange,
-                                             \.includeRelated, \.marketKind, \.marketQuery, \.marketScrollID)
-            return NavigationVisit(.maintenance(state.tab, state.healthDateRange, state.tab == .market ? history : nil)) {
+                                             \.includeRelated, \.marketQuery, \.instrumentScrollID, \.fxScrollID)
+            return NavigationVisit(.maintenance(state.tab, state.healthDateRange, state.visibleMarketHistory)) {
                 restore()
                 state.openMarketHistory(history)
             }

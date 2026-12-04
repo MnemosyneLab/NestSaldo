@@ -1111,7 +1111,8 @@
 
 "catalog.maintenance.areas" = "資料維護區段";
 "catalog.maintenance.tab.health" = "資料健康";
-"catalog.maintenance.tab.market" = "行情與匯率";
+"catalog.maintenance.tab.instruments" = "標的行情";
+"catalog.maintenance.tab.fx" = "匯率";
 "catalog.maintenance.rescan" = "重新掃描";
 "catalog.maintenance.previewRepair" = "預覽修復";
 "catalog.maintenance.updateLatest" = "更新行情";
@@ -1274,8 +1275,6 @@
 "catalog.maintenance.market.effectiveDate" = "生效日期";
 "catalog.maintenance.market.emptyRange" = "此區間沒有觀測記錄";
 "catalog.maintenance.market.failed" = "無法讀取行情。";
-"catalog.maintenance.market.fx" = "匯率";
-"catalog.maintenance.market.instruments" = "標的";
 "catalog.maintenance.market.invalidValue" = "請輸入有效的價格或匯率。";
 "catalog.maintenance.market.latest" = "最新行情";
 "catalog.maintenance.market.loading" = "正在讀取行情…";

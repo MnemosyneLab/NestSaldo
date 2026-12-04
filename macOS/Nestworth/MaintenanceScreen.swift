@@ -48,7 +48,17 @@ struct MarketHistoryDestination: Equatable {
 
 @MainActor
 final class MaintenanceNavigation: ObservableObject {
-    enum Tab: String, CaseIterable { case health, market }
+    enum Tab: String, CaseIterable {
+        case health, instruments, fx
+
+        init(target: MarketTarget) {
+            switch target {
+            case .instrument: self = .instruments
+            case .fx: self = .fx
+            }
+        }
+    }
+
     enum Severity: String, CaseIterable { case all, blocking, warning, info }
 
     struct SnapshotRun {
@@ -68,13 +78,18 @@ final class MaintenanceNavigation: ObservableObject {
     @Published var healthScrollID: String?
     @Published var healthDateRange: WealthHistoryRange?
     @Published var includeRelated = false
-    @Published var marketKind = MarketListKind.instruments
     @Published var marketQuery = ""
-    @Published var marketScrollID: String?
+    @Published var instrumentScrollID: String?
+    @Published var fxScrollID: String?
     @Published var marketTarget: MarketTarget?
     @Published var marketFocus: MaintenanceIssue?
     @Published private(set) var marketHistory: MarketHistoryDestination?
     private(set) var marketHistoryVisit = UUID()
+
+    var visibleMarketHistory: MarketHistoryDestination? {
+        guard let marketHistory, tab == Tab(target: marketHistory.target) else { return nil }
+        return marketHistory
+    }
 
     func openMarketHistory(_ destination: MarketHistoryDestination?) {
         marketTarget = nil
@@ -302,7 +317,7 @@ struct MaintenanceScreen: View {
                 Group {
                     switch navigation.tab {
                     case .health: healthTable(paths)
-                    case .market: marketContent(paths)
+                    case .instruments, .fx: marketContent(paths)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -361,7 +376,7 @@ struct MaintenanceScreen: View {
             onMarketChanged()
         }
         let onReview: (MarketSyncRequest) -> Void = { openReview(.market($0)) }
-        if let history = navigation.marketHistory {
+        if let history = navigation.visibleMarketHistory {
             VStack(alignment: .leading, spacing: 12) {
                 tabPicker
                 let visit = navigation.marketHistoryVisit
@@ -388,13 +403,15 @@ struct MaintenanceScreen: View {
             }
             .padding(MainPageLayout.inset)
         } else {
+            let showsFX = navigation.tab == .fx
             MaintenanceQuotes(catalog: navigation.catalog, loading: navigation.readingCatalog, failed: navigation.catalogFailed,
-                              paths: paths, strings: strings, query: $navigation.marketQuery,
-                              kind: $navigation.marketKind, scrollID: $navigation.marketScrollID,
+                              paths: paths, strings: strings, showsFX: showsFX, query: $navigation.marketQuery,
+                              scrollID: showsFX ? $navigation.fxScrollID : $navigation.instrumentScrollID,
                               selection: $navigation.marketTarget, manualPrefill: navigation.marketFocus,
                               onRefresh: { navigation.refresh(paths) }, onReview: onReview, onSaved: onSaved) {
                 tabPicker
             }
+            .id(navigation.tab)
         }
     }
 
@@ -733,11 +750,10 @@ struct MaintenanceScreen: View {
 
     private func showMarket(_ target: MarketTarget, focus: MaintenanceIssue) {
         afterClosing {
-            navigation.marketKind = target.selection.kind == "fx" ? .fx : .instruments
             navigation.openMarketHistory(nil)
             navigation.marketFocus = focus
             navigation.marketTarget = target
-            navigation.tab = .market
+            navigation.tab = .init(target: target)
         }
     }
 

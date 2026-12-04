@@ -1,17 +1,13 @@
 import Charts
 import SwiftUI
 
-enum MarketListKind: String, CaseIterable {
-    case instruments, fx
-}
-
 struct MaintenanceQuotes<Intro: View>: View {
     let catalog: MaintenanceCatalog?
     let loading, failed: Bool
     let paths: LedgerPaths
     let strings: AppLocalization
+    let showsFX: Bool
     @Binding var query: String
-    @Binding var kind: MarketListKind
     @Binding var scrollID: String?
     @Binding var selection: MarketTarget?
     var manualPrefill: MaintenanceIssue? = nil
@@ -62,23 +58,14 @@ struct MaintenanceQuotes<Intro: View>: View {
     private var controls: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) {
-                listKind
                 search.frame(minWidth: 220)
                 addRate
             }
             VStack(alignment: .leading, spacing: 8) {
-                listKind
-                HStack(spacing: 8) { search; addRate }
+                search
+                addRate
             }
         }
-    }
-
-    private var listKind: some View {
-        GlassSegmentedPicker(title: strings.maintenance("market.quotes"), selection: $kind,
-                             options: MarketListKind.allCases, accessibilityID: "maintenance-market-kind") {
-            strings.maintenance($0 == .fx ? "market.fx" : "market.instruments")
-        }
-        .onChange(of: kind) { _, _ in scrollID = nil }
     }
 
     private var search: some View {
@@ -88,7 +75,7 @@ struct MaintenanceQuotes<Intro: View>: View {
     }
 
     @ViewBuilder private var addRate: some View {
-        if kind == .fx, let catalog, let other = catalog.currencies.first(where: { $0 != catalog.baseCurrency }) {
+        if showsFX, let catalog, let other = catalog.currencies.first(where: { $0 != catalog.baseCurrency }) {
             Button {
                 let target = MarketTarget.fx(catalog.baseCurrency, other)
                 newRateTarget = target
@@ -121,16 +108,16 @@ struct MaintenanceQuotes<Intro: View>: View {
         let pairs = catalog.fxPairs.filter { pair in
             matches([pair.currencyA, pair.currencyB, pair.currencyA + "/" + pair.currencyB])
         }
-        let empty = kind == .instruments ? instruments.isEmpty : pairs.isEmpty
+        let empty = showsFX ? pairs.isEmpty : instruments.isEmpty
         if empty {
             ContentUnavailableView(
                 strings.maintenance(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                    ? (kind == .instruments ? "market.noInstruments" : "market.noPairs")
+                                    ? (showsFX ? "market.noPairs" : "market.noInstruments")
                                     : "market.noMatches"),
-                systemImage: kind == .instruments ? "chart.line.uptrend.xyaxis" : "arrow.left.arrow.right"
+                systemImage: showsFX ? "arrow.left.arrow.right" : "chart.line.uptrend.xyaxis"
             )
             .accessibilityIdentifier("maintenance-market-empty")
-        } else if kind == .instruments {
+        } else if !showsFX {
             ForEach(groups) { group in
                 Section {
                     ForEach(group.items.enumerated(), id: \.element.id) { index, instrument in
