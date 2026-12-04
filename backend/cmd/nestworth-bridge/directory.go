@@ -62,6 +62,9 @@ func listDirectory(app *application.Service, kind directoryKind, includeArchived
 	if kind != directoryInstitution {
 		page.Icons = slices.DeleteFunc(page.Icons, func(key string) bool { return strings.HasPrefix(key, "bank-logo:") })
 	}
+	if kind == directoryMember {
+		page.Icons = append(page.Icons, domain.SupportedMemberAvatarKeys()...)
+	}
 	return page, nil
 }
 

@@ -887,9 +887,10 @@ struct AssetChangesFilters: View {
                    selection: binding(\.instrumentId), id: "instrument")
             entity(strings.asset("member"), options: context.members,
                    selection: binding(\.memberId), id: "member")
-            FormPickerRow(title: strings.asset("currency"), selection: binding(\.currency),
-                          options: [nil] + context.currencies.map(Optional.some), accessibilityID: "asset-changes-filter-currency") {
-                $0 ?? strings.asset("any")
+            LabeledContent(strings.asset("currency")) {
+                EntitySearchPicker(title: strings.asset("currency"), options: context.currencies.map { .currency($0, locale: strings.locale) },
+                                   selection: binding(\.currency), strings: strings, accessibilityID: "asset-changes-filter-currency",
+                                   emptySelectionTitle: strings.asset("any"))
             }
             FormPickerRow(title: strings.asset("assetClass"), selection: binding(\.assetClass),
                           options: [nil] + context.assetClasses.map(Optional.some), accessibilityID: "asset-changes-filter-class") {

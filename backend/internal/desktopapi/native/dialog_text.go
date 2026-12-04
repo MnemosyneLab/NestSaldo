@@ -1,6 +1,9 @@
 package native
 
-import "github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
+import (
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
+	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/version"
+)
 
 const (
 	DialogSave           = "save"
@@ -31,7 +34,7 @@ func (text localizedDialogText) forLanguage(language settings.Language) string {
 var dialogLabels = map[string]localizedDialogText{
 	BackupTitle:          {"Back up data", "备份数据", "備份資料", "データをバックアップ"},
 	RestoreTitle:         {"Restore from backup", "从备份恢复", "從備份還原", "バックアップから復元"},
-	BackupFilter:         {"Nestworth Backup", "Nestworth 备份", "Nestworth 備份", "Nestworth バックアップ"},
+	BackupFilter:         {version.DisplayName + " Backup", version.DisplayName + " 备份", version.DisplayName + " 備份", version.DisplayName + " バックアップ"},
 	DialogSave:           {"Save", "保存", "儲存", "保存"},
 	DialogOpen:           {"Open", "打开", "開啟", "開く"},
 	DialogReplaceTitle:   {"Replace existing file?", "替换现有文件？", "取代現有檔案？", "既存のファイルを置き換えますか？"},

@@ -25,9 +25,9 @@ scripts/build/macos-build package
 scripts/build/macos-build package --qa
 ```
 
-The default output is `dist/Nestworth.app` with the bundle ID
+The default output is `dist/NestSaldo.app` with the bundle ID
 `com.mnemosynelab.nestworth`. The QA output is `dist/Nestworth QA.app` with
-`com.mnemosynelab.nestworth.qa`. The wrapper builds the shared Xcode scheme
+`com.mnemosynelab.nestworth.qa`. Both bundles display **NestSaldo**. The wrapper builds the shared Xcode scheme
 in Release mode, checks the bundle, arm64 binary and ad hoc signature, and
 replaces the selected output after verification. It uses Go caches under
 `.build/` unless you supply `GOCACHE` and `GOMODCACHE`. Set

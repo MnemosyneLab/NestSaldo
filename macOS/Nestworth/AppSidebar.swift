@@ -35,7 +35,6 @@ struct AppSidebar: View {
     @Environment(\.accessibilityShowBorders) private var showControlBorders
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         GeometryReader { window in
@@ -50,8 +49,8 @@ struct AppSidebar: View {
                 contentSurface(mode: mode, narrow: narrow, windowWidth: window.size.width)
             }
             .background {
-                if colorScheme == .dark && !reduceTransparency {
-                    Color.black.opacity(0.42)
+                if !reduceTransparency {
+                    palette.sidebarBackdrop
                         .ignoresSafeArea(.container, edges: .top)
                         .allowsHitTesting(false)
                 }
@@ -142,7 +141,7 @@ struct AppSidebar: View {
                     topLeadingRadius: mode == .docked ? radius : 0,
                     bottomLeadingRadius: radius
                 )
-                .fill(Color(nsColor: .windowBackgroundColor).mix(with: .black, by: 0.035))
+                .fill(palette.pageSurface)
                 .ignoresSafeArea(.container, edges: mode == .docked ? .top : [])
                 .allowsHitTesting(false)
             }
@@ -584,16 +583,16 @@ struct AppSidebar: View {
     }
 
     private func brand(collapsed: Bool) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Image(.brandMark)
                 .resizable()
                 .scaledToFit()
-                .frame(width: 29, height: 29)
+                .frame(width: collapsed ? 34 : 40, height: 34)
             if !collapsed {
-                Image(.brandWordmark)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 120, height: 24)
+                Text(strings.text(.appName))
+                    .font(.system(size: 21, weight: .bold))
+                    .foregroundStyle(palette.brandWordmark)
+                    .lineLimit(1)
             }
         }
         .padding(.horizontal, collapsed ? 0 : 8)
@@ -601,6 +600,7 @@ struct AppSidebar: View {
         .padding(.vertical, 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(strings.text(.appName))
+        .accessibilityIdentifier("sidebar-brand")
     }
 
     private func group(_ title: AppText, pages: [SidebarPage], collapsed: Bool) -> some View {

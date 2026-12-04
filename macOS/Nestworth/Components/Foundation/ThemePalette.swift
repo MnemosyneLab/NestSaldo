@@ -31,8 +31,7 @@ struct ThemePalette {
     let increasedContrast: Bool
 
     var accent: Color {
-        guard let shades = emphasis else { return Color(nsColor: .controlAccentColor) }
-        return Self.color(shades.resolve(dark: dark, increased: increasedContrast))
+        Self.color(emphasis.resolve(dark: dark, increased: increasedContrast))
     }
 
     // Native controls and thin accents use a contrast-safe shade.
@@ -49,14 +48,17 @@ struct ThemePalette {
     }
 
     var primaryFill: Color {
-        guard !increasedContrast, !dark else { return controlTint ?? accent }
+        guard !increasedContrast, !dark else {
+            return theme == .system ? Color(nsColor: .controlAccentColor) : controlTint ?? accent
+        }
         switch theme {
         case .indigo: return Self.color(0xB8C0FF)
         case .lavender: return Self.color(0xE0B3FA)
         case .warmCopper: return Self.color(0xFFC39C)
         case .glacierBlue: return Self.color(0x9FE0FF)
         case .mint: return Self.color(0xA8E7B9)
-        case .system, .sky, .peach: return controlTint ?? accent
+        case .system: return Color(nsColor: .controlAccentColor)
+        case .sky, .peach: return controlTint ?? accent
         }
     }
 
@@ -69,6 +71,7 @@ struct ThemePalette {
     }
 
     var series: Color {
+        if theme == .system, !increasedContrast { return Self.color(dark ? 0x7095FF : 0x426EEC) }
         guard !increasedContrast, !dark else { return accent }
         let shade: UInt32
         switch theme {
@@ -85,7 +88,30 @@ struct ThemePalette {
     }
     var chartText: Color { Color(nsColor: .labelColor) }
     var chartGrid: Color { increasedContrast ? chartText.opacity(0.48) : Color(nsColor: .separatorColor) }
-    var chartNeutral: Color { increasedContrast ? chartText : chartText.opacity(0.72) }
+    var chartNeutral: Color {
+        if increasedContrast { return chartText }
+        return theme == .system ? Self.color(dark ? 0xB7C7D7 : 0x536A75) : chartText.opacity(0.72)
+    }
+
+    var brandWordmark: Color { Self.color(dark ? 0xE8F3F5 : 0x152D36) }
+
+    var pageSurface: Color {
+        if theme == .system, !increasedContrast { return Self.color(dark ? 0x111E2B : 0xEDF3F2) }
+        return Color(nsColor: .windowBackgroundColor).mix(with: .black, by: 0.035)
+    }
+
+    var panelSurface: Color {
+        if theme == .system, !increasedContrast { return Self.color(dark ? 0x182839 : 0xFAFCFB) }
+        return dark ? Color(nsColor: .controlBackgroundColor).mix(with: .white, by: 0.035)
+            : Color(nsColor: .textBackgroundColor)
+    }
+
+    var sidebarBackdrop: Color {
+        if theme == .system, !increasedContrast {
+            return Self.color(dark ? 0x152538 : 0xDAE8F0).opacity(dark ? 0.66 : 0.44)
+        }
+        return dark ? .black.opacity(0.42) : .clear
+    }
 
     func textTone(_ tone: ProductTone) -> Color {
         // Follow the Wails semantic hues, with stronger contrast for small native labels.
@@ -132,9 +158,9 @@ struct ThemePalette {
         }
     }
 
-    private var emphasis: Shades? {
+    private var emphasis: Shades {
         switch theme {
-        case .system: nil
+        case .system: Shades(light: 0x315ACC, dark: 0x95AFFF, highLight: 0x23458F, highDark: 0xBDCEFF)
         case .indigo: Shades(light: 0x545FD0, dark: 0xB8C0FF, highLight: 0x2D206A, highDark: 0xCBCCFF)
         case .lavender: Shades(light: 0x8E50AB, dark: 0xE0B3FA, highLight: 0x522E68, highDark: 0xEECFF9)
         case .warmCopper: Shades(light: 0xAD501F, dark: 0xFFC39C, highLight: 0x6D3217, highDark: 0xFFD2BA)

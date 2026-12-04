@@ -3,7 +3,8 @@
 package version
 
 const (
-	Name        = "Nestworth"
+	Name        = "Nestworth" // Stable API and backup manifest identity.
+	DisplayName = "NestSaldo"
 	AppID       = "com.mnemosynelab.nestworth"
 	Description = "A local-first personal finance desktop application for building and maintaining a personal or household balance sheet."
 )

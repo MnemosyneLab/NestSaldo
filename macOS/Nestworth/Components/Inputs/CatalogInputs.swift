@@ -159,6 +159,7 @@ struct EntitySearchPicker: View {
             presented = true
         } label: {
             HStack(spacing: 8) {
+                if let code = selected?.currencyCode { CurrencyBadge(code: code, size: 20) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(selected?.title ?? emptySelectionTitle ?? strings.catalog("catalog.inputChooseEntity"))
                         .lineLimit(fillsColumn ? 1 : nil)
@@ -259,6 +260,7 @@ struct EntitySearchPicker: View {
 
     private func resultLabel(_ option: EntitySearchOption, highlighted: Bool) -> some View {
         HStack {
+            if let code = option.currencyCode { CurrencyBadge(code: code, size: 24) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(option.title)
                 if !option.detail.isEmpty {

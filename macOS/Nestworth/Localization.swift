@@ -213,7 +213,7 @@ struct AppLocalization {
 
 
 enum AppText: String, CaseIterable {
-    case appName, qaName, navigation, activity
+    case appName, aboutApp, navigation, activity
     case collapseSidebar, expandSidebar
     case insights, manage, overview, accounts
     case investmentAssets, tasks, ledgerActivity

@@ -1,6 +1,6 @@
 # Native workflows
 
-Nestworth keeps financial state in the local ledger. Dates use the ledger's
+NestSaldo keeps financial state in the local ledger. Dates use the ledger's
 time zone, amounts retain exact decimal values, and valuation views identify
 missing inputs and known subtotals.
 

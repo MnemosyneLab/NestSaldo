@@ -40,8 +40,18 @@ func TestWriteAndReadPackageRoundTrip(t *testing.T) {
 	if got.Manifest.FormatVersion != FormatVersion || got.Manifest.SchemaVersion != sqlite.CurrentSchemaVersion {
 		t.Fatalf("manifest %+v", got.Manifest)
 	}
+	if got.Manifest.AppName != "Nestworth" {
+		t.Fatalf("archive identity = %q, want Nestworth", got.Manifest.AppName)
+	}
 	if !bytes.Equal(got.Database, database) || !bytes.Equal(got.Settings, settingsJSON) {
 		t.Fatal("payload mismatch")
+	}
+}
+
+func TestDefaultBackupFileNameUsesDisplayName(t *testing.T) {
+	now := time.Date(2026, 9, 1, 12, 0, 0, 0, time.Local)
+	if got := DefaultBackupFileName(now); got != "NestSaldo Backup 2026-09-01 12-00.nestworthui-backup" {
+		t.Fatalf("default backup filename = %q", got)
 	}
 }
 

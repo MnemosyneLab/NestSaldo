@@ -16,7 +16,8 @@ case "$contrast" in ""|increased) ;; *) exit 2 ;; esac
 plist="$app/Contents/Info.plist"
 read_plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist"; }
 [[ "$(read_plist CFBundleIdentifier)" == com.mnemosynelab.nestworth.qa ]]
-[[ "$(read_plist CFBundleName)" == "Nestworth QA" ]]
+[[ "$(basename "$app")" == "Nestworth QA.app" ]]
+[[ "$(read_plist CFBundleExecutable)" == "Nestworth QA" ]]
 seed="$(cd "$seed" && pwd -P)"
 database="$seed/ledger.sqlite3"
 preferences="$seed/preferences.json"

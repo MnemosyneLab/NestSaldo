@@ -135,7 +135,7 @@ struct PageFilterButton: View {
                     Text(strings.count(count)).monospacedDigit()
                 }
             }
-            .foregroundStyle(count == 0 ? Color.primary : palette.accent)
+            .foregroundStyle(count == 0 ? Color.primary : palette.controlTint ?? Color(nsColor: .controlAccentColor))
         }
         .help(title)
         .accessibilityLabel(title)

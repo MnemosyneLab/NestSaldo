@@ -296,7 +296,7 @@ struct InstrumentEditor: View {
                     Text(input.quoteCurrency).help(strings.investment("instrument.currencyFixed"))
                 } else {
                     EntitySearchPicker(title: strings.ledger("entry.currency"), options: options.currencies.map {
-                        EntitySearchOption(id: $0, title: strings.locale.localizedString(forCurrencyCode: $0) ?? $0, detail: $0)
+                        EntitySearchOption.currency($0, locale: strings.locale)
                     }, selection: Binding(get: { input.quoteCurrency }, set: { if let value = $0 { input.quoteCurrency = value } }),
                        strings: strings, accessibilityID: "investment-instrument-currency")
                 }

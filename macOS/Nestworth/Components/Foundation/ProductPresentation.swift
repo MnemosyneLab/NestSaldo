@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 enum MainPageLayout {
@@ -136,19 +137,15 @@ struct DetailFactRow<Value: View>: View {
 }
 
 struct SectionPanel<Content: View>: View {
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.themePalette) private var palette
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         let panel = RoundedRectangle(cornerRadius: 15)
-        let fill = colorScheme == .dark
-            ? Color(nsColor: .controlBackgroundColor).mix(with: .white, by: 0.035)
-            : Color(nsColor: .textBackgroundColor)
         content()
             .padding(19)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(fill, in: panel)
+            .background(palette.panelSurface, in: panel)
             .accessibilityElement(children: .contain)
             .overlay {
                 if palette.increasedContrast {
@@ -195,12 +192,51 @@ struct ProductStateView<Actions: View>: View {
     }
 }
 
+struct CurrencyBadge: View {
+    let code: String
+    var size: CGFloat = 20
+
+    private static let artworkCodes: Set<String> = ["AUD", "CHF", "CNY", "EUR", "GBP", "HKD", "JPY", "KRW", "SGD", "TWD", "USD"]
+    private static let generic = "CurrencyGeneric"
+
+    static func spokenLabel(_ code: String, locale: Locale) -> String {
+        guard let name = locale.localizedString(forCurrencyCode: code), name != code else { return code }
+        return "\(name), \(code)"
+    }
+
+    fileprivate static func artworkName(for code: String) -> String {
+        let artworkCode = code.uppercased()
+        let assetName = Self.artworkCodes.contains(artworkCode) ? "Currency" + artworkCode : Self.generic
+        return NSImage(named: NSImage.Name(assetName)) == nil ? Self.generic : assetName
+    }
+
+    var body: some View {
+        EntityIcon(artwork: .currency(code), size: size)
+    }
+}
+
+struct CurrencyCodeLabel: View {
+    let code: String
+    let locale: Locale
+
+    var body: some View {
+        HStack(spacing: 5) {
+            CurrencyBadge(code: code)
+            Text(verbatim: code).fixedSize()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(CurrencyBadge.spokenLabel(code, locale: locale))
+    }
+}
+
 struct EntityIcon: View {
     enum Artwork {
         case brand(Image, background: Color = .clear)
         case symbol(String, tint: Color = .secondary)
         case emoji(String)
         case initials(String)
+        case currency(String)
+        case memberAvatar(String)
     }
 
     let artwork: Artwork
@@ -225,6 +261,10 @@ struct EntityIcon: View {
             case let .initials(value):
                 Rectangle().fill(.quaternary)
                 Text(String(value.prefix(2))).font(.caption.weight(.semibold))
+            case let .currency(code):
+                Image(CurrencyBadge.artworkName(for: code)).resizable().scaledToFill()
+            case let .memberAvatar(name):
+                Image(name).renderingMode(.original).resizable().scaledToFill()
             }
         }
         .frame(width: size, height: size)

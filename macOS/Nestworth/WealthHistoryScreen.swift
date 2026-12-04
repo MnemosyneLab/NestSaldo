@@ -668,8 +668,9 @@ struct WealthHistoryScreen: View {
             }
         } label: {
             HStack(spacing: 9) {
-                EntityIcon(artwork: artwork)
+                EntityIcon(artwork: artwork, size: navigation.dimension == .byCurrency ? 20 : 26)
                 Text(name)
+                    .accessibilityLabel(navigation.dimension == .byCurrency ? CurrencyBadge.spokenLabel(key, locale: strings.locale) : name)
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(detail).monospacedDigit()

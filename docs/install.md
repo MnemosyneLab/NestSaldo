@@ -1,14 +1,14 @@
-# Install and maintain Nestworth on macOS
+# Install and maintain NestSaldo on macOS
 
-Nestworth targets Apple silicon (arm64) and macOS 27.0 or later. The first public
-native build is in preparation. To try the current source, build
-`dist/Nestworth.app` with the [local packager](development.md#package-a-local-release-app).
+NestSaldo targets Apple silicon (arm64) and macOS 27.0 or later. To try the
+current source, build
+`dist/NestSaldo.app` with the [local packager](development.md#package-a-local-release-app).
 
 ## Install a packaged app
 
-For a local build, move `dist/Nestworth.app` to Applications in Finder and open
-it. The local packager uses ad hoc signing. For a future public DMG, verify its
-checksum first, open the image, drag **Nestworth.app** to Applications, eject the
+For a local build, move `dist/NestSaldo.app` to Applications in Finder and open
+it. The local packager uses ad hoc signing. For a NestSaldo DMG, verify its
+checksum first, open the image, drag **NestSaldo.app** to Applications, eject the
 image and open the installed app. If macOS rejects the public candidate,
 stop and report the exact message via the [issue form](https://github.com/MnemosyneLab/NestworthUI/issues/new/choose).
 
@@ -38,8 +38,8 @@ the native archive that the onboarding restore accepts.
 2. To restore into an initialized ledger, use **Settings → Local Data →
    Restore from Backup…**. Read the preview, choose which optional
    preferences to restore and confirm. Restoring replaces the ledger and
-   can reinstate saved provider keys. Nestworth quits after a successful install.
-3. Reopen Nestworth and check the household, balances, recent records and
+   can reinstate saved provider keys. NestSaldo quits after a successful install.
+3. Reopen NestSaldo and check the household, balances, recent records and
    dates. External MCP starts disabled after restore. Create a fresh
    authorization in Settings if you use a client.
 
@@ -49,6 +49,14 @@ staging copy during restore. Keep the original archive. See
 [storage and recovery](architecture.md#storage-and-recovery).
 
 ## Upgrade and roll back
+
+NestSaldo is the new name of the native Nestworth app. To upgrade from
+`Nestworth.app`, back up the ledger, quit the old app, and move the old app
+out of Applications before installing `NestSaldo.app`. Keep the old copy
+with its backup for rollback. Leave the existing Application Support folder
+in place. The two app names use the same bundle identifier and ledger
+location. Open only the replacement from Applications and update any old
+Dock shortcut.
 
 Before replacing an earlier native app, create a backup with that build, quit
 the app, and retain the original app and a private copy of its entire

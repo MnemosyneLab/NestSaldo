@@ -15,6 +15,11 @@ enum DirectoryIcons {
         case account(type: String, institutionID: String? = nil)
         case instrument(id: String?)
 
+        var allowsMemberAvatars: Bool {
+            if case .directory(.member, _) = self { return true }
+            return false
+        }
+
         var fallback: String {
             switch self {
             case let .directory(kind, _): kind.defaultIcon
@@ -94,7 +99,15 @@ enum DirectoryIcons {
     static func bank(_ key: String) -> Bank? { bankIndices[key].map { banks[$0] } }
     static func hasCryptoArtwork(_ key: String) -> Bool { crypto[key] != nil }
 
+    static let memberAvatars = Dictionary(uniqueKeysWithValues: (1...24).map { number in
+        let suffix = String(format: "%02d", number)
+        return ("member-avatar-" + suffix, (asset: "MemberAvatar" + suffix, number: number))
+    })
+
     static func artwork(_ key: String, kind: Kind) -> EntityIcon.Artwork {
+        if kind.allowsMemberAvatars, let avatar = memberAvatars[key] {
+            return .memberAvatar(avatar.asset)
+        }
         if let index = bankIndices[key], let tile = atlas?.cropping(to: CGRect(
             x: (index % 16) * 64, y: (index / 16) * 64, width: 64, height: 64
         )) {
@@ -130,24 +143,11 @@ enum DirectoryIcons {
     }
 
     static func currencyArtwork(_ code: String) -> EntityIcon.Artwork {
-        let appearance: (symbol: String, tint: Color) = switch code {
-        case "CNY": ("yensign", .orange)
-        case "JPY": ("yensign", .pink)
-        case "USD": ("dollarsign", .green)
-        case "SGD": ("dollarsign", .teal)
-        case "HKD": ("dollarsign", .blue)
-        case "AUD": ("dollarsign", .purple)
-        case "TWD": ("dollarsign", .indigo)
-        case "EUR": ("eurosign", .blue)
-        case "GBP": ("sterlingsign", .purple)
-        case "KRW": ("wonsign", .indigo)
-        case "CHF": ("banknote", .teal)
-        default: ("banknote", .secondary)
-        }
-        return .symbol(appearance.symbol, tint: appearance.tint)
+        .currency(code)
     }
 
     static func name(_ key: String, _ strings: AppLocalization) -> String {
+        if let avatar = memberAvatars[key] { return strings.directory("avatarName", strings.count(avatar.number)) }
         if let bank = bank(key) { return bank.name }
         if symbols[key] != nil || crypto[key] != nil { return strings.directory("icon." + key) }
         return strings.directory("icon")
@@ -201,6 +201,12 @@ enum DirectoryIcons {
     }()
 }
 
+private enum DirectoryIconCategory: String {
+    case symbols = "genericIcons"
+    case banks = "bankLogos"
+    case avatars = "memberAvatars"
+}
+
 struct DirectoryIconPicker: View {
     let available: [String]
     let allowBanks: Bool
@@ -213,9 +219,16 @@ struct DirectoryIconPicker: View {
 
     private struct Presentation: Identifiable {
         let id = UUID()
-        let startsInBanks: Bool
+        let category: DirectoryIconCategory
     }
 
+    private var categories: [DirectoryIconCategory] {
+        if allowBanks { return [.symbols, .banks] }
+        if kind.allowsMemberAvatars, available.contains(where: { DirectoryIcons.memberAvatars[$0] != nil }) {
+            return [.symbols, .avatars]
+        }
+        return [.symbols]
+    }
     private var displayKey: String { key.isEmpty ? inheritedKey ?? kind.fallback : key }
     private var displayName: String {
         if key.isEmpty, inheritedKey != nil { return strings.directory("automaticIcon") }
@@ -224,7 +237,15 @@ struct DirectoryIconPicker: View {
 
     var body: some View {
         Button {
-            presentation = Presentation(startsInBanks: allowBanks && DirectoryIcons.bank(displayKey) != nil)
+            let category: DirectoryIconCategory
+            if categories.contains(.avatars), DirectoryIcons.memberAvatars[displayKey] != nil {
+                category = .avatars
+            } else if allowBanks, DirectoryIcons.bank(displayKey) != nil {
+                category = .banks
+            } else {
+                category = .symbols
+            }
+            presentation = Presentation(category: category)
         } label: {
             HStack {
                 EntityIcon(artwork: DirectoryIcons.artwork(displayKey, kind: kind))
@@ -237,8 +258,8 @@ struct DirectoryIconPicker: View {
         .accessibilityValue(displayName)
         .accessibilityIdentifier("directory-icon")
         .popover(item: $presentation, arrowEdge: .bottom) { item in
-            DirectoryIconChoices(available: available, allowBanks: allowBanks, kind: kind, inheritedKey: inheritedKey,
-                                 strings: strings, key: key, banks: item.startsInBanks,
+            DirectoryIconChoices(available: available, categories: categories, kind: kind, inheritedKey: inheritedKey,
+                                 strings: strings, key: key, category: item.category,
                                  cancel: { presentation = nil }) { choice in
                 key = choice
                 presentation = nil
@@ -249,12 +270,12 @@ struct DirectoryIconPicker: View {
 
 private struct DirectoryIconChoices: View {
     let available: [String]
-    let allowBanks: Bool
+    let categories: [DirectoryIconCategory]
     let kind: DirectoryIcons.Kind
     let inheritedKey: String?
     let strings: AppLocalization
     let key: String
-    @State var banks: Bool
+    @State var category: DirectoryIconCategory
     let cancel: () -> Void
     let choose: (String) -> Void
     @State private var query = ""
@@ -264,11 +285,18 @@ private struct DirectoryIconChoices: View {
     private var choices: [String] {
         let needle = DirectoryIcons.folded(query)
         let ids: [String]
-        if banks {
+        switch category {
+        case .banks:
             let allowed = Set(available)
             ids = DirectoryIcons.banks.filter { $0.kind == "symbol" && allowed.contains($0.key) }.map(\.key)
-        } else {
+        case .symbols:
             ids = available.filter { DirectoryIcons.symbols[$0] != nil || DirectoryIcons.hasCryptoArtwork($0) }
+        case .avatars:
+            return available.filter { id in
+                guard DirectoryIcons.memberAvatars[id] != nil else { return false }
+                return needle.isEmpty || DirectoryIcons.folded(id).contains(needle)
+                    || DirectoryIcons.folded(DirectoryIcons.name(id, strings)).contains(needle)
+            }
         }
         return ids.filter { needle.isEmpty || DirectoryIcons.searchAliases[$0]?.contains(needle) == true }
     }
@@ -276,10 +304,10 @@ private struct DirectoryIconChoices: View {
     var body: some View {
         let visibleChoices = choices
         VStack(alignment: .leading, spacing: 10) {
-            if allowBanks {
-                GlassSegmentedPicker(title: strings.directory("iconCategory"), selection: $banks,
-                                     options: [false, true], accessibilityID: "directory-icon-category") {
-                    strings.directory($0 ? "bankLogos" : "genericIcons")
+            if categories.count > 1 {
+                GlassSegmentedPicker(title: strings.directory("iconCategory"), selection: $category,
+                                     options: categories, accessibilityID: "directory-icon-category") {
+                    strings.directory($0.rawValue)
                 }
             }
             TextField(strings.directory("searchIcons"), text: $query)
@@ -325,7 +353,7 @@ private struct DirectoryIconChoices: View {
                         }
                     }
                 }
-                .id(banks)
+                .id(category)
             }
         }
         .padding(12)

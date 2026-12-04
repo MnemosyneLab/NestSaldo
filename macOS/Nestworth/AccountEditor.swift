@@ -124,7 +124,7 @@ struct AccountEditor: View {
     }
     private var currencyOptions: [EntitySearchOption] {
         options.currencies.map { code in
-            EntitySearchOption(id: code, title: strings.locale.localizedString(forCurrencyCode: code) ?? code, detail: code)
+            EntitySearchOption.currency(code, locale: strings.locale)
         }
     }
     private var inheritedIconKey: String {
@@ -273,7 +273,9 @@ struct AccountEditor: View {
                 }
                 .id(Field.currency)
             } else {
-                LabeledContent(currencyLabel, value: draft.currency)
+                LabeledContent(currencyLabel) {
+                    CurrencyCodeLabel(code: draft.currency, locale: strings.locale)
+                }
                     .accessibilityIdentifier("account-editor-currency")
                     .id(Field.currency)
             }

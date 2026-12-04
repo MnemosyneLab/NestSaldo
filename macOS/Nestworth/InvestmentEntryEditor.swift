@@ -421,7 +421,7 @@ struct InvestmentEntryEditor: View {
             if draft.operation == .dividend {
                 entity(strings.ledger("entry.currency"),
                        options: options.currencies.map { code in
-                           EntitySearchOption(id: code, title: strings.locale.localizedString(forCurrencyCode: code) ?? code, detail: code)
+                           EntitySearchOption.currency(code, locale: strings.locale)
                        }, selection: Binding(
                            get: { currency },
                            set: { code in

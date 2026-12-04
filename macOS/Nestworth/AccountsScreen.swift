@@ -575,7 +575,9 @@ struct AccountsScreen: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(strings.account("details")).font(.headline)
                 LabeledContent(strings.account("tracking"), value: strings.accountTracking(account.trackingMode, type: account.accountType))
-                LabeledContent(strings.account("currency"), value: account.defaultCurrency)
+                LabeledContent(strings.account("currency")) {
+                    CurrencyCodeLabel(code: account.defaultCurrency, locale: strings.locale)
+                }
                 if let name = detail.record.groupName { LabeledContent(strings.account("group"), value: name) }
                 if let day = account.openedOn { LabeledContent(strings.account("opened"), value: strings.civilDate(day)) }
                 if let day = account.closedOn { LabeledContent(strings.account("closed"), value: strings.civilDate(day)) }

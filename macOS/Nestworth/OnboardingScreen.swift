@@ -257,8 +257,7 @@ struct OnboardingScreen: View {
 
     private var currencyOptions: [EntitySearchOption] {
         setup.currencies.map { code in
-            EntitySearchOption(id: code, title: strings.locale.localizedString(forCurrencyCode: code) ?? code,
-                               detail: code)
+            EntitySearchOption.currency(code, locale: strings.locale)
         }
     }
 

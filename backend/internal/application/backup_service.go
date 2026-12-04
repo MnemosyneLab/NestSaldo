@@ -114,7 +114,7 @@ func (s *Service) LastBackupStatus() (BackupStatus, bool, error) {
 func (s *Service) DefaultBackupFileName() string {
 	runtime := s.backupRuntime()
 	if runtime == nil {
-		return "Nestworth Backup" + BackupFileExt
+		return version.DisplayName + " Backup" + BackupFileExt
 	}
 	return runtime.DefaultFileName(s.clock())
 }

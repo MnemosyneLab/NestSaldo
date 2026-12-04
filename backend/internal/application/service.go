@@ -395,7 +395,7 @@ func (s *Service) CreateMember(ctx context.Context, name string, iconKeys ...str
 	if err != nil {
 		return domain.Member{}, err
 	}
-	if err := applyOptionalIcon(&member.IconKey, iconKeys); err != nil {
+	if err := applyOptionalIcon(&member.IconKey, iconKeys, domain.ValidateMemberIconKey); err != nil {
 		return domain.Member{}, err
 	}
 	if err := s.repository.CreateMember(ctx, member); err != nil {
@@ -418,14 +418,14 @@ type DirectoryEdit struct {
 	Archived *bool
 }
 
-func (e DirectoryEdit) icon() (*string, error) {
+func (e DirectoryEdit) icon(validate func(string) error) (*string, error) {
 	if e.Name == nil && e.IconKey == nil && e.Archived == nil {
 		return nil, &domain.Error{Code: domain.ErrValidation, Message: "provide name, iconKey, archived or a combination"}
 	}
 	if e.IconKey == nil {
 		return nil, nil
 	}
-	key, err := normalizeIconKey(*e.IconKey)
+	key, err := normalizeIconKey(*e.IconKey, validate)
 	if err != nil {
 		return nil, err
 	}
@@ -433,7 +433,7 @@ func (e DirectoryEdit) icon() (*string, error) {
 }
 
 func (s *Service) EditMember(ctx context.Context, id domain.MemberID, edit DirectoryEdit) (domain.Member, error) {
-	icon, err := edit.icon()
+	icon, err := edit.icon(domain.ValidateMemberIconKey)
 	if err != nil {
 		return domain.Member{}, err
 	}
@@ -551,7 +551,7 @@ func (s *Service) CreateInstitution(ctx context.Context, name string, institutio
 	if err != nil {
 		return domain.Institution{}, err
 	}
-	if err := applyOptionalIcon(&institution.IconKey, iconKeys); err != nil {
+	if err := applyOptionalIcon(&institution.IconKey, iconKeys, domain.ValidateIconKey); err != nil {
 		return domain.Institution{}, err
 	}
 	if err := s.repository.CreateInstitution(ctx, institution); err != nil {
@@ -565,7 +565,7 @@ func (s *Service) UpdateInstitution(ctx context.Context, id domain.InstitutionID
 }
 
 func (s *Service) EditInstitution(ctx context.Context, id domain.InstitutionID, edit DirectoryEdit) (domain.Institution, error) {
-	icon, err := edit.icon()
+	icon, err := edit.icon(domain.ValidateIconKey)
 	if err != nil {
 		return domain.Institution{}, err
 	}
@@ -639,7 +639,7 @@ func (s *Service) CreateGroup(ctx context.Context, name string, iconKeys ...stri
 	if err != nil {
 		return domain.Group{}, err
 	}
-	if err := applyOptionalIcon(&group.IconKey, iconKeys); err != nil {
+	if err := applyOptionalIcon(&group.IconKey, iconKeys, domain.ValidateIconKey); err != nil {
 		return domain.Group{}, err
 	}
 	if err := s.repository.CreateGroup(ctx, group); err != nil {
@@ -653,7 +653,7 @@ func (s *Service) UpdateGroup(ctx context.Context, id domain.GroupID, name strin
 }
 
 func (s *Service) EditGroup(ctx context.Context, id domain.GroupID, edit DirectoryEdit) (domain.Group, error) {
-	icon, err := edit.icon()
+	icon, err := edit.icon(domain.ValidateIconKey)
 	if err != nil {
 		return domain.Group{}, err
 	}
@@ -714,30 +714,30 @@ func (s *Service) ArchiveGroup(ctx context.Context, id domain.GroupID, archived 
 }
 
 func (s *Service) SetMemberIcon(ctx context.Context, id domain.MemberID, iconKey string) error {
-	return s.setIcon(ctx, iconKey, func(householdID domain.HouseholdID, normalized string, now time.Time) error {
+	return s.setIcon(ctx, iconKey, domain.ValidateMemberIconKey, func(householdID domain.HouseholdID, normalized string, now time.Time) error {
 		return s.repository.SetMemberIcon(ctx, householdID, id, normalized, now)
 	})
 }
 func (s *Service) SetInstitutionIcon(ctx context.Context, id domain.InstitutionID, iconKey string) error {
-	return s.setIcon(ctx, iconKey, func(householdID domain.HouseholdID, normalized string, now time.Time) error {
+	return s.setIcon(ctx, iconKey, domain.ValidateIconKey, func(householdID domain.HouseholdID, normalized string, now time.Time) error {
 		return s.repository.SetInstitutionIcon(ctx, householdID, id, normalized, now)
 	})
 }
 
 func (s *Service) SetGroupIcon(ctx context.Context, id domain.GroupID, iconKey string) error {
-	return s.setIcon(ctx, iconKey, func(householdID domain.HouseholdID, normalized string, now time.Time) error {
+	return s.setIcon(ctx, iconKey, domain.ValidateIconKey, func(householdID domain.HouseholdID, normalized string, now time.Time) error {
 		return s.repository.SetGroupIcon(ctx, householdID, id, normalized, now)
 	})
 }
 
 func (s *Service) SetAccountIcon(ctx context.Context, id domain.AccountID, iconKey string) error {
-	return s.setIcon(ctx, iconKey, func(householdID domain.HouseholdID, normalized string, now time.Time) error {
+	return s.setIcon(ctx, iconKey, domain.ValidateIconKey, func(householdID domain.HouseholdID, normalized string, now time.Time) error {
 		return s.repository.SetAccountIcon(ctx, householdID, id, normalized, now)
 	})
 }
 
-func (s *Service) setIcon(ctx context.Context, iconKey string, save func(domain.HouseholdID, string, time.Time) error) error {
-	normalized, err := normalizeIconKey(iconKey)
+func (s *Service) setIcon(ctx context.Context, iconKey string, validate func(string) error, save func(domain.HouseholdID, string, time.Time) error) error {
+	normalized, err := normalizeIconKey(iconKey, validate)
 	if err != nil {
 		return err
 	}
@@ -821,7 +821,7 @@ func (s *Service) CreateAccount(ctx context.Context, input AccountInput) (domain
 	}
 	var iconKey *string
 	if strings.TrimSpace(input.IconKey) != "" {
-		normalized, iconErr := normalizeIconKey(input.IconKey)
+		normalized, iconErr := normalizeIconKey(input.IconKey, domain.ValidateIconKey)
 		if iconErr != nil {
 			return domain.AccountRecord{}, iconErr
 		}
@@ -1015,7 +1015,7 @@ func (s *Service) UpdateAccount(ctx context.Context, id domain.AccountID, input 
 	}
 	var iconKey *string
 	if strings.TrimSpace(input.IconKey) != "" {
-		normalized, iconErr := normalizeIconKey(input.IconKey)
+		normalized, iconErr := normalizeIconKey(input.IconKey, domain.ValidateIconKey)
 		if iconErr != nil {
 			return domain.AccountRecord{}, iconErr
 		}
@@ -1670,9 +1670,9 @@ func containsGroup(items []domain.Group, id *domain.GroupID) bool {
 	return false
 }
 
-func normalizeIconKey(value string) (string, error) {
+func normalizeIconKey(value string, validate func(string) error) (string, error) {
 	value = strings.TrimSpace(value)
-	if err := domain.ValidateIconKey(value); err != nil {
+	if err := validate(value); err != nil {
 		return "", err
 	}
 	if value == "" {
@@ -1681,11 +1681,11 @@ func normalizeIconKey(value string) (string, error) {
 	return value, nil
 }
 
-func applyOptionalIcon(target **string, keys []string) error {
+func applyOptionalIcon(target **string, keys []string, validate func(string) error) error {
 	if len(keys) == 0 || strings.TrimSpace(keys[0]) == "" {
 		return nil
 	}
-	key, err := normalizeIconKey(keys[0])
+	key, err := normalizeIconKey(keys[0], validate)
 	if err != nil {
 		return err
 	}

@@ -1,7 +1,7 @@
-"appName" = "Nestworth";
+"appName" = "NestSaldo";
 "collapseSidebar" = "サイドバーを折りたたむ";
 "expandSidebar" = "サイドバーを展開";
-"qaName" = "Nestworth QA";
+"aboutApp" = "NestSaldo について";
 "navigation" = "メインナビゲーション";
 "activity" = "アクティビティ";
 "insights" = "分析";
@@ -37,7 +37,7 @@
 "ledgerUnconfigured" = "帳簿が選択されていません";
 "ledgerUnconfiguredDetail" = "ネイティブ概要の QA ランチャーから合成帳簿を開いてください。";
 "ledgerLoading" = "帳簿を読み込んでいます…";
-"onboardingWelcome" = "Nestworth へようこそ";
+"onboardingWelcome" = "NestSaldo へようこそ";
 "onboardingWelcomeDetail" = "家計の帳簿を作成して始めましょう。";
 "onboardingCreate" = "帳簿を作成";
 "onboardingRestore" = "ローカルバックアップから復元…";
@@ -63,7 +63,7 @@
 "onboardingNameTooLong" = "%1$@ 文字以内で入力してください。";
 "onboardingInvalidDate" = "帳簿のタイムゾーンで今日以前の有効な日付を選んでください。";
 "onboardingCreateError" = "帳簿を作成できませんでした。帳簿の保存先を確認して、やり直してください。";
-"onboardingRestoreConsequence" = "Nestworth はこのバックアップの帳簿を開き、保存されている相場情報サービスのキーを復元します。外部 MCP は設定で有効にするまで停止したままです。";
+"onboardingRestoreConsequence" = "NestSaldo はこのバックアップの帳簿を開き、保存されている相場情報サービスのキーを復元します。外部 MCP は設定で有効にするまで停止したままです。";
 "onboardingRestoreAck" = "このバックアップの帳簿を開きます。";
 "onboardingInstallBackup" = "バックアップを復元";
 "onboardingReopenTitle" = "帳簿を開き直す";
@@ -71,7 +71,7 @@
 "ledgerEmpty" = "帳簿は空です";
 "ledgerEmptyDetail" = "概要に表示できる口座がありません。";
 "ledgerOpenError" = "帳簿を開けませんでした";
-"ledgerOpenDetail" = "Nestworth が帳簿ファイルを読み取れることを確認してから、やり直してください。";
+"ledgerOpenDetail" = "NestSaldo が帳簿ファイルを読み取れることを確認してから、やり直してください。";
 "preferencesError" = "環境設定を読み取れませんでした";
 "preferencesErrorDetail" = "選択した環境設定ファイルが読み取れることを確認してから再試行してください。";
 "abiError" = "バックエンドのバージョンが一致しません";
@@ -321,6 +321,8 @@
 "catalog.directory.automaticIcon" = "自動";
 "catalog.directory.iconCategory" = "アイコンの種類";
 "catalog.directory.genericIcons" = "標準アイコン";
+"catalog.directory.memberAvatars" = "メンバーのアバター";
+"catalog.directory.avatarName" = "アバター %@";
 "catalog.directory.edit.member" = "メンバーを編集";
 "catalog.directory.edit.group" = "グループを編集";
 "catalog.directory.edit.institution" = "金融機関を編集";
@@ -471,7 +473,7 @@
 "catalog.mcp.copyFailed" = "コピーできませんでした。設定を選択して手動でコピーしてください。";
 "catalog.mcp.recent" = "最近のエージェントの操作";
 "catalog.mcp.noOperations" = "エージェントによる書き込みはまだありません。";
-"catalog.mcp.keepOpen" = "エージェントが接続されている間は、Nestworth を開いたままにしてください。";
+"catalog.mcp.keepOpen" = "エージェントが接続されている間は、NestSaldo を開いたままにしてください。";
 "catalog.mcp.cancel" = "キャンセル";
 "catalog.mcp.allowWrite" = "書き込みを許可";
 "catalog.mcp.loadFailed" = "MCP の状態を読み込めませんでした。";
@@ -596,15 +598,15 @@
 "catalog.localData.include" = "合わせて復元する設定";
 "catalog.localData.chrome" = "外観と言語";
 "catalog.localData.format" = "日付・時刻・数値の書式";
-"catalog.localData.consequence" = "復元すると、現在の帳簿と相場情報サービスのキーがバックアップの内容に置き換わり、Nestworth が終了します。開き直した後も、外部 MCP は再度有効にするまで停止したままです。";
+"catalog.localData.consequence" = "復元すると、現在の帳簿と相場情報サービスのキーがバックアップの内容に置き換わり、NestSaldo が終了します。開き直した後も、外部 MCP は再度有効にするまで停止したままです。";
 "catalog.localData.ack" = "現在の帳簿が置き換わることを確認しました。";
 "catalog.localData.type" = "確認のため RESTORE と入力";
 "catalog.localData.install" = "復元して終了";
-"catalog.localData.quitTitle" = "Nestworth を終了して開き直してください";
+"catalog.localData.quitTitle" = "NestSaldo を終了して開き直してください";
 "catalog.localData.quitMessage" = "%1$@ 帳簿のセッションを終了しました。アプリを開き直して状態を確認してください。";
-"catalog.localData.quit" = "Nestworth を終了";
+"catalog.localData.quit" = "NestSaldo を終了";
 "catalog.localData.destinationChanged" = "保存先に同名のファイルがあります。ファイルを選び直して上書きを確認してください。";
-"catalog.localData.formatError" = "対応する形式の Nestworth バックアップを選択してください。";
+"catalog.localData.formatError" = "対応する形式の NestSaldo バックアップを選択してください。";
 "catalog.localData.integrityError" = "バックアップの検証に失敗しました。別のファイルを選択してください。";
 "catalog.localData.confirmationError" = "置き換えを確認し、RESTORE と入力してください。";
 "catalog.localData.expired" = "プレビューの有効期限が切れました。バックアップを選び直してください。";

@@ -173,6 +173,10 @@ func TestRestoreBackupOnNewComputer(t *testing.T) {
 			if err := app.CompleteOnboarding(ctx, application.OnboardingInput{HouseholdName: "Existing family", BaseCurrency: "SGD", MemberNames: []string{"Alice"}}); err != nil {
 				t.Fatal(err)
 			}
+			avatarMember, err := app.CreateMember(ctx, "Mira", "member-avatar-24")
+			if err != nil {
+				t.Fatal(err)
+			}
 			saved := settings.NewStore(filepath.Join(dir, "source-settings.json"))
 			if err := saved.Attach(sqlite.NewConfigurationRepository(db)); err != nil {
 				t.Fatal(err)
@@ -234,6 +238,10 @@ func TestRestoreBackupOnNewComputer(t *testing.T) {
 			summary, err := restored.HouseholdSummary(ctx)
 			if err != nil || summary.Name != "Existing family" || summary.BaseCurrency != "SGD" {
 				t.Fatal("household was not restored", err)
+			}
+			member, err := sqlite.NewRepository(restored).Member(ctx, avatarMember.HouseholdID, avatarMember.ID)
+			if err != nil || member.IconKey == nil || *member.IconKey != "member-avatar-24" {
+				t.Fatalf("member avatar was not restored: %+v, %v", member.IconKey, err)
 			}
 			if err := local.Attach(sqlite.NewConfigurationRepository(restored)); err != nil {
 				t.Fatal(err)
