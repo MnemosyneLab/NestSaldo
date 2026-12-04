@@ -1732,10 +1732,6 @@
 "catalog.overview.attention" = "待处理的估值缺口";
 "catalog.overview.allGaps" = "查看数据缺口";
 "catalog.overview.trendRange" = "趋势日期范围";
-"catalog.overview.grain" = "趋势粒度";
-"catalog.overview.daily" = "日";
-"catalog.overview.weekly" = "周";
-"catalog.overview.monthly" = "月";
 "catalog.overview.preset.1d" = "今日";
 "catalog.overview.preset.1w" = "近 1 周";
 "catalog.overview.preset.1m" = "近 1 个月";

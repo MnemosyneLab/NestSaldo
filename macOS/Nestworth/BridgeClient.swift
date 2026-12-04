@@ -90,14 +90,14 @@ enum BridgeClient {
         try await ManagementConnection.shared.perform(paths: paths, operation)
     }
 
-    static func load(paths: LedgerPaths, range: ClosedRange<String>? = nil) async throws -> OverviewPage {
+    static func load(paths: LedgerPaths, range: ClosedRange<String>? = nil, preset: String = "1m") async throws -> OverviewPage {
         // The window's ledger session owns the active FX route and quote TTL.
         // Read the portfolio with that configuration, including after a preference change.
         try await withManagement(paths: paths) { handle in
             let overview: Overview = try read { nw_overview(handle, $0) }
             guard overview.accountCount > 0 else { return OverviewPage(overview: overview, trend: nil, trendFailed: false) }
-            let defaultRange = overview.trendPresets?.first { $0.key == "1m" }.map { "\($0.from):\($0.to)" }
-            let query = range.map { "\($0.lowerBound):\($0.upperBound)" } ?? defaultRange ?? "30d"
+            let presetRange = overview.trendPresets?.first { $0.key == preset }.map { "\($0.from):\($0.to)" }
+            let query = range.map { "\($0.lowerBound):\($0.upperBound)" } ?? presetRange ?? "30d"
             let trend: NetWorthTrend? = try? withText(query) { request in
                 try read { nw_net_worth_trend(handle, request, $0) }
             }

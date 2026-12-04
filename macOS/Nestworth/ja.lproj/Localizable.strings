@@ -1729,10 +1729,6 @@
 "catalog.overview.attention" = "確認が必要な評価データ";
 "catalog.overview.allGaps" = "データの欠落を確認";
 "catalog.overview.trendRange" = "推移の期間";
-"catalog.overview.grain" = "推移の間隔";
-"catalog.overview.daily" = "日次";
-"catalog.overview.weekly" = "週次";
-"catalog.overview.monthly" = "月次";
 "catalog.overview.preset.1d" = "今日";
 "catalog.overview.preset.1w" = "直近1週間";
 "catalog.overview.preset.1m" = "直近1か月";

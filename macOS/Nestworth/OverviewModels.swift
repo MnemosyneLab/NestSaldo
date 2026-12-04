@@ -262,7 +262,6 @@ struct NetWorthTrend: Decodable, Sendable {
     let startDate, endDate, summaryReason, currentDate, valuationTimezone: String?
     let start, end, change, estimatedChange: Money?
     let historicalCoverage: HistoricalCoverage?
-    let weeklyDates, monthlyDates: [String]?
 
     static let civilTimeZone = TimeZone(secondsFromGMT: 0)!
     static let civilCalendar: Calendar = {

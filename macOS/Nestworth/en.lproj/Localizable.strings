@@ -1732,10 +1732,6 @@
 "catalog.overview.attention" = "Valuation inputs to review";
 "catalog.overview.allGaps" = "Review data gaps";
 "catalog.overview.trendRange" = "Trend dates";
-"catalog.overview.grain" = "Trend interval";
-"catalog.overview.daily" = "Daily";
-"catalog.overview.weekly" = "Weekly";
-"catalog.overview.monthly" = "Monthly";
 "catalog.overview.preset.1d" = "Today";
 "catalog.overview.preset.1w" = "1 week";
 "catalog.overview.preset.1m" = "1 month";

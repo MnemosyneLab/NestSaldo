@@ -33,6 +33,7 @@ final class OverviewUITests: XCTestCase {
         }
         struct Trend: Decodable {
             struct Point: Decodable {
+                let localDate: String
                 let complete: Bool
             }
             let points: [Point]
@@ -139,6 +140,51 @@ final class OverviewUITests: XCTestCase {
         }
         XCTAssertGreaterThan(app.windows.firstMatch.frame.width, 800)
         try assertCapturedWindow()
+    }
+
+    @MainActor
+    func testOverviewTrendShortcutsKeepDailyPoints() throws {
+        let evidence = try reference("complete")
+        let app = try runningApp()
+        defer { app.terminate() }
+        let month = app.buttons["overview-preset-1m"]
+        let week = app.buttons["overview-preset-1w"]
+        let quarter = app.buttons["overview-preset-3m"]
+        XCTAssertTrue(month.waitForExistence(timeout: 10))
+        XCTAssertTrue(month.isSelected)
+        let chart = app.descendants(matching: .any)["net-worth-chart"].firstMatch
+        let points = chart.children(matching: .other)
+        let before = points.count
+        XCTAssertGreaterThan(before, 7)
+        let range = app.buttons["overview-range"]
+        let initialRange = range.value as? String
+        let dates = evidence.trend.points.filter(\.complete).map(\.localDate)
+        let weekStart = try XCTUnwrap(dates.suffix(7).first)
+        let weekStartPoint = points.matching(NSPredicate(format: "label BEGINSWITH %@", weekStart)).firstMatch
+        let oldest = try XCTUnwrap(dates.first)
+        let oldestPoint = points.matching(NSPredicate(format: "label BEGINSWITH %@", oldest)).firstMatch
+
+        week.click()
+        XCTAssertTrue(week.isSelected)
+        XCTAssertTrue(oldestPoint.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(weekStartPoint.exists)
+        XCTAssertEqual(points.count, 7)
+        XCTAssertNotEqual(range.value as? String, initialRange)
+
+        range.click()
+        let previous = app.buttons["Previous period"]
+        XCTAssertTrue(previous.waitForExistence(timeout: 5))
+        previous.click()
+        app.buttons["overview-range-apply"].click()
+        XCTAssertFalse(week.isSelected)
+        XCTAssertTrue(weekStartPoint.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(oldestPoint.exists)
+        XCTAssertEqual(points.count, dates.count - 7)
+
+        quarter.click()
+        XCTAssertTrue(quarter.isSelected)
+        XCTAssertTrue(oldestPoint.waitForExistence(timeout: 10))
+        assertTrendDays(app, match: evidence.trend)
     }
 
     @MainActor
