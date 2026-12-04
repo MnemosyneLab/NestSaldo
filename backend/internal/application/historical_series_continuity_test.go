@@ -9,6 +9,83 @@ import (
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
 )
 
+func TestNovemberHistoricalSeriesConnectsAcrossRecordedClosures(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		anchor, from, closed, to, kind, observation string
+	}{
+		{"2026-11-06", "2026-11-08", "2026-11-09", "2026-11-10", "etf", "close"},
+		{"2026-11-25", "2026-11-25", "2026-11-26", "2026-11-27", "mutual_fund", "nav"},
+	} {
+		t.Run(tc.closed, func(t *testing.T) {
+			ctx := t.Context()
+			s, _, owner, now := overviewFixture(t)
+			opening, err := time.Parse(time.DateOnly, tc.anchor)
+			if err != nil {
+				t.Fatal(err)
+			}
+			*now = opening.Add(12 * time.Hour)
+			account := overviewAccount(t, s, owner, "Synthetic holiday holding", "brokerage", "asset", "holdings", "CNY", "")
+			instrument, err := s.fixtureCreateInstrument(ctx, InstrumentInput{
+				Name: "Synthetic holiday instrument", Type: tc.kind, QuoteCurrency: "CNY", QuoteSource: "agent",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			holding, err := s.fixtureCreateHolding(ctx, HoldingInput{
+				AccountID: account.Account.ID.String(), InstrumentID: instrument.ID.String(), Quantity: "10",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			quote := AgentMarketDataItem{
+				InstrumentID: instrument.ID.String(), Currency: "CNY", Kind: tc.observation,
+				Date: tc.anchor, Timezone: "UTC", Value: "2", SourceTitle: "Synthetic closing valuation",
+			}
+			if _, err := s.ImportAgentMarketData(ctx, domain.NewActivityID().String(), AgentMarketDataInput{Items: []AgentMarketDataItem{quote}}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.CaptureSyntheticOriginWithCosts(ctx, "UTC", map[domain.HoldingID]string{holding.ID: "2"}); err != nil {
+				t.Fatal(err)
+			}
+			*now = time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+			quote.Date = tc.to
+			if _, err := s.ImportAgentMarketData(ctx, domain.NewActivityID().String(), AgentMarketDataInput{Items: []AgentMarketDataItem{quote}}); err != nil {
+				t.Fatal(err)
+			}
+			before, err := s.HistoricalOverviewSeries(ctx, tc.from, tc.to)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(before.Points) != 3 || before.Points[1].DisplayValuation.NetWorth.Quality.CarriedCount != 1 {
+				t.Fatalf("an unconfirmed closure must remain carried: %+v", before.Points)
+			}
+
+			closure := AgentMarketDataItem{
+				InstrumentID: instrument.ID.String(), Kind: "closed", Date: tc.closed,
+				Timezone: "UTC", SourceTitle: "Synthetic market closure",
+			}
+			if _, err := s.ImportAgentMarketData(ctx, domain.NewActivityID().String(), AgentMarketDataInput{Items: []AgentMarketDataItem{closure}}); err != nil {
+				t.Fatal(err)
+			}
+			after, err := s.HistoricalOverviewSeries(ctx, tc.from, tc.to)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(after.Points) != 3 {
+				t.Fatalf("expected three daily points: %+v", after.Points)
+			}
+			for i, point := range after.Points {
+				v := point.DisplayValuation.NetWorth
+				if v.Total == nil || v.Total.Amount != "20" || v.Quality.Coverage != domain.CoverageVerified ||
+					v.Quality.CarriedCount != 0 || point.ConnectNetWorth != (i > 0) {
+					t.Fatalf("expected verified continuity around the closure: %+v", point)
+				}
+			}
+		})
+	}
+}
+
 func TestHistoricalSeriesConnectsYahooAndAgentCloses(t *testing.T) {
 	t.Parallel()
 	s, db, owner, now := overviewFixture(t)

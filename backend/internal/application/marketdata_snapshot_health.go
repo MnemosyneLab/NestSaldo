@@ -67,7 +67,7 @@ func (s *Service) incompleteSnapshotHealth(ctx context.Context, origin *domain.H
 		}
 		before := len(issues)
 		for index, item := range fresh.Items {
-			if item.Complete {
+			if item.Complete || misclassifiedSnapshotCashCoverage(item) {
 				continue
 			}
 			issue := HealthIssue{ID: fmt.Sprintf("snapshot-incomplete-%s-%d", snapshot.LocalDate, index), Kind: HealthKindSnapshotIncomplete, Severity: HealthSeverityWarning, TargetKey: "snapshot", GroupKey: "snapshot", AccountID: item.AccountID.String(), Label: item.NativeCurrency.String(), RangeStart: snapshot.LocalDate, RangeEnd: snapshot.LocalDate, RangeCount: 1, Code: "snapshot_incomplete", Reason: "snapshot_incomplete", Action: HealthActionNone}

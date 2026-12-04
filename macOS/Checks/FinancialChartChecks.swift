@@ -41,7 +41,7 @@ private enum FinancialChartChecks {
         ReturnCalendarChecks.run()
         AssetSankeyChecks.run()
         checkCrowdedComposition(strings)
-        checkOverviewConnections()
+        try checkOverviewConnections()
 
         if let fixturePath = CommandLine.arguments.dropFirst().first {
             let root = URL(filePath: fixturePath, directoryHint: .isDirectory)
@@ -129,18 +129,27 @@ private enum FinancialChartChecks {
         precondition(CategoryDonutPlot(rows: rows, side: .debtMagnitudes).slices.count == 2)
     }
 
-    private static func checkOverviewConnections() {
+    private static func checkOverviewConnections() throws {
         let sample: [(String, ChartValueState)] = [
             ("2026-11-23", .verified), ("2026-11-24", .verified),
             ("2026-11-25", .provisional), ("2026-11-26", .provisional),
             ("2026-11-27", .missing), ("2026-11-28", .verified),
             ("2026-11-29", .knownSubtotal), ("2026-11-30", .provisional),
-            ("2026-12-02", .verified), ("2026-12-03", .provisional),
+            ("2026-12-02", .verified),
             ("2026-12-04", .verified),
         ]
-        let points = DailyChartPoint.make(sample.enumerated().map { index, entry in
+        var points = DailyChartPoint.make(sample.enumerated().map { index, entry in
             .init(day: entry.0, amount: entry.1 == .missing ? nil : Money(amount: String(index), currency: "CNY"), state: entry.1)
         })
+        // The closed-day wire response has a display total but no verified amount.
+        let total = #"{"total":{"amount":"200","currency":"CNY"},"knownSubtotal":{"amount":"200","currency":"CNY"},"quality":{"availability":"full","coverage":"provisional","unpricedCount":0,"provisionalCount":1}}"#
+        let decoded = try JSONDecoder().decode(NetWorthTrend.self, from: Data(#"""
+        {"points":[{"localDate":"2026-12-03","status":"incomplete","complete":false,"netWorth":null,
+                    "displayValuation":{"assets":\#(total),"liabilities":\#(total),"netWorth":\#(total)}}]}
+        """#.utf8))
+        let provisional = decoded.chartPoints[0]
+        precondition(provisional.row.state == .provisional && provisional.row.coordinate == 200)
+        points.insert(provisional, at: points.count - 1)
         let daily = OverviewTrendConnection.make(daily: points, shown: points)
         precondition(daily.map(\.id) == [
             "2026-11-23/2026-11-24", "2026-11-24/2026-11-25", "2026-11-25/2026-11-26",
