@@ -9,7 +9,6 @@ extension AppLocalization {
 @MainActor
 final class AccountsNavigation: ObservableObject {
     @Published var selectedID: String?
-    @Published var showCompactDetail = false
     @Published var firstVisibleID: String?
     @Published var detailScrollID: String?
     @Published var cashHistoryOpen = false
@@ -25,7 +24,6 @@ final class AccountsNavigation: ObservableObject {
         }
         selectedID = id
         openedDirectly = directly
-        showCompactDetail = true
     }
 }
 
@@ -134,20 +132,10 @@ struct AccountsScreen: View {
     var body: some View {
         Group {
             if let paths {
-                GeometryReader { geometry in
-                    let compact = geometry.size.width < MainPageLayout.compactWidth
-                    if compact && navigation.showCompactDetail && navigation.selectedID != nil {
-                        detailPane
-                    } else {
-                        HStack(spacing: 0) {
-                            listPane
-                                .frame(width: compact ? nil : min(340, max(270, geometry.size.width * 0.35)))
-                            if !compact {
-                                Divider()
-                                detailPane
-                            }
-                        }
-                    }
+                ListDetailView(layout: .workspace, back: detailBack, accessibilityID: "account-detail") { _ in
+                    listPane
+                } detail: { _ in
+                    detailPane
                 }
                 .task(id: listQuery) { await readList(paths, query: listQuery) }
                 .task(id: detailQuery) { await readDetail(paths, query: detailQuery) }
@@ -219,9 +207,10 @@ struct AccountsScreen: View {
     }
 
     private var detailBack: PageBackAction? {
-        guard navigation.showCompactDetail && navigation.selectedID != nil else { return nil }
-        return PageBackAction(title: strings.account("backToList"), id: "account-detail-back",
-                              belowWidth: MainPageLayout.compactWidth, action: showAccountList)
+        guard navigation.selectedID != nil else { return nil }
+        return PageBackAction(title: strings.catalog("catalog.closeDetail"), id: "account-detail-back",
+                              belowWidth: ListDetailLayout.workspace.splitWidth, closesOnEscape: true,
+                              replacesPageActions: true, action: showAccountList)
     }
 
     private var searchTerms: [Substring] { navigation.query.split(whereSeparator: \.isWhitespace) }
@@ -323,19 +312,11 @@ struct AccountsScreen: View {
         return Button {
             selectAccount(row.id, row.account.name)
         } label: {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 8) {
-                    EntityIcon(artwork: artwork)
-                    accountName(row).frame(minWidth: 140, alignment: .leading)
-                    Spacer(minLength: 6)
+            HStack(spacing: 8) {
+                EntityIcon(artwork: artwork)
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    accountName(row).frame(maxWidth: .infinity, alignment: .leading)
                     accountAmount(row)
-                }
-                HStack(alignment: .top, spacing: 8) {
-                    EntityIcon(artwork: artwork)
-                    VStack(alignment: .leading, spacing: 5) {
-                        accountName(row).frame(maxWidth: .infinity, alignment: .leading)
-                        accountAmount(row).frame(maxWidth: .infinity, alignment: .trailing)
-                    }
                 }
             }
             .padding(.horizontal, 9).padding(.vertical, 7)
@@ -886,7 +867,6 @@ struct AccountsScreen: View {
             options = updatedOptions
             list = result
             loadedFilter = query.filter
-            if navigation.selectedID == nil { navigation.selectedID = result.rows.first?.id }
         } catch {
             guard !Task.isCancelled else { return }
             listFailed = true

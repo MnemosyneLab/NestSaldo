@@ -182,6 +182,7 @@
 "catalog.accountSaving" = "正在儲存範例…";
 "catalog.accountRetry" = "重試";
 "catalog.accountConfirm" = "確認";
+"catalog.closeDetail" = "關閉詳情";
 "catalog.ledger.closeDetail" = "關閉流水詳情";
 "catalog.ledger.search" = "搜尋帳務";
 "catalog.ledger.sample" = "範例";

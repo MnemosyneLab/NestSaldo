@@ -327,7 +327,6 @@ struct AppSidebar: View {
             accountsNavigation.filter = filter
             accountsNavigation.query = ""
             accountsNavigation.selectedID = nil
-            accountsNavigation.showCompactDetail = false
             accountsNavigation.openedDirectly = false
             accountsNavigation.firstVisibleID = nil
         }
@@ -409,7 +408,10 @@ struct AppSidebar: View {
     }
 
     private func showAccountList() {
-        navigate(.accounts) { accountsNavigation.showCompactDetail = false }
+        navigate(.accounts) {
+            accountsNavigation.selectedID = nil
+            accountsNavigation.openedDirectly = false
+        }
     }
 
     private func selectAccount(_ id: String, _ name: String) {
@@ -443,7 +445,10 @@ struct AppSidebar: View {
     }
 
     private func openChecks(_ route: ChecksRoute) {
-        navigate(.reviews) { checksNavigation.route = route }
+        navigate(.reviews) {
+            if route.section != checksNavigation.route.section { checksNavigation.reviewSelection = nil }
+            checksNavigation.route = route
+        }
     }
 
     private func openAccountReconciliation(_ account: String, _ session: String?) {
@@ -528,8 +533,8 @@ struct AppSidebar: View {
                 \.allocationTable, \.allocationNode, \.composition, \.breakdown, \.scrollSection))
         case .accounts:
             let state = accountsNavigation
-            return NavigationVisit(.accounts(state.showCompactDetail ? state.selectedID : nil, state.filter),
-                restore: navigationSnapshot(state, \.selectedID, \.showCompactDetail, \.firstVisibleID, \.query,
+            return NavigationVisit(.accounts(state.selectedID, state.filter),
+                restore: navigationSnapshot(state, \.selectedID, \.firstVisibleID, \.query,
                                             \.filter, \.groupByInstitution, \.openedDirectly, \.detailScrollID, \.cashHistoryOpen))
         case .transactions:
             let state = ledgerNavigation

@@ -139,8 +139,7 @@ struct LedgerScreen: View {
     @FocusState private var focusedActivity: String?
 
     private static let regularRecordsWidth: CGFloat = 660
-    private static let sideDetailWidth: CGFloat = 352
-    private static var detailSplitWidth: CGFloat { regularRecordsWidth + sideDetailWidth + 1 }
+    private static let detailLayout = ListDetailLayout.detailSidebar(width: 352, minimumListWidth: regularRecordsWidth)
     private var filter: LedgerFilter { navigation.filter(in: ledgerTimeZone) }
     private var query: LedgerPageState.Query { .init(filter: filter, revision: revision) }
     private var detailQuery: DetailQuery { DetailQuery(id: navigation.selection, revision: detailRevision) }
@@ -149,33 +148,10 @@ struct LedgerScreen: View {
     var body: some View {
         Group {
             if let paths {
-                GeometryReader { geometry in
-                    let showsDetail = navigation.showDetail && navigation.selection != nil
-                    let split = showsDetail && geometry.size.width >= Self.detailSplitWidth
-                    let overlay = showsDetail && !split
-                    let recordsWidth = geometry.size.width - (split ? Self.sideDetailWidth + 1 : 0)
-                    ZStack {
-                        HStack(spacing: 0) {
-                            recordsSurface(paths, compact: recordsWidth < Self.regularRecordsWidth)
-                            if split {
-                                Divider()
-                                detailSurface(compact: false)
-                                    .frame(width: Self.sideDetailWidth)
-                                    .accessibilityElement(children: .contain)
-                                    .accessibilityIdentifier("ledger-detail-pane")
-                            }
-                        }
-                        .disabled(overlay)
-                        .accessibilityHidden(overlay)
-                        .allowsHitTesting(!overlay)
-
-                        if overlay {
-                            detailSurface(compact: true)
-                                .background(Color(nsColor: .underPageBackgroundColor))
-                                .accessibilityElement(children: .contain)
-                                .accessibilityIdentifier("ledger-detail-overlay")
-                        }
-                    }
+                ListDetailView(layout: Self.detailLayout, back: detailBack, accessibilityID: "ledger-detail") { width in
+                    recordsSurface(paths, compact: width < Self.regularRecordsWidth)
+                } detail: { compact in
+                    detailSurface(compact: compact)
                 }
                 .task(id: query) { [query] in await load(paths, query: query) }
                 .task(id: detailQuery) { await loadDetail(paths, query: detailQuery) }
@@ -224,7 +200,7 @@ struct LedgerScreen: View {
     private var detailBack: PageBackAction? {
         guard navigation.showDetail && navigation.selection != nil else { return nil }
         return PageBackAction(title: strings.ledger("closeDetail"), id: "ledger-detail-back",
-                              belowWidth: Self.detailSplitWidth, closesOnEscape: true,
+                              belowWidth: Self.detailLayout.splitWidth, closesOnEscape: true,
                               replacesPageActions: true, action: closeDetail)
     }
 
@@ -495,20 +471,6 @@ struct LedgerScreen: View {
 
     private func detailSurface(compact: Bool) -> some View {
         VStack(spacing: 0) {
-            if !compact {
-                HStack {
-                    Spacer()
-                    let label = strings.ledger("closeDetail")
-                    Button(action: closeDetail) {
-                        Label(label, systemImage: "xmark").labelStyle(.iconOnly)
-                    }
-                    .keyboardShortcut(.cancelAction)
-                    .help(label)
-                    .accessibilityIdentifier("ledger-detail-close")
-                }
-                .padding(12)
-                Divider()
-            }
             if let selection = selectedDetail {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) { activityDetail(selection) }

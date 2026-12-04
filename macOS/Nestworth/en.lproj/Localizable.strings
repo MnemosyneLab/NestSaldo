@@ -182,6 +182,7 @@
 "catalog.accountSaving" = "Saving sample…";
 "catalog.accountRetry" = "Retry";
 "catalog.accountConfirm" = "Confirm";
+"catalog.closeDetail" = "Close Details";
 "catalog.ledger.closeDetail" = "Close Activity Details";
 "catalog.ledger.search" = "Search entries";
 "catalog.ledger.sample" = "Sample";

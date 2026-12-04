@@ -182,6 +182,7 @@
 "catalog.accountSaving" = "サンプルを保存中…";
 "catalog.accountRetry" = "再試行";
 "catalog.accountConfirm" = "確定";
+"catalog.closeDetail" = "詳細を閉じる";
 "catalog.ledger.closeDetail" = "取引の詳細を閉じる";
 "catalog.ledger.search" = "取引を検索";
 "catalog.ledger.sample" = "サンプル";
