@@ -142,6 +142,7 @@ if [[ "$scope" == all || "$scope" == sheet-layout ]]; then
 fi
 
 if [[ "$scope" == composition ]]; then
+    ui_test testOverviewCompositionLegendAdaptsToWindowWidth composition dark normal
     ui_test testOverviewCompositionKeepsDonutAndCopiesAllRows composition dark normal
     exit 0
 fi

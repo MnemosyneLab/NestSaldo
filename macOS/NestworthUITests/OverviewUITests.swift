@@ -1060,6 +1060,55 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testOverviewCompositionLegendAdaptsToWindowWidth() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        let window = app.windows.firstMatch
+        let scroll = app.scrollViews["overview-scroll"]
+        let donut = app.descendants(matching: .any)["catalog-category-donut-chart"].firstMatch
+        let property = app.buttons["catalog-chart-legend-property"]
+        let cash = app.buttons["catalog-chart-legend-cash"]
+        let stock = app.buttons["catalog-chart-legend-stock"]
+
+        XCTAssertTrue(scroll.waitForExistence(timeout: 10))
+
+        func revealLegend() {
+            for _ in 0..<8 where !stock.isHittable {
+                scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.78))
+                    .scroll(byDeltaX: 0, deltaY: -180)
+            }
+            XCTAssertTrue(stock.isHittable)
+            XCTAssertTrue(property.exists)
+            XCTAssertTrue(cash.exists)
+        }
+
+        func resize(to width: CGFloat, expecting expectedWidths: ClosedRange<CGFloat>) {
+            let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                .withOffset(CGVector(dx: -1, dy: 0))
+            edge.click(forDuration: 0.15, thenDragTo: edge.withOffset(CGVector(dx: width - window.frame.width, dy: 0)))
+            let actualWidth = window.frame.width
+            XCTAssertTrue(expectedWidths.contains(actualWidth), "Window width \(actualWidth) outside \(expectedWidths)")
+            revealLegend()
+        }
+
+        revealLegend()
+        XCTAssertTrue(donut.exists)
+        XCTAssertGreaterThanOrEqual(property.frame.minY - donut.frame.maxY, 18)
+        XCTAssertEqual(property.frame.minY, cash.frame.minY, accuracy: 2)
+        XCTAssertEqual(cash.frame.minY, stock.frame.minY, accuracy: 2)
+        XCTAssertGreaterThan(stock.frame.minX, cash.frame.maxX)
+
+        resize(to: 550, expecting: 500...630)
+        XCTAssertEqual(property.frame.minY, cash.frame.minY, accuracy: 2)
+        XCTAssertGreaterThan(stock.frame.minY, property.frame.maxY)
+
+        resize(to: 390, expecting: 398...450)
+        XCTAssertEqual(property.frame.minX, cash.frame.minX, accuracy: 2)
+        XCTAssertGreaterThan(cash.frame.minY, property.frame.maxY)
+        XCTAssertGreaterThan(stock.frame.minY, cash.frame.maxY)
+    }
+
+    @MainActor
     func testOverviewCompositionKeepsDonutAndCopiesAllRows() throws {
         let app = try runningApp()
         defer { app.terminate() }
