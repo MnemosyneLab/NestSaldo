@@ -37,7 +37,9 @@ enum LedgerActivityBridgeChecks {
         }
         defer { ManagementConnection.shared.close() }
         switch CommandLine.arguments[1] {
-        case "mutate": try await mutate(paths)
+        case "mutate":
+            try checkArtwork()
+            try await mutate(paths)
         case "reopen": try await reopen(paths)
         case "accounts-empty":
             let page = try await LedgerClient.page(paths, filter: LedgerFilter())
@@ -47,6 +49,29 @@ enum LedgerActivityBridgeChecks {
             print("Initialized ledger with no accounts: empty activity and form options.")
         default: throw ActivityCheckFailure(description: "Unknown Activity check.")
         }
+    }
+
+    private static func checkArtwork() throws {
+        func asset(_ kind: String, extra: String = "") throws -> String {
+            let json = """
+                {"id":"test","kind":"\(kind)","reason":"","effectiveAt":"","effectiveLocalDate":"","createdAt":"",
+                "repeatEligible":false,"repeatIneligibleReason":"","effects":[]\(extra)}
+                """
+            let activity = try JSONDecoder().decode(LedgerActivity.self, from: Data(json.utf8))
+            return LedgerActivityArtwork.assetName(for: activity)
+        }
+        try require(try asset("cash_transfer") == "LedgerAction-cash_transfer", "transfer artwork")
+        try require(try asset("fx_conversion") == "LedgerAction-fx_conversion", "FX artwork")
+        try require(try asset("position_transfer") == "LedgerAction-position_transfer", "position transfer artwork")
+        try require(try asset("money_added") == "LedgerAction-cash_in", "legacy deposit artwork")
+        try require(try asset("money_removed") == "LedgerAction-cash_out", "legacy withdrawal artwork")
+        try require(try asset("cash_balance") == "LedgerAction-cash_balance", "reconciliation cash artwork")
+        try require(try asset("future_kind") == "LedgerAction-unknown", "fallback artwork")
+        try require(try asset("reversal") == "LedgerAction-reversal", "reversal kind artwork")
+        try require(try asset("sell", extra: #","reversesActivityId":"old""#) == "LedgerAction-reversal", "linked reversal artwork")
+        try require(try asset("buy", extra: #","productContext":{"purpose":"reversal","instrumentId":"test","productKind":"test"}"#)
+                    == "LedgerAction-reversal", "product reversal artwork")
+        print("Ledger artwork: distinct transfers, aliases, reconciliation, fallback, and both reversal overrides.")
     }
 
     private static func require(_ condition: Bool, _ description: String) throws {

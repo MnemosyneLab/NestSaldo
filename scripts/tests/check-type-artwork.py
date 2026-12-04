@@ -69,3 +69,16 @@ for name in sorted(used_artwork | {"AccountType-" + code for code in account_typ
 
 print(f"Light/dark SVGs match {len(account_types)} account types, {len(asset_classes)} asset classes, "
       f"and {len(instrument_types)} instrument types with {len(used_artwork)} asset/instrument artworks.")
+
+activities = (domain / "change.go").read_text()
+activity_kinds = enum_codes(activities, "ActivityKind", "Activity")
+activity_source = (native / "LedgerActivity.swift").read_text()
+activity_artwork = swift_artwork_map(activity_source, "artworkByKind")
+legacy = {"cash_balance": "cash_balance", "money_added": "cash_in", "money_removed": "cash_out"}
+assert activity_artwork == {**{kind: kind for kind in activity_kinds}, **legacy}, activity_artwork
+ledger_assets = set(activity_artwork.values()) | {"unknown"}
+check_codes(ledger_assets, {p.stem.removeprefix("LedgerAction-") for p in catalog.glob("LedgerAction-*.imageset")},
+            "Ledger action artwork")
+for key in sorted(ledger_assets):
+    check_appearances(catalog / f"LedgerAction-{key}.imageset")
+print(f"Light/dark SVGs match {len(activity_kinds)} Go actions, cash balance, both legacy aliases, and the fallback.")

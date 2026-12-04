@@ -842,11 +842,14 @@ struct InvestmentsScreen: View {
                     AlternatingRows(activity) { item in
                         Divider().opacity(0.6)
                         Button { openLedger(instrumentID, item.id) } label: {
-                            DetailFactRow(label: strings.ledgerLabel("kind", item.kind)) {
-                                HStack(spacing: 7) {
-                                    Text(strings.civilDate(item.effectiveLocalDate))
-                                        .monospacedDigit().foregroundStyle(.secondary)
-                                    Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                            HStack(spacing: 8) {
+                                LedgerActivityIcon(activity: item)
+                                DetailFactRow(label: strings.ledgerLabel("kind", item.kind)) {
+                                    HStack(spacing: 7) {
+                                        Text(strings.civilDate(item.effectiveLocalDate))
+                                            .monospacedDigit().foregroundStyle(.secondary)
+                                        Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                                    }
                                 }
                             }
                             .contentShape(.rect)
