@@ -8,7 +8,7 @@ struct MaintenanceQuotes<Intro: View>: View {
     let strings: AppLocalization
     let showsFX: Bool
     @Binding var query: String
-    @Binding var scrollID: String?
+    @Binding var scrollOffset: CGFloat
     @Binding var selection: MarketTarget?
     var manualPrefill: MaintenanceIssue? = nil
     let onRefresh: () -> Void
@@ -21,7 +21,7 @@ struct MaintenanceQuotes<Intro: View>: View {
     @State private var directSelection = false
 
     var body: some View {
-        MaintenancePageScroll(position: $scrollID, accessibilityID: "maintenance-market-list") {
+        MaintenancePageScroll(offset: $scrollOffset, accessibilityID: "maintenance-market-list") {
             intro().padding(.bottom, 12).id("maintenance-intro")
             controls.padding(.bottom, 10).id("maintenance-market-controls")
             if let catalog {

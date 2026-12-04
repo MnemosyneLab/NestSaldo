@@ -1117,6 +1117,50 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testMaintenanceMarketRestoresSeparateSearchesAndBackPosition() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.activate()
+        app.buttons["sidebar-maintenance"].click()
+
+        let instruments = app.buttons["maintenance-tabs-instruments"]
+        let fx = app.buttons["maintenance-tabs-fx"]
+        let search = app.textFields["maintenance-market-search"]
+        XCTAssertTrue(instruments.waitForExistence(timeout: 8))
+        instruments.click()
+        XCTAssertTrue(search.waitForExistence(timeout: 8))
+        search.click()
+        search.typeText("Synthetic unpriced")
+
+        fx.click()
+        XCTAssertTrue(app.buttons["maintenance-add-fx"].waitForExistence(timeout: 8))
+        XCTAssertTrue((search.value as? String ?? "").isEmpty)
+        search.click()
+        search.typeText("USD")
+        instruments.click()
+        XCTAssertEqual(search.value as? String, "Synthetic unpriced")
+        fx.click()
+        XCTAssertEqual(search.value as? String, "USD")
+        instruments.click()
+
+        let list = app.scrollViews["maintenance-market-list"]
+        let row = list.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic unpriced equity 10")).firstMatch
+        let point = list.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.72))
+        for _ in 0..<4 where !row.isHittable { point.scroll(byDeltaX: 0, deltaY: -180) }
+        XCTAssertTrue(row.isHittable)
+        app.buttons["sidebar-overview"].click()
+        app.buttons["navigation-back"].click()
+        XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 8))
+
+        let later = list.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic unpriced equity 15")).firstMatch
+        for _ in 0..<4 where !later.isHittable { point.scroll(byDeltaX: 0, deltaY: -180) }
+        XCTAssertTrue(later.isHittable)
+        app.buttons["sidebar-overview"].click()
+        app.buttons["navigation-back"].click()
+        XCTAssertTrue(later.wait(for: \.isHittable, toEqual: true, timeout: 8))
+    }
+
+    @MainActor
     func testMaintenanceRepairProgressLivesInHealthTab() throws {
         let app = try runningApp()
         defer { app.terminate() }

@@ -151,6 +151,7 @@ fi
 if [[ "$scope" == maintenance-scroll ]]; then
     ui_test testMaintenanceWorkRowsStayTogetherWhenScrolling maintenance-scroll light normal
     ui_test testMaintenanceTabsScrollTheWholePage maintenance-scroll light short
+    ui_test testMaintenanceMarketRestoresSeparateSearchesAndBackPosition maintenance-scroll light short
     ui_test testMaintenanceRepairProgressLivesInHealthTab maintenance-snapshot light normal
     exit 0
 fi

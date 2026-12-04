@@ -1,19 +1,50 @@
 import SwiftUI
 
 struct MaintenancePageScroll<Content: View>: View {
-    @Binding var position: String?
+    @Binding var offset: CGFloat
+    @State private var viewport: ScrollPosition
+    @State private var measuredOffset: CGFloat = 0
+    @State private var correctedAfterLayout = false
     let accessibilityID: String
-    var pinnedViews: PinnedScrollableViews = []
-    @ViewBuilder var content: () -> Content
+    let pinnedViews: PinnedScrollableViews
+    let content: () -> Content
+
+    init(offset: Binding<CGFloat>, accessibilityID: String, pinnedViews: PinnedScrollableViews = [],
+         @ViewBuilder content: @escaping () -> Content) {
+        _offset = offset
+        _viewport = State(initialValue: ScrollPosition(y: offset.wrappedValue))
+        self.accessibilityID = accessibilityID
+        self.pinnedViews = pinnedViews
+        self.content = content
+    }
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: pinnedViews, content: content)
-                .scrollTargetLayout()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(MainPageLayout.inset)
         }
-        .scrollPosition(id: $position)
+        .scrollPosition($viewport)
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            max(0, geometry.contentOffset.y + geometry.contentInsets.top)
+        } action: { previous, value in
+            measuredOffset = value
+            // Initial layout and programmatic scrolls must not overwrite a visit.
+            if viewport.isPositionedByUser {
+                correctedAfterLayout = false
+                offset = value
+            } else if !correctedAfterLayout, abs(previous - offset) < 0.5, abs(value - offset) >= 0.5 {
+                // The lazy stack can correct its estimated size after reaching
+                // the restored point. Reapply once using that updated layout.
+                correctedAfterLayout = true
+                viewport.scrollTo(y: offset)
+            }
+        }
+        .onChange(of: offset) { _, value in
+            guard value != measuredOffset else { return }
+            correctedAfterLayout = false
+            viewport.scrollTo(y: value)
+        }
         .scrollEdgeEffectStyle(.hard, for: .top)
         .accessibilityIdentifier(accessibilityID)
     }
@@ -61,6 +92,11 @@ final class MaintenanceNavigation: ObservableObject {
 
     enum Severity: String, CaseIterable { case all, blocking, warning, info }
 
+    struct MarketList {
+        var query = ""
+        var scrollOffset: CGFloat = 0
+    }
+
     struct SnapshotRun {
         let plan: SnapshotReview
         var nextChunk = 0
@@ -75,12 +111,11 @@ final class MaintenanceNavigation: ObservableObject {
     @Published var tab = Tab.health
     @Published var severity = Severity.all
     @Published var healthQuery = ""
-    @Published var healthScrollID: String?
+    @Published var healthScrollOffset: CGFloat = 0
     @Published var healthDateRange: WealthHistoryRange?
     @Published var includeRelated = false
-    @Published var marketQuery = ""
-    @Published var instrumentScrollID: String?
-    @Published var fxScrollID: String?
+    @Published var instrumentList = MarketList()
+    @Published var fxList = MarketList()
     @Published var marketTarget: MarketTarget?
     @Published var marketFocus: MaintenanceIssue?
     @Published private(set) var marketHistory: MarketHistoryDestination?
@@ -404,9 +439,9 @@ struct MaintenanceScreen: View {
             .padding(MainPageLayout.inset)
         } else {
             let showsFX = navigation.tab == .fx
+            let list = showsFX ? $navigation.fxList : $navigation.instrumentList
             MaintenanceQuotes(catalog: navigation.catalog, loading: navigation.readingCatalog, failed: navigation.catalogFailed,
-                              paths: paths, strings: strings, showsFX: showsFX, query: $navigation.marketQuery,
-                              scrollID: showsFX ? $navigation.fxScrollID : $navigation.instrumentScrollID,
+                              paths: paths, strings: strings, showsFX: showsFX, query: list.query, scrollOffset: list.scrollOffset,
                               selection: $navigation.marketTarget, manualPrefill: navigation.marketFocus,
                               onRefresh: { navigation.refresh(paths) }, onReview: onReview, onSaved: onSaved) {
                 tabPicker
@@ -519,7 +554,7 @@ struct MaintenanceScreen: View {
 
     private func healthTable(_ paths: LedgerPaths) -> some View {
         let sections = issueSections
-        return MaintenancePageScroll(position: $navigation.healthScrollID, accessibilityID: "maintenance-issues",
+        return MaintenancePageScroll(offset: $navigation.healthScrollOffset, accessibilityID: "maintenance-issues",
                                      pinnedViews: .sectionHeaders) {
             healthIntro(paths).padding(.bottom, 12).id(Self.healthIntroID)
             healthFilters.padding(.bottom, 9).id("maintenance-health-filters")
@@ -784,7 +819,7 @@ struct MaintenanceScreen: View {
     }
 
     private func showHealthProgress() {
-        navigation.healthScrollID = Self.healthIntroID
+        navigation.healthScrollOffset = 0
         navigation.tab = .health
     }
 
