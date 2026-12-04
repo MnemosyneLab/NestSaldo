@@ -93,5 +93,5 @@ The script targets Apple silicon and defaults to macOS 27.0. It writes
 `libnestworth.a` and the cgo-generated `libnestworth.h` to the output directory.
 The Xcode target runs the same script in DerivedData with its deployment
 target. Swift imports the checked-in public header.
-The native [QA workflow](../docs/development.md#native-overview-qa) includes
+The native [QA workflow](../docs/native/qa.md#native-overview-qa) includes
 the C client tests and the Swift and macOS UI tests.

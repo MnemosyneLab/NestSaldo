@@ -3,6 +3,9 @@
 Read [architecture](docs/architecture.md) before changing the boundaries between
 Swift, C and Go. See [backend provenance](backend/README.md) for the source
 baseline and the included synthetic fixtures.
+Use the [documentation index](docs/README.md) for current native workflows
+and [local development](docs/development.md) for QA setup. For packaging or
+distribution changes, consult the [first-release checklist](docs/release.md).
 
 - Keep financial rules, exact decimal amounts and persistence in Go. Preserve
   date semantics, data provenance and transaction boundaries for the native
@@ -24,6 +27,7 @@ baseline and the included synthetic fixtures.
   decoding.
 - Use synthetic ledgers and explicitly isolated settings and database paths
   for development and QA. Keep user data and generated artifacts out of Git.
+  Follow the [native QA recipes](docs/native/qa.md) when checking app behavior.
 - On every Mac, run one Nestworth QA instance at a time. Verify the QA bundle
   ID, path and process ownership before launch or cleanup. After each case,
   including a failure, retry or interruption, close the run's QA process and

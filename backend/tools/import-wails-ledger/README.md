@@ -2,13 +2,14 @@
 
 Run the standalone command using the Go version in [backend/go.mod](../../go.mod).
 The command and its tests are opt-in through the `wailsledgerimport` build tag.
-Ordinary backend package discovery skips the tool. The entire directory can be
-removed when migration is complete. The CLI runs locally on macOS and Linux.
+Ordinary backend package discovery skips the tool. The CLI runs locally on
+macOS and Linux from a NestworthUI checkout. Run the commands below from the
+repository root.
 
 ```sh
 cd backend/tools/import-wails-ledger
-go run -tags wailsledgerimport . --source "/path/to/wails.sqlite" --check
-go run -tags wailsledgerimport . --source "/path/to/wails.sqlite" --output "/path/to/new-native-import"
+GOWORK=off go run -mod=readonly -tags=wailsledgerimport . --source "/path/to/wails.sqlite" --check
+GOWORK=off go run -mod=readonly -tags=wailsledgerimport . --source "/path/to/wails.sqlite" --output "/path/to/new-native-import"
 ```
 
 Use a trusted Wails SQLite file. The safest input is `database.sqlite` from a
@@ -39,14 +40,15 @@ the onboarding screen and select `ledger.nestworthui-backup`. Follow the native
 restore preview and confirmation. Compare the household, currency, balances,
 positions and dates against Wails before continuing work in native Nestworth.
 The converter leaves any existing native ledger in place. The native app's
-**Settings → Restore from Backup…** flow replaces a ledger after explicit
+**Settings → Local Data → Restore from Backup…** flow replaces a ledger after explicit
 confirmation. Make a native backup first if using that flow.
 
 After restore, the native app rotates its financial tracking epoch and marks
 review publication pending. Review rules, suppressions, and episode handling
-follow the restored ledger. At this baseline, refreshing review projections
-is available through the Go backend and the `refresh_investment_reviews` MCP
-operation. The macOS interface has no Investment Review screen at this baseline.
+follow the restored ledger. Open **Tasks & checks → Investment Review** to
+inspect rules, coverage and alerts. See
+[native backup and restore](../../../docs/install.md#back-up-and-restore)
+for reopening and external MCP authorization after recovery.
 
 ## Ledger formats and tested revisions
 

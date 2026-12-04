@@ -24,12 +24,17 @@ the listener. The C ABI also offers a read-only handle for portfolio inspection.
 
 The Go baseline lives directly in this repository and evolves here. Its
 provenance and import scope are recorded in the [backend README](../backend/README.md).
-Use isolated synthetic data for native development. The native ledger uses SQLite schema 2 and retains its native application ID.
+
+## Storage and recovery
+
+The native ledger uses SQLite schema 2 and application ID `0x4e575549`
+(`NWUI`). The app stores the ledger and preferences in separate files, using
+its bundle ID under Application Support when no paths are supplied.
 Opening a schema-1 ledger upgrades it in a single verified transaction. Managed
-product terms move to product_access_terms. The native restore flow verifies a
+product terms move to `product_access_terms`. The native restore flow verifies a
 schema-1 archive and upgrades its private staging copy before installation.
 Retain the original archive if you need its historical data. New backups use
-schema 2 and the existing native archive format.
+schema 2 and native archive format 2.
 
 A native backup includes the SQLite configuration and its provider credentials.
 On restore, the native host preserves the verified archive and safety copy.
@@ -38,3 +43,7 @@ MCP listener authorization from that ledger. Provider keys and operation
 receipts follow the restored data. External MCP stays disabled after restore. Settings independently manages the
 client authorization and the local listener. Ordinary restarts honor the saved
 listener preference and authorization.
+
+See [installation and maintenance](install.md) for recovery steps and the
+[standalone importer](../backend/tools/import-wails-ledger/README.md) for
+the Wails schema and conversion contract.

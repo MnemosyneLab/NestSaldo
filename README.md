@@ -1,32 +1,88 @@
-# NestworthUI
+<p align="center">
+  <img src="macOS/Nestworth/Assets.xcassets/BrandMark.imageset/logo-mark.png" width="88" alt="Nestworth logo">
+</p>
 
-NestworthUI is the repository for the next native macOS version of Nestworth.
-On first launch, create a household ledger or restore a local NestworthUI backup.
-An initialized ledger opens in the native sidebar and portfolio overview.
-The app also provides accounts, ledger activity, investments, analysis, data
-maintenance and Directory. Settings controls presentation, market data, local
-backup and restore, diagnostics and external MCP.
-The QA launcher supplies an isolated ledger for the Go backend.
+<h1 align="center">Nestworth</h1>
 
-| Directory | Contents |
-| --- | --- |
-| [macOS/](macOS/) | SwiftUI and AppKit application source directory |
-| [bridge/](bridge/) | C ABI headers and interoperability layer |
-| [backend/](backend/) | Independent copy of the NestworthGo backend with its tests and fixtures |
-| [docs/](docs/) | Architecture, development guide and native feature notes |
-| [scripts/](scripts/) | Build, isolated QA and test helpers |
-| [skills/nestworth/](skills/nestworth/) | Nestworth Skill for the local MCP server |
+<p align="center">
+  A local-first household finance app for Mac.<br>
+  Track what you own and owe, and see how your net worth changes over time.
+</p>
 
-Run the [native overview QA workflow](docs/development.md#native-overview-qa)
-with an isolated synthetic ledger.
-See [architecture](docs/architecture.md), [local development](docs/development.md)
-[native feature notes](docs/README.md), and [backend provenance](backend/README.md).
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#build-from-source">Build from source</a> ·
+  <a href="#move-from-nestworthgo">Move from NestworthGo</a> ·
+  <a href="docs/README.md">Documentation</a>
+</p>
 
-See [contributing](CONTRIBUTING.md) for changes and issue reports, and the
-[changelog](CHANGELOG.md) for project updates.
+<p align="center">
+  <img src="docs/assets/screenshots/overview.webp" width="100%" alt="Nestworth Overview showing household net worth, assets, liabilities, valuation coverage and a net worth trend with a provisional estimate">
+</p>
+<p align="center">
+  <sub>Captured in the native macOS app with a synthetic household ledger.</sub>
+</p>
 
-## Local development files
+## What you can do
 
-Use `.local/` under the repository root for synthetic ledgers, settings and
-other per-machine files. Keep shared Xcode schemes, Swift package lockfiles
-and Zed project settings with the project when added.
+- **See the household balance sheet.** View assets, liabilities and net worth
+  across accounts, currencies and household members. Inspect how prices and
+  exchange rates contributed to a current or historical value.
+- **Keep a ledger and track investments.** Record cash movements, transfers,
+  debt payments, trades and dividends. Inspect linked effects, reconcile
+  accounts and review investment alerts and upcoming actions.
+- **Understand what changed.** Compare dates in Wealth History and explore
+  Asset Changes and Return Analysis. Data Maintenance helps you find missing
+  prices and FX rates and review repairs.
+- **Keep control of your data.** Core ledger work uses local SQLite and runs
+  without an account. Create and restore local backups, configure market data
+  sources and optionally connect a local MCP client.
+
+<table>
+  <tr>
+    <th>Accounts</th>
+    <th>Ledger activity</th>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/assets/screenshots/account-detail.webp" width="100%" alt="Accounts grouped by institution, with the selected brokerage account's valuation, cash balance and investment positions"></td>
+    <td width="50%"><img src="docs/assets/screenshots/ledger-activity.webp" width="100%" alt="Ledger activity grouped by date, showing a grocery withdrawal and a savings deposit for the same account"></td>
+  </tr>
+</table>
+
+## Install
+
+Nestworth targets **Apple silicon (arm64) and macOS 27.0 or later**. The first
+public native release is in preparation. Build locally to try the app, and
+see the [installation guide](docs/install.md) for first launch, backup and
+upgrade instructions.
+
+## Build from source
+
+Install full Xcode 27.2, Python 3 and the Go version pinned in
+[`backend/go.mod`](backend/go.mod). On an Apple silicon Mac, run:
+
+```sh
+git clone https://github.com/MnemosyneLab/NestworthUI.git
+cd NestworthUI
+export GO_EXECUTABLE="$(command -v go)"
+scripts/build/macos-build package
+open dist/Nestworth.app
+```
+
+The packager builds a local ad hoc signed Release app. Use the
+[development guide](docs/development.md) to run the separate QA app with
+synthetic data.
+
+## Move from NestworthGo
+
+Use the [standalone Wails ledger importer](backend/tools/import-wails-ledger/README.md)
+to convert a supported NestworthGo SQLite ledger into a native backup. Keep
+your original Wails backup and review the migration report before restoring
+the new archive.
+
+## Project resources
+
+- [Documentation](docs/README.md) covers installation, development, architecture and release readiness.
+- [Changelog](CHANGELOG.md) tracks unreleased native changes.
+- [Contributing](CONTRIBUTING.md) describes how to make changes and report issues.
+- [MIT license](LICENSE).

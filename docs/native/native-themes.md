@@ -1,6 +1,6 @@
 # Native themes
 
-Wails applies independent appearance and accent preferences in `frontend/src/hooks/useTheme.ts`. Its chart theme reads separate tokens for ordinary series, labels, gridlines and financial status. The native app keeps that role separation through SwiftUI environment values and system controls.
+Native controls and charts use shared SwiftUI theme roles.
 
 ## Settings and compatibility
 
