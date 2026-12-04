@@ -1089,7 +1089,9 @@ final class OverviewUITests: XCTestCase {
         for key in assetKeys {
             XCTAssertTrue(app.descendants(matching: .any)["overview-composition-row-" + key].firstMatch.exists)
         }
-        label(app, "overview-composition-row-etf", contains: "Provisional")
+        let etfRow = app.descendants(matching: .any)["overview-composition-row-etf"].firstMatch
+        XCTAssertFalse(etfRow.label.contains("Provisional"))
+        XCTAssertFalse((app.buttons["catalog-chart-legend-etf"].value as? String ?? "").contains("Provisional"))
         label(app, "overview-composition-row-collectible", contains: "0.0001")
         label(app, "overview-composition-row-collectible", contains: "0.000037%")
         label(app, "overview-composition-row-receivable", contains: "0.00%")
@@ -1121,6 +1123,7 @@ final class OverviewUITests: XCTestCase {
         XCTAssertEqual(actual.split(separator: "\n").count, assetKeys.count + 1)
         XCTAssertTrue(actual.hasPrefix("Category\tAmount\tShare\t"))
         XCTAssertTrue(actual.contains("0.0001 CNY\t0.000037%"))
+        XCTAssertFalse(actual.contains("Provisional"))
 
         let window = app.windows.firstMatch
         if copy.frame.midY > window.frame.midY {

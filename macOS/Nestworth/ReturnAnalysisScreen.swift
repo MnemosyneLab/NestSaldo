@@ -469,13 +469,15 @@ struct ReturnAnalysisScreen: View {
                         headlineMetric(strings.performance("returnRate"), strings.performanceRate(summary.returnRate),
                                        help: summary.returnRate, detail: rateDetail, id: "rate")
                         headlineMetric(strings.performance("returnAmount"), strings.assetAmount(summary.returnAmount, signed: true),
-                                       help: exact(summary.returnAmount), detail: amountDetail, id: "amount")
+                                       help: exact(summary.returnAmount), detail: amountDetail, id: "amount",
+                                       font: .financialAmount(.title2), tone: MoneyText.changeTone(summary.returnAmount))
                     }
                     VStack(alignment: .leading, spacing: 9) {
                         compactMetric(strings.performance("returnRate"), strings.performanceRate(summary.returnRate),
                                       help: summary.returnRate, detail: rateDetail, id: "rate")
                         compactMetric(strings.performance("returnAmount"), strings.assetAmount(summary.returnAmount, signed: true),
-                                      help: exact(summary.returnAmount), detail: amountDetail, id: "amount")
+                                      help: exact(summary.returnAmount), detail: amountDetail, id: "amount",
+                                      tone: MoneyText.changeTone(summary.returnAmount))
                     }
                 }
                 HStack(spacing: 6) {
@@ -553,10 +555,11 @@ struct ReturnAnalysisScreen: View {
         }
     }
 
-    private func headlineMetric(_ name: String, _ value: String, help: String?, detail: String?, id: String) -> some View {
+    private func headlineMetric(_ name: String, _ value: String, help: String?, detail: String?, id: String,
+                                font: Font = .title2.weight(.semibold).monospacedDigit(), tone: ProductTone? = nil) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(name).font(.callout).foregroundStyle(.secondary)
-            Text(value).font(.title2.weight(.semibold)).monospacedDigit()
+            Text(value).font(font).financialValueTone(tone)
                 .help(help ?? detail ?? name)
                 .textSelection(.enabled)
             if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
@@ -567,9 +570,10 @@ struct ReturnAnalysisScreen: View {
         .accessibilityIdentifier("return-analysis-" + id)
     }
 
-    private func compactMetric(_ name: String, _ value: String, help: String?, detail: String?, id: String) -> some View {
+    private func compactMetric(_ name: String, _ value: String, help: String?, detail: String?, id: String,
+                               tone: ProductTone? = nil) -> some View {
         LabeledContent {
-            Text(value).font(.headline).monospacedDigit().help(help ?? detail ?? name)
+            Text(value).font(.headline).monospacedDigit().financialValueTone(tone).help(help ?? detail ?? name)
         } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(name)

@@ -1,6 +1,31 @@
 import Foundation
 import SwiftUI
 
+extension Font {
+    static func financialAmount(_ style: TextStyle) -> Font {
+        .system(style, design: .serif, weight: .semibold).monospacedDigit()
+    }
+
+    static func financialAmount(size: CGFloat, weight: Weight) -> Font {
+        .system(size: size, weight: weight, design: .serif).monospacedDigit()
+    }
+}
+
+private struct FinancialValueTone: ViewModifier {
+    let tone: ProductTone?
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(tone?.color(in: colorScheme) ?? Color.primary)
+    }
+}
+
+extension View {
+    func financialValueTone(_ tone: ProductTone?) -> some View {
+        modifier(FinancialValueTone(tone: tone))
+    }
+}
+
 enum MoneyText {
     // Position currency marks consistently even when the configured grouping
     // separator is a space. Currency marks and the value stay together.
@@ -47,6 +72,15 @@ enum MoneyText {
     static func direction(of amount: String) -> Int {
         guard let digits = Digits(amount), !digits.isZero else { return 0 }
         return digits.negative ? -1 : 1
+    }
+
+    static func changeTone(_ amount: Money?) -> ProductTone? {
+        guard let amount else { return nil }
+        switch direction(of: amount.amount) {
+        case 1: return .success
+        case -1: return .loss
+        default: return nil
+        }
     }
 
     static func format(_ amount: String, currency: String, strings: AppLocalization = AppLocalization(.english)) -> String {

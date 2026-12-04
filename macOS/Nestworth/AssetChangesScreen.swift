@@ -475,7 +475,8 @@ struct AssetChangesScreen: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(label).foregroundStyle(.secondary).font(.callout)
             Text(strings.assetAmount(amount, signed: signed))
-                .font((prominent ? Font.title2 : .title3).weight(.semibold)).monospacedDigit()
+                .font(.financialAmount(prominent ? .title2 : .title3))
+                .financialValueTone(signed ? MoneyText.changeTone(amount) : nil)
             if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
         }
         .fixedSize(horizontal: true, vertical: false)
@@ -488,6 +489,7 @@ struct AssetChangesScreen: View {
                                signed: Bool = false, id: String) -> some View {
         LabeledContent {
             Text(strings.assetAmount(value, signed: signed)).font(.headline).monospacedDigit()
+                .financialValueTone(signed ? MoneyText.changeTone(value) : nil)
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label)

@@ -505,10 +505,12 @@ struct WealthHistoryScreen: View {
         ForEach(WealthHistoryMetric.allCases) { metric in
             let value = metric.coverage(in: day.displayValuation)
             let amount = historyAmount(metric.amount(in: day.totals), valuation: value, currency: day.currency)
+            let tone: ProductTone? = metric == .liabilities && value.amount != nil ? .loss : nil
             if large {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(strings.history(metric.titleKey)).font(.callout).foregroundStyle(.secondary)
-                    Text(amount).font((metric == .netWorth ? Font.title2 : .title3).weight(.semibold)).monospacedDigit()
+                    Text(amount).font(.financialAmount(metric == .netWorth ? .title2 : .title3))
+                        .financialValueTone(tone)
                         .fixedSize(horizontal: true, vertical: false)
                     if let qualifier = qualifier(value, metric: metric) {
                         Text(qualifier).font(.caption).foregroundStyle(.secondary)
@@ -520,7 +522,7 @@ struct WealthHistoryScreen: View {
             } else {
                 LabeledContent(strings.history(metric.titleKey)) {
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(amount).font(.headline.monospacedDigit())
+                        Text(amount).font(.headline.monospacedDigit()).financialValueTone(tone)
                         if let qualifier = qualifier(value, metric: metric) {
                             Text(qualifier).font(.caption).foregroundStyle(.secondary)
                         }

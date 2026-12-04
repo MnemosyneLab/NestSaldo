@@ -152,6 +152,17 @@ enum OverviewBreakdownDimension: String, CaseIterable {
         case .group: return LedgerAccountFilter(groupId: key)
         }
     }
+
+    @MainActor
+    func artwork(for item: OverviewBreakdown) -> EntityIcon.Artwork {
+        let kind: DirectoryIcons.Kind = switch self {
+        case .institution: .directory(.institution, id: item.key)
+        case .accountType: .account(type: item.key)
+        case .member: .directory(.member, id: item.key)
+        case .group: .directory(.group, id: item.key)
+        }
+        return DirectoryIcons.artwork(item.iconKey ?? "", kind: kind)
+    }
 }
 
 struct OverviewScreen: View {
@@ -300,7 +311,8 @@ struct OverviewScreen: View {
     }
 
     private func metric(_ title: AppText, _ value: Valuation, id: String, prominent: Bool = false) -> some View {
-        MetricCard(title: strings.text(title), value: value, id: id, prominent: prominent, strings: strings)
+        MetricCard(title: strings.text(title), value: value, id: id, prominent: prominent, strings: strings,
+                   tone: title == .liabilities && value.amount != nil ? .loss : nil)
     }
 
     private func completeness(_ overview: Overview) -> some View {
@@ -313,7 +325,8 @@ struct OverviewScreen: View {
             Text(copy(trend?.change == nil && value != nil ? "estimatedChange" : "periodChange"))
                 .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
             Text(value?.display(strings) ?? strings.text(.notAvailableMark))
-                .font(.title2.weight(.semibold)).monospacedDigit()
+                .font(.financialAmount(.title2))
+                .financialValueTone(MoneyText.changeTone(value))
                 .accessibilityIdentifier("overview-period-change")
             if let trend, let from = trend.startDate, let to = trend.endDate {
                 Text(dateLabel(from, to)).font(.caption).foregroundStyle(.secondary)
@@ -538,21 +551,16 @@ struct OverviewScreen: View {
         -> [ChartDataColumn] {
         [
             .init(title: strings.text(.assets), values: Dictionary(uniqueKeysWithValues: rows.compactMap { row in
-                points[row.id].map { (row.id, valuationText($0.displayValuation.assets)) }
+                points[row.id].map { (row.id, trendAmountText($0.displayValuation.assets)) }
             })),
             .init(title: strings.text(.liabilities), values: Dictionary(uniqueKeysWithValues: rows.compactMap { row in
-                points[row.id].map { (row.id, valuationText($0.displayValuation.liabilities)) }
+                points[row.id].map { (row.id, trendAmountText($0.displayValuation.liabilities)) }
             })),
         ]
     }
 
-    private func valuationText(_ value: Valuation) -> String {
-        guard let amount = value.amount else { return strings.text(.notAvailableMark) }
-        let formatted = amount.display(strings)
-        if let qualifier = value.qualifier {
-            return strings.text(.joinedDetails, formatted, strings.text(qualifier))
-        }
-        return formatted
+    private func trendAmountText(_ valuation: Valuation) -> String {
+        valuation.amount?.display(strings) ?? strings.text(.notAvailableMark)
     }
 
     private func trendRange(_ trend: NetWorthTrend?) -> WealthHistoryRange? {
@@ -597,7 +605,9 @@ struct OverviewScreen: View {
                     copy("by." + $0.rawValue)
                 }
                 Text(copy("assetsByHint")).font(.caption).foregroundStyle(.secondary)
-                let items = navigation.breakdown.items(overview)
+                let dimension = navigation.breakdown
+                let items = dimension.items(overview)
+                let seriesIndices = Dictionary(uniqueKeysWithValues: items.enumerated().map { ($0.element.id, $0.offset) })
                 let values = items.compactMap { breakdownCoordinate($0) }
                 let lower = min(0, values.min() ?? 0)
                 let upper = lower < 0 ? max(0, values.max() ?? 0) : values.reduce(0, +)
@@ -605,18 +615,21 @@ struct OverviewScreen: View {
                     Text(strings.text(.compositionEmpty)).foregroundStyle(.secondary)
                 }
                 AlternatingRows(items) { item in
-                    let label = breakdownLabel(item, dimension: navigation.breakdown)
+                    let label = breakdownLabel(item, dimension: dimension)
+                    let artwork = dimension.artwork(for: item)
+                    let color = palette.donutSeries(seriesIndices[item.id, default: 0])
                     let coordinate = breakdownCoordinate(item)
                     let bar = lower < upper ? coordinate.map { (zero: -lower / (upper - lower),
                                                                  end: ($0 - lower) / (upper - lower)) } : nil
-                    if let filter = navigation.breakdown.filter(item.key) {
-                        Button { openAccounts(filter) } label: {
-                            breakdownRow(label, item, overview.currency, bar: bar, hasLink: true)
-                        }
+                    let filter = dimension.filter(item.key)
+                    let row = breakdownRow(label, item, overview.currency, artwork: artwork, color: color,
+                                           bar: bar, hasLink: filter != nil)
+                    if let filter {
+                        Button { openAccounts(filter) } label: { row }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("overview-breakdown-\(item.id)")
                     } else {
-                        breakdownRow(label, item, overview.currency, bar: bar, hasLink: false)
+                        row
                     }
                 }
             }
@@ -640,6 +653,7 @@ struct OverviewScreen: View {
     }
 
     private func breakdownRow(_ label: String, _ item: OverviewBreakdown, _ currency: String,
+                              artwork: EntityIcon.Artwork, color: Color,
                               bar: (zero: Double, end: Double)?, hasLink: Bool) -> some View {
         let hasValue = item.hasKnownValue != false
         let unavailable = strings.text(.notAvailableMark)
@@ -648,6 +662,7 @@ struct OverviewScreen: View {
         let qualifier: AppText? = !hasValue ? .unavailable : (item.missingCount ?? 0) > 0 ? .knownAmount : nil
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
+                EntityIcon(artwork: artwork, size: 24)
                 Text(label).lineLimit(1).help(label)
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 2) {
@@ -665,7 +680,7 @@ struct OverviewScreen: View {
                     ZStack(alignment: .leading) {
                         Capsule().fill(.quaternary)
                         Capsule()
-                            .fill(palette.series.opacity(qualifier == nil ? 1 : 0.60))
+                            .fill(color.opacity(qualifier == nil ? 1 : 0.60))
                             .frame(width: width * abs(bar.end - bar.zero))
                             .offset(x: width * min(bar.end, bar.zero))
                         if bar.zero > 0 && bar.zero < 1 {

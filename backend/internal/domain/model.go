@@ -745,6 +745,7 @@ type BreakdownItem struct {
 	ShareBPS            int
 	ClassificationBasis ClassificationBasis
 	OverviewCoverage    OverviewBreakdownCoverage `json:"-"`
+	OverviewIconKey     string                    `json:"-"`
 }
 
 // OverviewCategory is an exact, coverage-aware category on one side of the overview.

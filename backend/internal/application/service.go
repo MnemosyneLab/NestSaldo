@@ -1333,18 +1333,29 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 	memberLabels := map[string]string{}
 	institutionLabels := map[string]string{}
 	groupLabels := map[string]string{}
+	memberIcons := map[string]string{}
+	institutionIcons := map[string]string{}
+	groupIcons := map[string]string{}
+	accountTypeIcons := map[string]string{}
 	instruments := map[domain.InstrumentID]domain.Instrument{}
 	for _, instrument := range snapshot.Instruments {
 		instruments[instrument.ID] = instrument
 	}
 	for _, current := range snapshot.Members {
 		memberLabels[current.ID.String()] = current.Name
+		if current.IconKey != nil {
+			memberIcons[current.ID.String()] = *current.IconKey
+		}
 	}
 	for _, current := range snapshot.Institutions {
 		institutionLabels[current.ID.String()] = current.Name
+		institutionIcons[current.ID.String()] = current.DisplayIconKey()
 	}
 	for _, current := range snapshot.Groups {
 		groupLabels[current.ID.String()] = current.Name
+		if current.IconKey != nil {
+			groupIcons[current.ID.String()] = *current.IconKey
+		}
 	}
 	for _, valuation := range valuations {
 		if !domain.AccountEligibleForNetWorth(valuation.Account) {
@@ -1436,6 +1447,7 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 		group.add(groupKey, value, coverage)
 		typeKey := valuation.Account.AccountType.String()
 		accountType.add(typeKey, value, coverage)
+		accountTypeIcons[typeKey] = domain.DefaultAccountIcon(valuation.Account.AccountType)
 	}
 	sortMissing(result.MissingInputs)
 	result.MissingInputs = deduplicateMissing(result.MissingInputs)
@@ -1450,10 +1462,10 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 	result.DebtCategories = debtCategories.finish()
 	result.AssetsByType = makeBreakdown(assetsByType, result.Assets)
 	result.LiabilitiesByType = makeBreakdown(liabilitiesByType, result.Liabilities)
-	result.ByMember = member.finish(result.Assets, memberLabels)
-	result.ByInstitution = institution.finish(result.Assets, institutionLabels)
-	result.ByGroup = group.finish(result.Assets, groupLabels)
-	result.ByAccountType = accountType.finish(result.Assets, nil)
+	result.ByMember = member.finish(result.Assets, memberLabels, memberIcons)
+	result.ByInstitution = institution.finish(result.Assets, institutionLabels, institutionIcons)
+	result.ByGroup = group.finish(result.Assets, groupLabels, groupIcons)
+	result.ByAccountType = accountType.finish(result.Assets, nil, accountTypeIcons)
 	if err := s.attachOverviewHeadlines(ctx, snapshot, &result); err != nil {
 		return domain.OverviewResult{}, err
 	}

@@ -50,7 +50,8 @@ struct AssetChangesInspector: View {
                 LazyVStack(alignment: .leading, spacing: 13) {
                     LabeledContent(strings.asset("contribution")) {
                         Text(strings.assetAmount(item.amount, signed: true))
-                            .font(.title3.weight(.semibold)).monospacedDigit()
+                            .font(.financialAmount(.title3))
+                            .financialValueTone(MoneyText.changeTone(item.amount))
                     }
                     if let result {
                         details(result)

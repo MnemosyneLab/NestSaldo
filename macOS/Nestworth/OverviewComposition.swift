@@ -20,16 +20,17 @@ struct OverviewComposition: View {
                                      accessibilityID: "overview-composition-side") {
                     strings.text($0.title)
                 }
-                if let qualifier = value.qualifier {
+                if let qualifier = value.qualifier, qualifier != .provisional {
                     Label(strings.text(qualifier), systemImage: "info.circle")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if rows.isEmpty {
                     Text(strings.text(.compositionEmpty)).foregroundStyle(.secondary).padding(.vertical, 8)
                 } else {
-                    CategoryDonutChart(rows: rows, side: side.plotSide, strings: strings, selection: $selection)
+                    CategoryDonutChart(rows: rows, side: side.plotSide, strings: strings, selection: $selection,
+                                       showsProvisionalQuality: false)
                     DisclosureGroup(isExpanded: $expanded) {
-                        CompositionTable(data: .init(rows: rows, strings: strings),
+                        CompositionTable(data: .init(rows: rows, strings: strings, showsProvisionalQuality: false),
                                          plot: .init(rows: rows, side: side.plotSide), selection: selection)
                     } label: {
                         Label(strings.catalog("catalog.charts.data"), systemImage: "tablecells")
@@ -151,7 +152,7 @@ struct CompositionTable: View {
         let share = row.shareRatio == nil ? strings.text(.unavailable) : data.share(row)
         return [strings.text(.labeledValue, data.headings[1], amount),
                 strings.text(.labeledValue, data.headings[2], share),
-                row.qualityText(strings)].joined(separator: " · ")
+                data.quality(row)].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func heading(_ index: Int, alignment: HorizontalAlignment) -> some View {
@@ -172,8 +173,8 @@ struct CompositionTable: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.label).fixedSize(horizontal: false, vertical: true)
-                if row.state != .verified {
-                    Text(row.qualityText(data.strings))
+                if row.state != .verified, let quality = data.quality(row) {
+                    Text(quality)
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

@@ -130,6 +130,7 @@ struct OverviewBreakdown: Decodable, Identifiable, Sendable {
     let shareBps: Int
     let hasKnownValue: Bool?
     let missingCount: Int?
+    let iconKey: String?
 
     var id: String { key }
 }
@@ -152,6 +153,7 @@ enum OverviewCompositionSide: String, CaseIterable {
 struct OverviewCompositionTableData {
     let rows: [FinancialChartRow]
     let strings: AppLocalization
+    var showsProvisionalQuality = true
 
     var headings: [String] {
         ["category", "amount", "share"].map { strings.catalog("catalog.overview.composition." + $0) }
@@ -163,10 +165,14 @@ struct OverviewCompositionTableData {
         return strings.text(.notAvailableMark)
     }
 
+    func quality(_ row: FinancialChartRow) -> String? {
+        row.qualityText(strings, showsProvisional: showsProvisionalQuality)
+    }
+
     var tsv: String {
         let header = headings + [strings.catalog("catalog.charts.quality")]
         let records = rows.map { row in
-            [row.label, row.amount?.exactDescription ?? strings.text(.unavailable), share(row), row.qualityText(strings)]
+            [row.label, row.amount?.exactDescription ?? strings.text(.unavailable), share(row), quality(row) ?? ""]
         }
         return ([header] + records).map { $0.joined(separator: "\t") }.joined(separator: "\n")
     }

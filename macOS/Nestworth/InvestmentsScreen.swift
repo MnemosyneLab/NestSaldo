@@ -461,7 +461,7 @@ struct InvestmentsScreen: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(strings.investment("marketValue")).font(.subheadline).foregroundStyle(.secondary)
             Text(summary.valuation.amount?.display(strings) ?? strings.text(.unavailable))
-                .font(.title2.weight(.semibold)).monospacedDigit()
+                .font(.financialAmount(.title2))
                 .accessibilityIdentifier("investments-market-value")
         }
         .fixedSize(horizontal: true, vertical: false)

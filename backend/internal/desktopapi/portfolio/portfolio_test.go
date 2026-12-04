@@ -87,20 +87,29 @@ func TestNativeOverviewBreakdownDistinguishesUnavailableZeroAndKnownSubtotal(t *
 	app, memberID := setup(t)
 	ctx := t.Context()
 	accounts := account.NewService(app)
+	memberIcon := "shield"
+	if _, err := app.EditMember(ctx, domain.MemberID(memberID), application.DirectoryEdit{IconKey: &memberIcon}); err != nil {
+		t.Fatal(err)
+	}
+	group, err := app.CreateGroup(ctx, "Savings", "home")
+	if err != nil {
+		t.Fatal(err)
+	}
+	groupID := group.ID.String()
 	createInstitution := func(name string) string {
 		t.Helper()
-		institution, err := app.CreateInstitution(ctx, name, domain.InstitutionBank)
+		institution, err := app.CreateInstitution(ctx, name, domain.InstitutionBank, "bank-logo:standard-chartered")
 		if err != nil {
 			t.Fatal(err)
 		}
 		return institution.ID.String()
 	}
-	createCash := func(name, institutionID, currency, amount string) {
+	createCash := func(name, institutionID, currency, amount string, groupID *string) {
 		t.Helper()
 		_, err := accounts.CreateAccount(ctx, account.CreateAccountRequest{
 			Name: name, AccountType: "bank_account", BalanceSheetRole: "asset",
 			TrackingMode: "balance", DefaultCurrency: currency, IncludeInNetWorth: true,
-			InstitutionID: &institutionID, OwnerIDs: []string{memberID}, InitialAmount: amount,
+			InstitutionID: &institutionID, GroupID: groupID, OwnerIDs: []string{memberID}, InitialAmount: amount,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -109,10 +118,10 @@ func TestNativeOverviewBreakdownDistinguishesUnavailableZeroAndKnownSubtotal(t *
 	unavailableID := createInstitution("Unavailable")
 	zeroID := createInstitution("Known zero")
 	mixedID := createInstitution("Mixed")
-	createCash("Foreign only", unavailableID, "EUR", "50")
-	createCash("True zero", zeroID, "USD", "0")
-	createCash("Domestic part", mixedID, "USD", "100")
-	createCash("Foreign part", mixedID, "EUR", "25")
+	createCash("Foreign only", unavailableID, "EUR", "50", nil)
+	createCash("True zero", zeroID, "USD", "0", &groupID)
+	createCash("Domestic part", mixedID, "USD", "100", nil)
+	createCash("Foreign part", mixedID, "EUR", "25", nil)
 
 	service := portfolio.NewService(app)
 	native, err := service.NativeOverview(ctx, account.AccountFilterRequest{})
@@ -149,6 +158,16 @@ func TestNativeOverviewBreakdownDistinguishesUnavailableZeroAndKnownSubtotal(t *
 	assertCoverage(find(decoded.ByGroup, "unassigned"), "1100", true, 2)
 	assertCoverage(find(decoded.ByMember, memberID), "1100", true, 2)
 	assertCoverage(find(decoded.ByAccountType, "bank_account"), "1100", true, 2)
+	for _, check := range []struct{ actual, expected string }{
+		{find(decoded.ByInstitution, mixedID).IconKey, "bank-logo:standard-chartered"},
+		{find(decoded.ByMember, memberID).IconKey, memberIcon},
+		{find(decoded.ByGroup, groupID).IconKey, "home"},
+		{find(decoded.ByAccountType, "bank_account").IconKey, "bank"},
+	} {
+		if check.actual != check.expected {
+			t.Errorf("breakdown icon = %q, want %q", check.actual, check.expected)
+		}
+	}
 
 	legacy, err := service.Overview(ctx, account.AccountFilterRequest{})
 	if err != nil {

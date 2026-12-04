@@ -622,7 +622,8 @@ struct AccountsScreen: View {
                     : account.trackingMode == "balance" ? "value" : "marketValue"
                 Text(strings.account(header)).font(.headline)
                 Text(mainAmount?.display(strings) ?? strings.text(.unavailable))
-                    .font(.system(.title, design: .default, weight: .semibold)).monospacedDigit()
+                    .font(.financialAmount(.title))
+                    .financialValueTone(account.liability && mainAmount != nil ? .loss : nil)
                     .accessibilityIdentifier("account-native-value")
                     .help(mainAmount?.exactDescription ?? strings.text(.unavailable))
                 if let valuation {
