@@ -51,6 +51,9 @@ func TestCurrentBackupRestoresDurableSettingsAndDatabaseAuthority(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	if got := verified.Manifest; got.AppVersion != "2.0.0" || got.AppBuild != "1" {
+		t.Fatalf("backup app version/build = %q/%q, want 2.0.0/1", got.AppVersion, got.AppBuild)
+	}
 	dest := filepath.Join(dir, "restored.db")
 	if err := ExtractDatabase(verified, dest); err != nil {
 		t.Fatal(err)

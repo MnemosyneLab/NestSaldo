@@ -11,6 +11,6 @@ const (
 // Version and Build are variables so release packaging can stamp the exact
 // version into the About window without maintaining a second code path.
 var (
-	Version = "v2.0.0-dev.1"
+	Version = "v2.0.0"
 	Build   = "1"
 )
