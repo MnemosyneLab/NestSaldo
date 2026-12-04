@@ -39,7 +39,7 @@ struct ReturnAnalysisCalendar: View {
     @State private var page: CalendarPage?
     @State private var failure: Request?
     @State private var retry = 0
-    @State private var showsData = false
+    @State private var showsData = true
 
     private var request: Request {
         Request(paths: paths, query: query, cursor: month.isEmpty ? context.defaultMonth : month,
@@ -164,20 +164,6 @@ struct ReturnAnalysisCalendar: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("return-calendar-grid")
 
-            if !values.isEmpty {
-                DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsData) {
-                    let rows = values.sorted { $0.key < $1.key }.map { id, value in
-                        let row = value.row(id: id, metric: metric)
-                        let label = request.yearView ? ReturnCalendarGrid.monthLabel(id, strings: strings) : strings.civilDate(id)
-                        return FinancialChartRow(id: id, label: label, amount: row.amount,
-                                                 state: row.state, percentage: row.percentage)
-                    }
-                    FinancialChartDataTable(rows: rows, strings: strings, itemHeading: strings.text(.chartDate),
-                                            colorBySign: { _ in true })
-                }
-                .disclosureIdentifier("return-calendar-data-toggle")
-            }
-
             if let result = page.grid, !result.currency.isEmpty {
                 Text(strings.performance("calendarValuedIn", result.currency))
                     .font(.caption).foregroundStyle(.secondary)
@@ -201,7 +187,60 @@ struct ReturnAnalysisCalendar: View {
                 Button(strings.performance("calendarUsePeriod")) { applyRange(period) }
                     .accessibilityIdentifier("return-calendar-use-period")
             }
+            if !values.isEmpty {
+                DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsData) {
+                    dataTable(values, yearView: request.yearView)
+                }
+                .disclosureIdentifier("return-calendar-data-toggle")
+            }
         }
+    }
+
+    private func dataTable(_ values: [String: ReturnCalendarValue], yearView: Bool) -> some View {
+        let rows = values.sorted { $0.key < $1.key }.map { id, value in
+            let row = value.row(id: id, metric: metric)
+            let label = yearView ? ReturnCalendarGrid.monthLabel(id, strings: strings) : strings.civilDate(id)
+            return FinancialChartRow(id: id, label: label, amount: row.amount,
+                                     state: row.state, percentage: row.percentage)
+        }
+        let headings = [strings.text(.chartDate),
+                        strings.catalog(metric == .amount ? "catalog.calendar.amount" : "catalog.calendar.rate"),
+                        strings.catalog("catalog.charts.quality")]
+        return LazyVStack(spacing: 0) {
+            dataLine(headings[0], value: Text(headings[1]), quality: headings[2])
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 5)
+                .accessibilityAddTraits(.isHeader)
+            Divider()
+            AlternatingRows(rows) { row in
+                let exact = row.amount?.exactDescription ?? row.percentage
+                let value = Text(row.hoverValue(strings)).monospacedDigit()
+                    .financialValueTone(MoneyText.changeTone(for: row.percentage ?? row.amount?.amount))
+                    .help(exact ?? strings.text(row.state.label))
+                dataLine(row.label, value: value, quality: strings.text(row.state.label))
+                    .accessibilityIdentifier("chart-row-" + row.id)
+            }
+        }
+        .padding(.top, 6)
+        .textSelection(.enabled)
+        .accessibilityIdentifier("chart-data-table")
+        .chartDataCopy(strings) {
+            [headings] + rows.map { row in
+                [row.label, row.amount?.exactDescription ?? row.percentage ?? row.hoverValue(strings),
+                 strings.text(row.state.label)]
+            }
+        }
+    }
+
+    private func dataLine(_ date: String, value: some View, quality: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(date).frame(maxWidth: .infinity, alignment: .leading)
+            value.frame(maxWidth: .infinity, alignment: .trailing)
+            Text(quality).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
     }
 
     private func observations<T: ReturnAnalysisObservation & Identifiable>(_ items: [T]) -> [String: ReturnCalendarValue] where T.ID == String {

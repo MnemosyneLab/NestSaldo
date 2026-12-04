@@ -162,10 +162,11 @@ struct ReturnCalendarGrid: View {
     }
 
     private func yearGrid(_ year: Int) -> some View {
-        LazyVGrid(columns: [.init(.adaptive(minimum: 98), spacing: 5)], spacing: 5) {
+        let columns = Array(repeating: GridItem(.flexible(minimum: 0), spacing: 8), count: 4)
+        return LazyVGrid(columns: columns, spacing: 8) {
             ForEach(1...12, id: \.self) { index in
                 let id = String(format: "%04d-%02d", year, index)
-                cell(id, label: Self.monthLabel(id, strings: strings, includeYear: false), dimmed: false)
+                cell(id, label: Self.monthLabel(id, strings: strings, includeYear: false), dimmed: false, height: 98)
             }
         }
     }
@@ -190,7 +191,8 @@ struct ReturnCalendarGrid: View {
                 if (includesAdjacentDays || index >= leading), let month,
                    let date = calendar.date(byAdding: .day, value: index - leading, to: month) {
                     let id = civil.label(date)
-                    cell(id, label: strings.count(calendar.component(.day, from: date)), dimmed: !id.hasPrefix(monthID))
+                    cell(id, label: strings.count(calendar.component(.day, from: date)), dimmed: !id.hasPrefix(monthID),
+                         height: 69)
                 } else {
                     Color.clear.frame(height: 1).accessibilityHidden(true)
                 }
@@ -198,27 +200,19 @@ struct ReturnCalendarGrid: View {
         }
     }
 
-    private func cell(_ id: String, label: String, dimmed: Bool) -> some View {
+    private func cell(_ id: String, label: String, dimmed: Bool, height: CGFloat) -> some View {
         let value = values[id]
-        let row = value?.row(id: id, metric: metric)
+        let amount = value?.row(id: id, metric: .amount)
+        let rate = value?.row(id: id, metric: .rate)
+        let row = metric == .amount ? amount : rate
         let digits = row?.percentage ?? row?.amount?.amount
-        let sign = digits.map(MoneyText.direction)
-        let tone: ProductTone = sign == 1 ? .success : sign == -1 ? .loss : .neutral
-        let color = sign == 1 || sign == -1 ? palette.textTone(tone) : palette.chartNeutral
+        let tone = MoneyText.changeTone(for: digits) ?? .neutral
         let open = id == ledgerToday
-        let compact = sign == 1 ? "↑" : sign == -1 ? "↓" : sign == 0 ? strings.count(0) : strings.text(.notAvailableMark)
-        let shown = if let rate = row?.percentage {
-            MoneyText.percentage(rate, strings: strings, signed: true)
-        } else if let money = row?.amount {
-            (sign == 1 ? "+" : "") + money.display(strings)
-        } else {
-            strings.text(.notAvailableMark)
-        }
         let isSelected = id == selected
         let isHovered = id == hover?.detail.id
         let inRange = range.map { id >= $0.from && id <= $0.to } ?? false
         let shape = RoundedRectangle(cornerRadius: 6)
-        let contents = VStack(alignment: .leading, spacing: 2) {
+        let contents = VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 1) {
                 Text(label).lineLimit(1).foregroundStyle(dimmed ? palette.chartText : Color.primary)
                 Spacer(minLength: 0)
@@ -226,16 +220,15 @@ struct ReturnCalendarGrid: View {
                 else if row?.state == .partial { Image(systemName: "circle.lefthalf.filled") }
             }
             .font(.caption)
-            ViewThatFits(in: .horizontal) {
-                Text(verbatim: shown).fixedSize()
-                Text(verbatim: compact)
+            Spacer(minLength: 0)
+            metricText(amount, font: .callout.weight(.semibold))
+            if value != nil {
+                metricText(rate, font: .caption.weight(.medium))
             }
-            .font(.caption.weight(.semibold)).monospacedDigit()
-            .foregroundStyle(color)
         }
-        .padding(.horizontal, 5)
-        .padding(.vertical, 4)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
         .background(palette.chartTone(tone).opacity(value == nil ? 0.04 : 0.16), in: shape)
         .overlay {
             if isHovered || isSelected || inRange {
@@ -255,6 +248,22 @@ struct ReturnCalendarGrid: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("calendar-cell-" + id)
         .chartItemHover(cellHover(id, value: value), in: hoverSpace, hover: $hover)
+    }
+
+    private func metricText(_ row: FinancialChartRow?, font: Font) -> some View {
+        let digits = row?.percentage ?? row?.amount?.amount
+        let tone = MoneyText.changeTone(for: digits)
+        let shown = if let rate = row?.percentage {
+            MoneyText.percentage(rate, strings: strings, signed: true)
+        } else if let money = row?.amount {
+            (tone == .success ? "+" : "") + money.display(strings)
+        } else {
+            strings.text(.notAvailableMark)
+        }
+        return Text(verbatim: shown)
+            .font(font).monospacedDigit()
+            .lineLimit(1).minimumScaleFactor(0.65)
+            .foregroundStyle(tone.map { palette.textTone($0) } ?? palette.chartNeutral)
     }
 
     private func cellHover(_ id: String, value: ReturnCalendarValue?) -> ChartHoverDetail {
