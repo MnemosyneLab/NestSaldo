@@ -73,7 +73,7 @@ appearance. The standalone clock and inline calendar remain direct editors.
 | Asset changes | Custom analysis interval uses `LedgerDateRangePicker`. | Period presets, granularity switches, trend points and the contribution inspector select views or existing observations. |
 | Return analysis | Custom analysis interval uses `LedgerDateRangePicker`. | Calendar month/year paging and day inspection browse results. Use this period applies the already displayed Go-defined interval. |
 | Data maintenance | Market history custom range uses `LedgerDateRangePicker`. Optional manual instrument quote and FX day use `LedgerDateField`. | Manual dates retain their civil-label contract. Provider market days retain their market semantics. Repair and snapshot review use the dates in their submitted plan or incoming route. |
-| Directory, settings, backup/recovery and the review placeholder | No editable civil date, range, wall time or instant. | Date/time format, time zone and week-start preferences control representation. Backup and diagnostic timestamps are read-only. |
+| Directory, settings, backup and recovery | No editable civil date, range, wall time or instant. | Date/time format, time zone and week-start preferences control representation. Backup and diagnostic timestamps are read-only. |
 | Debug QA fixture | Date/time examples exercise all four shared inputs. Account filter demo uses `LedgerDateRangePicker`. | The performance calendar examples display and browse sample observations. |
 
 The native CI job checks for raw date pickers and clock text fields outside the

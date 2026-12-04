@@ -4,6 +4,8 @@ Read the [architecture overview](docs/architecture.md) and [local development
 guide](docs/development.md) before changing Swift, C or Go code. Use the issue
 forms for reproducible bugs and feature requests. Follow the [security
 policy](SECURITY.md) when reporting a suspected vulnerability.
+The [documentation index](docs/README.md) also links installation, native QA
+and release preparation.
 
 ## Changes
 

@@ -1,5 +1,25 @@
-# Documentation
+# Nestworth documentation
 
-- [Architecture](architecture.md): Swift, C and Go responsibilities and data boundaries.
-- [Development](development.md): building and testing with isolated synthetic data.
-- Native feature notes: [accounts, ledger and investments](native/native-account-ledger-investments.md), [asset changes](native/native-asset-changes.md), [data maintenance](native/native-data-maintenance.md), [directory and settings](native/native-directory-settings.md), [overview](native/native-overview-parity.md), [return analysis](native/native-return-analysis.md), [themes](native/native-themes.md), and [wealth history](native/native-wealth-history.md). These record design and parity decisions; use the development guide for current commands.
+## Use Nestworth
+
+- [Installation, backups and upgrades](install.md)
+- [Native workflows](native/workflows.md)
+- [Import a NestworthGo ledger](../backend/tools/import-wails-ledger/README.md)
+- [Changelog](../CHANGELOG.md)
+
+## Develop and verify
+
+- [Development and local builds](development.md)
+- [Native QA recipes](native/qa.md)
+- [Architecture and storage](architecture.md)
+- [Native date and time fields](native/native-date-time-pickers.md)
+- [Native themes and saved preferences](native/native-themes.md)
+- [Native Directory and Settings acceptance record](native/native-directory-settings.md#historical-acceptance)
+- [Backend provenance](../backend/README.md)
+- [C bridge contract](../bridge/README.md)
+- [Continuous integration](../.github/CI.md)
+
+## Prepare a release
+
+- [First native macOS release checklist](release.md)
+- [Draft first-release notes](release-notes.md)
