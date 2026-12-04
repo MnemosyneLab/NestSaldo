@@ -402,7 +402,7 @@ struct TasksChecksScreen: View {
                         FormPickerRow(title: strings.review("typeFilter"), selection: $reviewFilterDraft.instrumentType,
                                       options: ["", "stock", "etf", "mutual_fund", "bank_investment_product",
                                                 "bond", "precious_metal", "crypto", "other"],
-                                      accessibilityID: "review-instrument-type") {
+                                      accessibilityID: "review-instrument-type", optionImage: DirectoryIcons.instrumentTypeMenuImage) {
                             $0.isEmpty ? strings.review("allTypes") : strings.review("types." + $0)
                         }
                     }

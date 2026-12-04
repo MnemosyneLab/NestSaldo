@@ -121,34 +121,68 @@ enum DirectoryIcons {
                                usesTypeIcon: Bool) -> EntityIcon.Artwork {
         if usesTypeIcon {
             let asset = "AccountType-" + type
-            if NSImage(named: NSImage.Name(asset)) != nil { return .accountType(asset) }
+            if NSImage(named: NSImage.Name(asset)) != nil { return .catalogArtwork(asset) }
         }
         return artwork(key, kind: .account(type: type, institutionID: institutionID))
     }
 
+    static let assetClassAssets = [
+        "stock": "AssetType-stock",
+        "etf": "AssetType-etf",
+        "mutual_fund": "AssetType-mutual_fund",
+        "bond": "AssetType-bond",
+        "bank_investment_product": "AssetType-bank_investment_product",
+        "precious_metal": "AssetType-precious_metal",
+        "crypto": "AssetType-crypto",
+        "cash": "AccountType-cash_on_hand",
+        "pension": "AccountType-pension",
+        "insurance": "AccountType-insurance_policy",
+        "property": "AccountType-property",
+        "vehicle": "AccountType-vehicle",
+        "collectible": "AccountType-collectible",
+        "receivable": "AccountType-receivable",
+        "unclassified_investment": "AssetType-unclassified_investment",
+        "other_asset": "AccountType-other",
+        "credit_card": "AccountType-credit_card",
+        "loan": "AccountType-loan",
+        "other_liability": "AssetType-other_liability",
+    ]
+
+    static let instrumentTypeAssets = [
+        "stock": "AssetType-stock",
+        "etf": "AssetType-etf",
+        "mutual_fund": "AssetType-mutual_fund",
+        "bond": "AssetType-bond",
+        "bank_investment_product": "AssetType-bank_investment_product",
+        "precious_metal": "AssetType-precious_metal",
+        "crypto": "AssetType-crypto",
+        "other": "AssetType-instrument_other",
+    ]
+
     static func assetClassArtwork(_ key: String) -> EntityIcon.Artwork {
-        let appearance: (key: String, tint: Color) = switch key {
-        case "cash": ("cash", .green)
-        case "stock": ("stock", .blue)
-        case "etf": ("pie-chart", .indigo)
-        case "mutual_fund": ("fund", .purple)
-        case "bond": ("bond", .teal)
-        case "bank_investment_product": ("bank", .blue)
-        case "precious_metal": ("gem", .orange)
-        case "crypto": ("bitcoin", .orange)
-        case "pension": ("retirement", .teal)
-        case "property": ("property", .green)
-        case "vehicle": ("car", .indigo)
-        case "receivable": ("receivable", .teal)
-        case "insurance": ("insurance", .blue)
-        case "collectible": ("collectible", .purple)
-        case "unclassified_investment": ("investment", .secondary)
-        case "credit_card": ("credit-card", .red)
-        case "loan": ("lending", .pink)
-        case "other_liability": ("liability", .secondary)
-        default: ("grid", .secondary)
+        // Holdings of type "other" are displayed as the Other Assets category.
+        catalogArtwork(assetClassAssets[key == "other" ? "other_asset" : key]) ?? .symbol("square.grid.2x2")
+    }
+
+    static func instrumentTypeArtwork(_ type: String) -> EntityIcon.Artwork {
+        catalogArtwork(instrumentTypeAssets[type]) ?? .symbol("chart.bar")
+    }
+
+    static func instrumentArtwork(_ key: String, type: String, id: String, usesTypeIcon: Bool?) -> EntityIcon.Artwork {
+        if usesTypeIcon == true || key.isEmpty, let icon = catalogArtwork(instrumentTypeAssets[type]) {
+            return icon
         }
-        return .symbol(symbols[appearance.key] ?? "square.grid.2x2", tint: appearance.tint)
+        return artwork(key, kind: .instrument(id: id))
+    }
+
+    static func instrumentTypeMenuImage(_ type: String, appearance: ColorScheme) -> NSImage? {
+        guard !type.isEmpty else { return nil }
+        return EntityIcon.menuImage(artwork: instrumentTypeArtwork(type), appearance: appearance)
+    }
+
+    private static func catalogArtwork(_ name: String?) -> EntityIcon.Artwork? {
+        guard let name, NSImage(named: NSImage.Name(name)) != nil else { return nil }
+        return .catalogArtwork(name)
     }
 
     static func currencyArtwork(_ code: String) -> EntityIcon.Artwork {
@@ -219,11 +253,7 @@ struct AccountTypeIcon: View {
     }
 
     static func menuImage(_ type: String, appearance: ColorScheme) -> NSImage? {
-        let renderer = ImageRenderer(content: AccountTypeIcon(type: type, size: 16).environment(\.colorScheme, appearance))
-        renderer.scale = 2
-        let image = renderer.nsImage
-        image?.isTemplate = false
-        return image
+        EntityIcon.menuImage(artwork: DirectoryIcons.accountArtwork("", type: type, usesTypeIcon: true), appearance: appearance)
     }
 }
 
@@ -261,7 +291,7 @@ struct DirectoryIconPicker: View {
         inheritedArtwork ?? inheritedKey.map { DirectoryIcons.artwork($0, kind: kind) }
     }
     private var displayName: String {
-        if key.isEmpty, inheritedKey != nil { return strings.directory("automaticIcon") }
+        if key.isEmpty, automaticArtwork != nil { return strings.directory("automaticIcon") }
         return DirectoryIcons.name(displayKey, strings)
     }
 

@@ -639,7 +639,8 @@ struct InvestmentsScreen: View {
         let subtitle = [instrument.symbol, instrument.quoteCurrency].compactMap { $0 }.joined(separator: " · ")
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                EntityIcon(artwork: DirectoryIcons.artwork(instrument.iconKey, kind: .instrument(id: instrument.id)))
+                EntityIcon(artwork: DirectoryIcons.instrumentArtwork(instrument.iconKey,
+                    type: instrument.type, id: instrument.id, usesTypeIcon: instrument.usesTypeIcon))
                 Text(instrument.name)
                     .font(.title2.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)

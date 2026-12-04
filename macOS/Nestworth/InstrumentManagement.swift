@@ -108,12 +108,16 @@ struct InstrumentCatalogView<Actions: View>: View {
                     LazyVStack(alignment: .leading, spacing: 13) {
                         ForEach(groups) { group in
                             VStack(alignment: .leading, spacing: 6) {
-                                Text(group.title).font(.headline).accessibilityAddTraits(.isHeader)
+                                HStack(spacing: 6) {
+                                    EntityIcon(artwork: DirectoryIcons.instrumentTypeArtwork(group.id), size: 20)
+                                    Text(group.title).font(.headline).accessibilityAddTraits(.isHeader)
+                                }
                                 AlternatingRows(group.items) { item in
                                     HStack(spacing: 8) {
                                         Button { open(item.id) } label: {
                                             HStack(spacing: 10) {
-                                                EntityIcon(artwork: DirectoryIcons.artwork(item.iconKey, kind: .instrument(id: item.id)))
+                                                EntityIcon(artwork: DirectoryIcons.instrumentArtwork(item.iconKey,
+                                                    type: item.type, id: item.id, usesTypeIcon: item.usesTypeIcon))
                                                 VStack(alignment: .leading, spacing: 3) {
                                                     Text(item.shortName ?? item.name).font(.body.weight(.medium))
                                                     Text([item.symbol, item.quoteCurrency,
@@ -245,7 +249,8 @@ struct InstrumentEditor: View {
                     .labelsHidden().accessibilityIdentifier("investment-instrument-short-name")
             }
             FormPickerRow(title: strings.investment("instrumentType"), selection: $input.type,
-                          options: catalog.instrumentTypes) { strings.investmentLabel("type", $0) }
+                          options: catalog.instrumentTypes, accessibilityID: "investment-instrument-type",
+                          optionImage: DirectoryIcons.instrumentTypeMenuImage) { strings.investmentLabel("type", $0) }
                 .disabled(instrument?.metalTemplate?.isEmpty == false)
             if input.type == "precious_metal" {
                 FormPickerRow(title: strings.investment("instrument.metal"), selection: $input.metalTemplate,
@@ -265,7 +270,9 @@ struct InstrumentEditor: View {
                 DirectoryIconPicker(available: ["investment", "stock", "fund", "bond", "market", "coins",
                                                 "gem", "property", "collectible", "crypto-logo:btc", "crypto-logo:eth",
                                                 "crypto-logo:sol", "crypto-logo:usdc"],
-                                    allowBanks: false, kind: .instrument(id: instrument?.id), strings: strings, key: $input.iconKey)
+                                    allowBanks: false, kind: .instrument(id: instrument?.id),
+                                    inheritedArtwork: DirectoryIcons.instrumentTypeArtwork(input.type),
+                                    strings: strings, key: $input.iconKey)
             }
             LabeledContent(strings.ledger("entry.note")) {
                 TextField(strings.ledger("entry.note"), text: $input.note).labelsHidden()

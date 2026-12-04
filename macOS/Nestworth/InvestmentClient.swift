@@ -50,6 +50,7 @@ struct LedgerInstrument: Decodable, Identifiable, Sendable {
     let shortName, symbol, quantityUnit, note, archivedAt, managedProductId: String?
     let metalTemplate, marketCode, countryCode, isin, providerKey, providerSymbol: String?
     let iconKey: String
+    let usesTypeIcon: Bool?
     let sortOrder: Int
 }
 
@@ -115,7 +116,7 @@ struct InstrumentSetup: Encodable, Sendable {
         marketCode = instrument.marketCode ?? ""
         isin = instrument.isin ?? ""
         note = instrument.note ?? ""
-        iconKey = instrument.iconKey
+        iconKey = instrument.usesTypeIcon == true ? "" : instrument.iconKey
         sortOrder = instrument.sortOrder
         metalTemplate = instrument.metalTemplate ?? ""
         quantityUnit = instrument.quantityUnit ?? ""

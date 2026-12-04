@@ -280,7 +280,12 @@ private struct ReviewLeafEditor: View {
             switch leaf.metric {
             case "type":
                 ForEach(catalog.instrumentTypes ?? [], id: \.self) { type in
-                    Toggle(strings.review("types." + type), isOn: membership(type, in: $leaf.types))
+                    Toggle(isOn: membership(type, in: $leaf.types)) {
+                        HStack(spacing: 6) {
+                            EntityIcon(artwork: DirectoryIcons.instrumentTypeArtwork(type), size: 16)
+                            Text(strings.review("types." + type))
+                        }
+                    }
                 }
             case "instrument":
                 FormPickerRow(title: strings.review("instrumentOperator"), selection: text($leaf.comparison, fallback: "in"),

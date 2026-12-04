@@ -141,6 +141,7 @@ struct CategoryDonutChart: View {
     let strings: AppLocalization
     @Binding var selection: String?
     var showsProvisionalQuality = true
+    var categoryArtwork: ((String) -> EntityIcon.Artwork)? = nil
     @Environment(\.themePalette) private var palette
     @State private var hover: ChartHover?
 
@@ -207,6 +208,10 @@ struct CategoryDonutChart: View {
                         .fill(palette.donutSeries(index))
                         .frame(width: 8, height: 8)
                         .padding(.top, 4)
+                        .accessibilityHidden(true)
+                    if let categoryArtwork {
+                        EntityIcon(artwork: categoryArtwork(slice.id), size: 18)
+                    }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(slice.row.label)
                             .fixedSize(horizontal: false, vertical: true)

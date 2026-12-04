@@ -237,7 +237,7 @@ struct EntityIcon: View {
         case initials(String)
         case currency(String)
         case memberAvatar(String)
-        case accountType(String)
+        case catalogArtwork(String)
     }
 
     let artwork: Artwork
@@ -264,12 +264,20 @@ struct EntityIcon: View {
                 Text(String(value.prefix(2))).font(.caption.weight(.semibold))
             case let .currency(code):
                 Image(CurrencyBadge.artworkName(for: code)).resizable().scaledToFill()
-            case let .memberAvatar(name), let .accountType(name):
+            case let .memberAvatar(name), let .catalogArtwork(name):
                 Image(name).renderingMode(.original).resizable().scaledToFill()
             }
         }
         .frame(width: size, height: size)
         .clipShape(.rect(cornerRadius: size / 3))
         .accessibilityHidden(true)
+    }
+
+    static func menuImage(artwork: Artwork, appearance: ColorScheme) -> NSImage? {
+        let renderer = ImageRenderer(content: EntityIcon(artwork: artwork, size: 16).environment(\.colorScheme, appearance))
+        renderer.scale = 2
+        let image = renderer.nsImage
+        image?.isTemplate = false
+        return image
     }
 }

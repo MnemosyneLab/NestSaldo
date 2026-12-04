@@ -4,6 +4,7 @@ package instrument
 
 import (
 	"context"
+	"strings"
 
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apierror"
@@ -49,7 +50,8 @@ func (r InstrumentRequest) toApplicationInput() application.InstrumentInput {
 		Symbol: wire.StringFromPtr(r.Symbol), MarketCode: wire.StringFromPtr(r.MarketCode),
 		CountryCode: wire.StringFromPtr(r.CountryCode), ISIN: wire.StringFromPtr(r.ISIN),
 		Note: r.Note, IconKey: wire.StringFromPtr(r.IconKey), SortOrder: r.SortOrder,
-		QuoteSource: r.QuoteSource, ProviderKey: wire.StringFromPtr(r.ProviderKey), ProviderSymbol: wire.StringFromPtr(r.ProviderSymbol),
+		AutomaticIcon: r.IconKey != nil && strings.TrimSpace(*r.IconKey) == "",
+		QuoteSource:   r.QuoteSource, ProviderKey: wire.StringFromPtr(r.ProviderKey), ProviderSymbol: wire.StringFromPtr(r.ProviderSymbol),
 	}
 }
 

@@ -126,8 +126,11 @@ struct MaintenanceQuotes<Intro: View>: View {
                             .id(MarketTarget.instrument(instrument.id).id)
                     }
                 } header: {
-                    Text(group.title).font(.headline)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 6) {
+                        EntityIcon(artwork: DirectoryIcons.instrumentTypeArtwork(group.id), size: 20)
+                        Text(group.title).font(.headline)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 8)
                         .accessibilityAddTraits(.isHeader)
@@ -151,7 +154,8 @@ struct MaintenanceQuotes<Intro: View>: View {
             quote: instrument.currentQuote, source: instrument.quoteSource, timezone: timezone,
             state: instrument.archivedAt != nil ? strings.account("archived") :
                 instrument.managedProductId != nil ? strings.maintenance("market.managed") : nil,
-            artwork: DirectoryIcons.artwork(instrument.iconKey, kind: .instrument(id: instrument.id)))
+            artwork: DirectoryIcons.instrumentArtwork(instrument.iconKey, type: instrument.type,
+                id: instrument.id, usesTypeIcon: instrument.usesTypeIcon))
     }
 
     private func row(target: MarketTarget, title: String, detail: String?, quote: MarketQuote?, source: String?,
@@ -402,7 +406,8 @@ struct MarketQuoteInspector: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 if let instrument {
-                    EntityIcon(artwork: DirectoryIcons.artwork(instrument.iconKey, kind: .instrument(id: instrument.id)))
+                    EntityIcon(artwork: DirectoryIcons.instrumentArtwork(instrument.iconKey, type: instrument.type,
+                        id: instrument.id, usesTypeIcon: instrument.usesTypeIcon))
                 }
                 Text(title)
                     .font(.title2.weight(.semibold))

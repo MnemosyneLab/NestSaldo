@@ -106,10 +106,12 @@ struct InvestmentPortfolioView: View {
                     Text(strings.investment("portfolio.noAllocation")).foregroundStyle(.secondary)
                 } else {
                     Text(strings.investment("portfolio.shareBasis")).font(.caption).foregroundStyle(.secondary)
-                    CategoryDonutChart(rows: rows, side: .assets, strings: strings, selection: $category)
+                    CategoryDonutChart(rows: rows, side: .assets, strings: strings, selection: $category,
+                                       categoryArtwork: DirectoryIcons.instrumentTypeArtwork)
                     DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsCategories) {
                         CompositionTable(data: .init(rows: rows, strings: strings), plot: .init(rows: rows, side: .assets),
-                                         selection: category, accessibilityPrefix: "investment-portfolio-allocation")
+                                         selection: category, accessibilityPrefix: "investment-portfolio-allocation",
+                                         categoryArtwork: DirectoryIcons.instrumentTypeArtwork)
                     }
                     .disclosureIdentifier("investment-portfolio-category-table")
                 }

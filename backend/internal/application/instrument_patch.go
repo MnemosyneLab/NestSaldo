@@ -47,7 +47,8 @@ func instrumentInputFromCurrent(current domain.Instrument) InstrumentInput {
 		QuoteCurrency: current.QuoteCurrency.String(), Symbol: pointerText(current.Symbol),
 		MarketCode: pointerText(current.MarketCode), CountryCode: pointerText(current.CountryCode),
 		ISIN: pointerText(current.ISIN), IconKey: pointerText(current.IconKey), SortOrder: current.SortOrder,
-		QuoteSource: string(current.QuoteSource), ProviderKey: pointerText(current.ProviderKey),
+		AutomaticIcon: pointerText(current.IconKey) == "",
+		QuoteSource:   string(current.QuoteSource), ProviderKey: pointerText(current.ProviderKey),
 		ProviderSymbol: pointerText(current.ProviderSymbol),
 	}
 	if current.Note != nil {
@@ -96,6 +97,10 @@ func applyInstrumentPatch(input *InstrumentInput, patch InstrumentPatch) error {
 	}
 	if err := assignString("iconKey", patch.IconKey, true, func(value string) { input.IconKey = value }); err != nil {
 		return err
+	}
+	if patch.IconKey.Op == FieldClear {
+		// Preserve the MCP contract that an explicit clear writes the legacy default.
+		input.AutomaticIcon = false
 	}
 	if err := assignString("providerKey", patch.ProviderKey, true, func(value string) { input.ProviderKey = value }); err != nil {
 		return err

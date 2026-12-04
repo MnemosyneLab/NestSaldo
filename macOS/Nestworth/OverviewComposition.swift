@@ -28,10 +28,11 @@ struct OverviewComposition: View {
                     Text(strings.text(.compositionEmpty)).foregroundStyle(.secondary).padding(.vertical, 8)
                 } else {
                     CategoryDonutChart(rows: rows, side: side.plotSide, strings: strings, selection: $selection,
-                                       showsProvisionalQuality: false)
+                                       showsProvisionalQuality: false, categoryArtwork: DirectoryIcons.assetClassArtwork)
                     DisclosureGroup(isExpanded: $expanded) {
                         CompositionTable(data: .init(rows: rows, strings: strings, showsProvisionalQuality: false),
-                                         plot: .init(rows: rows, side: side.plotSide), selection: selection)
+                                         plot: .init(rows: rows, side: side.plotSide), selection: selection,
+                                         categoryArtwork: DirectoryIcons.assetClassArtwork)
                     } label: {
                         Label(strings.catalog("catalog.charts.data"), systemImage: "tablecells")
                     }
@@ -51,6 +52,7 @@ struct CompositionTable: View {
     let plot: CategoryDonutPlot
     let selection: String?
     var accessibilityPrefix = "overview-composition"
+    var categoryArtwork: ((String) -> EntityIcon.Artwork)? = nil
     @Environment(\.themePalette) private var palette
 
     private struct RowBounds: PreferenceKey {
@@ -170,6 +172,9 @@ struct CompositionTable: View {
                 Circle().fill(color).frame(width: 8, height: 8).accessibilityHidden(true)
             } else {
                 Circle().strokeBorder(.secondary, lineWidth: 1).frame(width: 8, height: 8).accessibilityHidden(true)
+            }
+            if let categoryArtwork {
+                EntityIcon(artwork: categoryArtwork(row.id), size: 18)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.label).fixedSize(horizontal: false, vertical: true)

@@ -43,6 +43,48 @@ func TestCreateAndListInstrument(t *testing.T) {
 	}
 }
 
+func TestInstrumentArtworkRespectsStoredIconsAndAutomaticSelection(t *testing.T) {
+	service := onboardedService(t)
+	ctx := t.Context()
+	automatic, oldStock, logo := "", "stock", "crypto-logo:btc"
+	for _, tc := range []struct {
+		name, kind, displayKey string
+		key                    *string
+		wantAutomatic          bool
+	}{
+		{"Automatic", "stock", "stock", &automatic, true},
+		{"Explicit old default", "stock", "stock", &oldStock, false},
+		{"Legacy omission", "stock", "stock", nil, false},
+		{"Explicit logo", "crypto", logo, &logo, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			created, err := service.CreateInstrument(ctx, instrument.InstrumentRequest{
+				Name: tc.name, Type: tc.kind, QuoteCurrency: "USD", IconKey: tc.key,
+			})
+			if err != nil || created.IconKey != tc.displayKey || created.UsesTypeIcon != tc.wantAutomatic {
+				t.Fatalf("create: %+v, %v", created, err)
+			}
+			edited, err := service.UpdateInstrument(ctx, created.ID, instrument.InstrumentRequest{Name: tc.name + " edited"})
+			if err != nil || edited.IconKey != tc.displayKey || edited.UsesTypeIcon != tc.wantAutomatic {
+				t.Fatalf("name-only edit: %+v, %v", edited, err)
+			}
+			list, err := service.ListInstruments(ctx, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range list {
+				if item.ID == created.ID {
+					if item.IconKey != tc.displayKey || item.UsesTypeIcon != tc.wantAutomatic {
+						t.Fatalf("readback: %+v", item)
+					}
+					return
+				}
+			}
+			t.Fatal("created instrument is missing on readback")
+		})
+	}
+}
+
 func TestCreateInstrumentRequiresProviderBindingWhenSourceIsProvider(t *testing.T) {
 	service := onboardedService(t)
 	_, err := service.CreateInstrument(context.Background(), instrument.InstrumentRequest{

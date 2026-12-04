@@ -617,6 +617,7 @@ type InstrumentDTO struct {
 	ISIN             *string `json:"isin,omitempty"`
 	Note             *string `json:"note,omitempty"`
 	IconKey          string  `json:"iconKey"`
+	UsesTypeIcon     bool    `json:"usesTypeIcon,omitempty"`
 	SortOrder        int     `json:"sortOrder"`
 	QuoteSource      string  `json:"quoteSource"`
 	ProviderKey      *string `json:"providerKey,omitempty"`
@@ -631,7 +632,8 @@ func FromInstrument(value domain.Instrument) InstrumentDTO {
 		ID: value.ID.String(), HouseholdID: value.HouseholdID.String(), Name: value.Name, ShortName: value.ShortName, Type: string(value.Type),
 		QuoteCurrency: value.QuoteCurrency.String(), MetalTemplate: value.MetalTemplate, QuantityUnit: value.QuantityUnit, Symbol: value.Symbol, MarketCode: value.MarketCode,
 		CountryCode: value.CountryCode, ISIN: value.ISIN, Note: value.Note, IconKey: iconValue(value.IconKey, domain.DefaultInstrumentIcon(value.Type)), SortOrder: value.SortOrder,
-		QuoteSource: string(value.QuoteSource), ProviderKey: value.ProviderKey, ProviderSymbol: value.ProviderSymbol,
+		UsesTypeIcon: StringFromPtr(value.IconKey) == "",
+		QuoteSource:  string(value.QuoteSource), ProviderKey: value.ProviderKey, ProviderSymbol: value.ProviderSymbol,
 		CreatedAt: FormatTime(value.CreatedAt), UpdatedAt: FormatTime(value.UpdatedAt), ArchivedAt: FormatTimePtr(value.ArchivedAt),
 	}
 	return dto
