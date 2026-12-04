@@ -138,7 +138,6 @@ struct InstrumentCatalogView<Actions: View>: View {
                                     }
                                     .padding(.vertical, 6)
                                     .themedSelection(selectedID == item.id)
-                                    Divider()
                                 }
                             }
                         }
