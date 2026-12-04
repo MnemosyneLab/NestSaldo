@@ -3,7 +3,7 @@ import SwiftUI
 
 /// One isolated UI test scenario selected by the QA launcher.
 enum ComponentTestFixture: String {
-    case account, ledger, dateTime, trend, bars, donut, waterfall, calendar, sankey
+    case account, ledger, dateTime, trend, bars, donut, waterfall, calendar, sankey, maintenanceWork
 
     @MainActor
     @ViewBuilder
@@ -18,6 +18,7 @@ enum ComponentTestFixture: String {
         case .waterfall: ScrollView { WaterfallChartExample(strings: strings).padding(20) }
         case .calendar: ScrollView { ReturnCalendarExample(strings: strings).padding(20) }
         case .sankey: ScrollView { AssetSankeyExample(strings: strings).padding(20) }
+        case .maintenanceWork: MaintenanceWorkExample(strings: strings)
         }
     }
 }
@@ -43,6 +44,29 @@ struct ComponentFixtureHost: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+private struct MaintenanceWorkExample: View {
+    let strings: AppLocalization
+    @State private var showingDetails = false
+
+    private let blockers: [MarketBlocker] = (1...3).map {
+        MarketBlocker(targetKey: "issue-\($0)", code: "unavailable", reason: "snapshot_incomplete",
+                      label: "Synthetic issue \($0)", startDate: "2026-03-09", endDate: "2026-03-09")
+    }
+
+    private let items: [MarketWork] = (1...24).map {
+        MarketWork(targetKey: "quote-\($0)", kind: "history", status: "fetched", label: "Synthetic quote \($0)",
+                   symbol: nil, startDate: "2026-03-08", endDate: "2026-03-09", detail: nil, provider: nil)
+    }
+
+    var body: some View {
+        Button(strings.maintenance("workDetails")) { showingDetails = true }
+            .accessibilityIdentifier("maintenance-work-details")
+            .popover(isPresented: $showingDetails) {
+                MarketWorkDetails(strings: strings, catalog: nil, items: items, blockers: blockers)
+            }
     }
 }
 

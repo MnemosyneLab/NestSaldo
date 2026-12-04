@@ -1060,6 +1060,77 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testMaintenanceTabsScrollTheWholePage() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.activate()
+        app.buttons["sidebar-maintenance"].click()
+
+        let summary = app.descendants(matching: .any)["maintenance-summary"].firstMatch
+        let title = app.descendants(matching: .any)["page-title"].firstMatch
+        let marketTab = app.buttons["maintenance-tabs-market"]
+
+        func checkPage(_ scroll: XCUIElement, controls: XCUIElement) {
+            XCTAssertTrue(scroll.waitForExistence(timeout: 8))
+            XCTAssertTrue(summary.waitForExistence(timeout: 8))
+            XCTAssertTrue(controls.waitForExistence(timeout: 8), controls.debugDescription)
+            let summaryY = summary.frame.minY
+            let controlsY = controls.frame.minY
+            let titleY = title.frame.minY
+            let upperPage = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.20))
+            upperPage.scroll(byDeltaX: 0, deltaY: -100)
+            XCTAssertLessThan(summary.frame.minY, summaryY - 8)
+            XCTAssertLessThan(controls.frame.minY, controlsY - 8)
+            XCTAssertEqual(title.frame.minY, titleY, accuracy: 1)
+
+            let lowerPage = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.80))
+            lowerPage.scroll(byDeltaX: 0, deltaY: 600)
+            XCTAssertEqual(summary.frame.minY, summaryY, accuracy: 2)
+        }
+
+        let severity = app.descendants(matching: .any)["maintenance-severity"].firstMatch
+        checkPage(app.scrollViews["maintenance-issues"], controls: severity)
+        marketTab.click()
+        checkPage(app.scrollViews["maintenance-market-list"], controls: app.textFields["maintenance-market-search"])
+    }
+
+    @MainActor
+    func testMaintenanceWorkRowsStayTogetherWhenScrolling() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.activate()
+        toggleFixture(app)
+        app.buttons["maintenance-work-details"].click()
+
+        let scroll = app.scrollViews["maintenance-work-scroll"]
+        XCTAssertTrue(scroll.waitForExistence(timeout: 5))
+        let issue = scroll.descendants(matching: .any)["maintenance-work-issue-2"].firstMatch
+        let firstQuote = scroll.descendants(matching: .any)["maintenance-work-item-0"].firstMatch
+        let secondQuote = scroll.descendants(matching: .any)["maintenance-work-item-1"].firstMatch
+        let scroller = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+        let initialQuoteY = firstQuote.frame.minY
+        scroller.scroll(byDeltaX: 0, deltaY: -110)
+        XCTAssertLessThan(firstQuote.frame.minY, initialQuoteY - 20)
+
+        func checkAdjacentRows() {
+            XCTAssertTrue(issue.exists)
+            XCTAssertTrue(firstQuote.exists)
+            XCTAssertTrue(secondQuote.exists)
+            let sectionGap = firstQuote.frame.minY - issue.frame.maxY
+            XCTAssertGreaterThanOrEqual(sectionGap, 0)
+            XCTAssertLessThan(sectionGap, 48)
+            let quoteGap = secondQuote.frame.minY - firstQuote.frame.maxY
+            XCTAssertGreaterThanOrEqual(quoteGap, 0)
+            XCTAssertLessThan(quoteGap, 16)
+        }
+
+        checkAdjacentRows()
+        scroller.scroll(byDeltaX: 0, deltaY: -250)
+        scroller.scroll(byDeltaX: 0, deltaY: 250)
+        checkAdjacentRows()
+    }
+
+    @MainActor
     func testOverviewCompositionLegendAdaptsToWindowWidth() throws {
         let app = try runningApp()
         defer { app.terminate() }

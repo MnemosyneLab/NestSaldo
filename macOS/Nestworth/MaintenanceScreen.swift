@@ -1,5 +1,24 @@
 import SwiftUI
 
+struct MaintenancePageScroll<Content: View>: View {
+    @Binding var position: String?
+    let accessibilityID: String
+    var pinnedViews: PinnedScrollableViews = []
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: pinnedViews, content: content)
+                .scrollTargetLayout()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(MainPageLayout.inset)
+        }
+        .scrollPosition(id: $position)
+        .scrollEdgeEffectStyle(.hard, for: .top)
+        .accessibilityIdentifier(accessibilityID)
+    }
+}
+
 extension AppLocalization {
     func maintenance(_ key: String, _ arguments: String...) -> String {
         let template = catalog("catalog.maintenance." + key)
@@ -278,29 +297,12 @@ struct MaintenanceScreen: View {
     var body: some View {
         Group {
             if let paths {
-                VStack(alignment: .leading, spacing: 12) {
-                    healthSummary
-                    if navigation.job != nil || navigation.snapshot != nil {
-                        progress(paths)
-                    } else if navigation.progressUnavailable {
-                        statusRow(strings.maintenance("progressUnavailable"), tone: .warning, symbol: "info.circle")
-                    }
-                    if let notice {
-                        statusRow(notice, tone: .warning, symbol: "info.circle")
-                            .accessibilityIdentifier("maintenance-notice")
-                    }
-                    GlassSegmentedPicker(title: strings.maintenance("areas"), selection: $navigation.tab,
-                                         options: MaintenanceNavigation.Tab.allCases,
-                                         accessibilityID: "maintenance-tabs") {
-                        strings.maintenance("tab." + $0.rawValue)
-                    }
-
+                Group {
                     switch navigation.tab {
                     case .health: healthTable(paths)
                     case .market: marketContent(paths)
                     }
                 }
-                .padding(MainPageLayout.inset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .task(id: paths) { navigation.enter(paths) }
                 .onChange(of: navigation.marketTarget) { _, target in
@@ -328,6 +330,25 @@ struct MaintenanceScreen: View {
         }
     }
 
+    private func pageIntro(_ paths: LedgerPaths) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            healthSummary
+            if navigation.job != nil || navigation.snapshot != nil {
+                progress(paths)
+            } else if navigation.progressUnavailable {
+                statusRow(strings.maintenance("progressUnavailable"), tone: .warning, symbol: "info.circle")
+            }
+            if let notice {
+                statusRow(notice, tone: .warning, symbol: "info.circle")
+                    .accessibilityIdentifier("maintenance-notice")
+            }
+            GlassSegmentedPicker(title: strings.maintenance("areas"), selection: $navigation.tab,
+                                 options: MaintenanceNavigation.Tab.allCases, accessibilityID: "maintenance-tabs") {
+                strings.maintenance("tab." + $0.rawValue)
+            }
+        }
+    }
+
     @ViewBuilder private func marketContent(_ paths: LedgerPaths) -> some View {
         let onSaved = {
             navigation.refresh(paths)
@@ -335,33 +356,39 @@ struct MaintenanceScreen: View {
         }
         let onReview: (MarketSyncRequest) -> Void = { openReview(.market($0)) }
         if let history = navigation.marketHistory {
-            let visit = navigation.marketHistoryVisit
-            if let catalog = navigation.catalog {
-                MarketQuoteInspector(paths: paths, catalog: catalog, target: history.target, strings: strings,
-                                     focus: nil, startsManual: false, initialHistory: history,
-                                     onCloseHistory: { navigation.openMarketHistory(nil) },
-                                     onHistoryChange: { navigation.updateMarketHistory($0, visit: visit) },
-                                     onSaved: onSaved, onReview: onReview)
-                    .id(visit)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                VStack(spacing: 10) {
-                    if navigation.catalogFailed {
-                        Label(strings.maintenance("market.failed"), systemImage: "exclamationmark.triangle")
-                        Button(strings.text(.retry)) { navigation.refresh(paths) }
-                    } else {
-                        ProgressView(strings.maintenance("market.loading"))
+            VStack(alignment: .leading, spacing: 12) {
+                pageIntro(paths)
+                let visit = navigation.marketHistoryVisit
+                if let catalog = navigation.catalog {
+                    MarketQuoteInspector(paths: paths, catalog: catalog, target: history.target, strings: strings,
+                                         focus: nil, startsManual: false, initialHistory: history,
+                                         onCloseHistory: { navigation.openMarketHistory(nil) },
+                                         onHistoryChange: { navigation.updateMarketHistory($0, visit: visit) },
+                                         onSaved: onSaved, onReview: onReview)
+                        .id(visit)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    VStack(spacing: 10) {
+                        if navigation.catalogFailed {
+                            Label(strings.maintenance("market.failed"), systemImage: "exclamationmark.triangle")
+                            Button(strings.text(.retry)) { navigation.refresh(paths) }
+                        } else {
+                            ProgressView(strings.maintenance("market.loading"))
+                        }
+                        Button(strings.maintenance("market.done")) { navigation.openMarketHistory(nil) }
                     }
-                    Button(strings.maintenance("market.done")) { navigation.openMarketHistory(nil) }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .padding(MainPageLayout.inset)
         } else {
             MaintenanceQuotes(catalog: navigation.catalog, loading: navigation.readingCatalog, failed: navigation.catalogFailed,
                               paths: paths, strings: strings, query: $navigation.marketQuery,
                               kind: $navigation.marketKind, scrollID: $navigation.marketScrollID,
                               selection: $navigation.marketTarget, manualPrefill: navigation.marketFocus,
-                              onRefresh: { navigation.refresh(paths) }, onReview: onReview, onSaved: onSaved)
+                              onRefresh: { navigation.refresh(paths) }, onReview: onReview, onSaved: onSaved) {
+                pageIntro(paths)
+            }
         }
     }
 
@@ -469,7 +496,33 @@ struct MaintenanceScreen: View {
 
     private func healthTable(_ paths: LedgerPaths) -> some View {
         let sections = issueSections
-        return VStack(alignment: .leading, spacing: 9) {
+        return MaintenancePageScroll(position: $navigation.healthScrollID, accessibilityID: "maintenance-issues",
+                                     pinnedViews: .sectionHeaders) {
+            pageIntro(paths).padding(.bottom, 12).id("maintenance-intro")
+            healthFilters.padding(.bottom, 9).id("maintenance-health-filters")
+            if sections.isEmpty {
+                emptyIssues(paths)
+            } else {
+                ForEach(sections, id: \.severity) { section in
+                    Section {
+                        ForEach(section.issues.enumerated(), id: \.element.id) { index, issue in
+                            issueRow(issue).alternatingDataRow(index).id(issue.id)
+                        }
+                    } header: {
+                        Text(strings.maintenance("severity." + section.severity))
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 11).padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color(nsColor: .controlBackgroundColor))
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                }
+            }
+        }
+    }
+
+    private var healthFilters: some View {
+        VStack(alignment: .leading, spacing: 9) {
             ResponsiveFormRows {
                 VStack(alignment: .leading, spacing: 8) {
                     LabeledContent(strings.maintenance("searchIssues")) {
@@ -495,31 +548,6 @@ struct MaintenanceScreen: View {
                 }
                 .font(.callout)
                 .accessibilityIdentifier("maintenance-health-range")
-            }
-            if sections.isEmpty {
-                emptyIssues(paths)
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
-                        ForEach(sections, id: \.severity) { section in
-                            Section {
-                                ForEach(section.issues.enumerated(), id: \.element.id) { index, issue in
-                                    issueRow(issue).alternatingDataRow(index).id(issue.id)
-                                }
-                            } header: {
-                                Text(strings.maintenance("severity." + section.severity))
-                                    .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 11).padding(.vertical, 6)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(Color(nsColor: .controlBackgroundColor))
-                                    .accessibilityAddTraits(.isHeader)
-                            }
-                        }
-                    }
-                    .scrollTargetLayout()
-                }
-                .scrollPosition(id: $navigation.healthScrollID)
-                .accessibilityIdentifier("maintenance-issues")
             }
         }
     }
@@ -837,19 +865,7 @@ struct MaintenanceScreen: View {
                     Button(strings.maintenance("workDetails")) { showWork = true }
                         .accessibilityIdentifier("maintenance-work-details")
                         .popover(isPresented: $showWork) {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text(strings.maintenance("jobDetailsTitle")).font(.headline)
-                                Divider()
-                                let list = MarketWorkList(strings: strings, catalog: navigation.catalog, items: items, blockers: reasons)
-                                if items.count + reasons.count > 4 {
-                                    ScrollView { list.padding(.trailing, 8) }.frame(height: 264)
-                                } else {
-                                    list.fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
-                            .padding(16)
-                            .frame(width: 390)
-                            .background(.background, in: .rect(cornerRadius: 20))
+                            MarketWorkDetails(strings: strings, catalog: navigation.catalog, items: items, blockers: reasons)
                         }
                 }
             }
@@ -1055,37 +1071,73 @@ private struct MaintenanceReviewSheet: View {
     }
 }
 
-private struct MarketWorkList: View {
+struct MarketWorkDetails: View {
     let strings: AppLocalization
     let catalog: MaintenanceCatalog?
     let items: [MarketWork]
     let blockers: [MarketBlocker]
 
     var body: some View {
-        LazyVStack(alignment: .leading, spacing: 0) {
-            if !blockers.isEmpty {
-                heading("jobIssues")
-                ForEach(blockers.indices, id: \.self) { index in
-                    let blocker = blockers[index]
-                    row(title: blocker.label.flatMap { $0.isEmpty ? nil : $0 } ?? targetName(blocker.targetKey),
-                        dates: strings.maintenanceRange(blocker.startDate, blocker.endDate),
-                        detail: strings.maintenanceLabel("reason", blocker.reason),
-                        status: nil, symbol: "exclamationmark.circle", tone: .warning)
-                }
+        VStack(alignment: .leading, spacing: 10) {
+            Text(strings.maintenance("jobDetailsTitle")).font(.headline)
+            Divider()
+            let list = MarketWorkList(strings: strings, catalog: catalog, items: items, blockers: blockers,
+                                      measuresAllRows: true)
+            if items.count + blockers.count > 4 {
+                ScrollView { list.padding(.trailing, 8) }
+                    .frame(height: 264)
+                    .accessibilityIdentifier("maintenance-work-scroll")
+            } else {
+                list.fixedSize(horizontal: false, vertical: true)
             }
-            if !items.isEmpty {
-                heading("jobItems").padding(.top, blockers.isEmpty ? 0 : 10)
-                ForEach(items.indices, id: \.self) { index in
-                    let item = items[index]
-                    let success = ["fetched", "rebuilt"].contains(item.status)
-                    let warning = ["failed", "blocked", "rate_limited"].contains(item.status)
-                    row(title: item.label.flatMap { $0.isEmpty ? nil : $0 } ?? targetName(item.targetKey),
-                        dates: strings.maintenanceRange(item.startDate, item.endDate),
-                        detail: item.detail.flatMap(itemExplanation),
-                        status: strings.maintenanceLabel("item", item.status, fallback: "workItem"),
-                        symbol: success ? "checkmark.circle" : warning ? "exclamationmark.circle" : "circle",
-                        tone: success ? .success : warning ? .warning : .neutral)
-                }
+        }
+        .padding(16)
+        .frame(width: 390)
+        .background(.background, in: .rect(cornerRadius: 20))
+    }
+}
+
+private struct MarketWorkList: View {
+    let strings: AppLocalization
+    let catalog: MaintenanceCatalog?
+    let items: [MarketWork]
+    let blockers: [MarketBlocker]
+    var measuresAllRows = false
+
+    var body: some View {
+        if measuresAllRows {
+            // Measure both groups before scrolling so differently sized rows keep their positions.
+            VStack(alignment: .leading, spacing: 0) { rows }
+        } else {
+            LazyVStack(alignment: .leading, spacing: 0) { rows }
+        }
+    }
+
+    @ViewBuilder private var rows: some View {
+        if !blockers.isEmpty {
+            heading("jobIssues")
+            ForEach(blockers.indices, id: \.self) { index in
+                let blocker = blockers[index]
+                row(title: blocker.label.flatMap { $0.isEmpty ? nil : $0 } ?? targetName(blocker.targetKey),
+                    dates: strings.maintenanceRange(blocker.startDate, blocker.endDate),
+                    detail: strings.maintenanceLabel("reason", blocker.reason),
+                    status: nil, symbol: "exclamationmark.circle", tone: .warning)
+                    .accessibilityIdentifier("maintenance-work-issue-\(index)")
+            }
+        }
+        if !items.isEmpty {
+            heading("jobItems").padding(.top, blockers.isEmpty ? 0 : 10)
+            ForEach(items.indices, id: \.self) { index in
+                let item = items[index]
+                let success = ["fetched", "rebuilt"].contains(item.status)
+                let warning = ["failed", "blocked", "rate_limited"].contains(item.status)
+                row(title: item.label.flatMap { $0.isEmpty ? nil : $0 } ?? targetName(item.targetKey),
+                    dates: strings.maintenanceRange(item.startDate, item.endDate),
+                    detail: item.detail.flatMap(itemExplanation),
+                    status: strings.maintenanceLabel("item", item.status, fallback: "workItem"),
+                    symbol: success ? "checkmark.circle" : warning ? "exclamationmark.circle" : "circle",
+                    tone: success ? .success : warning ? .warning : .neutral)
+                    .accessibilityIdentifier("maintenance-work-item-\(index)")
             }
         }
     }

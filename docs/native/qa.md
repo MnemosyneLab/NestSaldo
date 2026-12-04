@@ -266,11 +266,17 @@ synthetic data. No provider credentials are needed for these cases.
 ```sh
 scripts/tests/test-native-maintenance
 
-qa_run="$(scripts/qa/native-accounts-qa prepare maintenance maintenance-manual maintenance-blocked maintenance-snapshot)"
+qa_run="$(scripts/qa/native-accounts-qa prepare maintenance maintenance-manual maintenance-blocked maintenance-snapshot maintenance-scroll)"
 scripts/qa/native-accounts-qa run \
   "$PWD/.build/native-accounts/Build/Products/Debug/Nestworth QA.app" \
   "$qa_run" maintenance-manual maintenance-manual-reopen maintenance-blocked maintenance-snapshot
+
+scripts/tests/test-native-overview "$qa_run" "$PWD/.build/native-overview" maintenance-scroll
 ```
+
+The `maintenance-scroll` cases require a macOS GUI session. They verify that
+both tabs scroll the status card and filters with the page and that task detail
+rows stay adjacent when scrolling across the section boundary.
 
 Use the health scan to find the exact target IDs and civil dates in each
 run's `*-go.json` evidence. The manual ledger has a missing CNY instrument

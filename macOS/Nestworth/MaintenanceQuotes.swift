@@ -5,7 +5,7 @@ enum MarketListKind: String, CaseIterable {
     case instruments, fx
 }
 
-struct MaintenanceQuotes: View {
+struct MaintenanceQuotes<Intro: View>: View {
     let catalog: MaintenanceCatalog?
     let loading, failed: Bool
     let paths: LedgerPaths
@@ -18,21 +18,21 @@ struct MaintenanceQuotes: View {
     let onRefresh: () -> Void
     let onReview: (MarketSyncRequest) -> Void
     let onSaved: () -> Void
+    @ViewBuilder var intro: () -> Intro
 
     @State private var pendingReview: MarketSyncRequest?
     @State private var newRateTarget: MarketTarget?
     @State private var directSelection = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            controls
+        MaintenancePageScroll(position: $scrollID, accessibilityID: "maintenance-market-list") {
+            intro().padding(.bottom, 12).id("maintenance-intro")
+            controls.padding(.bottom, 10).id("maintenance-market-controls")
             if let catalog {
-                if failed { failedState }
-                quoteList(catalog)
+                if failed { failedState.padding(.bottom, 10) }
+                quoteRows(catalog)
             } else if failed {
-                Spacer()
                 failedState.frame(maxWidth: .infinity)
-                Spacer()
             } else if loading {
                 ProgressView(strings.maintenance("market.loading")).frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityIdentifier("maintenance-market-loading")
@@ -112,7 +112,7 @@ struct MaintenanceQuotes: View {
         .accessibilityIdentifier("maintenance-market-error")
     }
 
-    private func quoteList(_ catalog: MaintenanceCatalog) -> some View {
+    @ViewBuilder private func quoteRows(_ catalog: MaintenanceCatalog) -> some View {
         let instruments = catalog.instruments.filter { instrument in
             matches([instrument.name, instrument.shortName, instrument.symbol, instrument.providerSymbol, instrument.quoteCurrency,
                      strings.investmentLabel("type", instrument.type)])
@@ -122,49 +122,38 @@ struct MaintenanceQuotes: View {
             matches([pair.currencyA, pair.currencyB, pair.currencyA + "/" + pair.currencyB])
         }
         let empty = kind == .instruments ? instruments.isEmpty : pairs.isEmpty
-        return Group {
-            if empty {
-                ContentUnavailableView(
-                    strings.maintenance(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                        ? (kind == .instruments ? "market.noInstruments" : "market.noPairs")
-                                        : "market.noMatches"),
-                    systemImage: kind == .instruments ? "chart.line.uptrend.xyaxis" : "arrow.left.arrow.right"
-                )
-                .accessibilityIdentifier("maintenance-market-empty")
-            } else {
-                ScrollView(.vertical) {
-                    LazyVStack(spacing: 0) {
-                        if kind == .instruments {
-                            ForEach(groups) { group in
-                                Section {
-                                    ForEach(group.items.enumerated(), id: \.element.id) { index, instrument in
-                                        instrumentRow(instrument, timezone: catalog.timezone)
-                                            .alternatingDataRow(index)
-                                            .id(MarketTarget.instrument(instrument.id).id)
-                                    }
-                                } header: {
-                                    Text(group.title).font(.headline)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 8)
-                                        .accessibilityAddTraits(.isHeader)
-                                        .accessibilityIdentifier("maintenance-market-group-" + group.id)
-                                }
-                            }
-                        } else {
-                            ForEach(pairs.enumerated(), id: \.element.id) { index, pair in
-                                row(target: pair.target, title: MarketPresentation.pairName(pair.target),
-                                    detail: nil, quote: pair.currentQuote, source: pair.sourceKind,
-                                    timezone: catalog.timezone, state: nil)
-                                .alternatingDataRow(index)
-                                .id(pair.id)
-                            }
-                        }
+        if empty {
+            ContentUnavailableView(
+                strings.maintenance(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                    ? (kind == .instruments ? "market.noInstruments" : "market.noPairs")
+                                    : "market.noMatches"),
+                systemImage: kind == .instruments ? "chart.line.uptrend.xyaxis" : "arrow.left.arrow.right"
+            )
+            .accessibilityIdentifier("maintenance-market-empty")
+        } else if kind == .instruments {
+            ForEach(groups) { group in
+                Section {
+                    ForEach(group.items.enumerated(), id: \.element.id) { index, instrument in
+                        instrumentRow(instrument, timezone: catalog.timezone)
+                            .alternatingDataRow(index)
+                            .id(MarketTarget.instrument(instrument.id).id)
                     }
-                    .scrollTargetLayout()
+                } header: {
+                    Text(group.title).font(.headline)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("maintenance-market-group-" + group.id)
                 }
-                .scrollPosition(id: $scrollID)
-                .accessibilityIdentifier("maintenance-market-list")
+            }
+        } else {
+            ForEach(pairs.enumerated(), id: \.element.id) { index, pair in
+                row(target: pair.target, title: MarketPresentation.pairName(pair.target),
+                    detail: nil, quote: pair.currentQuote, source: pair.sourceKind,
+                    timezone: catalog.timezone, state: nil)
+                .alternatingDataRow(index)
+                .id(pair.id)
             }
         }
     }
