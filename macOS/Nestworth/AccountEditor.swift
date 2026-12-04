@@ -438,7 +438,8 @@ struct AccountEditor: View {
                                 retainedID: record?.account.groupId, selection: $draft.groupID,
                                 field: .group, identifier: "account-editor-group")
                 LabeledContent(strings.directory("icon")) {
-                    DirectoryIconPicker(available: options.icons, allowBanks: true, kind: .account(type: draft.accountType),
+                    DirectoryIconPicker(available: options.icons, allowBanks: true,
+                                        kind: .account(type: draft.accountType, institutionID: draft.institutionID),
                                         inheritedKey: inheritedIconKey, strings: strings, key: $draft.iconKey)
                         .focused($focus, equals: .icon)
                 }

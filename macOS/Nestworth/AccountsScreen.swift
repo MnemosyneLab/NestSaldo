@@ -318,18 +318,20 @@ struct AccountsScreen: View {
 
     private func accountRow(_ row: LedgerAccountRow) -> some View {
         let selected = row.id == navigation.selectedID
+        let artwork = DirectoryIcons.artwork(row.displayIconKey,
+                                             kind: .account(type: row.account.accountType, institutionID: row.account.institutionId))
         return Button {
             selectAccount(row.id, row.account.name)
         } label: {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .center, spacing: 8) {
-                    EntityIcon(artwork: DirectoryIcons.artwork(row.displayIconKey, kind: .account(type: row.account.accountType)))
+                    EntityIcon(artwork: artwork)
                     accountName(row).frame(minWidth: 140, alignment: .leading)
                     Spacer(minLength: 6)
                     accountAmount(row)
                 }
                 HStack(alignment: .top, spacing: 8) {
-                    EntityIcon(artwork: DirectoryIcons.artwork(row.displayIconKey, kind: .account(type: row.account.accountType)))
+                    EntityIcon(artwork: artwork)
                     VStack(alignment: .leading, spacing: 5) {
                         accountName(row).frame(maxWidth: .infinity, alignment: .leading)
                         accountAmount(row).frame(maxWidth: .infinity, alignment: .trailing)
@@ -512,7 +514,8 @@ struct AccountsScreen: View {
         let account = detail.record.account
         PageHeader(title: account.name, subtitle: [detail.record.institutionName,
                     strings.account("type." + account.accountType)].compactMap { $0 }.joined(separator: " · "),
-                   artwork: DirectoryIcons.artwork(detail.record.displayIconKey, kind: .account(type: account.accountType))) {
+                   artwork: DirectoryIcons.artwork(detail.record.displayIconKey,
+                                                    kind: .account(type: account.accountType, institutionID: account.institutionId))) {
             Menu {
                 Button(strings.text(.returnAnalysis)) { openAnalysis(account.id, true) }
                     .accessibilityIdentifier("account-returns")

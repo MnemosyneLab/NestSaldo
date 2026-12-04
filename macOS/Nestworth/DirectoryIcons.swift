@@ -12,7 +12,7 @@ extension AppLocalization {
 enum DirectoryIcons {
     enum Kind {
         case directory(DirectoryKind, id: String?)
-        case account(type: String)
+        case account(type: String, institutionID: String? = nil)
         case instrument
 
         var fallback: String {
@@ -31,7 +31,10 @@ enum DirectoryIcons {
                 let hash = id.utf16.reduce(UInt32(0)) { $0 &* 31 &+ UInt32($1) }
                 let colors: [Color] = [.blue, .green, .red, .yellow, .purple, .orange, .pink, .teal]
                 return colors[Int(hash % UInt32(colors.count))]
-            case let .account(type):
+            case let .account(type, institutionID):
+                if let institutionID, !institutionID.isEmpty {
+                    return Kind.directory(.institution, id: institutionID).tint
+                }
                 switch type {
                 case "bank_account": return .blue
                 case "cash_on_hand", "property", "pension": return .green
