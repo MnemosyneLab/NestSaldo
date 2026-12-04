@@ -74,6 +74,17 @@ enum MoneyText {
         return digits.negative ? -1 : 1
     }
 
+    // Liability accounts store the amount owed. In balance views the same
+    // amount is a deduction, with its original decimal precision preserved.
+    static func signedAccountValue(_ amount: String, liability: Bool) -> String {
+        guard liability else { return amount }
+        switch direction(of: amount) {
+        case -1: return String(amount.dropFirst())
+        case 1: return "-" + (amount.hasPrefix("+") ? String(amount.dropFirst()) : amount)
+        default: return amount
+        }
+    }
+
     static func changeTone(_ amount: Money?) -> ProductTone? {
         changeTone(for: amount?.amount)
     }

@@ -364,10 +364,13 @@ struct AccountsScreen: View {
             if row.account.archived {
                 Text(strings.account("archived")).font(.caption).foregroundStyle(.secondary)
             } else {
-                let native = row.displayValue?.value
-                let headline = native ?? row.baseValue
+                let liability = row.account.liability
+                let native = row.displayValue?.value?.signedAccountValue(liability: liability)
+                let base = row.baseValue?.signedAccountValue(liability: liability)
+                let headline = native ?? base
                 Text(headline?.display(strings) ?? strings.text(.notAvailableMark)).monospacedDigit()
-                if let base = row.baseValue, let native, base.currency != native.currency {
+                    .financialValueTone(liability ? MoneyText.changeTone(headline) : nil)
+                if let base, let native, base.currency != native.currency {
                     Text(base.display(strings)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
                 }
                 if !row.complete {
@@ -618,15 +621,14 @@ struct AccountsScreen: View {
                 let valuation = detail.valuation
                 let last = detail.record.latestValue
                 let native = valuation?.displayValue?.value
-                let mainAmount = valuation == nil ? last?.amount : native
                 let account = detail.record.account
+                let mainAmount = (valuation == nil ? last?.amount : native)?.signedAccountValue(liability: account.liability)
                 let header = account.archived ? "recordedValue"
-                    : account.liability ? "amountOwed"
                     : account.trackingMode == "balance" ? "value" : "marketValue"
                 Text(strings.account(header)).font(.headline)
                 Text(mainAmount?.display(strings) ?? strings.text(.unavailable))
                     .font(.financialAmount(.title))
-                    .financialValueTone(account.liability && mainAmount != nil ? .loss : nil)
+                    .financialValueTone(account.liability ? MoneyText.changeTone(mainAmount) : nil)
                     .accessibilityIdentifier("account-native-value")
                     .help(mainAmount?.exactDescription ?? strings.text(.unavailable))
                 if let valuation {
@@ -641,7 +643,7 @@ struct AccountsScreen: View {
                             .accessibilityIdentifier("account-valuation-status")
                     }
                     if let base = valuation.baseValue, base.currency != native?.currency || valuation.displayValue?.complete != valuation.complete {
-                        amountRow(strings.account("convertedValue"), amount: base,
+                        amountRow(strings.account("convertedValue"), amount: base.signedAccountValue(liability: account.liability),
                                   partial: !valuation.complete, id: "account-converted-value")
                     }
                     ForEach(Array(valuation.missingInputs.enumerated()), id: \.offset) { _, input in
@@ -650,8 +652,9 @@ struct AccountsScreen: View {
                     }
                 }
                 if let last {
-                    if mainAmount != nil && mainAmount != last.amount {
-                        amountRow(strings.account("recordedValue"), amount: last.amount, id: "account-recorded-value")
+                    let lastBalance = last.amount.signedAccountValue(liability: account.liability)
+                    if mainAmount != nil && mainAmount != lastBalance {
+                        amountRow(strings.account("recordedValue"), amount: lastBalance, id: "account-recorded-value")
                     }
                     Text(strings.account("lastRecordedAt", strings.accountDate(last.effectiveAt)))
                         .font(.caption).foregroundStyle(.secondary)

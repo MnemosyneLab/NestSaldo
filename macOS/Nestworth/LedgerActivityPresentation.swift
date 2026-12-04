@@ -105,9 +105,10 @@ struct LedgerActivityPresentation {
             let endpoint = activity.resulting?.first { $0.amount != nil }
             if let endpoint, let balance = endpoint.amount, let currency = endpoint.currency {
                 // A liability endpoint stores the owed amount. Present its signed balance.
-                let signed = names.liabilities.contains(endpoint.accountId ?? "") ? negated(balance) : balance
+                let value = Money(amount: balance, currency: currency)
+                    .signedAccountValue(liability: names.liabilities.contains(endpoint.accountId ?? ""))
                 let label = endpoint.accountId.flatMap { names.accounts[$0] } ?? endpoint.name
-                return copy("updatedValue", label, money(Money(amount: signed, currency: currency)))
+                return copy("updatedValue", label, money(value))
             }
             if let amount, let direction = primary?.direction, ["added", "removed"].contains(direction) {
                 return copy(direction == "removed" ? "valueRemoved" : "valueAdded",
@@ -199,11 +200,6 @@ struct LedgerActivityPresentation {
     }
 
     private func money(_ value: Money) -> String { MoneyText.audit(value, strings: strings) }
-
-    private func negated(_ value: String) -> String {
-        if value.hasPrefix("-") { return String(value.dropFirst()) }
-        return "-" + value
-    }
 
     private func copy(_ key: String, _ arguments: String...) -> String {
         let template = strings.catalog("catalog.ledger.sentence." + key)

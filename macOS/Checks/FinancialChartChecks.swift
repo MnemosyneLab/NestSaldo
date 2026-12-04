@@ -36,6 +36,13 @@ private enum FinancialChartChecks {
         precondition(MoneyText.percentage("-0.125", strings: strings) == "−0.12%")
         precondition(MoneyText.percentage("-0.000", strings: strings) == "0.00%")
         precondition(MoneyText.direction(of: "-0.00000000001") == -1)
+        let owed = Money(amount: "1925.51000000001", currency: "CNY")
+        let balance = owed.signedAccountValue(liability: true)
+        precondition(balance.exactDescription == "-1925.51000000001 CNY")
+        precondition(balance.display(strings) == "−CN¥\u{00a0}1,925.51")
+        precondition(owed.signedAccountValue(liability: false) == owed)
+        precondition(MoneyText.signedAccountValue("0.00", liability: true) == "0.00")
+        precondition(MoneyText.signedAccountValue("-10.25", liability: true) == "10.25")
 
         AssetWaterfallChecks.run()
         ReturnCalendarChecks.run()

@@ -799,15 +799,16 @@ struct WealthHistoryScreen: View {
     }
 
     private func accountRowLabel(_ row: WealthHistoryRow, result: WealthHistoryOverview, child: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 9) {
+        let liability = row.role == "liability"
+        return HStack(alignment: .firstTextBaseline, spacing: 9) {
             if !child {
-                Image(systemName: row.role == "liability" ? "creditcard" : "building.columns")
+                Image(systemName: liability ? "creditcard" : "building.columns")
                     .foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(rowLabel(row)).fontWeight(child ? .regular : .semibold)
                 if !child {
-                    Text(strings.history(row.role == "liability" ? "roleLiability" : "roleAsset"))
+                    Text(strings.history(liability ? "roleLiability" : "roleAsset"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -816,12 +817,12 @@ struct WealthHistoryScreen: View {
             .help(rowLabel(row))
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 3) {
-                let left = cellValue(row.left, currency: result.left.currency)
-                let right = result.right.map { cellValue(row.right, currency: $0.currency) }
+                let left = cellValue(row.left, currency: result.left.currency, liability: liability)
+                let right = result.right.map { cellValue(row.right, currency: $0.currency, liability: liability) }
                 Text(right.map { strings.history("twoValues", left, $0) } ?? left)
                     .monospacedDigit()
                 if let change = row.baseChange ?? row.estimatedBaseChange {
-                    let exact = formatted(change, currency: result.left.currency)
+                    let exact = formatted(change, currency: result.left.currency, liability: liability)
                     Text(row.baseChange == nil ? strings.history("estimatedDifference", exact) : strings.history("amountDifference", exact))
                         .foregroundStyle(.secondary).font(.caption).monospacedDigit()
                 }
@@ -874,13 +875,14 @@ struct WealthHistoryScreen: View {
 
     private func cellDetails(_ cell: WealthHistoryCell?, row: WealthHistoryRow, day: WealthHistoryDay,
                              result: WealthHistoryOverview) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
+        let liability = row.role == "liability"
+        return VStack(alignment: .leading, spacing: 7) {
             dayHeading(day, result: result)
             if let cell {
                 LabeledContent(strings.history("rowStatus"), value: cellStatus(cell))
-                LabeledContent(strings.history("baseAmount"), value: cellValue(cell, currency: day.currency))
+                LabeledContent(strings.history("baseAmount"), value: cellValue(cell, currency: day.currency, liability: liability))
                 if let native = cell.nativeAmount, !cell.currency.isEmpty {
-                    LabeledContent(strings.history("nativeAmount"), value: formatted(native, currency: cell.currency))
+                    LabeledContent(strings.history("nativeAmount"), value: formatted(native, currency: cell.currency, liability: liability))
                 }
                 if let quantity = cell.quantity { LabeledContent(strings.history("quantity"), value: MoneyText.quantity(quantity, strings: strings)).help(quantity) }
                 if !cell.valueSourceAt.isEmpty {
@@ -990,9 +992,9 @@ struct WealthHistoryScreen: View {
         .disclosureIdentifier("history-stored-snapshot")
     }
 
-    private func historyAmount(_ strict: String?, valuation: Valuation, currency: String) -> String {
-        if let total = valuation.total { return formatted(strict ?? total.amount, currency: currency) }
-        return formatted(valuation.knownSubtotal?.amount, currency: currency)
+    private func historyAmount(_ strict: String?, valuation: Valuation, currency: String, liability: Bool = false) -> String {
+        let amount = valuation.total.map { strict ?? $0.amount } ?? valuation.knownSubtotal?.amount
+        return formatted(amount, currency: currency, liability: liability)
     }
 
     private func qualifier(_ value: Valuation, metric: WealthHistoryMetric) -> String? {
@@ -1023,10 +1025,10 @@ struct WealthHistoryScreen: View {
             .accessibilityIdentifier("history-coverage")
     }
 
-    private func cellValue(_ cell: WealthHistoryCell?, currency: String) -> String {
+    private func cellValue(_ cell: WealthHistoryCell?, currency: String, liability: Bool) -> String {
         guard let cell else { return strings.history("status.absent") }
-        guard let valuation = cell.displayValuation else { return formatted(cell.baseAmount, currency: currency) }
-        let amount = historyAmount(cell.baseAmount, valuation: valuation, currency: currency)
+        guard let valuation = cell.displayValuation else { return formatted(cell.baseAmount, currency: currency, liability: liability) }
+        let amount = historyAmount(cell.baseAmount, valuation: valuation, currency: currency, liability: liability)
         if let marker = qualifier(valuation, metric: .assets) {
             return strings.history("qualifiedAmount", amount, marker)
         }
@@ -1060,8 +1062,9 @@ struct WealthHistoryScreen: View {
         return strings.historyLabel("status", value.status)
     }
 
-    private func formatted(_ amount: String?, currency: String) -> String {
-        amount.map { MoneyText.format($0, currency: currency, strings: strings) } ?? strings.text(.notAvailableMark)
+    private func formatted(_ amount: String?, currency: String, liability: Bool = false) -> String {
+        guard let amount else { return strings.text(.notAvailableMark) }
+        return Money(amount: amount, currency: currency).signedAccountValue(liability: liability).display(strings)
     }
 
     private func gapLabel(_ gap: WealthHistoryMissing, row: WealthHistoryRow) -> String {
