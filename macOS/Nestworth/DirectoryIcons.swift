@@ -13,7 +13,7 @@ enum DirectoryIcons {
     enum Kind {
         case directory(DirectoryKind, id: String?)
         case account(type: String, institutionID: String? = nil)
-        case instrument
+        case instrument(id: String?)
 
         var fallback: String {
             switch self {
@@ -26,11 +26,8 @@ enum DirectoryIcons {
         var tint: Color {
             switch self {
             case let .directory(_, id):
-                guard let id else { return .accentColor }
                 // Match the stable category assignment used by the Wails directory.
-                let hash = id.utf16.reduce(UInt32(0)) { $0 &* 31 &+ UInt32($1) }
-                let colors: [Color] = [.blue, .green, .red, .yellow, .purple, .orange, .pink, .teal]
-                return colors[Int(hash % UInt32(colors.count))]
+                return Self.tint(for: id, colors: [.blue, .green, .red, .yellow, .purple, .orange, .pink, .teal])
             case let .account(type, institutionID):
                 if let institutionID, !institutionID.isEmpty {
                     return Kind.directory(.institution, id: institutionID).tint
@@ -45,9 +42,16 @@ enum DirectoryIcons {
                 case "loan", "collectible": return .pink
                 default: return .teal
                 }
-            case .instrument:
-                return .accentColor
+            case let .instrument(id):
+                // Instrument IDs keep the tint stable across views, edits, and list ordering.
+                return Self.tint(for: id, colors: [.blue, .purple, .teal, .orange, .indigo, .pink, .green, .cyan])
             }
+        }
+
+        private static func tint(for id: String?, colors: [Color]) -> Color {
+            guard let id else { return .accentColor }
+            let hash = id.utf16.reduce(UInt32(0)) { $0 &* 31 &+ UInt32($1) }
+            return colors[Int(hash % UInt32(colors.count))]
         }
     }
 

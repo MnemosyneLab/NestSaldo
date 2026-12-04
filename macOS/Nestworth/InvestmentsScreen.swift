@@ -621,12 +621,15 @@ struct InvestmentsScreen: View {
         let instrument = detail.instrument
         let subtitle = [instrument.symbol, instrument.quoteCurrency].compactMap { $0 }.joined(separator: " · ")
         return VStack(alignment: .leading, spacing: 4) {
-            Text(instrument.name)
-                .font(.title2.weight(.semibold))
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("investment-detail-name")
+            HStack(spacing: 8) {
+                EntityIcon(artwork: DirectoryIcons.artwork(instrument.iconKey, kind: .instrument(id: instrument.id)))
+                Text(instrument.name)
+                    .font(.title2.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("investment-detail-name")
+            }
             Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

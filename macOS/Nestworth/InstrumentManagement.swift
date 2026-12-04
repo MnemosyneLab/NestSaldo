@@ -21,6 +21,21 @@ enum InstrumentSheet: Identifiable {
     }
 }
 
+struct InstrumentTypeGroup<Item>: Identifiable {
+    let id: String
+    let title: String
+    let items: [Item]
+
+    static func grouped(_ items: [Item], by type: KeyPath<Item, String>, strings: AppLocalization) -> [Self] {
+        Dictionary(grouping: items) { $0[keyPath: type] }
+            .map { Self(id: $0.key, title: strings.investmentLabel("type", $0.key), items: $0.value) }
+            .sorted {
+                let order = $0.title.localizedStandardCompare($1.title)
+                return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
+            }
+    }
+}
+
 struct InstrumentCatalogView<Actions: View>: View {
     let catalog: InstrumentCatalog?
     let failed: Bool
@@ -81,10 +96,7 @@ struct InstrumentCatalogView<Actions: View>: View {
                 [item.name, item.shortName, item.symbol, item.isin, item.marketCode, item.providerSymbol, item.quoteCurrency]
                     .compactMap { $0 }.contains { $0.localizedStandardContains(search) })
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        let groups = Dictionary(grouping: items, by: \.type)
-        let types = groups.keys.sorted {
-            strings.investmentLabel("type", $0).localizedStandardCompare(strings.investmentLabel("type", $1)) == .orderedAscending
-        }
+        let groups = InstrumentTypeGroup.grouped(items, by: \.type, strings: strings)
         return Group {
             if items.isEmpty {
                 ProductStateView(title: strings.investment(search.isEmpty ? "instrument.empty" : "instrument.noMatches"),
@@ -93,14 +105,14 @@ struct InstrumentCatalogView<Actions: View>: View {
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 13) {
-                        ForEach(types, id: \.self) { type in
+                        ForEach(groups) { group in
                             VStack(alignment: .leading, spacing: 6) {
-                                Text(strings.investmentLabel("type", type)).font(.headline).accessibilityAddTraits(.isHeader)
-                                AlternatingRows(groups[type] ?? []) { item in
+                                Text(group.title).font(.headline).accessibilityAddTraits(.isHeader)
+                                AlternatingRows(group.items) { item in
                                     HStack(spacing: 8) {
                                         Button { open(item.id) } label: {
                                             HStack(spacing: 10) {
-                                                EntityIcon(artwork: DirectoryIcons.artwork(item.iconKey, kind: .instrument))
+                                                EntityIcon(artwork: DirectoryIcons.artwork(item.iconKey, kind: .instrument(id: item.id)))
                                                 VStack(alignment: .leading, spacing: 3) {
                                                     Text(item.shortName ?? item.name).font(.body.weight(.medium))
                                                     Text([item.symbol, item.quoteCurrency,
@@ -251,7 +263,7 @@ struct InstrumentEditor: View {
                 DirectoryIconPicker(available: ["investment", "stock", "fund", "bond", "market", "coins",
                                                 "gem", "property", "collectible", "crypto-logo:btc", "crypto-logo:eth",
                                                 "crypto-logo:sol", "crypto-logo:usdc"],
-                                    allowBanks: false, kind: .instrument, strings: strings, key: $input.iconKey)
+                                    allowBanks: false, kind: .instrument(id: instrument?.id), strings: strings, key: $input.iconKey)
             }
             LabeledContent(strings.ledger("entry.note")) {
                 TextField(strings.ledger("entry.note"), text: $input.note).labelsHidden()

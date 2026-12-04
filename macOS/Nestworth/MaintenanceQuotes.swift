@@ -114,8 +114,10 @@ struct MaintenanceQuotes: View {
 
     private func quoteList(_ catalog: MaintenanceCatalog) -> some View {
         let instruments = catalog.instruments.filter { instrument in
-            matches([instrument.name, instrument.shortName, instrument.symbol, instrument.providerSymbol, instrument.quoteCurrency])
+            matches([instrument.name, instrument.shortName, instrument.symbol, instrument.providerSymbol, instrument.quoteCurrency,
+                     strings.investmentLabel("type", instrument.type)])
         }
+        let groups = InstrumentTypeGroup.grouped(instruments, by: \.type, strings: strings)
         let pairs = catalog.fxPairs.filter { pair in
             matches([pair.currencyA, pair.currencyB, pair.currencyA + "/" + pair.currencyB])
         }
@@ -133,14 +135,21 @@ struct MaintenanceQuotes: View {
                 ScrollView(.vertical) {
                     LazyVStack(spacing: 0) {
                         if kind == .instruments {
-                            ForEach(instruments.enumerated(), id: \.element.id) { index, instrument in
-                                row(target: .instrument(instrument.id), title: MarketPresentation.instrumentName(instrument),
-                                    detail: [instrument.symbol, instrument.quoteCurrency].compactMap { $0 }.joined(separator: " · "),
-                                    quote: instrument.currentQuote, source: instrument.quoteSource, timezone: catalog.timezone,
-                                    state: instrument.archivedAt != nil ? strings.account("archived") :
-                                        instrument.managedProductId != nil ? strings.maintenance("market.managed") : nil)
-                                .alternatingDataRow(index)
-                                .id(MarketTarget.instrument(instrument.id).id)
+                            ForEach(groups) { group in
+                                Section {
+                                    ForEach(group.items.enumerated(), id: \.element.id) { index, instrument in
+                                        instrumentRow(instrument, timezone: catalog.timezone)
+                                            .alternatingDataRow(index)
+                                            .id(MarketTarget.instrument(instrument.id).id)
+                                    }
+                                } header: {
+                                    Text(group.title).font(.headline)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 8)
+                                        .accessibilityAddTraits(.isHeader)
+                                        .accessibilityIdentifier("maintenance-market-group-" + group.id)
+                                }
                             }
                         } else {
                             ForEach(pairs.enumerated(), id: \.element.id) { index, pair in
@@ -160,8 +169,17 @@ struct MaintenanceQuotes: View {
         }
     }
 
+    private func instrumentRow(_ instrument: MarketInstrument, timezone: String) -> some View {
+        row(target: .instrument(instrument.id), title: MarketPresentation.instrumentName(instrument),
+            detail: [instrument.symbol, instrument.quoteCurrency].compactMap { $0 }.joined(separator: " · "),
+            quote: instrument.currentQuote, source: instrument.quoteSource, timezone: timezone,
+            state: instrument.archivedAt != nil ? strings.account("archived") :
+                instrument.managedProductId != nil ? strings.maintenance("market.managed") : nil,
+            artwork: DirectoryIcons.artwork(instrument.iconKey, kind: .instrument(id: instrument.id)))
+    }
+
     private func row(target: MarketTarget, title: String, detail: String?, quote: MarketQuote?, source: String?,
-                     timezone: String, state: String?) -> some View {
+                     timezone: String, state: String?, artwork: EntityIcon.Artwork? = nil) -> some View {
         let latest = quote.map { MarketPresentation.quoteValue($0, target: target, strings: strings) }
             ?? strings.maintenance("market.noQuote")
         let rule = MarketPresentation.configuredSource(source, strings: strings)
@@ -174,13 +192,13 @@ struct MaintenanceQuotes: View {
         } label: {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 16) {
-                    rowTitle(title, detail: detail, state: state)
+                    rowTitle(title, detail: detail, state: state, artwork: artwork)
                     Spacer(minLength: 12)
                     rowLatest(latest, quote: quote, source: quoteSource ?? rule, date: date)
                     Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    rowTitle(title, detail: detail, state: state)
+                    rowTitle(title, detail: detail, state: state, artwork: artwork)
                     rowLatest(latest, quote: quote, source: quoteSource ?? rule, date: date).frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
@@ -199,11 +217,14 @@ struct MaintenanceQuotes: View {
         .help(title)
     }
 
-    private func rowTitle(_ title: String, detail: String?, state: String?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.body.weight(.semibold)).lineLimit(2)
-            if let detail, !detail.isEmpty { Text(detail).font(.callout).foregroundStyle(.secondary) }
-            if let state { Text(state).font(.caption).foregroundStyle(.secondary) }
+    private func rowTitle(_ title: String, detail: String?, state: String?, artwork: EntityIcon.Artwork?) -> some View {
+        HStack(spacing: 10) {
+            if let artwork { EntityIcon(artwork: artwork) }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.body.weight(.semibold)).lineLimit(2)
+                if let detail, !detail.isEmpty { Text(detail).font(.callout).foregroundStyle(.secondary) }
+                if let state { Text(state).font(.caption).foregroundStyle(.secondary) }
+            }
         }
     }
 
@@ -388,10 +409,15 @@ struct MarketQuoteInspector: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(.title2.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("maintenance-market-title")
+            HStack(spacing: 8) {
+                if let instrument {
+                    EntityIcon(artwork: DirectoryIcons.artwork(instrument.iconKey, kind: .instrument(id: instrument.id)))
+                }
+                Text(title)
+                    .font(.title2.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("maintenance-market-title")
+            }
             Divider()
             ScrollView(.vertical) { inspectorContent }
             .frame(minHeight: 180, maxHeight: onCloseHistory == nil ? 480 : CGFloat.infinity)
