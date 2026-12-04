@@ -424,7 +424,7 @@ struct AppSidebar: View {
     }
 
     private func selectInstrument(_ id: String) {
-        guard selection != .investments || !investmentNavigation.showDetail || investmentNavigation.selectedID != id else { return }
+        guard selection != .investments || investmentNavigation.selectedID != id else { return }
         navigate(.investments) {
             investmentNavigation.detailTab = .holdings
             investmentNavigation.range = "1y"
@@ -543,8 +543,8 @@ struct AppSidebar: View {
                                             \.scrollID, \.activityKinds, \.range))
         case .investments:
             let state = investmentNavigation
-            return NavigationVisit(.investment(state.showDetail ? state.selectedID : nil, state.accountID, state.viewTab),
-                restore: navigationSnapshot(state, \.selectedID, \.accountID, \.search, \.includeClosed, \.showDetail,
+            return NavigationVisit(.investment(state.selectedID, state.accountID, state.viewTab),
+                restore: navigationSnapshot(state, \.selectedID, \.accountID, \.search, \.includeClosed,
                                             \.sort, \.detailTab, \.range, \.scrollID, \.viewTab, \.catalogSearch, \.showArchivedInstruments, \.performancePeriod,
                                             \.portfolioRange, \.portfolioShortcut, \.portfolioDay, \.portfolioScrollID))
         case .assetHistory:

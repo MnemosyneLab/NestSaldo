@@ -40,6 +40,7 @@ struct PageBackAction {
     var belowWidth: CGFloat? = nil
     var closesOnEscape = false
     var replacesPageActions = false
+    var splitCloseID: String? = nil
     let action: () -> Void
 }
 
@@ -81,25 +82,12 @@ struct ListDetailView<Items: View, Detail: View>: View {
             ZStack {
                 HStack(spacing: 0) {
                     items(listWidth).frame(width: listWidth)
-                    if split, let back {
+                    if split {
                         Divider()
-                        VStack(spacing: 0) {
-                            HStack {
-                                Spacer()
-                                Button(action: back.action) {
-                                    Label(back.title, systemImage: "xmark").labelStyle(.iconOnly)
-                                }
-                                .keyboardShortcut(.cancelAction)
-                                .help(back.title)
-                                .accessibilityIdentifier(accessibilityID + "-close")
-                            }
-                            .padding(12)
-                            Divider()
-                            detail(false)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier(accessibilityID + "-pane")
+                        detail(false)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier(accessibilityID + "-pane")
                     }
                 }
                 .disabled(overlay)
@@ -292,7 +280,8 @@ private struct MainPage<Content: View, Actions: View>: View {
     }
 
     private var showsPageActions: Bool {
-        Actions.self != EmptyView.self && visibleBack?.replacesPageActions != true
+        (Actions.self != EmptyView.self || (visibleBack == nil && back?.splitCloseID != nil))
+            && visibleBack?.replacesPageActions != true
     }
 
     // At minimum width, AppKit can repeatedly invalidate hosted toolbar items
@@ -387,7 +376,18 @@ private struct MainPage<Content: View, Actions: View>: View {
 
     private var pageActions: some View {
         GlassEffectContainer(spacing: 7) {
-            HStack(spacing: 7) { actions }
+            HStack(spacing: 7) {
+                actions
+                if let back, visibleBack == nil, let id = back.splitCloseID {
+                    Button(action: back.action) {
+                        PageActionLabel(title: back.title, symbol: "xmark", iconOnly: true)
+                    }
+                    .tint(nil)
+                    .keyboardShortcut(back.closesOnEscape ? .cancelAction : nil)
+                    .help(back.title)
+                    .accessibilityIdentifier(id)
+                }
+            }
                 .fixedSize()
                 .environment(\.isPageAction, true)
                 .buttonStyle(PageActionButtonStyle())

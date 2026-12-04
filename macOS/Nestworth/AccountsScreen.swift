@@ -210,7 +210,7 @@ struct AccountsScreen: View {
         guard navigation.selectedID != nil else { return nil }
         return PageBackAction(title: strings.catalog("catalog.closeDetail"), id: "account-detail-back",
                               belowWidth: ListDetailLayout.workspace.splitWidth, closesOnEscape: true,
-                              replacesPageActions: true, action: showAccountList)
+                              replacesPageActions: true, splitCloseID: "account-detail-close", action: showAccountList)
     }
 
     private var searchTerms: [Substring] { navigation.query.split(whereSeparator: \.isWhitespace) }

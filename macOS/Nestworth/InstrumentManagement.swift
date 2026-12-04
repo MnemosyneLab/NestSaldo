@@ -43,6 +43,7 @@ struct InstrumentCatalogView<Actions: View>: View {
     let writeFailed: Bool
     @Binding var query: String
     @Binding var showArchived: Bool
+    let selectedID: String?
     let strings: AppLocalization
     let retry: () -> Void
     let open: (String) -> Void
@@ -130,11 +131,13 @@ struct InstrumentCatalogView<Actions: View>: View {
                                             .contentShape(Rectangle())
                                         }
                                         .buttonStyle(.plain)
+                                        .accessibilityAddTraits(selectedID == item.id ? .isSelected : [])
                                         .help(item.name)
                                         .accessibilityIdentifier("instrument-catalog-row")
                                         actions(item)
                                     }
                                     .padding(.vertical, 6)
+                                    .themedSelection(selectedID == item.id)
                                     Divider()
                                 }
                             }

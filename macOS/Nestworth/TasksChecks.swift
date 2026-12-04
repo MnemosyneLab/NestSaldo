@@ -333,14 +333,14 @@ struct TasksChecksScreen: View {
         switch navigation.route.section {
         case .reconciliation where navigation.route.sessionID != nil:
             return PageBackAction(title: title, id: "tasks-session-back", belowWidth: width,
-                                  closesOnEscape: true, replacesPageActions: true) {
+                                  closesOnEscape: true, replacesPageActions: true, splitCloseID: "tasks-session-detail-close") {
                 var route = navigation.route
                 route.sessionID = nil
                 visit(route)
             }
         case .review where navigation.reviewSelection != nil:
             return PageBackAction(title: title, id: "review-detail-back", belowWidth: width,
-                                  closesOnEscape: true, replacesPageActions: true) {
+                                  closesOnEscape: true, replacesPageActions: true, splitCloseID: "review-detail-close") {
                 navigation.reviewSelection = nil
             }
         default:

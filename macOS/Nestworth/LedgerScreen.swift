@@ -201,7 +201,7 @@ struct LedgerScreen: View {
         guard navigation.showDetail && navigation.selection != nil else { return nil }
         return PageBackAction(title: strings.ledger("closeDetail"), id: "ledger-detail-back",
                               belowWidth: Self.detailLayout.splitWidth, closesOnEscape: true,
-                              replacesPageActions: true, action: closeDetail)
+                              replacesPageActions: true, splitCloseID: "ledger-detail-close", action: closeDetail)
     }
 
     private func recordsSurface(_ paths: LedgerPaths, compact: Bool) -> some View {
