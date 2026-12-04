@@ -127,11 +127,11 @@ struct AccountEditor: View {
             EntitySearchOption.currency(code, locale: strings.locale)
         }
     }
-    private var institutionIconKey: String? {
-        options.institutions.first { $0.id == draft.institutionID }?.iconKey
+    private var selectedInstitution: DirectoryEntry? {
+        options.institutions.first { $0.id == draft.institutionID }
     }
     private var inheritedIconKey: String {
-        institutionIconKey ?? options.defaultIconsByType[draft.accountType] ?? "account"
+        selectedInstitution?.iconKey ?? options.defaultIconsByType[draft.accountType] ?? "account"
     }
     private var dates: (calendar: LedgerCalendar, range: ClosedRange<Date>)? {
         guard let calendar = options.calendar, let start = calendar.day(options.historyStartDate),
@@ -313,7 +313,9 @@ struct AccountEditor: View {
                     draft.institutionID = id
                 }
             ), strings: strings, accessibilityID: "account-editor-institution",
-            emptySelectionTitle: strings.catalog("catalog.inputNone"))
+            emptySelectionTitle: strings.catalog("catalog.inputNone"), optionArtwork: { option in
+                DirectoryIcons.institutionOptionArtwork(option.id, in: active)
+            })
                 .focused($focus, equals: .institution)
         }
         .id(Field.institution)
@@ -451,7 +453,8 @@ struct AccountEditor: View {
                                         kind: .account(type: draft.accountType, institutionID: draft.institutionID),
                                         inheritedKey: inheritedIconKey,
                                         inheritedArtwork: DirectoryIcons.accountArtwork(inheritedIconKey, type: draft.accountType,
-                                            institutionID: draft.institutionID, usesTypeIcon: institutionIconKey == nil),
+                                            institutionID: draft.institutionID, institutionIconType: selectedInstitution?.automaticInstitutionIconType,
+                                            usesTypeIcon: selectedInstitution == nil),
                                         strings: strings, key: $draft.iconKey)
                         .focused($focus, equals: .icon)
                 }
@@ -488,7 +491,10 @@ struct AccountEditor: View {
         }
         LabeledContent(title) {
             EntitySearchPicker(title: title, options: choices, selection: selection, strings: strings,
-                               accessibilityID: identifier, emptySelectionTitle: strings.catalog("catalog.inputNone"))
+                               accessibilityID: identifier, emptySelectionTitle: strings.catalog("catalog.inputNone"),
+                               optionArtwork: { option in
+                DirectoryIcons.institutionOptionArtwork(option.id, in: available)
+            })
                 .focused($focus, equals: field)
         }
         .id(field)

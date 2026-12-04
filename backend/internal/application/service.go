@@ -207,11 +207,13 @@ type Bootstrap struct {
 // withAccountInstitution refreshes the institution metadata on mutation responses.
 func (bootstrap Bootstrap) withAccountInstitution(record domain.AccountRecord) domain.AccountRecord {
 	record.InstitutionName, record.InstitutionIconKey = "", ""
+	record.InstitutionIconType = ""
 	if id := record.Account.InstitutionID; id != nil {
 		for _, institution := range bootstrap.Institutions {
 			if institution.ID == *id {
 				record.InstitutionName = institution.Name
 				record.InstitutionIconKey = institution.DisplayIconKey()
+				record.InstitutionIconType = institution.AutomaticIconType()
 				break
 			}
 		}
@@ -551,7 +553,9 @@ func (s *Service) CreateInstitution(ctx context.Context, name string, institutio
 	if err != nil {
 		return domain.Institution{}, err
 	}
-	if err := applyOptionalIcon(&institution.IconKey, iconKeys, domain.ValidateIconKey); err != nil {
+	if len(iconKeys) > 0 && iconKeys[0] == "" {
+		institution.IconKey = nil
+	} else if err := applyOptionalIcon(&institution.IconKey, iconKeys, domain.ValidateIconKey); err != nil {
 		return domain.Institution{}, err
 	}
 	if err := s.repository.CreateInstitution(ctx, institution); err != nil {
@@ -1334,6 +1338,7 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 	groupLabels := map[string]string{}
 	memberIcons := map[string]string{}
 	institutionIcons := map[string]string{}
+	institutionIconTypes := map[string]domain.InstitutionType{}
 	groupIcons := map[string]string{}
 	accountTypeIcons := map[string]string{}
 	instruments := map[domain.InstrumentID]domain.Instrument{}
@@ -1349,6 +1354,7 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 	for _, current := range snapshot.Institutions {
 		institutionLabels[current.ID.String()] = current.Name
 		institutionIcons[current.ID.String()] = current.DisplayIconKey()
+		institutionIconTypes[current.ID.String()] = current.AutomaticIconType()
 	}
 	for _, current := range snapshot.Groups {
 		groupLabels[current.ID.String()] = current.Name
@@ -1463,6 +1469,9 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 	result.LiabilitiesByType = makeBreakdown(liabilitiesByType, result.Liabilities)
 	result.ByMember = member.finish(result.Assets, memberLabels, memberIcons)
 	result.ByInstitution = institution.finish(result.Assets, institutionLabels, institutionIcons)
+	for index := range result.ByInstitution {
+		result.ByInstitution[index].OverviewIconType = institutionIconTypes[result.ByInstitution[index].Key]
+	}
 	result.ByGroup = group.finish(result.Assets, groupLabels, groupIcons)
 	result.ByAccountType = accountType.finish(result.Assets, nil, accountTypeIcons)
 	if err := s.attachOverviewHeadlines(ctx, snapshot, &result); err != nil {

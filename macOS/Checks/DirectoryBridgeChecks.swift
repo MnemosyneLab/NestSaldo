@@ -82,6 +82,19 @@ enum DirectoryBridgeChecks {
             try await DirectoryClient.setArchived(paths: paths, kind: .member, id: owner.id, archived: true)
         }
 
+        let automatic = try await DirectoryClient.create(paths: paths, kind: .institution, name: "Automatic Type",
+                                                         iconKey: "", institutionType: "bank")
+        try require(automatic.iconKey == "bank" && automatic.automaticInstitutionIconType == "bank", "automatic bank artwork")
+        let renamed = try await DirectoryClient.edit(paths: paths, kind: .institution, id: automatic.id,
+                                                      name: "Renamed Automatic Type", iconKey: "")
+        try require(renamed.automaticInstitutionIconType == "bank", "name edit pinned the automatic artwork")
+        let explicit = try await DirectoryClient.create(paths: paths, kind: .institution, name: "Explicit Same Key",
+                                                        iconKey: "bank", institutionType: "bank")
+        try require(explicit.iconKey == automatic.iconKey && explicit.automaticInstitutionIconType == nil, "explicit legacy key lost")
+        let logo = try await DirectoryClient.create(paths: paths, kind: .institution, name: "Known Logo",
+                                                    iconKey: "bank-logo:icbc", institutionType: "bank")
+        try require(logo.iconKey == "bank-logo:icbc" && logo.automaticInstitutionIconType == nil, "bank logo lost")
+
         let institutions = try await DirectoryClient.list(paths: paths, kind: .institution, includeArchived: false)
         guard let broker = institutions.entries.first(where: { $0.name == "Broker A" }),
               let bank = institutions.entries.first(where: { $0.name == "Bank B" }) else { throw CheckFailure("expected synthetic institutions") }
@@ -105,6 +118,14 @@ enum DirectoryBridgeChecks {
         try require(members.entries.contains { $0.name == "Synthetic owner" }, "owner was archived")
         let all = try await DirectoryClient.list(paths: paths, kind: .institution, includeArchived: true)
         guard let bank = all.entries.first(where: { $0.name == "Bank B" }) else { throw CheckFailure("lost archived bank") }
+        let expected = [("Renamed Automatic Type", "bank", "bank"),
+                        ("Explicit Same Key", "bank", nil), ("Known Logo", "bank-logo:icbc", nil)]
+        for (name, key, automaticType) in expected {
+            guard let entry = all.entries.first(where: { $0.name == name }) else {
+                throw CheckFailure("missing persisted institution: " + name)
+            }
+            try require(entry.iconKey == key && entry.automaticInstitutionIconType == automaticType, "persisted artwork changed: " + name)
+        }
         let accounts = try await DirectoryClient.accounts(paths: paths, institutionID: bank.id)
         try require(bank.archived && accounts.map(\.name) == ["Savings"], "lost archived institution reference")
         print("Fresh process: all three changes, owner guard and archived institution account link persisted.")

@@ -74,17 +74,23 @@ func (s *Service) ListInstitutions(ctx context.Context, includeArchived bool) ([
 }
 
 func (s *Service) CreateInstitution(ctx context.Context, name, institutionType, iconKey string) (wire.InstitutionDTO, error) {
+	if iconKey == "" {
+		return s.createInstitution(ctx, name, institutionType)
+	}
+	return s.createInstitution(ctx, name, institutionType, iconKey)
+}
+
+// CreateNativeInstitution keeps the automatic icon selection unset.
+func (s *Service) CreateNativeInstitution(ctx context.Context, name, institutionType, iconKey string) (wire.InstitutionDTO, error) {
+	return s.createInstitution(ctx, name, institutionType, iconKey)
+}
+
+func (s *Service) createInstitution(ctx context.Context, name, institutionType string, iconKeys ...string) (wire.InstitutionDTO, error) {
 	parsedType, parseErr := domain.ParseInstitutionType(institutionType)
 	if parseErr != nil {
 		return wire.InstitutionDTO{}, apierror.Wrap(parseErr)
 	}
-	var institution domain.Institution
-	var err error
-	if iconKey == "" {
-		institution, err = s.app.CreateInstitution(ctx, name, parsedType)
-	} else {
-		institution, err = s.app.CreateInstitution(ctx, name, parsedType, iconKey)
-	}
+	institution, err := s.app.CreateInstitution(ctx, name, parsedType, iconKeys...)
 	if err != nil {
 		return wire.InstitutionDTO{}, apierror.Wrap(err)
 	}

@@ -117,11 +117,32 @@ enum DirectoryIcons {
         return .symbol(symbols[key] ?? symbols[kind.fallback] ?? "circle.dashed", tint: kind.tint)
     }
 
+    static func institutionArtwork(_ key: String, id: String?, automaticType: String?) -> EntityIcon.Artwork {
+        if let automaticType, let icon = catalogArtwork("InstitutionType-" + automaticType) {
+            return icon
+        }
+        return artwork(key, kind: .directory(.institution, id: id))
+    }
+
+    static func directoryArtwork(_ entry: DirectoryEntry, kind: DirectoryKind) -> EntityIcon.Artwork {
+        if kind == .institution {
+            return institutionArtwork(entry.iconKey, id: entry.id, automaticType: entry.automaticInstitutionIconType)
+        }
+        return artwork(entry.iconKey, kind: .directory(kind, id: entry.id))
+    }
+
+    static func institutionOptionArtwork(_ id: String?, in entries: [DirectoryEntry]) -> EntityIcon.Artwork? {
+        guard let entry = entries.first(where: { $0.id == id && $0.institutionType != nil }) else { return nil }
+        return directoryArtwork(entry, kind: .institution)
+    }
+
     static func accountArtwork(_ key: String, type: String, institutionID: String? = nil,
-                               usesTypeIcon: Bool) -> EntityIcon.Artwork {
-        if usesTypeIcon {
-            let asset = "AccountType-" + type
-            if NSImage(named: NSImage.Name(asset)) != nil { return .catalogArtwork(asset) }
+                               institutionIconType: String? = nil, usesTypeIcon: Bool) -> EntityIcon.Artwork {
+        if let institutionIconType {
+            return institutionArtwork(key, id: institutionID, automaticType: institutionIconType)
+        }
+        if usesTypeIcon, let icon = catalogArtwork("AccountType-" + type) {
+            return icon
         }
         return artwork(key, kind: .account(type: type, institutionID: institutionID))
     }

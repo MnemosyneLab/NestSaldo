@@ -223,23 +223,34 @@ func TestAccountIconMarksOnlyTheTypeFallback(t *testing.T) {
 		name, institution, wantKey string
 		stored                     *string
 		wantType                   bool
+		institutionType            domain.InstitutionType
+		wantInstitutionType        string
 	}{
 		{name: "default", wantKey: "bank", wantType: true},
 		{name: "institution uses the same symbol", institution: "bank", wantKey: "bank"},
 		{name: "institution logo", institution: "bank-logo:cmbchina", wantKey: "bank-logo:cmbchina"},
 		{name: "explicit uses the same symbol", institution: "bank-logo:cmbchina", stored: &explicit, wantKey: "bank"},
+		{name: "inherits automatic institution artwork", institution: "bank", institutionType: domain.InstitutionBank,
+			wantKey: "bank", wantInstitutionType: "bank"},
+		{name: "explicit legacy account key wins over automatic institution artwork", institution: "bank",
+			institutionType: domain.InstitutionBank, stored: &explicit, wantKey: "bank"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			account := domain.Account{AccountType: domain.TypeBankAccount, IconKey: tc.stored}
-			record := FromAccountRecord(domain.AccountRecord{Account: account, InstitutionIconKey: tc.institution})
-			row := FromAccountValuation(domain.AccountValuation{Account: account, InstitutionIconKey: tc.institution})
-			if record.DisplayIconKey != tc.wantKey || row.DisplayIconKey != tc.wantKey ||
-				record.UsesTypeIcon != tc.wantType || row.UsesTypeIcon != tc.wantType ||
-				record.Account.IconKey != StringFromPtr(tc.stored) || row.Account.IconKey != StringFromPtr(tc.stored) {
-				t.Fatalf("icon in record = (%q, %t, %q), row = (%q, %t, %q), want (%q, %t, %q)",
-					record.DisplayIconKey, record.UsesTypeIcon, record.Account.IconKey,
-					row.DisplayIconKey, row.UsesTypeIcon, row.Account.IconKey,
-					tc.wantKey, tc.wantType, StringFromPtr(tc.stored))
+			record := FromAccountRecord(domain.AccountRecord{Account: account, InstitutionIconKey: tc.institution, InstitutionIconType: tc.institutionType})
+			row := FromAccountValuation(domain.AccountValuation{Account: account, InstitutionIconKey: tc.institution, InstitutionIconType: tc.institutionType})
+			for _, icon := range []struct {
+				display, stored, institution string
+				usesTypeIcon                 bool
+			}{
+				{record.DisplayIconKey, record.Account.IconKey, record.InstitutionIconType, record.UsesTypeIcon},
+				{row.DisplayIconKey, row.Account.IconKey, row.InstitutionIconType, row.UsesTypeIcon},
+			} {
+				if icon.display != tc.wantKey || icon.usesTypeIcon != tc.wantType ||
+					icon.stored != StringFromPtr(tc.stored) || icon.institution != tc.wantInstitutionType {
+					t.Fatalf("icon = %+v, want display %q, account fallback %t, stored %q, institution type %q", icon,
+						tc.wantKey, tc.wantType, StringFromPtr(tc.stored), tc.wantInstitutionType)
+				}
 			}
 		})
 	}

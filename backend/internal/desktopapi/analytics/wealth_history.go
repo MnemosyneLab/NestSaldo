@@ -20,10 +20,11 @@ type WealthHistorySeriesRequest struct {
 }
 
 type wealthHistoryAccountIcon struct {
-	Key           string `json:"key"`
-	UsesTypeIcon  bool   `json:"usesTypeIcon,omitempty"`
-	AccountType   string `json:"accountType"`
-	InstitutionID string `json:"institutionId,omitempty"`
+	Key                 string `json:"key"`
+	UsesTypeIcon        bool   `json:"usesTypeIcon,omitempty"`
+	AccountType         string `json:"accountType"`
+	InstitutionID       string `json:"institutionId,omitempty"`
+	InstitutionIconType string `json:"institutionIconType,omitempty"`
 }
 
 type WealthHistoryContextDTO struct {
@@ -45,9 +46,10 @@ func (s *Service) WealthHistoryContext(ctx context.Context) (WealthHistoryContex
 		account := record.Account
 		key, usesTypeIcon := wire.AccountDisplayIcon(account, record.InstitutionIconKey)
 		icon := wealthHistoryAccountIcon{
-			Key:          key,
-			UsesTypeIcon: usesTypeIcon,
-			AccountType:  string(account.AccountType),
+			Key:                 key,
+			UsesTypeIcon:        usesTypeIcon,
+			AccountType:         string(account.AccountType),
+			InstitutionIconType: wire.InheritedInstitutionIconType(account, record.InstitutionIconType),
 		}
 		if account.InstitutionID != nil {
 			icon.InstitutionID = account.InstitutionID.String()

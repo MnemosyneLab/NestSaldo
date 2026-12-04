@@ -282,6 +282,9 @@ struct AccountsScreen: View {
     private func groupHeading(_ group: LedgerAccountGroup) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             let name = group.institutionName ?? strings.account("noInstitution")
+            if let options, let artwork = DirectoryIcons.institutionOptionArtwork(group.institutionId, in: options.institutions) {
+                EntityIcon(artwork: artwork, size: 18)
+            }
             Text(name).font(.caption.weight(.semibold)).lineLimit(1).help(name)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
@@ -308,7 +311,8 @@ struct AccountsScreen: View {
     private func accountRow(_ row: LedgerAccountRow) -> some View {
         let selected = row.id == navigation.selectedID
         let artwork = DirectoryIcons.accountArtwork(row.displayIconKey, type: row.account.accountType,
-                                                      institutionID: row.account.institutionId, usesTypeIcon: row.usesTypeIcon == true)
+                                                      institutionID: row.account.institutionId, institutionIconType: row.institutionIconType,
+                                                      usesTypeIcon: row.usesTypeIcon == true)
         return Button {
             selectAccount(row.id, row.account.name)
         } label: {
@@ -450,7 +454,9 @@ struct AccountsScreen: View {
             EntitySearchPicker(title: strings.account(key), options: entries.map {
                 EntitySearchOption(id: $0.id, title: $0.name, detail: $0.archived ? strings.account("archived") : "")
             }, selection: selection, strings: strings, accessibilityID: "accounts-filter-" + key,
-               emptySelectionTitle: strings.account("all"))
+               emptySelectionTitle: strings.account("all"), optionArtwork: { option in
+                DirectoryIcons.institutionOptionArtwork(option.id, in: entries)
+            })
         }
     }
 
@@ -502,7 +508,8 @@ struct AccountsScreen: View {
         PageHeader(title: account.name, subtitle: [detail.record.institutionName,
                     strings.account("type." + account.accountType)].compactMap { $0 }.joined(separator: " · "),
                    artwork: DirectoryIcons.accountArtwork(detail.record.displayIconKey, type: account.accountType,
-                       institutionID: account.institutionId, usesTypeIcon: detail.record.usesTypeIcon == true)) {
+                       institutionID: account.institutionId, institutionIconType: detail.record.institutionIconType,
+                       usesTypeIcon: detail.record.usesTypeIcon == true)) {
             Menu {
                 Button(strings.text(.returnAnalysis)) { openAnalysis(account.id, true) }
                     .accessibilityIdentifier("account-returns")

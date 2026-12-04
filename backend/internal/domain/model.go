@@ -729,13 +729,14 @@ func (a Account) SignedAmount(value Money) (decimal.Decimal, error) {
 // AccountRecord combines an Account with the immutable ownership and latest
 // current-value observation needed by application read models.
 type AccountRecord struct {
-	Account            Account
-	Ownership          Ownership
-	LatestValue        *AccountValue
-	StateObservationID *AccountStateObservationID
-	InstitutionName    string
-	InstitutionIconKey string
-	GroupName          string
+	Account             Account
+	Ownership           Ownership
+	LatestValue         *AccountValue
+	StateObservationID  *AccountStateObservationID
+	InstitutionName     string
+	InstitutionIconKey  string
+	InstitutionIconType InstitutionType
+	GroupName           string
 }
 
 type BreakdownItem struct {
@@ -746,6 +747,7 @@ type BreakdownItem struct {
 	ClassificationBasis ClassificationBasis
 	OverviewCoverage    OverviewBreakdownCoverage `json:"-"`
 	OverviewIconKey     string                    `json:"-"`
+	OverviewIconType    InstitutionType           `json:"-"`
 }
 
 // OverviewCategory is an exact, coverage-aware category on one side of the overview.

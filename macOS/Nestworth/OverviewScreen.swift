@@ -249,7 +249,8 @@ enum OverviewBreakdownDimension: String, CaseIterable {
     func artwork(for item: OverviewBreakdown) -> EntityIcon.Artwork {
         let key = item.iconKey ?? ""
         switch self {
-        case .institution: return DirectoryIcons.artwork(key, kind: .directory(.institution, id: item.key))
+        case .institution:
+            return DirectoryIcons.institutionArtwork(key, id: item.key, automaticType: item.institutionIconType)
         case .accountType: return DirectoryIcons.accountArtwork(key, type: item.key, usesTypeIcon: true)
         case .member: return DirectoryIcons.artwork(key, kind: .directory(.member, id: item.key))
         case .group: return DirectoryIcons.artwork(key, kind: .directory(.group, id: item.key))

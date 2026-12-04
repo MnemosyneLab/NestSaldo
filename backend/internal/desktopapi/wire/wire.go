@@ -180,6 +180,7 @@ type InstitutionDTO struct {
 	Name            string  `json:"name"`
 	IconKey         string  `json:"iconKey"`
 	InstitutionType string  `json:"institutionType"`
+	UsesTypeIcon    bool    `json:"usesTypeIcon,omitempty"`
 	CountryCode     *string `json:"countryCode,omitempty"`
 	Website         *string `json:"website,omitempty"`
 	Note            *string `json:"note,omitempty"`
@@ -192,7 +193,8 @@ type InstitutionDTO struct {
 func FromInstitution(value domain.Institution) InstitutionDTO {
 	dto := InstitutionDTO{
 		ID: value.ID.String(), Name: value.Name, IconKey: value.DisplayIconKey(), InstitutionType: string(value.InstitutionType),
-		CountryCode: value.CountryCode, Website: value.Website, Note: value.Note, SortOrder: value.SortOrder,
+		UsesTypeIcon: value.AutomaticIconType() != "",
+		CountryCode:  value.CountryCode, Website: value.Website, Note: value.Note, SortOrder: value.SortOrder,
 		CreatedAt: FormatTime(value.CreatedAt), UpdatedAt: FormatTime(value.UpdatedAt),
 		ArchivedAt: FormatTimePtr(value.ArchivedAt),
 	}
@@ -357,15 +359,25 @@ func AccountDisplayIcon(account domain.Account, institutionIcon string) (key str
 	return "account", false
 }
 
+// InheritedInstitutionIconType returns automatic institution artwork only
+// when the account has no stored override of its own.
+func InheritedInstitutionIconType(account domain.Account, institutionIconType domain.InstitutionType) string {
+	if iconValue(account.IconKey, "") != "" {
+		return ""
+	}
+	return string(institutionIconType)
+}
+
 // AccountRecordDTO mirrors domain.AccountRecord.
 type AccountRecordDTO struct {
-	DisplayIconKey  string              `json:"displayIconKey"`
-	UsesTypeIcon    bool                `json:"usesTypeIcon,omitempty"`
-	Account         AccountDTO          `json:"account"`
-	Ownership       []OwnershipShareDTO `json:"ownership"`
-	LatestValue     *AccountValueDTO    `json:"latestValue,omitempty"`
-	InstitutionName string              `json:"institutionName,omitempty"`
-	GroupName       string              `json:"groupName,omitempty"`
+	DisplayIconKey      string              `json:"displayIconKey"`
+	UsesTypeIcon        bool                `json:"usesTypeIcon,omitempty"`
+	InstitutionIconType string              `json:"institutionIconType,omitempty"`
+	Account             AccountDTO          `json:"account"`
+	Ownership           []OwnershipShareDTO `json:"ownership"`
+	LatestValue         *AccountValueDTO    `json:"latestValue,omitempty"`
+	InstitutionName     string              `json:"institutionName,omitempty"`
+	GroupName           string              `json:"groupName,omitempty"`
 }
 
 func FromAccountRecord(value domain.AccountRecord) AccountRecordDTO {
@@ -373,7 +385,8 @@ func FromAccountRecord(value domain.AccountRecord) AccountRecordDTO {
 	dto := AccountRecordDTO{
 		Account: FromAccount(value.Account), Ownership: FromOwnershipShares(value.Ownership.Shares()),
 		DisplayIconKey: key, UsesTypeIcon: usesTypeIcon,
-		InstitutionName: value.InstitutionName, GroupName: value.GroupName,
+		InstitutionIconType: InheritedInstitutionIconType(value.Account, value.InstitutionIconType),
+		InstitutionName:     value.InstitutionName, GroupName: value.GroupName,
 	}
 	if value.LatestValue != nil {
 		latest := FromAccountValue(*value.LatestValue)
@@ -519,18 +532,19 @@ func FromAccountDisplayValue(value *domain.AccountDisplayValue) *AccountDisplayV
 
 // AccountValuationDTO mirrors domain.AccountValuation.
 type AccountValuationDTO struct {
-	DisplayIconKey  string                  `json:"displayIconKey"`
-	UsesTypeIcon    bool                    `json:"usesTypeIcon,omitempty"`
-	DisplayValue    *AccountDisplayValueDTO `json:"displayValue,omitempty"`
-	Composition     *AccountCompositionDTO  `json:"composition,omitempty"`
-	Account         AccountDTO              `json:"account"`
-	Ownership       []OwnershipShareDTO     `json:"ownership"`
-	InstitutionName string                  `json:"institutionName,omitempty"`
-	GroupName       string                  `json:"groupName,omitempty"`
-	BaseValue       *MoneyView              `json:"baseValue,omitempty"`
-	Complete        bool                    `json:"complete"`
-	Components      []ValuationComponentDTO `json:"components"`
-	MissingInputs   []MissingInputDTO       `json:"missingInputs"`
+	DisplayIconKey      string                  `json:"displayIconKey"`
+	UsesTypeIcon        bool                    `json:"usesTypeIcon,omitempty"`
+	InstitutionIconType string                  `json:"institutionIconType,omitempty"`
+	DisplayValue        *AccountDisplayValueDTO `json:"displayValue,omitempty"`
+	Composition         *AccountCompositionDTO  `json:"composition,omitempty"`
+	Account             AccountDTO              `json:"account"`
+	Ownership           []OwnershipShareDTO     `json:"ownership"`
+	InstitutionName     string                  `json:"institutionName,omitempty"`
+	GroupName           string                  `json:"groupName,omitempty"`
+	BaseValue           *MoneyView              `json:"baseValue,omitempty"`
+	Complete            bool                    `json:"complete"`
+	Components          []ValuationComponentDTO `json:"components"`
+	MissingInputs       []MissingInputDTO       `json:"missingInputs"`
 }
 
 func FromAccountValuation(value domain.AccountValuation) AccountValuationDTO {
@@ -538,9 +552,10 @@ func FromAccountValuation(value domain.AccountValuation) AccountValuationDTO {
 	return AccountValuationDTO{
 		Account: FromAccount(value.Account), Ownership: FromOwnershipShares(value.Ownership.Shares()),
 		DisplayIconKey: key, UsesTypeIcon: usesTypeIcon,
-		Composition:     FromAccountComposition(value.Composition),
-		DisplayValue:    FromAccountDisplayValue(value.DisplayValue),
-		InstitutionName: value.InstitutionName, GroupName: value.GroupName, BaseValue: FromMoneyView(value.BaseValue),
+		InstitutionIconType: InheritedInstitutionIconType(value.Account, value.InstitutionIconType),
+		Composition:         FromAccountComposition(value.Composition),
+		DisplayValue:        FromAccountDisplayValue(value.DisplayValue),
+		InstitutionName:     value.InstitutionName, GroupName: value.GroupName, BaseValue: FromMoneyView(value.BaseValue),
 		Complete: value.Complete, Components: FromValuationComponents(value.Components), MissingInputs: FromMissingInputs(value.MissingInputs),
 	}
 }

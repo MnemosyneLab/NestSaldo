@@ -82,3 +82,11 @@ check_codes(ledger_assets, {p.stem.removeprefix("LedgerAction-") for p in catalo
 for key in sorted(ledger_assets):
     check_appearances(catalog / f"LedgerAction-{key}.imageset")
 print(f"Light/dark SVGs match {len(activity_kinds)} Go actions, cash balance, both legacy aliases, and the fallback.")
+
+institutions = (domain / "institution_type.go").read_text()
+institution_types = enum_codes(institutions, "InstitutionType", "Institution")
+check_codes(institution_types, {p.stem.removeprefix("InstitutionType-") for p in catalog.glob("InstitutionType-*.imageset")},
+            "Institution type artwork")
+for code in sorted(institution_types):
+    check_appearances(catalog / f"InstitutionType-{code}.imageset")
+print(f"Light/dark SVGs match all {len(institution_types)} Go institution types.")

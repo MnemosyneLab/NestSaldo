@@ -48,6 +48,15 @@ func (institution Institution) DisplayIconKey() string {
 	return DefaultIconForInstitutionType(institution.InstitutionType)
 }
 
+// AutomaticIconType is populated only when the stored key is absent. A legacy
+// key equal to the old type default is still a stored selection.
+func (institution Institution) AutomaticIconType() InstitutionType {
+	if institution.IconKey == nil || *institution.IconKey == "" {
+		return institution.InstitutionType
+	}
+	return ""
+}
+
 var supportedIconKeys = map[string]struct{}{
 	"bank-logo:standard-chartered": {},
 	"bank-logo:bochk":              {},

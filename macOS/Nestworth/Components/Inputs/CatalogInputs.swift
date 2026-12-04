@@ -153,6 +153,7 @@ struct EntitySearchPicker: View {
     var resultsLabel: String? = nil
     var emptySelectionTitle: String? = nil
     var allowsClearing = true
+    var optionArtwork: ((EntitySearchOption) -> EntityIcon.Artwork?)? = nil
 
     @Environment(\.fillsFormControlColumn) private var fillsColumn
     @State private var presented = false
@@ -172,7 +173,7 @@ struct EntitySearchPicker: View {
             presented = true
         } label: {
             HStack(spacing: 8) {
-                if let code = selected?.currencyCode { CurrencyBadge(code: code, size: 20) }
+                if let selected { badge(for: selected, size: 20) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(selected?.title ?? emptySelectionTitle ?? strings.catalog("catalog.inputChooseEntity"))
                         .lineLimit(fillsColumn ? 1 : nil)
@@ -271,9 +272,17 @@ struct EntitySearchPicker: View {
         .accessibilityIdentifier(accessibilityID + "-row-" + option.id)
     }
 
+    @ViewBuilder private func badge(for option: EntitySearchOption, size: CGFloat) -> some View {
+        if let code = option.currencyCode {
+            CurrencyBadge(code: code, size: size)
+        } else if let artwork = optionArtwork?(option) {
+            EntityIcon(artwork: artwork, size: size)
+        }
+    }
+
     private func resultLabel(_ option: EntitySearchOption, highlighted: Bool) -> some View {
         HStack {
-            if let code = option.currencyCode { CurrencyBadge(code: code, size: 24) }
+            badge(for: option, size: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(option.title)
                 if !option.detail.isEmpty {
