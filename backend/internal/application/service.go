@@ -58,8 +58,7 @@ func NewService(repository Repository, registries ...MarketDataRegistryPort) *Se
 	service.writes.init()
 	service.valuation = NewValuationService(repository, service.clock)
 	service.gain = NewGainService(repository, service.clock)
-	service.analysis = NewAnalysisService(repository, service.clock)
-	service.analysis.SetSnapshotEnsurer(service.ensureClosedDaySnapshots)
+	service.analysis = service.newAnalysisService()
 	if len(registries) > 0 {
 		service.marketData = registries[0]
 	}

@@ -238,11 +238,11 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 	if (len(effects) > 0 || universe.componentHasActivityInRange(component, input.Activities, query.From, query.To)) && openingKnown {
 		previousMissing := previous.AccountID == ""
 		currentMissing := current.AccountID == ""
-		if previousMissing && !currentMissing && current.Complete {
+		if previousMissing && !currentMissing && analysisSnapshotItemComplete(current) {
 			previous = zeroValuationItem(component, current)
 			hasPrevious = true
 		}
-		if currentMissing && !previousMissing && previous.Complete {
+		if currentMissing && !previousMissing && analysisSnapshotItemComplete(previous) {
 			current = zeroValuationItem(component, previous)
 			hasCurrent = true
 		}
@@ -252,7 +252,7 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 			hasPrevious, hasCurrent = true, true
 		}
 	}
-	// Independent level projection precedes the unchanged strict-return guard.
+	// Independent level projection precedes the strict-return guard.
 	display, displayExact, displayErr := analysisDisplayEnding(current, hasCurrent, account, input, query, universe.displayEvidence, date)
 	if displayErr != nil {
 		return domain.ComponentDay{}, displayErr
@@ -260,13 +260,15 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 	day.DisplayEnding = &display
 	day.DisplayEndingExact = displayExact
 	day.DisplayLiability = account.IsLiability()
-	if !hasPrevious || !hasCurrent || !previous.Complete || !current.Complete {
+	previousComplete := analysisSnapshotItemComplete(previous)
+	currentComplete := analysisSnapshotItemComplete(current)
+	if !hasPrevious || !hasCurrent || !previousComplete || !currentComplete {
 		day.ValuationMissing = true
 		day.Status = domain.CompletenessUnavailable
-		if hasPrevious && hasCurrent && (previous.Complete || current.Complete) {
+		if hasPrevious && hasCurrent && (previousComplete || currentComplete) {
 			day.Status = domain.CompletenessPartial
 		}
-		if fundingGapItemReason(previous, current) != "" && current.Complete && input.Portfolio.Household != nil {
+		if fundingGapItemReason(previous, current) != "" && currentComplete && input.Portfolio.Household != nil {
 			ending, endOK, endErr := snapshotItemValue(current, account, query.Valuation, input.Portfolio.Household.BaseCurrency)
 			if endErr != nil {
 				return domain.ComponentDay{}, endErr
@@ -628,8 +630,12 @@ func zeroValuationItem(component domain.ComponentID, template domain.DailyValuat
 	return item
 }
 
+func analysisSnapshotItemComplete(item domain.DailyValuationSnapshotItem) bool {
+	return item.Complete || misclassifiedSnapshotCashCoverage(item)
+}
+
 func snapshotItemValue(item domain.DailyValuationSnapshotItem, account domain.Account, valuation domain.Valuation, baseCurrency domain.CurrencyCode) (decimal.Decimal, bool, error) {
-	if !item.Complete {
+	if !analysisSnapshotItemComplete(item) {
 		return decimal.Zero, false, nil
 	}
 	if valuation == domain.ValuationNative {

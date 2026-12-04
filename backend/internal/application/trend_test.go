@@ -240,3 +240,74 @@ func TestExplicitTrendWindowExcludesCurrentAndLaterDays(t *testing.T) {
 		t.Fatalf("window: %+v %v", window, err)
 	}
 }
+
+func TestPortfolioTrendUsesHoldingCompletenessFromStoredSnapshots(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"priced holding", "missing holding price", "no holdings"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := t.Context()
+			s, _, owner, now := overviewFixture(t)
+			overviewAccount(t, s, owner, "Unpriced foreign cash", "bank_account", "asset", "balance", "SGD", "20")
+			costs := make(map[domain.HoldingID]string)
+			if mode != "no holdings" {
+				account := overviewAccount(t, s, owner, "Brokerage", "brokerage", "asset", "holdings", "CNY", "")
+				instrument, err := s.fixtureCreateInstrument(ctx, InstrumentInput{
+					Name: "Domestic stock", Type: "stock", QuoteCurrency: "CNY", QuoteSource: "manual",
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				holding, err := s.fixtureCreateHolding(ctx, HoldingInput{
+					AccountID: account.Account.ID.String(), InstrumentID: instrument.ID.String(), Quantity: "2",
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				costs[holding.ID] = "50"
+				if mode == "priced holding" {
+					if _, err := s.AppendManualInstrumentQuote(ctx, instrument.ID, "50", "2026-08-01", false); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if _, err := s.CaptureSyntheticOriginWithCosts(ctx, "UTC", costs); err != nil {
+				t.Fatal(err)
+			}
+			*now = now.AddDate(0, 0, 1)
+			const date = "2026-08-01"
+			selection := domain.TrendRange(date + ":" + date)
+			window, err := s.closedTrendWindow(ctx, selection)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(window.snapshots) != 1 || window.snapshots[0].ID == "" || window.snapshots[0].Complete {
+				t.Fatalf("expected a stored snapshot with a cash gap: %+v", window.snapshots)
+			}
+			if replay, err := s.portfolioScopeReplay(ctx, window); err != nil || replay != nil {
+				t.Fatalf("expected the stored-snapshot path, replay=%v err=%v", replay != nil, err)
+			}
+			portfolio, err := s.PortfolioTrend(WithReadOnlyTrend(ctx), selection)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode == "no holdings" {
+				if len(portfolio.Points) != 0 {
+					t.Fatalf("cash alone produced a portfolio point: %+v", portfolio.Points)
+				}
+				return
+			}
+			if len(portfolio.Points) != 1 {
+				t.Fatalf("expected one stored holding point: %+v", portfolio.Points)
+			}
+			p := portfolio.Points[0]
+			if mode == "missing holding price" {
+				if p.Status != domain.TrendPointIncomplete || p.Complete || p.MissingCount != 1 || p.ValuedSubtotal != nil {
+					t.Fatalf("a genuine holding price gap should remain incomplete: %+v", p)
+				}
+			} else if p.Status != domain.TrendPointComplete || !p.Complete || p.MissingCount != 0 ||
+				p.ValuedSubtotal == nil || p.ValuedSubtotal.CanonicalAmount() != "100" {
+				t.Fatalf("foreign cash gap impaired the holding valuation: %+v", p)
+			}
+		})
+	}
+}

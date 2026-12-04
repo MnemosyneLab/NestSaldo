@@ -462,17 +462,13 @@ func portfolioPointFromSnapshot(snapshot domain.DailyValuationSnapshot, currency
 	}
 	valued := decimal.Zero
 	missing := 0
-	complete := true
 	hasInstrument := false
 	for _, item := range snapshot.Items {
 		if item.InstrumentID == nil {
 			continue
 		}
 		hasInstrument = true
-		exact := item.BaseAmountExact
-		if exact == "" && item.BaseAmount != nil {
-			exact = item.BaseAmount.CanonicalAmount()
-		}
+		exact := snapshotItemBaseAmountString(item)
 		if exact != "" {
 			amount, parseErr := decimal.NewFromString(exact)
 			if parseErr != nil {
@@ -480,18 +476,14 @@ func portfolioPointFromSnapshot(snapshot domain.DailyValuationSnapshot, currency
 			}
 			valued = valued.Add(amount)
 		}
-		if !item.Complete {
-			complete = false
+		if !item.Complete || exact == "" {
 			missing++
 		}
 	}
 	if !hasInstrument {
-		if snapshot.Complete {
-			return domain.PortfolioTrendPoint{}, false, nil
-		}
-		return domain.PortfolioTrendPoint{LocalDate: snapshot.LocalDate, Status: domain.TrendPointIncomplete, MissingCount: snapshot.MissingCount}, true, nil
+		return domain.PortfolioTrendPoint{}, false, nil
 	}
-	if !snapshot.Complete || !complete || missing > 0 {
+	if missing > 0 {
 		return domain.PortfolioTrendPoint{LocalDate: snapshot.LocalDate, Status: domain.TrendPointIncomplete, MissingCount: missing}, true, nil
 	}
 	money, err := domain.NewMoney(valued, currency)
@@ -503,7 +495,6 @@ func portfolioPointFromSnapshot(snapshot domain.DailyValuationSnapshot, currency
 		ValuedSubtotal: &money,
 		Status:         domain.TrendPointComplete,
 		Complete:       true,
-		MissingCount:   missing,
 	}, true, nil
 }
 

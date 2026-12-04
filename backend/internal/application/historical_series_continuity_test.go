@@ -42,7 +42,8 @@ func TestNovemberHistoricalSeriesConnectsAcrossRecordedClosures(t *testing.T) {
 				InstrumentID: instrument.ID.String(), Currency: "CNY", Kind: tc.observation,
 				Date: tc.anchor, Timezone: "UTC", Value: "2", SourceTitle: "Synthetic closing valuation",
 			}
-			if _, err := s.ImportAgentMarketData(ctx, domain.NewActivityID().String(), AgentMarketDataInput{Items: []AgentMarketDataItem{quote}}); err != nil {
+			anchor, err := s.ImportAgentMarketData(ctx, domain.NewActivityID().String(), AgentMarketDataInput{Items: []AgentMarketDataItem{quote}})
+			if err != nil {
 				t.Fatal(err)
 			}
 			if _, err := s.CaptureSyntheticOriginWithCosts(ctx, "UTC", map[domain.HoldingID]string{holding.ID: "2"}); err != nil {
@@ -65,7 +66,8 @@ func TestNovemberHistoricalSeriesConnectsAcrossRecordedClosures(t *testing.T) {
 				InstrumentID: instrument.ID.String(), Kind: "closed", Date: tc.closed,
 				Timezone: "UTC", SourceTitle: "Synthetic market closure",
 			}
-			if _, err := s.ImportAgentMarketData(ctx, domain.NewActivityID().String(), AgentMarketDataInput{Items: []AgentMarketDataItem{closure}}); err != nil {
+			imported, err := s.ImportAgentMarketData(ctx, domain.NewActivityID().String(), AgentMarketDataInput{Items: []AgentMarketDataItem{closure}})
+			if err != nil {
 				t.Fatal(err)
 			}
 			after, err := s.HistoricalOverviewSeries(ctx, tc.from, tc.to)
@@ -81,6 +83,34 @@ func TestNovemberHistoricalSeriesConnectsAcrossRecordedClosures(t *testing.T) {
 					v.Quality.CarriedCount != 0 || point.ConnectNetWorth != (i > 0) {
 					t.Fatalf("expected verified continuity around the closure: %+v", point)
 				}
+			}
+
+			retraction := AgentMarketDataItem{
+				Operation: "retract", TargetQuoteID: imported.QuoteIDs[0], SourceTitle: "Synthetic closure withdrawn",
+			}
+			if _, err := s.ImportAgentMarketData(ctx, domain.NewActivityID().String(), AgentMarketDataInput{Items: []AgentMarketDataItem{retraction}}); err != nil {
+				t.Fatal(err)
+			}
+			withdrawn, err := s.HistoricalOverviewSeries(ctx, tc.from, tc.to)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(withdrawn.Points, before.Points) || withdrawn.Points[1].NetWorth != nil {
+				t.Fatalf("withdrawing the closure must restore unverified price coverage: %+v", withdrawn.Points)
+			}
+
+			retraction.TargetQuoteID = anchor.QuoteIDs[0]
+			retraction.SourceTitle = "Synthetic anchor price withdrawn"
+			if _, err := s.ImportAgentMarketData(ctx, domain.NewActivityID().String(), AgentMarketDataInput{Items: []AgentMarketDataItem{retraction}}); err != nil {
+				t.Fatal(err)
+			}
+			gap, err := s.HistoricalOverviewSeries(ctx, tc.from, tc.to)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(gap.Points) != 3 || gap.Points[1].DisplayValuation.NetWorth.Total != nil || gap.Points[1].ConnectNetWorth ||
+				gap.Points[2].DisplayValuation.NetWorth.Total == nil || gap.Points[2].ConnectNetWorth {
+				t.Fatalf("a missing price must break the line until the next close: %+v", gap.Points)
 			}
 		})
 	}
