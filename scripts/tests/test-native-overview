@@ -4,11 +4,11 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 process="$root/scripts/qa/native-overview-qa-process.swift"
 if [[ -z "${NESTWORTHUI_QA_RUN_OWNER:-}" ]]; then exec "$process" lock "$0" "$@"; fi
-qa_run="${1:?usage: test-native-overview SEED_RUN_DIR [DERIVED_DATA_DIR [all|sidebar-drag|charts|hover|waterfall|calendar|sankey|directory|settings|appearance|composition|date-time|sheet-layout [LOCALE]]]}"
+qa_run="${1:?usage: test-native-overview SEED_RUN_DIR [DERIVED_DATA_DIR [all|sidebar-drag|charts|hover|waterfall|calendar|sankey|directory|settings|appearance|composition|date-time|sheet-layout|review-filters [LOCALE]]]}"
 qa_run="$(cd "$qa_run" && pwd -P)"
 scope="${3:-all}"
 chart_locale="${4:-all}"
-case "$scope" in all|sidebar-drag|charts|hover|waterfall|calendar|sankey|directory|settings|appearance|composition|date-time|sheet-layout) ;; *) echo "Unknown test scope: $scope" >&2; exit 2 ;; esac
+case "$scope" in all|sidebar-drag|charts|hover|waterfall|calendar|sankey|directory|settings|appearance|composition|date-time|sheet-layout|review-filters) ;; *) echo "Unknown test scope: $scope" >&2; exit 2 ;; esac
 case "$chart_locale" in all|en|zh-Hans|zh-Hant|ja) ;; *) echo "Unknown chart locale: $chart_locale" >&2; exit 2 ;; esac
 
 derived="${2:-$root/.build/native-overview}"
@@ -38,7 +38,7 @@ trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
-if [[ "$scope" != sidebar-drag && "$scope" != directory && "$scope" != settings && "$scope" != appearance && "$scope" != composition && "$scope" != date-time && "$scope" != sheet-layout ]]; then
+if [[ "$scope" != sidebar-drag && "$scope" != directory && "$scope" != settings && "$scope" != appearance && "$scope" != composition && "$scope" != date-time && "$scope" != sheet-layout && "$scope" != review-filters ]]; then
     unit_scope=NestworthTests
     if [[ "$scope" != all ]]; then unit_scope=NestworthTests/LocalizationTests; fi
     "${xcode[@]}" "-only-testing:$unit_scope" -resultBundlePath "$qa_run/results/unit.xcresult" test-without-building &
@@ -125,6 +125,11 @@ ui_test() {
     cat "$log"
     return "$status"
 }
+
+if [[ "$scope" == all || "$scope" == review-filters ]]; then
+    ui_test testReviewFiltersUseToolbarAndApplyDraft complete light normal
+    if [[ "$scope" == review-filters ]]; then exit 0; fi
+fi
 
 if [[ "$scope" == all || "$scope" == sheet-layout ]]; then
     ui_test testReviewSheetsKeepHeaderAndActionsAtTheirEdges complete light normal

@@ -50,7 +50,6 @@ struct ChecksReview: View {
         .init(filter: navigation.reviewFilter, cursor: navigation.reviewCursors.last ?? "",
               revision: navigation.reviewRevision, reload: reload)
     }
-    private let statuses = ["unignored", "all", "pending", "acknowledged", "ignored", "unknown", "confirming", "paused", "coverage"]
     private var read: ChecksRead<Page> {
         guard query.defaults else { return filtered }
         switch navigation.reviews {
@@ -63,7 +62,6 @@ struct ChecksReview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            filterBar
             if navigation.reviewing { ProgressView(strings.review("refresh")).controlSize(.small) }
             if let problem = navigation.reviewIssue ?? notice {
                 Label(problem, systemImage: "info.circle").font(.callout).accessibilityIdentifier("review-feedback")
@@ -82,6 +80,12 @@ struct ChecksReview: View {
                 list
             }
         }
+        .onChange(of: navigation.reviewFilter) {
+            navigation.reviewCursors = [""]
+            navigation.reviewSelection = nil
+            filtered = .idle
+            notice = nil
+        }
         .task(id: query) { await load(query) }
         .sheet(item: $evidence) { rule in
             ReviewEvidenceSheet(paths: paths, strings: strings, id: rule.episodeId, title: rule.name, historical: false)
@@ -97,39 +101,6 @@ struct ChecksReview: View {
             case .ignore(let item):
                 ReviewIgnoreSheet(paths: paths, strings: strings, item: item) { changed() }
             }
-        }
-    }
-
-    private var filterBar: some View {
-        ResponsiveFormRows {
-            VStack(alignment: .leading, spacing: 8) {
-                statusPicker
-                typePicker
-                search
-            }
-        }
-        .onChange(of: navigation.reviewFilter) {
-            navigation.reviewCursors = [""]
-            navigation.reviewSelection = nil
-            filtered = .idle
-            notice = nil
-        }
-    }
-    private var statusPicker: some View {
-        FormPickerRow(title: strings.review("statusFilter"), selection: $navigation.reviewFilter.status,
-                      options: statuses, accessibilityID: "review-status") { strings.review("status." + $0) }
-    }
-    private var typePicker: some View {
-        FormPickerRow(title: strings.review("typeFilter"), selection: $navigation.reviewFilter.instrumentType,
-                      options: ["", "stock", "etf", "mutual_fund", "bank_investment_product", "bond", "precious_metal", "crypto", "other"],
-                      accessibilityID: "review-instrument-type") {
-            $0.isEmpty ? strings.review("allTypes") : strings.review("types." + $0)
-        }
-    }
-    private var search: some View {
-        LabeledContent(strings.review("search")) {
-            TextField(strings.review("search"), text: $navigation.reviewFilter.query)
-                .labelsHidden().accessibilityIdentifier("review-search")
         }
     }
 
@@ -300,7 +271,6 @@ struct ChecksReview: View {
         do {
             var filter = query.filter
             filter.query = filter.query.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !filter.query.isEmpty { try await Task.sleep(for: .milliseconds(180)) }
             if filter.status == "coverage" { filter.status = "all" }
             let request = ChecksClient.AlertRequest(filter: filter, cursor: query.cursor)
             let result: Page

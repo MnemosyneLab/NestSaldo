@@ -249,6 +249,9 @@ struct TasksChecksScreen: View {
     let openMaintenance: (String?) -> Void
     @State private var createSession = false
     @State private var reviewSheet: ReviewSheetRoute?
+    @State private var reviewFiltersOpen = false
+    @State private var reviewFilterDraft = ChecksClient.AlertRequest.Filter()
+    @FocusState private var reviewSearchFocused: Bool
 
     var body: some View {
         GeometryReader { geometry in
@@ -302,6 +305,7 @@ struct TasksChecksScreen: View {
                 }
             }
             if navigation.route.section == .review {
+                reviewFilterButton
                 PageActionMenu(title: strings.checks("review"), symbol: "ellipsis", iconOnly: true) {
                     ForEach(ReviewSheetRoute.allCases) { destination in
                         Button(strings.review(destination.rawValue)) { reviewSheet = destination }
@@ -355,6 +359,49 @@ struct TasksChecksScreen: View {
             navigation.upcomingScrollID = nil
         case .review: navigation.reviewFilter = .init(); navigation.reviewCursors = [""]
         }
+    }
+
+    private var reviewFilterButton: some View {
+        PageFilterButton(strings: strings, count: reviewChips.count, id: "tasks-review-filters") {
+            reviewFilterDraft = navigation.reviewFilter
+            reviewFiltersOpen = true
+        }
+        .disabled(paths == nil)
+        .popover(isPresented: $reviewFiltersOpen, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 11) {
+                TextField(strings.review("search"), text: $reviewFilterDraft.query)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("review-search")
+                    .focused($reviewSearchFocused)
+                    .onSubmit(applyReviewFilters)
+                ResponsiveFormRows {
+                    VStack(alignment: .leading, spacing: 9) {
+                        FormPickerRow(title: strings.review("statusFilter"), selection: $reviewFilterDraft.status,
+                                      options: ["unignored", "all", "pending", "acknowledged", "ignored",
+                                                "unknown", "confirming", "paused", "coverage"],
+                                      accessibilityID: "review-status") { strings.review("status." + $0) }
+                        FormPickerRow(title: strings.review("typeFilter"), selection: $reviewFilterDraft.instrumentType,
+                                      options: ["", "stock", "etf", "mutual_fund", "bank_investment_product",
+                                                "bond", "precious_metal", "crypto", "other"],
+                                      accessibilityID: "review-instrument-type") {
+                            $0.isEmpty ? strings.review("allTypes") : strings.review("types." + $0)
+                        }
+                    }
+                }
+                Divider()
+                PageFilterFormActions(strings: strings, cancel: { reviewFiltersOpen = false }, apply: applyReviewFilters)
+            }
+            .padding(14)
+            .frame(width: 270)
+            .defaultFocus($reviewSearchFocused, true)
+        }
+    }
+
+    private func applyReviewFilters() {
+        var filter = reviewFilterDraft
+        filter.query = filter.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        navigation.reviewFilter = filter
+        reviewFiltersOpen = false
     }
 
     private var reviewChips: [AppliedPageFilter] {

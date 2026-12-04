@@ -142,6 +142,48 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testReviewFiltersUseToolbarAndApplyDraft() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.buttons["sidebar-reviews"].click()
+        let reviewTab = app.buttons["tasks-sections-review"]
+        XCTAssertTrue(reviewTab.waitForExistence(timeout: 8))
+        reviewTab.click()
+
+        let filters = app.buttons["tasks-review-filters"]
+        let search = app.textFields["review-search"]
+        let searchChip = app.buttons["page-filter-chip-review-search"]
+        XCTAssertTrue(filters.waitForExistence(timeout: 8))
+        XCTAssertFalse(search.exists)
+
+        filters.click()
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        app.typeText("discard-this-draft")
+        XCTAssertEqual(search.value as? String, "discard-this-draft")
+        XCTAssertFalse(searchChip.exists)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(searchChip.exists)
+
+        filters.click()
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        XCTAssertNotEqual(search.value as? String, "discard-this-draft")
+        app.typeText("synthetic-no-matching-investment")
+        XCTAssertEqual(search.value as? String, "synthetic-no-matching-investment")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(searchChip.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["No alerts match these filters."].waitForExistence(timeout: 10))
+
+        filters.click()
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        XCTAssertEqual(search.value as? String, "synthetic-no-matching-investment")
+        app.typeKey(.escape, modifierFlags: [])
+        app.buttons["page-filters-clear"].click()
+        XCTAssertTrue(searchChip.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
     func testReviewSheetsKeepHeaderAndActionsAtTheirEdges() throws {
         let app = try runningApp()
         defer { app.terminate() }
