@@ -30,6 +30,7 @@ struct AppSidebar: View {
     @State private var rowFrames: [SidebarPage: CGRect] = [:]
     @State private var visibleNavigation = CGRect.zero
     @State private var hoveredPage: SidebarPage?
+    @State private var pressedPage: SidebarPage?
     @GestureState private var drag: SidebarDrag?
     @Environment(\.accessibilityShowBorders) private var showControlBorders
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -213,23 +214,24 @@ struct AppSidebar: View {
 
     private func selectionGlass(in frame: CGRect) -> some View {
         let lifted = drag != nil
+        let expanded = lifted || pressedPage == selection
         let translation = drag?.translation ?? .zero
-        let glass: Glass = lifted ? .clear : .regular.tint(palette.selectionFill)
+        let fill = reduceTransparency ? 0.16 : hoveredPage == (drag?.source ?? selection) ? 0.15 : 0.08
         let settle: Animation? = reduceMotion || lifted ? nil : .spring(duration: 0.24, bounce: 0.12)
         return Capsule()
-            .fill(reduceTransparency ? palette.selectionFill : .clear)
-            .glassEffect(reduceTransparency ? .identity : glass.interactive(), in: .capsule)
+            .fill(.primary.opacity(fill))
+            .glassEffect(reduceTransparency ? .identity : .regular.interactive(), in: .capsule)
             .overlay {
                 if palette.increasedContrast {
-                    Capsule().strokeBorder(palette.selectionOutline, lineWidth: 1.25)
+                    Capsule().strokeBorder(.primary.opacity(0.45), lineWidth: 1.25)
                 }
             }
             .opacity(lifted && !reduceTransparency ? 0.62 : 1)
             .frame(width: frame.width, height: frame.height)
-            .scaleEffect(x: lifted && !reduceMotion ? 1.025 : 1, y: lifted && !reduceMotion ? 1.14 : 1)
+            .scaleEffect(x: expanded && !reduceMotion ? 1.025 : 1, y: expanded && !reduceMotion ? 1.07 : 1)
             .offset(x: frame.minX + min(7, max(-7, translation.width * 0.16)),
                     y: frame.minY + translation.height)
-            .animation(settle, value: lifted)
+            .animation(settle, value: expanded)
             .animation(settle, value: selection)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -627,7 +629,7 @@ struct AppSidebar: View {
                 } label: {
                     Label {
                         HStack(spacing: 6) {
-                            Text(title)
+                            Text(title).foregroundStyle(selected ? palette.accent : Color.primary)
                             if count > 0 {
                                 Spacer(minLength: 2)
                                 Text(count > 99 ? "99+" : strings.count(count))
@@ -657,15 +659,17 @@ struct AppSidebar: View {
                         .contentShape(rowShape)
                         .overlay {
                             if showControlBorders {
-                                rowShape.strokeBorder(selected ? palette.selectionOutline : Color.secondary)
+                                rowShape.strokeBorder(selected ? Color.primary.opacity(0.45) : .secondary)
                                     .allowsHitTesting(false)
                                     .accessibilityHidden(true)
                             }
                         }
                 }
                 .buttonStyle(SidebarRowFeedback(hovered: hoveredPage == page, selected: selected,
-                                                dragging: drag != nil, reduceMotion: reduceMotion,
-                                                highlight: palette.accent))
+                                                dragging: drag != nil, reduceMotion: reduceMotion) { pressed in
+                    if pressed { pressedPage = page }
+                    else if pressedPage == page { pressedPage = nil }
+                })
                 .onHover { inside in
                     if inside { hoveredPage = page }
                     else if hoveredPage == page { hoveredPage = nil }
@@ -737,24 +741,25 @@ private struct SidebarRowFeedback: ButtonStyle {
     let selected: Bool
     let dragging: Bool
     let reduceMotion: Bool
-    let highlight: Color
+    let onPressChanged: (Bool) -> Void
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = isEnabled && configuration.isPressed && !dragging
         let hovering = isEnabled && hovered && !dragging
-        let opacity = pressed ? 0.17 : hovering ? (selected ? 0.07 : 0.10) : 0
+        let opacity = selected ? 0 : pressed ? 0.15 : hovering ? 0.08 : 0
         return configuration.label
             .background {
                 Capsule()
-                    .fill(highlight.opacity(opacity))
+                    .fill(.primary.opacity(opacity))
                     .scaleEffect(x: pressed && !reduceMotion ? 1.025 : 1,
-                                 y: pressed && !reduceMotion ? 1.09 : 1)
+                                 y: pressed && !reduceMotion ? 1.07 : 1)
                     .animation(reduceMotion || dragging ? nil : .easeOut(duration: 0.13), value: pressed)
                     .animation(reduceMotion || dragging ? nil : .easeOut(duration: 0.13), value: hovering)
                     .transaction { if dragging { $0.animation = nil } }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
+            .onChange(of: pressed) { _, pressed in onPressChanged(pressed) }
     }
 }
 
