@@ -2,67 +2,52 @@
 
 ## Unreleased
 
+The first native macOS release is in preparation. See the
+[draft release notes](docs/release-notes.md) and
+[release checklist](docs/release.md) for the proposed scope and open gates.
+
 ### Added
 
-- Repository layout for the native macOS app, C bridge and Go backend.
-- Independent Go backend snapshot with backend tests and synthetic fixtures.
-- Nestworth Skill for the native app’s local MCP tools.
-- Native macOS QA app with a read-only ledger overview, net worth trend,
-  and asset composition through a statically linked Go bridge.
+- Native SwiftUI and AppKit shell over Go and a statically linked C bridge.
+  Create a household from first launch or preview and restore a local backup.
+- Overview, historical balance sheet comparisons, Asset Changes and Return
+  Analysis, with exact Go amounts and explicit valuation coverage.
+- Accounts, ledger activity, holdings and instrument management. Record and
+  review cash changes, transfers, repayments, trades and position changes.
+- Tasks & checks for reconciliation, investment review and upcoming actions.
+  Directory manages household members, institutions and groups.
+- Local backup and verified recovery, scheduled-data inspection, reviewed
+  quote retrieval and focused history repair. Use the standalone importer
+  to convert an audited schema-23 Wails ledger.
+- Optional external loopback MCP and the Nestworth Skill. Client permission
+  and the service switch are separate, and restore clears client authorization.
+- Arm64 macOS packaging for local use and an isolated QA bundle and fixtures.
 
-### Changed
+### Changed during native development
 
-- Make disclosure headers clickable across the row in pages and popovers.
-  Align compact chart date controls with their titles, with a trailing-aligned
-  second line on narrow layouts.
+- Began the native lineage with Go `v2.0.0-dev.1`, isolated app storage and a
+  native SQLite identity. Native schema 2 upgrades schema 1 and preserves the
+  existing native backup format.
+- Net-worth trends, historical valuations and attribution keep genuine
+  zeroes and valuation gaps distinct. Asset Changes and Return Analysis trend
+  ranges default to a rolling period through a confirmed complete closed day
+  when available.
+- Ledger activity groups entries by day, shows both loan endpoints and the
+  effects of reversals, and links reconciliation sessions to account-specific
+  evidence. Data Maintenance leads with repair and separates outstanding
+  valuation inputs from quote activity.
+- The ledger time zone is chosen at setup. Shared native date and time inputs
+  preserve ledger date boundaries. FX pair detail can fetch rates and report
+  current, opening and historical coverage separately.
+- Refined the native sidebar, Liquid Glass segmented controls, saved window
+  sizing and compact layouts. Expanded chart data tables, added asset
+  breakdown bars and refined donut and Sankey charts. Appearance and accent
+  are independently configurable.
 
-- Open Asset Changes and Return Analysis on a rolling 30-day period ending at
-  the latest closed day with a confirmed complete valuation, when available.
-- Put repair first in Data Maintenance and show outstanding valuation inputs
-  separately from quote activity in the job details.
-- Improve the ledger's day groups and record details, match Directory selection
-  to the active theme, and add a light mint theme. Refine sidebar spacing,
-  glass control hover and date selector insets, and use the full width of the
-  instrument catalog.
+### Removed from the native product scope
 
-- Show both loan endpoints and the recorded effects of reversals in native
-  activity summaries. Draw composition table stripes across each full row and
-  open the Wealth History date calendar on the selected ledger day.
-- Add asset breakdown bars and glass grouping controls to Overview. Space and
-  round donut sectors, order Sankey branches by amount, and refresh chart and
-  theme colors.
-- Group ledger records by day and describe transactions in plain language in
-  both the ledger and Overview.
-- Compact the asset history range control, align expanded content to the
-  leading edge, and give reconciliation sessions a stable layout with
-  account-specific links and changes.
-
-- Expand chart data tables to the available card width on Overview, in investment
-  details and portfolios, and on the market history page.
-
-- Restore the main window size on relaunch and keep page controls usable while
-  resizing to minimum width. Segmented controls support dragging, and quote
-  updates open directly from Data Maintenance for review.
-
-- Start the native lineage at v2.0.0-dev.1 with isolated application storage
-  and a baseline SQLite schema.
-- Keep local backups and market-price retrieval for configured instruments.
-- Adopt a Liquid Glass navigation sidebar and improve trend date labels
-  in compact macOS windows.
-- Choose the ledger time zone when creating a ledger. Settings displays it
-  as read-only and the separate display time zone preference has been removed.
-- Separate external MCP authorization from the local service switch. Changing
-  permissions or stopping the service keeps existing client credentials.
-- Align native pages to a shared width on large windows, keep the empty ledger
-  state below its toolbar, and put MCP configuration copying in the card header.
-- Fetch exchange rates directly from a currency-pair detail and show separate
-  results for the current estimate, opening reference, and historical coverage.
-
-### Removed
-
-- Remove the Component Preview page from the macOS app.
-
-- Built-in assistant, mobile interface, automatic cloud replication, and
-  provider discovery of instrument candidates.
-- Historical database upgrades and imported process documentation.
-- Whole-ledger JSON data export.
+- Available Funds and Reservations.
+- Built-in assistant, mobile interface, continuous cloud backup and provider
+  discovery of instrument candidates.
+- Direct legacy Wails database upgrades and whole-ledger JSON export.
+- Developer Component Preview page.

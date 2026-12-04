@@ -1,21 +1,11 @@
 # Native macOS application
 
-Open `Nestworth.xcodeproj` and select the shared **Nestworth QA** scheme.
-It builds an ad hoc signed app for Apple silicon with macOS 27.0 or later
-named **Nestworth QA** (`com.mnemosynelab.nestworth.qa`). At startup, Go
-checks whether the ledger is ready, empty or unavailable. An empty ledger
-opens the welcome page to create a household or restore a local backup.
-An initialized ledger opens the Overview page alongside the SwiftUI sidebar.
-
-A direct launch uses the app's bundle-specific Application Support directory.
-For development and QA, always launch with explicit synthetic database and
-preferences paths using the documented QA workflow.
-
-From the repository root, run `scripts/build/macos-build package` to build
-`dist/Nestworth QA.app`. See the [local build and cleanup commands](../docs/development.md#package-a-local-release-app).
-
-See the [native overview QA workflow](../docs/development.md#native-overview-qa)
-for the build, isolated seed, launch and test commands.
+Open `Nestworth.xcodeproj` and use the shared **Nestworth QA** scheme.
+The [development guide](../docs/development.md#build-the-debug-qa-app)
+shows how to build and launch it with isolated synthetic data. For the
+shipping bundle and QA Release bundle, see the
+[local packager](../docs/development.md#package-a-local-release-app).
+The [native QA recipes](../docs/native/qa.md) list focused checks.
 
 ## Source layout
 
