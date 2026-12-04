@@ -217,6 +217,34 @@ func TestAccountWirePreservesInheritanceAndExplicitIcons(t *testing.T) {
 	}
 }
 
+func TestAccountIconMarksOnlyTheTypeFallback(t *testing.T) {
+	explicit := "bank"
+	for _, tc := range []struct {
+		name, institution, wantKey string
+		stored                     *string
+		wantType                   bool
+	}{
+		{name: "default", wantKey: "bank", wantType: true},
+		{name: "institution uses the same symbol", institution: "bank", wantKey: "bank"},
+		{name: "institution logo", institution: "bank-logo:cmbchina", wantKey: "bank-logo:cmbchina"},
+		{name: "explicit uses the same symbol", institution: "bank-logo:cmbchina", stored: &explicit, wantKey: "bank"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			account := domain.Account{AccountType: domain.TypeBankAccount, IconKey: tc.stored}
+			record := FromAccountRecord(domain.AccountRecord{Account: account, InstitutionIconKey: tc.institution})
+			row := FromAccountValuation(domain.AccountValuation{Account: account, InstitutionIconKey: tc.institution})
+			if record.DisplayIconKey != tc.wantKey || row.DisplayIconKey != tc.wantKey ||
+				record.UsesTypeIcon != tc.wantType || row.UsesTypeIcon != tc.wantType ||
+				record.Account.IconKey != StringFromPtr(tc.stored) || row.Account.IconKey != StringFromPtr(tc.stored) {
+				t.Fatalf("icon in record = (%q, %t, %q), row = (%q, %t, %q), want (%q, %t, %q)",
+					record.DisplayIconKey, record.UsesTypeIcon, record.Account.IconKey,
+					row.DisplayIconKey, row.UsesTypeIcon, row.Account.IconKey,
+					tc.wantKey, tc.wantType, StringFromPtr(tc.stored))
+			}
+		})
+	}
+}
+
 func TestAccountCompositionWirePreservesExactAndMissing(t *testing.T) {
 	value := domain.AccountValuation{Composition: &domain.AccountComposition{Currency: "USD", TotalExact: "0.0001", Status: "partial", ValuedCount: 2, MissingCount: 1, Details: []domain.AccountCompositionItem{
 		{Key: "holding:first", TypeKey: "etf", Label: "Shared alias", IdentityLabel: "Shared alias · Class A · CODE-A · ISIN-A", DetailRefs: []string{"holding:first"}, BaseAmount: &domain.MoneyView{Amount: "0", Currency: "USD"}, BaseAmountExact: "0.00005", ShareBPS: 5000, NativeAmount: "0.00005", NativeCurrency: "USD", ValuedCount: 1},

@@ -795,9 +795,9 @@ struct WealthHistoryScreen: View {
         return HStack(spacing: 9) {
             if !child {
                 let icon = navigation.context?.accountIcons[row.accountId]
-                let artwork = DirectoryIcons.artwork(icon?.key ?? (liability ? "card" : "bank"),
-                                                     kind: .account(type: icon?.accountType ?? (liability ? "credit_card" : "bank_account"),
-                                                                    institutionID: icon?.institutionId))
+                let artwork = DirectoryIcons.accountArtwork(icon?.key ?? (liability ? "card" : "bank"),
+                    type: icon?.accountType ?? (liability ? "credit_card" : "bank_account"),
+                    institutionID: icon?.institutionId, usesTypeIcon: icon?.usesTypeIcon == true)
                 EntityIcon(artwork: artwork)
             }
             HStack(alignment: .firstTextBaseline, spacing: 9) {

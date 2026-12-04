@@ -127,9 +127,11 @@ struct AccountEditor: View {
             EntitySearchOption.currency(code, locale: strings.locale)
         }
     }
-    private var inheritedIconKey: String {
+    private var institutionIconKey: String? {
         options.institutions.first { $0.id == draft.institutionID }?.iconKey
-            ?? options.defaultIconsByType[draft.accountType] ?? "account"
+    }
+    private var inheritedIconKey: String {
+        institutionIconKey ?? options.defaultIconsByType[draft.accountType] ?? "account"
     }
     private var dates: (calendar: LedgerCalendar, range: ClosedRange<Date>)? {
         guard let calendar = options.calendar, let start = calendar.day(options.historyStartDate),
@@ -215,7 +217,7 @@ struct AccountEditor: View {
             LabeledContent(strings.account("edit.type")) {
                 FormMenuPicker(title: strings.account("edit.type"),
                                selection: Binding(get: { draft.accountType }, set: changeType), options: types,
-                               accessibilityID: "account-editor-type") {
+                               accessibilityID: "account-editor-type", optionImage: AccountTypeIcon.menuImage) {
                     strings.account("type." + $0)
                 }
                 .focused($focus, equals: .type)
@@ -344,7 +346,12 @@ struct AccountEditor: View {
         VStack(alignment: .leading, spacing: 9) {
             Text(strings.account("edit.review")).font(.headline).accessibilityIdentifier("account-editor-create-review")
             LabeledContent(nameLabel, value: value.name)
-            LabeledContent(strings.account("edit.type"), value: strings.account("type." + value.accountType))
+            LabeledContent(strings.account("edit.type")) {
+                HStack(spacing: 6) {
+                    AccountTypeIcon(type: value.accountType)
+                    Text(strings.account("type." + value.accountType))
+                }
+            }
             LabeledContent(strings.account("edit.tracking"), value: trackingName(value.trackingMode))
             LabeledContent(strings.account("edit.currency"), value: value.defaultCurrency)
             if let institution = options.institutions.first(where: { $0.id == value.institutionId }) {
@@ -442,7 +449,10 @@ struct AccountEditor: View {
                 LabeledContent(strings.directory("icon")) {
                     DirectoryIconPicker(available: options.icons, allowBanks: true,
                                         kind: .account(type: draft.accountType, institutionID: draft.institutionID),
-                                        inheritedKey: inheritedIconKey, strings: strings, key: $draft.iconKey)
+                                        inheritedKey: inheritedIconKey,
+                                        inheritedArtwork: DirectoryIcons.accountArtwork(inheritedIconKey, type: draft.accountType,
+                                            institutionID: draft.institutionID, usesTypeIcon: institutionIconKey == nil),
+                                        strings: strings, key: $draft.iconKey)
                         .focused($focus, equals: .icon)
                 }
                 .id(Field.icon)

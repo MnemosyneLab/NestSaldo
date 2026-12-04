@@ -65,6 +65,7 @@ struct FormMenuPicker<Value: Hashable>: NSViewRepresentable {
     @Binding var selection: Value
     let options: [Value]
     var accessibilityID: String? = nil
+    var optionImage: ((Value, ColorScheme) -> NSImage?)? = nil
     let optionTitle: (Value) -> String
 
     func makeCoordinator() -> Coordinator { Coordinator(owner: self) }
@@ -82,13 +83,22 @@ struct FormMenuPicker<Value: Hashable>: NSViewRepresentable {
     func updateNSView(_ button: NSPopUpButton, context: Context) {
         context.coordinator.owner = self
         let titles = options.map(optionTitle)
-        if button.itemTitles != titles {
+        let rebuildItems = button.itemTitles != titles
+        if rebuildItems {
             button.removeAllItems()
             // NSMenu items may share a localized title. The selection is indexed
             // by the underlying option, so retain each item.
             for title in titles {
                 button.menu?.addItem(withTitle: title, action: nil, keyEquivalent: "")
             }
+        }
+        let appearance = context.environment.colorScheme
+        if let optionImage, rebuildItems || context.coordinator.imageOptions != options || context.coordinator.imageAppearance != appearance {
+            for (option, item) in zip(options, button.itemArray) {
+                item.image = optionImage(option, appearance)
+            }
+            context.coordinator.imageOptions = options
+            context.coordinator.imageAppearance = appearance
         }
         button.selectItem(at: options.firstIndex(of: selection) ?? -1)
         button.isEnabled = context.environment.isEnabled
@@ -104,6 +114,8 @@ struct FormMenuPicker<Value: Hashable>: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject {
         var owner: FormMenuPicker
+        var imageOptions: [Value]?
+        var imageAppearance: ColorScheme?
 
         init(owner: FormMenuPicker) { self.owner = owner }
 
@@ -120,12 +132,13 @@ struct FormPickerRow<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [Value]
     var accessibilityID: String? = nil
+    var optionImage: ((Value, ColorScheme) -> NSImage?)? = nil
     let optionTitle: (Value) -> String
 
     var body: some View {
         LabeledContent(title) {
             FormMenuPicker(title: title, selection: $selection, options: options,
-                           accessibilityID: accessibilityID, optionTitle: optionTitle)
+                           accessibilityID: accessibilityID, optionImage: optionImage, optionTitle: optionTitle)
         }
     }
 }

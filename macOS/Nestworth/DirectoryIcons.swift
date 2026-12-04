@@ -117,6 +117,15 @@ enum DirectoryIcons {
         return .symbol(symbols[key] ?? symbols[kind.fallback] ?? "circle.dashed", tint: kind.tint)
     }
 
+    static func accountArtwork(_ key: String, type: String, institutionID: String? = nil,
+                               usesTypeIcon: Bool) -> EntityIcon.Artwork {
+        if usesTypeIcon {
+            let asset = "AccountType-" + type
+            if NSImage(named: NSImage.Name(asset)) != nil { return .accountType(asset) }
+        }
+        return artwork(key, kind: .account(type: type, institutionID: institutionID))
+    }
+
     static func assetClassArtwork(_ key: String) -> EntityIcon.Artwork {
         let appearance: (key: String, tint: Color) = switch key {
         case "cash": ("cash", .green)
@@ -201,6 +210,23 @@ enum DirectoryIcons {
     }()
 }
 
+struct AccountTypeIcon: View {
+    let type: String
+    var size: CGFloat = 20
+
+    var body: some View {
+        EntityIcon(artwork: DirectoryIcons.accountArtwork("", type: type, usesTypeIcon: true), size: size)
+    }
+
+    static func menuImage(_ type: String, appearance: ColorScheme) -> NSImage? {
+        let renderer = ImageRenderer(content: AccountTypeIcon(type: type, size: 16).environment(\.colorScheme, appearance))
+        renderer.scale = 2
+        let image = renderer.nsImage
+        image?.isTemplate = false
+        return image
+    }
+}
+
 private enum DirectoryIconCategory: String {
     case symbols = "genericIcons"
     case banks = "bankLogos"
@@ -212,6 +238,7 @@ struct DirectoryIconPicker: View {
     let allowBanks: Bool
     let kind: DirectoryIcons.Kind
     var inheritedKey: String? = nil
+    var inheritedArtwork: EntityIcon.Artwork? = nil
     let strings: AppLocalization
     @Binding var key: String
     @Environment(\.fillsFormControlColumn) private var fillsColumn
@@ -230,6 +257,9 @@ struct DirectoryIconPicker: View {
         return [.symbols]
     }
     private var displayKey: String { key.isEmpty ? inheritedKey ?? kind.fallback : key }
+    private var automaticArtwork: EntityIcon.Artwork? {
+        inheritedArtwork ?? inheritedKey.map { DirectoryIcons.artwork($0, kind: kind) }
+    }
     private var displayName: String {
         if key.isEmpty, inheritedKey != nil { return strings.directory("automaticIcon") }
         return DirectoryIcons.name(displayKey, strings)
@@ -248,7 +278,7 @@ struct DirectoryIconPicker: View {
             presentation = Presentation(category: category)
         } label: {
             HStack {
-                EntityIcon(artwork: DirectoryIcons.artwork(displayKey, kind: kind))
+                EntityIcon(artwork: (key.isEmpty ? automaticArtwork : nil) ?? DirectoryIcons.artwork(displayKey, kind: kind))
                 Text(displayName).lineLimit(1)
                 if fillsColumn { Spacer(minLength: 0) }
                 Image(systemName: "chevron.up.chevron.down").font(.caption).accessibilityHidden(true)
@@ -258,7 +288,7 @@ struct DirectoryIconPicker: View {
         .accessibilityValue(displayName)
         .accessibilityIdentifier("directory-icon")
         .popover(item: $presentation, arrowEdge: .bottom) { item in
-            DirectoryIconChoices(available: available, categories: categories, kind: kind, inheritedKey: inheritedKey,
+            DirectoryIconChoices(available: available, categories: categories, kind: kind, inheritedArtwork: automaticArtwork,
                                  strings: strings, key: key, category: item.category,
                                  cancel: { presentation = nil }) { choice in
                 key = choice
@@ -272,7 +302,7 @@ private struct DirectoryIconChoices: View {
     let available: [String]
     let categories: [DirectoryIconCategory]
     let kind: DirectoryIcons.Kind
-    let inheritedKey: String?
+    let inheritedArtwork: EntityIcon.Artwork?
     let strings: AppLocalization
     let key: String
     @State var category: DirectoryIconCategory
@@ -314,12 +344,12 @@ private struct DirectoryIconChoices: View {
                 .textFieldStyle(.roundedBorder)
                 .focused($searchFocused)
                 .accessibilityIdentifier("directory-icon-search")
-            if let inheritedKey {
+            if let inheritedArtwork {
                 Button {
                     choose("")
                 } label: {
                     HStack {
-                        EntityIcon(artwork: DirectoryIcons.artwork(inheritedKey, kind: kind))
+                        EntityIcon(artwork: inheritedArtwork)
                         Text(strings.directory("automaticIcon"))
                         Spacer()
                         if key.isEmpty { Image(systemName: "checkmark").accessibilityHidden(true) }

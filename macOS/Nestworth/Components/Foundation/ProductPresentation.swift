@@ -237,6 +237,7 @@ struct EntityIcon: View {
         case initials(String)
         case currency(String)
         case memberAvatar(String)
+        case accountType(String)
     }
 
     let artwork: Artwork
@@ -263,7 +264,7 @@ struct EntityIcon: View {
                 Text(String(value.prefix(2))).font(.caption.weight(.semibold))
             case let .currency(code):
                 Image(CurrencyBadge.artworkName(for: code)).resizable().scaledToFill()
-            case let .memberAvatar(name):
+            case let .memberAvatar(name), let .accountType(name):
                 Image(name).renderingMode(.original).resizable().scaledToFill()
             }
         }
