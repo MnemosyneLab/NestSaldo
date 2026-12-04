@@ -127,7 +127,7 @@ struct InvestmentPortfolioView: View {
                     AlternatingRows(accounts) { row in
                         Button { openAccount(row.id) } label: {
                             HStack(alignment: .top, spacing: 9) {
-                                EntityIcon(artwork: DirectoryIcons.artwork(row.account.iconKey))
+                                EntityIcon(artwork: DirectoryIcons.artwork(row.displayIconKey))
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(row.account.name).fontWeight(.medium)
                                     if let institution = row.institutionName {

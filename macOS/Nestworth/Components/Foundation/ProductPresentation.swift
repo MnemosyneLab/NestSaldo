@@ -88,6 +88,7 @@ enum ProductTone {
 struct PageHeader<Actions: View>: View {
     let title: String
     var subtitle: String? = nil
+    var artwork: EntityIcon.Artwork? = nil
     @ViewBuilder var actions: () -> Actions
 
     var body: some View {
@@ -107,7 +108,12 @@ struct PageHeader<Actions: View>: View {
 
     private var heading: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            HStack(spacing: 8) {
+                if let artwork {
+                    EntityIcon(artwork: artwork)
+                }
+                Text(title).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            }
             if let subtitle {
                 Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
             }

@@ -323,13 +323,13 @@ struct AccountsScreen: View {
         } label: {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .center, spacing: 8) {
-                    EntityIcon(artwork: artwork(row.account))
+                    EntityIcon(artwork: DirectoryIcons.artwork(row.displayIconKey))
                     accountName(row).frame(minWidth: 140, alignment: .leading)
                     Spacer(minLength: 6)
                     accountAmount(row)
                 }
                 HStack(alignment: .top, spacing: 8) {
-                    EntityIcon(artwork: artwork(row.account))
+                    EntityIcon(artwork: DirectoryIcons.artwork(row.displayIconKey))
                     VStack(alignment: .leading, spacing: 5) {
                         accountName(row).frame(maxWidth: .infinity, alignment: .leading)
                         accountAmount(row).frame(maxWidth: .infinity, alignment: .trailing)
@@ -510,7 +510,8 @@ struct AccountsScreen: View {
     @ViewBuilder private func accountDetail(_ detail: LedgerAccountDetail) -> some View {
         let account = detail.record.account
         PageHeader(title: account.name, subtitle: [detail.record.institutionName,
-                    strings.account("type." + account.accountType)].compactMap { $0 }.joined(separator: " · ")) {
+                    strings.account("type." + account.accountType)].compactMap { $0 }.joined(separator: " · "),
+                   artwork: DirectoryIcons.artwork(detail.record.displayIconKey)) {
             Menu {
                 Button(strings.text(.returnAnalysis)) { openAnalysis(account.id, true) }
                     .accessibilityIdentifier("account-returns")
@@ -866,11 +867,6 @@ struct AccountsScreen: View {
             guard !Task.isCancelled, cashHistoryQuery == query else { return }
             cashHistoryFailed = true
         }
-    }
-
-    private func artwork(_ account: LedgerAccount) -> EntityIcon.Artwork {
-        account.iconKey.isEmpty ? .symbol(account.liability ? "creditcard" : "wallet.bifold")
-            : DirectoryIcons.artwork(account.iconKey)
     }
 
     private func readList(_ paths: LedgerPaths, query: Query) async {

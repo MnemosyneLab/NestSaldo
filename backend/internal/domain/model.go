@@ -734,6 +734,7 @@ type AccountRecord struct {
 	LatestValue        *AccountValue
 	StateObservationID *AccountStateObservationID
 	InstitutionName    string
+	InstitutionIconKey string
 	GroupName          string
 }
 

@@ -413,7 +413,7 @@ func (r *Repository) ListAccountRecords(ctx context.Context, householdID domain.
 	return records, nil
 }
 
-const accountRecordSelect = `SELECT a.id, a.household_id, a.institution_id, a.group_id, a.name, a.account_type, a.balance_sheet_role, a.tracking_mode, a.default_currency, a.note, a.icon_key, a.include_in_net_worth, a.include_in_portfolio, a.include_in_liquid_assets, a.opened_on, a.closed_on, a.sort_order, a.created_at, a.updated_at, a.archived_at, COALESCE(i.name, ''), COALESCE(g.name, '') FROM accounts a LEFT JOIN institutions i ON i.id = a.institution_id LEFT JOIN account_groups g ON g.id = a.group_id`
+const accountRecordSelect = `SELECT a.id, a.household_id, a.institution_id, a.group_id, a.name, a.account_type, a.balance_sheet_role, a.tracking_mode, a.default_currency, a.note, a.icon_key, a.include_in_net_worth, a.include_in_portfolio, a.include_in_liquid_assets, a.opened_on, a.closed_on, a.sort_order, a.created_at, a.updated_at, a.archived_at, COALESCE(i.name, ''), i.icon_key, i.institution_type, COALESCE(g.name, '') FROM accounts a LEFT JOIN institutions i ON i.id = a.institution_id LEFT JOIN account_groups g ON g.id = a.group_id`
 
 func (r *Repository) AccountRecord(ctx context.Context, householdID domain.HouseholdID, id domain.AccountID) (domain.AccountRecord, error) {
 	row := r.database.SQL.QueryRowContext(ctx, accountRecordSelect+` WHERE a.household_id = ? AND a.id = ?`, householdID.String(), id.String())
@@ -846,9 +846,9 @@ func scanGroup(row interface{ Scan(...any) error }) (domain.Group, error) {
 
 func scanAccountRecord(row interface{ Scan(...any) error }) (domain.AccountRecord, error) {
 	var id, householdID, name, primary, secondary, tracking, currency, createdAt, updatedAt, institutionName, groupName string
-	var institution, group, note, icon, opened, closed, archived sql.NullString
+	var institution, group, note, icon, opened, closed, archived, institutionIcon, institutionType sql.NullString
 	var includeNetWorth, includeInvestment, includeLiquid, sortOrder int
-	if err := row.Scan(&id, &householdID, &institution, &group, &name, &primary, &secondary, &tracking, &currency, &note, &icon, &includeNetWorth, &includeInvestment, &includeLiquid, &opened, &closed, &sortOrder, &createdAt, &updatedAt, &archived, &institutionName, &groupName); err != nil {
+	if err := row.Scan(&id, &householdID, &institution, &group, &name, &primary, &secondary, &tracking, &currency, &note, &icon, &includeNetWorth, &includeInvestment, &includeLiquid, &opened, &closed, &sortOrder, &createdAt, &updatedAt, &archived, &institutionName, &institutionIcon, &institutionType, &groupName); err != nil {
 		return domain.AccountRecord{}, err
 	}
 	accountID, err := domain.ParseAccountID(id)
@@ -895,7 +895,11 @@ func scanAccountRecord(row interface{ Scan(...any) error }) (domain.AccountRecor
 	if err != nil {
 		return domain.AccountRecord{}, err
 	}
-	return domain.AccountRecord{Account: domain.Account{ID: accountID, HouseholdID: hID, InstitutionID: institutionID, GroupID: groupID, Name: name, AccountType: category, BalanceSheetRole: balanceSheetRole, TrackingMode: mode, DefaultCurrency: currencyCode, Note: parseNullable(nullString(note)), IconKey: parseNullable(nullString(icon)), IncludeInNetWorth: includeNetWorth != 0, IncludeInPortfolio: includeInvestment != 0, IncludeInLiquidAssets: includeLiquid != 0, OpenedOn: parseNullable(nullString(opened)), ClosedOn: parseNullable(nullString(closed)), SortOrder: sortOrder, CreatedAt: created.UTC(), UpdatedAt: updated.UTC(), ArchivedAt: archivedAt}, InstitutionName: institutionName, GroupName: groupName}, nil
+	institutionIconKey := nullString(institutionIcon)
+	if institutionIconKey == "" && institutionType.Valid {
+		institutionIconKey = domain.DefaultIconForInstitutionType(domain.InstitutionType(institutionType.String))
+	}
+	return domain.AccountRecord{Account: domain.Account{ID: accountID, HouseholdID: hID, InstitutionID: institutionID, GroupID: groupID, Name: name, AccountType: category, BalanceSheetRole: balanceSheetRole, TrackingMode: mode, DefaultCurrency: currencyCode, Note: parseNullable(nullString(note)), IconKey: parseNullable(nullString(icon)), IncludeInNetWorth: includeNetWorth != 0, IncludeInPortfolio: includeInvestment != 0, IncludeInLiquidAssets: includeLiquid != 0, OpenedOn: parseNullable(nullString(opened)), ClosedOn: parseNullable(nullString(closed)), SortOrder: sortOrder, CreatedAt: created.UTC(), UpdatedAt: updated.UTC(), ArchivedAt: archivedAt}, InstitutionName: institutionName, InstitutionIconKey: institutionIconKey, GroupName: groupName}, nil
 }
 
 func nullString(value sql.NullString) string {
@@ -916,7 +920,7 @@ func nullableString(value *string) any {
 
 // Account icon_key is NOT NULL in the current schema. An explicit clear is
 // represented in the domain as nil and persisted as the empty sentinel; reads
-// map that sentinel back to nil. The UI resolves the institution/type fallback.
+// map that sentinel back to nil so display reads can resolve the fallback.
 func accountIconValue(value *string) any {
 	if value == nil {
 		return ""
