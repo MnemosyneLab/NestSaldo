@@ -16,6 +16,13 @@
   <a href="docs/README.md">Documentation</a>
 </p>
 
+<p align="center">
+  <img src="docs/assets/screenshots/overview.webp" width="100%" alt="Nestworth Overview showing household net worth, assets, liabilities, valuation coverage and a net worth trend with a provisional estimate">
+</p>
+<p align="center">
+  <sub>Captured in the native macOS app with a synthetic household ledger.</sub>
+</p>
+
 ## What you can do
 
 - **See the household balance sheet.** View assets, liabilities and net worth
@@ -30,6 +37,17 @@
 - **Keep control of your data.** Core ledger work uses local SQLite and runs
   without an account. Create and restore local backups, configure market data
   sources and optionally connect a local MCP client.
+
+<table>
+  <tr>
+    <th>Accounts</th>
+    <th>Ledger activity</th>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/assets/screenshots/account-detail.webp" width="100%" alt="Accounts grouped by institution, with the selected brokerage account's valuation, cash balance and investment positions"></td>
+    <td width="50%"><img src="docs/assets/screenshots/ledger-activity.webp" width="100%" alt="Ledger activity grouped by date, showing a grocery withdrawal and a savings deposit for the same account"></td>
+  </tr>
+</table>
 
 ## Install
 
