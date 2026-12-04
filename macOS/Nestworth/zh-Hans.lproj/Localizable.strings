@@ -316,6 +316,7 @@
 "catalog.directory.searchIcons" = "搜索图标";
 "catalog.directory.name" = "名称";
 "catalog.directory.icon" = "图标";
+"catalog.directory.automaticIcon" = "自动";
 "catalog.directory.iconCategory" = "图标类别";
 "catalog.directory.genericIcons" = "通用图标";
 "catalog.directory.edit.member" = "编辑成员";

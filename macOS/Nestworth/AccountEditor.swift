@@ -17,6 +17,7 @@ struct AccountEditor: View {
         var openedOn: Date?
         var institutionID: String?
         var groupID: String?
+        var iconKey = ""
         var note = ""
         var includeInNetWorth = true
         var ownerIDs: [String] = []
@@ -25,7 +26,7 @@ struct AccountEditor: View {
     }
 
     private enum Field: Hashable {
-        case name, type, role, tracking, currency, amount, owners, owner(String), share(String), institution, group, date, note
+        case name, type, role, tracking, currency, amount, owners, owner(String), share(String), institution, group, icon, date, note
     }
 
     private struct Issue: Equatable {
@@ -73,6 +74,7 @@ struct AccountEditor: View {
             initial.currency = account.defaultCurrency
             initial.institutionID = account.institutionId
             initial.groupID = account.groupId
+            initial.iconKey = account.iconKey
             initial.note = account.note ?? ""
             initial.includeInNetWorth = account.includeInNetWorth
             initial.ownerIDs = record.ownership.map(\.memberId)
@@ -125,6 +127,10 @@ struct AccountEditor: View {
             EntitySearchOption(id: code, title: strings.locale.localizedString(forCurrencyCode: code) ?? code, detail: code)
         }
     }
+    private var inheritedIconKey: String {
+        options.institutions.first { $0.id == draft.institutionID }?.iconKey
+            ?? options.defaultIconsByType[draft.accountType] ?? "account"
+    }
     private var dates: (calendar: LedgerCalendar, range: ClosedRange<Date>)? {
         guard let calendar = options.calendar, let start = calendar.day(options.historyStartDate),
               let today = calendar.day(options.today), start <= today else { return nil }
@@ -139,20 +145,22 @@ struct AccountEditor: View {
             Divider()
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 15) {
-                        if let createReview {
-                            ResponsiveFormRows { reviewFields(createReview) }
-                        } else {
-                            ResponsiveFormRows { basics }
-                            Divider()
-                            owners
-                            Divider()
-                            ResponsiveFormRows { extraOptions }
+                    ResponsiveFormRows(fillsControls: createReview == nil) {
+                        VStack(alignment: .leading, spacing: 15) {
+                            if let createReview {
+                                reviewFields(createReview)
+                            } else {
+                                basics
+                                Divider()
+                                owners
+                                Divider()
+                                extraOptions
+                            }
                         }
+                        .padding(.vertical, 3)
+                        .padding(.trailing, 8)
+                        .disabled(busy)
                     }
-                    .padding(.vertical, 3)
-                    .padding(.trailing, 8)
-                    .disabled(busy)
                 }
                 .frame(maxHeight: 445)
                 .onChange(of: issue) { _, value in
@@ -205,15 +213,12 @@ struct AccountEditor: View {
             issueLabel(at: .name, identifier: "account-editor-name-error")
 
             LabeledContent(strings.account("edit.type")) {
-                Picker(strings.account("edit.type"), selection: Binding(get: { draft.accountType }, set: changeType)) {
-                    ForEach(types, id: \.self) { type in
-                        Text(strings.account("type." + type)).tag(type)
-                    }
+                FormMenuPicker(title: strings.account("edit.type"),
+                               selection: Binding(get: { draft.accountType }, set: changeType), options: types,
+                               accessibilityID: "account-editor-type") {
+                    strings.account("type." + $0)
                 }
-                .pickerStyle(.menu)
-                .labelsHidden()
                 .focused($focus, equals: .type)
-                .accessibilityIdentifier("account-editor-type")
                 .id(Field.type)
             }
             issueLabel(at: .type, identifier: "account-editor-type-error")
@@ -221,15 +226,11 @@ struct AccountEditor: View {
             let roleLabel = strings.account("edit.role")
             if isCreating && roles.count > 1 {
                 LabeledContent(roleLabel) {
-                    Picker(roleLabel, selection: Binding(get: { draft.role }, set: changeRole)) {
-                        ForEach(roles, id: \.self) { role in
-                            Text(strings.account("role." + role)).tag(role)
-                        }
+                    FormMenuPicker(title: roleLabel, selection: Binding(get: { draft.role }, set: changeRole),
+                                   options: roles, accessibilityID: "account-editor-role") {
+                        strings.account("role." + $0)
                     }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
                     .focused($focus, equals: .role)
-                    .accessibilityIdentifier("account-editor-role")
                     .id(Field.role)
                 }
             } else {
@@ -242,15 +243,9 @@ struct AccountEditor: View {
             let trackingLabel = strings.account("edit.tracking")
             if isCreating && trackings.count > 1 {
                 LabeledContent(trackingLabel) {
-                    Picker(trackingLabel, selection: $draft.tracking) {
-                        ForEach(trackings, id: \.self) { tracking in
-                            Text(trackingName(tracking)).tag(tracking)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
+                    FormMenuPicker(title: trackingLabel, selection: $draft.tracking, options: trackings,
+                                   accessibilityID: "account-editor-tracking", optionTitle: trackingName)
                     .focused($focus, equals: .tracking)
-                    .accessibilityIdentifier("account-editor-tracking")
                     .id(Field.tracking)
                 }
             } else {
@@ -434,16 +429,21 @@ struct AccountEditor: View {
     private var extraOptions: some View {
         DisclosureGroup(strings.account("edit.options"), isExpanded: $detailsExpanded) {
             VStack(alignment: .leading, spacing: 10) {
-                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 10) {
-                    if !isCreating {
-                        referencePicker(strings.account("edit.institution"), entries: options.institutions,
-                                        retainedID: record?.account.institutionId, selection: $draft.institutionID,
-                                        field: .institution, identifier: "account-editor-institution")
-                    }
-                    referencePicker(strings.account("edit.group"), entries: options.groups,
-                                    retainedID: record?.account.groupId, selection: $draft.groupID,
-                                    field: .group, identifier: "account-editor-group")
+                if !isCreating {
+                    referencePicker(strings.account("edit.institution"), entries: options.institutions,
+                                    retainedID: record?.account.institutionId, selection: $draft.institutionID,
+                                    field: .institution, identifier: "account-editor-institution")
                 }
+                referencePicker(strings.account("edit.group"), entries: options.groups,
+                                retainedID: record?.account.groupId, selection: $draft.groupID,
+                                field: .group, identifier: "account-editor-group")
+                LabeledContent(strings.directory("icon")) {
+                    DirectoryIconPicker(available: options.icons, allowBanks: true, kind: .account(type: draft.accountType),
+                                        inheritedKey: inheritedIconKey, strings: strings, key: $draft.iconKey)
+                        .focused($focus, equals: .icon)
+                }
+                .id(Field.icon)
+                issueLabel(at: .icon, identifier: "account-editor-icon-error")
                 if isCreating, let dates {
                     openingDate(calendar: dates.calendar, range: dates.range)
                 }
@@ -473,8 +473,7 @@ struct AccountEditor: View {
             EntitySearchOption(id: entry.id, title: entry.name,
                                detail: entry.archived ? strings.directory("archived") : "")
         }
-        GridRow(alignment: .center) {
-            Text(title).accessibilityHidden(true)
+        LabeledContent(title) {
             EntitySearchPicker(title: title, options: choices, selection: selection, strings: strings,
                                accessibilityID: identifier, emptySelectionTitle: strings.catalog("catalog.inputNone"))
                 .focused($focus, equals: field)
@@ -567,7 +566,7 @@ struct AccountEditor: View {
     }
 
     private func present(_ message: String, at field: Field?) {
-        if let field, [.institution, .group, .date, .note].contains(field) { detailsExpanded = true }
+        if let field, [.institution, .group, .icon, .date, .note].contains(field) { detailsExpanded = true }
         issue = Issue(field: field, message: message)
         if field == .amount {
             amountFocused = true
@@ -631,7 +630,7 @@ struct AccountEditor: View {
                 openedOn: draft.openedOn.flatMap { options.calendar?.label($0) }, initialAmount: initialAmount,
                 includeInNetWorth: draft.includeInNetWorth, includeInPortfolio: combination.includeInPortfolio,
                 includeInLiquidAssets: combination.includeInLiquidAssets, ownerIds: draft.ownerIDs,
-                ownershipPercentages: percentages
+                ownershipPercentages: percentages, iconKey: draft.iconKey.isEmpty ? nil : draft.iconKey
             )
             return
         }
@@ -682,12 +681,15 @@ struct AccountEditor: View {
             !Self.hasCustomShares(record.ownership)
         }
         let ownersChanged = draft.ownerIDs != originalIDs || !sameShares
+        let iconChanged = draft.iconKey != account.iconKey
         return AccountUpdateRequest(
             name: name, accountType: draft.accountType, institutionId: draft.institutionID, groupId: draft.groupID, note: note,
             institutionIdSet: draft.institutionID != account.institutionId,
             groupIdSet: draft.groupID != account.groupId, noteSet: note != account.note,
             includeInNetWorth: draft.includeInNetWorth, ownerIds: ownersChanged ? draft.ownerIDs : nil,
-            ownershipPercentages: ownersChanged ? percentages : nil, ownership: nil
+            ownershipPercentages: ownersChanged ? percentages : nil, ownership: nil,
+            iconKey: iconChanged && !draft.iconKey.isEmpty ? draft.iconKey : nil,
+            iconKeySet: iconChanged ? true : nil
         )
     }
 
@@ -707,6 +709,8 @@ struct AccountEditor: View {
             present(strings.account("edit.referenceUnavailable"), at: .institution)
         case "groupId":
             present(strings.account("edit.referenceUnavailable"), at: .group)
+        case "iconKey":
+            present(strings.directory("invalidIcon"), at: .icon)
         case "openedOn", "startDate":
             present(strings.account("edit.dateInvalid"), at: .date)
         case "amount", "initialAmount":

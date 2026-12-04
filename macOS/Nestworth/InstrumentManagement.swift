@@ -100,7 +100,7 @@ struct InstrumentCatalogView<Actions: View>: View {
                                     HStack(spacing: 8) {
                                         Button { open(item.id) } label: {
                                             HStack(spacing: 10) {
-                                                EntityIcon(artwork: DirectoryIcons.artwork(item.iconKey))
+                                                EntityIcon(artwork: DirectoryIcons.artwork(item.iconKey, kind: .instrument))
                                                 VStack(alignment: .leading, spacing: 3) {
                                                     Text(item.shortName ?? item.name).font(.body.weight(.medium))
                                                     Text([item.symbol, item.quoteCurrency,
@@ -199,8 +199,9 @@ struct InstrumentEditor: View {
                     }
                     LabeledContent(strings.directory("icon")) {
                         DirectoryIconPicker(available: ["investment", "stock", "fund", "bond", "market", "coins",
-                                                        "gem", "property", "collectible", "crypto-logo:btc", "crypto-logo:eth"],
-                                            allowBanks: false, strings: strings, key: $input.iconKey)
+                                                        "gem", "property", "collectible", "crypto-logo:btc", "crypto-logo:eth",
+                                                        "crypto-logo:sol", "crypto-logo:usdc"],
+                                            allowBanks: false, kind: .instrument, strings: strings, key: $input.iconKey)
                     }
                     TextField(strings.ledger("entry.note"), text: $input.note)
                 }

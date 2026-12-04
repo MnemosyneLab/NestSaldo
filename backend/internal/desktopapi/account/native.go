@@ -86,6 +86,7 @@ type OptionsDTO struct {
 	DefaultInstitutionID string                          `json:"defaultInstitutionId,omitempty"`
 	DefaultGroupID       string                          `json:"defaultGroupId,omitempty"`
 	Icons                []string                        `json:"icons"`
+	DefaultIconsByType   map[string]string               `json:"defaultIconsByType"`
 }
 
 func (s *Service) Options(ctx context.Context) (OptionsDTO, error) {
@@ -120,6 +121,10 @@ func (s *Service) Options(ctx context.Context) (OptionsDTO, error) {
 		return OptionsDTO{}, apierror.Wrap(err)
 	}
 	choices := catalog.NewService().Catalog()
+	defaultIconsByType := make(map[string]string, len(choices.AccountTypes))
+	for _, accountType := range choices.AccountTypes {
+		defaultIconsByType[accountType] = domain.DefaultAccountIcon(domain.AccountType(accountType))
+	}
 	// Onboarding inserts both defaults first, using the same creation time
 	// as the history origin. The persisted identity survives directory renames.
 	var defaultInstitution, defaultGroup string
@@ -141,6 +146,6 @@ func (s *Service) Options(ctx context.Context) (OptionsDTO, error) {
 		HistoryStartDate: origin.StartedAt.In(location).Format(time.DateOnly), Today: time.Now().In(location).Format(time.DateOnly),
 		Members: wire.FromMembers(members), Institutions: wire.FromInstitutions(institutions), Groups: wire.FromGroups(groups),
 		DefaultInstitutionID: defaultInstitution, DefaultGroupID: defaultGroup,
-		Icons: domain.SupportedIconKeys(),
+		Icons: domain.SupportedIconKeys(), DefaultIconsByType: defaultIconsByType,
 	}, nil
 }

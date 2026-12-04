@@ -75,7 +75,8 @@ func TestNativeAccountReadsPreserveOwnershipAndArchivedDetails(t *testing.T) {
 	if options.BaseCurrency != "USD" || options.HistoryStartDate != "2000-02-29" || options.Timezone != "Pacific/Kiritimati" ||
 		len(options.Members) != 2 || len(options.Institutions) == 0 || len(options.Groups) == 0 ||
 		!slices.Contains(options.Currencies, "JPY") || !slices.Contains(options.AccountTypes, "loan") ||
-		len(options.AccountCombinations) != len(domain.LegalAccountCombinations()) {
+		len(options.AccountCombinations) != len(domain.LegalAccountCombinations()) ||
+		options.DefaultIconsByType["loan"] != "banknote-down" || options.DefaultIconsByType["bank_account"] != "bank" {
 		t.Fatalf("native options do not expose the available choices: %+v", options)
 	}
 	request := account.CreateAccountRequest{
@@ -164,6 +165,10 @@ func TestNativeAccountDisplayIconInheritsCurrentInstitution(t *testing.T) {
 	created, err := service.CreateAccount(ctx, request)
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	if created.DisplayIconKey != "bank-logo:cmbchina" || created.Account.IconKey != "" {
+		t.Fatalf("automatic icon on create = %q (stored %q)", created.DisplayIconKey, created.Account.IconKey)
 	}
 
 	check := func(wantDisplay, wantStored string) {

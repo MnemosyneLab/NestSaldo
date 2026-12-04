@@ -316,6 +316,7 @@
 "catalog.directory.searchIcons" = "アイコンを検索";
 "catalog.directory.name" = "名前";
 "catalog.directory.icon" = "アイコン";
+"catalog.directory.automaticIcon" = "自動";
 "catalog.directory.iconCategory" = "アイコンの種類";
 "catalog.directory.genericIcons" = "標準アイコン";
 "catalog.directory.edit.member" = "メンバーを編集";

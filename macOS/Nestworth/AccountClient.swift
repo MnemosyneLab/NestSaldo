@@ -104,6 +104,7 @@ struct AccountCombination: Decodable, Hashable, Sendable {
 
 struct AccountFormContext: Decodable, Sendable {
     let accountTypes, currencies, icons: [String]
+    let defaultIconsByType: [String: String]
     let accountCombinations: [AccountCombination]
     let baseCurrency, timezone, historyStartDate, today: String
     let members, institutions, groups: [DirectoryEntry]
@@ -127,6 +128,7 @@ struct AccountCreateRequest: Encodable, Sendable {
     let includeInNetWorth, includeInPortfolio, includeInLiquidAssets: Bool
     let ownerIds: [String]
     let ownershipPercentages: [String]?
+    var iconKey: String? = nil
 }
 
 struct AccountUpdateRequest: Encodable, Sendable {
@@ -137,6 +139,8 @@ struct AccountUpdateRequest: Encodable, Sendable {
     let ownerIds: [String]?
     let ownershipPercentages: [String]?
     let ownership: [AccountOwnership]?
+    var iconKey: String? = nil
+    var iconKeySet: Bool? = nil
 }
 
 enum AccountClient {

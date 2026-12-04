@@ -10,6 +10,44 @@ extension AppLocalization {
 // are selectable. Other stored keys can still render their original artwork.
 @MainActor
 enum DirectoryIcons {
+    enum Kind {
+        case directory(DirectoryKind, id: String?)
+        case account(type: String)
+        case instrument
+
+        var fallback: String {
+            switch self {
+            case let .directory(kind, _): kind.defaultIcon
+            case .account: "account"
+            case .instrument: "investment"
+            }
+        }
+
+        var tint: Color {
+            switch self {
+            case let .directory(_, id):
+                guard let id else { return .accentColor }
+                // Match the stable category assignment used by the Wails directory.
+                let hash = id.utf16.reduce(UInt32(0)) { $0 &* 31 &+ UInt32($1) }
+                let colors: [Color] = [.blue, .green, .red, .yellow, .purple, .orange, .pink, .teal]
+                return colors[Int(hash % UInt32(colors.count))]
+            case let .account(type):
+                switch type {
+                case "bank_account": return .blue
+                case "cash_on_hand", "property", "pension": return .green
+                case "credit_card": return .red
+                case "vehicle", "receivable": return .yellow
+                case "brokerage", "investment_account": return .purple
+                case "crypto_exchange": return .orange
+                case "loan", "collectible": return .pink
+                default: return .teal
+                }
+            case .instrument:
+                return .accentColor
+            }
+        }
+    }
+
     struct Bank: Decodable {
         let key: String
         let kind: String
@@ -47,20 +85,21 @@ enum DirectoryIcons {
         return result
     }()
     static func bank(_ key: String) -> Bank? { bankIndices[key].map { banks[$0] } }
+    static func hasCryptoArtwork(_ key: String) -> Bool { crypto[key] != nil }
 
-    static func artwork(_ key: String) -> EntityIcon.Artwork {
+    static func artwork(_ key: String, kind: Kind) -> EntityIcon.Artwork {
         if let index = bankIndices[key], let tile = atlas?.cropping(to: CGRect(
             x: (index % 16) * 64, y: (index / 16) * 64, width: 64, height: 64
         )) {
-            return .brand(Image(decorative: tile, scale: 2))
+            return .brand(Image(decorative: tile, scale: 2), background: .white)
         }
         if let image = crypto[key] { return .brand(Image(nsImage: image)) }
-        return .symbol(symbols[key] ?? "circle.dashed")
+        return .symbol(symbols[key] ?? symbols[kind.fallback] ?? "circle.dashed", tint: kind.tint)
     }
 
     static func name(_ key: String, _ strings: AppLocalization) -> String {
         if let bank = bank(key) { return bank.name }
-        if symbols[key] != nil || key.hasPrefix("crypto-logo:") { return strings.directory("icon." + key) }
+        if symbols[key] != nil || crypto[key] != nil { return strings.directory("icon." + key) }
         return strings.directory("icon")
     }
 
@@ -102,11 +141,11 @@ enum DirectoryIcons {
     static let searchAliases: [String: String] = {
         let languages = AppLanguage.allCases.filter { $0 != .system }.map { AppLocalization($0) }
         var result: [String: String] = [:]
-        for id in Array(symbols.keys) + ["crypto-logo:btc", "crypto-logo:eth", "crypto-logo:sol", "crypto-logo:usdc"] {
+        for id in Array(symbols.keys) + Array(crypto.keys) {
             result[id] = folded(([id] + languages.map { $0.directory("icon." + id) }).joined(separator: " "))
         }
         for bank in banks {
-            result[bank.key] = folded(([bank.name, bank.key] + bank.aliases).joined(separator: " "))
+            result[bank.key] = folded(([bank.name, bank.key] + bank.aliases + bank.legacyKeys).joined(separator: " "))
         }
         return result
     }()
@@ -115,83 +154,133 @@ enum DirectoryIcons {
 struct DirectoryIconPicker: View {
     let available: [String]
     let allowBanks: Bool
+    let kind: DirectoryIcons.Kind
+    var inheritedKey: String? = nil
     let strings: AppLocalization
     @Binding var key: String
-    @State private var presented = false
-    @State private var banks = false
+    @Environment(\.fillsFormControlColumn) private var fillsColumn
+    @State private var presentation: Presentation?
+
+    private struct Presentation: Identifiable {
+        let id = UUID()
+        let startsInBanks: Bool
+    }
+
+    private var displayKey: String { key.isEmpty ? inheritedKey ?? kind.fallback : key }
+    private var displayName: String {
+        if key.isEmpty, inheritedKey != nil { return strings.directory("automaticIcon") }
+        return DirectoryIcons.name(displayKey, strings)
+    }
+
+    var body: some View {
+        Button {
+            presentation = Presentation(startsInBanks: allowBanks && DirectoryIcons.bank(displayKey) != nil)
+        } label: {
+            HStack {
+                EntityIcon(artwork: DirectoryIcons.artwork(displayKey, kind: kind))
+                Text(displayName).lineLimit(1)
+                if fillsColumn { Spacer(minLength: 0) }
+                Image(systemName: "chevron.up.chevron.down").font(.caption).accessibilityHidden(true)
+            }
+        }
+        .accessibilityLabel(strings.directory("icon"))
+        .accessibilityValue(displayName)
+        .accessibilityIdentifier("directory-icon")
+        .popover(item: $presentation, arrowEdge: .bottom) { item in
+            DirectoryIconChoices(available: available, allowBanks: allowBanks, kind: kind, inheritedKey: inheritedKey,
+                                 strings: strings, key: key, banks: item.startsInBanks,
+                                 cancel: { presentation = nil }) { choice in
+                key = choice
+                presentation = nil
+            }
+        }
+    }
+}
+
+private struct DirectoryIconChoices: View {
+    let available: [String]
+    let allowBanks: Bool
+    let kind: DirectoryIcons.Kind
+    let inheritedKey: String?
+    let strings: AppLocalization
+    let key: String
+    @State var banks: Bool
+    let cancel: () -> Void
+    let choose: (String) -> Void
     @State private var query = ""
     @FocusState private var searchFocused: Bool
 
+    private var selectedKey: String { DirectoryIcons.bank(key)?.key ?? key }
     private var choices: [String] {
         let needle = DirectoryIcons.folded(query)
         let ids: [String]
-        if banks && allowBanks {
+        if banks {
             let allowed = Set(available)
             ids = DirectoryIcons.banks.filter { $0.kind == "symbol" && allowed.contains($0.key) }.map(\.key)
         } else {
-            ids = available.filter { DirectoryIcons.symbols[$0] != nil || $0.hasPrefix("crypto-logo:") }
+            ids = available.filter { DirectoryIcons.symbols[$0] != nil || DirectoryIcons.hasCryptoArtwork($0) }
         }
         return ids.filter { needle.isEmpty || DirectoryIcons.searchAliases[$0]?.contains(needle) == true }
     }
 
     var body: some View {
-        Button {
-            query = ""
-            banks = allowBanks && DirectoryIcons.bank(key) != nil
-            presented = true
-        } label: {
-            HStack {
-                EntityIcon(artwork: DirectoryIcons.artwork(key))
-                Text(DirectoryIcons.name(key, strings))
-                Image(systemName: "chevron.up.chevron.down").font(.caption).accessibilityHidden(true)
-            }
-        }
-        .accessibilityLabel(strings.directory("icon"))
-        .accessibilityValue(DirectoryIcons.name(key, strings))
-        .accessibilityIdentifier("directory-icon")
-        .popover(isPresented: $presented) {
-            VStack(alignment: .leading, spacing: 10) {
-                if allowBanks {
-                    GlassSegmentedPicker(title: strings.directory("iconCategory"), selection: $banks,
-                                         options: [false, true], accessibilityID: "directory-icon-category") {
-                        strings.directory($0 ? "bankLogos" : "genericIcons")
-                    }
-                    .onChange(of: banks) { query = "" }
+        let visibleChoices = choices
+        VStack(alignment: .leading, spacing: 10) {
+            if allowBanks {
+                GlassSegmentedPicker(title: strings.directory("iconCategory"), selection: $banks,
+                                     options: [false, true], accessibilityID: "directory-icon-category") {
+                    strings.directory($0 ? "bankLogos" : "genericIcons")
                 }
-                TextField(strings.directory("searchIcons"), text: $query)
-                    .textFieldStyle(.roundedBorder)
-                    .focused($searchFocused)
-                    .accessibilityIdentifier("directory-icon-search")
-                if choices.isEmpty {
-                    Text(strings.directory("noIcons")).foregroundStyle(.secondary)
-                    Spacer()
-                } else {
-                    ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 90))], alignment: .leading, spacing: 5) {
-                            ForEach(choices, id: \.self) { id in
-                                Button {
-                                    key = id
-                                    presented = false
-                                } label: {
-                                    VStack(spacing: 4) {
-                                        EntityIcon(artwork: DirectoryIcons.artwork(id))
-                                        Text(DirectoryIcons.name(id, strings)).font(.caption).lineLimit(2)
-                                    }
-                                    .frame(maxWidth: .infinity, minHeight: 54)
-                                    .background(id == (DirectoryIcons.bank(key)?.key ?? key) ? Color.accentColor.opacity(0.16) : .clear,
-                                                in: RoundedRectangle(cornerRadius: 6))
+            }
+            TextField(strings.directory("searchIcons"), text: $query)
+                .textFieldStyle(.roundedBorder)
+                .focused($searchFocused)
+                .accessibilityIdentifier("directory-icon-search")
+            if let inheritedKey {
+                Button {
+                    choose("")
+                } label: {
+                    HStack {
+                        EntityIcon(artwork: DirectoryIcons.artwork(inheritedKey, kind: kind))
+                        Text(strings.directory("automaticIcon"))
+                        Spacer()
+                        if key.isEmpty { Image(systemName: "checkmark").accessibilityHidden(true) }
+                    }
+                }
+                .accessibilityAddTraits(key.isEmpty ? .isSelected : [])
+                .accessibilityIdentifier("directory-icon-automatic")
+            }
+            if visibleChoices.isEmpty {
+                Text(strings.directory("noIcons")).foregroundStyle(.secondary)
+                Spacer()
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 90))], alignment: .leading, spacing: 5) {
+                        ForEach(visibleChoices, id: \.self) { id in
+                            Button {
+                                choose(id)
+                            } label: {
+                                VStack(spacing: 4) {
+                                    EntityIcon(artwork: DirectoryIcons.artwork(id, kind: kind))
+                                    Text(DirectoryIcons.name(id, strings)).font(.caption).lineLimit(2)
                                 }
-                                .buttonStyle(.borderless)
-                                .accessibilityIdentifier("directory-icon-" + id)
+                                .frame(maxWidth: .infinity, minHeight: 54)
+                                .background(id == selectedKey ? Color.accentColor.opacity(0.16) : .clear,
+                                            in: RoundedRectangle(cornerRadius: 6))
+                                .contentShape(.rect)
                             }
+                            .buttonStyle(.borderless)
+                            .accessibilityAddTraits(id == selectedKey ? .isSelected : [])
+                            .accessibilityIdentifier("directory-icon-" + id)
                         }
                     }
                 }
+                .id(banks)
             }
-            .padding(12)
-            .frame(width: 320, height: 330)
-            .onAppear { searchFocused = true }
-            .onExitCommand { presented = false }
         }
+        .padding(12)
+        .frame(width: 320, height: 330)
+        .defaultFocus($searchFocused, true)
+        .onExitCommand(perform: cancel)
     }
 }

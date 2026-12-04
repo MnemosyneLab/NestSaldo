@@ -895,10 +895,9 @@ func scanAccountRecord(row interface{ Scan(...any) error }) (domain.AccountRecor
 	if err != nil {
 		return domain.AccountRecord{}, err
 	}
-	institutionIconKey := nullString(institutionIcon)
-	if institutionIconKey == "" && institutionType.Valid {
-		institutionIconKey = domain.DefaultIconForInstitutionType(domain.InstitutionType(institutionType.String))
-	}
+	institutionIconKey := (domain.Institution{
+		IconKey: parseNullable(nullString(institutionIcon)), InstitutionType: domain.InstitutionType(nullString(institutionType)),
+	}).DisplayIconKey()
 	return domain.AccountRecord{Account: domain.Account{ID: accountID, HouseholdID: hID, InstitutionID: institutionID, GroupID: groupID, Name: name, AccountType: category, BalanceSheetRole: balanceSheetRole, TrackingMode: mode, DefaultCurrency: currencyCode, Note: parseNullable(nullString(note)), IconKey: parseNullable(nullString(icon)), IncludeInNetWorth: includeNetWorth != 0, IncludeInPortfolio: includeInvestment != 0, IncludeInLiquidAssets: includeLiquid != 0, OpenedOn: parseNullable(nullString(opened)), ClosedOn: parseNullable(nullString(closed)), SortOrder: sortOrder, CreatedAt: created.UTC(), UpdatedAt: updated.UTC(), ArchivedAt: archivedAt}, InstitutionName: institutionName, InstitutionIconKey: institutionIconKey, GroupName: groupName}, nil
 }
 

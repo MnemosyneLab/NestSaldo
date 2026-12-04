@@ -54,6 +54,67 @@ struct ExactAmountField: View {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var fillsFormControlColumn = false
+}
+
+// A native popup accepts the width proposed by the form instead of sizing
+// its bezel to the selected title.
+struct FormMenuPicker<Value: Hashable>: NSViewRepresentable {
+    let title: String
+    @Binding var selection: Value
+    let options: [Value]
+    let accessibilityID: String
+    let optionTitle: (Value) -> String
+
+    func makeCoordinator() -> Coordinator { Coordinator(owner: self) }
+
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let button = NSPopUpButton(frame: .zero, pullsDown: false)
+        button.bezelStyle = .rounded
+        button.alignment = .left
+        button.lineBreakMode = .byTruncatingTail
+        button.target = context.coordinator
+        button.action = #selector(Coordinator.selectionChanged(_:))
+        return button
+    }
+
+    func updateNSView(_ button: NSPopUpButton, context: Context) {
+        context.coordinator.owner = self
+        let titles = options.map(optionTitle)
+        if button.itemTitles != titles {
+            button.removeAllItems()
+            // NSMenu items may share a localized title. The selection is indexed
+            // by the underlying option, so retain each item.
+            for title in titles {
+                button.menu?.addItem(withTitle: title, action: nil, keyEquivalent: "")
+            }
+        }
+        button.selectItem(at: options.firstIndex(of: selection) ?? -1)
+        button.isEnabled = context.environment.isEnabled
+        button.setAccessibilityLabel(title)
+        button.setAccessibilityIdentifier(accessibilityID)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView button: NSPopUpButton, context: Context) -> CGSize? {
+        guard let width = proposal.width, width.isFinite else { return nil }
+        return CGSize(width: width, height: button.intrinsicContentSize.height)
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var owner: FormMenuPicker
+
+        init(owner: FormMenuPicker) { self.owner = owner }
+
+        @objc func selectionChanged(_ button: NSPopUpButton) {
+            let index = button.indexOfSelectedItem
+            guard owner.options.indices.contains(index) else { return }
+            owner.selection = owner.options[index]
+        }
+    }
+}
+
 struct EntitySearchPicker: View {
     let title: String
     let options: [EntitySearchOption]
@@ -65,6 +126,7 @@ struct EntitySearchPicker: View {
     var emptySelectionTitle: String? = nil
     var allowsClearing = true
 
+    @Environment(\.fillsFormControlColumn) private var fillsColumn
     @State private var presented = false
     @State private var query = ""
     @State private var highlightedID: String?
@@ -84,12 +146,15 @@ struct EntitySearchPicker: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(selected?.title ?? emptySelectionTitle ?? strings.catalog("catalog.inputChooseEntity"))
+                        .lineLimit(fillsColumn ? 1 : nil)
                     if let selected, !selected.detail.isEmpty {
                         Text(selected.detail)
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                            .lineLimit(fillsColumn ? 1 : nil)
                     }
                 }
+                if fillsColumn { Spacer(minLength: 0) }
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.caption)
                     .accessibilityHidden(true)
@@ -278,6 +343,7 @@ private struct EntityPickerSearchField: NSViewRepresentable {
 struct ResponsiveFormRows<Content: View>: View {
     var labelWidth: CGFloat = 132
     var minimumSideBySideWidth: CGFloat = 395
+    var fillsControls = false
     @ViewBuilder var content: () -> Content
     @State private var stacked = false
     @Environment(\.dynamicTypeSize) private var textSize
@@ -287,6 +353,7 @@ struct ResponsiveFormRows<Content: View>: View {
         let stackedBinding = $stacked
         return content()
             .labeledContentStyle(FormRowStyle(labelWidth: labelWidth, stacked: stacked || textSize.isAccessibilitySize))
+            .environment(\.fillsFormControlColumn, fillsControls)
             .frame(maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: Bool.self) { $0.size.width < threshold } action: { stackedBinding.wrappedValue = $0 }
     }

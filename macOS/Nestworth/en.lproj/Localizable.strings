@@ -316,6 +316,7 @@
 "catalog.directory.searchIcons" = "Search icons";
 "catalog.directory.name" = "Name";
 "catalog.directory.icon" = "Icon";
+"catalog.directory.automaticIcon" = "Automatic";
 "catalog.directory.iconCategory" = "Icon category";
 "catalog.directory.genericIcons" = "General icons";
 "catalog.directory.edit.member" = "Edit member";

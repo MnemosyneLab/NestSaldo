@@ -82,7 +82,8 @@ struct DirectoryEditor: View {
                         }
                     }
                     LabeledContent(strings.directory("icon")) {
-                        DirectoryIconPicker(available: data.icons, allowBanks: kind == .institution, strings: strings,
+                        DirectoryIconPicker(available: data.icons, allowBanks: kind == .institution,
+                                            kind: .directory(kind, id: existing?.id), strings: strings,
                                             key: Binding(get: { iconKey }, set: { iconKey = $0; customIcon = true }))
                     }
                 }

@@ -203,25 +203,38 @@ struct ProductStateView<Actions: View>: View {
 
 struct EntityIcon: View {
     enum Artwork {
-        case brand(Image)
-        case symbol(String)
+        case brand(Image, background: Color = .clear)
+        case symbol(String, tint: Color = .secondary)
         case emoji(String)
         case initials(String)
     }
 
     let artwork: Artwork
+    var size: CGFloat = 26
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        Group {
+        ZStack {
             switch artwork {
-            case let .brand(image): image.resizable().scaledToFit()
-            case let .symbol(name): Image(systemName: name)
-            case let .emoji(value): Text(value)
-            case let .initials(value): Text(String(value.prefix(2))).font(.caption.weight(.semibold))
+            case let .brand(image, background):
+                background
+                image.resizable().scaledToFit().padding(size * 0.10)
+            case let .symbol(name, tint):
+                tint.opacity(scheme == .dark ? 0.24 : 0.16)
+                Image(systemName: name)
+                    .font(.system(size: size * 0.53, weight: .medium))
+                    .foregroundStyle(contrast == .increased ? Color.primary : tint)
+            case let .emoji(value):
+                Rectangle().fill(.quaternary)
+                Text(value)
+            case let .initials(value):
+                Rectangle().fill(.quaternary)
+                Text(String(value.prefix(2))).font(.caption.weight(.semibold))
             }
         }
-        .frame(width: 25, height: 25)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+        .frame(width: size, height: size)
+        .clipShape(.rect(cornerRadius: size / 3))
         .accessibilityHidden(true)
     }
 }

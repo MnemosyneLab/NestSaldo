@@ -323,13 +323,13 @@ struct AccountsScreen: View {
         } label: {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .center, spacing: 8) {
-                    EntityIcon(artwork: DirectoryIcons.artwork(row.displayIconKey))
+                    EntityIcon(artwork: DirectoryIcons.artwork(row.displayIconKey, kind: .account(type: row.account.accountType)))
                     accountName(row).frame(minWidth: 140, alignment: .leading)
                     Spacer(minLength: 6)
                     accountAmount(row)
                 }
                 HStack(alignment: .top, spacing: 8) {
-                    EntityIcon(artwork: DirectoryIcons.artwork(row.displayIconKey))
+                    EntityIcon(artwork: DirectoryIcons.artwork(row.displayIconKey, kind: .account(type: row.account.accountType)))
                     VStack(alignment: .leading, spacing: 5) {
                         accountName(row).frame(maxWidth: .infinity, alignment: .leading)
                         accountAmount(row).frame(maxWidth: .infinity, alignment: .trailing)
@@ -511,7 +511,7 @@ struct AccountsScreen: View {
         let account = detail.record.account
         PageHeader(title: account.name, subtitle: [detail.record.institutionName,
                     strings.account("type." + account.accountType)].compactMap { $0 }.joined(separator: " · "),
-                   artwork: DirectoryIcons.artwork(detail.record.displayIconKey)) {
+                   artwork: DirectoryIcons.artwork(detail.record.displayIconKey, kind: .account(type: account.accountType))) {
             Menu {
                 Button(strings.text(.returnAnalysis)) { openAnalysis(account.id, true) }
                     .accessibilityIdentifier("account-returns")

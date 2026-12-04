@@ -205,6 +205,21 @@ type Bootstrap struct {
 	Groups       []domain.Group
 }
 
+// withAccountInstitution refreshes the institution metadata on mutation responses.
+func (bootstrap Bootstrap) withAccountInstitution(record domain.AccountRecord) domain.AccountRecord {
+	record.InstitutionName, record.InstitutionIconKey = "", ""
+	if id := record.Account.InstitutionID; id != nil {
+		for _, institution := range bootstrap.Institutions {
+			if institution.ID == *id {
+				record.InstitutionName = institution.Name
+				record.InstitutionIconKey = institution.DisplayIconKey()
+				break
+			}
+		}
+	}
+	return record
+}
+
 func (s *Service) Bootstrap(ctx context.Context) (Bootstrap, error) {
 	household, err := s.repository.Household(ctx)
 	if err != nil {
@@ -902,7 +917,7 @@ func (s *Service) CreateAccount(ctx context.Context, input AccountInput) (domain
 			return domain.AccountRecord{}, err
 		}
 		s.invalidateAnalysis()
-		return domain.AccountRecord{Account: account, Ownership: ownership, LatestValue: value}, nil
+		return bootstrap.withAccountInstitution(domain.AccountRecord{Account: account, Ownership: ownership, LatestValue: value}), nil
 	}
 	zero, zeroErr := domain.ParseMoney("0", account.DefaultCurrency)
 	if zeroErr != nil {
@@ -926,7 +941,7 @@ func (s *Service) CreateAccount(ctx context.Context, input AccountInput) (domain
 	if valueErr != nil {
 		return domain.AccountRecord{}, valueErr
 	}
-	return domain.AccountRecord{Account: account, Ownership: ownership, LatestValue: &resultValue}, nil
+	return bootstrap.withAccountInstitution(domain.AccountRecord{Account: account, Ownership: ownership, LatestValue: &resultValue}), nil
 }
 
 // UpdateAccount changes metadata and ownership without rewriting AccountValue history.
@@ -1092,6 +1107,9 @@ func (s *Service) UpdateAccount(ctx context.Context, id domain.AccountID, input 
 	}
 	s.invalidateAnalysis()
 	current.Account, current.Ownership = account, ownership
+	if input.InstitutionIDSet {
+		return bootstrap.withAccountInstitution(*current), nil
+	}
 	return *current, nil
 }
 

@@ -57,12 +57,12 @@ enum AccountBridgeChecks {
               let previous = calendar.calendar.date(byAdding: .day, value: -1, to: origin) else {
             throw AccountCheckFailure(description: "invalid ledger calendar")
         }
-        func debt(_ date: String, percentages: [String]) -> AccountCreateRequest {
+        func debt(_ date: String, percentages: [String], iconKey: String? = nil) -> AccountCreateRequest {
             AccountCreateRequest(name: "QA Exact Debt", accountType: "loan", balanceSheetRole: "liability",
                                  trackingMode: "balance", defaultCurrency: "USD", institutionId: bank.id,
                                  groupId: nil, note: "Exact native opening", openedOn: date, initialAmount: "12.3456",
                                  includeInNetWorth: true, includeInPortfolio: false, includeInLiquidAssets: false,
-                                 ownerIds: [owner.id, owner2.id], ownershipPercentages: percentages)
+                                 ownerIds: [owner.id, owner2.id], ownershipPercentages: percentages, iconKey: iconKey)
         }
         try await fieldFailure("openedOn") {
             try await AccountClient.create(paths, input: debt(calendar.label(previous), percentages: ["70", "30"]))
@@ -72,19 +72,21 @@ enum AccountBridgeChecks {
         }
         let before = try await AccountClient.list(paths, filter: LedgerAccountFilter())
         try require(before.count == 4, "invalid create added an account")
-        let created = try await AccountClient.create(paths, input: debt(options.historyStartDate, percentages: ["70", "30"]))
+        let created = try await AccountClient.create(paths, input: debt(options.historyStartDate, percentages: ["70", "30"], iconKey: "wallet"))
         try require(created.account.liability && created.account.openedOn == options.historyStartDate &&
                     created.latestValue?.amount == Money(amount: "12.3456", currency: "USD") &&
-                    Set(created.ownership.map(\.shareBps)) == [7000, 3000], "exact debt opening and shares")
+                    Set(created.ownership.map(\.shareBps)) == [7000, 3000] && created.account.iconKey == "wallet" &&
+                    created.displayIconKey == "wallet", "exact debt opening, shares and explicit icon")
 
         let requested = AccountUpdateRequest(name: "QA Edited Debt", accountType: "loan", institutionId: nil,
                                              groupId: nil, note: nil, institutionIdSet: true, groupIdSet: false,
                                              noteSet: true, includeInNetWorth: true, ownerIds: nil,
-                                             ownershipPercentages: nil, ownership: nil)
+                                             ownershipPercentages: nil, ownership: nil, iconKeySet: true)
         let updated = try await AccountClient.update(paths, id: created.account.id, input: requested)
         try require(updated.account.id == created.account.id && updated.account.name == "QA Edited Debt" &&
                     updated.account.institutionId == nil && updated.account.note == nil &&
-                    updated.latestValue?.amount == created.latestValue?.amount, "metadata edit preserved opening")
+                    updated.account.iconKey.isEmpty && updated.displayIconKey == options.defaultIconsByType["loan"] &&
+                    updated.latestValue?.amount == created.latestValue?.amount, "metadata edit restored the automatic icon and preserved opening")
         try await AccountClient.archive(paths, id: created.account.id, archived: true)
         let active = try await AccountClient.list(paths, filter: LedgerAccountFilter())
         let archived = try await AccountClient.detail(paths, id: created.account.id)

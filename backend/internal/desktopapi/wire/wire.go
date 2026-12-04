@@ -191,7 +191,7 @@ type InstitutionDTO struct {
 
 func FromInstitution(value domain.Institution) InstitutionDTO {
 	dto := InstitutionDTO{
-		ID: value.ID.String(), Name: value.Name, IconKey: iconValue(value.IconKey, domain.DefaultIconForInstitutionType(value.InstitutionType)), InstitutionType: string(value.InstitutionType),
+		ID: value.ID.String(), Name: value.Name, IconKey: value.DisplayIconKey(), InstitutionType: string(value.InstitutionType),
 		CountryCode: value.CountryCode, Website: value.Website, Note: value.Note, SortOrder: value.SortOrder,
 		CreatedAt: FormatTime(value.CreatedAt), UpdatedAt: FormatTime(value.UpdatedAt),
 		ArchivedAt: FormatTimePtr(value.ArchivedAt),
