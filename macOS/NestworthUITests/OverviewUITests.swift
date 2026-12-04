@@ -155,6 +155,7 @@ final class OverviewUITests: XCTestCase {
         let refreshingValuation = app.descendants(matching: .any)["overview-updating-valuation"].firstMatch
         let refresh = app.buttons["overview-refresh"]
         let chart = app.descendants(matching: .any)["net-worth-chart"].firstMatch
+        XCTAssertTrue(chart.waitForExistence(timeout: 10))
         let points = chart.children(matching: .other)
         let before = points.count
         XCTAssertGreaterThan(before, 7)
@@ -171,7 +172,7 @@ final class OverviewUITests: XCTestCase {
         XCTAssertFalse(refreshingValuation.exists)
         XCTAssertTrue(refresh.isEnabled)
         XCTAssertTrue(oldestPoint.waitForNonExistence(timeout: 10))
-        XCTAssertTrue(weekStartPoint.exists)
+        XCTAssertTrue(weekStartPoint.waitForExistence(timeout: 10))
         XCTAssertEqual(points.count, 7)
         XCTAssertNotEqual(range.value as? String, initialRange)
 
@@ -183,7 +184,7 @@ final class OverviewUITests: XCTestCase {
         XCTAssertFalse(week.isSelected)
         XCTAssertFalse(refreshingValuation.exists)
         XCTAssertTrue(weekStartPoint.waitForNonExistence(timeout: 10))
-        XCTAssertTrue(oldestPoint.exists)
+        XCTAssertTrue(oldestPoint.waitForExistence(timeout: 10))
         XCTAssertEqual(points.count, dates.count - 7)
 
         quarter.click()

@@ -46,6 +46,7 @@ struct ChartPanel<Plot: View>: View {
     var amountHeading: String? = nil
     var dataColumns: [ChartDataColumn] = []
     var headerControls: AnyView? = nil
+    var canCopyData: () -> Bool = { true }
     @ViewBuilder var plot: (Binding<String?>) -> Plot
 
     @Environment(\.themePalette) private var palette
@@ -73,7 +74,7 @@ struct ChartPanel<Plot: View>: View {
                     DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: suppliedDisclosure ?? $showsData) {
                         FinancialChartDataTable(rows: rows, strings: strings, suppliedSelection: selection,
                                                 itemHeading: itemHeading, amountHeading: amountHeading,
-                                                dataColumns: dataColumns)
+                                                dataColumns: dataColumns, canCopyData: canCopyData)
                     }
                     .disclosureIdentifier("chart-data-toggle")
                 }
@@ -96,6 +97,7 @@ struct FinancialChartDataTable: View {
     var amountHeading: String? = nil
     var dataColumns: [ChartDataColumn] = []
     var colorBySign: (FinancialChartRow) -> Bool = { _ in false }
+    var canCopyData: () -> Bool = { true }
     @State private var wideTable = false
     @State private var selectedID: String?
 
@@ -129,7 +131,7 @@ struct FinancialChartDataTable: View {
         .frame(height: min(240, CGFloat(rows.count * 26 + 32)))
         .onGeometryChange(for: Bool.self) { hasDataColumns && $0.size.width >= 590 } action: { wideTable = $0 }
         .accessibilityIdentifier("chart-data-table")
-        .chartDataCopy(strings) {
+        .chartDataCopy(strings, canCopy: canCopyData) {
             let selectedRows = rows.filter { $0.id == selection.wrappedValue }
             let copied = selectedRows.isEmpty ? rows : selectedRows
             let headings = [itemHeading ?? strings.catalog("catalog.charts.item"),
@@ -171,10 +173,12 @@ extension FinancialChartRow {
 }
 
 extension View {
-    func chartDataCopy(_ strings: AppLocalization, rows: @escaping () -> [[String]]) -> some View {
+    func chartDataCopy(_ strings: AppLocalization, canCopy: @escaping () -> Bool = { true },
+                       rows: @escaping () -> [[String]]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             self
             Button(strings.catalog("catalog.charts.copyData")) {
+                guard canCopy() else { return }
                 let text = rows().map { $0.joined(separator: "\t") }.joined(separator: "\n")
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)

@@ -3,7 +3,22 @@ import SwiftUI
 @MainActor
 final class OverviewNavigation: ObservableObject {
     enum State {
-        case unconfigured, loading, empty, loaded(OverviewPage), failed(LedgerFailure)
+        case unconfigured, loading, empty, loaded(Overview), failed(LedgerFailure)
+    }
+
+    enum TrendStatus {
+        case loading, failed, ready(OverviewTrendResult)
+
+        var result: OverviewTrendResult? {
+            guard case let .ready(result) = self else { return nil }
+            return result
+        }
+    }
+
+    private struct TrendRequest: Equatable {
+        let paths: LedgerPaths
+        let selection: OverviewTrendSelection
+        let id = UUID()
     }
 
     @Published private(set) var state: State = .loading
@@ -12,7 +27,11 @@ final class OverviewNavigation: ObservableObject {
     @Published private(set) var operating: OverviewOperatingSummary?
     @Published private(set) var operatingFailed = false
     @Published var trendSelection = OverviewTrendSelection.initial {
-        didSet { if oldValue != trendSelection { selectedDay = nil } }
+        didSet {
+            guard oldValue != trendSelection else { return }
+            selectedDay = nil
+            loadTrend(loadedPaths)
+        }
     }
     @Published var selectedDay: String?
     @Published var trendTable = false
@@ -23,16 +42,31 @@ final class OverviewNavigation: ObservableObject {
     @Published var breakdown = OverviewBreakdownDimension.institution
     @Published var scrollSection: String?
 
+    @Published private var trendState: (request: TrendRequest, status: TrendStatus)?
+    private let readOverview: (LedgerPaths) async throws -> Overview
+    private let readTrend: (LedgerPaths, Overview, ClosedRange<String>?, String) async throws -> NetWorthTrend
     private var loadedPaths: LedgerPaths?
+    private var overviewRequest: UUID?
     private var read: Task<Void, Never>?
+    private(set) var trendRead: Task<Void, Never>?
     private var operatingRead: Task<Void, Never>?
 
-    func load(_ paths: LedgerPaths?) {
+    init(readOverview: @escaping (LedgerPaths) async throws -> Overview = BridgeClient.loadOverview,
+         readTrend: @escaping (LedgerPaths, Overview, ClosedRange<String>?, String) async throws -> NetWorthTrend = BridgeClient.loadOverviewTrend) {
+        self.readOverview = readOverview
+        self.readTrend = readTrend
+    }
+
+    @discardableResult
+    func load(_ paths: LedgerPaths?) -> Task<Void, Never>? {
         read?.cancel()
+        overviewRequest = nil
+        invalidateTrend()
         guard let paths else {
+            loadedPaths = nil
             refreshing = false
             state = .unconfigured
-            return
+            return nil
         }
         if let loadedPaths, loadedPaths != paths {
             trendSelection = .initial
@@ -51,15 +85,15 @@ final class OverviewNavigation: ObservableObject {
             state = .loading
         }
         refreshFailed = false
-        let selection = trendSelection
+        let request = UUID()
+        overviewRequest = request
         read = Task {
             do {
-                let page = try await BridgeClient.load(paths: paths, range: selection.range,
-                                                       preset: selection.shortcut ?? "1m")
-                guard !Task.isCancelled else { return }
-                state = page.overview.accountCount == 0 ? .empty : .loaded(page)
+                let overview = try await readOverview(paths)
+                guard !Task.isCancelled, overviewRequest == request else { return }
+                state = overview.accountCount == 0 ? .empty : .loaded(overview)
             } catch {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, overviewRequest == request else { return }
                 if case .loaded = state {
                     refreshFailed = true
                 } else {
@@ -67,26 +101,45 @@ final class OverviewNavigation: ObservableObject {
                 }
             }
             refreshing = false
-            if selection != trendSelection { loadTrend(paths) }
+            loadTrend(paths)
         }
+        return read
     }
 
     func loadTrend(_ paths: LedgerPaths?) {
-        guard let paths, paths == loadedPaths, !refreshing, case .loaded(let page) = state else { return }
-        read?.cancel()
-        let selection = trendSelection
-        read = Task {
+        guard paths == loadedPaths else { return }
+        invalidateTrend()
+        guard let paths, overviewRequest != nil, !refreshing, case .loaded(let overview) = state else { return }
+        let request = TrendRequest(paths: paths, selection: trendSelection)
+        trendState = (request, .loading)
+        trendRead = Task {
+            let status: TrendStatus
             do {
-                let updated = try await BridgeClient.loadOverviewTrend(paths: paths, overview: page.overview,
-                                                                       range: selection.range,
-                                                                       preset: selection.shortcut ?? "1m")
-                guard !Task.isCancelled else { return }
-                state = .loaded(updated)
+                let trend = try await readTrend(paths, overview, request.selection.range, request.selection.shortcut ?? "1m")
+                status = .ready(OverviewTrendResult(id: request.id, trend: trend))
             } catch {
-                guard !Task.isCancelled else { return }
-                state = .loaded(OverviewPage(overview: page.overview, trend: nil, trendFailed: true))
+                status = .failed
             }
+            guard !Task.isCancelled, trendState?.request == request, loadedPaths == paths,
+                  trendSelection == request.selection else { return }
+            trendState = (request, status)
         }
+    }
+
+    func trendStatus(for paths: LedgerPaths?) -> TrendStatus {
+        guard let paths, let trendState, trendState.request.paths == paths,
+              trendState.request.selection == trendSelection else { return .loading }
+        return trendState.status
+    }
+
+    func isCurrentTrend(_ result: OverviewTrendResult, for paths: LedgerPaths?) -> Bool {
+        trendStatus(for: paths).result?.id == result.id
+    }
+
+    private func invalidateTrend() {
+        trendRead?.cancel()
+        trendRead = nil
+        trendState = nil
     }
 
     func loadOperating(_ paths: LedgerPaths) {
@@ -107,8 +160,47 @@ final class OverviewNavigation: ObservableObject {
 
     func cancel() {
         read?.cancel()
+        overviewRequest = nil
+        invalidateTrend()
         operatingRead?.cancel()
         refreshing = false
+    }
+}
+
+struct OverviewTrendResult {
+    let id: UUID
+    let trend: NetWorthTrend
+
+    var range: WealthHistoryRange? {
+        guard let from = trend.startDate, let to = trend.endDate else { return nil }
+        return WealthHistoryRange(from: from, to: to)
+    }
+
+    func historyDay(selection: String?) -> String? {
+        if let point = trend.points.first(where: { $0.localDate == selection }) {
+            return point.current == true ? "current" : point.localDate
+        }
+        guard let end = trend.endDate else { return nil }
+        return end == trend.currentDate ? "current" : end
+    }
+
+    func dayGap(selection: String?) -> WealthHistoryRange? {
+        guard let point = trend.points.first(where: { $0.localDate == selection }),
+              point.current != true, point.verifiedAmount == nil else { return nil }
+        return .init(from: point.localDate, to: point.localDate)
+    }
+
+    var periodGaps: WealthHistoryRange? {
+        guard let missing = trend.historicalCoverage?.missingDays, missing > 0,
+              let first = trend.points.first(where: { $0.current != true }),
+              let last = trend.points.last(where: { $0.current != true }) else { return nil }
+        return .init(from: first.localDate, to: last.localDate)
+    }
+
+    func rows(_ strings: AppLocalization) -> [FinancialChartRow] {
+        trend.chartPoints.map {
+            FinancialChartRow(id: $0.id, label: strings.civilDate($0.id), amount: $0.row.amount, state: $0.row.state)
+        }
     }
 }
 
@@ -213,7 +305,6 @@ struct OverviewScreen: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: paths) { navigation.load(paths) }
-        .onChange(of: navigation.trendSelection) { navigation.loadTrend(paths) }
         .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in refresh() }
         .onDisappear { navigation.cancel() }
         .mainPage(strings: strings) {
@@ -232,16 +323,17 @@ struct OverviewScreen: View {
         return arguments.isEmpty ? template : String(format: template, locale: strings.locale, arguments: arguments)
     }
 
-    private func dashboard(_ page: OverviewPage) -> some View {
-        ScrollView {
+    private func dashboard(_ overview: Overview) -> some View {
+        let status = navigation.trendStatus(for: paths)
+        return ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
-                summary(page).id("overview-summary")
-                trend(page).id("overview-trend")
-                composition(page.overview).id("overview-composition")
-                allocation(page.overview).id("overview-allocation")
-                breakdown(page.overview).id("overview-breakdown")
+                summary(overview, trend: status.result?.trend).id("overview-summary")
+                trend(overview, status: status).id("overview-trend")
+                composition(overview).id("overview-composition")
+                allocation(overview).id("overview-allocation")
+                breakdown(overview).id("overview-breakdown")
                 operatingSummary.id("overview-operating")
-                recent(page.overview).id("overview-recent")
+                recent(overview).id("overview-recent")
             }
             .scrollTargetLayout()
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -253,19 +345,18 @@ struct OverviewScreen: View {
         .task { if let paths { navigation.loadOperating(paths) } }
     }
 
-    private func summary(_ page: OverviewPage) -> some View {
-        let overview = page.overview
+    private func summary(_ overview: Overview, trend: NetWorthTrend?) -> some View {
         let valuation = overview.displayValuation
         return SectionPanel {
             VStack(alignment: .leading, spacing: 14) {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: 18) {
                         metric(.netWorth, valuation.netWorth, id: "net-worth", prominent: true).frame(minWidth: 210)
-                        periodChange(page.trend).frame(minWidth: 210, alignment: .leading)
+                        periodChange(trend).frame(minWidth: 210, alignment: .leading)
                     }
                     VStack(alignment: .leading, spacing: 12) {
                         metric(.netWorth, valuation.netWorth, id: "net-worth", prominent: true)
-                        periodChange(page.trend)
+                        periodChange(trend)
                     }
                 }
                 if let date = overview.oldestCarriedMarketDate {
@@ -398,66 +489,82 @@ struct OverviewScreen: View {
         }
     }
 
-    private func trend(_ page: OverviewPage) -> some View {
-        let trend = page.trend
+    private func trend(_ overview: Overview, status: OverviewNavigation.TrendStatus) -> some View {
+        let result = status.result
+        let trend = result?.trend
         let points = trend?.chartPoints ?? []
         let pointRecords = Dictionary(uniqueKeysWithValues: (trend?.points ?? []).map { ($0.localDate, $0) })
-        let rows = points.map {
-            FinancialChartRow(id: $0.id, label: strings.civilDate($0.id), amount: $0.row.amount, state: $0.row.state)
-        }
+        let rows = result?.rows(strings) ?? []
         return ChartPanel(title: strings.text(.trend), subtitle: coverageLabel(trend), rows: rows, strings: strings,
                           suppliedSelection: $navigation.selectedDay, suppliedDisclosure: $navigation.trendTable,
                           itemHeading: strings.text(.chartDate), amountHeading: strings.text(.netWorth),
                           dataColumns: trendColumns(rows, pointRecords),
-                          headerControls: AnyView(rangePicker(page))) { selection in
-            trendShortcuts(page.overview)
-            if page.trendFailed {
+                          headerControls: AnyView(rangePicker(overview)),
+                          canCopyData: { result.map { navigation.isCurrentTrend($0, for: paths) } ?? false }) { selection in
+            trendShortcuts(overview)
+            switch status {
+            case .loading:
+                ProgressView(strings.text(.ledgerLoading))
+                    .frame(maxWidth: .infinity, minHeight: 120)
+                    .accessibilityIdentifier("overview-trend-loading")
+            case .failed:
                 HStack {
                     Text(copy("trendError")).font(.callout)
                     Button(strings.text(.retry)) { navigation.loadTrend(paths) }
+                        .accessibilityIdentifier("overview-trend-retry")
                 }
-            } else if let dates = trend?.dateDomain {
-                if points.contains(where: { $0.row.coordinate != nil }) {
-                    DailyTrendChart(points: points, dates: dates, valueTitle: strings.text(.netWorth),
-                                    accessibilityTitle: strings.text(.trendCurrency, page.overview.currency),
-                                    strings: strings, selection: selection,
-                                    overviewConnections: OverviewTrendConnection.make(daily: points, shown: points))
-                } else {
-                    Label(strings.text(.trendEmpty), systemImage: "chart.xyaxis.line")
-                        .foregroundStyle(.secondary).padding(.vertical, 22)
-                        .accessibilityIdentifier("trend-unavailable")
-                }
-                let hasGaps = points.contains { $0.row.coordinate == nil } || zip(points, points.dropFirst()).contains {
-                    NetWorthTrend.civilCalendar.date(byAdding: .day, value: 1, to: $0.date) != $1.date
-                }
-                Text(hasGaps ? copy("trendUnavailableGaps") : copy("valuesInCurrency", page.overview.currency))
-                    .font(.caption).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("trend-caption")
-                if points.contains(where: { $0.row.state == .provisional && $0.row.coordinate != nil }) {
-                    Label(copy("trendProvisionalLinks"), systemImage: "diamond.fill")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            HStack {
-                Button {
-                    let selected = selection.wrappedValue.flatMap { pointRecords[$0] }
-                    let defaultDay = trend.flatMap { $0.endDate == $0.currentDate ? "current" : $0.endDate }
-                    openWealthHistory(selected.map { $0.current == true ? "current" : $0.localDate } ?? defaultDay, trendRange(trend))
-                } label: {
-                    Label(strings.text(.wealthHistory), systemImage: "calendar")
-                }
-                .accessibilityIdentifier("overview-open-wealth-history")
-                if let id = selection.wrappedValue, let point = pointRecords[id],
-                   point.current != true && point.verifiedAmount == nil {
-                    Button(copy("dayGap")) {
-                        openMaintenance(nil, WealthHistoryRange(from: point.localDate, to: point.localDate))
+                .accessibilityIdentifier("overview-trend-error")
+            case .ready(let result):
+                if let dates = result.trend.dateDomain {
+                    if points.contains(where: { $0.row.coordinate != nil }) {
+                        DailyTrendChart(points: points, dates: dates, valueTitle: strings.text(.netWorth),
+                                        accessibilityTitle: strings.text(.trendCurrency, overview.currency),
+                                        strings: strings, selection: selection,
+                                        overviewConnections: OverviewTrendConnection.make(daily: points, shown: points))
+                    } else {
+                        Label(strings.text(.trendEmpty), systemImage: "chart.xyaxis.line")
+                            .foregroundStyle(.secondary).padding(.vertical, 22)
+                            .accessibilityIdentifier("trend-unavailable")
                     }
-                    .accessibilityIdentifier("overview-day-gap")
+                    let hasGaps = points.contains { $0.row.coordinate == nil } || zip(points, points.dropFirst()).contains {
+                        NetWorthTrend.civilCalendar.date(byAdding: .day, value: 1, to: $0.date) != $1.date
+                    }
+                    Text(hasGaps ? copy("trendUnavailableGaps") : copy("valuesInCurrency", overview.currency))
+                        .font(.caption).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("trend-caption")
+                    if points.contains(where: { $0.row.state == .provisional && $0.row.coordinate != nil }) {
+                        Label(copy("trendProvisionalLinks"), systemImage: "diamond.fill")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
-                if let range = closedTrendRange(trend), let gaps = trend?.historicalCoverage?.missingDays, gaps > 0 {
-                    Button(copy("periodGaps")) { openMaintenance(nil, range) }
-                        .accessibilityIdentifier("overview-period-gaps")
+                trendActions(result, selection: selection)
+            }
+        }
+    }
+
+    private func trendActions(_ result: OverviewTrendResult, selection: Binding<String?>) -> some View {
+        HStack {
+            Button {
+                guard navigation.isCurrentTrend(result, for: paths) else { return }
+                openWealthHistory(result.historyDay(selection: selection.wrappedValue), result.range)
+            } label: {
+                Label(strings.text(.wealthHistory), systemImage: "calendar")
+            }
+            .accessibilityIdentifier("overview-open-wealth-history")
+            if result.dayGap(selection: selection.wrappedValue) != nil {
+                Button(copy("dayGap")) {
+                    guard navigation.isCurrentTrend(result, for: paths),
+                          let day = result.dayGap(selection: selection.wrappedValue) else { return }
+                    openMaintenance(nil, day)
                 }
+                .accessibilityIdentifier("overview-day-gap")
+            }
+            if let range = result.periodGaps {
+                Button(copy("periodGaps")) {
+                    guard navigation.isCurrentTrend(result, for: paths) else { return }
+                    openMaintenance(nil, range)
+                }
+                .accessibilityIdentifier("overview-period-gaps")
             }
         }
     }
@@ -484,8 +591,7 @@ struct OverviewScreen: View {
     }
 
     @ViewBuilder
-    private func rangePicker(_ page: OverviewPage) -> some View {
-        let overview = page.overview
+    private func rangePicker(_ overview: Overview) -> some View {
         if let zone = overview.valuationTimezone.flatMap(TimeZone.init(identifier:)),
            let current = overview.valuationReadDate, let origin = overview.historyOriginDate {
             let dates = LedgerCalendar(timeZone: zone)
@@ -495,8 +601,8 @@ struct OverviewScreen: View {
                     switch navigation.trendSelection {
                     case let .preset(key):
                         if let preset = presets.first(where: { $0.id == key }) { return preset.range }
-                        guard let from = (page.trend?.startDate).flatMap(dates.day),
-                              let to = (page.trend?.endDate).flatMap(dates.day) else { return nil }
+                        guard let range = navigation.trendStatus(for: paths).result?.range,
+                              let from = dates.day(range.from), let to = dates.day(range.to) else { return nil }
                         return dates.range(start: from, end: to)
                     case let .dates(range, _):
                         guard let from = dates.day(range.lowerBound), let to = dates.day(range.upperBound) else { return nil }
@@ -560,18 +666,6 @@ struct OverviewScreen: View {
 
     private func trendAmountText(_ valuation: Valuation) -> String {
         valuation.amount?.display(strings) ?? strings.text(.notAvailableMark)
-    }
-
-    private func trendRange(_ trend: NetWorthTrend?) -> WealthHistoryRange? {
-        guard let from = trend?.startDate, let to = trend?.endDate else { return nil }
-        return WealthHistoryRange(from: from, to: to)
-    }
-
-    private func closedTrendRange(_ trend: NetWorthTrend?) -> WealthHistoryRange? {
-        guard let points = trend?.points,
-              let first = points.first(where: { $0.current != true }),
-              let last = points.last(where: { $0.current != true }) else { return nil }
-        return WealthHistoryRange(from: first.localDate, to: last.localDate)
     }
 
     private func coverageLabel(_ trend: NetWorthTrend?) -> String? {
