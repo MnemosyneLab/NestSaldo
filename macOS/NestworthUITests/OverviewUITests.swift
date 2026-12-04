@@ -1072,26 +1072,58 @@ final class OverviewUITests: XCTestCase {
 
         func checkPage(_ scroll: XCUIElement, controls: XCUIElement) {
             XCTAssertTrue(scroll.waitForExistence(timeout: 8))
-            XCTAssertTrue(summary.waitForExistence(timeout: 8))
+            XCTAssertTrue(marketTab.waitForExistence(timeout: 8))
             XCTAssertTrue(controls.waitForExistence(timeout: 8), controls.debugDescription)
-            let summaryY = summary.frame.minY
+            let tabsY = marketTab.frame.minY
             let controlsY = controls.frame.minY
             let titleY = title.frame.minY
+            XCTAssertLessThan(marketTab.frame.maxY, controlsY)
             let upperPage = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.20))
-            upperPage.scroll(byDeltaX: 0, deltaY: -100)
-            XCTAssertLessThan(summary.frame.minY, summaryY - 8)
+            upperPage.scroll(byDeltaX: 0, deltaY: -55)
+            XCTAssertTrue(!marketTab.exists || marketTab.frame.minY < tabsY - 8)
             XCTAssertLessThan(controls.frame.minY, controlsY - 8)
             XCTAssertEqual(title.frame.minY, titleY, accuracy: 1)
 
             let lowerPage = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.80))
             lowerPage.scroll(byDeltaX: 0, deltaY: 600)
-            XCTAssertEqual(summary.frame.minY, summaryY, accuracy: 2)
+            XCTAssertEqual(marketTab.frame.minY, tabsY, accuracy: 2)
         }
 
+        XCTAssertTrue(summary.waitForExistence(timeout: 8))
+        XCTAssertLessThan(marketTab.frame.maxY, summary.frame.minY)
         let severity = app.descendants(matching: .any)["maintenance-severity"].firstMatch
         checkPage(app.scrollViews["maintenance-issues"], controls: severity)
         marketTab.click()
         checkPage(app.scrollViews["maintenance-market-list"], controls: app.textFields["maintenance-market-search"])
+        XCTAssertFalse(summary.exists)
+    }
+
+    @MainActor
+    func testMaintenanceRepairProgressLivesInHealthTab() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.activate()
+        app.buttons["sidebar-maintenance"].click()
+
+        let healthTab = app.buttons["maintenance-tabs-health"]
+        let marketTab = app.buttons["maintenance-tabs-market"]
+        let marketSearch = app.textFields["maintenance-market-search"]
+        let progress = app.descendants(matching: .any)["maintenance-market-progress"].firstMatch
+        XCTAssertTrue(marketTab.waitForExistence(timeout: 8))
+        marketTab.click()
+        XCTAssertTrue(marketSearch.waitForExistence(timeout: 8))
+
+        app.buttons["maintenance-review-repair"].click()
+        let confirm = app.buttons["maintenance-confirm-plan"]
+        XCTAssertTrue(confirm.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        confirm.click()
+
+        XCTAssertTrue(progress.waitForExistence(timeout: 10))
+        XCTAssertTrue(healthTab.isSelected)
+        XCTAssertLessThan(healthTab.frame.maxY, progress.frame.minY)
+        marketTab.click()
+        XCTAssertTrue(marketSearch.waitForExistence(timeout: 8))
+        XCTAssertFalse(progress.exists)
     }
 
     @MainActor

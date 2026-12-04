@@ -272,6 +272,8 @@ struct MaintenanceScreen: View {
     let recordAccountValue: (String) -> Void
     let onMarketChanged: () -> Void
 
+    private static let healthIntroID = "maintenance-intro"
+
     private enum ReviewKind: Equatable {
         case market(MarketSyncRequest)
         case snapshot(String, String)
@@ -330,8 +332,16 @@ struct MaintenanceScreen: View {
         }
     }
 
-    private func pageIntro(_ paths: LedgerPaths) -> some View {
+    private var tabPicker: some View {
+        GlassSegmentedPicker(title: strings.maintenance("areas"), selection: $navigation.tab,
+                             options: MaintenanceNavigation.Tab.allCases, accessibilityID: "maintenance-tabs") {
+            strings.maintenance("tab." + $0.rawValue)
+        }
+    }
+
+    private func healthIntro(_ paths: LedgerPaths) -> some View {
         VStack(alignment: .leading, spacing: 12) {
+            tabPicker
             healthSummary
             if navigation.job != nil || navigation.snapshot != nil {
                 progress(paths)
@@ -341,10 +351,6 @@ struct MaintenanceScreen: View {
             if let notice {
                 statusRow(notice, tone: .warning, symbol: "info.circle")
                     .accessibilityIdentifier("maintenance-notice")
-            }
-            GlassSegmentedPicker(title: strings.maintenance("areas"), selection: $navigation.tab,
-                                 options: MaintenanceNavigation.Tab.allCases, accessibilityID: "maintenance-tabs") {
-                strings.maintenance("tab." + $0.rawValue)
             }
         }
     }
@@ -357,7 +363,7 @@ struct MaintenanceScreen: View {
         let onReview: (MarketSyncRequest) -> Void = { openReview(.market($0)) }
         if let history = navigation.marketHistory {
             VStack(alignment: .leading, spacing: 12) {
-                pageIntro(paths)
+                tabPicker
                 let visit = navigation.marketHistoryVisit
                 if let catalog = navigation.catalog {
                     MarketQuoteInspector(paths: paths, catalog: catalog, target: history.target, strings: strings,
@@ -387,7 +393,7 @@ struct MaintenanceScreen: View {
                               kind: $navigation.marketKind, scrollID: $navigation.marketScrollID,
                               selection: $navigation.marketTarget, manualPrefill: navigation.marketFocus,
                               onRefresh: { navigation.refresh(paths) }, onReview: onReview, onSaved: onSaved) {
-                pageIntro(paths)
+                tabPicker
             }
         }
     }
@@ -498,7 +504,7 @@ struct MaintenanceScreen: View {
         let sections = issueSections
         return MaintenancePageScroll(position: $navigation.healthScrollID, accessibilityID: "maintenance-issues",
                                      pinnedViews: .sectionHeaders) {
-            pageIntro(paths).padding(.bottom, 12).id("maintenance-intro")
+            healthIntro(paths).padding(.bottom, 12).id(Self.healthIntroID)
             healthFilters.padding(.bottom, 9).id("maintenance-health-filters")
             if sections.isEmpty {
                 emptyIssues(paths)
@@ -754,11 +760,16 @@ struct MaintenanceScreen: View {
                                onMarket: { result in
                                    navigation.accept(result, paths: paths)
                                    if result.conflict { notice = strings.maintenance("jobConflict") }
-                                   sheet = nil
+                                   afterClosing(showHealthProgress)
                                }, onSnapshot: { plan in
                                    navigation.startSnapshot(paths, plan: plan)
-                                   sheet = nil
+                                   afterClosing(showHealthProgress)
                                })
+    }
+
+    private func showHealthProgress() {
+        navigation.healthScrollID = Self.healthIntroID
+        navigation.tab = .health
     }
 
     private func severitySymbol(_ severity: String) -> String {

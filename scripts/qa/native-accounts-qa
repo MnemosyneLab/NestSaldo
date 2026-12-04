@@ -45,6 +45,7 @@ case_config() {
         maintenance-manual-reopen) seed=maintenance-manual; scenario=maintenance-manual; appearance=dark; window=narrow ;;
         maintenance-blocked) scenario=maintenance-blocked; appearance=dark; window=narrow ;;
         maintenance-snapshot) scenario=maintenance-snapshot ;;
+        maintenance-scroll) scenario=maintenance-scroll; window=short ;;
         wealth-boundary) scenario=wealth-boundary ;;
         wealth-boundary-narrow) seed=wealth-boundary; scenario=wealth-boundary; appearance=dark; window=narrow ;;
         asset-changes) scenario=asset-changes ;;
