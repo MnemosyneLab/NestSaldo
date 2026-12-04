@@ -256,6 +256,7 @@
 "catalog.calendar.rate" = "収益率";
 "catalog.calendar.month" = "月";
 "catalog.calendar.year" = "年";
+"catalog.calendar.estimatedRate" = "評価可能な保有分の推定収益率";
 "catalog.calendar.coverage" = "収益率を算出できた日数 %1$@ / %2$@ 日";
 "catalog.calendar.openMonth" = "日別に表示";
 "catalog.calendar.noObservation" = "記録なし";

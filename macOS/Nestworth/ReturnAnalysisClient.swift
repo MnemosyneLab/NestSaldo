@@ -96,6 +96,7 @@ struct ReturnAnalysisCalendarResult: Decodable, Sendable {
     let summary: ReturnAnalysisSummary
     let months: [ReturnAnalysisMonth]?
     let cells: [ReturnAnalysisDay]?
+    let partialDailyRates: [String: String]?
     let topContributors: [ReturnAnalysisContributor]?
     let issues: [ReturnAnalysisIssue]?
 }

@@ -77,17 +77,18 @@ type ReturnCalendarMonthDTO struct {
 }
 
 type ReturnCalendarDTO struct {
-	Valuation       string                   `json:"valuation"`
-	Currency        string                   `json:"currency"`
-	Summary         ReturnCalendarSummaryDTO `json:"summary"`
-	Months          []ReturnCalendarMonthDTO `json:"months"`
-	Cells           []ReturnDayDTO           `json:"cells"`
-	TopContributors []ReturnContributorDTO   `json:"topContributors"`
-	Issues          []ReturnIssueDTO         `json:"issues"`
-	Available       bool                     `json:"available"`
-	Status          string                   `json:"status"`
-	MissingReason   string                   `json:"missingReason,omitempty"`
-	ValuationForced *string                  `json:"valuationForced"`
+	Valuation         string                   `json:"valuation"`
+	Currency          string                   `json:"currency"`
+	Summary           ReturnCalendarSummaryDTO `json:"summary"`
+	Months            []ReturnCalendarMonthDTO `json:"months"`
+	Cells             []ReturnDayDTO           `json:"cells"`
+	PartialDailyRates map[string]string        `json:"partialDailyRates,omitempty"`
+	TopContributors   []ReturnContributorDTO   `json:"topContributors"`
+	Issues            []ReturnIssueDTO         `json:"issues"`
+	Available         bool                     `json:"available"`
+	Status            string                   `json:"status"`
+	MissingReason     string                   `json:"missingReason,omitempty"`
+	ValuationForced   *string                  `json:"valuationForced"`
 }
 
 type ReturnTrendPointDTO struct {

@@ -85,8 +85,8 @@ func finalizeAnalysisReturns(ctx context.Context, result *domain.PeriodAnalysisR
 			continue
 		}
 		amount := decimal.Zero
-		beginning := decimal.Zero
-		flows := make([]domain.DietzCapitalFlow, 0)
+		capital := decimal.Zero
+		coveredAmount, coveredCapital := decimal.Zero, decimal.Zero
 		complete := len(componentDays) > 0
 		hasKnownAmount := false
 		hasKnownBeginning := false
@@ -100,8 +100,10 @@ func finalizeAnalysisReturns(ctx context.Context, result *domain.PeriodAnalysisR
 				hasKnownAmount = true
 				hasPeriodCurrency = true
 			}
-			if componentDay.BeginningValue.Currency() != "" {
-				beginning = beginning.Add(componentDay.BeginningValue.Amount())
+			componentCapital := decimal.Zero
+			knownBeginning := componentDay.BeginningValue.Currency() != ""
+			if knownBeginning {
+				componentCapital = componentDay.BeginningValue.Amount()
 				hasKnownBeginning = true
 				if localDate == query.From {
 					periodBeginning = periodBeginning.Add(componentDay.BeginningValue.Amount())
@@ -109,10 +111,14 @@ func finalizeAnalysisReturns(ctx context.Context, result *domain.PeriodAnalysisR
 				}
 				hasPeriodCurrency = true
 			}
-			flows = append(flows, componentDay.DietzCapitalFlows...)
-		}
-		if len(componentDays) == 0 {
-			complete = false
+			for _, flow := range componentDay.DietzCapitalFlows {
+				componentCapital = componentCapital.Add(flow.Amount.Amount().Mul(dietzFlowWeight(flow.EffectiveAt, dayStart, dayEnd)))
+			}
+			capital = capital.Add(componentCapital)
+			if componentDay.Status == domain.CompletenessOK && knownBeginning && componentDay.ReturnAmount != nil {
+				coveredAmount = coveredAmount.Add(componentDay.ReturnAmount.Amount())
+				coveredCapital = coveredCapital.Add(componentCapital)
+			}
 		}
 		if hasKnownAmount || hasKnownBeginning {
 			daily.Status = domain.CompletenessPartial
@@ -130,10 +136,6 @@ func finalizeAnalysisReturns(ctx context.Context, result *domain.PeriodAnalysisR
 			periodReturn = periodReturn.Add(amount)
 		}
 
-		capital := beginning
-		for _, flow := range flows {
-			capital = capital.Add(flow.Amount.Amount().Mul(dietzFlowWeight(flow.EffectiveAt, dayStart, dayEnd)))
-		}
 		if hasKnownBeginning {
 			capitalMoney, moneyErr := newSigned(capital, valuationCurrency)
 			if moneyErr != nil {
@@ -145,6 +147,10 @@ func finalizeAnalysisReturns(ctx context.Context, result *domain.PeriodAnalysisR
 				daily.Rate = &rate
 				daily.Status = domain.CompletenessOK
 			}
+		}
+		if daily.Status == domain.CompletenessPartial && coveredCapital.IsPositive() && !hasInternalDietzFlows(componentDays) {
+			rate := coveredAmount.Div(coveredCapital)
+			daily.PartialRate = &rate
 		}
 		result.DailyReturns = append(result.DailyReturns, daily)
 	}
@@ -179,6 +185,19 @@ func finalizeAnalysisReturns(ctx context.Context, result *domain.PeriodAnalysisR
 	}
 	result.ReturnRate, result.Coverage = aggregateDailyReturnRate(result.DailyReturns)
 	return nil
+}
+
+func hasInternalDietzFlows(days []*domain.ComponentDay) bool {
+	// An internal capital leg may cross into or out of the valued subset.
+	// Whole-portfolio Dietz flows cannot establish that subset's capital.
+	for _, day := range days {
+		for _, effect := range day.AttributedEffects {
+			if effect.PotentialDietzCapitalFlow != nil {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ReturnDayCoverage explains why days were excluded from the linked rate.

@@ -256,6 +256,7 @@
 "catalog.calendar.rate" = "報酬率";
 "catalog.calendar.month" = "月";
 "catalog.calendar.year" = "年";
+"catalog.calendar.estimatedRate" = "可估值部分的估算報酬率";
 "catalog.calendar.coverage" = "報酬率涵蓋 %1$@ / %2$@ 天";
 "catalog.calendar.openMonth" = "查看每日收益";
 "catalog.calendar.noObservation" = "無觀測記錄";

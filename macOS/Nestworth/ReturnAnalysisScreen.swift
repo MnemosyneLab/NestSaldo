@@ -55,7 +55,6 @@ final class ReturnAnalysisNavigation: ObservableObject {
     @Published var trendDisplay = "cumulative_amount"
     @Published var month = ""
     @Published var yearView = false
-    @Published var calendarMetric = ReturnCalendarValue.Metric.amount
     @Published var selectedDay: String?
     @Published var trendDay: String?
     @Published var contribution = ReturnContributionSelection()
@@ -94,7 +93,6 @@ final class ReturnAnalysisNavigation: ObservableObject {
         trendDisplay = "cumulative_amount"
         month = ""
         yearView = false
-        calendarMetric = .amount
         selectedDay = nil
         trendDay = nil
         contribution = ReturnContributionSelection()
@@ -331,7 +329,7 @@ struct ReturnAnalysisScreen: View {
                             ReturnAnalysisCalendar(paths: paths, query: navigation.calendarQuery, strings: strings, context: context,
                                                    revision: summaryRevision, weekStart: weekStart,
                                                    month: $navigation.month, yearView: $navigation.yearView,
-                                                   metric: $navigation.calendarMetric, selectedDay: $navigation.selectedDay,
+                                                   selectedDay: $navigation.selectedDay,
                                                    applyRange: navigation.selectCalendarRange, displayRange: navigation.showCalendarRange,
                                                    openDay: { date, query in openDay(date, query) })
                         } else if let query = navigation.readyQuery {

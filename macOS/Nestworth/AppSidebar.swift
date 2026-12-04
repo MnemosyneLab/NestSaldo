@@ -561,7 +561,7 @@ struct AppSidebar: View {
             let state = returnNavigation
             return NavigationVisit(.analysis(page, state.query),
                 restore: navigationSnapshot(state, \.query, \.mode, \.trendDisplay, \.month, \.yearView,
-                                            \.calendarMetric, \.trendDay, \.contribution, \.shortcut, \.scrollID))
+                                            \.trendDay, \.contribution, \.shortcut, \.scrollID))
         case .maintenance:
             let state = maintenanceNavigation
             let history = state.marketHistory
