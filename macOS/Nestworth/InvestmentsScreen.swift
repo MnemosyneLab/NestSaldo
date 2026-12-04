@@ -338,7 +338,6 @@ struct InvestmentsScreen: View {
     private var search: some View {
         TextField(strings.investment("search"), text: $filterDraft.search)
             .textFieldStyle(.roundedBorder)
-            .frame(maxWidth: 270)
             .accessibilityIdentifier("investments-search")
     }
 
@@ -350,22 +349,27 @@ struct InvestmentsScreen: View {
         }
         .popover(isPresented: $filtersOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 11) {
-                search
-                if let options {
-                    EntitySearchPicker(title: strings.ledger("account"), options: options.accounts.filter { $0.account.holdings }.map {
-                        EntitySearchOption(id: $0.account.id, title: $0.account.name,
-                                           detail: $0.institutionName ?? strings.account("type." + $0.account.accountType))
-                    }, selection: $filterDraft.accountID, strings: strings, accessibilityID: "investments-account-filter",
-                       emptySelectionTitle: strings.ledger("allAccounts"))
-                }
-                Toggle(strings.investment("showClosed"), isOn: $filterDraft.includeClosed)
-                    .accessibilityIdentifier("investments-show-closed")
-                Picker(strings.investment("sort"), selection: $filterDraft.sort) {
-                    ForEach(InvestmentNavigation.Sort.allCases, id: \.self) { item in
-                        Text(strings.investment("sort." + item.rawValue)).tag(item)
+                ResponsiveFormRows {
+                    VStack(alignment: .leading, spacing: 9) {
+                        LabeledContent(strings.investment("search")) { search.labelsHidden() }
+                        if let options {
+                            LabeledContent(strings.ledger("account")) {
+                                EntitySearchPicker(title: strings.ledger("account"), options: options.accounts.filter { $0.account.holdings }.map {
+                                    EntitySearchOption(id: $0.account.id, title: $0.account.name,
+                                                       detail: $0.institutionName ?? strings.account("type." + $0.account.accountType))
+                                }, selection: $filterDraft.accountID, strings: strings, accessibilityID: "investments-account-filter",
+                                   emptySelectionTitle: strings.ledger("allAccounts"))
+                            }
+                        }
+                        Toggle(strings.investment("showClosed"), isOn: $filterDraft.includeClosed)
+                            .labeledContentStyle(.automatic)
+                            .accessibilityIdentifier("investments-show-closed")
+                        FormPickerRow(title: strings.investment("sort"), selection: $filterDraft.sort,
+                                      options: InvestmentNavigation.Sort.allCases, accessibilityID: "investments-sort") {
+                            strings.investment("sort." + $0.rawValue)
+                        }
                     }
                 }
-                .accessibilityIdentifier("investments-sort")
                 Divider()
                 PageFilterFormActions(strings: strings, cancel: { filtersOpen = false }) {
                     navigation.search = filterDraft.search

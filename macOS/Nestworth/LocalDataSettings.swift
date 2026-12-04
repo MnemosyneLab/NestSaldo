@@ -323,19 +323,24 @@ struct RestoreReview: View {
                     comparison("candidate", preview.backupHousehold, preview.backupCurrency,
                                preview.backupAccounts, preview.backupHoldings, preview.backupActivities)
                     Divider()
-                    if preview.settingsReadable {
-                        Text(strings.localData("include")).font(.headline)
-                        Toggle(strings.localData("chrome"), isOn: $chrome)
-                        Toggle(strings.localData("format"), isOn: $format)
+                    ResponsiveFormRows {
+                        VStack(alignment: .leading, spacing: 9) {
+                            if preview.settingsReadable {
+                                Text(strings.localData("include")).font(.headline)
+                                Toggle(strings.localData("chrome"), isOn: $chrome)
+                                Toggle(strings.localData("format"), isOn: $format)
+                            }
+                            Text(firstRun ? strings.text(.onboardingRestoreConsequence) : strings.localData("consequence"))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Toggle(firstRun ? strings.text(.onboardingRestoreAck) : strings.localData("ack"), isOn: $acknowledged)
+                                .accessibilityIdentifier("settings-restore-ack")
+                            LabeledContent(strings.localData("type")) {
+                                TextField(strings.localData("type"), text: $word)
+                                    .labelsHidden().accessibilityIdentifier("settings-restore-word")
+                            }
+                        }
                     }
-                    Text(firstRun ? strings.text(.onboardingRestoreConsequence) : strings.localData("consequence"))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Toggle(firstRun ? strings.text(.onboardingRestoreAck) : strings.localData("ack"), isOn: $acknowledged)
-                        .accessibilityIdentifier("settings-restore-ack")
-                    TextField(strings.localData("type"), text: $word)
-                        .textFieldStyle(.roundedBorder)
-                        .accessibilityIdentifier("settings-restore-word")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

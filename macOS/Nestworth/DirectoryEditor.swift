@@ -71,12 +71,10 @@ struct DirectoryEditor: View {
                             .accessibilityIdentifier("directory-name")
                     }
                     if kind == .institution && existing == nil {
-                        Picker(strings.directory("institutionType"), selection: $institutionType) {
-                            ForEach(data.institutionTypes, id: \.self) { type in
-                                Text(strings.directory("type." + type)).tag(type)
-                            }
+                        FormPickerRow(title: strings.directory("institutionType"), selection: $institutionType,
+                                      options: data.institutionTypes, accessibilityID: "directory-institution-type") {
+                            strings.directory("type." + $0)
                         }
-                        .accessibilityIdentifier("directory-institution-type")
                         .onChange(of: institutionType) { _, type in
                             if !customIcon { iconKey = data.defaultIconsByType[type] ?? kind.defaultIcon }
                         }

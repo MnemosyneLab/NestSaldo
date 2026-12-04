@@ -2015,6 +2015,9 @@
 "catalog.tasks.review.suppressedUntil" = "Resumes on %1$@";
 "catalog.tasks.review.target" = "Applies to";
 "catalog.tasks.review.timezone" = "Rule timezone";
+"catalog.tasks.review.consecutiveDays" = "Consecutive days";
+"catalog.tasks.review.windowDays" = "Window length (days)";
+"catalog.tasks.review.minHits" = "Minimum hits";
 "catalog.tasks.review.trigger" = "Alert after";
 "catalog.tasks.review.typeFilter" = "Type";
 "catalog.tasks.review.types.bank_investment_product" = "Bank investment";

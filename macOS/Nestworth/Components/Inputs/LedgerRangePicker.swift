@@ -227,7 +227,12 @@ struct LedgerPickerTrigger: View {
                 .fixedSize(horizontal: true, vertical: false)
                 .pageActionGlass(horizontalInset: 0)
         } else if case let .action(action) = presentation {
-            Button(action: action) { Label(title, systemImage: symbol) }
+            Button(action: action) {
+                HStack {
+                    Label(title, systemImage: symbol)
+                    if appearance == .form && fillsFormControlColumn { Spacer(minLength: 0) }
+                }
+            }
                 .accessibilityLabel(label)
                 .accessibilityValue(value)
                 .accessibilityIdentifier(accessibilityID)

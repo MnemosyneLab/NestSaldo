@@ -297,26 +297,39 @@ struct LedgerScreen: View {
         .popover(isPresented: $filtersOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
                 if let options {
-                    if !filterDatesOpen {
-                        let accounts = options.accounts.map {
-                            EntitySearchOption(id: $0.account.id, title: $0.account.name,
-                                               detail: $0.institutionName ?? strings.account("type." + $0.account.accountType))
+                    ResponsiveFormRows {
+                        VStack(alignment: .leading, spacing: 9) {
+                            if !filterDatesOpen {
+                                let accounts = options.accounts.map {
+                                    EntitySearchOption(id: $0.account.id, title: $0.account.name,
+                                                       detail: $0.institutionName ?? strings.account("type." + $0.account.accountType))
+                                }
+                                LabeledContent(strings.ledger("account")) {
+                                    EntitySearchPicker(title: strings.ledger("account"), options: accounts, selection: $filterDraft.accountID,
+                                                       strings: strings, accessibilityID: "ledger-filter-account",
+                                                       emptySelectionTitle: strings.ledger("allAccounts"))
+                                }
+                                if let instruments = options.instruments, !instruments.isEmpty {
+                                    LabeledContent(strings.ledger("instrument")) {
+                                        EntitySearchPicker(title: strings.ledger("instrument"), options: instruments.map {
+                                            EntitySearchOption(id: $0.id, title: $0.name, detail: "")
+                                        }, selection: $filterDraft.instrumentID, strings: strings, accessibilityID: "ledger-filter-instrument",
+                                           emptySelectionTitle: strings.ledger("allInstruments"))
+                                    }
+                                }
+                                kindChoices(options.activityKinds)
+                            }
+                            if let calendar = options.calendar, let today = calendar.day(options.today) {
+                                let range = LedgerDateRangePicker(title: strings.ledger("date"), selection: $filterDraft.range,
+                                                                  dates: calendar, referenceDay: today, strings: strings,
+                                                                  accessibilityID: "ledger-filter-dates", embeddedEditing: $filterDatesOpen)
+                                if filterDatesOpen {
+                                    range
+                                } else {
+                                    LabeledContent(strings.ledger("date")) { range }
+                                }
+                            }
                         }
-                        EntitySearchPicker(title: strings.ledger("account"), options: accounts, selection: $filterDraft.accountID,
-                                           strings: strings, accessibilityID: "ledger-filter-account",
-                                           emptySelectionTitle: strings.ledger("allAccounts"))
-                        if let instruments = options.instruments, !instruments.isEmpty {
-                            EntitySearchPicker(title: strings.ledger("instrument"), options: instruments.map {
-                                EntitySearchOption(id: $0.id, title: $0.name, detail: "")
-                            }, selection: $filterDraft.instrumentID, strings: strings, accessibilityID: "ledger-filter-instrument",
-                               emptySelectionTitle: strings.ledger("allInstruments"))
-                        }
-                        kindChoices(options.activityKinds)
-                    }
-                    if let calendar = options.calendar, let today = calendar.day(options.today) {
-                        LedgerDateRangePicker(title: strings.ledger("date"), selection: $filterDraft.range,
-                                              dates: calendar, referenceDay: today, strings: strings,
-                                              accessibilityID: "ledger-filter-dates", embeddedEditing: $filterDatesOpen)
                     }
                 }
                 if !filterDatesOpen {

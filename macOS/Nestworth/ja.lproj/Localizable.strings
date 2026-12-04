@@ -2012,6 +2012,9 @@
 "catalog.tasks.review.suppressedUntil" = "%1$@ に再開";
 "catalog.tasks.review.target" = "対象";
 "catalog.tasks.review.timezone" = "ルールのタイムゾーン";
+"catalog.tasks.review.consecutiveDays" = "連続日数";
+"catalog.tasks.review.windowDays" = "対象期間（日）";
+"catalog.tasks.review.minHits" = "最小一致回数";
 "catalog.tasks.review.trigger" = "アラートの発生条件";
 "catalog.tasks.review.typeFilter" = "種類";
 "catalog.tasks.review.types.bank_investment_product" = "銀行投資商品";

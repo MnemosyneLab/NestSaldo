@@ -2015,6 +2015,9 @@
 "catalog.tasks.review.suppressedUntil" = "%1$@恢复提醒";
 "catalog.tasks.review.target" = "适用标的";
 "catalog.tasks.review.timezone" = "规则时区";
+"catalog.tasks.review.consecutiveDays" = "连续天数";
+"catalog.tasks.review.windowDays" = "窗口天数";
+"catalog.tasks.review.minHits" = "最少命中次数";
 "catalog.tasks.review.trigger" = "报警方式";
 "catalog.tasks.review.typeFilter" = "类型";
 "catalog.tasks.review.types.bank_investment_product" = "银行理财";

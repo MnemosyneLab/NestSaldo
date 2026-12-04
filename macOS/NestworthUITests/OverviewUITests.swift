@@ -635,6 +635,10 @@ final class OverviewUITests: XCTestCase {
         app.buttons["sidebar-settings"].click()
         let format = app.popUpButtons["settings-timeFormat"]
         XCTAssertTrue(format.waitForExistence(timeout: 8))
+        let settings = app.scrollViews["settings-scroll"]
+        for _ in 0..<4 where format.frame.isEmpty || !settings.frame.contains(format.frame) {
+            settings.scroll(byDeltaX: 0, deltaY: -300)
+        }
         format.click()
         let twelveHour = localized.localizedString(forKey: "catalog.preferences.time.12h", value: nil, table: nil)
         let option = app.menuItems[twelveHour].firstMatch

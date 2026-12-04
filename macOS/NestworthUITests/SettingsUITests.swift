@@ -50,6 +50,14 @@ final class SettingsUITests: XCTestCase {
     @MainActor private func pick(_ field: String, _ key: String, _ app: XCUIApplication) throws {
         let popup = app.popUpButtons["settings-" + field]
         XCTAssertTrue(popup.waitForExistence(timeout: 5))
+        let scroll = app.scrollViews["settings-scroll"]
+        for _ in 0..<4 {
+            let frame = popup.frame
+            let viewport = scroll.frame
+            guard !viewport.contains(frame) || frame.isEmpty else { break }
+            let direction: CGFloat = frame.midY < viewport.minY ? 1 : -1
+            scroll.scroll(byDeltaX: 0, deltaY: direction * 350)
+        }
         popup.click()
         let item = app.menuItems.matching(labelIs(try labels(key))).firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 3), key)
@@ -122,6 +130,15 @@ final class SettingsUITests: XCTestCase {
 
         try section("general", app)
         try pick("groupingSeparator", "catalog.preferences.mark.space", app)
+        let grouping = app.popUpButtons["settings-groupingSeparator"].frame
+        let decimal = app.popUpButtons["settings-decimalSeparator"].frame
+        XCTAssertGreaterThan(grouping.width, 0)
+        XCTAssertEqual(grouping.minX, decimal.minX, accuracy: 1)
+        XCTAssertEqual(grouping.maxX, decimal.maxX, accuracy: 1)
+        let groupingLabel = app.staticTexts.matching(labelIs(try labels("catalog.preferences.groupingSeparator"))).firstMatch
+        let decimalLabel = app.staticTexts.matching(labelIs(try labels("catalog.preferences.decimalSeparator"))).firstMatch
+        XCTAssertTrue(groupingLabel.exists && decimalLabel.exists)
+        XCTAssertEqual(groupingLabel.frame.minX, decimalLabel.frame.minX, accuracy: 1)
         try pick("decimalSeparator", "catalog.preferences.mark.comma", app)
         try pick("dateFormat", "catalog.preferences.date.day-first", app)
         try pick("timeFormat", "catalog.preferences.time.12h", app)

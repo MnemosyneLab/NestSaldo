@@ -470,19 +470,22 @@ struct MaintenanceScreen: View {
     private func healthTable(_ paths: LedgerPaths) -> some View {
         let sections = issueSections
         return VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                TextField(strings.maintenance("searchIssues"), text: $navigation.healthQuery)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityIdentifier("maintenance-search")
-                Picker(strings.maintenance("severityFilter"), selection: $navigation.severity) {
-                    ForEach(MaintenanceNavigation.Severity.allCases, id: \.self) { severity in
-                        Text(strings.maintenance("severity." + severity.rawValue)).tag(severity)
+            ResponsiveFormRows {
+                VStack(alignment: .leading, spacing: 8) {
+                    LabeledContent(strings.maintenance("searchIssues")) {
+                        TextField(strings.maintenance("searchIssues"), text: $navigation.healthQuery)
+                            .labelsHidden().accessibilityIdentifier("maintenance-search")
+                    }
+                    FormPickerRow(title: strings.maintenance("severityFilter"), selection: $navigation.severity,
+                                  options: MaintenanceNavigation.Severity.allCases, accessibilityID: "maintenance-severity") {
+                        strings.maintenance("severity." + $0.rawValue)
+                    }
+                    if navigation.health?.issues?.contains(where: { $0.collapsed == true }) == true {
+                        Toggle(strings.maintenance("showRelated"), isOn: $navigation.includeRelated)
+                            .toggleStyle(.checkbox)
+                            .accessibilityIdentifier("maintenance-show-related")
                     }
                 }
-                .labelsHidden()
-                .fixedSize()
-                .accessibilityLabel(strings.maintenance("severityFilter"))
-                .accessibilityIdentifier("maintenance-severity")
             }
             if let range = navigation.healthDateRange {
                 HStack {
@@ -492,11 +495,6 @@ struct MaintenanceScreen: View {
                 }
                 .font(.callout)
                 .accessibilityIdentifier("maintenance-health-range")
-            }
-            if navigation.health?.issues?.contains(where: { $0.collapsed == true }) == true {
-                Toggle(strings.maintenance("showRelated"), isOn: $navigation.includeRelated)
-                    .toggleStyle(.checkbox)
-                    .accessibilityIdentifier("maintenance-show-related")
             }
             if sections.isEmpty {
                 emptyIssues(paths)

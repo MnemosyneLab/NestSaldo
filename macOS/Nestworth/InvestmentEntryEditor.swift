@@ -319,15 +319,10 @@ struct InvestmentEntryEditor: View {
                 } else {
                     row(.operation) {
                         if operations.count > 1 {
-                            LabeledContent(strings.ledger("entry.kind")) {
-                                Picker(strings.ledger("entry.kind"), selection: Binding(get: { draft.operation }, set: changeOperation)) {
-                                    ForEach(operations) { operation in Text(operation.label(strings)).tag(operation) }
-                                }
-                                .pickerStyle(.menu)
-                                .labelsHidden()
+                            FormPickerRow(title: strings.ledger("entry.kind"),
+                                          selection: Binding(get: { draft.operation }, set: changeOperation),
+                                          options: operations, accessibilityID: "investment-entry-operation") { $0.label(strings) }
                                 .focused($focus, equals: .operation)
-                                .accessibilityIdentifier("investment-entry-operation")
-                            }
                         } else {
                             LabeledContent(strings.ledger("entry.kind"), value: draft.operation.label(strings))
                                 .accessibilityIdentifier("investment-entry-operation")
@@ -407,12 +402,11 @@ struct InvestmentEntryEditor: View {
         VStack(alignment: .leading, spacing: 9) {
             if draft.operation == .adjust {
                 row(.direction) {
-                    GlassSegmentedPicker(title: strings.investment("entry.direction"), selection: $draft.adding,
-                                         options: [true, false], accessibilityID: "investment-entry-direction") {
+                    FormPickerRow(title: strings.investment("entry.direction"), selection: $draft.adding,
+                                  options: [true, false], accessibilityID: "investment-entry-direction") {
                         strings.investment($0 ? "entry.add" : "entry.remove")
                     }
                     .focused($focus, equals: .direction)
-                    .accessibilityIdentifier("investment-entry-direction")
                     .onChange(of: draft.adding) { _, adding in
                         if !adding { draft.cost = "" }
                         if let id = draft.holdingID, !holdingOptions.contains(where: { $0.id == id }) { chooseHolding(nil) }

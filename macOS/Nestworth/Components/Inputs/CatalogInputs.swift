@@ -64,7 +64,7 @@ struct FormMenuPicker<Value: Hashable>: NSViewRepresentable {
     let title: String
     @Binding var selection: Value
     let options: [Value]
-    let accessibilityID: String
+    var accessibilityID: String? = nil
     let optionTitle: (Value) -> String
 
     func makeCoordinator() -> Coordinator { Coordinator(owner: self) }
@@ -111,6 +111,21 @@ struct FormMenuPicker<Value: Hashable>: NSViewRepresentable {
             let index = button.indexOfSelectedItem
             guard owner.options.indices.contains(index) else { return }
             owner.selection = owner.options[index]
+        }
+    }
+}
+
+struct FormPickerRow<Value: Hashable>: View {
+    let title: String
+    @Binding var selection: Value
+    let options: [Value]
+    var accessibilityID: String? = nil
+    let optionTitle: (Value) -> String
+
+    var body: some View {
+        LabeledContent(title) {
+            FormMenuPicker(title: title, selection: $selection, options: options,
+                           accessibilityID: accessibilityID, optionTitle: optionTitle)
         }
     }
 }
@@ -343,7 +358,7 @@ private struct EntityPickerSearchField: NSViewRepresentable {
 struct ResponsiveFormRows<Content: View>: View {
     var labelWidth: CGFloat = 132
     var minimumSideBySideWidth: CGFloat = 395
-    var fillsControls = false
+    var fillsControls = true
     @ViewBuilder var content: () -> Content
     @State private var stacked = false
     @Environment(\.dynamicTypeSize) private var textSize
@@ -354,6 +369,7 @@ struct ResponsiveFormRows<Content: View>: View {
         return content()
             .labeledContentStyle(FormRowStyle(labelWidth: labelWidth, stacked: stacked || textSize.isAccessibilitySize))
             .environment(\.fillsFormControlColumn, fillsControls)
+            .textFieldStyle(.roundedBorder)
             .frame(maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: Bool.self) { $0.size.width < threshold } action: { stackedBinding.wrappedValue = $0 }
     }
@@ -368,6 +384,7 @@ struct ResponsiveFormRows<Content: View>: View {
                 : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
             layout {
                 configuration.label
+                    .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(width: stacked ? nil : labelWidth, alignment: .leading)
                 HStack(alignment: .firstTextBaseline, spacing: 6) { configuration.content }

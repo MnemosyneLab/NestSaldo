@@ -257,7 +257,7 @@ struct LedgerEntryEditor: View {
     }
 
     private var form: some View {
-        ResponsiveFormRows(fillsControls: true) {
+        ResponsiveFormRows {
             VStack(alignment: .leading, spacing: 12) {
                 if allowedKinds.isEmpty {
                     Text(strings.ledger("entry.noEligibleAccounts")).foregroundStyle(.secondary)

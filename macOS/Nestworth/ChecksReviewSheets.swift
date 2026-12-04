@@ -347,17 +347,23 @@ struct ReviewManagementSheet: View {
 
     private var historyList: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Picker(strings.review("historyRule"), selection: $ruleID) {
-                Text(strings.review("selectRule")).tag(Optional<String>.none)
-                ForEach(rules.value ?? []) { rule in Text(rule.name).tag(Optional(rule.id)) }
-            }.onChange(of: ruleID) { cursors = [""] }
-            Picker(strings.review("instrumentCondition"), selection: $historyInstrument) {
-                Text(strings.checks("all")).tag(Optional<String>.none)
-                ForEach(catalog?.instruments ?? []) { item in Text(item.name).tag(Optional(item.id)) }
-            }
-            Picker(strings.review("statusFilter"), selection: $historyStatus) {
-                ForEach(["all", "pending", "acknowledged", "resolved"], id: \.self) { value in
-                    Text(strings.review("status." + value)).tag(value)
+            ResponsiveFormRows {
+                VStack(alignment: .leading, spacing: 8) {
+                    let historyRules = rules.value ?? []
+                    let instruments = catalog?.instruments ?? []
+                    FormPickerRow(title: strings.review("historyRule"), selection: $ruleID,
+                                  options: [nil] + historyRules.map { Optional($0.id) }) { id in
+                        historyRules.first { $0.id == id }?.name ?? strings.review("selectRule")
+                    }
+                    .onChange(of: ruleID) { cursors = [""] }
+                    FormPickerRow(title: strings.review("instrumentCondition"), selection: $historyInstrument,
+                                  options: [nil] + instruments.map { Optional($0.id) }) { id in
+                        instruments.first { $0.id == id }?.name ?? strings.checks("all")
+                    }
+                    FormPickerRow(title: strings.review("statusFilter"), selection: $historyStatus,
+                                  options: ["all", "pending", "acknowledged", "resolved"]) {
+                        strings.review("status." + $0)
+                    }
                 }
             }
             if ruleID != nil {

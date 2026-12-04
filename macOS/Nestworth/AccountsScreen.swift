@@ -421,28 +421,29 @@ struct AccountsScreen: View {
 
     private var filterPane: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TextField(strings.account("search"), text: $searchDraft)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityIdentifier("accounts-search")
-            Toggle(strings.account("showArchived"), isOn: $filterDraft.includeArchived)
-                .accessibilityIdentifier("accounts-show-archived")
-            if let options {
-                filterEntity("member", entries: options.members, selection: $filterDraft.memberId)
-                filterEntity("institution", entries: options.institutions, selection: $filterDraft.institutionId)
-                filterEntity("group", entries: options.groups, selection: $filterDraft.groupId)
-                Picker(strings.account("type"), selection: $filterDraft.accountType) {
-                    Text(strings.account("all")).tag(nil as String?)
-                    ForEach(options.accountTypes, id: \.self) { type in
-                        Text(strings.account("type." + type)).tag(Optional(type))
+            ResponsiveFormRows {
+                VStack(alignment: .leading, spacing: 9) {
+                    LabeledContent(strings.account("search")) {
+                        TextField(strings.account("search"), text: $searchDraft)
+                            .labelsHidden().accessibilityIdentifier("accounts-search")
+                    }
+                    Toggle(strings.account("showArchived"), isOn: $filterDraft.includeArchived)
+                        .labeledContentStyle(.automatic)
+                        .accessibilityIdentifier("accounts-show-archived")
+                    if let options {
+                        filterEntity("member", entries: options.members, selection: $filterDraft.memberId)
+                        filterEntity("institution", entries: options.institutions, selection: $filterDraft.institutionId)
+                        filterEntity("group", entries: options.groups, selection: $filterDraft.groupId)
+                        FormPickerRow(title: strings.account("type"), selection: $filterDraft.accountType,
+                                      options: [nil] + options.accountTypes.map(Optional.some), accessibilityID: "accounts-filter-type") {
+                            $0.map { strings.account("type." + $0) } ?? strings.account("all")
+                        }
+                        FormPickerRow(title: strings.account("ownership"), selection: $filterDraft.ownershipScope,
+                                      options: [nil, "sole", "shared"], accessibilityID: "accounts-filter-ownership") {
+                            strings.account($0 ?? "all")
+                        }
                     }
                 }
-                .accessibilityIdentifier("accounts-filter-type")
-                Picker(strings.account("ownership"), selection: $filterDraft.ownershipScope) {
-                    Text(strings.account("all")).tag(nil as String?)
-                    Text(strings.account("sole")).tag(Optional("sole"))
-                    Text(strings.account("shared")).tag(Optional("shared"))
-                }
-                .accessibilityIdentifier("accounts-filter-ownership")
             }
             Divider()
             PageFilterFormActions(strings: strings, cancel: { filtersOpen = false }) {

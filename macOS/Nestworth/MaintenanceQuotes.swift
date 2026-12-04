@@ -730,40 +730,35 @@ struct MarketQuoteInspector: View {
     }
 
     private func currencyPicker(_ key: String, value: Binding<String>, id: String) -> some View {
-        LabeledContent(strings.maintenance(key)) {
-            Picker(strings.maintenance(key), selection: value) {
-                ForEach(catalog.currencies, id: \.self) { code in Text(code).tag(code) }
-            }
-            .labelsHidden()
-            .accessibilityIdentifier(id)
-        }
+        FormPickerRow(title: strings.maintenance(key), selection: value, options: catalog.currencies,
+                      accessibilityID: id) { $0 }
     }
 
     private var sourceEditor: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(strings.maintenance("market.changeSource")).font(.headline)
-            Picker(strings.maintenance("market.source"), selection: $sourceKind) {
-                ForEach(marketSources, id: \.self) { source in
-                    Text(MarketPresentation.configuredSource(source, strings: strings)).tag(source)
+        ResponsiveFormRows {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(strings.maintenance("market.changeSource")).font(.headline)
+                FormPickerRow(title: strings.maintenance("market.source"), selection: $sourceKind,
+                              options: marketSources, accessibilityID: "maintenance-market-source-kind") {
+                    MarketPresentation.configuredSource($0, strings: strings)
                 }
-            }
-            .accessibilityIdentifier("maintenance-market-source-kind")
-            if sourceKind == "provider" {
-                if target.isFX {
-                    widthAwareFact(strings.maintenance("market.provider"), MarketPresentation.provider(catalog.fxProvider) ?? catalog.fxProvider)
-                } else {
-                    let choices = catalog.instrumentProviders ?? ["yahoo_finance", "coingecko"]
-                    Picker(strings.maintenance("market.provider"), selection: $providerKey) {
-                        Text(strings.maintenance("market.chooseProvider")).tag("")
-                        ForEach(choices, id: \.self) { key in
-                            Text(MarketPresentation.provider(key) ?? key).tag(key)
+                if sourceKind == "provider" {
+                    if target.isFX {
+                        LabeledContent(strings.maintenance("market.provider"),
+                                       value: MarketPresentation.provider(catalog.fxProvider) ?? catalog.fxProvider)
+                    } else {
+                        let choices = catalog.instrumentProviders ?? ["yahoo_finance", "coingecko"]
+                        FormPickerRow(title: strings.maintenance("market.provider"), selection: $providerKey,
+                                      options: [""] + choices, accessibilityID: "maintenance-market-source-provider") {
+                            $0.isEmpty ? strings.maintenance("market.chooseProvider") : MarketPresentation.provider($0) ?? $0
+                        }
+                        let label = strings.maintenance("market.providerSymbol")
+                        LabeledContent(label) {
+                            TextField(label, text: $providerSymbol)
+                                .labelsHidden().focused($symbolFocused)
+                                .accessibilityIdentifier("maintenance-market-source-symbol")
                         }
                     }
-                    .accessibilityIdentifier("maintenance-market-source-provider")
-                    TextField(strings.maintenance("market.providerSymbol"), text: $providerSymbol)
-                        .textFieldStyle(.roundedBorder)
-                        .focused($symbolFocused)
-                        .accessibilityIdentifier("maintenance-market-source-symbol")
                 }
             }
         }

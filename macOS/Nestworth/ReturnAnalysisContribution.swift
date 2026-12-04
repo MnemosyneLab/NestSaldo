@@ -86,14 +86,17 @@ struct ReturnAnalysisContribution: View {
     }
 
     private var choices: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 15) { typePicker.fixedSize(); groupPicker.fixedSize(); orderPicker.fixedSize() }
-            VStack(alignment: .leading, spacing: 7) { typePicker; groupPicker; orderPicker }
+        ResponsiveFormRows {
+            VStack(alignment: .leading, spacing: 8) {
+                typePicker
+                groupPicker
+                orderPicker
+            }
         }
     }
 
     private var typePicker: some View {
-        Picker(strings.performance("returnType"), selection: Binding {
+        FormPickerRow(title: strings.performance("returnType"), selection: Binding {
             selection.returnType
         } set: { type in
             var updated = selection
@@ -102,25 +105,18 @@ struct ReturnAnalysisContribution: View {
             if type != "total_return", updated.ordering.hasPrefix("rate_") { updated.ordering = "amount_desc" }
             updated.row = nil
             selection = updated
-        }) {
-            ForEach(types, id: \.self) { type in Text(strings.performance("type." + type)).tag(type) }
-        }
-        .accessibilityIdentifier("return-contribution-type")
+        }, options: types, accessibilityID: "return-contribution-type") { strings.performance("type." + $0) }
     }
 
     private var groupPicker: some View {
-        Picker(strings.performance("groupBy"), selection: $selection.groupBy) {
-            ForEach(groups, id: \.self) { group in Text(strings.performance("group." + group)).tag(group) }
-        }
-        .onChange(of: selection.groupBy) { selection.row = nil }
-        .accessibilityIdentifier("return-contribution-group")
+        FormPickerRow(title: strings.performance("groupBy"), selection: $selection.groupBy,
+                      options: groups, accessibilityID: "return-contribution-group") { strings.performance("group." + $0) }
+            .onChange(of: selection.groupBy) { selection.row = nil }
     }
 
     private var orderPicker: some View {
-        Picker(strings.performance("sort"), selection: $selection.ordering) {
-            ForEach(ordering, id: \.self) { sort in Text(strings.performance("sort." + sort)).tag(sort) }
-        }
-        .accessibilityIdentifier("return-contribution-sort")
+        FormPickerRow(title: strings.performance("sort"), selection: $selection.ordering,
+                      options: ordering, accessibilityID: "return-contribution-sort") { strings.performance("sort." + $0) }
     }
 
     @ViewBuilder

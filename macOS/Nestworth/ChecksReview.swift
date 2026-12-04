@@ -101,10 +101,10 @@ struct ChecksReview: View {
     }
 
     private var filterBar: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) { statusPicker.fixedSize(); typePicker.fixedSize(); search }
-            VStack(alignment: .leading, spacing: 6) {
-                HStack { statusPicker; typePicker }
+        ResponsiveFormRows {
+            VStack(alignment: .leading, spacing: 8) {
+                statusPicker
+                typePicker
                 search
             }
         }
@@ -116,24 +116,21 @@ struct ChecksReview: View {
         }
     }
     private var statusPicker: some View {
-        Picker(strings.review("statusFilter"), selection: $navigation.reviewFilter.status) {
-            ForEach(statuses, id: \.self) { value in Text(strings.review("status." + value)).tag(value) }
-        }
-        .labelsHidden().accessibilityLabel(strings.review("statusFilter")).accessibilityIdentifier("review-status")
+        FormPickerRow(title: strings.review("statusFilter"), selection: $navigation.reviewFilter.status,
+                      options: statuses, accessibilityID: "review-status") { strings.review("status." + $0) }
     }
     private var typePicker: some View {
-        Picker(strings.review("typeFilter"), selection: $navigation.reviewFilter.instrumentType) {
-            Text(strings.review("allTypes")).tag("")
-            ForEach(["stock", "etf", "mutual_fund", "bank_investment_product", "bond", "precious_metal", "crypto", "other"], id: \.self) {
-                Text(strings.review("types." + $0)).tag($0)
-            }
+        FormPickerRow(title: strings.review("typeFilter"), selection: $navigation.reviewFilter.instrumentType,
+                      options: ["", "stock", "etf", "mutual_fund", "bank_investment_product", "bond", "precious_metal", "crypto", "other"],
+                      accessibilityID: "review-instrument-type") {
+            $0.isEmpty ? strings.review("allTypes") : strings.review("types." + $0)
         }
-        .labelsHidden().accessibilityLabel(strings.review("typeFilter")).accessibilityIdentifier("review-instrument-type")
     }
     private var search: some View {
-        TextField(strings.review("search"), text: $navigation.reviewFilter.query)
-            .textFieldStyle(.roundedBorder).frame(minWidth: 115, maxWidth: 270)
-            .accessibilityIdentifier("review-search")
+        LabeledContent(strings.review("search")) {
+            TextField(strings.review("search"), text: $navigation.reviewFilter.query)
+                .labelsHidden().accessibilityIdentifier("review-search")
+        }
     }
 
     private var list: some View {

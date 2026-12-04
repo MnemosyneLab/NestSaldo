@@ -340,12 +340,11 @@ struct AccountReconciliationSheet: View {
                 case .item(let id):
                     if let item = item(id) {
                         Text(itemLabel(item)).font(.headline)
-                        Picker(strings.reconciliation("outcome"), selection: $outcome) {
-                            ForEach(["confirmed", "unresolved", "skipped", "pending"], id: \.self) { value in
-                                Text(strings.reconciliation("outcome." + value)).tag(value)
-                            }
+                        FormPickerRow(title: strings.reconciliation("outcome"), selection: $outcome,
+                                      options: ["confirmed", "unresolved", "skipped", "pending"],
+                                      accessibilityID: "account-reconciliation-outcome") {
+                            strings.reconciliation("outcome." + $0)
                         }
-                        .accessibilityIdentifier("account-reconciliation-outcome")
                         if outcome == "confirmed" {
                             if let calendar = options.calendar, let earliest = calendar.day("1900-01-01"), let latest = calendar.day(options.today) {
                                 LedgerDateField(title: strings.reconciliation("sourceDate"),

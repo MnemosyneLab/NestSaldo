@@ -811,14 +811,16 @@ struct AssetChangesFilters: View {
             .padding(16)
             Divider()
             ScrollView {
-                VStack(alignment: .leading, spacing: 13) {
-                    scopeControls
-                    Divider()
-                    valuationControls
-                    Divider()
-                    detailControls
+                ResponsiveFormRows {
+                    VStack(alignment: .leading, spacing: 13) {
+                        scopeControls
+                        Divider()
+                        valuationControls
+                        Divider()
+                        detailControls
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
             }
             Divider()
@@ -851,19 +853,16 @@ struct AssetChangesFilters: View {
 
     private var scopeControls: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Picker(strings.asset("scope"), selection: Binding {
+            FormPickerRow(title: strings.asset("scope"), selection: Binding {
                 chosen.scopeKind
             } set: { kind in
                 var changed = chosen
                 changed.scopeKind = kind
                 changed.scopeId = nil
                 draft = changed
-            }) {
-                ForEach(context.scopeKinds, id: \.self) { kind in
-                    Text(strings.assetLabel("scope", kind, fallback: strings.asset("scope.household"))).tag(kind)
-                }
+            }, options: context.scopeKinds, accessibilityID: "asset-changes-scope-kind") {
+                strings.assetLabel("scope", $0, fallback: strings.asset("scope.household"))
             }
-            .accessibilityIdentifier("asset-changes-scope-kind")
             if chosen.scopeKind == "account" || chosen.scopeKind == "instrument" {
                 entity(strings.asset("scope." + chosen.scopeKind),
                        options: chosen.scopeKind == "account" ? context.accounts : activeInstruments,
@@ -874,11 +873,10 @@ struct AssetChangesFilters: View {
 
     private var valuationControls: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Picker(strings.asset("valuation"), selection: binding(\.valuation)) {
-                Text(strings.asset("baseCurrency", context.baseCurrency)).tag("base")
-                Text(strings.asset("nativeCurrency")).tag("native")
+            FormPickerRow(title: strings.asset("valuation"), selection: binding(\.valuation),
+                          options: ["base", "native"], accessibilityID: "asset-changes-valuation") {
+                $0 == "base" ? strings.asset("baseCurrency", context.baseCurrency) : strings.asset("nativeCurrency")
             }
-            .accessibilityIdentifier("asset-changes-valuation")
             Toggle(cashTitle ?? strings.asset("includeCash"), isOn: binding(\.includeCash))
                 .accessibilityIdentifier("asset-changes-include-cash")
         }
@@ -893,16 +891,14 @@ struct AssetChangesFilters: View {
                    selection: binding(\.instrumentId), id: "instrument")
             entity(strings.asset("member"), options: context.members,
                    selection: binding(\.memberId), id: "member")
-            Picker(strings.asset("currency"), selection: binding(\.currency)) {
-                Text(strings.asset("any")).tag(String?.none)
-                ForEach(context.currencies, id: \.self) { currency in Text(currency).tag(Optional(currency)) }
+            FormPickerRow(title: strings.asset("currency"), selection: binding(\.currency),
+                          options: [nil] + context.currencies.map(Optional.some), accessibilityID: "asset-changes-filter-currency") {
+                $0 ?? strings.asset("any")
             }
-            .accessibilityIdentifier("asset-changes-filter-currency")
-            Picker(strings.asset("assetClass"), selection: binding(\.assetClass)) {
-                Text(strings.asset("any")).tag(String?.none)
-                ForEach(context.assetClasses, id: \.self) { key in Text(strings.assetClass(key)).tag(Optional(key)) }
+            FormPickerRow(title: strings.asset("assetClass"), selection: binding(\.assetClass),
+                          options: [nil] + context.assetClasses.map(Optional.some), accessibilityID: "asset-changes-filter-class") {
+                $0.map(strings.assetClass) ?? strings.asset("any")
             }
-            .accessibilityIdentifier("asset-changes-filter-class")
         }
     }
 
