@@ -681,18 +681,16 @@ struct WealthHistoryScreen: View {
         } label: {
             HStack(spacing: 9) {
                 EntityIcon(artwork: artwork)
-                HStack(alignment: .firstTextBaseline) {
-                    Text(name)
-                    Spacer(minLength: 8)
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(detail).monospacedDigit()
-                        if !secondary.isEmpty {
-                            Text(secondary).font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                        }
+                Text(name)
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(detail).monospacedDigit()
+                    if !secondary.isEmpty {
+                        Text(secondary).font(.caption).monospacedDigit().foregroundStyle(.secondary)
                     }
-                    Image(systemName: selected ? "checkmark" : "chevron.right")
-                        .font(.caption).foregroundStyle(selected ? palette.accent : .secondary)
                 }
+                Image(systemName: selected ? "checkmark" : "chevron.right")
+                    .font(.caption).foregroundStyle(selected ? palette.accent : .secondary)
             }
             .padding(.vertical, 4)
             .contentShape(Rectangle())
