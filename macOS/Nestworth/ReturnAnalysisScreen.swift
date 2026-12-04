@@ -41,7 +41,7 @@ extension AppLocalization {
 @MainActor
 final class ReturnAnalysisNavigation: ObservableObject {
     enum Mode: String, CaseIterable {
-        case trend, calendar, contribution
+        case calendar, trend, contribution
     }
 
     struct Handoff {
@@ -51,7 +51,7 @@ final class ReturnAnalysisNavigation: ObservableObject {
 
     @Published var context: ReturnAnalysisContext?
     @Published var query = AssetChangesQuery(from: "", to: "")
-    @Published var mode = Mode.trend
+    @Published var mode = Mode.calendar
     @Published var trendDisplay = "cumulative_amount"
     @Published var month = ""
     @Published var yearView = false
@@ -90,7 +90,7 @@ final class ReturnAnalysisNavigation: ObservableObject {
         self.paths = paths
         context = nil
         query = pendingAccount ?? AssetChangesQuery(from: "", to: "")
-        mode = .trend
+        mode = .calendar
         trendDisplay = "cumulative_amount"
         month = ""
         yearView = false
@@ -200,6 +200,7 @@ final class ReturnAnalysisNavigation: ObservableObject {
     }
 
     func leaveCalendar() {
+        if query.from.isEmpty, !hasAppliedRange { setRange(context?.catalog.defaultRange) }
         if !query.from.isEmpty { hasAppliedRange = true }
     }
 
