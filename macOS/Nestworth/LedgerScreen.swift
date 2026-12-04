@@ -461,15 +461,18 @@ struct LedgerScreen: View {
         let detail = [presentation.reason, activity.note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         let selected = navigation.selection == activity.id
         return Button { selectActivity(activity.id) } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(sentence).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
-                    if !detail.isEmpty {
-                        Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2).help(detail)
+            HStack(spacing: 10) {
+                LedgerActivityIcon(activity: activity)
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(sentence).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                        if !detail.isEmpty {
+                            Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2).help(detail)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(time).font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Text(time).font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
             }
             .padding(.horizontal, 13)
             .padding(.vertical, 11)

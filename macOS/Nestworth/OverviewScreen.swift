@@ -723,17 +723,20 @@ struct OverviewScreen: View {
                             Button {
                                 openLedger(item.id, item.effectiveLocalDate, overview.valuationTimezone)
                             } label: {
-                                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(presentation.sentence).fixedSize(horizontal: false, vertical: true)
-                                        if let reason = presentation.reason {
-                                            Text(reason).font(.caption).foregroundStyle(.secondary)
+                                HStack(spacing: 10) {
+                                    LedgerActivityIcon(activity: item)
+                                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(presentation.sentence).fixedSize(horizontal: false, vertical: true)
+                                            if let reason = presentation.reason {
+                                                Text(reason).font(.caption).foregroundStyle(.secondary)
+                                            }
                                         }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        Text(timeStrings.accountTime(item.effectiveAt))
+                                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                                        Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.secondary)
                                     }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    Text(timeStrings.accountTime(item.effectiveAt))
-                                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
-                                    Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.secondary)
                                 }
                                 .padding(.vertical, 4)
                                 .contentShape(Rectangle())
