@@ -7,10 +7,14 @@ Authorization bearer header. Keep the app running. Do not put credentials in thi
 reports, scripts or example arguments. A cloud/remote client cannot reach the
 App's loopback address without a separately configured relay.
 
-Normal App restarts retain the port and token. Disabling MCP revokes the token;
-enabling again or changing permission mode issues a new token, requiring updated
-client configuration. For connection failures, verify the running instance,
-current connection configuration and port with the user.
+Restarting the app, stopping or restarting the MCP listener, and switching
+permission modes all preserve the endpoint and token. Regenerating or revoking
+authorization invalidates the previous token. After regenerating, copy the
+updated configuration into your client.
+
+For the brand cutover, authorize a fresh connection in NestSaldo and add its
+`nestsaldo` entry to your local client. For connection failures, verify the
+running instance, current connection configuration and port with the user.
 
 After installing/updating the skill, reopen the Codex chat if it has not appeared
 in skill discovery. Invoke `$nestsaldo` explicitly or describe a NestSaldo task.
