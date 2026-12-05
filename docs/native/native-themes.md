@@ -8,7 +8,7 @@ General Settings offers window previews for Light, Dark and System appearance. T
 
 | Stored accent ID | Presentation |
 | --- | --- |
-| `system` | System Default follows the macOS control accent for native controls and uses the NestSaldo palette for page surfaces and ordinary chart series. |
+| `system` | System Default follows the macOS control accent for native controls and uses the NestSaldo palette for ordinary chart series. |
 | `indigo` | Deep Indigo retains the existing Indigo preference ID. |
 | `lavender` | Mist Violet retains the existing Lavender preference ID. |
 | `warm_copper`, `glacier_blue` | New independent presets. |
@@ -19,6 +19,7 @@ New configurations and missing theme preferences use System Default and System a
 ## Shared roles
 
 - Native controls consume the selected tint. The system choice inherits the macOS accent.
+- The main page background uses the adaptive macOS window background color with a slight darkening across themes.
 - Selected rows and chart marks use the shared selection colors. The sidebar and toolbar keep neutral glass and their existing hover, press and selection feedback.
 - Ordinary chart series use the theme hue. Categorical charts preserve their labels and use a stable category color tail with light, dark and increased-contrast variants. Text and neutral gridlines use adaptive system colors.
 - Gains, losses, warnings and missing observations retain their semantic colors and existing textual labels, signs or symbols. Content uses adaptive system text roles.

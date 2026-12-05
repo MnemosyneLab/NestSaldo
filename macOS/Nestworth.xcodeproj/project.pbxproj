@@ -1100,6 +1100,9 @@
 			isa = XCBuildConfiguration;
 			name = Release;
 			buildSettings ={
+				DEPLOYMENT_POSTPROCESSING = YES;
+				STRIP_INSTALLED_PRODUCT = YES;
+				STRIP_STYLE = "non-global";
 				EXCLUDED_SOURCE_FILE_NAMES = (
 					"AccountCatalogDemo.swift",
 					"AssetSankeyExample.swift",
