@@ -96,8 +96,7 @@ struct ThemePalette {
     var brandWordmark: Color { Self.color(dark ? 0xE8F3F5 : 0x152D36) }
 
     var pageSurface: Color {
-        if theme == .system, !increasedContrast { return Self.color(dark ? 0x111E2B : 0xEDF3F2) }
-        return Color(nsColor: .windowBackgroundColor).mix(with: .black, by: 0.035)
+        Color(nsColor: .windowBackgroundColor).mix(with: .black, by: 0.035)
     }
 
     var panelSurface: Color {
