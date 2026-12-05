@@ -3,7 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd -P)"
 kind="${1:?expected overview, accounts, activity, investments, maintenance, wealth-history, asset-changes, return-analysis, directory, local-data, preferences, themes or external-mcp}"
-app="$root/macOS/Nestworth"
+app="$root/macOS/NestSaldo"
 scenarios=(complete empty)
 mutation_scenario=complete
 case "$kind" in
@@ -119,11 +119,11 @@ run_checks() {
     fi
     "$root/scripts/build/build-native-bridge" "$build"
     xcrun swiftc -swift-version 6 -parse-as-library -sdk "$SDKROOT" -module-cache-path "$build/modules" \
-        -import-objc-header "$root/bridge/include/NestworthBridge.h" \
+        -import-objc-header "$root/bridge/include/NestSaldoBridge.h" \
         "$app/Localization.swift" "$app/OverviewModels.swift" "$app/LedgerActivity.swift" "$app/Components/Foundation/ThemePalette.swift" "$app/Components/Foundation/ProductPresentation.swift" \
         "$app/Components/Inputs/InputModels.swift" "$app/Components/Charts/FinancialChartData.swift" \
         "$app/Components/DataDisplay/FinancialText.swift" "$app/BridgeClient.swift" "${clients[@]}" \
-        "$root/macOS/Checks/$source.swift" "$build/libnestworth.a" \
+        "$root/macOS/Checks/$source.swift" "$build/libnestsaldo.a" \
         -framework Security -framework CoreFoundation -o "$build/checks"
 
     digest_scope=""
@@ -139,8 +139,8 @@ run_checks() {
         if [[ -n "$digest_scope" ]]; then
             ledger_facts_digest "$run/$scenario/ledger.sqlite3" "$digest_scope" > "$run/$scenario-facts-before.sha256"
         fi
-        NESTWORTHUI_DATABASE_PATH="$run/$scenario/ledger.sqlite3" \
-        NESTWORTHUI_SETTINGS_PATH="$run/$scenario/preferences.json" "$build/checks" "$check"
+        NESTSALDO_DATABASE_PATH="$run/$scenario/ledger.sqlite3" \
+        NESTSALDO_SETTINGS_PATH="$run/$scenario/preferences.json" "$build/checks" "$check"
         if [[ -n "$digest_scope" ]]; then
             ledger_facts_digest "$run/$scenario/ledger.sqlite3" "$digest_scope" > "$run/$scenario-facts-after.sha256"
             cmp "$run/$scenario-facts-before.sha256" "$run/$scenario-facts-after.sha256"
@@ -161,7 +161,7 @@ import tempfile
 import zipfile
 
 directory = pathlib.Path(sys.argv[1])
-with zipfile.ZipFile(directory / "Verified.nestworthui-backup") as archive:
+with zipfile.ZipFile(directory / "Verified.nestsaldo-backup") as archive:
     manifest = json.loads(archive.read("manifest.json"))
     assert manifest["format_version"] == 2, manifest
     assert manifest["schema_version"] == 2, manifest

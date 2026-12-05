@@ -6,7 +6,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 const productOperationColumns = `o.id, o.household_id, o.kind, o.payload_sha256, o.request_version, o.request_json, o.result_json, o.effective_at, o.created_at, o.reverses_operation_id`

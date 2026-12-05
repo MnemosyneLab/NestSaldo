@@ -3,19 +3,19 @@ package recovery
 import (
 	"context"
 	"fmt"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/appports"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/appports"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apitest"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/native"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/backup"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apitest"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/native"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/backup"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture"
 )
 
 type memoryDialogs struct {
@@ -46,11 +46,11 @@ func TestInspectBackupCancel(t *testing.T) {
 
 func TestInspectBackupRejectsInvalidArchive(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "bad.nestworthui-backup")
+	path := filepath.Join(dir, "bad.nestsaldo-backup")
 	if err := os.WriteFile(path, []byte("not a zip"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	service := newTestRecovery(t, filepath.Join(dir, "nestworth.db"), memoryDialogs{open: path}, nil)
+	service := newTestRecovery(t, filepath.Join(dir, "nestsaldo.db"), memoryDialogs{open: path}, nil)
 	_, err := service.InspectBackup()
 	if err == nil {
 		t.Fatal("expected invalid backup to fail")
@@ -59,7 +59,7 @@ func TestInspectBackupRejectsInvalidArchive(t *testing.T) {
 
 func TestConfirmRestoreRequiresTypedConfirmation(t *testing.T) {
 	app := apitest.NewService(t)
-	recovery := application.NewRecovery(filepath.Join(t.TempDir(), "nestworth.db"), backup.NewRuntime(), app)
+	recovery := application.NewRecovery(filepath.Join(t.TempDir(), "nestsaldo.db"), backup.NewRuntime(), app)
 	t.Cleanup(recovery.Shutdown)
 	service := NewService(recovery, native.NoopDialogs{}, nil, nil)
 	_, err := service.ConfirmRestore(RestoreConfirmRequest{Token: "missing", Confirmation: "no", Acknowledged: true})
@@ -151,11 +151,11 @@ func writeTestBackup(t *testing.T, dir string) (backupPath, live string) {
 		Database: data,
 		Settings: []byte("{}\n"),
 	}
-	backupPath = filepath.Join(dir, "ok.nestworthui-backup")
+	backupPath = filepath.Join(dir, "ok.nestsaldo-backup")
 	if err := backup.WritePackage(backupPath, pkg); err != nil {
 		t.Fatal(err)
 	}
-	return backupPath, filepath.Join(dir, "nestworth.db")
+	return backupPath, filepath.Join(dir, "nestsaldo.db")
 }
 
 func TestRestoreBackupOnNewComputer(t *testing.T) {
@@ -196,11 +196,11 @@ func TestRestoreBackupOnNewComputer(t *testing.T) {
 				t.Fatal(err)
 			}
 			prefs, _ := settings.PresentationJSON(value)
-			archive := filepath.Join(dir, "old-computer.nestworthui-backup")
+			archive := filepath.Join(dir, "old-computer.nestsaldo-backup")
 			if err := backup.WritePackage(archive, backup.Package{Manifest: backup.NewManifest(time.Now(), data, prefs, sqlite.EntityCounts{}), Database: data, Settings: prefs}); err != nil {
 				t.Fatal(err)
 			}
-			live := filepath.Join(dir, "new-computer", "nestworth.db")
+			live := filepath.Join(dir, "new-computer", "nestsaldo.db")
 			var fresh *application.Service
 			if openSession {
 				empty, err := sqlite.Open(live)

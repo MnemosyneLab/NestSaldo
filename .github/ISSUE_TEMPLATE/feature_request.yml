@@ -1,5 +1,5 @@
 name: Feature request
-description: Propose a change to NestworthUI
+description: Propose a change to NestSaldo
 body:
   - type: textarea
     id: use_case

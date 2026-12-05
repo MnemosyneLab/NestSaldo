@@ -3,7 +3,7 @@ package application
 import (
 	"slices"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 // fundingCashAfterProductStart is the stable analytics sentence mapped by the

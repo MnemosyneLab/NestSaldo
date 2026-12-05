@@ -4,7 +4,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 )
 
 // Keep discovery and prose bounded for both public permission modes. Read-write

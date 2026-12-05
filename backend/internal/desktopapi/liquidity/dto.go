@@ -1,9 +1,9 @@
 package liquidity
 
 import (
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/wire"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/wire"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 type PolicyDTO struct {

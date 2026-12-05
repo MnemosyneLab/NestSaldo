@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 // This optional port is specific to the trend. P1 and snapshot loaders keep

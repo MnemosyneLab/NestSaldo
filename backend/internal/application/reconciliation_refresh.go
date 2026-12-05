@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"sort"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 )
 
 // Account revisions still fence every stale preview. Their append-only changes

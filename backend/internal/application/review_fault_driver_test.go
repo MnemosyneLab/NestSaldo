@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
 	modernsqlite "modernc.org/sqlite"
 )
 

@@ -87,9 +87,9 @@ jobs:
       - name: Check shared date and time input use
         run: |
           if git grep -nE '(^|[^[:alnum:]_])(DatePicker|MultiDatePicker|NSDatePicker)([^[:alnum:]_]|$)|TextField\(.*[Hh][Hh]:mm' \
-            -- 'macOS/Nestworth/*.swift' \
-            ':!macOS/Nestworth/Components/Inputs/LedgerDateTimeFields.swift' \
-            ':!macOS/Nestworth/Components/Inputs/LedgerRangePicker.swift'; then
+            -- 'macOS/NestSaldo/*.swift' \
+            ':!macOS/NestSaldo/Components/Inputs/LedgerDateTimeFields.swift' \
+            ':!macOS/NestSaldo/Components/Inputs/LedgerRangePicker.swift'; then
             echo 'Use the shared date and time fields described in docs/native/native-date-time-pickers.md.'
             exit 1
           else
@@ -99,16 +99,20 @@ jobs:
         run: |
           # The Xcode build phase prepends system paths. Give it the pinned Go binary.
           export GO_EXECUTABLE="$(command -v go)"
-          time xcodebuild -quiet -project macOS/Nestworth.xcodeproj -scheme 'Nestworth QA' \
+          time xcodebuild -quiet -project macOS/NestSaldo.xcodeproj -scheme 'NestSaldo QA' \
             -configuration Debug -destination 'platform=macOS,arch=arm64' \
-            -derivedDataPath "$RUNNER_TEMP/nestworth-derived" build
+            -derivedDataPath "$RUNNER_TEMP/nestsaldo-derived" build
+          plist="$RUNNER_TEMP/nestsaldo-derived/Build/Products/Debug/NestSaldo QA.app/Contents/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = com.mnemosynelab.nestsaldo.qa
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")" = 'NestSaldo QA'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$plist")" = 'NestSaldo QA'
       - name: Check C bridge behavior with synthetic ledgers
         run: |
           export GO_EXECUTABLE="$(command -v go)"
           export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
-          qa_run="$(mktemp -d "$RUNNER_TEMP/nestworth-bridge.XXXXXX")"
+          qa_run="$(mktemp -d "$RUNNER_TEMP/nestsaldo-bridge.XXXXXX")"
           for scenario in complete partial empty; do
             (cd backend && go run -mod=readonly ./cmd/native-overview-qa-seed \
               -dir "$qa_run/$scenario" -scenario "$scenario") > "$qa_run/$scenario.json"
           done
-          time scripts/tests/test-native-bridge "$qa_run" "$RUNNER_TEMP/nestworth-bridge-build"
+          time scripts/tests/test-native-bridge "$qa_run" "$RUNNER_TEMP/nestsaldo-bridge-build"

@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
 )
 
 func TestReconcilePreparedKeepsLive(t *testing.T) {
 	dir := t.TempDir()
-	live := filepath.Join(dir, "nestworth.db")
+	live := filepath.Join(dir, "nestsaldo.db")
 	if err := os.WriteFile(live, []byte("live"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -21,7 +21,7 @@ func TestReconcilePreparedKeepsLive(t *testing.T) {
 	if err := os.WriteFile(staging, []byte("staging"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteJournal(live, Journal{Operation: "restore", State: StatePrepared, LiveName: "nestworth.db", StagingName: filepath.Base(staging), StartedAt: time.Now().UTC().Format(time.RFC3339)}); err != nil {
+	if err := WriteJournal(live, Journal{Operation: "restore", State: StatePrepared, LiveName: "nestsaldo.db", StagingName: filepath.Base(staging), StartedAt: time.Now().UTC().Format(time.RFC3339)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := ReconcileOnStartup(live, nil); err != nil {
@@ -40,11 +40,11 @@ func TestReconcilePreparedKeepsLive(t *testing.T) {
 
 func TestReconcilePreparedMovesOrphanSidecarsBeforeRestoringSafety(t *testing.T) {
 	dir := t.TempDir()
-	live := filepath.Join(dir, "nestworth.db")
+	live := filepath.Join(dir, "nestsaldo.db")
 	if err := os.WriteFile(live+"-wal", []byte("orphan"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	safety := filepath.Join(dir, "nestworth.db.pre-restore-1")
+	safety := filepath.Join(dir, "nestsaldo.db.pre-restore-1")
 	good, err := sqlite.Open(filepath.Join(dir, "good.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -68,11 +68,11 @@ func TestReconcilePreparedMovesOrphanSidecarsBeforeRestoringSafety(t *testing.T)
 
 func TestReconcileReplacementInstalledRollsBackInvalid(t *testing.T) {
 	dir := t.TempDir()
-	live := filepath.Join(dir, "nestworth.db")
+	live := filepath.Join(dir, "nestsaldo.db")
 	if err := os.WriteFile(live, []byte("not-sqlite"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	safety := filepath.Join(dir, "nestworth.db.pre-restore-1")
+	safety := filepath.Join(dir, "nestsaldo.db.pre-restore-1")
 	good, err := sqlite.Open(filepath.Join(dir, "good.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +83,7 @@ func TestReconcileReplacementInstalledRollsBackInvalid(t *testing.T) {
 	if err := os.Rename(filepath.Join(dir, "good.db"), safety); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteJournal(live, Journal{Operation: "restore", State: StateReplacementInstalled, LiveName: "nestworth.db", SafetyName: filepath.Base(safety), StartedAt: time.Now().UTC().Format(time.RFC3339)}); err != nil {
+	if err := WriteJournal(live, Journal{Operation: "restore", State: StateReplacementInstalled, LiveName: "nestsaldo.db", SafetyName: filepath.Base(safety), StartedAt: time.Now().UTC().Format(time.RFC3339)}); err != nil {
 		t.Fatal(err)
 	}
 	store := settings.NewStore(filepath.Join(dir, "settings.json"))
@@ -111,7 +111,7 @@ func TestReconcileReplacementInstalledRollsBackInvalid(t *testing.T) {
 
 func TestInstallRestoreWithoutSession(t *testing.T) {
 	dir := t.TempDir()
-	live := filepath.Join(dir, "nestworth.db")
+	live := filepath.Join(dir, "nestsaldo.db")
 	src, err := sqlite.Open(filepath.Join(dir, "src.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -144,7 +144,7 @@ func TestInstallRestoreWithoutSession(t *testing.T) {
 
 func TestOriginalRenamedWithLiveTreatsAsInstalled(t *testing.T) {
 	dir := t.TempDir()
-	live := filepath.Join(dir, "nestworth.db")
+	live := filepath.Join(dir, "nestsaldo.db")
 	good, err := sqlite.Open(live)
 	if err != nil {
 		t.Fatal(err)
@@ -152,11 +152,11 @@ func TestOriginalRenamedWithLiveTreatsAsInstalled(t *testing.T) {
 	if err := good.Close(); err != nil {
 		t.Fatal(err)
 	}
-	safety := filepath.Join(dir, "nestworth.db.pre-restore-1")
+	safety := filepath.Join(dir, "nestsaldo.db.pre-restore-1")
 	if err := os.WriteFile(safety, []byte("safety"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteJournal(live, Journal{Operation: "restore", State: StateOriginalRenamed, LiveName: "nestworth.db", SafetyName: filepath.Base(safety), StartedAt: time.Now().UTC().Format(time.RFC3339)}); err != nil {
+	if err := WriteJournal(live, Journal{Operation: "restore", State: StateOriginalRenamed, LiveName: "nestsaldo.db", SafetyName: filepath.Base(safety), StartedAt: time.Now().UTC().Format(time.RFC3339)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := ReconcileOnStartup(live, nil); err != nil {

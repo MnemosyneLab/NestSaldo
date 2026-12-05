@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/diagnostics"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/diagnostics"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 )
 
 const CurrentSchemaVersion = 2
@@ -593,4 +593,4 @@ func (s Settings) QuoteCacheTTLDuration() time.Duration {
 	}
 }
 
-func (s *Store) LogPath() string { return filepath.Join(filepath.Dir(s.Path), "logs", "nestworth.log") }
+func (s *Store) LogPath() string { return filepath.Join(filepath.Dir(s.Path), "logs", "nestsaldo.log") }

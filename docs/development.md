@@ -13,7 +13,7 @@ C compiler. [Continuous integration](../.github/CI.md) lists the hosted checks.
 | [bridge](../bridge/) | C ABI headers and contract |
 | [backend](../backend/) | Go backend, tests and synthetic fixtures |
 | [scripts](../scripts/) | Local packaging, QA and test entry points |
-| [skills/nestworth](../skills/nestworth/) | Optional skills for local MCP clients |
+| [skills/nestsaldo](../skills/nestsaldo/) | Optional skills for local MCP clients |
 
 ## Package a local Release app
 
@@ -26,18 +26,23 @@ scripts/build/macos-build package --qa
 ```
 
 The default output is `dist/NestSaldo.app` with the bundle ID
-`com.mnemosynelab.nestworth`. The QA output is `dist/Nestworth QA.app` with
-`com.mnemosynelab.nestworth.qa`. Both bundles display **NestSaldo**. The wrapper builds the shared Xcode scheme
+`com.mnemosynelab.nestsaldo`. The QA output is `dist/NestSaldo QA.app` with
+`com.mnemosynelab.nestsaldo.qa`. The wrapper builds the shared Xcode scheme
 in Release mode, checks the bundle, arm64 binary and ad hoc signature, and
-replaces the selected output after verification. It uses Go caches under
-`.build/` unless you supply `GOCACHE` and `GOMODCACHE`. Set
-`GO_EXECUTABLE` to the pinned Go binary so the Xcode phase uses it.
+replaces the selected output after verification. Set `GO_EXECUTABLE` to the
+pinned Go binary so the Xcode phase uses it. The selected Go toolchain resolves
+its usual cache locations in the current user environment. Set either
+`GOCACHE` or `GOMODCACHE` to override that cache independently. You can check
+the effective paths with `"$GO_EXECUTABLE" env GOCACHE GOMODCACHE`.
+
+Run `python3 scripts/tests/test-macos-build-cache.py` on Linux or macOS to
+exercise environment forwarding with synthetic build commands.
 
 For a distribution image, follow the [release runbook](release.md#build-and-sign-the-candidate).
 
 ## Build the Debug QA app
 
-Open `macOS/Nestworth.xcodeproj` for source editing. On a shared Mac, use the
+Open `macOS/NestSaldo.xcodeproj` for source editing. On a shared Mac, use the
 same fixed DerivedData directory and the QA lock for the build and interactive
 run. Use the shared Go cache locations already assigned on that host. The
 following example uses the repository's default Go caches.
@@ -49,11 +54,11 @@ export GOMODCACHE="${GOMODCACHE:-$PWD/.build/go-mod}"
 scripts/qa/native-overview-qa-process.swift lock /bin/bash -c '
   set -euo pipefail
   derived="$PWD/.build/native-overview"
-  app="$derived/Build/Products/Debug/Nestworth QA.app"
+  app="$derived/Build/Products/Debug/NestSaldo QA.app"
   if [[ -d "$app" ]]; then
     scripts/qa/native-overview-qa-process.swift idle "$app"
   fi
-  xcodebuild -project macOS/Nestworth.xcodeproj -scheme "Nestworth QA" \
+  xcodebuild -project macOS/NestSaldo.xcodeproj -scheme "NestSaldo QA" \
     -configuration Debug -destination "platform=macOS,arch=arm64" \
     -derivedDataPath "$derived" build
   qa_run="$(scripts/qa/native-accounts-qa prepare overview)"
@@ -62,8 +67,8 @@ scripts/qa/native-overview-qa-process.swift lock /bin/bash -c '
 ```
 
 Use a logged-in macOS GUI session. The runner verifies the QA app and synthetic
-fixture, supplies both `NESTWORTHUI_DATABASE_PATH` and
-`NESTWORTHUI_SETTINGS_PATH`, and closes its owned process after each case.
+fixture, supplies both `NESTSALDO_DATABASE_PATH` and
+`NESTSALDO_SETTINGS_PATH`, and closes its owned process after each case.
 Use `pass`, `fail` or `skip` at the prompt. A plain app launch uses the
 bundle-specific Application Support directory. Keep QA files under `.local/`
 and build output under `.build/`.
@@ -94,6 +99,8 @@ scripts/build/macos-build clean --apply
 scripts/build/macos-build clean --all --apply
 ```
 
-The second command keeps the repository Go caches. The last also removes those
-caches. Cleanup is scoped to `.build/`. Packaged apps are in `dist/` and
-QA data is in `.local/`.
+The preview and ordinary cleanup preserve the legacy repository-local
+`.build/go-cache`, `.build/go-mod` and `.build/go-path` directories. The
+explicit `--all --apply` command also removes those repository-local directories.
+Cleanup is scoped to `.build/`. User-level Go caches outside `.build/`,
+packaged apps in `dist/`, and QA data in `.local/` are outside its scope.

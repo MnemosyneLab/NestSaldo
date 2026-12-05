@@ -3,7 +3,7 @@ package application
 import (
 	"context"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 // prepareChangeHolding adds a draft zero-quantity Holding to the preview state

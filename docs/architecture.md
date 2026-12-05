@@ -31,8 +31,9 @@ The native ledger uses SQLite schema 2 and application ID `0x4e575549`
 (`NWUI`). The app stores the ledger and preferences in separate files, using
 its bundle ID under Application Support when no paths are supplied.
 Opening a schema-1 ledger upgrades it in a single verified transaction. Managed
-product terms move to `product_access_terms`. The native restore flow verifies a
-schema-1 archive and upgrades its private staging copy before installation.
+product terms move to `product_access_terms`. The native restore flow verifies the
+NestSaldo manifest identity and upgrades a compatible schema-1 archive's
+private staging copy before installation.
 Retain the original archive if you need its historical data. New backups use
 schema 2 and native archive format 2.
 

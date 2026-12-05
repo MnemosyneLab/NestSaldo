@@ -8,10 +8,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/history"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/wire"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/history"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/wire"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 	"github.com/google/uuid"
 )
 
@@ -120,7 +120,7 @@ func (s *Service) batchCommands(ctx context.Context, requests []history.ChangeCo
 // Distinct plan families write separate mutation IDs in the same durable
 // change-batch table. A generic batch receipt cannot prove reconciliation.
 func ledgerBatchMutationID(planID uuid.UUID, family string) string {
-	namespace := uuid.NewSHA1(uuid.NameSpaceURL, []byte("nestworth:mcp:ledger_receipt:"+family))
+	namespace := uuid.NewSHA1(uuid.NameSpaceURL, []byte("nestsaldo:mcp:ledger_receipt:"+family))
 	return uuid.NewSHA1(namespace, []byte(planID.String())).String()
 }
 

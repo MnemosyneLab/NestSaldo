@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
 )
 
 // Refs are interpreted only inside ContextID. They are not persistent identities.

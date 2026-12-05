@@ -5,11 +5,11 @@ import (
 	"slices"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/account"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apierror"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/catalog"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/wire"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/account"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apierror"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/catalog"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/wire"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 const changeCashBalance ChangeCommandKind = "cash_balance"

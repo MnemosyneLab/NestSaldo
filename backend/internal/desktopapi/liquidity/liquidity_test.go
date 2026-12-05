@@ -2,17 +2,17 @@ package liquidity_test
 
 import (
 	"context"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture"
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/account"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apitest"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/holding"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/household"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/liquidity"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/account"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apitest"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/holding"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/household"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/liquidity"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 func TestDesktopProductLifecycle(t *testing.T) {

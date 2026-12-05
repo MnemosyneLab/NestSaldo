@@ -5,13 +5,13 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/analytics"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apierror"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/instrument"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/quote"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/wire"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/analytics"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apierror"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/instrument"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/quote"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/wire"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 type Service struct{ app *application.Service }

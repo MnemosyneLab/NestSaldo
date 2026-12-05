@@ -3,7 +3,7 @@
 Run the standalone command using the Go version in [backend/go.mod](../../go.mod).
 The command and its tests are opt-in through the `wailsledgerimport` build tag.
 Ordinary backend package discovery skips the tool. The CLI runs locally on
-macOS and Linux from a NestworthUI checkout. Run the commands below from the
+macOS and Linux from a NestSaldo checkout. Run the commands below from the
 repository root.
 
 ```sh
@@ -26,7 +26,7 @@ Close Wails before using its data directory directly. Keep any WAL file beside t
 
 `--output` names an absent directory under an existing parent. The command
 publishes only after the native validators, replay and archive writer succeed.
-The directory contains `ledger.nestworthui-backup` and
+The directory contains `ledger.nestsaldo-backup` and
 `migration-report.json`. Both files are private to the current user.
 `--check` runs the same conversion and archive verification in private
 temporary storage, prints the report and removes the temporary files.
@@ -35,8 +35,8 @@ the ledger's Starting Point.
 
 ## Open the result
 
-On a fresh NestworthUI installation, choose **Restore from a Local Backup…** on
-the onboarding screen and select `ledger.nestworthui-backup`. Follow the native
+On a fresh NestSaldo installation, choose **Restore from a Local Backup…** on
+the onboarding screen and select `ledger.nestsaldo-backup`. Follow the native
 restore preview and confirmation. Compare the household, currency, balances,
 positions and dates against Wails before continuing work in NestSaldo.
 The converter leaves any existing native ledger in place. The native app's
@@ -56,7 +56,7 @@ for reopening and external MCP authorization after recovery.
 | --- | --- | --- | --- |
 | NestworthGo `main` | `b0734cd3f5d60a790c66c330aa23a1f6fa8f3cb6` | `application_id=0`, `user_version=23` | Format 1, `.nestworth-backup` |
 | NestworthGo `v0.3.11` | `2ff64c562af6a11afc7b32f501e78fffcf0f8fd3` | `application_id=0`, `user_version=23` | Format 1, `.nestworth-backup` |
-| NestworthUI destination schema | `8b4c7548a1d295f70ebc8a049b77ae6728427ac3d3f30e4d9d2e5e1f1f2912cf` | `application_id=0x4e575549` (`NWUI`), `user_version=2` | Format 2, `.nestworthui-backup` |
+| NestSaldo destination (same audited SQLite schema) | `8b4c7548a1d295f70ebc8a049b77ae6728427ac3d3f30e4d9d2e5e1f1f2912cf` | `application_id=0x4e575549` (`NWUI`), `user_version=2` | Format 2, `.nestsaldo-backup`, `app_name=NestSaldo` |
 
 The SQLite input contains a schema version and application ID, so the importer
 validates the audited layout and reports the Wails reference commit. It cannot

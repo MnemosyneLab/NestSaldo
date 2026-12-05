@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 	_ "modernc.org/sqlite"
 )
 
 func TestOpenCreatesAndVerifiesCurrentDatabase(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "nestworth.db")
+	path := filepath.Join(t.TempDir(), "nestsaldo.db")
 	database, err := Open(path)
 	if err != nil {
 		t.Fatalf("Open returned error: %v", err)
@@ -278,7 +278,7 @@ func TestBootstrapErrorSafeErrorOmitsPathAndDriverText(t *testing.T) {
 		{StatusUnavailable, domain.ErrDatabaseUnavailable},
 	}
 	for _, testCase := range cases {
-		err := (&BootstrapError{Status: testCase.status, Found: 7, Supported: 9, Path: "/secret/nestworth.db", Err: errors.New("sqlite: constraint failed")}).SafeError()
+		err := (&BootstrapError{Status: testCase.status, Found: 7, Supported: 9, Path: "/secret/nestsaldo.db", Err: errors.New("sqlite: constraint failed")}).SafeError()
 		if err.Code != testCase.want || err.Field != "database" {
 			t.Fatalf("status %s SafeError = %+v, want %s", testCase.status, err, testCase.want)
 		}

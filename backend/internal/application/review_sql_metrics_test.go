@@ -13,7 +13,7 @@ import (
 	modernsqlite "modernc.org/sqlite"
 )
 
-const reviewPerfDriverName = "nestworth-review-perf-metrics"
+const reviewPerfDriverName = "nestsaldo-review-perf-metrics"
 
 var reviewPerfStats = &reviewSQLStats{byStatement: make(map[string]*reviewSQLStatement)}
 

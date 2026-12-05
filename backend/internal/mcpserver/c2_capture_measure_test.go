@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture"
 	"os"
 	"runtime"
 	"sort"
@@ -13,23 +13,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/account"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/analysis"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apitest"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/history"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/instrument"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/wire"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/account"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/analysis"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apitest"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/history"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/instrument"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/wire"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 )
 
 // Opt-in parent-capture cost measurement for stream C2.
 //
-//	NESTWORTH_C2_MEASURE=1 go test ./internal/mcpserver -run TestMeasureC2ParentCaptureCost -count=1 -timeout 30m -v
+//	NESTSALDO_C2_MEASURE=1 go test ./internal/mcpserver -run TestMeasureC2ParentCaptureCost -count=1 -timeout 30m -v
 func TestMeasureC2ParentCaptureCost(t *testing.T) {
-	if os.Getenv("NESTWORTH_C2_MEASURE") != "1" {
-		t.Skip("set NESTWORTH_C2_MEASURE=1")
+	if os.Getenv("NESTSALDO_C2_MEASURE") != "1" {
+		t.Skip("set NESTSALDO_C2_MEASURE=1")
 	}
 	ctx := context.Background()
 	app := apitest.NewService(t)
@@ -83,8 +83,8 @@ func activateC2December(t *testing.T, app *application.Service, instruments []do
 }
 
 func TestMeasureC2ParentCaptureExtremes(t *testing.T) {
-	if os.Getenv("NESTWORTH_C2_MEASURE") != "1" {
-		t.Skip("set NESTWORTH_C2_MEASURE=1")
+	if os.Getenv("NESTSALDO_C2_MEASURE") != "1" {
+		t.Skip("set NESTSALDO_C2_MEASURE=1")
 	}
 	t.Run("active_year", func(t *testing.T) {
 		app := newC2App(t, "2025-01-01")
@@ -385,7 +385,7 @@ func measureC2Window(t *testing.T, app *application.Service, adapter *analysis.S
 
 	naiveDays := len(calendar.Cells)
 	naiveLimit := naiveDays
-	if naiveDays > 366 && os.Getenv("NESTWORTH_C2_MEASURE_NAIVE_ALL") != "1" {
+	if naiveDays > 366 && os.Getenv("NESTSALDO_C2_MEASURE_NAIVE_ALL") != "1" {
 		naiveLimit = 31
 	}
 	naiveStart := time.Now()

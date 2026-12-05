@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 )
 
 // Continuations refer to the initial immutable header by capture ID.

@@ -1,18 +1,18 @@
 package quote_test
 
 import (
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture"
 	"reflect"
 	"strconv"
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apitest"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/household"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/instrument"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/quote"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/reconciliation"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apitest"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/household"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/instrument"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/quote"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/reconciliation"
 	"github.com/google/uuid"
 )
 

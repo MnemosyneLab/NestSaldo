@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture/repos"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture/repos"
 )
 
 func attributionFor(t *testing.T, s *Service, left, right string, ids ...domain.AccountID) FinancialComparisonResult {

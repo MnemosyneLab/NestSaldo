@@ -1,16 +1,16 @@
 package mcpserver
 
 import (
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/analytics"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/liquidity"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/analytics"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/liquidity"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 

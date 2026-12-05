@@ -39,7 +39,7 @@ func TestInstanceLockFencesAnotherProcessAndDirectoryAlias(t *testing.T) {
 	}
 	defer release()
 	cmd := exec.Command(os.Args[0], "-test.run=^TestInstanceLockChild$")
-	cmd.Env = append(os.Environ(), "NESTWORTH_TEST_LOCK="+path)
+	cmd.Env = append(os.Environ(), "NESTSALDO_TEST_LOCK="+path)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("process fencing: %v %s", err, out)
 	}
@@ -55,7 +55,7 @@ func TestInstanceLockFencesAnotherProcessAndDirectoryAlias(t *testing.T) {
 	}
 }
 func TestInstanceLockChild(t *testing.T) {
-	path := os.Getenv("NESTWORTH_TEST_LOCK")
+	path := os.Getenv("NESTSALDO_TEST_LOCK")
 	if path == "" {
 		t.Skip("subprocess helper")
 	}

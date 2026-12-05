@@ -50,13 +50,13 @@ enum LocalDataBridgeChecks {
 
     private static func mutate(_ paths: LedgerPaths) async throws {
         let dir = URL(filePath: paths.database).deletingLastPathComponent()
-        let output = dir.appending(path: "Verified.nestworthui-backup")
-        let sentinel = dir.appending(path: ".nestworth-snapshot-tmp.sqlite")
+        let output = dir.appending(path: "Verified.nestsaldo-backup")
+        let sentinel = dir.appending(path: ".nestsaldo-snapshot-tmp.sqlite")
         let unrelated = Data("Existing unrelated file".utf8)
         try unrelated.write(to: sentinel, options: .withoutOverwriting)
         let before = try await LocalDataClient.status(paths)
-        try check(!before.last.available && !before.suggestedStem.hasSuffix(".nestworthui-backup") &&
-                  before.suggestedStem + ".nestworthui-backup" == before.suggestedName, "Save panel default must have one extension")
+        try check(!before.last.available && !before.suggestedStem.hasSuffix(".nestsaldo-backup") &&
+                  before.suggestedStem + ".nestsaldo-backup" == before.suggestedName, "Save panel default must have one extension")
 
         _ = try await PreferencesClient.save(paths: paths, changes: ["appearance": "dark", "dateFormat": "day-first"])
         let created = try await LocalDataClient.backup(paths, destination: output, replace: false)
@@ -73,7 +73,7 @@ enum LocalDataBridgeChecks {
         let replaced = try await LocalDataClient.backup(paths, destination: output, replace: true)
         try check(!replaced.cancelled && replaced.verificationResult == "ok", "Explicit replacement")
 
-        let collision = dir.appending(path: "Collision.nestworthui-backup")
+        let collision = dir.appending(path: "Collision.nestsaldo-backup")
         try original.write(to: collision, options: .withoutOverwriting)
         _ = try await LocalDataClient.backup(paths, destination: collision, replace: false)
         try unrelated.write(to: collision, options: .atomic)
@@ -86,7 +86,7 @@ enum LocalDataBridgeChecks {
         try check(try Data(contentsOf: collision) == unrelated, "Overwrote a concurrent file")
 
         for (i, protectedPath) in [paths.database, paths.settings].enumerated() {
-            let alias = dir.appending(path: "Protected-\(i).nestworthui-backup")
+            let alias = dir.appending(path: "Protected-\(i).nestsaldo-backup")
             try FileManager.default.linkItem(at: URL(filePath: protectedPath), to: alias)
             _ = try await LocalDataClient.backup(paths, destination: alias, replace: false)
             do {
@@ -101,7 +101,7 @@ enum LocalDataBridgeChecks {
         print("Backup verified, status read back, preexisting destination and unrelated file preserved.")
 
         let beforeRejectedInspect = try databaseDump(paths)
-        let bad = dir.appending(path: "Invalid.nestworthui-backup")
+        let bad = dir.appending(path: "Invalid.nestsaldo-backup")
         try Data("Not a ledger archive".utf8).write(to: bad, options: .withoutOverwriting)
         try await expect(.backend("backup_invalid_format")) { _ = try await LocalDataClient.inspect(paths, source: bad) }
         let cancelled = try await LocalDataClient.inspect(paths, source: output)
@@ -145,7 +145,7 @@ enum LocalDataBridgeChecks {
         try check(!groups.entries.contains { $0.name == "After backup" }, "Post-backup group survived replacement")
         let page = try await BridgeClient.load(paths: paths)
         try check(page.overview.displayValuation.netWorth.amount == Money(amount: "115", currency: "CNY"), "Restored exact net worth")
-        let journal = URL(filePath: paths.database).deletingLastPathComponent().appending(path: ".nestworthui-restore-journal.json")
+        let journal = URL(filePath: paths.database).deletingLastPathComponent().appending(path: ".nestsaldo-restore-journal.json")
         try check(!FileManager.default.fileExists(atPath: journal.path), "Restore journal not reconciled")
         print("Fresh process: replaced database, exact CNY 115, selected chrome and retained formats verified.")
     }

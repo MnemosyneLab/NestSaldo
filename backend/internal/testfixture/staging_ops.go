@@ -2,10 +2,10 @@ package testfixture
 
 import (
 	"context"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture/staging"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture/storage"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture/staging"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture/storage"
 )
 
 func stage(s *application.Service, ctx context.Context) (*staging.Stager, error) {

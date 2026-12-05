@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/appports"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/backup"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/appports"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/backup"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture"
 	"github.com/google/uuid"
 )
 
@@ -529,7 +529,7 @@ func TestFinancialContextActualRestoreRevokesFrozenResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	archive := filepath.Join(dir, "restore.nestworthui-backup")
+	archive := filepath.Join(dir, "restore.nestsaldo-backup")
 	settings := []byte("{}\n")
 	pkg := backup.Package{Manifest: backup.NewManifest(time.Now(), data, settings, sqlite.EntityCounts{}), Database: data, Settings: settings}
 	if err = backup.WritePackage(archive, pkg); err != nil {

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/version"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/version"
 )
 
 func (s *Service) CreateBackup(ctx context.Context, destPath string, settingsJSON []byte) (BackupCreateResult, error) {
@@ -42,7 +42,7 @@ func (s *Service) CreateBackupReplacing(ctx context.Context, destPath string, se
 	err = s.WithExclusive(ctx, ExclusiveBackup, func(ctx context.Context) error {
 		// Use an owned directory: VACUUM INTO requires a nonexistent path.
 		// A fixed temporary filename could collide with another user's file.
-		tempDir, err := os.MkdirTemp(filepath.Dir(destPath), ".nestworth-snapshot-*")
+		tempDir, err := os.MkdirTemp(filepath.Dir(destPath), ".nestsaldo-snapshot-*")
 		if err != nil {
 			return &domain.Error{Code: domain.ErrUnavailable, Message: "backup workspace could not be created"}
 		}

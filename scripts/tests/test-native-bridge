@@ -7,7 +7,7 @@ build="${2:-$root/.build/native-bridge-test}"
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-27.0}"
 "$root/scripts/build/build-native-bridge" "$build"
 xcrun --sdk macosx clang -arch arm64 -Wall -Wextra -Werror \
-    -I "$root/bridge/include" "$root/bridge/tests/bridge.c" "$build/libnestworth.a" \
+    -I "$root/bridge/include" "$root/bridge/tests/bridge.c" "$build/libnestsaldo.a" \
     -framework CoreFoundation -framework Security -o "$build/bridge-test"
 
 python3 - "$run" "$build/bridge-test" <<'PY'

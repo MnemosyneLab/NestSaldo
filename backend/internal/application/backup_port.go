@@ -5,10 +5,10 @@ import (
 	"os"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
-const BackupFileExt = ".nestworthui-backup"
+const BackupFileExt = ".nestsaldo-backup"
 
 type EntityCounts struct {
 	Households  int `json:"households"`

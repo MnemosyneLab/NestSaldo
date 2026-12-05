@@ -15,9 +15,9 @@ import (
 )
 
 func TestProduceNativeImportWailsFixture(t *testing.T) {
-	output := os.Getenv("NESTWORTH_WAILS_IMPORT_FIXTURE")
+	output := os.Getenv("NESTSALDO_WAILS_IMPORT_FIXTURE")
 	if output == "" {
-		t.Fatal("NESTWORTH_WAILS_IMPORT_FIXTURE is required")
+		t.Fatal("NESTSALDO_WAILS_IMPORT_FIXTURE is required")
 	}
 	ctx := t.Context()
 	db, err := sqlite.Open(filepath.Join(t.TempDir(), "synthetic-wails.sqlite"))

@@ -4,9 +4,9 @@ import (
 	"context"
 	"strings"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/agentcapability"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/marketdata"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/agentcapability"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/marketdata"
 	"github.com/google/uuid"
 )
 

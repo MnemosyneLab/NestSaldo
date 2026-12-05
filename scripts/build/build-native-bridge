@@ -14,8 +14,8 @@ output="$(cd "$output" && pwd)"
 
 build_flags=(-mod=readonly -trimpath -ldflags='-s -w' -buildmode=c-archive)
 # Xcode can buffer script-phase output until the phase has completed.
-if [[ -n "${NESTWORTH_GO_BUILD_LOG:-}" ]]; then
-    exec >>"$NESTWORTH_GO_BUILD_LOG" 2>&1
+if [[ -n "${NESTSALDO_GO_BUILD_LOG:-}" ]]; then
+    exec >>"$NESTSALDO_GO_BUILD_LOG" 2>&1
     printf '%s\n' 'Resolving Go dependencies (downloading missing modules)'
     build_flags+=(-x)
 fi
@@ -29,9 +29,9 @@ export CC="$(xcrun --sdk macosx --find clang)"
 cd "$root/backend"
 staging="$(mktemp -d "$output/.bridge.XXXXXX")"
 trap 'rm -rf "$staging"' EXIT
-"$go_tool" build "${build_flags[@]}" -o "$staging/libnestworth.a" ./cmd/nestworth-bridge
-mv -f "$staging/libnestworth.h" "$output/libnestworth.h"
-mv -f "$staging/libnestworth.a" "$output/libnestworth.a"
-if [[ -n "${NESTWORTH_GO_BUILD_LOG:-}" ]]; then
+"$go_tool" build "${build_flags[@]}" -o "$staging/libnestsaldo.a" ./cmd/nestsaldo-bridge
+mv -f "$staging/libnestsaldo.h" "$output/libnestsaldo.h"
+mv -f "$staging/libnestsaldo.a" "$output/libnestsaldo.a"
+if [[ -n "${NESTSALDO_GO_BUILD_LOG:-}" ]]; then
     printf '%s\n' 'Go backend and cgo archive ready'
 fi

@@ -1,0 +1,6 @@
+interface:
+  display_name: "NestSaldo"
+  short_description: "Manage your NestSaldo ledger through local MCP"
+  default_prompt: "Use $nestsaldo to help me maintain my accounts and investments in the running NestSaldo App."
+policy:
+  allow_implicit_invocation: true

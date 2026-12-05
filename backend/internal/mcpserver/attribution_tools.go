@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/agentcapability"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/analysis"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/wire"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/agentcapability"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/analysis"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/wire"
 	"github.com/google/jsonschema-go/jsonschema"
 )
 

@@ -18,24 +18,24 @@ func TestImportGraph(t *testing.T) {
 	recoveryDir := filepath.Join(root, "internal", "desktopapi", "recovery")
 
 	assertNoImports(t, domainDir, "internal/domain", []string{
-		"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application",
-		"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure",
-		"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi",
+		"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application",
+		"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure",
+		"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi",
 		"modernc.org/sqlite",
 		"database/sql",
 		"net/http",
 	})
 	assertNoImports(t, applicationDir, "internal/application", []string{
-		"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure",
-		"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi",
+		"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure",
+		"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi",
 	})
 	assertNoImports(t, dataDir, "internal/desktopapi/data", []string{
-		"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite",
-		"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/backup",
+		"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite",
+		"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/backup",
 	})
 	assertNoImports(t, recoveryDir, "internal/desktopapi/recovery", []string{
-		"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite",
-		"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/backup",
+		"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite",
+		"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/backup",
 	})
 }
 

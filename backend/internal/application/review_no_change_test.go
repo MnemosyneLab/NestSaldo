@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture/repos"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture/repos"
 )
 
 type noChangeTestRepository struct {
@@ -253,10 +253,10 @@ type certifiedCrashBaseline struct {
 }
 
 func TestReviewNoChangeCrashChild(t *testing.T) {
-	if os.Getenv("NW_C3_CRASH_CHILD") != "1" {
+	if os.Getenv("NESTSALDO_C3_CRASH_CHILD") != "1" {
 		t.Skip("subprocess crash helper")
 	}
-	path := os.Getenv("NW_C3_CRASH_DB")
+	path := os.Getenv("NESTSALDO_C3_CRASH_DB")
 	if filepath.Base(path) != "synthetic-c3-crash.db" {
 		t.Fatal("synthetic isolated path required")
 	}
@@ -292,7 +292,7 @@ func TestReviewNoChangeCrashChild(t *testing.T) {
 func TestReviewNoChangeCrashBeforeCommitAndRecovery(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "synthetic-c3-crash.db")
 	child := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestReviewNoChangeCrashChild$", "-test.v")
-	child.Env = append(os.Environ(), "NW_C3_CRASH_CHILD=1", "NW_C3_CRASH_DB="+path)
+	child.Env = append(os.Environ(), "NESTSALDO_C3_CRASH_CHILD=1", "NESTSALDO_C3_CRASH_DB="+path)
 	output, err := child.CombinedOutput()
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode() != 93 {

@@ -28,6 +28,6 @@ The role separation, contrast variants and limited material tint follow [Apple's
 
 ## Targeted QA
 
-Use the signed fixed Nestworth QA app and an isolated synthetic ledger. The Ledger page and its detail view exercise focus and controls. The Net Worth trend exercises chart series and axis colors. General Settings covers all five previews, staged selection, persisted selection and a saved legacy setting.
+Use the signed fixed NestSaldo QA app and an isolated synthetic ledger. The Ledger page and its detail view exercise focus and controls. The Net Worth trend exercises chart series and axis colors. General Settings covers all five previews, staged selection, persisted selection and a saved legacy setting.
 
 The fixed launcher supports process-local inherited Light and Dark for switching explicitly from the opposite mode to System. It also supports an increased-contrast run with named AppKit appearances. Settings, sidebar and content should resolve to the same appearance in the original WindowServer captures. The runner verifies ownership and process exit between runs. Capture logs and preference readbacks accompany the screenshots.

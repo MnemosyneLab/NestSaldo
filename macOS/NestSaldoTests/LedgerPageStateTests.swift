@@ -1,0 +1,238 @@
+import XCTest
+@testable import NestSaldo
+
+final class LedgerPageStateTests: XCTestCase {
+    func testLedgerDaySectionsUseCivilDatesAndKeepWithinDayOrder() throws {
+        let records = try [
+            activity("first", date: "2026-12-03", kind: "cash_in", effects: "[]"),
+            activity("second", date: "2026-12-03", kind: "cash_in", effects: "[]"),
+            activity("earlier", date: "2026-12-02", kind: "cash_in", effects: "[]"),
+        ]
+        let sections = LedgerActivity.days(records)
+        XCTAssertEqual(sections.map(\.date), ["2026-12-03", "2026-12-02"])
+        XCTAssertEqual(sections.first?.activities.map(\.id), ["first", "second"])
+    }
+
+    func testNaturalTransferUsesEffectRolesAndPreservesExactMoney() throws {
+        let record = try activity("transfer", date: "2026-12-03", kind: "cash_transfer", effects: """
+            [
+              {"id":"fee","role":"fee","direction":"removed","target":"balance","classification":"fee",
+               "accountId":"a","money":{"amount":"0.0101","currency":"USD"}},
+              {"id":"to","role":"transfer_to","direction":"added","target":"balance","classification":"transfer",
+               "accountId":"b","money":{"amount":"12.3456","currency":"USD"}},
+              {"id":"from","role":"transfer_from","direction":"removed","target":"balance","classification":"transfer",
+               "accountId":"a","money":{"amount":"12.3456","currency":"USD"}}
+            ]
+            """)
+        var names = LedgerActivityNames()
+        names.accounts = ["a": "Checking", "b": "Savings"]
+        let english = LedgerActivityPresentation(activity: record, names: names, strings: .init(.english))
+        XCTAssertEqual(english.sentence, "Transferred US$\u{00A0}12.3456 from Checking to Savings (fee US$\u{00A0}0.0101)")
+        let chinese = LedgerActivityPresentation(activity: record, names: names, strings: .init(.simplifiedChinese))
+        XCTAssertEqual(chinese.sentence, "将US$\u{00A0}12.3456从Checking转入Savings（手续费 US$\u{00A0}0.0101）")
+    }
+
+    func testCardPurchaseUsesTheRecordedReason() throws {
+        let record = try activity("card", date: "2026-12-04", kind: "debt_draw", reason: "card_purchase", effects: """
+            [{"id":"card-effect","role":"debt","direction":"added","target":"balance","classification":"expense",
+              "accountId":"card","money":{"amount":"9","currency":"USD"}}]
+            """)
+        var names = LedgerActivityNames()
+        names.accounts["card"] = "QA Card"
+        let presentation = LedgerActivityPresentation(activity: record, names: names, strings: .init(.english))
+        XCTAssertEqual(presentation.sentence, "Paid US$\u{00A0}9.00 with QA Card")
+        XCTAssertNil(presentation.reason)
+    }
+
+    func testDebtDrawNamesLoanAndReceivingAccountByRole() throws {
+        let record = try activity("draw", date: "2026-12-03", kind: "debt_draw", reason: "principal", effects: """
+            [
+              {"id":"cash","role":"principal","direction":"added","target":"account_cash","classification":"debt_principal",
+               "accountId":"cash","money":{"amount":"2500.125","currency":"USD"}},
+              {"id":"loan","role":"debt","direction":"added","target":"account_value","classification":"debt_principal",
+               "accountId":"loan","money":{"amount":"2500.125","currency":"USD"}}
+            ]
+            """)
+        var names = LedgerActivityNames()
+        names.accounts = ["loan": "QA Loan", "cash": "Broker cash"]
+        let english = LedgerActivityPresentation(activity: record, names: names, strings: .init(.english))
+        XCTAssertEqual(english.sentence, "Borrowed US$\u{00A0}2,500.125 from QA Loan into Broker cash")
+        let chinese = LedgerActivityPresentation(activity: record, names: names, strings: .init(.simplifiedChinese))
+        XCTAssertEqual(chinese.sentence, "从QA Loan借入US$\u{00A0}2,500.125，款项进入Broker cash")
+    }
+
+    func testDebtPaymentNamesBothAccountsAndKeepsExactFee() throws {
+        let record = try activity("payment", date: "2026-12-04", kind: "debt_payment", reason: "principal", effects: """
+            [
+              {"id":"fee","role":"fee","direction":"removed","target":"account_value","classification":"fee",
+               "accountId":"cash","money":{"amount":"0.0101","currency":"USD"}},
+              {"id":"cash","role":"principal","direction":"removed","target":"account_value","classification":"debt_principal",
+               "accountId":"cash","money":{"amount":"125.4321","currency":"USD"}},
+              {"id":"loan","role":"debt","direction":"removed","target":"account_value","classification":"debt_principal",
+               "accountId":"loan","money":{"amount":"125.4321","currency":"USD"}}
+            ]
+            """)
+        var names = LedgerActivityNames()
+        names.accounts = ["loan": "QA Loan", "cash": "Checking"]
+        let english = LedgerActivityPresentation(activity: record, names: names, strings: .init(.english))
+        XCTAssertEqual(english.sentence, "Repaid US$\u{00A0}125.4321 from Checking to QA Loan (interest or fee US$\u{00A0}0.0101)")
+        let chinese = LedgerActivityPresentation(activity: record, names: names, strings: .init(.traditionalChinese))
+        XCTAssertEqual(chinese.sentence, "從Checking扣款US$\u{00A0}125.4321，償還至QA Loan（利息或手續費 US$\u{00A0}0.0101）")
+    }
+
+    func testMoneyReversalDescribesEachAccountAndReturnedFee() throws {
+        let record = try activity("undo", date: "2026-12-04", kind: "reversal", reverses: "transfer", effects: """
+            [
+              {"id":"fee","role":"fee","direction":"added","target":"account_value","classification":"fee",
+               "accountId":"checking","money":{"amount":"0.0123","currency":"USD"}},
+              {"id":"to","role":"transfer_to","direction":"removed","target":"account_value","classification":"transfer",
+               "accountId":"savings","money":{"amount":"14.0987","currency":"USD"}},
+              {"id":"from","role":"transfer_from","direction":"added","target":"account_value","classification":"transfer",
+               "accountId":"checking","money":{"amount":"14.0987","currency":"USD"}}
+            ]
+            """)
+        var names = LedgerActivityNames()
+        names.accounts = ["checking": "Checking", "savings": "Savings"]
+        let english = LedgerActivityPresentation(activity: record, names: names, strings: .init(.english))
+        XCTAssertEqual(english.sentence,
+                       "Reversed an earlier entry · Refunded US$\u{00A0}0.0123 in fees to Checking · Took US$\u{00A0}14.0987 out of Savings · Added US$\u{00A0}14.0987 to Checking")
+    }
+
+    func testPositionReversalDescribesInstrumentAndQuantityUsingHoldingIdentity() throws {
+        let record = try activity("undo", date: "2026-12-04", kind: "reversal", reverses: "position", effects: """
+            [
+              {"id":"position","role":"quantity","direction":"removed","target":"holding_quantity","classification":"transfer",
+               "holdingId":"holding","quantity":"1.23456789"}
+            ]
+            """)
+        var names = LedgerActivityNames()
+        names.accounts = ["broker": "QA Brokerage"]
+        names.holdingAccounts = ["holding": "broker"]
+        names.holdingInstruments = ["holding": "fund"]
+        names.instruments = ["fund": "QA Fund"]
+        let english = LedgerActivityPresentation(activity: record, names: names, strings: .init(.english))
+        XCTAssertEqual(english.sentence, "Reversed an earlier entry · Removed 1.23456789 units of QA Fund from QA Brokerage")
+        let japanese = LedgerActivityPresentation(activity: record, names: names, strings: .init(.japanese))
+        XCTAssertEqual(japanese.sentence, "以前の取引を取り消し · QA BrokerageのQA Fundを1.23456789口減少")
+    }
+
+    private func activity(_ id: String, date: String, kind: String, reason: String = "",
+                          reverses: String? = nil, effects: String) throws -> LedgerActivity {
+        let json = """
+            {"id":"\(id)","kind":"\(kind)","reason":"\(reason)","effectiveLocalDate":"\(date)",
+             "effectiveAt":"2026-12-03T16:30:00Z","createdAt":"2026-12-03T17:00:00Z",
+             "reversesActivityId":\(reverses.map { "\"\($0)\"" } ?? "null"),
+             "repeatEligible":false,"repeatIneligibleReason":"","effects":\(effects)}
+            """
+        return try JSONDecoder().decode(LedgerActivity.self, from: Data(json.utf8))
+    }
+
+    func testFilterChangeHidesOldRowsAndCursorThroughFailureAndRetry() throws {
+        var state = LedgerPageState()
+        let buys = query("buy")
+        let sells = query("sell")
+        let (first, _) = state.begin(buys)
+        state.finish(first, page: page(["buy-1"], next: "buy-cursor"))
+        let (olderBuy, _) = try XCTUnwrap(state.beginAppend(buys))
+        XCTAssertTrue(try rows(state, buys).appending)
+        XCTAssertEqual(try rows(state, buys).activities.map(\.id), ["buy-1"])
+
+        guard case .loading = state.phase(for: sells) else { return XCTFail("Old rows must be hidden immediately") }
+        XCTAssertNil(state.beginAppend(sells))
+        let (rejectedSell, _) = state.begin(sells)
+        state.finish(rejectedSell, page: nil)
+        state.finishAppend(olderBuy, page: page(["buy-2"], next: nil))
+        guard case .failed = state.phase(for: sells) else { return XCTFail("Old append changed the new error") }
+        XCTAssertNil(state.beginAppend(sells))
+
+        let retried = query("sell", revision: 1)
+        let (firstSell, _) = state.begin(retried)
+        state.finish(firstSell, page: page(["sell-1"], next: "sell-cursor"))
+        let (olderSell, request) = try XCTUnwrap(state.beginAppend(retried))
+        XCTAssertEqual(request.kinds, ["sell"])
+        XCTAssertEqual(request.afterId, "sell-cursor")
+        state.finishAppend(olderSell, page: nil)
+        XCTAssertTrue(try rows(state, retried).appendFailed)
+        XCTAssertEqual(try rows(state, retried).activities.map(\.id), ["sell-1"])
+        let (retriedAppend, retryFilter) = try XCTUnwrap(state.beginAppend(retried))
+        XCTAssertEqual(retryFilter, request)
+        state.finishAppend(retriedAppend, page: page(["sell-1", "sell-2", "sell-2"], next: nil))
+        XCTAssertEqual(try rows(state, retried).activities.map(\.id), ["sell-1", "sell-2"])
+        XCTAssertNil(state.beginAppend(retried))
+    }
+
+    func testRapidSwitchCannotPublishAnEarlierRequestEvenWithSameFilter() throws {
+        var state = LedgerPageState()
+        let buys = query("buy")
+        let sells = query("sell")
+        let (originalBuy, _) = state.begin(buys)
+        let (sell, _) = state.begin(sells)
+        let (newBuy, _) = state.begin(buys)
+        state.finish(originalBuy, page: page(["old-buy"], next: "old-cursor"))
+        state.finish(sell, page: nil)
+        guard case .loading = state.phase(for: buys) else { return XCTFail("A stale request became visible") }
+        state.finish(newBuy, page: page(["new-buy"], next: nil))
+        state.finish(originalBuy, page: nil)
+        XCTAssertEqual(try rows(state, buys).activities.map(\.id), ["new-buy"])
+    }
+
+    func testRefreshKeepsPageSizeButDoesNotPublishOldRowsOrCursor() throws {
+        var state = LedgerPageState()
+        let original = query("buy")
+        let (first, filter) = state.begin(original)
+        XCTAssertEqual(filter.limit, 60)
+        state.finish(first, page: page((1...65).map(String.init), next: "before-refresh"))
+        let (oldAppend, _) = try XCTUnwrap(state.beginAppend(original))
+
+        let refreshed = query("buy", revision: 1)
+        guard case .loading = state.phase(for: refreshed) else { return XCTFail("Refresh retained old rows") }
+        let (refresh, filterAfterRefresh) = state.begin(refreshed)
+        XCTAssertEqual(filterAfterRefresh.limit, 65)
+        XCTAssertNil(filterAfterRefresh.afterId)
+        state.finish(refresh, page: page(["refreshed"], next: "new-cursor"))
+        let (newAppend, request) = try XCTUnwrap(state.beginAppend(refreshed))
+        XCTAssertEqual(request.afterId, "new-cursor")
+        state.finishAppend(oldAppend, page: nil)
+        XCTAssertTrue(try rows(state, refreshed).appending)
+        state.finishAppend(newAppend, page: page(["older"], next: nil))
+        XCTAssertEqual(try rows(state, refreshed).activities.map(\.id), ["refreshed", "older"])
+    }
+
+    @MainActor
+    func testHistoryHandoffKeepsAllActivityKindsWithAccountInstrumentAndCivilDates() async throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Asia/Singapore"))
+        let calendar = LedgerCalendar(timeZone: zone)
+        let from = try XCTUnwrap(calendar.day("2026-11-23"))
+        let to = try XCTUnwrap(calendar.day("2026-11-25"))
+        let range = try XCTUnwrap(calendar.range(start: from, end: to))
+        let navigation = LedgerNavigation()
+        navigation.openHistory(account: "brokerage", instrument: "equity", range: range, kinds: ["sell", "buy", "sell"])
+        XCTAssertEqual(navigation.filter(in: zone),
+                       LedgerFilter(accountId: "brokerage", instrumentId: "equity", kinds: ["buy", "sell"],
+                                    fromLocalDate: "2026-11-23", toLocalDate: "2026-11-25"))
+        navigation.activityKinds.remove("buy")
+        XCTAssertEqual(navigation.filter(in: zone).kinds, ["sell"])
+        navigation.showAll()
+        XCTAssertEqual(navigation.filter(in: zone), LedgerFilter())
+    }
+
+    private func query(_ kind: String, revision: Int = 0) -> LedgerPageState.Query {
+        .init(filter: LedgerFilter(kinds: [kind]), revision: revision)
+    }
+
+    private func page(_ ids: [String], next: String?) -> LedgerPage {
+        LedgerPage(activities: ids.map {
+            LedgerActivity(id: $0, kind: "buy", reason: "", effectiveAt: "", effectiveLocalDate: "", createdAt: "",
+                           note: nil, reversesActivityId: nil, correctionGroupId: nil, transactionFxRate: nil,
+                           repeatEligible: false, repeatIneligibleReason: "", effects: [], resulting: nil,
+                           tradeDetail: nil, dividendDetail: nil, productContext: nil)
+        }, next: next.map { LedgerCursor(effectiveAt: "", createdAt: "", id: $0) }, hasMore: next != nil)
+    }
+
+    private func rows(_ state: LedgerPageState, _ query: LedgerPageState.Query) throws -> LedgerPageState.Rows {
+        try XCTUnwrap({
+            if case let .ready(rows) = state.phase(for: query) { return rows }
+            return nil
+        }())
+    }
+}

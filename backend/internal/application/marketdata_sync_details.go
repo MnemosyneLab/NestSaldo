@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 // A latest-only approval contains every potential provider request. Metals

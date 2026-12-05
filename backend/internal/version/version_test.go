@@ -9,7 +9,7 @@ func TestNativeReleaseMetadata(t *testing.T) {
 	if Build != "1" {
 		t.Fatalf("Build = %q, want 1", Build)
 	}
-	if AppID != "com.mnemosynelab.nestworth" {
-		t.Fatalf("AppID = %q, want com.mnemosynelab.nestworth", AppID)
+	if AppID != "com.mnemosynelab.nestsaldo" {
+		t.Fatalf("AppID = %q, want com.mnemosynelab.nestsaldo", AppID)
 	}
 }

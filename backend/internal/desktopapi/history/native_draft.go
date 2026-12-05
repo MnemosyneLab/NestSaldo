@@ -1,6 +1,6 @@
 package history
 
-import "github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+import "github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 
 // Take editable facts from audit evidence. A value update stores an absolute
 // target in the recorded endpoints and a relative change in its effects.

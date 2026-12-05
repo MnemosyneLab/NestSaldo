@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/backup"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/backup"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
 )
 
 func fixtureClock() time.Time { return time.Date(2026, 1, 4, 3, 0, 0, 0, time.UTC) }
@@ -283,7 +283,7 @@ func TestImportRefusesExistingOutputAndAtomicPublishRace(t *testing.T) {
 
 func fixtureCopy(t *testing.T) string {
 	t.Helper()
-	fixture := os.Getenv("NESTWORTH_WAILS_IMPORT_FIXTURE")
+	fixture := os.Getenv("NESTSALDO_WAILS_IMPORT_FIXTURE")
 	if fixture == "" {
 		t.Skip("generate the pinned Wails fixture with ./test-import-wails-ledger")
 	}

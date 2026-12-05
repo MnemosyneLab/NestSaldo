@@ -2,7 +2,7 @@
 
 ## Use NestSaldo
 
-- [Installation, backups and upgrades](install.md)
+- [Installation, backups and recovery](install.md)
 - [Native workflows](native/workflows.md)
 - [Import a NestworthGo ledger](../backend/tools/import-wails-ledger/README.md)
 - [Changelog](../CHANGELOG.md)
@@ -20,6 +20,8 @@
 - [Continuous integration](../.github/CI.md)
 
 ## Prepare a release
+
+- [NestSaldo brand and repository cutover](brand-cutover.md)
 
 - [First native macOS release checklist](release.md)
 - [Draft first-release notes](release-notes.md)

@@ -3,7 +3,7 @@ package mcpserver
 import (
 	"context"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/agentcapability"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/agentcapability"
 )
 
 // HistoricalOverviewInput is one tool with two mutually exclusive shapes.

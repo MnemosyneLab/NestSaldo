@@ -7,11 +7,11 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/backup"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture/nativev1"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/backup"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture/nativev1"
 )
 
 func TestRestoreNativeV1ArchiveWithSettledProduct(t *testing.T) {
@@ -46,7 +46,7 @@ func TestRestoreNativeV1ArchiveWithSettledProduct(t *testing.T) {
 	if !bytes.Equal(originalLive, afterCancel) {
 		t.Fatal("cancel changed the existing ledger")
 	}
-	staged, err := filepath.Glob(filepath.Join(dir, ".nestworth-restore-*"+backup.FileExt))
+	staged, err := filepath.Glob(filepath.Join(dir, ".nestsaldo-restore-*"+backup.FileExt))
 	mustRestoreFixture(t, err)
 	if len(staged) != 0 {
 		t.Fatalf("cancel left a staged backup: %v", staged)

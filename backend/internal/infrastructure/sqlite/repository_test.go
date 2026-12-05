@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 // sort_order must be assigned atomically inside the INSERT transaction, so
 // concurrent CreateMember calls never race on a stale read-then-write value.
 func TestCreateMemberAssignsUniqueSortOrderUnderConcurrency(t *testing.T) {
-	database, err := Open(filepath.Join(t.TempDir(), "nestworth.db"))
+	database, err := Open(filepath.Join(t.TempDir(), "nestsaldo.db"))
 	if err != nil {
 		t.Fatalf("open database: %v", err)
 	}

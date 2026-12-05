@@ -107,7 +107,7 @@ BlissUI informed interaction design only.
 ## Mac mini acceptance
 
 Use the branch commit under test and an isolated synthetic fixture. Reuse the
-fixed Debug **Nestworth QA.app**, the single-instance QA lock, a fixed
+fixed Debug **NestSaldo QA.app**, the single-instance QA lock, a fixed
 DerivedData directory and the shared Go build and module caches. For example,
 from the repository root use the same path for every case in this run:
 
@@ -117,9 +117,9 @@ export GO_EXECUTABLE="$(command -v go)"
 scripts/qa/native-overview-qa-process.swift lock /bin/bash -c '
   set -euo pipefail
   derived="$PWD/.build/native-accounts"
-  app="$derived/Build/Products/Debug/Nestworth QA.app"
+  app="$derived/Build/Products/Debug/NestSaldo QA.app"
   qa_run="$(scripts/qa/native-accounts-qa prepare date-time-pickers activity-funding maintenance-manual wealth-boundary theme-legacy-system)"
-  xcodebuild -project macOS/Nestworth.xcodeproj -scheme "Nestworth QA" \
+  xcodebuild -project macOS/NestSaldo.xcodeproj -scheme "NestSaldo QA" \
     -configuration Debug -destination "platform=macOS,arch=arm64" \
     -derivedDataPath "$derived" build
   scripts/qa/native-accounts-qa run "$app" "$qa_run" \
@@ -132,7 +132,7 @@ scripts/qa/native-overview-qa-process.swift lock /bin/bash -c '
 
 Build the commit under test into the same fixed QA bundle. In the locked
 interactive command above, run only a fresh English `complete` case for this
-retest with `NESTWORTHUI_QA_FIXTURE=dateTime` set for the launcher.
+retest with `NESTSALDO_QA_FIXTURE=dateTime` set for the launcher.
 Click **Open test fixture**. Click the standalone seconds field
 and press Up. Confirm `58 → 59` to establish that the background clock was
 receiving keys before the popover opened. Repeat the check before the range

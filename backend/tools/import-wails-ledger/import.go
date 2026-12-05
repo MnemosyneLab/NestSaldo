@@ -11,12 +11,12 @@ import (
 	"time"
 	_ "time/tzdata"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/backup"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/backup"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
 )
 
 const (
@@ -73,7 +73,7 @@ func run(ctx context.Context, source, output string, checkOnly bool, clock func(
 		parent = filepath.Dir(output)
 	}
 
-	work, err := os.MkdirTemp(parent, ".nestworth-wails-import-")
+	work, err := os.MkdirTemp(parent, ".nestsaldo-wails-import-")
 	if err != nil {
 		return Report{}, fmt.Errorf("create private staging directory: %w", err)
 	}

@@ -30,8 +30,8 @@ case_config() {
     appearance=light
     window=normal
     scenario=complete
-    system_appearance="${NESTWORTHUI_QA_SYSTEM_APPEARANCE:-}"
-    contrast="${NESTWORTHUI_QA_CONTRAST:-}"
+    system_appearance="${NESTSALDO_QA_SYSTEM_APPEARANCE:-}"
+    contrast="${NESTSALDO_QA_CONTRAST:-}"
     case "$1" in
         empty) scenario=accounts-empty ;;
         complete) ;;
@@ -240,7 +240,7 @@ case "${1:-}" in
         select_run "$3"
         shift 3
         for item in "$@"; do case_config "$item"; done
-        if [[ -z "${NESTWORTHUI_QA_RUN_OWNER:-}" ]]; then
+        if [[ -z "${NESTSALDO_QA_RUN_OWNER:-}" ]]; then
             exec "$process" lock "$root/scripts/qa/native-accounts-qa" run "$app" "$run" "$@"
         fi
         /usr/bin/codesign --verify --strict "$app"
@@ -270,11 +270,11 @@ case "${1:-}" in
             [[ ! -L "$run/$seed" ]]
             # Revalidate the scenario as well as the bundle and paths checked by the shared launcher.
             readback > /dev/null
-            appearance_log="${NESTWORTHUI_QA_APPEARANCE_LOG:-}"
+            appearance_log="${NESTSALDO_QA_APPEARANCE_LOG:-}"
             case "$item" in theme-*) appearance_log="$run/results/$item-appearance.log" ;; esac
-            NESTWORTHUI_QA_LANGUAGE="$locale" NESTWORTHUI_QA_CAPTURE_PATH="$run/screenshots/$item.png" \
-                NESTWORTHUI_QA_SYSTEM_APPEARANCE="$system_appearance" NESTWORTHUI_QA_APPEARANCE_LOG="$appearance_log" \
-                NESTWORTHUI_QA_CONTRAST="$contrast" \
+            NESTSALDO_QA_LANGUAGE="$locale" NESTSALDO_QA_CAPTURE_PATH="$run/screenshots/$item.png" \
+                NESTSALDO_QA_SYSTEM_APPEARANCE="$system_appearance" NESTSALDO_QA_APPEARANCE_LOG="$appearance_log" \
+                NESTSALDO_QA_CONTRAST="$contrast" \
                 "$root/scripts/qa/launch-native-overview-qa" "$app" "$run/$seed" "$appearance" "$window" \
                 | tee -a "$run/results/process.log"
             printf 'CASE READY %s. Record pass, fail, or skip when finished.\n' "$item"

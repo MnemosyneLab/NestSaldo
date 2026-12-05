@@ -1,7 +1,8 @@
 # Native macOS release
 
 This is the maintainer runbook for NestSaldo releases. The native v2.0.0
-prerelease used the Nestworth name and its original filenames.
+prerelease used the Nestworth name and its original filenames. Complete the
+[repository cutover](brand-cutover.md#repository-and-release-order) before publishing.
 The repository builds a local app and runs quick CI. Packaging and acceptance
 of a distributable image are manual. The [first-release notes](release-notes.md) and
 [changelog](../CHANGELOG.md) stay unreleased until the owner approves a
@@ -14,7 +15,7 @@ version and the release gates pass.
 | App marketing version and build | Xcode sets `MARKETING_VERSION = 2.0.0` and `CURRENT_PROJECT_VERSION = 1` in Debug and Release. Settings → About reads the built bundle. | Owner chooses the first public version, build and tag. Verify the final `CFBundleShortVersionString` and `CFBundleVersion`. |
 | Go version stamp | [Go version defaults](../backend/internal/version/version.go) are `v2.0.0` and build `1`. The native backup manifest records `2.0.0` and `1`. | Keep Go's release stamp and its test aligned with the approved version and build. Verify both values in a fresh backup. Keep schema and archive versioning independent. |
 | Ledger and archive | Native SQLite application ID `0x4e575549` (`NWUI`), current schema 2, backup format 2. Native schema 1 upgrades on open or in private restore staging. | Record the supported source formats and results from the upgrade and recovery smoke. |
-| App identity and platform | Release ID `com.mnemosynelab.nestworth`, QA ID `com.mnemosynelab.nestworth.qa`. Xcode and Go target arm64 with a macOS 27.0 deployment target. CI uses Xcode 27.2. Historical QA includes macOS 27.2.1. | Verify the installed candidate on Apple silicon. Test the advertised minimum macOS version or narrow the published support to the verified versions. |
+| App identity and platform | Release ID `com.mnemosynelab.nestsaldo`, QA ID `com.mnemosynelab.nestsaldo.qa`. Xcode and Go target arm64 with a macOS 27.0 deployment target. CI uses Xcode 27.2. Historical QA includes macOS 27.2.1. | Verify the installed candidate on Apple silicon. Test the advertised minimum macOS version or narrow the published support to the verified versions. |
 | CI | [Hosted CI](../.github/CI.md) runs quick backend tests and vets Go, builds a Debug QA app and checks the C bridge on relevant changes. | Obtain green coverage for the candidate commit. Documentation-only PRs may skip build jobs. Quick CI provides no packaged-app or Gatekeeper evidence. |
 
 Use a clean checkout of the intended release commit. Record the commit,
@@ -53,7 +54,7 @@ signature, runtime flags and entitlements. Follow
 Create a fresh staging directory for each image:
 
 ```sh
-stage="$(mktemp -d "${TMPDIR:-/tmp}/nestworth-release.XXXXXX")"
+stage="$(mktemp -d "${TMPDIR:-/tmp}/nestsaldo-release.XXXXXX")"
 mkdir "$stage/image"
 ditto "$app" "$stage/image/NestSaldo.app"
 staged_app="$stage/image/NestSaldo.app"
@@ -85,7 +86,7 @@ For a local rehearsal, test the [Finder installation](install.md#install-a-packa
 with this image. For distribution, sign the image before submitting it:
 
 ```sh
-codesign --timestamp --identifier com.mnemosynelab.nestworth.dmg --sign "$DEVELOPER_ID_APPLICATION" "$dmg"
+codesign --timestamp --identifier com.mnemosynelab.nestsaldo.dmg --sign "$DEVELOPER_ID_APPLICATION" "$dmg"
 codesign --verify --strict --verbose=2 "$dmg"
 ```
 
@@ -153,12 +154,11 @@ supporting bridge and GUI checks.
   reopened values and disabled external MCP. Exercise both first-launch
   restore and replacement of an initialized ledger. Check incompatible
   and damaged archives are rejected without replacing the live ledger.
-- [ ] **Upgrade and roll back.** Use a supported schema-1 native ledger and a
-  format-2 schema-1 archive, with preserved originals. Verify the database
-  upgrade and staged restore separately. Keep the older app and its
-  pre-upgrade data together and rehearse reopening that pair. Compare
-  amounts/history and verify the new data copy can still be opened by the
-  candidate. See [upgrade and rollback steps](install.md#upgrade-and-roll-back).
+- [ ] **Verify the brand cutover and schema support.** Use isolated synthetic
+  fixtures to verify fresh storage and rejection of legacy native backups.
+  Separately test the existing schema-1 upgrade and restore paths with
+  synthetic ledger and archive copies using the NestSaldo identity. See
+  [Mac mini acceptance](brand-cutover.md#mac-mini-acceptance).
 - [ ] **Migrate a supported Wails fixture.** Run the standalone tool's
   `--check` and export on the audited synthetic schema-23 input. Verify the
   source is unchanged, review its report and restore the output in native

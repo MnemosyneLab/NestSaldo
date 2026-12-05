@@ -3,7 +3,7 @@ package mcpserver
 import (
 	"sort"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 	"github.com/google/jsonschema-go/jsonschema"
 )
 

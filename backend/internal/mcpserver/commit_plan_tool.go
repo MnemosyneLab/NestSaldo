@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/agentcapability"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/agentcapability"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 	"github.com/google/uuid"
 )
 
@@ -26,11 +26,11 @@ type CommitPlanRequest struct {
 
 // commitPlanOperationNamespace is the UUID v5 namespace for operation IDs
 // derived when commit_plan omits operationId. It is itself UUID v5 of the name
-// "nestworth:mcp:commit_plan:operation" in the RFC 4122 URL namespace. The
+// "nestsaldo:mcp:commit_plan:operation" in the RFC 4122 URL namespace. The
 // derived id hashes the canonical lowercase planId under this namespace.
 // Changing either value would mint a new receipt identity for the same omitted
 // retry, so both are part of the durable contract.
-var commitPlanOperationNamespace = uuid.NewSHA1(uuid.NameSpaceURL, []byte("nestworth:mcp:commit_plan:operation"))
+var commitPlanOperationNamespace = uuid.NewSHA1(uuid.NameSpaceURL, []byte("nestsaldo:mcp:commit_plan:operation"))
 
 func derivedCommitPlanOperationID(planID string) (string, error) {
 	id, err := uuid.Parse(planID)

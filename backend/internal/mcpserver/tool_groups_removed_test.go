@@ -18,12 +18,12 @@ func TestToolGroupMetadataDoesNotFilterDiscovery(t *testing.T) {
 		t.Fatalf("full first page: tools=%d cursor=%q", len(plain.Tools), plain.NextCursor)
 	}
 	for _, metadata := range [][]string{{"summary"}, {"private-unrecognized"}} {
-		page, err := client.ListTools(t.Context(), &mcp.ListToolsParams{Meta: mcp.Meta{"nestworth.toolGroups": metadata}})
+		page, err := client.ListTools(t.Context(), &mcp.ListToolsParams{Meta: mcp.Meta{"nestsaldo.toolGroups": metadata}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if !reflect.DeepEqual(toolNames(page), toolNames(plain)) || page.NextCursor == "" {
-			t.Fatalf("tools/list _meta.nestworth.toolGroups=%v still changes discovery", metadata)
+			t.Fatalf("tools/list _meta.nestsaldo.toolGroups=%v still changes discovery", metadata)
 		}
 	}
 }

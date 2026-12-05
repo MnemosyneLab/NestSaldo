@@ -4,16 +4,16 @@ import (
 	"context"
 	"database/sql/driver"
 	"errors"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testsupport/reviewsource"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testsupport/reviewsource"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture/repos"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture/repos"
 	modernsqlite "modernc.org/sqlite"
 )
 
@@ -48,10 +48,10 @@ func TestReviewTemporalRequiresFinalClockAwarePublicationPort(t *testing.T) {
 }
 
 func TestReviewTemporalCrashPublicationChild(t *testing.T) {
-	if os.Getenv("NW_TEMPORAL_CRASH_CHILD") != "1" {
+	if os.Getenv("NESTSALDO_TEMPORAL_CRASH_CHILD") != "1" {
 		t.Skip("subprocess crash helper")
 	}
-	path := os.Getenv("NW_TEMPORAL_CRASH_DB")
+	path := os.Getenv("NESTSALDO_TEMPORAL_CRASH_DB")
 	if filepath.Base(path) != "synthetic-temporal-crash.db" {
 		t.Fatal("isolated synthetic path required")
 	}
@@ -74,7 +74,7 @@ func TestReviewTemporalCrashPublicationChild(t *testing.T) {
 	if _, err := db.SQL.Exec(`CREATE TRIGGER synthetic_temporal_crash AFTER INSERT ON review_temporal_checkpoints BEGIN SELECT synthetic_temporal_crash(); END`); err != nil {
 		t.Fatal(err)
 	}
-	now, err := time.Parse(time.RFC3339Nano, os.Getenv("NW_TEMPORAL_CRASH_AT"))
+	now, err := time.Parse(time.RFC3339Nano, os.Getenv("NESTSALDO_TEMPORAL_CRASH_AT"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestReviewTemporalCrashBeforeCommitRollsBackCompletePublication(t *testing.
 		t.Fatal(err)
 	}
 	command := exec.Command(os.Args[0], "-test.run=^TestReviewTemporalCrashPublicationChild$", "-test.count=1", "-test.timeout=1m")
-	command.Env = append(os.Environ(), "NW_TEMPORAL_CRASH_CHILD=1", "NW_TEMPORAL_CRASH_DB="+path, "NW_TEMPORAL_CRASH_AT="+f.now.Format(time.RFC3339Nano))
+	command.Env = append(os.Environ(), "NESTSALDO_TEMPORAL_CRASH_CHILD=1", "NESTSALDO_TEMPORAL_CRASH_DB="+path, "NESTSALDO_TEMPORAL_CRASH_AT="+f.now.Format(time.RFC3339Nano))
 	output, err := command.CombinedOutput()
 	var exited *exec.ExitError
 	if !errors.As(err, &exited) || exited.ExitCode() != 93 {

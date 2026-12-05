@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/version"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/version"
 )
 
 const (
@@ -30,7 +30,7 @@ const (
 	MaxTotalBytes   = (1 << 30) + (1 << 20)
 	MaxManifestSize = 64 << 10
 	MaxSettingsSize = 1 << 20
-	FileExt         = ".nestworthui-backup"
+	FileExt         = ".nestsaldo-backup"
 )
 
 type MemberMeta struct {
@@ -86,8 +86,8 @@ func writePackage(dest string, pkg Package, replace os.FileInfo) error {
 	if err := validateManifestVersion(pkg.Manifest); err != nil {
 		return err
 	}
-	if !strings.HasSuffix(strings.ToLower(dest), FileExt) {
-		return &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup file must use the .nestworthui-backup extension"}
+	if err := validateFileExtension(dest); err != nil {
+		return err
 	}
 	dir := filepath.Dir(dest)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -101,7 +101,7 @@ func writePackage(dest string, pkg Package, replace os.FileInfo) error {
 	if int64(len(manifestBytes)) > MaxManifestSize {
 		return &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup manifest exceeds the size limit"}
 	}
-	tmp, err := os.CreateTemp(dir, ".nestworthui-backup-*.tmp")
+	tmp, err := os.CreateTemp(dir, ".nestsaldo-backup-*.tmp")
 	if err != nil {
 		return &domain.Error{Code: domain.ErrUnavailable, Message: "backup temporary file could not be created"}
 	}
@@ -150,7 +150,7 @@ func writePackage(dest string, pkg Package, replace os.FileInfo) error {
 	if err := tmp.Close(); err != nil {
 		return &domain.Error{Code: domain.ErrUnavailable, Message: "backup archive could not be closed"}
 	}
-	if _, err := ReadPackage(tmpName); err != nil {
+	if _, err := readArchive(tmpName); err != nil {
 		return err
 	}
 	cleanup, err = publishBackup(tmpName, dest, replace)
@@ -163,7 +163,21 @@ func writePackage(dest string, pkg Package, replace os.FileInfo) error {
 	return nil
 }
 
+func validateFileExtension(path string) error {
+	if !strings.HasSuffix(strings.ToLower(path), FileExt) {
+		return &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup file must use the " + FileExt + " extension"}
+	}
+	return nil
+}
+
 func ReadPackage(path string) (Package, error) {
+	if err := validateFileExtension(path); err != nil {
+		return Package{}, err
+	}
+	return readArchive(path)
+}
+
+func readArchive(path string) (Package, error) {
 	reader, err := zip.OpenReader(path)
 	if err != nil {
 		return Package{}, &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup archive could not be read"}
@@ -236,6 +250,9 @@ func validateManifestVersion(manifest Manifest) error {
 	if manifest.FormatVersion != FormatVersion {
 		return &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup format is not supported"}
 	}
+	if manifest.AppName != version.Name {
+		return &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup manifest is not for " + version.Name}
+	}
 	if !sqlite.SupportsBackupSchema(manifest.SchemaVersion) {
 		return &domain.Error{Code: domain.ErrBackupSchemaUnsupported, Message: "backup does not use the native database schema"}
 	}
@@ -283,7 +300,7 @@ func ExtractDatabase(pkg Package, dest string) error {
 	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
 		return &domain.Error{Code: domain.ErrUnavailable, Message: "restore directory could not be created"}
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(dest), ".nestworth-restore-*.tmp")
+	tmp, err := os.CreateTemp(filepath.Dir(dest), ".nestsaldo-restore-*.tmp")
 	if err != nil {
 		return &domain.Error{Code: domain.ErrUnavailable, Message: "restore staging file could not be created"}
 	}
@@ -334,7 +351,7 @@ func WriteAtomicFile(path string, data []byte, perm os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".nestworth-sidecar-*.tmp")
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".nestsaldo-sidecar-*.tmp")
 	if err != nil {
 		return err
 	}

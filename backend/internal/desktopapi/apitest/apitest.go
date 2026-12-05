@@ -11,10 +11,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/appports"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/appports"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture"
 )
 
 // NewService opens a fresh temp-file SQLite database (removed automatically
@@ -32,7 +32,7 @@ func NewBaselineService(t *testing.T, registries ...application.MarketDataRegist
 
 func newService(t *testing.T, baseline bool, registries ...application.MarketDataRegistryPort) *application.Service {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "nestworth.db")
+	path := filepath.Join(t.TempDir(), "nestsaldo.db")
 	database, err := sqlite.Open(path)
 	if err != nil {
 		t.Fatalf("open test database: %v", err)

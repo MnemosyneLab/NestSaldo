@@ -1,6 +1,6 @@
 package wire
 
-import "github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+import "github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 
 // Additive display fields do not change the strict amount/Complete contract.
 type ValuationAmountDTO struct {

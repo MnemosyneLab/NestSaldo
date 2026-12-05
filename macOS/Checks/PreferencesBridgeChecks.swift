@@ -9,7 +9,7 @@ private struct CheckFailure: Error, CustomStringConvertible {
 enum PreferencesBridgeChecks {
     static func main() async throws {
         let environment = ProcessInfo.processInfo.environment
-        guard environment["NESTWORTHUI_DATABASE_PATH"] != nil, environment["NESTWORTHUI_SETTINGS_PATH"] != nil,
+        guard environment["NESTSALDO_DATABASE_PATH"] != nil, environment["NESTSALDO_SETTINGS_PATH"] != nil,
               let paths = LedgerPaths(environment: environment), CommandLine.arguments.count == 2
         else { throw CheckFailure("Use the native preference checks with isolated fixtures") }
         defer { ManagementConnection.shared.close() }
@@ -121,7 +121,7 @@ enum PreferencesBridgeChecks {
             "timeFormat": "12h", "dateFormat": "day-first", "groupingSeparator": "space",
             "decimalSeparator": ",", "quoteCacheTTL": "3h", "fxProvider": "frankfurter", "logLevel": "debug"])
         let logURL = URL(filePath: first.preferences.logFilePath).standardizedFileURL
-        let expectedLog = URL(filePath: paths.settings).deletingLastPathComponent().appending(path: "logs/nestworth.log").standardizedFileURL
+        let expectedLog = URL(filePath: paths.settings).deletingLastPathComponent().appending(path: "logs/nestsaldo.log").standardizedFileURL
         try check(logURL == expectedLog, "Diagnostics path escaped fixture")
         let record = try String(contentsOf: logURL, encoding: .utf8)
         try check(record.contains("settings saved"), "No actual diagnostic record")

@@ -8,7 +8,7 @@ import (
 	"github.com/gofrs/flock"
 )
 
-var ErrAlreadyRunning = errors.New("another Nestworth instance is already using this database")
+var ErrAlreadyRunning = errors.New("another NestSaldo instance is already using this database")
 
 // AcquireInstanceLock must run before journal recovery or opening business DB.
 // OS locks are released on process death; the private lock file may remain.

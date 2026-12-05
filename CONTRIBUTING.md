@@ -1,4 +1,4 @@
-# Contributing to NestworthUI
+# Contributing to NestSaldo
 
 Read the [architecture overview](docs/architecture.md) and [local development
 guide](docs/development.md) before changing Swift, C or Go code. Use the issue
