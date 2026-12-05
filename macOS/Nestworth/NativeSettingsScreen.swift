@@ -265,16 +265,22 @@ struct NativeSettingsScreen: View {
 
     private var about: some View {
         let bundle = Bundle.main
-        let name = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? strings.text(.appName)
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? strings.text(.notAvailableMark)
         let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? strings.text(.notAvailableMark)
         return SectionPanel {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(name).font(.headline)
-                Text(strings.preference("aboutDescription"))
-                Text(strings.preference("version", version, build)).accessibilityIdentifier("settings-about-version")
-                Text(strings.preference("license"))
-                if let id = bundle.bundleIdentifier { Text(id).font(.caption).textSelection(.enabled) }
+            HStack(alignment: .top, spacing: 14) {
+                Image(.brandAppIcon)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 56, height: 56)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(strings.text(.appName)).font(.headline).accessibilityIdentifier("settings-about-name")
+                    Text(strings.preference("aboutDescription"))
+                    Text(strings.preference("version", version, build)).accessibilityIdentifier("settings-about-version")
+                    Text(strings.preference("license"))
+                    if let id = bundle.bundleIdentifier { Text(id).font(.caption).textSelection(.enabled) }
+                }
             }
         }
     }

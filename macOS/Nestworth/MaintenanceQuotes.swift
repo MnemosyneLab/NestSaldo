@@ -126,8 +126,11 @@ struct MaintenanceQuotes<Intro: View>: View {
                             .id(MarketTarget.instrument(instrument.id).id)
                     }
                 } header: {
-                    Text(group.title).font(.headline)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 6) {
+                        EntityIcon(artwork: DirectoryIcons.instrumentTypeArtwork(group.id), size: 20)
+                        Text(group.title).font(.headline)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 8)
                         .accessibilityAddTraits(.isHeader)
@@ -151,7 +154,8 @@ struct MaintenanceQuotes<Intro: View>: View {
             quote: instrument.currentQuote, source: instrument.quoteSource, timezone: timezone,
             state: instrument.archivedAt != nil ? strings.account("archived") :
                 instrument.managedProductId != nil ? strings.maintenance("market.managed") : nil,
-            artwork: DirectoryIcons.artwork(instrument.iconKey, kind: .instrument(id: instrument.id)))
+            artwork: DirectoryIcons.instrumentArtwork(instrument.iconKey, type: instrument.type,
+                id: instrument.id, usesTypeIcon: instrument.usesTypeIcon))
     }
 
     private func row(target: MarketTarget, title: String, detail: String?, quote: MarketQuote?, source: String?,
@@ -161,6 +165,12 @@ struct MaintenanceQuotes<Intro: View>: View {
         let rule = MarketPresentation.configuredSource(source, strings: strings)
         let quoteSource = quote.map { MarketPresentation.source($0.sourceKind, key: $0.sourceKey, strings: strings) }
         let date = quote.map { MarketPresentation.displayDate($0.effectiveDate, quotedAt: $0.quotedAt, timezone: timezone, strings: strings) }
+        let spokenTitle: String
+        if case let .fx(base, counter) = target {
+            spokenTitle = [base, counter].map { CurrencyBadge.spokenLabel($0, locale: strings.locale) }.joined(separator: " / ")
+        } else {
+            spokenTitle = title
+        }
         return Button {
             newRateTarget = nil
             directSelection = true
@@ -168,13 +178,13 @@ struct MaintenanceQuotes<Intro: View>: View {
         } label: {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 16) {
-                    rowTitle(title, detail: detail, state: state, artwork: artwork)
+                    rowTitle(title, target: target, detail: detail, state: state, artwork: artwork)
                     Spacer(minLength: 12)
                     rowLatest(latest, quote: quote, source: quoteSource ?? rule, date: date)
                     Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    rowTitle(title, detail: detail, state: state, artwork: artwork)
+                    rowTitle(title, target: target, detail: detail, state: state, artwork: artwork)
                     rowLatest(latest, quote: quote, source: quoteSource ?? rule, date: date).frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
@@ -188,16 +198,25 @@ struct MaintenanceQuotes<Intro: View>: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel([title, detail, latest, rule, quoteSource == rule ? nil : quoteSource, state].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([spokenTitle, detail, latest, rule, quoteSource == rule ? nil : quoteSource, state].compactMap { $0 }.joined(separator: ", "))
         .accessibilityIdentifier("maintenance-market-row-" + target.id)
         .help(title)
     }
 
-    private func rowTitle(_ title: String, detail: String?, state: String?, artwork: EntityIcon.Artwork?) -> some View {
+    private func rowTitle(_ title: String, target: MarketTarget, detail: String?, state: String?, artwork: EntityIcon.Artwork?) -> some View {
         HStack(spacing: 10) {
             if let artwork { EntityIcon(artwork: artwork) }
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.body.weight(.semibold)).lineLimit(2)
+                if case let .fx(base, counter) = target {
+                    HStack(spacing: 6) {
+                        CurrencyCodeLabel(code: base, locale: strings.locale)
+                        Text("/").foregroundStyle(.secondary)
+                        CurrencyCodeLabel(code: counter, locale: strings.locale)
+                    }
+                    .font(.body.weight(.semibold))
+                } else {
+                    Text(title).font(.body.weight(.semibold)).lineLimit(2)
+                }
                 if let detail, !detail.isEmpty { Text(detail).font(.callout).foregroundStyle(.secondary) }
                 if let state { Text(state).font(.caption).foregroundStyle(.secondary) }
             }
@@ -387,7 +406,8 @@ struct MarketQuoteInspector: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 if let instrument {
-                    EntityIcon(artwork: DirectoryIcons.artwork(instrument.iconKey, kind: .instrument(id: instrument.id)))
+                    EntityIcon(artwork: DirectoryIcons.instrumentArtwork(instrument.iconKey, type: instrument.type,
+                        id: instrument.id, usesTypeIcon: instrument.usesTypeIcon))
                 }
                 Text(title)
                     .font(.title2.weight(.semibold))
@@ -732,8 +752,12 @@ struct MarketQuoteInspector: View {
     }
 
     private func currencyPicker(_ key: String, value: Binding<String>, id: String) -> some View {
-        FormPickerRow(title: strings.maintenance(key), selection: value, options: catalog.currencies,
-                      accessibilityID: id) { $0 }
+        let title = strings.maintenance(key)
+        return LabeledContent(title) {
+            EntitySearchPicker(title: title, options: catalog.currencies.map { .currency($0, locale: strings.locale) },
+                               selection: Binding(get: { value.wrappedValue }, set: { if let code = $0 { value.wrappedValue = code } }),
+                               strings: strings, accessibilityID: id, allowsClearing: false)
+        }
     }
 
     private var sourceEditor: some View {

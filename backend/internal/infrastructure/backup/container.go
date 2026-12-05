@@ -273,7 +273,7 @@ func rejectUnsafeMembers(files []*zip.File) error {
 }
 
 func DefaultBackupFileName(now time.Time) string {
-	return fmt.Sprintf("Nestworth Backup %s%s", now.Local().Format("2006-01-02 15-04"), FileExt)
+	return fmt.Sprintf("%s Backup %s%s", version.DisplayName, now.Local().Format("2006-01-02 15-04"), FileExt)
 }
 
 func ExtractDatabase(pkg Package, dest string) error {

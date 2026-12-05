@@ -668,8 +668,9 @@ struct WealthHistoryScreen: View {
             }
         } label: {
             HStack(spacing: 9) {
-                EntityIcon(artwork: artwork)
+                EntityIcon(artwork: artwork, size: navigation.dimension == .byCurrency ? 20 : 26)
                 Text(name)
+                    .accessibilityLabel(navigation.dimension == .byCurrency ? CurrencyBadge.spokenLabel(key, locale: strings.locale) : name)
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(detail).monospacedDigit()
@@ -794,9 +795,10 @@ struct WealthHistoryScreen: View {
         return HStack(spacing: 9) {
             if !child {
                 let icon = navigation.context?.accountIcons[row.accountId]
-                let artwork = DirectoryIcons.artwork(icon?.key ?? (liability ? "card" : "bank"),
-                                                     kind: .account(type: icon?.accountType ?? (liability ? "credit_card" : "bank_account"),
-                                                                    institutionID: icon?.institutionId))
+                let artwork = DirectoryIcons.accountArtwork(icon?.key ?? (liability ? "card" : "bank"),
+                    type: icon?.accountType ?? (liability ? "credit_card" : "bank_account"),
+                    institutionID: icon?.institutionId, institutionIconType: icon?.institutionIconType,
+                    usesTypeIcon: icon?.usesTypeIcon == true)
                 EntityIcon(artwork: artwork)
             }
             HStack(alignment: .firstTextBaseline, spacing: 9) {

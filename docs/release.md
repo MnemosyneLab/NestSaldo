@@ -1,8 +1,9 @@
-# First native macOS release
+# Native macOS release
 
-This is the maintainer runbook for the first public native Nestworth release.
+This is the maintainer runbook for NestSaldo releases. The native v2.0.0
+prerelease used the Nestworth name and its original filenames.
 The repository builds a local app and runs quick CI. Packaging and acceptance
-of a distributable image are manual. The [draft notes](release-notes.md) and
+of a distributable image are manual. The [first-release notes](release-notes.md) and
 [changelog](../CHANGELOG.md) stay unreleased until the owner approves a
 version and the release gates pass.
 
@@ -31,7 +32,7 @@ Build the shipping app using the maintained wrapper on Apple silicon:
 set -e
 export GO_EXECUTABLE="$(command -v go)"
 scripts/build/macos-build package
-app="$PWD/dist/Nestworth.app"
+app="$PWD/dist/NestSaldo.app"
 plist="$app/Contents/Info.plist"
 for key in CFBundleIdentifier CFBundleExecutable CFBundleShortVersionString CFBundleVersion LSMinimumSystemVersion; do
   /usr/libexec/PlistBuddy -c "Print :$key" "$plist"
@@ -54,8 +55,8 @@ Create a fresh staging directory for each image:
 ```sh
 stage="$(mktemp -d "${TMPDIR:-/tmp}/nestworth-release.XXXXXX")"
 mkdir "$stage/image"
-ditto "$app" "$stage/image/Nestworth.app"
-staged_app="$stage/image/Nestworth.app"
+ditto "$app" "$stage/image/NestSaldo.app"
+staged_app="$stage/image/NestSaldo.app"
 ```
 
 For distribution, the release owner supplies `DEVELOPER_ID_APPLICATION`
@@ -75,8 +76,8 @@ for a local rehearsal so the image name contains `local`.
 
 ```sh
 ln -s /Applications "$stage/image/Applications"
-dmg="$stage/Nestworth-${RELEASE_VERSION:-local}-macOS-arm64.dmg"
-hdiutil create -volname Nestworth -format UDZO -srcFolder "$stage/image" "$dmg"
+dmg="$stage/NestSaldo-${RELEASE_VERSION:-local}-macOS-arm64.dmg"
+hdiutil create -volname NestSaldo -format UDZO -srcFolder "$stage/image" "$dmg"
 hdiutil verify "$dmg"
 ```
 
@@ -119,8 +120,8 @@ codesign --verify --strict --verbose=2 "$dmg"
 ```
 
 Check the app extracted from the final image with
-`codesign --verify --deep --strict --verbose=2 /Applications/Nestworth.app`
-and `spctl --assess --type execute --verbose=4 /Applications/Nestworth.app`.
+`codesign --verify --deep --strict --verbose=2 /Applications/NestSaldo.app`
+and `spctl --assess --type execute --verbose=4 /Applications/NestSaldo.app`.
 Run the Finder install and first launch from a quarantined copy in a clean
 test environment with Gatekeeper enabled. Verify the signer and normal
 launch path, including an offline first-launch check for the stapled image.
@@ -170,7 +171,7 @@ supporting bridge and GUI checks.
 ## Public artifacts and GO/NO-GO
 
 The proposed GitHub Release assets are
-`Nestworth-<version>-macOS-arm64.dmg` and `SHA256SUMS.txt` with the final
+`NestSaldo-<version>-macOS-arm64.dmg` and `SHA256SUMS.txt` with the final
 DMG hash. Include the supported platforms, signing state, known limitations,
 installation, upgrade, backup and Wails migration links in the release notes.
 The [Wails importer](../backend/tools/import-wails-ledger/README.md) is a

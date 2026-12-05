@@ -135,17 +135,18 @@ type AccountDisplayValue struct {
 }
 
 type AccountValuation struct {
-	DisplayValue       *AccountDisplayValue
-	Composition        *AccountComposition
-	Account            Account
-	Ownership          Ownership
-	InstitutionName    string
-	InstitutionIconKey string
-	GroupName          string
-	BaseValue          *MoneyView
-	Complete           bool
-	Components         []ValuationComponent
-	MissingInputs      []MissingInputView
+	DisplayValue        *AccountDisplayValue
+	Composition         *AccountComposition
+	Account             Account
+	Ownership           Ownership
+	InstitutionName     string
+	InstitutionIconKey  string
+	InstitutionIconType InstitutionType
+	GroupName           string
+	BaseValue           *MoneyView
+	Complete            bool
+	Components          []ValuationComponent
+	MissingInputs       []MissingInputView
 }
 
 type AllocationView struct {

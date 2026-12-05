@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="macOS/Nestworth/Assets.xcassets/BrandMark.imageset/logo-mark.png" width="88" alt="Nestworth logo">
+  <img src="macOS/Nestworth/Assets.xcassets/BrandMark.imageset/mark.svg" width="88" alt="NestSaldo logo">
 </p>
 
-<h1 align="center">Nestworth</h1>
+<h1 align="center">NestSaldo</h1>
 
 <p align="center">
   A local-first household finance app for Mac.<br>
@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/screenshots/overview.webp" width="100%" alt="Nestworth Overview showing household net worth, assets, liabilities, valuation coverage and a net worth trend with a provisional estimate">
+  <img src="docs/assets/screenshots/overview.webp" width="100%" alt="NestSaldo Overview showing household net worth, assets, liabilities, valuation coverage and a net worth trend with a provisional estimate">
 </p>
 <p align="center">
   <sub>Captured in the native macOS app with a synthetic household ledger.</sub>
@@ -38,23 +38,12 @@
   without an account. Create and restore local backups, configure market data
   sources and optionally connect a local MCP client.
 
-<table>
-  <tr>
-    <th>Accounts</th>
-    <th>Ledger activity</th>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/assets/screenshots/account-detail.webp" width="100%" alt="Accounts grouped by institution, with the selected brokerage account's valuation, cash balance and investment positions"></td>
-    <td width="50%"><img src="docs/assets/screenshots/ledger-activity.webp" width="100%" alt="Ledger activity grouped by date, showing a grocery withdrawal and a savings deposit for the same account"></td>
-  </tr>
-</table>
-
 ## Install
 
-Nestworth targets **Apple silicon (arm64) and macOS 27.0 or later**. The first
-public native release is in preparation. Build locally to try the app, and
-see the [installation guide](docs/install.md) for first launch, backup and
-upgrade instructions.
+NestSaldo targets **Apple silicon (arm64) and macOS 27.0 or later**. The native
+v2.0.0 prerelease was published as Nestworth. See the
+[installation guide](docs/install.md) for upgrading that app, backing up the
+existing ledger and installing current builds.
 
 ## Build from source
 
@@ -66,7 +55,7 @@ git clone https://github.com/MnemosyneLab/NestworthUI.git
 cd NestworthUI
 export GO_EXECUTABLE="$(command -v go)"
 scripts/build/macos-build package
-open dist/Nestworth.app
+open dist/NestSaldo.app
 ```
 
 The packager builds a local ad hoc signed Release app. Use the

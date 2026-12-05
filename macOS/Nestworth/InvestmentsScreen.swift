@@ -639,7 +639,8 @@ struct InvestmentsScreen: View {
         let subtitle = [instrument.symbol, instrument.quoteCurrency].compactMap { $0 }.joined(separator: " · ")
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                EntityIcon(artwork: DirectoryIcons.artwork(instrument.iconKey, kind: .instrument(id: instrument.id)))
+                EntityIcon(artwork: DirectoryIcons.instrumentArtwork(instrument.iconKey,
+                    type: instrument.type, id: instrument.id, usesTypeIcon: instrument.usesTypeIcon))
                 Text(instrument.name)
                     .font(.title2.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
@@ -841,11 +842,14 @@ struct InvestmentsScreen: View {
                     AlternatingRows(activity) { item in
                         Divider().opacity(0.6)
                         Button { openLedger(instrumentID, item.id) } label: {
-                            DetailFactRow(label: strings.ledgerLabel("kind", item.kind)) {
-                                HStack(spacing: 7) {
-                                    Text(strings.civilDate(item.effectiveLocalDate))
-                                        .monospacedDigit().foregroundStyle(.secondary)
-                                    Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                            HStack(spacing: 8) {
+                                LedgerActivityIcon(activity: item)
+                                DetailFactRow(label: strings.ledgerLabel("kind", item.kind)) {
+                                    HStack(spacing: 7) {
+                                        Text(strings.civilDate(item.effectiveLocalDate))
+                                            .monospacedDigit().foregroundStyle(.secondary)
+                                        Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                                    }
                                 }
                             }
                             .contentShape(.rect)

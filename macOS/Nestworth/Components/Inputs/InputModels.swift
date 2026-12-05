@@ -325,6 +325,12 @@ struct EntitySearchOption: Identifiable, Equatable {
     let title: String
     let detail: String
     var disabledReason: String? = nil
+    var currencyCode: String? = nil
+
+    static func currency(_ code: String, locale: Locale) -> Self {
+        let name = locale.localizedString(forCurrencyCode: code) ?? code
+        return Self(id: code, title: name, detail: name == code ? "" : code, currencyCode: code)
+    }
 
     // Filtering changes the pending highlight only. The picker commits a value on confirmation.
     static func highlight(in results: [Self], keeping previous: String?) -> String? {

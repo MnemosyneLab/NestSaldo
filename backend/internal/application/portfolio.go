@@ -16,19 +16,22 @@ type InstrumentInput struct {
 	// Replace makes UpdateInstrument interpret this as the complete form
 	// state. When false, zero values retain the existing field for callers that
 	// intentionally perform a partial programmatic update.
-	Replace        bool
-	Name           string
-	ShortName      *string
-	Type           string
-	MetalTemplate  string
-	QuantityUnit   string
-	QuoteCurrency  string
-	Symbol         string
-	MarketCode     string
-	CountryCode    string
-	ISIN           string
-	Note           *string
-	IconKey        string
+	Replace       bool
+	Name          string
+	ShortName     *string
+	Type          string
+	MetalTemplate string
+	QuantityUnit  string
+	QuoteCurrency string
+	Symbol        string
+	MarketCode    string
+	CountryCode   string
+	ISIN          string
+	Note          *string
+	IconKey       string
+	// AutomaticIcon explicitly leaves the stored key empty so the native
+	// presentation can follow the instrument type.
+	AutomaticIcon  bool
 	SortOrder      int
 	QuoteSource    string
 	ProviderKey    string
@@ -866,11 +869,17 @@ func newInstrumentFromInput(householdID domain.HouseholdID, input InstrumentInpu
 	if err != nil {
 		return domain.Instrument{}, err
 	}
-	return domain.NewInstrument(domain.InstrumentInput{
+	instrument, err := domain.NewInstrument(domain.InstrumentInput{
 		HouseholdID: householdID, Name: input.Name, ShortName: pointerText(input.ShortName), Type: instrumentType, QuoteCurrency: quoteCurrency, MetalTemplate: input.MetalTemplate, QuantityUnit: input.QuantityUnit,
 		Symbol: optionalText(input.Symbol), MarketCode: optionalText(input.MarketCode), CountryCode: optionalText(input.CountryCode), ISIN: optionalText(input.ISIN), Note: input.Note,
 		IconKey: optionalText(input.IconKey), SortOrder: input.SortOrder, QuoteSource: quoteSource, ProviderKey: optionalText(input.ProviderKey), ProviderSymbol: optionalText(input.ProviderSymbol),
 	}, now)
+	if err == nil && input.AutomaticIcon && strings.TrimSpace(input.IconKey) == "" {
+		// The existing NOT NULL column represents an unset icon as an empty key.
+		empty := ""
+		instrument.IconKey = &empty
+	}
+	return instrument, err
 }
 
 func mergeInstrumentInput(input *InstrumentInput, current domain.Instrument) {
@@ -904,8 +913,9 @@ func mergeInstrumentInput(input *InstrumentInput, current domain.Instrument) {
 	if input.Note == nil {
 		input.Note = current.Note
 	}
-	if input.IconKey == "" {
+	if input.IconKey == "" && !input.AutomaticIcon {
 		input.IconKey = pointerText(current.IconKey)
+		input.AutomaticIcon = input.IconKey == ""
 	}
 	if input.QuoteSource == "" {
 		input.QuoteSource = string(current.QuoteSource)

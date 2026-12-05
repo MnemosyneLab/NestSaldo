@@ -528,7 +528,7 @@ final class OverviewUITests: XCTestCase {
     func testEmptyLedger() async throws {
         let app = try runningApp()
         defer { app.terminate() }
-        label(app, "onboarding-welcome", contains: "Welcome to Nestworth")
+        label(app, "onboarding-welcome", contains: "Welcome to NestSaldo")
         XCTAssertFalse(app.staticTexts["net-worth"].exists)
     }
 

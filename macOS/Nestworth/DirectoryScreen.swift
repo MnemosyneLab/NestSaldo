@@ -170,7 +170,7 @@ struct DirectoryScreen: View {
                 List(rows, selection: selected) { entry in
                     let isSelected = entry.id == active?.id
                     HStack(spacing: 9) {
-                        EntityIcon(artwork: DirectoryIcons.artwork(entry.iconKey, kind: .directory(navigation.kind, id: entry.id)))
+                        EntityIcon(artwork: DirectoryIcons.directoryArtwork(entry, kind: navigation.kind))
                         Text(entry.name).lineLimit(2)
                         Spacer()
                         if let type = entry.institutionType {
@@ -244,7 +244,7 @@ struct DirectoryScreen: View {
                 SectionPanel {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            EntityIcon(artwork: DirectoryIcons.artwork(entry.iconKey, kind: .directory(navigation.kind, id: entry.id)))
+                            EntityIcon(artwork: DirectoryIcons.directoryArtwork(entry, kind: navigation.kind))
                             Text(entry.name).font(.title3.weight(.semibold))
                         }
                         if let type = entry.institutionType {

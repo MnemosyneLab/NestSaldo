@@ -145,7 +145,7 @@ struct SettingsLocalDataView: View {
             panel.allowedContentTypes = [fileType]
             panel.allowsOtherFileTypes = false
             panel.isExtensionHidden = false
-            panel.nameFieldStringValue = state?.suggestedStem ?? "Nestworth"
+            panel.nameFieldStringValue = state?.suggestedStem ?? strings.text(.appName)
             panel.canCreateDirectories = true
             guard panel.runModal() == .OK, let url = panel.url else { return }
             createBackup(url, replace: false)

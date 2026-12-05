@@ -28,9 +28,10 @@ type OverviewCategoryDTO struct {
 
 type OverviewBreakdownDTO struct {
 	wire.BreakdownDTO
-	HasKnownValue bool   `json:"hasKnownValue"`
-	MissingCount  int    `json:"missingCount"`
-	IconKey       string `json:"iconKey,omitempty"`
+	HasKnownValue       bool   `json:"hasKnownValue"`
+	MissingCount        int    `json:"missingCount"`
+	IconKey             string `json:"iconKey,omitempty"`
+	InstitutionIconType string `json:"institutionIconType,omitempty"`
 }
 
 func (s *Service) NativeOverview(ctx context.Context, request account.AccountFilterRequest) (NativeOverviewDTO, error) {
@@ -53,10 +54,11 @@ func fromOverviewBreakdown(values []domain.BreakdownItem) []OverviewBreakdownDTO
 	result := make([]OverviewBreakdownDTO, 0, len(values))
 	for _, value := range values {
 		result = append(result, OverviewBreakdownDTO{
-			BreakdownDTO:  wire.FromBreakdown(value),
-			HasKnownValue: value.OverviewCoverage.HasKnownValue,
-			MissingCount:  value.OverviewCoverage.MissingCount,
-			IconKey:       value.OverviewIconKey,
+			BreakdownDTO:        wire.FromBreakdown(value),
+			HasKnownValue:       value.OverviewCoverage.HasKnownValue,
+			MissingCount:        value.OverviewCoverage.MissingCount,
+			IconKey:             value.OverviewIconKey,
+			InstitutionIconType: string(value.OverviewIconType),
 		})
 	}
 	return result

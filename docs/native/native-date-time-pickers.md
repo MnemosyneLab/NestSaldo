@@ -97,10 +97,10 @@ credits Chris Seifert (2026) and covers the reviewed component files.
   [CalendarMonthPanel.swift](https://github.com/portseif/bliss-ui/blob/049b6a6a1819af84742178ac7f57d3d480fba697/Sources/BlissUI/Components/Calendar/CalendarMonthPanel.swift)
   and [CalendarMath.swift](https://github.com/portseif/bliss-ui/blob/049b6a6a1819af84742178ac7f57d3d480fba697/Sources/BlissUI/Components/Calendar/CalendarMath.swift)
   show range gestures, preset handling, month navigation and calendar math.
-  BlissUI writes a range on the second selection or preset. Nestworth's existing
+  BlissUI writes a range on the second selection or preset. NestSaldo’s existing
   draft requires Apply and uses an explicit ledger context.
 
-The Nestworth implementation uses original Swift code, the existing
+The NestSaldo implementation uses original Swift code, the existing
 `LedgerCalendar`, native AppKit and SwiftUI controls, and `ThemePalette`.
 BlissUI informed interaction design only.
 

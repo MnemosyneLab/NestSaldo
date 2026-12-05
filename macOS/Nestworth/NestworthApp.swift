@@ -48,7 +48,7 @@ struct NestworthApp: App {
             .withTimeZone(calendar.timeZone)
         let strings = saved.map { basic.withFormat(decimal: $0.decimalSeparator, grouping: $0.groupingSeparator,
             date: $0.dateFormat, time: $0.timeFormat) } ?? basic
-        Window(strings.text(Self.isQABuild ? .qaName : .appName), id: "main") {
+        Window(strings.text(.appName), id: "main") {
             ThemeScope(theme: AppTheme(saved: saved?.accent), forceIncreasedContrast: increasedContrastForQA) {
                 Group {
                     if let paths, saved == nil {
@@ -112,6 +112,11 @@ struct NestworthApp: App {
         .defaultSize(width: qaWindowSize == "narrow" || qaWindowSize == "short" ? 480 : 1050,
                      height: qaWindowSize == "short" ? 610 : qaWindowSize == "narrow" ? 1070 : 790)
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button(strings.text(.aboutApp)) {
+                    NSApp.orderFrontStandardAboutPanel(options: [.applicationName: strings.text(.appName)])
+                }
+            }
             CommandGroup(replacing: .appSettings) {
                 Button(strings.text(.settings) + "…") { settingsRequest += 1 }
                     .keyboardShortcut(",", modifiers: .command)

@@ -37,7 +37,6 @@ struct DirectoryEditor: View {
     @State private var name: String
     @State private var iconKey: String
     @State private var institutionType: String
-    @State private var customIcon: Bool
     @State private var submitting = false
     @State private var error: Error?
 
@@ -52,9 +51,19 @@ struct DirectoryEditor: View {
         let type = existing?.institutionType ?? data.institutionTypes.first ?? ""
         _name = State(initialValue: existing?.name ?? "")
         _institutionType = State(initialValue: type)
-        let initialIcon = kind == .institution ? data.defaultIconsByType[type] ?? kind.defaultIcon : kind.defaultIcon
-        _iconKey = State(initialValue: existing?.iconKey ?? initialIcon)
-        _customIcon = State(initialValue: existing != nil)
+        let initialIcon = kind == .institution && (existing == nil || existing?.automaticInstitutionIconType != nil)
+            ? "" : existing?.iconKey ?? kind.defaultIcon
+        _iconKey = State(initialValue: initialIcon)
+    }
+
+    private var automaticArtwork: EntityIcon.Artwork? {
+        guard kind == .institution, existing == nil || existing?.automaticInstitutionIconType != nil else { return nil }
+        return typeArtwork(institutionType)
+    }
+
+    private func typeArtwork(_ type: String) -> EntityIcon.Artwork {
+        DirectoryIcons.institutionArtwork(data.defaultIconsByType[type] ?? kind.defaultIcon,
+                                          id: existing?.id, automaticType: type)
     }
 
     var body: some View {
@@ -72,17 +81,17 @@ struct DirectoryEditor: View {
                     }
                     if kind == .institution && existing == nil {
                         FormPickerRow(title: strings.directory("institutionType"), selection: $institutionType,
-                                      options: data.institutionTypes, accessibilityID: "directory-institution-type") {
+                                      options: data.institutionTypes, accessibilityID: "directory-institution-type",
+                                      optionImage: { type, appearance in
+                            EntityIcon.menuImage(artwork: typeArtwork(type), appearance: appearance)
+                        }) {
                             strings.directory("type." + $0)
-                        }
-                        .onChange(of: institutionType) { _, type in
-                            if !customIcon { iconKey = data.defaultIconsByType[type] ?? kind.defaultIcon }
                         }
                     }
                     LabeledContent(strings.directory("icon")) {
                         DirectoryIconPicker(available: data.icons, allowBanks: kind == .institution,
-                                            kind: .directory(kind, id: existing?.id), strings: strings,
-                                            key: Binding(get: { iconKey }, set: { iconKey = $0; customIcon = true }))
+                                            kind: .directory(kind, id: existing?.id),
+                                            inheritedArtwork: automaticArtwork, strings: strings, key: $iconKey)
                     }
                 }
             }

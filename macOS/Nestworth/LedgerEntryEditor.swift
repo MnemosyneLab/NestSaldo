@@ -466,7 +466,7 @@ struct LedgerEntryEditor: View {
                                 field: Field, identifier: String) -> some View {
         let label = strings.ledger(key)
         let choices = available.map { code in
-            EntitySearchOption(id: code, title: strings.locale.localizedString(forCurrencyCode: code) ?? code, detail: code)
+            EntitySearchOption.currency(code, locale: strings.locale)
         }
         return row(field) {
             LabeledContent(label) {

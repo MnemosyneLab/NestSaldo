@@ -19,6 +19,7 @@ DIST = ROOT / "dist"
 LOCK = BUILD / ".macos-build.lock"
 GO_DIRECTORIES = {"go-cache", "go-mod", "go-path"}
 BUILD_SCHEME = "Nestworth QA"
+DISPLAY_NAME = "NestSaldo"
 BUILD_PROGRESS_INTERVAL = 15
 BUILD_POLL_INTERVAL = 0.25
 
@@ -61,7 +62,7 @@ def build_app(app_name, bundle_id, staging, env):
         "-destination", "platform=macOS,arch=arm64",
         "-derivedDataPath", str(staging),
         f"PRODUCT_NAME={app_name}", f"PRODUCT_BUNDLE_IDENTIFIER={bundle_id}",
-        f"INFOPLIST_KEY_CFBundleDisplayName={app_name}", "build",
+        "build",
     ]
     go_path = staging / "go-build.log"
     xcode_path = staging / "xcode-build.log"
@@ -112,7 +113,7 @@ def build_app(app_name, bundle_id, staging, env):
 
 
 def package(qa):
-    app_name = "Nestworth QA" if qa else "Nestworth"
+    app_name = "Nestworth QA" if qa else DISPLAY_NAME
     bundle_id = "com.mnemosynelab.nestworth.qa" if qa else "com.mnemosynelab.nestworth"
     if DIST.is_symlink():
         raise RuntimeError(f"Expected a local package directory at {DIST}")
@@ -134,7 +135,7 @@ def package(qa):
             info = plistlib.load(handle)
         if info.get("CFBundleIdentifier") != bundle_id:
             raise RuntimeError(f"Unexpected bundle identifier in {product}")
-        if info.get("CFBundleDisplayName") != app_name:
+        if info.get("CFBundleDisplayName") != DISPLAY_NAME or info.get("CFBundleName") != app_name:
             raise RuntimeError(f"Unexpected app display name in {product}")
         executable = product / "Contents/MacOS" / info["CFBundleExecutable"]
         architectures = subprocess.check_output(
@@ -192,10 +193,10 @@ def clean(apply, include_go):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Build and clean the local Nestworth macOS package.")
+    parser = argparse.ArgumentParser(description="Build and clean the local NestSaldo macOS package.")
     commands = parser.add_subparsers(dest="command", required=True)
     packaging = commands.add_parser("package", help="build the Release app into dist/")
-    packaging.add_argument("--qa", action="store_true", help="build Nestworth QA.app instead of Nestworth.app")
+    packaging.add_argument("--qa", action="store_true", help=f"build Nestworth QA.app instead of {DISPLAY_NAME}.app")
     cleanup = commands.add_parser("clean", help="preview or remove repository-local build outputs")
     cleanup.add_argument("--apply", action="store_true", help="remove the listed paths")
     cleanup.add_argument("--all", action="store_true", help="include repository-local Go caches")

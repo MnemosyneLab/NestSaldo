@@ -17,9 +17,11 @@ struct DirectoryEntry: Identifiable, Decodable, Equatable, Sendable {
     let name: String
     let iconKey: String
     let institutionType: String?
+    let usesTypeIcon: Bool?
     private let archivedAt: String?
 
     var archived: Bool { archivedAt != nil }
+    var automaticInstitutionIconType: String? { usesTypeIcon == true ? institutionType : nil }
 }
 
 struct DirectoryAccount: Identifiable, Decodable, Equatable, Sendable {

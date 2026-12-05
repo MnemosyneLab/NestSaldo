@@ -280,7 +280,12 @@ private struct ReviewLeafEditor: View {
             switch leaf.metric {
             case "type":
                 ForEach(catalog.instrumentTypes ?? [], id: \.self) { type in
-                    Toggle(strings.review("types." + type), isOn: membership(type, in: $leaf.types))
+                    Toggle(isOn: membership(type, in: $leaf.types)) {
+                        HStack(spacing: 6) {
+                            EntityIcon(artwork: DirectoryIcons.instrumentTypeArtwork(type), size: 16)
+                            Text(strings.review("types." + type))
+                        }
+                    }
                 }
             case "instrument":
                 FormPickerRow(title: strings.review("instrumentOperator"), selection: text($leaf.comparison, fallback: "in"),
@@ -295,8 +300,13 @@ private struct ReviewLeafEditor: View {
                     TextField(strings.review("value"), text: text($leaf.value)).labelsHidden().monospacedDigit()
                 }
                 if ["amount", "cost"].contains(leaf.metric) {
-                    FormPickerRow(title: strings.review("currency"), selection: text($leaf.currency, fallback: catalog.baseCurrency),
-                                  options: Set(catalog.currencies + [leaf.currency ?? catalog.baseCurrency]).sorted()) { $0 }
+                    let currency = leaf.currency ?? catalog.baseCurrency
+                    LabeledContent(strings.review("currency")) {
+                        EntitySearchPicker(title: strings.review("currency"),
+                                           options: Set(catalog.currencies + [currency]).sorted().map { .currency($0, locale: strings.locale) },
+                                           selection: Binding(get: { leaf.currency ?? catalog.baseCurrency }, set: { if let code = $0 { leaf.currency = code } }),
+                                           strings: strings, accessibilityID: "review-rule-currency", allowsClearing: false)
+                    }
                     FormPickerRow(title: strings.review("fxMode"), selection: text($leaf.fxMode, fallback: "native"),
                                   options: ["native", "convert_on_day"]) {
                         strings.review($0 == "native" ? "nativeCurrency" : "convertOnDay")

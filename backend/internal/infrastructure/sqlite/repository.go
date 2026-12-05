@@ -184,11 +184,11 @@ func (r *Repository) CreateInstitution(ctx context.Context, institution domain.I
 	})
 }
 func insertInstitution(ctx context.Context, tx *sql.Tx, institution domain.Institution) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO institutions(id, household_id, name, icon_key, institution_type, country_code, website, note, sort_order, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM institutions WHERE household_id = ?), ?, ?)`, institution.ID.String(), institution.HouseholdID.String(), institution.Name, nullableString(institution.IconKey), string(institution.InstitutionType), nullableString(institution.CountryCode), nullableString(institution.Website), nullableString(institution.Note), institution.HouseholdID.String(), formatTimestamp(institution.CreatedAt), formatTimestamp(institution.UpdatedAt))
+	_, err := tx.ExecContext(ctx, `INSERT INTO institutions(id, household_id, name, icon_key, institution_type, country_code, website, note, sort_order, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM institutions WHERE household_id = ?), ?, ?)`, institution.ID.String(), institution.HouseholdID.String(), institution.Name, storedIconValue(institution.IconKey), string(institution.InstitutionType), nullableString(institution.CountryCode), nullableString(institution.Website), nullableString(institution.Note), institution.HouseholdID.String(), formatTimestamp(institution.CreatedAt), formatTimestamp(institution.UpdatedAt))
 	return err
 }
 func (r *Repository) UpdateInstitution(ctx context.Context, institution domain.Institution) error {
-	result, err := r.database.SQL.ExecContext(ctx, `UPDATE institutions SET name = ?, icon_key = ?, institution_type = ?, country_code = ?, website = ?, note = ?, updated_at = ?, archived_at = ? WHERE id = ? AND household_id = ?`, institution.Name, nullableString(institution.IconKey), string(institution.InstitutionType), nullableString(institution.CountryCode), nullableString(institution.Website), nullableString(institution.Note), formatTimestamp(institution.UpdatedAt), nullableTime(institution.ArchivedAt), institution.ID.String(), institution.HouseholdID.String())
+	result, err := r.database.SQL.ExecContext(ctx, `UPDATE institutions SET name = ?, icon_key = ?, institution_type = ?, country_code = ?, website = ?, note = ?, updated_at = ?, archived_at = ? WHERE id = ? AND household_id = ?`, institution.Name, storedIconValue(institution.IconKey), string(institution.InstitutionType), nullableString(institution.CountryCode), nullableString(institution.Website), nullableString(institution.Note), formatTimestamp(institution.UpdatedAt), nullableTime(institution.ArchivedAt), institution.ID.String(), institution.HouseholdID.String())
 	if err != nil {
 		return err
 	}
@@ -364,7 +364,7 @@ func (r *Repository) UpdateAccountWithObservation(ctx context.Context, account d
 		if err := validateAccountReferences(ctx, tx, account, nullableStringValue(currentInstitution), nullableStringValue(currentGroup)); err != nil {
 			return err
 		}
-		result, err := tx.ExecContext(ctx, `UPDATE accounts SET institution_id = ?, group_id = ?, name = ?, account_type = ?, balance_sheet_role = ?, tracking_mode = ?, default_currency = ?, note = ?, icon_key = ?, include_in_net_worth = ?, include_in_portfolio = ?, include_in_liquid_assets = ?, opened_on = ?, closed_on = ?, sort_order = ?, updated_at = ? WHERE id = ? AND household_id = ?`, nullableID(account.InstitutionID), nullableID(account.GroupID), account.Name, account.AccountType.String(), string(account.BalanceSheetRole), string(account.TrackingMode), account.DefaultCurrency.String(), nullableString(account.Note), accountIconValue(account.IconKey), boolValue(account.IncludeInNetWorth), boolValue(account.IncludeInPortfolio), boolValue(account.IncludeInLiquidAssets), nullableString(account.OpenedOn), nullableString(account.ClosedOn), account.SortOrder, formatTimestamp(account.UpdatedAt), account.ID.String(), account.HouseholdID.String())
+		result, err := tx.ExecContext(ctx, `UPDATE accounts SET institution_id = ?, group_id = ?, name = ?, account_type = ?, balance_sheet_role = ?, tracking_mode = ?, default_currency = ?, note = ?, icon_key = ?, include_in_net_worth = ?, include_in_portfolio = ?, include_in_liquid_assets = ?, opened_on = ?, closed_on = ?, sort_order = ?, updated_at = ? WHERE id = ? AND household_id = ?`, nullableID(account.InstitutionID), nullableID(account.GroupID), account.Name, account.AccountType.String(), string(account.BalanceSheetRole), string(account.TrackingMode), account.DefaultCurrency.String(), nullableString(account.Note), storedIconValue(account.IconKey), boolValue(account.IncludeInNetWorth), boolValue(account.IncludeInPortfolio), boolValue(account.IncludeInLiquidAssets), nullableString(account.OpenedOn), nullableString(account.ClosedOn), account.SortOrder, formatTimestamp(account.UpdatedAt), account.ID.String(), account.HouseholdID.String())
 		if err != nil {
 			return err
 		}
@@ -895,10 +895,10 @@ func scanAccountRecord(row interface{ Scan(...any) error }) (domain.AccountRecor
 	if err != nil {
 		return domain.AccountRecord{}, err
 	}
-	institutionIconKey := (domain.Institution{
+	institutionArtwork := domain.Institution{
 		IconKey: parseNullable(nullString(institutionIcon)), InstitutionType: domain.InstitutionType(nullString(institutionType)),
-	}).DisplayIconKey()
-	return domain.AccountRecord{Account: domain.Account{ID: accountID, HouseholdID: hID, InstitutionID: institutionID, GroupID: groupID, Name: name, AccountType: category, BalanceSheetRole: balanceSheetRole, TrackingMode: mode, DefaultCurrency: currencyCode, Note: parseNullable(nullString(note)), IconKey: parseNullable(nullString(icon)), IncludeInNetWorth: includeNetWorth != 0, IncludeInPortfolio: includeInvestment != 0, IncludeInLiquidAssets: includeLiquid != 0, OpenedOn: parseNullable(nullString(opened)), ClosedOn: parseNullable(nullString(closed)), SortOrder: sortOrder, CreatedAt: created.UTC(), UpdatedAt: updated.UTC(), ArchivedAt: archivedAt}, InstitutionName: institutionName, InstitutionIconKey: institutionIconKey, GroupName: groupName}, nil
+	}
+	return domain.AccountRecord{Account: domain.Account{ID: accountID, HouseholdID: hID, InstitutionID: institutionID, GroupID: groupID, Name: name, AccountType: category, BalanceSheetRole: balanceSheetRole, TrackingMode: mode, DefaultCurrency: currencyCode, Note: parseNullable(nullString(note)), IconKey: parseNullable(nullString(icon)), IncludeInNetWorth: includeNetWorth != 0, IncludeInPortfolio: includeInvestment != 0, IncludeInLiquidAssets: includeLiquid != 0, OpenedOn: parseNullable(nullString(opened)), ClosedOn: parseNullable(nullString(closed)), SortOrder: sortOrder, CreatedAt: created.UTC(), UpdatedAt: updated.UTC(), ArchivedAt: archivedAt}, InstitutionName: institutionName, InstitutionIconKey: institutionArtwork.DisplayIconKey(), InstitutionIconType: institutionArtwork.AutomaticIconType(), GroupName: groupName}, nil
 }
 
 func nullString(value sql.NullString) string {
@@ -917,10 +917,10 @@ func nullableString(value *string) any {
 	return *value
 }
 
-// Account icon_key is NOT NULL in the current schema. An explicit clear is
+// Account and institution icon keys are NOT NULL. A missing selection is
 // represented in the domain as nil and persisted as the empty sentinel; reads
 // map that sentinel back to nil so display reads can resolve the fallback.
-func accountIconValue(value *string) any {
+func storedIconValue(value *string) any {
 	if value == nil {
 		return ""
 	}

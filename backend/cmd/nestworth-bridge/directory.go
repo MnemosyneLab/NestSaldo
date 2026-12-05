@@ -62,6 +62,9 @@ func listDirectory(app *application.Service, kind directoryKind, includeArchived
 	if kind != directoryInstitution {
 		page.Icons = slices.DeleteFunc(page.Icons, func(key string) bool { return strings.HasPrefix(key, "bank-logo:") })
 	}
+	if kind == directoryMember {
+		page.Icons = append(page.Icons, domain.SupportedMemberAvatarKeys()...)
+	}
 	return page, nil
 }
 
@@ -75,7 +78,7 @@ func createDirectory(app *application.Service, kind directoryKind, name, icon, i
 	case directoryMember:
 		return service.CreateMember(ctx, name, icon)
 	case directoryInstitution:
-		return service.CreateInstitution(ctx, name, institutionType, icon)
+		return service.CreateNativeInstitution(ctx, name, institutionType, icon)
 	case directoryGroup:
 		return service.CreateGroup(ctx, name, icon)
 	default:
@@ -88,6 +91,9 @@ func editDirectory(app *application.Service, kind directoryKind, rawID string, e
 	case directoryMember:
 		return applyDirectoryEdit(rawID, edit, domain.ParseMemberID, app.EditMember, wire.FromMember)
 	case directoryInstitution:
+		if edit.IconKey != nil && *edit.IconKey == "" {
+			edit.IconKey = nil // Preserve the existing automatic selection on a name-only edit.
+		}
 		return applyDirectoryEdit(rawID, edit, domain.ParseInstitutionID, app.EditInstitution, wire.FromInstitution)
 	case directoryGroup:
 		return applyDirectoryEdit(rawID, edit, domain.ParseGroupID, app.EditGroup, wire.FromGroup)

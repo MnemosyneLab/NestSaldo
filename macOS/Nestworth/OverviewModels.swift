@@ -135,6 +135,7 @@ struct OverviewBreakdown: Decodable, Identifiable, Sendable {
     let hasKnownValue: Bool?
     let missingCount: Int?
     let iconKey: String?
+    let institutionIconType: String?
 
     var id: String { key }
 }

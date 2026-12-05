@@ -180,6 +180,7 @@ type InstitutionDTO struct {
 	Name            string  `json:"name"`
 	IconKey         string  `json:"iconKey"`
 	InstitutionType string  `json:"institutionType"`
+	UsesTypeIcon    bool    `json:"usesTypeIcon,omitempty"`
 	CountryCode     *string `json:"countryCode,omitempty"`
 	Website         *string `json:"website,omitempty"`
 	Note            *string `json:"note,omitempty"`
@@ -192,7 +193,8 @@ type InstitutionDTO struct {
 func FromInstitution(value domain.Institution) InstitutionDTO {
 	dto := InstitutionDTO{
 		ID: value.ID.String(), Name: value.Name, IconKey: value.DisplayIconKey(), InstitutionType: string(value.InstitutionType),
-		CountryCode: value.CountryCode, Website: value.Website, Note: value.Note, SortOrder: value.SortOrder,
+		UsesTypeIcon: value.AutomaticIconType() != "",
+		CountryCode:  value.CountryCode, Website: value.Website, Note: value.Note, SortOrder: value.SortOrder,
 		CreatedAt: FormatTime(value.CreatedAt), UpdatedAt: FormatTime(value.UpdatedAt),
 		ArchivedAt: FormatTimePtr(value.ArchivedAt),
 	}
@@ -345,32 +347,46 @@ func FromAccountValue(value domain.AccountValue) AccountValueDTO {
 	}
 }
 
-// AccountDisplayIcon keeps the stored account key separate from its live fallback.
-func AccountDisplayIcon(account domain.Account, institutionIcon string) string {
+// AccountDisplayIcon identifies the type fallback independently of its legacy
+// key, which can also be an explicit account or institution selection.
+func AccountDisplayIcon(account domain.Account, institutionIcon string) (key string, usesTypeIcon bool) {
 	if key := iconValue(account.IconKey, institutionIcon); key != "" {
-		return key
+		return key, false
 	}
 	if key := domain.DefaultAccountIcon(account.AccountType); key != "" {
-		return key
+		return key, true
 	}
-	return "account"
+	return "account", false
+}
+
+// InheritedInstitutionIconType returns automatic institution artwork only
+// when the account has no stored override of its own.
+func InheritedInstitutionIconType(account domain.Account, institutionIconType domain.InstitutionType) string {
+	if iconValue(account.IconKey, "") != "" {
+		return ""
+	}
+	return string(institutionIconType)
 }
 
 // AccountRecordDTO mirrors domain.AccountRecord.
 type AccountRecordDTO struct {
-	DisplayIconKey  string              `json:"displayIconKey"`
-	Account         AccountDTO          `json:"account"`
-	Ownership       []OwnershipShareDTO `json:"ownership"`
-	LatestValue     *AccountValueDTO    `json:"latestValue,omitempty"`
-	InstitutionName string              `json:"institutionName,omitempty"`
-	GroupName       string              `json:"groupName,omitempty"`
+	DisplayIconKey      string              `json:"displayIconKey"`
+	UsesTypeIcon        bool                `json:"usesTypeIcon,omitempty"`
+	InstitutionIconType string              `json:"institutionIconType,omitempty"`
+	Account             AccountDTO          `json:"account"`
+	Ownership           []OwnershipShareDTO `json:"ownership"`
+	LatestValue         *AccountValueDTO    `json:"latestValue,omitempty"`
+	InstitutionName     string              `json:"institutionName,omitempty"`
+	GroupName           string              `json:"groupName,omitempty"`
 }
 
 func FromAccountRecord(value domain.AccountRecord) AccountRecordDTO {
+	key, usesTypeIcon := AccountDisplayIcon(value.Account, value.InstitutionIconKey)
 	dto := AccountRecordDTO{
 		Account: FromAccount(value.Account), Ownership: FromOwnershipShares(value.Ownership.Shares()),
-		DisplayIconKey:  AccountDisplayIcon(value.Account, value.InstitutionIconKey),
-		InstitutionName: value.InstitutionName, GroupName: value.GroupName,
+		DisplayIconKey: key, UsesTypeIcon: usesTypeIcon,
+		InstitutionIconType: InheritedInstitutionIconType(value.Account, value.InstitutionIconType),
+		InstitutionName:     value.InstitutionName, GroupName: value.GroupName,
 	}
 	if value.LatestValue != nil {
 		latest := FromAccountValue(*value.LatestValue)
@@ -516,26 +532,30 @@ func FromAccountDisplayValue(value *domain.AccountDisplayValue) *AccountDisplayV
 
 // AccountValuationDTO mirrors domain.AccountValuation.
 type AccountValuationDTO struct {
-	DisplayIconKey  string                  `json:"displayIconKey"`
-	DisplayValue    *AccountDisplayValueDTO `json:"displayValue,omitempty"`
-	Composition     *AccountCompositionDTO  `json:"composition,omitempty"`
-	Account         AccountDTO              `json:"account"`
-	Ownership       []OwnershipShareDTO     `json:"ownership"`
-	InstitutionName string                  `json:"institutionName,omitempty"`
-	GroupName       string                  `json:"groupName,omitempty"`
-	BaseValue       *MoneyView              `json:"baseValue,omitempty"`
-	Complete        bool                    `json:"complete"`
-	Components      []ValuationComponentDTO `json:"components"`
-	MissingInputs   []MissingInputDTO       `json:"missingInputs"`
+	DisplayIconKey      string                  `json:"displayIconKey"`
+	UsesTypeIcon        bool                    `json:"usesTypeIcon,omitempty"`
+	InstitutionIconType string                  `json:"institutionIconType,omitempty"`
+	DisplayValue        *AccountDisplayValueDTO `json:"displayValue,omitempty"`
+	Composition         *AccountCompositionDTO  `json:"composition,omitempty"`
+	Account             AccountDTO              `json:"account"`
+	Ownership           []OwnershipShareDTO     `json:"ownership"`
+	InstitutionName     string                  `json:"institutionName,omitempty"`
+	GroupName           string                  `json:"groupName,omitempty"`
+	BaseValue           *MoneyView              `json:"baseValue,omitempty"`
+	Complete            bool                    `json:"complete"`
+	Components          []ValuationComponentDTO `json:"components"`
+	MissingInputs       []MissingInputDTO       `json:"missingInputs"`
 }
 
 func FromAccountValuation(value domain.AccountValuation) AccountValuationDTO {
+	key, usesTypeIcon := AccountDisplayIcon(value.Account, value.InstitutionIconKey)
 	return AccountValuationDTO{
 		Account: FromAccount(value.Account), Ownership: FromOwnershipShares(value.Ownership.Shares()),
-		DisplayIconKey:  AccountDisplayIcon(value.Account, value.InstitutionIconKey),
-		Composition:     FromAccountComposition(value.Composition),
-		DisplayValue:    FromAccountDisplayValue(value.DisplayValue),
-		InstitutionName: value.InstitutionName, GroupName: value.GroupName, BaseValue: FromMoneyView(value.BaseValue),
+		DisplayIconKey: key, UsesTypeIcon: usesTypeIcon,
+		InstitutionIconType: InheritedInstitutionIconType(value.Account, value.InstitutionIconType),
+		Composition:         FromAccountComposition(value.Composition),
+		DisplayValue:        FromAccountDisplayValue(value.DisplayValue),
+		InstitutionName:     value.InstitutionName, GroupName: value.GroupName, BaseValue: FromMoneyView(value.BaseValue),
 		Complete: value.Complete, Components: FromValuationComponents(value.Components), MissingInputs: FromMissingInputs(value.MissingInputs),
 	}
 }
@@ -612,6 +632,7 @@ type InstrumentDTO struct {
 	ISIN             *string `json:"isin,omitempty"`
 	Note             *string `json:"note,omitempty"`
 	IconKey          string  `json:"iconKey"`
+	UsesTypeIcon     bool    `json:"usesTypeIcon,omitempty"`
 	SortOrder        int     `json:"sortOrder"`
 	QuoteSource      string  `json:"quoteSource"`
 	ProviderKey      *string `json:"providerKey,omitempty"`
@@ -626,7 +647,8 @@ func FromInstrument(value domain.Instrument) InstrumentDTO {
 		ID: value.ID.String(), HouseholdID: value.HouseholdID.String(), Name: value.Name, ShortName: value.ShortName, Type: string(value.Type),
 		QuoteCurrency: value.QuoteCurrency.String(), MetalTemplate: value.MetalTemplate, QuantityUnit: value.QuantityUnit, Symbol: value.Symbol, MarketCode: value.MarketCode,
 		CountryCode: value.CountryCode, ISIN: value.ISIN, Note: value.Note, IconKey: iconValue(value.IconKey, domain.DefaultInstrumentIcon(value.Type)), SortOrder: value.SortOrder,
-		QuoteSource: string(value.QuoteSource), ProviderKey: value.ProviderKey, ProviderSymbol: value.ProviderSymbol,
+		UsesTypeIcon: StringFromPtr(value.IconKey) == "",
+		QuoteSource:  string(value.QuoteSource), ProviderKey: value.ProviderKey, ProviderSymbol: value.ProviderSymbol,
 		CreatedAt: FormatTime(value.CreatedAt), UpdatedAt: FormatTime(value.UpdatedAt), ArchivedAt: FormatTimePtr(value.ArchivedAt),
 	}
 	return dto

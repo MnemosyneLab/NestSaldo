@@ -1,4 +1,4 @@
-# Import a Wails ledger into native Nestworth
+# Import a Wails ledger into NestSaldo
 
 Run the standalone command using the Go version in [backend/go.mod](../../go.mod).
 The command and its tests are opt-in through the `wailsledgerimport` build tag.
@@ -38,7 +38,7 @@ the ledger's Starting Point.
 On a fresh NestworthUI installation, choose **Restore from a Local Backup…** on
 the onboarding screen and select `ledger.nestworthui-backup`. Follow the native
 restore preview and confirmation. Compare the household, currency, balances,
-positions and dates against Wails before continuing work in native Nestworth.
+positions and dates against Wails before continuing work in NestSaldo.
 The converter leaves any existing native ledger in place. The native app's
 **Settings → Local Data → Restore from Backup…** flow replaces a ledger after explicit
 confirmation. Make a native backup first if using that flow.

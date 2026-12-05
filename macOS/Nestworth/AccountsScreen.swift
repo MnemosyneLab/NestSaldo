@@ -282,6 +282,9 @@ struct AccountsScreen: View {
     private func groupHeading(_ group: LedgerAccountGroup) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             let name = group.institutionName ?? strings.account("noInstitution")
+            if let options, let artwork = DirectoryIcons.institutionOptionArtwork(group.institutionId, in: options.institutions) {
+                EntityIcon(artwork: artwork, size: 18)
+            }
             Text(name).font(.caption.weight(.semibold)).lineLimit(1).help(name)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
@@ -307,8 +310,9 @@ struct AccountsScreen: View {
 
     private func accountRow(_ row: LedgerAccountRow) -> some View {
         let selected = row.id == navigation.selectedID
-        let artwork = DirectoryIcons.artwork(row.displayIconKey,
-                                             kind: .account(type: row.account.accountType, institutionID: row.account.institutionId))
+        let artwork = DirectoryIcons.accountArtwork(row.displayIconKey, type: row.account.accountType,
+                                                      institutionID: row.account.institutionId, institutionIconType: row.institutionIconType,
+                                                      usesTypeIcon: row.usesTypeIcon == true)
         return Button {
             selectAccount(row.id, row.account.name)
         } label: {
@@ -421,7 +425,10 @@ struct AccountsScreen: View {
                         filterEntity("institution", entries: options.institutions, selection: $filterDraft.institutionId)
                         filterEntity("group", entries: options.groups, selection: $filterDraft.groupId)
                         FormPickerRow(title: strings.account("type"), selection: $filterDraft.accountType,
-                                      options: [nil] + options.accountTypes.map(Optional.some), accessibilityID: "accounts-filter-type") {
+                                      options: [nil] + options.accountTypes.map(Optional.some), accessibilityID: "accounts-filter-type",
+                                      optionImage: { type, appearance in
+                                          type.flatMap { AccountTypeIcon.menuImage($0, appearance: appearance) }
+                                      }) {
                             $0.map { strings.account("type." + $0) } ?? strings.account("all")
                         }
                         FormPickerRow(title: strings.account("ownership"), selection: $filterDraft.ownershipScope,
@@ -447,7 +454,9 @@ struct AccountsScreen: View {
             EntitySearchPicker(title: strings.account(key), options: entries.map {
                 EntitySearchOption(id: $0.id, title: $0.name, detail: $0.archived ? strings.account("archived") : "")
             }, selection: selection, strings: strings, accessibilityID: "accounts-filter-" + key,
-               emptySelectionTitle: strings.account("all"))
+               emptySelectionTitle: strings.account("all"), optionArtwork: { option in
+                DirectoryIcons.institutionOptionArtwork(option.id, in: entries)
+            })
         }
     }
 
@@ -498,8 +507,9 @@ struct AccountsScreen: View {
         let account = detail.record.account
         PageHeader(title: account.name, subtitle: [detail.record.institutionName,
                     strings.account("type." + account.accountType)].compactMap { $0 }.joined(separator: " · "),
-                   artwork: DirectoryIcons.artwork(detail.record.displayIconKey,
-                                                    kind: .account(type: account.accountType, institutionID: account.institutionId))) {
+                   artwork: DirectoryIcons.accountArtwork(detail.record.displayIconKey, type: account.accountType,
+                       institutionID: account.institutionId, institutionIconType: detail.record.institutionIconType,
+                       usesTypeIcon: detail.record.usesTypeIcon == true)) {
             Menu {
                 Button(strings.text(.returnAnalysis)) { openAnalysis(account.id, true) }
                     .accessibilityIdentifier("account-returns")
@@ -575,7 +585,9 @@ struct AccountsScreen: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(strings.account("details")).font(.headline)
                 LabeledContent(strings.account("tracking"), value: strings.accountTracking(account.trackingMode, type: account.accountType))
-                LabeledContent(strings.account("currency"), value: account.defaultCurrency)
+                LabeledContent(strings.account("currency")) {
+                    CurrencyCodeLabel(code: account.defaultCurrency, locale: strings.locale)
+                }
                 if let name = detail.record.groupName { LabeledContent(strings.account("group"), value: name) }
                 if let day = account.openedOn { LabeledContent(strings.account("opened"), value: strings.civilDate(day)) }
                 if let day = account.closedOn { LabeledContent(strings.account("closed"), value: strings.civilDate(day)) }

@@ -15,6 +15,11 @@ enum DirectoryIcons {
         case account(type: String, institutionID: String? = nil)
         case instrument(id: String?)
 
+        var allowsMemberAvatars: Bool {
+            if case .directory(.member, _) = self { return true }
+            return false
+        }
+
         var fallback: String {
             switch self {
             case let .directory(kind, _): kind.defaultIcon
@@ -94,7 +99,15 @@ enum DirectoryIcons {
     static func bank(_ key: String) -> Bank? { bankIndices[key].map { banks[$0] } }
     static func hasCryptoArtwork(_ key: String) -> Bool { crypto[key] != nil }
 
+    static let memberAvatars = Dictionary(uniqueKeysWithValues: (1...24).map { number in
+        let suffix = String(format: "%02d", number)
+        return ("member-avatar-" + suffix, (asset: "MemberAvatar" + suffix, number: number))
+    })
+
     static func artwork(_ key: String, kind: Kind) -> EntityIcon.Artwork {
+        if kind.allowsMemberAvatars, let avatar = memberAvatars[key] {
+            return .memberAvatar(avatar.asset)
+        }
         if let index = bankIndices[key], let tile = atlas?.cropping(to: CGRect(
             x: (index % 16) * 64, y: (index / 16) * 64, width: 64, height: 64
         )) {
@@ -104,50 +117,101 @@ enum DirectoryIcons {
         return .symbol(symbols[key] ?? symbols[kind.fallback] ?? "circle.dashed", tint: kind.tint)
     }
 
-    static func assetClassArtwork(_ key: String) -> EntityIcon.Artwork {
-        let appearance: (key: String, tint: Color) = switch key {
-        case "cash": ("cash", .green)
-        case "stock": ("stock", .blue)
-        case "etf": ("pie-chart", .indigo)
-        case "mutual_fund": ("fund", .purple)
-        case "bond": ("bond", .teal)
-        case "bank_investment_product": ("bank", .blue)
-        case "precious_metal": ("gem", .orange)
-        case "crypto": ("bitcoin", .orange)
-        case "pension": ("retirement", .teal)
-        case "property": ("property", .green)
-        case "vehicle": ("car", .indigo)
-        case "receivable": ("receivable", .teal)
-        case "insurance": ("insurance", .blue)
-        case "collectible": ("collectible", .purple)
-        case "unclassified_investment": ("investment", .secondary)
-        case "credit_card": ("credit-card", .red)
-        case "loan": ("lending", .pink)
-        case "other_liability": ("liability", .secondary)
-        default: ("grid", .secondary)
+    static func institutionArtwork(_ key: String, id: String?, automaticType: String?) -> EntityIcon.Artwork {
+        if let automaticType, let icon = catalogArtwork("InstitutionType-" + automaticType) {
+            return icon
         }
-        return .symbol(symbols[appearance.key] ?? "square.grid.2x2", tint: appearance.tint)
+        return artwork(key, kind: .directory(.institution, id: id))
+    }
+
+    static func directoryArtwork(_ entry: DirectoryEntry, kind: DirectoryKind) -> EntityIcon.Artwork {
+        if kind == .institution {
+            return institutionArtwork(entry.iconKey, id: entry.id, automaticType: entry.automaticInstitutionIconType)
+        }
+        return artwork(entry.iconKey, kind: .directory(kind, id: entry.id))
+    }
+
+    static func institutionOptionArtwork(_ id: String?, in entries: [DirectoryEntry]) -> EntityIcon.Artwork? {
+        guard let entry = entries.first(where: { $0.id == id && $0.institutionType != nil }) else { return nil }
+        return directoryArtwork(entry, kind: .institution)
+    }
+
+    static func accountArtwork(_ key: String, type: String, institutionID: String? = nil,
+                               institutionIconType: String? = nil, usesTypeIcon: Bool) -> EntityIcon.Artwork {
+        if let institutionIconType {
+            return institutionArtwork(key, id: institutionID, automaticType: institutionIconType)
+        }
+        if usesTypeIcon, let icon = catalogArtwork("AccountType-" + type) {
+            return icon
+        }
+        return artwork(key, kind: .account(type: type, institutionID: institutionID))
+    }
+
+    static let assetClassAssets = [
+        "stock": "AssetType-stock",
+        "etf": "AssetType-etf",
+        "mutual_fund": "AssetType-mutual_fund",
+        "bond": "AssetType-bond",
+        "bank_investment_product": "AssetType-bank_investment_product",
+        "precious_metal": "AssetType-precious_metal",
+        "crypto": "AssetType-crypto",
+        "cash": "AccountType-cash_on_hand",
+        "pension": "AccountType-pension",
+        "insurance": "AccountType-insurance_policy",
+        "property": "AccountType-property",
+        "vehicle": "AccountType-vehicle",
+        "collectible": "AccountType-collectible",
+        "receivable": "AccountType-receivable",
+        "unclassified_investment": "AssetType-unclassified_investment",
+        "other_asset": "AccountType-other",
+        "credit_card": "AccountType-credit_card",
+        "loan": "AccountType-loan",
+        "other_liability": "AssetType-other_liability",
+    ]
+
+    static let instrumentTypeAssets = [
+        "stock": "AssetType-stock",
+        "etf": "AssetType-etf",
+        "mutual_fund": "AssetType-mutual_fund",
+        "bond": "AssetType-bond",
+        "bank_investment_product": "AssetType-bank_investment_product",
+        "precious_metal": "AssetType-precious_metal",
+        "crypto": "AssetType-crypto",
+        "other": "AssetType-instrument_other",
+    ]
+
+    static func assetClassArtwork(_ key: String) -> EntityIcon.Artwork {
+        // Holdings of type "other" are displayed as the Other Assets category.
+        catalogArtwork(assetClassAssets[key == "other" ? "other_asset" : key]) ?? .symbol("square.grid.2x2")
+    }
+
+    static func instrumentTypeArtwork(_ type: String) -> EntityIcon.Artwork {
+        catalogArtwork(instrumentTypeAssets[type]) ?? .symbol("chart.bar")
+    }
+
+    static func instrumentArtwork(_ key: String, type: String, id: String, usesTypeIcon: Bool?) -> EntityIcon.Artwork {
+        if usesTypeIcon == true || key.isEmpty, let icon = catalogArtwork(instrumentTypeAssets[type]) {
+            return icon
+        }
+        return artwork(key, kind: .instrument(id: id))
+    }
+
+    static func instrumentTypeMenuImage(_ type: String, appearance: ColorScheme) -> NSImage? {
+        guard !type.isEmpty else { return nil }
+        return EntityIcon.menuImage(artwork: instrumentTypeArtwork(type), appearance: appearance)
+    }
+
+    private static func catalogArtwork(_ name: String?) -> EntityIcon.Artwork? {
+        guard let name, NSImage(named: NSImage.Name(name)) != nil else { return nil }
+        return .catalogArtwork(name)
     }
 
     static func currencyArtwork(_ code: String) -> EntityIcon.Artwork {
-        let appearance: (symbol: String, tint: Color) = switch code {
-        case "CNY": ("yensign", .orange)
-        case "JPY": ("yensign", .pink)
-        case "USD": ("dollarsign", .green)
-        case "SGD": ("dollarsign", .teal)
-        case "HKD": ("dollarsign", .blue)
-        case "AUD": ("dollarsign", .purple)
-        case "TWD": ("dollarsign", .indigo)
-        case "EUR": ("eurosign", .blue)
-        case "GBP": ("sterlingsign", .purple)
-        case "KRW": ("wonsign", .indigo)
-        case "CHF": ("banknote", .teal)
-        default: ("banknote", .secondary)
-        }
-        return .symbol(appearance.symbol, tint: appearance.tint)
+        .currency(code)
     }
 
     static func name(_ key: String, _ strings: AppLocalization) -> String {
+        if let avatar = memberAvatars[key] { return strings.directory("avatarName", strings.count(avatar.number)) }
         if let bank = bank(key) { return bank.name }
         if symbols[key] != nil || crypto[key] != nil { return strings.directory("icon." + key) }
         return strings.directory("icon")
@@ -201,11 +265,31 @@ enum DirectoryIcons {
     }()
 }
 
+struct AccountTypeIcon: View {
+    let type: String
+    var size: CGFloat = 20
+
+    var body: some View {
+        EntityIcon(artwork: DirectoryIcons.accountArtwork("", type: type, usesTypeIcon: true), size: size)
+    }
+
+    static func menuImage(_ type: String, appearance: ColorScheme) -> NSImage? {
+        EntityIcon.menuImage(artwork: DirectoryIcons.accountArtwork("", type: type, usesTypeIcon: true), appearance: appearance)
+    }
+}
+
+private enum DirectoryIconCategory: String {
+    case symbols = "genericIcons"
+    case banks = "bankLogos"
+    case avatars = "memberAvatars"
+}
+
 struct DirectoryIconPicker: View {
     let available: [String]
     let allowBanks: Bool
     let kind: DirectoryIcons.Kind
     var inheritedKey: String? = nil
+    var inheritedArtwork: EntityIcon.Artwork? = nil
     let strings: AppLocalization
     @Binding var key: String
     @Environment(\.fillsFormControlColumn) private var fillsColumn
@@ -213,21 +297,39 @@ struct DirectoryIconPicker: View {
 
     private struct Presentation: Identifiable {
         let id = UUID()
-        let startsInBanks: Bool
+        let category: DirectoryIconCategory
     }
 
+    private var categories: [DirectoryIconCategory] {
+        if allowBanks { return [.symbols, .banks] }
+        if kind.allowsMemberAvatars, available.contains(where: { DirectoryIcons.memberAvatars[$0] != nil }) {
+            return [.symbols, .avatars]
+        }
+        return [.symbols]
+    }
     private var displayKey: String { key.isEmpty ? inheritedKey ?? kind.fallback : key }
+    private var automaticArtwork: EntityIcon.Artwork? {
+        inheritedArtwork ?? inheritedKey.map { DirectoryIcons.artwork($0, kind: kind) }
+    }
     private var displayName: String {
-        if key.isEmpty, inheritedKey != nil { return strings.directory("automaticIcon") }
+        if key.isEmpty, automaticArtwork != nil { return strings.directory("automaticIcon") }
         return DirectoryIcons.name(displayKey, strings)
     }
 
     var body: some View {
         Button {
-            presentation = Presentation(startsInBanks: allowBanks && DirectoryIcons.bank(displayKey) != nil)
+            let category: DirectoryIconCategory
+            if categories.contains(.avatars), DirectoryIcons.memberAvatars[displayKey] != nil {
+                category = .avatars
+            } else if allowBanks, DirectoryIcons.bank(displayKey) != nil {
+                category = .banks
+            } else {
+                category = .symbols
+            }
+            presentation = Presentation(category: category)
         } label: {
             HStack {
-                EntityIcon(artwork: DirectoryIcons.artwork(displayKey, kind: kind))
+                EntityIcon(artwork: (key.isEmpty ? automaticArtwork : nil) ?? DirectoryIcons.artwork(displayKey, kind: kind))
                 Text(displayName).lineLimit(1)
                 if fillsColumn { Spacer(minLength: 0) }
                 Image(systemName: "chevron.up.chevron.down").font(.caption).accessibilityHidden(true)
@@ -237,8 +339,8 @@ struct DirectoryIconPicker: View {
         .accessibilityValue(displayName)
         .accessibilityIdentifier("directory-icon")
         .popover(item: $presentation, arrowEdge: .bottom) { item in
-            DirectoryIconChoices(available: available, allowBanks: allowBanks, kind: kind, inheritedKey: inheritedKey,
-                                 strings: strings, key: key, banks: item.startsInBanks,
+            DirectoryIconChoices(available: available, categories: categories, kind: kind, inheritedArtwork: automaticArtwork,
+                                 strings: strings, key: key, category: item.category,
                                  cancel: { presentation = nil }) { choice in
                 key = choice
                 presentation = nil
@@ -249,12 +351,12 @@ struct DirectoryIconPicker: View {
 
 private struct DirectoryIconChoices: View {
     let available: [String]
-    let allowBanks: Bool
+    let categories: [DirectoryIconCategory]
     let kind: DirectoryIcons.Kind
-    let inheritedKey: String?
+    let inheritedArtwork: EntityIcon.Artwork?
     let strings: AppLocalization
     let key: String
-    @State var banks: Bool
+    @State var category: DirectoryIconCategory
     let cancel: () -> Void
     let choose: (String) -> Void
     @State private var query = ""
@@ -264,11 +366,18 @@ private struct DirectoryIconChoices: View {
     private var choices: [String] {
         let needle = DirectoryIcons.folded(query)
         let ids: [String]
-        if banks {
+        switch category {
+        case .banks:
             let allowed = Set(available)
             ids = DirectoryIcons.banks.filter { $0.kind == "symbol" && allowed.contains($0.key) }.map(\.key)
-        } else {
+        case .symbols:
             ids = available.filter { DirectoryIcons.symbols[$0] != nil || DirectoryIcons.hasCryptoArtwork($0) }
+        case .avatars:
+            return available.filter { id in
+                guard DirectoryIcons.memberAvatars[id] != nil else { return false }
+                return needle.isEmpty || DirectoryIcons.folded(id).contains(needle)
+                    || DirectoryIcons.folded(DirectoryIcons.name(id, strings)).contains(needle)
+            }
         }
         return ids.filter { needle.isEmpty || DirectoryIcons.searchAliases[$0]?.contains(needle) == true }
     }
@@ -276,22 +385,22 @@ private struct DirectoryIconChoices: View {
     var body: some View {
         let visibleChoices = choices
         VStack(alignment: .leading, spacing: 10) {
-            if allowBanks {
-                GlassSegmentedPicker(title: strings.directory("iconCategory"), selection: $banks,
-                                     options: [false, true], accessibilityID: "directory-icon-category") {
-                    strings.directory($0 ? "bankLogos" : "genericIcons")
+            if categories.count > 1 {
+                GlassSegmentedPicker(title: strings.directory("iconCategory"), selection: $category,
+                                     options: categories, accessibilityID: "directory-icon-category") {
+                    strings.directory($0.rawValue)
                 }
             }
             TextField(strings.directory("searchIcons"), text: $query)
                 .textFieldStyle(.roundedBorder)
                 .focused($searchFocused)
                 .accessibilityIdentifier("directory-icon-search")
-            if let inheritedKey {
+            if let inheritedArtwork {
                 Button {
                     choose("")
                 } label: {
                     HStack {
-                        EntityIcon(artwork: DirectoryIcons.artwork(inheritedKey, kind: kind))
+                        EntityIcon(artwork: inheritedArtwork)
                         Text(strings.directory("automaticIcon"))
                         Spacer()
                         if key.isEmpty { Image(systemName: "checkmark").accessibilityHidden(true) }
@@ -325,7 +434,7 @@ private struct DirectoryIconChoices: View {
                         }
                     }
                 }
-                .id(banks)
+                .id(category)
             }
         }
         .padding(12)

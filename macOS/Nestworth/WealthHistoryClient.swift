@@ -3,6 +3,8 @@ import Foundation
 struct WealthHistoryContext: Decodable, Sendable {
     struct AccountIcon: Decodable, Sendable {
         let key, accountType: String
+        let usesTypeIcon: Bool?
+        let institutionIconType: String?
         let institutionId: String?
     }
 

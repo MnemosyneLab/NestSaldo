@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -44,6 +46,15 @@ func (institution Institution) DisplayIconKey() string {
 		return *institution.IconKey
 	}
 	return DefaultIconForInstitutionType(institution.InstitutionType)
+}
+
+// AutomaticIconType is populated only when the stored key is absent. A legacy
+// key equal to the old type default is still a stored selection.
+func (institution Institution) AutomaticIconType() InstitutionType {
+	if institution.IconKey == nil || *institution.IconKey == "" {
+		return institution.InstitutionType
+	}
+	return ""
 }
 
 var supportedIconKeys = map[string]struct{}{
@@ -148,6 +159,25 @@ func SupportedIconKeys() []string {
 	}
 	sort.Strings(result)
 	return result
+}
+
+var memberAvatarKeys = func() []string {
+	keys := make([]string, 24)
+	for i := range keys {
+		keys[i] = fmt.Sprintf("member-avatar-%02d", i+1)
+	}
+	return keys
+}()
+
+func SupportedMemberAvatarKeys() []string {
+	return slices.Clone(memberAvatarKeys)
+}
+
+func ValidateMemberIconKey(value string) error {
+	if slices.Contains(memberAvatarKeys, strings.TrimSpace(value)) {
+		return nil
+	}
+	return ValidateIconKey(value)
 }
 
 func ValidateIconKey(value string) error {

@@ -36,6 +36,32 @@ struct LedgerActivity: Decodable, Identifiable, Sendable {
     }
 }
 
+enum LedgerActivityArtwork {
+    static let artworkByKind = [
+        "cash_in": "cash_in",
+        "cash_out": "cash_out",
+        "cash_dividend": "cash_dividend",
+        "cash_transfer": "cash_transfer",
+        "fx_conversion": "fx_conversion",
+        "position_transfer": "position_transfer",
+        "buy": "buy",
+        "sell": "sell",
+        "cost_adjustment": "cost_adjustment",
+        "debt_draw": "debt_draw",
+        "debt_payment": "debt_payment",
+        "reversal": "reversal",
+        "cash_balance": "cash_balance",
+        "value_update": "value_update",
+        "money_added": "cash_in",
+        "money_removed": "cash_out",
+    ]
+
+    static func assetName(for activity: LedgerActivity) -> String {
+        let artwork = activity.isReversal ? "reversal" : artworkByKind[activity.kind] ?? "unknown"
+        return "LedgerAction-" + artwork
+    }
+}
+
 struct LedgerEffect: Decodable, Identifiable, Sendable {
     let id, role, direction, target, classification: String
     let accountId, holdingId, instrumentId, quantity, costUnitPrice: String?

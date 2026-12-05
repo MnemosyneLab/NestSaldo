@@ -247,13 +247,14 @@ enum OverviewBreakdownDimension: String, CaseIterable {
 
     @MainActor
     func artwork(for item: OverviewBreakdown) -> EntityIcon.Artwork {
-        let kind: DirectoryIcons.Kind = switch self {
-        case .institution: .directory(.institution, id: item.key)
-        case .accountType: .account(type: item.key)
-        case .member: .directory(.member, id: item.key)
-        case .group: .directory(.group, id: item.key)
+        let key = item.iconKey ?? ""
+        switch self {
+        case .institution:
+            return DirectoryIcons.institutionArtwork(key, id: item.key, automaticType: item.institutionIconType)
+        case .accountType: return DirectoryIcons.accountArtwork(key, type: item.key, usesTypeIcon: true)
+        case .member: return DirectoryIcons.artwork(key, kind: .directory(.member, id: item.key))
+        case .group: return DirectoryIcons.artwork(key, kind: .directory(.group, id: item.key))
         }
-        return DirectoryIcons.artwork(item.iconKey ?? "", kind: kind)
     }
 }
 
