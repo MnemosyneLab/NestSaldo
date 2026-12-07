@@ -65,7 +65,6 @@ struct AssetTreemapLabelMetrics {
     let inset: CGFloat
     let content: CGSize
     let nameSize: CGFloat
-    let shareSize: CGFloat
     let fallbackLines: Int
 
     init?(tile: CGSize) {
@@ -73,12 +72,20 @@ struct AssetTreemapLabelMetrics {
         inset = min(10, max(4, min(tile.width, tile.height) * 0.10))
         content = CGSize(width: tile.width - 2 * inset, height: tile.height - 2 * inset)
         nameSize = min(24, max(11, min(content.width / 9, content.height / 3)))
-        shareSize = max(10, nameSize * 0.76)
         fallbackLines = max(1, min(3, Int(content.height / (nameSize * 1.35))))
     }
 
-    var mayShowShare: Bool {
-        content.width >= 60 && content.height >= (nameSize + shareSize) * 1.35 + 3
+    var compactNameSize: CGFloat? {
+        let size = max(11, nameSize * 0.85)
+        return nameSize - size >= 1 ? size : nil
+    }
+
+    func shareSize(for titleSize: CGFloat) -> CGFloat { max(10, titleSize * 0.76) }
+
+    func hasShareHeight(for titleSize: CGFloat) -> Bool {
+        // Reserve room for two readable lines and their spacing. SwiftUI
+        // checks the wrapped title and the actual width of the percentage.
+        content.height >= (titleSize + shareSize(for: titleSize)) * 1.35 + 3
     }
 }
 

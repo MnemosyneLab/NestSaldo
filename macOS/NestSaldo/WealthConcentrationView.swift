@@ -204,21 +204,37 @@ struct AssetTreemapTileLabel: View {
     let metrics: AssetTreemapLabelMetrics
 
     var body: some View {
-        let title = Text(verbatim: name).font(.system(size: metrics.nameSize, weight: .semibold))
-        let fullTitle = title.fixedSize(horizontal: false, vertical: true)
-            .frame(width: metrics.content.width, alignment: .leading)
-        return ViewThatFits(in: [.horizontal, .vertical]) {
-            if metrics.mayShowShare, let share {
-                VStack(alignment: .leading, spacing: 3) {
-                    fullTitle
-                    Text(verbatim: share)
-                        .font(.system(size: metrics.shareSize, weight: .medium)).monospacedDigit()
-                        .fixedSize()
-                }
+        ViewThatFits(in: [.horizontal, .vertical]) {
+            if let share, metrics.hasShareHeight(for: metrics.nameSize) {
+                titleAndShare(share, titleSize: metrics.nameSize)
             }
-            fullTitle
-            title.lineLimit(metrics.fallbackLines).truncationMode(.tail)
+            if let share, let compact = metrics.compactNameSize, metrics.hasShareHeight(for: compact) {
+                titleAndShare(share, titleSize: compact)
+            }
+            fullTitle(size: metrics.nameSize)
+            if let compact = metrics.compactNameSize {
+                fullTitle(size: compact)
+            }
+            title(size: metrics.nameSize).lineLimit(metrics.fallbackLines).truncationMode(.tail)
         }
         .frame(width: metrics.content.width, height: metrics.content.height, alignment: .topLeading)
+    }
+
+    private func title(size: CGFloat) -> Text {
+        Text(verbatim: name).font(.system(size: size, weight: .semibold))
+    }
+
+    private func fullTitle(size: CGFloat) -> some View {
+        title(size: size).fixedSize(horizontal: false, vertical: true)
+            .frame(width: metrics.content.width, alignment: .leading)
+    }
+
+    private func titleAndShare(_ value: String, titleSize: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            fullTitle(size: titleSize)
+            Text(verbatim: value)
+                .font(.system(size: metrics.shareSize(for: titleSize), weight: .medium)).monospacedDigit()
+                .fixedSize()
+        }
     }
 }

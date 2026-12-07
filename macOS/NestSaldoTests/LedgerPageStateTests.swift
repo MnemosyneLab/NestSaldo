@@ -206,6 +206,13 @@ final class LedgerPageStateTests: XCTestCase {
 
         let title = "Synthetic Diversified International Income Fund"
         let cjk = "合成全球多元資產配置長期指數基金定期持倉測試"
+        let digitalAsset = "Synthetic Digital Asset"
+        XCTAssertNotEqual(try pixels(digitalAsset, share: "12.16%", width: 71, height: 137),
+                          try pixels(digitalAsset, share: nil, width: 71, height: 137))
+        XCTAssertNotEqual(try pixels(digitalAsset, share: "12.16%", width: 141, height: 53),
+                          try pixels(digitalAsset, share: nil, width: 141, height: 53))
+        XCTAssertEqual(try pixels("Gold", share: "5.53%", width: 48, height: 22),
+                       try pixels("Gold", share: nil, width: 48, height: 22))
         XCTAssertNotEqual(try pixels(title, share: "42.01%", width: 220, height: 130),
                           try pixels(title, share: nil, width: 220, height: 130))
         XCTAssertNotEqual(try pixels(cjk, share: "42.01%", width: 220, height: 130),
