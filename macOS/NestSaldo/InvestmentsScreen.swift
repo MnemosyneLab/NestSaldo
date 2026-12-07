@@ -843,7 +843,7 @@ struct InvestmentsScreen: View {
                         Divider().opacity(0.6)
                         Button { openLedger(instrumentID, item.id) } label: {
                             HStack(spacing: 8) {
-                                LedgerActivityIcon(activity: item)
+                                LedgerActivityIcon(artwork: LedgerActivityArtwork.assetName(for: item))
                                 DetailFactRow(label: strings.ledgerLabel("kind", item.kind)) {
                                     HStack(spacing: 7) {
                                         Text(strings.civilDate(item.effectiveLocalDate))
