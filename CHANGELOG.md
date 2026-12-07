@@ -22,6 +22,7 @@ The first native macOS release is in preparation. See the
 - Optional external loopback MCP and the NestSaldo skill. Client permission
   and the service switch are separate, and restore clears client authorization.
 - Arm64 macOS packaging for local use and an isolated QA bundle and fixtures.
+- Package the NestSaldo Skill as a standalone ZIP from a selected Git revision.
 
 ### Changed during native development
 
@@ -46,6 +47,11 @@ The first native macOS release is in preparation. See the
 - The Overview composition legend fits its columns to the available width.
   Directory aligns blank stripes with data rows, and the investment instrument
   list uses alternating row backgrounds.
+- The sidebar uses a more translucent backdrop and a softer wordmark.
+  Appearance settings offer eight macOS-inspired accent choices. Net worth
+  change appears next to the total in Overview.
+- Local macOS packaging reuses Xcode build caches by default and supports a
+  fresh build with `--fresh`.
 - Data Maintenance uses a single switcher for Data Health, Instrument Quotes
   and FX Rates. Its tabs scroll as a whole, and task detail rows stay aligned
   when scrolling between sections.
