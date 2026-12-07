@@ -58,7 +58,7 @@ certify old frozen comparisons.
 | Managed contracts, history and upcoming checks | `get_products`, `list_product_operations`, `get_upcoming_actions` |
 | Daily investment review v2 | `list_investment_review_rules`, `preview_investment_review_rule`, `list_investment_review_alerts`, `get_investment_review_alert`, `get_investment_review_coverage`, `list_investment_review_daily_evidence`, `list_investment_review_episode_history`, `list_investment_review_episode_events`, `list_investment_review_suppressions`. With `read_write`: `create_investment_review_rule`, `update_investment_review_rule`, `archive_investment_review_rule`, `acknowledge_investment_review_alert`, `set_investment_review_suppression`, `clear_investment_review_suppression`, `refresh_investment_reviews` |
 | Read-only historical view | `get_historical_overview` (`{date, compareTo}` or `{from, to}`) |
-| Previews (read_write) | `preview_batch`, `preview_correction`, `preview_reconciliation`, `preview_reconciliation_session`, `preview_product_operation`, `preview_product_terms`, `preview_product_valuation` |
+| Previews (read_write) | `preview_batch`, `preview_correction`, `preview_reconciliation`, `preview_reconciliation_session`, `preview_reconciliation_attestations`, `preview_product_operation`, `preview_product_terms`, `preview_product_valuation` |
 | Commit any preview (read_write) | `commit_plan` with the returned `planId`; the server reads the plan kind |
 | History and reports | `list_activities`, `get_activity`, `analyze_period`, `list_contributions`, `get_read_item` |
 | Quotes and audit | `get_market_data`, `compare_market_data_import`, `list_agent_market_data`, `import_market_data`, `set_fx_source` |
@@ -92,7 +92,7 @@ and `update_instruments_batch` require read_write.
 Missing tools do not authorize filesystem/provider workarounds. Repository bundle updates do not install or enable a real client.
 
 Reconciliation sessions expose reconciliation_session_read in every permission
-mode and reconciliation_session_write only with read_write. Follow [the session workflow](reconciliation-and-corrections.md#account-by-account-sessions-discover-support-first) with the actual session tool names.
+mode, and reconciliation_session_write and reconciliation_attestations only with read_write. Follow [the session workflow](reconciliation-and-corrections.md#account-by-account-sessions-discover-support-first) with the actual session tool names.
 
 ## Result representation
 

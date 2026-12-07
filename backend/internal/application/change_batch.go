@@ -182,6 +182,7 @@ func (s *Service) prepareChangeBatch(ctx context.Context, commands []any) ([]dom
 		}
 		preview.Activity.CreatedAt = createdAt
 		preview.Activity.Resulting = preview.Resulting
+		preview.Review = state.ReviewEndpoints(preview.Resulting)
 		previews = append(previews, preview)
 		timeline = append(timeline, domain.Activity{})
 		copy(timeline[insertAt+1:], timeline[insertAt:])

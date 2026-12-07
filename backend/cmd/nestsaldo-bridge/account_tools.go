@@ -78,6 +78,8 @@ func nestsaldo_account_reconciliation(handle C.uint64_t, operation, payload C.ne
 				})
 			case "list_all":
 				return service.List(ctx)
+			case "account_choices":
+				return accountToolRequest(ctx, payload, service.AccountChoices)
 			case "detail":
 				return accountToolByID(ctx, payload, service.Get)
 			case "links":

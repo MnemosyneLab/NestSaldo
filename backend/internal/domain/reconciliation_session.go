@@ -27,6 +27,23 @@ type ReconciliationSession struct {
 	Partial      bool                    `json:"partial"`
 	Accounts     []ReconciliationAccount `json:"accounts,omitempty"`
 	Counts       ReconciliationCounts    `json:"counts"`
+	// Attestations are selected-point verification stored with a batch receipt.
+	Attestations []ReconciliationAttestation `json:"attestations,omitempty"`
+}
+
+type ReconciliationAttestation struct {
+	AccountID         string `json:"accountId"`
+	ItemID            string `json:"itemId"`
+	FinancialRevision int64  `json:"financialRevision"`
+	Kind              string `json:"kind,omitempty"`
+	Currency          string `json:"currency,omitempty"`
+	Value             string `json:"value,omitempty"`
+	Cost              string `json:"cost,omitempty"`
+	ReferenceValue    string `json:"referenceValue,omitempty"`
+	Outcome           string `json:"outcome,omitempty"`
+	AsOfDate          string `json:"asOfDate,omitempty"`
+	CheckedAt         string `json:"checkedAt,omitempty"`
+	AttemptCount      int    `json:"attemptCount,omitempty"`
 }
 type ReconciliationCounts struct {
 	Pending    int `json:"pending"`

@@ -11,6 +11,7 @@ Read current state or `get_activity` first and choose by intent:
 
 | Intent | Tools | Time/effect |
 | --- | --- | --- |
+| Several specific points have been reviewed and explicitly confirmed | `preview_reconciliation_attestations` / `commit_plan` | Session evidence only |
 | Current balance, quantity or cost should equal an evidenced target | `preview_reconciliation` / `commit_plan` | Current adjustment; does not recreate past trades |
 | A recorded historical transaction was wrong | `preview_correction` / `commit_plan`, action `fix` | Original timestamp, replay later records |
 | Reverse a valid prior record now | Same correction tools, action `undo` | Reversal now; original history remains |
@@ -21,6 +22,11 @@ Read current state or `get_activity` first and choose by intent:
 An account target is a simple balance/manual value or a holdings account's cash
 in the specified currency. Submit the **target**, not a self-calculated delta.
 Historical statement dates are not accepted by this current-state tool.
+Liability balance targets and reconciliation evidence use the ledger's amount
+owed. Use a positive amount for debt and zero for a settled balance. A statement
+credit from overpayment can be recorded as a negative reference with an explicit
+explanation or handled as an unresolved discrepancy. A negative target owed
+amount will be rejected.
 
 <!-- example: balance-target -->
 ```json
@@ -43,6 +49,17 @@ into two commands; inspect all of them, then `commit_plan` atomically.
 Unchanged targets, duplicate endpoints, managed/archived targets and missing or
 unrepresentable cost evidence are rejected. Current cost correction changes
 subsequent sale/transfer cost, not earlier realized gains.
+
+For example, if the user authorizes independent corrections to a synthetic bank
+balance and a brokerage USD cash balance, send both targets to
+`preview_reconciliation` in one request. Review both normalized ledger changes,
+commit the returned plan once, and read back each account. Then review any open
+session checks using their refreshed financial revisions.
+
+<!-- example: two-account-correction -->
+```json
+{"targets":[{"accountId":"${bankAccountId}","targetBalance":"1250","currency":"USD"},{"accountId":"${brokerageAccountId}","targetBalance":"350.125","currency":"USD"}]}
+```
 
 ## Historical fix and current undo
 
@@ -97,7 +114,8 @@ reported with pending/skipped/unresolved counts, never as all passed.
    and revisions. Direct adjustments never fabricate trades. Use dedicated
    managed-product operation/terms/value tools for managed products.
 4. Reread after a correction. Outcomes remain pending until the user explicitly
-   checks the refreshed evidence. Check with action check, expectedRevision,
+   checks the refreshed evidence. For a single point or a disposition with
+   notes or provenance, use action check, expectedRevision,
    financialRevision and confirmed/skipped/unresolved/pending. Confirmation
    requires source.asOfDate. source.reference is optional; omit it or leave it empty
    when no reference was supplied. Never invent reference text. A date-only source must omit
@@ -147,6 +165,36 @@ numbers. Reread the session and item after committing either route.
 ```json
 {"action":"check","sessionId":"${sessionId}","expectedRevision":4,"accountId":"${accountId}","itemId":"${itemId}","financialRevision":15,"outcome":"confirmed","source":{"reference":"${userProvidedSource}","asOfDate":"${actualSourceCivilDate}"},"referenceValue":"${userProvidedValue}","note":"${userProvidedNote}"}
 ```
+
+### Attest several reviewed points
+
+When `get_context` lists `reconciliation_attestations`, use
+`preview_reconciliation_attestations` for up to 20 explicit account/item pairs
+in one in-progress session. Read each point and its financial revision first,
+and obtain the user's confirmation for each point in the selected set. For
+example, a user confirms a synthetic bank's balance and the USD cash point
+at a synthetic brokerage as of the same civil date. Both accounts' completeness
+points and the brokerage's holdings are outside this reviewed set.
+
+<!-- example: session-batch-attestation -->
+```json
+{"sessionId":"${sessionId}","expectedRevision":4,"asOfDate":"${actualSourceCivilDate}","items":[{"accountId":"${bankAccountId}","itemId":"balance","financialRevision":12},{"accountId":"${brokerageAccountId}","itemId":"cash:USD","financialRevision":21,"referenceValue":"350.125"}]}
+```
+
+Inspect every proposed item, including the exact value when shown. Supply
+`referenceValue` only for a user-supplied, same-basis current-day numeric
+reference. A mismatch, duplicate, or stale financial revision produces an item
+error and no plan. A stale session revision requires refresh of the entire set.
+Use individual checks for explanations, prior skipped/unresolved dispositions,
+statement provenance or an as-of time. Include an explicit `scope` item only
+when the user has reviewed that account's full contents.
+
+After approval, call `commit_plan` once with the returned `planId`.
+A conflict leaves every point unchanged. On success, check the receipt's
+`result.revision`, `result.counts` and `result.attestations` against the
+preview, then reread the session or individual items when current evidence is
+needed. The receipt covers only the submitted points and retains that scope
+on replay. The checks leave ledger balances and transactions unchanged.
 
 <!-- example: session-partial-finish -->
 ```json

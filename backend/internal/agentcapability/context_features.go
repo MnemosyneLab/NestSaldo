@@ -37,6 +37,7 @@ func Features(definitions []Definition) []string {
 		{"reconciliation_session_read", []string{"list_reconciliation_sessions", "get_reconciliation_session", "get_reconciliation_session_page", "get_reconciliation_item"}},
 		{"instrument_metadata_batch", []string{"update_instruments_batch"}},
 		{"reconciliation_session_write", []string{"preview_reconciliation_session", "commit_plan"}},
+		{"reconciliation_attestations", []string{"preview_reconciliation_attestations", "commit_plan"}},
 		{"investment_review_v2_write", []string{"create_investment_review_rule", "update_investment_review_rule", "refresh_investment_reviews"}},
 		{"managed_product_lifecycle", []string{"preview_product_operation", "commit_plan"}},
 		{"managed_product_terms", []string{"preview_product_terms", "commit_plan"}},

@@ -33,8 +33,9 @@ var skillSchemaExamples = map[string]map[string][]string{
 		"get_products": {"scale-products"}, "get_read_item": {"scale-product-item"},
 	},
 	"reconciliation-and-corrections": {
-		"preview_reconciliation": {"balance-target", "cost-target", "session-linked-target"}, "preview_batch": {"session-linked-income"}, "preview_reconciliation_session": {"session-start", "session-explicit-check", "session-partial-finish"},
-		"commit_plan": {"session-commit"}, "get_reconciliation_session_page": {"session-items"},
+		"preview_reconciliation": {"balance-target", "cost-target", "session-linked-target", "two-account-correction"}, "preview_batch": {"session-linked-income"}, "preview_reconciliation_session": {"session-start", "session-explicit-check", "session-partial-finish"},
+		"preview_reconciliation_attestations": {"session-batch-attestation"},
+		"commit_plan":                         {"session-commit"}, "get_reconciliation_session_page": {"session-items"},
 	},
 	"analysis": {
 		"get_historical_overview": {"historical-overview", "historical-overview-series", "historical-pending"}, "analyze_period": {"analyze-period"}, "preview_investment_review_rule": {"review-rule-preview"},

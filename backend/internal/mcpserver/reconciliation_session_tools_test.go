@@ -47,7 +47,7 @@ func TestReconciliationSessionToolPermissions(t *testing.T) {
 				t.Fatalf("missing %s in %s", name, mode)
 			}
 		}
-		for _, name := range []string{"preview_reconciliation_session", "commit_plan"} {
+		for _, name := range []string{"preview_reconciliation_session", attestPreviewTool, "commit_plan"} {
 			if names[name] != (mode == ReadWrite) {
 				t.Fatalf("%s in %s", name, mode)
 			}
