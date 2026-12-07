@@ -194,12 +194,15 @@ struct InvestmentPortfolioView: View {
         }
         if !trend.points.isEmpty {
             DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsDailyValues) {
-                LazyVStack(alignment: .leading, spacing: 7) {
-                    AlternatingRows(trend.points.reversed()) { point in
-                        trendRow(point)
-                        Divider()
-                    }
-                }
+                LedgerDataTable(rows: Array(trend.points.reversed()), columns: [
+                    .init(strings.text(.chartDate), text: { strings.civilDate($0.id) }),
+                    .init(strings.investment("portfolio.value"), numeric: true, cell: { point in
+                        let amount = point.chartRow.amount
+                        return .init(amount?.display(strings) ?? strings.text(.notAvailableMark),
+                                     help: amount?.exactDescription)
+                    }),
+                    .init(strings.catalog("catalog.charts.quality"), text: { strings.text($0.chartRow.state.label) })
+                ], selection: $navigation.portfolioDay, accessibilityID: "investment-portfolio-trend-data")
                 .chartDataCopy(strings) {
                     trend.points.map { point in
                         let row = point.chartRow

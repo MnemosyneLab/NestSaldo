@@ -554,7 +554,7 @@ struct AssetChangesScreen: View {
                     DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsWaterfallData) {
                         let changes = Set(steps.filter(\.showsChange).map(\.id))
                         FinancialChartDataTable(rows: steps.map(\.row), strings: strings,
-                                                colorBySign: { changes.contains($0.id) })
+                                                colorBySign: { changes.contains($0.id) }, expandsToFit: false)
                     }
                     .disclosureIdentifier("asset-changes-waterfall-data-toggle")
                 } else {

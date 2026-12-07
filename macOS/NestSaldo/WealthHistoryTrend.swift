@@ -32,15 +32,15 @@ struct WealthHistoryTrend<RangeControl: View>: View {
 
                 if !days.isEmpty {
                     DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsDailyValues) {
-                        VStack(spacing: 0) {
-                            AlternatingRows(days) { day in
-                                if day.id != days.first?.id { Divider().accessibilityHidden(true) }
-                                dailyRow(day)
-                            }
-                        }
-                        .padding(.top, 5)
-                        .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("wealth-history-trend-table")
+                        LedgerDataTable(rows: days, columns: [
+                            .init(strings.text(.chartDate), text: { strings.civilDate($0.id) }),
+                            .init(strings.history(metric.titleKey), numeric: true, cell: { day in
+                                .init(day.amount?.display(strings) ?? strings.text(.notAvailableMark),
+                                      help: day.amount?.exactDescription ?? dayStatus(day))
+                            }),
+                            .init(strings.catalog("catalog.charts.quality"), text: dayStatus)
+                        ], selection: chartSelection, accessibilityID: "wealth-history-trend-table",
+                           rowIdentifier: { "wealth-history-trend-day-" + $0.id })
                         .chartDataCopy(strings) {
                             days.map { day in
                                 [strings.civilDate(day.id), day.amount?.display(strings) ?? strings.text(.notAvailableMark),
@@ -132,45 +132,6 @@ struct WealthHistoryTrend<RangeControl: View>: View {
         }
         .font(.caption)
         .foregroundStyle(.secondary)
-    }
-
-    @ViewBuilder private func dailyRow(_ day: Day) -> some View {
-        if day.point.available {
-            Button {
-                selectedDay = day.id
-            } label: {
-                dayValue(day)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(selectedDay == day.id ? .isSelected : [])
-            .accessibilityIdentifier("wealth-history-trend-day-" + day.id)
-        } else {
-            dayValue(day)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("wealth-history-trend-day-" + day.id)
-        }
-    }
-
-    private func dayValue(_ day: Day) -> some View {
-        let status = dayStatus(day)
-        let amount = day.amount?.display(strings) ?? strings.text(.notAvailableMark)
-        let exact = day.amount.map { $0.amount + " " + $0.currency }
-        return HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(strings.civilDate(day.id))
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(amount)
-                    .monospacedDigit()
-                    .help(exact ?? status)
-                Text(status)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .multilineTextAlignment(.trailing)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 6)
     }
 
     private func dayStatus(_ day: Day) -> String {

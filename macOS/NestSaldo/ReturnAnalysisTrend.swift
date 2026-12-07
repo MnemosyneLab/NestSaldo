@@ -95,21 +95,21 @@ struct ReturnAnalysisTrend: View {
         }
         if !days.isEmpty {
             DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $table) {
-                LazyVStack(spacing: 0) {
-                    AlternatingRows(days) { point in
-                        if point.id != days.first?.id { Divider().accessibilityHidden(true) }
-                        Button { selectedDay = point.date } label: { line(point, rate: rate) }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(point.date == selectedDay ? .isSelected : [])
-                            .accessibilityIdentifier("return-trend-day-" + point.date)
-                    }
-                }
-                .padding(.top, 6)
+                LedgerDataTable(rows: days, columns: [
+                    .init(strings.text(.chartDate), text: { strings.civilDate($0.date) }),
+                    .init(title, numeric: true, cell: { point in
+                        let amount = trendAmount(point)
+                        return .init(rate ? strings.performanceRate(point.rate) : strings.assetAmount(amount, signed: true),
+                                     help: rate ? point.rate : amount?.exactDescription,
+                                     tone: MoneyText.changeTone(for: rate ? point.rate : amount?.amount))
+                    }),
+                    .init(strings.catalog("catalog.charts.quality"), text: { quality($0, rate: rate) })
+                ], selection: $selectedDay, accessibilityID: "return-trend-data",
+                   rowIdentifier: { "return-trend-day-" + $0.date })
                 .chartDataCopy(strings) {
                     days.map { point in
                         [strings.civilDate(point.date), strings.performanceRate(point.rate),
-                         strings.assetAmount(point.valuationMissing == true ? nil : (display == "cumulative_amount" ? point.value : point.amount),
-                                             signed: true),
+                         strings.assetAmount(trendAmount(point), signed: true),
                          strings.text((point.valuationMissing == true ? ChartValueState.missing :
                             point.status == "ok" ? .verified : .partial).label)]
                     }
@@ -136,28 +136,17 @@ struct ReturnAnalysisTrend: View {
         }
     }
 
-    private func line(_ point: ReturnAnalysisTrendResult.Point, rate: Bool) -> some View {
-        let amount = point.valuationMissing == true ? nil : (display == "cumulative_amount" ? point.value : point.amount)
-        let value = rate ? strings.performanceRate(point.rate) : strings.assetAmount(amount, signed: true)
-        let hint = rate ? point.rate : amount.map { $0.amount + " " + $0.currency }
-        return HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(strings.civilDate(point.date))
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(value).monospacedDigit().help(hint ?? strings.text(.unavailable))
-                    .financialValueTone(MoneyText.changeTone(for: rate ? point.rate : amount?.amount))
-                if point.valuationMissing == true {
-                    Text(strings.performance("rateReason.valuation_missing")).font(.caption).foregroundStyle(.secondary)
-                } else if rate && point.rate == nil {
-                    Text(strings.performanceRateReason(point.rateMissingReason, rated: point.ratedDays, total: point.totalDays))
-                        .font(.caption).foregroundStyle(.secondary)
-                } else if point.status != "ok" {
-                    Text(strings.text(.partial)).font(.caption).foregroundStyle(.secondary)
-                }
-            }
+    private func trendAmount(_ point: ReturnAnalysisTrendResult.Point) -> Money? {
+        guard point.valuationMissing != true else { return nil }
+        return display == "cumulative_amount" ? point.value : point.amount
+    }
+
+    private func quality(_ point: ReturnAnalysisTrendResult.Point, rate: Bool) -> String {
+        if point.valuationMissing == true { return strings.performance("rateReason.valuation_missing") }
+        if rate && point.rate == nil {
+            return strings.performanceRateReason(point.rateMissingReason, rated: point.ratedDays, total: point.totalDays)
         }
-        .padding(.vertical, 5)
-        .contentShape(Rectangle())
+        return strings.text((point.status == "ok" ? ChartValueState.verified : .partial).label)
     }
 
     private func points(_ values: [ReturnAnalysisTrendResult.Point]) -> [DailyChartPoint] {

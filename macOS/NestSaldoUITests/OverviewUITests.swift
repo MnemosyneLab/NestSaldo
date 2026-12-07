@@ -132,6 +132,11 @@ final class OverviewUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["catalog-sankey-chart"].firstMatch.exists)
         XCTAssertFalse(app.disclosureTriangles["overview-allocation-toggle"].exists)
         expandOverviewSection(app, "overview-allocation-paths")
+        let paths = app.descendants(matching: .any)["overview-allocation-path-table"].firstMatch
+        XCTAssertTrue(paths.waitForExistence(timeout: 5))
+        for heading in ["Account", "Asset class", "Institution", "Amount"] {
+            XCTAssertTrue(paths.buttons[heading].exists, "Missing account paths column: \(heading)")
+        }
         for path in result.assetComposition.paths {
             XCTAssertEqual(path.accountName, "Savings")
             let id = "composition-\(path.accountId)-\(path.assetClass)"
@@ -141,6 +146,17 @@ final class OverviewUITests: XCTestCase {
         }
         XCTAssertGreaterThan(app.windows.firstMatch.frame.width, 800)
         try assertCapturedWindow()
+
+        let firstPath = try XCTUnwrap(result.assetComposition.paths.first)
+        let account = paths.buttons["composition-\(firstPath.accountId)-\(firstPath.assetClass)"]
+        let scroller = app.scrollViews["overview-scroll"]
+        for _ in 0..<5 where !account.isHittable {
+            scroller.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.78))
+                .scroll(byDeltaX: 0, deltaY: -180)
+        }
+        XCTAssertTrue(account.isHittable)
+        account.click()
+        XCTAssertTrue(app.buttons["sidebar-accounts"].wait(for: \.isSelected, toEqual: true, timeout: 5))
     }
 
     @MainActor

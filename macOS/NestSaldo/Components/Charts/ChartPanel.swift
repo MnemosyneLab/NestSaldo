@@ -46,7 +46,6 @@ struct ChartPanel<Plot: View>: View {
     var amountHeading: String? = nil
     var dataColumns: [ChartDataColumn] = []
     var headerControls: AnyView? = nil
-    var expandsDataTable = false
     var canCopyData: () -> Bool = { true }
     @ViewBuilder var plot: (Binding<String?>) -> Plot
 
@@ -75,7 +74,7 @@ struct ChartPanel<Plot: View>: View {
                     DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: suppliedDisclosure ?? $showsData) {
                         FinancialChartDataTable(rows: rows, strings: strings, suppliedSelection: selection,
                                                 itemHeading: itemHeading, amountHeading: amountHeading,
-                                                dataColumns: dataColumns, expandsToFit: expandsDataTable,
+                                                dataColumns: dataColumns,
                                                 canCopyData: canCopyData)
                     }
                     .disclosureIdentifier("chart-data-toggle")
@@ -99,58 +98,37 @@ struct FinancialChartDataTable: View {
     var amountHeading: String? = nil
     var dataColumns: [ChartDataColumn] = []
     var colorBySign: (FinancialChartRow) -> Bool = { _ in false }
-    var expandsToFit = false
+    var expandsToFit = true
     var canCopyData: () -> Bool = { true }
-    @State private var wideTable = false
     @State private var selectedID: String?
 
     private var selection: Binding<String?> { suppliedSelection ?? $selectedID }
 
-    private var tableHeight: CGFloat {
-        // The full-height table uses the native row stride plus room for the header and insets.
-        expandsToFit ? CGFloat(rows.count * 24 + 36) : min(240, CGFloat(rows.count * 26 + 32))
-    }
-
     var body: some View {
-        let hasDataColumns = !dataColumns.isEmpty
-        return Table(rows, selection: selection) {
-            TableColumn(itemHeading ?? strings.catalog("catalog.charts.item")) { row in
-                Text(row.label)
-                    .accessibilityIdentifier("chart-row-" + row.id)
-            }.width(min: 80, ideal: 100)
-            TableColumn(amountHeading ?? strings.catalog("catalog.charts.value")) { row in
-                Text(amount(row)).monospacedDigit()
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .help(row.amount?.exactDescription ?? row.percentage ?? amount(row))
-                    .financialValueTone(colorBySign(row) ? MoneyText.changeTone(for: row.percentage ?? row.amount?.amount) : nil)
-                    .accessibilityIdentifier("chart-value-" + row.id)
-            }.width(min: 78, ideal: 108)
-            TableColumnForEach(wideTable ? Array(dataColumns.enumerated()) : [], id: \.offset) { _, column in
-                TableColumn(column.title) { row in
-                    Text(column.values[row.id] ?? strings.text(.notAvailableMark))
-                        .monospacedDigit()
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                }.width(min: 100, ideal: 115)
+        let item = itemHeading ?? strings.catalog("catalog.charts.item")
+        let value = amountHeading ?? strings.catalog("catalog.charts.value")
+        let quality = strings.catalog("catalog.charts.quality")
+        let columns: [LedgerDataColumn<FinancialChartRow>] = [
+            .init(item, text: { $0.label }),
+            .init(value, numeric: true, identifierPrefix: "chart-value-", cell: { row in
+                .init(amount(row), help: row.amount?.exactDescription ?? row.percentage,
+                      tone: colorBySign(row) ? MoneyText.changeTone(for: row.percentage ?? row.amount?.amount) : nil)
+            })
+        ] + dataColumns.map { column in
+            .init(column.title, numeric: true, wideOnly: true, text: { column.values[$0.id] ?? strings.text(.notAvailableMark) })
+        } + [.init(quality, text: { strings.text($0.state.label) })]
+
+        LedgerDataTable(rows: rows, columns: columns, selection: selection, expandsToFit: expandsToFit,
+                        accessibilityID: "chart-data-table", rowIdentifier: { "chart-row-" + $0.id })
+            .chartDataCopy(strings, canCopy: canCopyData) {
+                let selectedRows = rows.filter { $0.id == selection.wrappedValue }
+                let copied = selectedRows.isEmpty ? rows : selectedRows
+                let headings = [item, value] + dataColumns.map(\.title) + [quality]
+                return [headings] + copied.map { row in
+                    [row.label, row.amount?.exactDescription ?? row.percentage ?? amount(row)]
+                        + dataColumns.map { $0.values[row.id] ?? "" } + [strings.text(row.state.label)]
+                }
             }
-            TableColumn(strings.catalog("catalog.charts.quality")) { row in
-                Text(strings.text(row.state.label))
-            }.width(min: 75, ideal: 90)
-        }
-        .frame(height: tableHeight)
-        .scrollDisabled(expandsToFit)
-        .scrollIndicators(expandsToFit ? .hidden : .automatic, axes: .vertical)
-        .onGeometryChange(for: Bool.self) { hasDataColumns && $0.size.width >= 590 } action: { wideTable = $0 }
-        .accessibilityIdentifier("chart-data-table")
-        .chartDataCopy(strings, canCopy: canCopyData) {
-            let selectedRows = rows.filter { $0.id == selection.wrappedValue }
-            let copied = selectedRows.isEmpty ? rows : selectedRows
-            let headings = [itemHeading ?? strings.catalog("catalog.charts.item"),
-                            amountHeading ?? strings.catalog("catalog.charts.value")]
-                + dataColumns.map(\.title) + [strings.catalog("catalog.charts.quality")]
-            return [headings] + copied.map { row in
-                [row.label, row.amount?.exactDescription ?? row.percentage ?? amount(row)] + dataColumns.map { $0.values[row.id] ?? "" } + [strings.text(row.state.label)]
-            }
-        }
     }
 
     private func amount(_ row: FinancialChartRow) -> String {

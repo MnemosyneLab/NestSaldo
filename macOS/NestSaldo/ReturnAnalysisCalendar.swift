@@ -195,21 +195,12 @@ struct ReturnAnalysisCalendar: View {
         let amountHeading = strings.catalog("catalog.calendar.amount")
         let rateHeading = strings.catalog("catalog.calendar.rate")
         let qualityHeading = strings.catalog("catalog.charts.quality")
-        return LazyVStack(spacing: 0) {
-            dataLine(dateHeading, amount: Text(amountHeading), rate: Text(rateHeading), quality: qualityHeading)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 5)
-                .accessibilityAddTraits(.isHeader)
-            Divider()
-            AlternatingRows(rows) { row in
-                dataLine(row.date, amount: dataValue(row.amount), rate: dataValue(row.rate), quality: strings.text(row.amount.state.label))
-                    .accessibilityIdentifier("chart-row-" + row.id)
-            }
-        }
-        .padding(.top, 6)
-        .textSelection(.enabled)
-        .accessibilityIdentifier("chart-data-table")
+        return LedgerDataTable(rows: rows, columns: [
+            .init(dateHeading, text: { $0.date }),
+            .init(amountHeading, numeric: true, cell: { dataValue($0.amount) }),
+            .init(rateHeading, numeric: true, cell: { dataValue($0.rate) }),
+            .init(qualityHeading, text: { strings.text($0.amount.state.label) })
+        ], accessibilityID: "chart-data-table", rowIdentifier: { "chart-row-" + $0.id })
         .chartDataCopy(strings) {
             [[dateHeading, amountHeading, rateHeading, qualityHeading]] + rows.map { row in
                 let rate = row.rate.percentage.map { (row.rate.state == .provisional ? "≈ " : "") + $0 }
@@ -224,23 +215,12 @@ struct ReturnAnalysisCalendar: View {
         let amount, rate: FinancialChartRow
     }
 
-    private func dataValue(_ row: FinancialChartRow) -> some View {
+    private func dataValue(_ row: FinancialChartRow) -> LedgerDataCell {
         let estimate = row.state == .provisional
-        return Text((estimate ? "≈ " : "") + row.hoverValue(strings)).monospacedDigit()
-            .financialValueTone(MoneyText.changeTone(for: row.percentage ?? row.amount?.amount))
-            .help(estimate ? strings.catalog("catalog.calendar.estimatedRate") :
-                row.amount?.exactDescription ?? row.percentage ?? strings.text(row.state.label))
-    }
-
-    private func dataLine(_ date: String, amount: some View, rate: some View, quality: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(date).frame(maxWidth: .infinity, alignment: .leading)
-            amount.frame(maxWidth: .infinity, alignment: .trailing)
-            rate.frame(maxWidth: .infinity, alignment: .trailing)
-            Text(quality).frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
+        return .init((estimate ? "≈ " : "") + row.hoverValue(strings),
+                     help: estimate ? strings.catalog("catalog.calendar.estimatedRate") :
+                        row.amount?.exactDescription ?? row.percentage ?? strings.text(row.state.label),
+                     tone: MoneyText.changeTone(for: row.percentage ?? row.amount?.amount))
     }
 
     private func observations<T: ReturnAnalysisObservation & Identifiable>(_ items: [T],

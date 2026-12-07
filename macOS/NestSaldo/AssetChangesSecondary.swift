@@ -137,20 +137,18 @@ struct AssetChangesTrendView: View {
         }
         if !timeline.entries.isEmpty {
             DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsData) {
-                LazyVStack(spacing: 0) {
-                    AlternatingRows(timeline.entries) { entry in
-                        if entry.id != timeline.entries.first?.id { Divider().accessibilityHidden(true) }
-                        Button {
-                            selectedPeriod = entry.id
-                        } label: {
-                            entryLabel(entry).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(entry.id == selectedPeriod ? .isSelected : [])
-                        .accessibilityIdentifier("asset-trend-row-" + entry.id)
-                    }
-                }
-                .padding(.top, 7)
+                LedgerDataTable(rows: timeline.entries, columns: [
+                    .init(granularity == "day" ? strings.text(.chartDate) : strings.asset("period"), text: periodLabel),
+                    .init(metricName(metric), numeric: true, cell: { entry in
+                        let value = entry.row.percentage.map { MoneyText.percentage($0, strings: strings) }
+                            ?? strings.assetAmount(entry.row.amount)
+                        let tone = Self.levelMetrics.contains(metric) ? nil
+                            : MoneyText.changeTone(for: entry.row.percentage ?? entry.row.amount?.amount)
+                        return .init(value, help: entry.row.amount?.exactDescription, tone: tone)
+                    }),
+                    .init(strings.catalog("catalog.charts.quality"), text: entryQuality)
+                ], selection: $selectedPeriod, accessibilityID: "asset-trend-data",
+                   rowIdentifier: { "asset-trend-row-" + $0.id })
                 .chartDataCopy(strings) {
                     timeline.entries.map { entry in
                         [entry.row.label, entry.row.hoverValue(strings), strings.text(entry.row.state.label)]
@@ -193,32 +191,11 @@ struct AssetChangesTrendView: View {
         .accessibilityIdentifier("asset-trend-summary")
     }
 
-    private func entryLabel(_ entry: Timeline.Entry) -> some View {
-        let state = entry.row.state
-        let value = entry.row.percentage.map { MoneyText.percentage($0, strings: strings) }
-            ?? strings.assetAmount(entry.row.amount)
-        let tone = Self.levelMetrics.contains(metric) ? nil
-            : MoneyText.changeTone(for: entry.row.percentage ?? entry.row.amount?.amount)
-        let status = state == .verified ? nil : strings.text(state.label)
-        let rated = entry.point.flatMap { point in
-            metric == "return_rate" && point.totalDays > 0
-                ? strings.catalog("catalog.calendar.coverage", strings.count(point.ratedDays), strings.count(point.totalDays))
-                : nil
-        }
-        return HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(periodLabel(entry))
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(value).monospacedDigit()
-                    .help(entry.row.amount.map { $0.amount + " " + $0.currency } ?? value)
-                    .financialValueTone(tone)
-                if let status { Text(status).font(.caption).foregroundStyle(.secondary) }
-                if let rated { Text(rated).font(.caption).foregroundStyle(.secondary) }
-            }
-            .multilineTextAlignment(.trailing)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 6)
+    private func entryQuality(_ entry: Timeline.Entry) -> String {
+        let status = strings.text(entry.row.state.label)
+        guard metric == "return_rate", let point = entry.point, point.totalDays > 0 else { return status }
+        let coverage = strings.catalog("catalog.calendar.coverage", strings.count(point.ratedDays), strings.count(point.totalDays))
+        return strings.text(.joinedDetails, status, coverage)
     }
 
     private func periodLabel(_ entry: Timeline.Entry) -> String {

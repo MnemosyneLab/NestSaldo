@@ -289,31 +289,17 @@ struct OverviewAllocation: View {
     }
 
     private var pathTable: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            AlternatingRows(overview.assetComposition.paths) { path in
-                Button { openAccount(path.accountId) } label: {
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(path.accountName).font(.callout.weight(.medium))
-                            Text(strings.text(.joinedDetails, strings.text(path.classLabel),
-                                              institutionLabel(path.institutionName)))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        .lineLimit(1)
-                        .help(strings.text(.joinedDetails, path.accountName, institutionLabel(path.institutionName)))
-                        Spacer(minLength: 4)
-                        Text(MoneyText.format(path.amount, currency: overview.currency, strings: strings))
-                            .monospacedDigit().fixedSize()
-                        Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("composition-\(path.accountId)-\(path.assetClass)")
-                Divider()
-            }
-        }
+        LedgerDataTable(rows: overview.assetComposition.paths, columns: [
+            .init(strings.text(.genericAccount), text: { $0.accountName }),
+            .init(strings.catalog("catalog.sankey.class"), text: { strings.text($0.classLabel) }),
+            .init(strings.ledger("institution"), text: { institutionLabel($0.institutionName) }),
+            .init(strings.catalog("catalog.overview.composition.amount"), numeric: true, cell: { path in
+                .init(MoneyText.format(path.amount, currency: overview.currency, strings: strings),
+                      help: path.amount + " " + overview.currency)
+            })
+        ], accessibilityID: "overview-allocation-path-table",
+           rowIdentifier: { "composition-\($0.accountId)-\($0.assetClass)" },
+           openRow: { openAccount($0.accountId) })
         .chartDataCopy(strings) {
             overview.assetComposition.paths.map { path in
                 [path.accountName, strings.text(path.classLabel), institutionLabel(path.institutionName),
