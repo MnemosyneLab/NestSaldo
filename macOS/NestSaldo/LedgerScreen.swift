@@ -135,6 +135,7 @@ struct LedgerScreen: View {
 
     @State private var filterDraft = FilterDraft()
     @State private var filtersOpen = false
+    @State private var filterKindsOpen = false
     @State private var filterDatesOpen = false
     @FocusState private var focusedActivity: String?
 
@@ -267,12 +268,15 @@ struct LedgerScreen: View {
         PageFilterButton(strings: strings, count: appliedFilters.count, id: "ledger-filters") {
             filterDraft = FilterDraft(accountID: navigation.accountID, instrumentID: navigation.instrumentID,
                                       kinds: navigation.activityKinds, range: navigation.range)
+            filterKindsOpen = false
             filterDatesOpen = false
             filtersOpen = true
         }
         .popover(isPresented: $filtersOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
-                if let options {
+                if filterKindsOpen, let options {
+                    kindChoices(options.activityKinds)
+                } else if let options {
                     ResponsiveFormRows {
                         VStack(alignment: .leading, spacing: 9) {
                             if !filterDatesOpen {
@@ -293,7 +297,7 @@ struct LedgerScreen: View {
                                            emptySelectionTitle: strings.ledger("allInstruments"))
                                     }
                                 }
-                                kindChoices(options.activityKinds)
+                                kindPicker
                             }
                             if let calendar = options.calendar, let today = calendar.day(options.today) {
                                 let range = LedgerDateRangePicker(title: strings.ledger("date"), selection: $filterDraft.range,
@@ -308,7 +312,7 @@ struct LedgerScreen: View {
                         }
                     }
                 }
-                if !filterDatesOpen {
+                if !filterDatesOpen && !filterKindsOpen {
                     Divider()
                     PageFilterFormActions(strings: strings, cancel: { filtersOpen = false }) {
                         navigation.accountID = filterDraft.accountID
@@ -324,30 +328,56 @@ struct LedgerScreen: View {
         }
     }
 
-    private func kindChoices(_ available: [String]) -> some View {
-        DisclosureGroup {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
-                    Button(strings.ledger("allKinds")) { filterDraft.kinds = [] }
-                        .disabled(filterDraft.kinds.isEmpty)
-                        .accessibilityIdentifier("ledger-filter-kind-all")
-                    ForEach(available + filterDraft.kinds.subtracting(available).sorted(), id: \.self) { kind in
-                        Toggle(strings.ledgerLabel("kind", kind), isOn: Binding(
-                            get: { filterDraft.kinds.contains(kind) },
-                            set: { selected in
-                                if selected { filterDraft.kinds.insert(kind) }
-                                else { filterDraft.kinds.remove(kind) }
-                            }
-                        )).accessibilityIdentifier("ledger-filter-kind-" + kind)
-                    }
+    private var kindPicker: some View {
+        let title = strings.ledger("kind")
+        let names = kindNames(filterDraft.kinds)
+        let summary = filterDraft.kinds.count > 1
+            ? strings.ledger("selectedKinds", strings.count(filterDraft.kinds.count)) : names
+        return LabeledContent(title) {
+            Button {
+                filterKindsOpen = true
+            } label: {
+                HStack(spacing: 8) {
+                    Text(summary).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.down").font(.caption).accessibilityHidden(true)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }.frame(maxHeight: 145)
-        } label: {
-            LabeledContent(strings.ledger("kind"), value: kindNames(filterDraft.kinds))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.bordered)
+            .help(names)
+            .accessibilityLabel(title)
+            .accessibilityValue(names)
+            .accessibilityIdentifier("ledger-filter-kind")
         }
-        .disclosureGroupStyle(.automatic)
-        .accessibilityIdentifier("ledger-filter-kind")
+    }
+
+    private func kindChoices(_ available: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(strings.ledger("kind")).font(.headline).accessibilityAddTraits(.isHeader)
+            ForEach(available + filterDraft.kinds.subtracting(available).sorted(), id: \.self) { kind in
+                Toggle(strings.ledgerLabel("kind", kind), isOn: Binding(
+                    get: { filterDraft.kinds.contains(kind) },
+                    set: { selected in
+                        if selected { filterDraft.kinds.insert(kind) }
+                        else { filterDraft.kinds.remove(kind) }
+                    }
+                ))
+                .accessibilityIdentifier("ledger-filter-kind-" + kind)
+            }
+            Divider()
+            HStack {
+                Button(strings.ledger("allKinds")) { filterDraft.kinds = [] }
+                    .disabled(filterDraft.kinds.isEmpty)
+                    .accessibilityIdentifier("ledger-filter-kind-all")
+                Spacer(minLength: 8)
+                Button(strings.ledger("done")) { filterKindsOpen = false }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("ledger-filter-kind-done")
+            }
+        }
+        .toggleStyle(.checkbox)
+        .onExitCommand { filterKindsOpen = false }
     }
 
     private func kindNames(_ kinds: Set<String>) -> String {

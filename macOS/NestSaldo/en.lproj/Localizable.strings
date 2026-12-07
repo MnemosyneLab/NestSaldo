@@ -909,6 +909,7 @@
 "catalog.ledger.instrument" = "Instrument";
 "catalog.ledger.amount" = "Amount";
 "catalog.ledger.allKinds" = "All activity types";
+"catalog.ledger.selectedKinds" = "%1$@ selected";
 "catalog.ledger.allAccounts" = "All accounts";
 "catalog.ledger.allInstruments" = "All instruments";
 "catalog.ledger.loading" = "Loading activities…";

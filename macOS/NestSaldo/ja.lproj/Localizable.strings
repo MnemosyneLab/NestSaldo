@@ -909,6 +909,7 @@
 "catalog.ledger.instrument" = "銘柄";
 "catalog.ledger.amount" = "金額";
 "catalog.ledger.allKinds" = "すべての記録の種類";
+"catalog.ledger.selectedKinds" = "%1$@ 種類を選択済み";
 "catalog.ledger.allAccounts" = "すべての口座";
 "catalog.ledger.allInstruments" = "すべての銘柄";
 "catalog.ledger.loading" = "記録を読み込み中…";

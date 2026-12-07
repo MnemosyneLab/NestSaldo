@@ -52,6 +52,11 @@ isolated file paths and writes enabled case captures to `"$qa_run/screenshots"`.
 
 Keep QA files under `.local/` and generated build output under `.build/`.
 
+For the ledger activity type filter, use the complete fixture. Open Filters,
+choose two types, click Done, then Apply and check both names on the filter
+chip. Reopen the picker and choose All activity types. Cancel the filter
+edit and check that the chip remains. Repeat and Apply to clear the chip.
+
 ## Isolated component tests
 
 The native UI runner selects one synthetic fixture per test in Debug QA builds.

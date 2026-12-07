@@ -909,6 +909,7 @@
 "catalog.ledger.instrument" = "標的";
 "catalog.ledger.amount" = "金額";
 "catalog.ledger.allKinds" = "所有紀錄類型";
+"catalog.ledger.selectedKinds" = "已選 %1$@ 種";
 "catalog.ledger.allAccounts" = "所有帳戶";
 "catalog.ledger.allInstruments" = "所有標的";
 "catalog.ledger.loading" = "正在載入帳務紀錄…";
