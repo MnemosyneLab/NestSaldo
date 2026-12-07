@@ -1013,8 +1013,8 @@
 "catalog.ledger.reason.gift" = "贈与";
 "catalog.ledger.reason.other" = "その他";
 "catalog.ledger.reason.expense" = "支出";
-"catalog.ledger.reason.card_purchase" = "カード利用";
-"catalog.ledger.reason.card_refund" = "カード返金";
+"catalog.ledger.reason.card_purchase" = "クレジットカード利用";
+"catalog.ledger.reason.card_refund" = "クレジットカード返金";
 "catalog.ledger.reason.fee" = "手数料";
 "catalog.ledger.reason.tax" = "税金";
 "catalog.ledger.reason.reconciliation" = "照合";

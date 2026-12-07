@@ -1013,8 +1013,8 @@
 "catalog.ledger.reason.gift" = "Gift";
 "catalog.ledger.reason.other" = "Other";
 "catalog.ledger.reason.expense" = "Expense";
-"catalog.ledger.reason.card_purchase" = "Card purchase";
-"catalog.ledger.reason.card_refund" = "Card refund";
+"catalog.ledger.reason.card_purchase" = "Credit card purchase";
+"catalog.ledger.reason.card_refund" = "Credit card refund";
 "catalog.ledger.reason.fee" = "Fee";
 "catalog.ledger.reason.tax" = "Tax";
 "catalog.ledger.reason.reconciliation" = "Reconciliation";

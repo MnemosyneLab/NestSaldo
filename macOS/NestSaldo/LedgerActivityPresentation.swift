@@ -58,7 +58,8 @@ struct LedgerActivityPresentation {
     }
 
     var title: String {
-        liabilityReconciliation.map(reconciliationTitle) ?? strings.ledgerLabel("kind", activity.kind)
+        if let card = activity.cardTransaction { return strings.ledgerLabel("reason", card.rawValue) }
+        return liabilityReconciliation.map(reconciliationTitle) ?? strings.ledgerLabel("kind", activity.kind)
     }
 
     var artwork: String {
@@ -66,12 +67,18 @@ struct LedgerActivityPresentation {
     }
 
     func effectAmount(_ effect: LedgerEffect) -> (value: String, exact: String)? {
+        guard let amount = effect.money else { return nil }
+        let delta: Money
         if let adjustment = liabilityReconciliation, adjustment.effect.id == effect.id {
-            let delta = adjustment.delta
-            let prefix = adjustment.direction > 0 ? "+" : ""
-            return (MoneyText.audit(delta, strings: strings, signed: true), prefix + delta.exactDescription)
+            delta = adjustment.delta
+        } else if let card = activity.cardTransaction, effect.target == "account_value",
+                  ["amount", "debt"].contains(effect.role) {
+            delta = amount.signedAccountValue(liability: card == .purchase)
+        } else {
+            return (amount.display(strings), amount.exactDescription)
         }
-        return effect.money.map { ($0.display(strings), $0.exactDescription) }
+        let prefix = MoneyText.direction(of: delta.amount) > 0 ? "+" : ""
+        return (MoneyText.audit(delta, strings: strings, signed: true), prefix + delta.exactDescription)
     }
 
     func resultingBalance(_ endpoint: LedgerEndpoint) -> Money? {

@@ -40,26 +40,39 @@ final class LedgerPageStateTests: XCTestCase {
         XCTAssertEqual(chinese.sentence, "将US$\u{00A0}12.3456从Checking转入Savings（手续费 US$\u{00A0}0.0101）")
     }
 
-    func testCardPurchaseAndRefundKeepTheirNarrativesAndSignTheirBalances() throws {
+    func testCardPurchaseAndRefundKeepTheirNarrativesAndSignTheirChangesAndBalances() throws {
         var names = LedgerActivityNames()
         names.accounts["card"] = "QA Card"
         names.liabilities = ["card"]
         names.creditCards = ["card"]
-        for (kind, reason, direction, classification, balance, sentence) in [
-            ("cash_in", "card_purchase", "added", "external_outflow", "18", "Paid US$\u{00A0}9.00 with QA Card"),
-            ("cash_out", "card_refund", "removed", "external_inflow", "9", "Received a refund of US$\u{00A0}9.00 on QA Card"),
+        for (kind, reason, direction, classification, amount, balance) in [
+            ("cash_in", "card_purchase", "added", "external_outflow", "20", "143.4567"),
+            ("cash_out", "card_refund", "removed", "external_inflow", "10", "133.4567"),
         ] {
+            let purchase = reason == "card_purchase"
             let record = try activity("card", date: "2026-12-04", kind: kind, reason: reason, effects: """
                 [{"id":"card-effect","role":"amount","direction":"\(direction)","target":"account_value",
-                  "classification":"\(classification)","accountId":"card","money":{"amount":"9","currency":"USD"}}]
+                  "classification":"\(classification)","accountId":"card","money":{"amount":"\(amount)","currency":"USD"}}]
                 """, resulting: """
                 [{"target":"account_value","name":"QA Card","accountId":"card","amount":"\(balance)","currency":"USD"}]
                 """)
             let presentation = LedgerActivityPresentation(activity: record, names: names, strings: .init(.english))
-            XCTAssertEqual(presentation.sentence, sentence)
+            XCTAssertEqual(presentation.sentence, purchase ? "Paid US$\u{00A0}20.00 with QA Card" : "Received a refund of US$\u{00A0}10.00 on QA Card")
+            XCTAssertEqual(presentation.title, purchase ? "Credit card purchase" : "Credit card refund")
+            XCTAssertEqual(presentation.artwork, purchase ? "LedgerAction-debt_draw" : "LedgerAction-debt_payment")
             XCTAssertNil(presentation.reason)
-            XCTAssertEqual(presentation.effectAmount(record.effects[0])?.exact, "9 USD")
+            XCTAssertEqual(presentation.effectAmount(record.effects[0])?.exact, purchase ? "-20 USD" : "+10 USD")
+            XCTAssertEqual(presentation.effectAmount(record.effects[0])?.value, purchase ? "−US$\u{00A0}20.00" : "+US$\u{00A0}10.00")
             XCTAssertEqual(record.resulting?.first.flatMap(presentation.resultingBalance)?.amount, "-" + balance)
+            XCTAssertEqual(record.kind, kind)
+            for (language, title) in [
+                (AppLanguage.simplifiedChinese, purchase ? "信用卡消费" : "信用卡退款"),
+                (.traditionalChinese, purchase ? "信用卡消費" : "信用卡退款"),
+                (.japanese, purchase ? "クレジットカード利用" : "クレジットカード返金"),
+            ] {
+                let localized = LedgerActivityPresentation(activity: record, names: names, strings: .init(language))
+                XCTAssertEqual(localized.title, title)
+            }
         }
     }
 

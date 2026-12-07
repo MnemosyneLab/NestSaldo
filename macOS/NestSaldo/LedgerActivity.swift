@@ -1,6 +1,11 @@
 import Foundation
 
 struct LedgerActivity: Decodable, Identifiable, Sendable {
+    enum CardTransaction: String {
+        case purchase = "card_purchase"
+        case refund = "card_refund"
+    }
+
     struct Trade: Decodable, Sendable {
         let instrumentId, quantity: String
         let gross: Money
@@ -28,6 +33,11 @@ struct LedgerActivity: Decodable, Identifiable, Sendable {
 
     var isReversal: Bool {
         kind == "reversal" || reversesActivityId != nil || productContext?.purpose == "reversal"
+    }
+
+    var cardTransaction: CardTransaction? {
+        guard !isReversal, productContext == nil else { return nil }
+        return CardTransaction(rawValue: reason)
     }
 
     static func days(_ activities: [Self]) -> [(date: String, activities: [Self])] {
@@ -60,6 +70,8 @@ enum LedgerActivityArtwork {
         let artwork: String
         if activity.isReversal {
             artwork = "reversal"
+        } else if let card = activity.cardTransaction {
+            artwork = card == .purchase ? "debt_draw" : "debt_payment"
         } else if let liabilityChange {
             switch liabilityChange {
             case ..<0: artwork = "debt_draw"

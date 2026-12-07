@@ -553,7 +553,8 @@ struct LedgerScreen: View {
         let activity = selection.activity
         let presentation = LedgerActivityPresentation(activity: activity, names: LedgerActivityNames(options), strings: strings)
         let dates = strings.withTimeZone(ledgerTimeZone)
-        PageHeader(title: presentation.title) {
+        PageHeader(title: presentation.title,
+                   artwork: activity.cardTransaction == nil ? nil : .catalogArtwork(presentation.artwork)) {
             if selection.undoEligible || selection.fixDraft != nil || selection.repeatDraft != nil {
                 Menu {
                     if let draft = selection.fixDraft, selection.fixEligible {
