@@ -41,7 +41,7 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 		return Evidence{}, fmt.Errorf("an absolute path to a new QA directory is required")
 	}
 	switch scenario {
-	case "complete", "partial", "composition", "empty", "accounts-empty", "activity-page", "activity-funding", "investment-trades",
+	case "complete", "partial", "composition", "asset-chart-layout", "empty", "accounts-empty", "activity-page", "activity-funding", "investment-trades",
 		"maintenance-manual", "maintenance-blocked", "maintenance-snapshot", "maintenance-scroll", "wealth-boundary", "asset-changes", "asset-changes-balanced":
 	default:
 		return Evidence{}, fmt.Errorf("unknown native QA scenario %q", scenario)
@@ -84,7 +84,7 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 		}); err != nil {
 			return Evidence{}, err
 		}
-	case "complete", "partial", "composition", "activity-page", "activity-funding", "investment-trades",
+	case "complete", "partial", "composition", "asset-chart-layout", "activity-page", "activity-funding", "investment-trades",
 		"maintenance-manual", "maintenance-blocked", "maintenance-snapshot", "maintenance-scroll":
 		if err := populate(ctx, app, scenario, now); err != nil {
 			return Evidence{}, err
@@ -200,13 +200,16 @@ func populate(ctx context.Context, app *application.Service, scenario string, no
 	if _, err := testfixture.AppendAccountCashValue(app, ctx, mixed, "40", "CNY", opening.Format(time.RFC3339)); err != nil {
 		return err
 	}
-	addStock := func(name, source string) (domain.InstrumentID, domain.HoldingID, error) {
-		stock, err := testfixture.CreateInstrument(app, ctx, application.InstrumentInput{Name: name, Type: "stock", QuoteCurrency: "CNY", QuoteSource: source})
+	addHolding := func(name, kind, source string) (domain.InstrumentID, domain.HoldingID, error) {
+		stock, err := testfixture.CreateInstrument(app, ctx, application.InstrumentInput{Name: name, Type: kind, QuoteCurrency: "CNY", QuoteSource: source})
 		if err != nil {
 			return "", "", err
 		}
 		holding, err := testfixture.CreateHolding(app, ctx, application.HoldingInput{AccountID: mixed.String(), InstrumentID: stock.ID.String(), Quantity: "1", UnitCost: "1"})
 		return stock.ID, holding.ID, err
+	}
+	addStock := func(name, source string) (domain.InstrumentID, domain.HoldingID, error) {
+		return addHolding(name, "stock", source)
 	}
 	first, firstHolding, err := addStock("Synthetic Equity A", "manual")
 	if err != nil {
@@ -224,7 +227,33 @@ func populate(ctx context.Context, app *application.Service, scenario string, no
 			return err
 		}
 	}
-	if _, err := testfixture.CaptureSyntheticOriginWithCosts(app, ctx, "UTC", map[domain.HoldingID]string{firstHolding: "1", secondHolding: "1"}); err != nil {
+	costs := map[domain.HoldingID]string{firstHolding: "1", secondHolding: "1"}
+	type fixtureQuote struct {
+		instrument domain.InstrumentID
+		price      string
+	}
+	var layoutQuotes []fixtureQuote
+	if scenario == "asset-chart-layout" {
+		for _, asset := range []struct{ name, kind, price string }{
+			{"合成全球多元资产配置长期指数基金测试", "etf", "720"},
+			{"Synthetic International Diversified Income Allocation Fund", "mutual_fund", "380"},
+			{"Synthetic Digital Asset", "crypto", "220"},
+			{"Synthetic Government Bond", "bond", "145"},
+			{"Synthetic Gold", "precious_metal", "100"},
+			{"Synthetic Fixed-Term Product", "bank_investment_product", "64"},
+			{"Synthetic Other Position", "other", "26"},
+			{"SyntheticEqualWeightEquityPosition", "stock", "40"},
+			{"Synthetic Tiny Position", "stock", "0.25"},
+		} {
+			instrument, holding, err := addHolding(asset.name, asset.kind, "manual")
+			if err != nil {
+				return err
+			}
+			costs[holding] = "1"
+			layoutQuotes = append(layoutQuotes, fixtureQuote{instrument, asset.price})
+		}
+	}
+	if _, err := testfixture.CaptureSyntheticOriginWithCosts(app, ctx, "UTC", costs); err != nil {
 		return err
 	}
 	testfixture.SetClock(app, func() time.Time { return now })
@@ -241,6 +270,11 @@ func populate(ctx context.Context, app *application.Service, scenario string, no
 			return err
 		}
 		if _, err := app.AppendManualInstrumentQuote(ctx, second, "40", date, false); err != nil {
+			return err
+		}
+	}
+	for _, quote := range layoutQuotes {
+		if _, err := app.AppendManualInstrumentQuote(ctx, quote.instrument, quote.price, opening.Format(time.DateOnly), false); err != nil {
 			return err
 		}
 	}

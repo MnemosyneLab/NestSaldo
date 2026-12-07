@@ -198,3 +198,64 @@ func sortCompositionItems(items []domain.AccountCompositionItem) {
 		return left.Key < right.Key
 	})
 }
+
+// AccountCompositionChart describes the positive rows folded into the native
+// account donut's Other slice. The full partitions and their shares stay intact.
+type AccountCompositionChart struct {
+	ByType   *AccountCompositionChartRemainder `json:"byType,omitempty"`
+	ByDetail *AccountCompositionChartRemainder `json:"byDetail,omitempty"`
+}
+
+type AccountCompositionChartRemainder struct {
+	Keys         []string `json:"keys"`
+	AmountExact  string   `json:"amountExact"`
+	ShareBPS     int      `json:"shareBps"`
+	MissingCount int      `json:"missingCount"`
+}
+
+func NativeAccountCompositionChart(composition *domain.AccountComposition) (*AccountCompositionChart, error) {
+	if composition == nil || (composition.Status != "ready" && composition.Status != "partial") {
+		return nil, nil
+	}
+	byType, err := accountCompositionChartRemainder(composition.Types)
+	if err != nil {
+		return nil, err
+	}
+	byDetail, err := accountCompositionChartRemainder(composition.Details)
+	if err != nil || (byType == nil && byDetail == nil) {
+		return nil, err
+	}
+	return &AccountCompositionChart{ByType: byType, ByDetail: byDetail}, nil
+}
+
+func accountCompositionChartRemainder(ranked []domain.AccountCompositionItem) (*AccountCompositionChartRemainder, error) {
+	const visible = 7
+	if len(ranked) <= visible {
+		return nil, nil
+	}
+	// Both canonical partitions are already sorted by exact amount, then key.
+	// Only positive rows form slices, so a zero or unavailable row ends the scan.
+	var result AccountCompositionChartRemainder
+	total := decimal.Zero
+	for _, row := range ranked[visible:] {
+		if row.BaseAmountExact == "" {
+			break
+		}
+		amount, err := decimal.NewFromString(row.BaseAmountExact)
+		if err != nil {
+			return nil, &domain.Error{Code: domain.ErrIntegrity, Field: "amount", Message: "stored valuation amount is invalid"}
+		}
+		if !amount.IsPositive() {
+			break
+		}
+		total = total.Add(amount)
+		result.Keys = append(result.Keys, row.Key)
+		result.ShareBPS += row.ShareBPS
+		result.MissingCount += row.MissingCount
+	}
+	if len(result.Keys) == 0 {
+		return nil, nil
+	}
+	result.AmountExact = total.String()
+	return &result, nil
+}

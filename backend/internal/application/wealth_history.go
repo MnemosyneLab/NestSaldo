@@ -133,6 +133,10 @@ func (s *Service) CurrentWealthHistory(ctx context.Context) (HistoricalOverviewR
 	if err != nil {
 		return HistoricalOverviewResult{}, err
 	}
+	state.AssetConcentration, err = projectWealthConcentration(rows)
+	if err != nil {
+		return HistoricalOverviewResult{}, err
+	}
 	return HistoricalOverviewResult{Timezone: calendar.Timezone, OriginDate: calendar.OriginDate, LastClosedDate: calendar.LastClosedDate,
 		CapturedAt: now.UTC().Format(time.RFC3339Nano), InputGeneration: batch.InputGeneration, ResolverPolicy: domain.MarketDataResolverPolicy,
 		Left: state, Rows: alignHistoricalOverview(rows, nil, false), Categories: []HistoricalCategoryComparison{}}, nil
@@ -157,6 +161,10 @@ func (s *Service) ReadWealthHistory(ctx context.Context, date, compareTo string)
 				return err
 			}
 			side.Date = cutoff.In(location).Format(time.DateOnly)
+		}
+		overview.Left.AssetConcentration, err = projectWealthConcentration(overview.Rows)
+		if err != nil {
+			return err
 		}
 		result.HistoricalOverviewResult = overview
 		origin, err := s.HistoryOrigin(ctx)

@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/account"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/analysis"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/portfolio"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
 )
@@ -188,6 +190,25 @@ func TestAssetChangesSyntheticAttribution(t *testing.T) {
 				change.Summary.Change == nil || change.Summary.Change.Amount != "70" || change.Summary.Change.Currency != "CNY" {
 				t.Fatalf("unexpected Go boundaries or coverage: %+v", change)
 			}
+			db, err := sqlite.Open(seed.Database)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			app := application.NewService(sqlite.NewRepository(db))
+			app.SetClock(func() time.Time { return now })
+			structure, err := analysis.NewService(app).NativeAssetStructure(t.Context(), analysis.NativeAssetStructureRequest{
+				Query: analysis.AnalysisQueryRequest{From: e.From, To: e.To, IncludeCash: true, Valuation: "native"}, Granularity: "day",
+			})
+			if err != nil || structure.Currency != "CNY" || len(structure.Points) != 4 {
+				t.Fatalf("structure API: %+v, %v", structure, err)
+			}
+			last := structure.Points[3]
+			if last.Positive != change.Summary.EndingValue.Amount || last.Date != e.To || last.Quality != "verified" || len(last.Assets) != 2 ||
+				last.Assets[0].Key != "cash" || last.Assets[0].Amount != "126" || last.Assets[1].Key != "stock" || last.Assets[1].Amount != "144" {
+				t.Fatalf("structure counted a transfer twice or diverged from Assets: %+v", last)
+			}
+
 			want := map[string]string{"external_flow": "20", "price_change": "20", "fx_impact": "34", "fee": "-1"}
 			if scenario == "asset-changes-balanced" {
 				if e.ConversionID == "" {
@@ -210,5 +231,52 @@ func TestAssetChangesSyntheticAttribution(t *testing.T) {
 				t.Fatalf("flat period did not yield an observed zero: %+v", e.Zero)
 			}
 		})
+	}
+}
+
+func TestAssetChartLayoutFixtureHasBothRemaindersAndVariedHistoricalTiles(t *testing.T) {
+	now := time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC)
+	seed, err := Seed(t.Context(), filepath.Join(t.TempDir(), "ledger"), "asset-chart-layout", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sqlite.OpenReadOnlyForVerify(seed.Database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	app := application.NewService(sqlite.NewRepository(db))
+	app.SetClock(func() time.Time { return now })
+	broker := ""
+	for _, path := range seed.Overview.AssetComposition.Paths {
+		if path.InstitutionName == "Broker A" {
+			broker = path.AccountID
+			break
+		}
+	}
+	if broker == "" {
+		t.Fatal("missing chart fixture brokerage")
+	}
+	detail, err := account.NewService(app).Detail(t.Context(), broker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail.Valuation == nil || detail.Valuation.Composition == nil || detail.CompositionChart == nil {
+		t.Fatalf("missing account chart data: %+v", detail)
+	}
+	composition, chart := detail.Valuation.Composition, detail.CompositionChart
+	if composition.TotalExact != "1795.25" || len(composition.Details) != 12 || len(composition.Types) != 9 ||
+		chart.ByType == nil || chart.ByType.AmountExact != "66" || len(chart.ByType.Keys) != 2 ||
+		chart.ByDetail == nil || chart.ByDetail.AmountExact != "126.25" || len(chart.ByDetail.Keys) != 5 {
+		t.Fatalf("unexpected layout fixture composition: total %s, chart %+v", composition.TotalExact, chart)
+	}
+	history, err := app.ReadWealthHistory(t.Context(), "2026-11-30", "2026-11-29")
+	if err != nil || history.Left.AssetConcentration == nil || history.Right == nil {
+		t.Fatalf("missing historical treemap fixture: %+v, %v", history, err)
+	}
+	assets := history.Left.AssetConcentration.Assets
+	if history.Left.AssetConcentration.Positive != "1815.25" || len(assets) != 14 ||
+		assets[0].Amount != "720" || assets[len(assets)-2].Amount != "0.25" || assets[len(assets)-1].Amount != "0" {
+		t.Fatalf("unexpected asset tiles: %+v", assets)
 	}
 }

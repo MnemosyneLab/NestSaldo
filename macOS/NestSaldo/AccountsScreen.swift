@@ -559,7 +559,11 @@ struct AccountsScreen: View {
                                        strings: strings, didChange: refreshAccount, openWorkspace: openReconciliation)
                 .id("account-reconciliation-" + account.id)
         }
-        compositionPanel(detail.valuation?.composition)
+        if let composition = detail.valuation?.composition, composition.status != "unsupported" {
+            AccountCompositionPanel(composition: composition, chart: detail.compositionChart,
+                                    valuationDate: detail.valuationDate, strings: strings)
+                .id("account-composition-" + account.id)
+        }
         if !detail.cashBalances.isEmpty {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 9) {
@@ -709,27 +713,6 @@ struct AccountsScreen: View {
             } else {
                 ProgressView().controlSize(.small)
             }
-        }
-    }
-
-    @ViewBuilder private func compositionPanel(_ composition: LedgerAccountValuation.Composition?) -> some View {
-        if let composition, ["ready", "partial", "unavailable"].contains(composition.status), !composition.types.isEmpty {
-            SectionPanel {
-                VStack(alignment: .leading, spacing: 9) {
-                    Text(strings.account("composition")).font(.headline)
-                    AlternatingRows(composition.types) { row in
-                        let name = switch row.typeKey {
-                        case "cash": strings.account("cashBalances")
-                        case "cash_like": strings.account("cashLike")
-                        case "unknown": strings.investment("type.other")
-                        default: strings.investment("type." + row.typeKey)
-                        }
-                        amountRow(name, amount: row.baseAmount, partial: row.missingCount > 0)
-                    }
-                }
-            }
-            .id("account-composition")
-            .accessibilityIdentifier("account-composition")
         }
     }
 
@@ -926,5 +909,118 @@ struct AccountsScreen: View {
                 archiveIssue = strings.account("archive.failed")
             }
         }
+    }
+}
+
+private struct AccountCompositionPanel: View {
+    enum Grouping: String, CaseIterable { case type, detail }
+
+    let composition: LedgerAccountValuation.Composition
+    let chart: AccountCompositionChart?
+    let valuationDate: String?
+    let strings: AppLocalization
+    @State private var grouping = Grouping.type
+    @State private var selection: String?
+
+    var body: some View {
+        let items = grouping == .type ? composition.types : composition.details
+        let rows = items.map(row)
+        let remainder = grouping == .type ? chart?.byType : chart?.byDetail
+        let folded = Set(remainder?.keys ?? [])
+        let other = remainder.map { item in
+            FinancialChartRow(id: "account-composition:chart-other", label: strings.account("composition.other"),
+                              amount: Money(amount: item.amountExact, currency: composition.currency),
+                              state: item.missingCount > 0 ? .partial : .verified,
+                              shareRatio: shareRatio(item.shareBps), shareBps: item.shareBps)
+        }
+        let plottedRows = rows.filter { !folded.contains($0.id) } + [other].compactMap { $0 }
+        ChartPanel(title: strings.account("composition"), subtitle: valuationDate.map(strings.civilDate),
+                   rows: rows, strings: strings,
+                   suppliedSelection: $selection, dataColumns: columns(items), headerControls: AnyView(picker)) { selection in
+            VStack(alignment: .leading, spacing: 8) {
+                if let total = composition.totalExact {
+                    let title = composition.complete ? strings.account("convertedValue") : strings.text(.knownAmount)
+                    LabeledContent(title, value: MoneyText.format(total, currency: composition.currency, strings: strings))
+                        .font(.callout).monospacedDigit()
+                }
+                if composition.missingCount > 0 {
+                    Label(strings.account("composition.missing", strings.count(composition.missingCount)),
+                          systemImage: "exclamationmark.circle")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if composition.canPlot {
+                    Text(strings.account("composition.basis")).font(.caption).foregroundStyle(.secondary)
+                    CategoryDonutChart(rows: plottedRows, side: .assets, strings: strings, selection: Binding {
+                        if let id = selection.wrappedValue, folded.contains(id) { return other?.id }
+                        return selection.wrappedValue
+                    } set: { selection.wrappedValue = $0 })
+                    if other != nil {
+                        Text(strings.account("composition.otherHint")).font(.caption).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text(strings.account("composition.state." + composition.status))
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                if let id = selection.wrappedValue, let row = rows.first(where: { $0.id == id }) ?? (other?.id == id ? other : nil) {
+                    let values = [row.hoverValue(strings), row.shareBps.map { MoneyText.basisPoints($0, strings: strings) },
+                                  row.qualityText(strings)].compactMap { $0 }
+                    LabeledContent(row.label, value: values.joined(separator: " · "))
+                        .font(.caption).monospacedDigit()
+                }
+            }
+        }
+        .onChange(of: grouping) { selection = nil }
+        .onChange(of: other?.id) { previous, current in
+            if current == nil, selection == previous { selection = nil }
+        }
+        .accessibilityIdentifier("account-composition")
+    }
+
+    private var picker: some View {
+        GlassSegmentedPicker(title: strings.account("composition"), selection: $grouping,
+                             options: Grouping.allCases, accessibilityID: "account-composition-grouping") {
+            strings.account("composition." + $0.rawValue)
+        }
+    }
+
+    private func row(_ item: AccountCompositionItem) -> FinancialChartRow {
+        let label: String
+        if grouping == .detail {
+            label = item.typeKey == "cash" ? strings.history("currencyCash", item.label) : (item.identityLabel ?? item.label)
+        } else {
+            label = switch item.typeKey {
+            case "cash": strings.account("cashBalances")
+            case "cash_like": strings.account("cashLike")
+            case "unknown": strings.account("composition.unknown")
+            default: strings.investment("type." + item.typeKey)
+            }
+        }
+        let amount = item.baseAmountExact.map { Money(amount: $0, currency: composition.currency) } ?? item.baseAmount
+        let state: ChartValueState = amount == nil ? .missing : item.missingCount > 0 ? .partial : .verified
+        let share = composition.canPlot && amount != nil ? item.shareBps : nil
+        return .init(id: item.id, label: label, amount: amount, state: state,
+                     shareRatio: share.map(shareRatio), shareBps: share)
+    }
+
+    private func shareRatio(_ basisPoints: Int) -> String {
+        NSDecimalNumber(decimal: Decimal(basisPoints) / 10_000).stringValue
+    }
+
+    private func columns(_ items: [AccountCompositionItem]) -> [ChartDataColumn] {
+        let shares = items.compactMap { item -> (String, String)? in
+            guard let bps = row(item).shareBps else { return nil }
+            return (item.id, MoneyText.basisPoints(bps, strings: strings))
+        }
+        let original = items.compactMap { item -> (String, String)? in
+            guard let amount = item.nativeAmount, let currency = item.nativeCurrency else { return nil }
+            return (item.id, MoneyText.format(amount, currency: currency, strings: strings))
+        }
+        var columns = [ChartDataColumn(title: strings.catalog("catalog.overview.composition.share"),
+                                       values: Dictionary(uniqueKeysWithValues: shares))]
+        if grouping == .detail {
+            columns.append(.init(title: strings.catalog("catalog.assetChanges.nativeCurrency"),
+                                 values: Dictionary(uniqueKeysWithValues: original)))
+        }
+        return columns
     }
 }

@@ -47,7 +47,37 @@ static void *read_while_closing(void *argument) {
     return NULL;
 }
 
+static int check_asset_charts(char **argv) {
+    uint64_t handle = 0;
+    nestsaldo_buffer response = {0};
+    assert(nestsaldo_open_management(NESTSALDO_ABI_VERSION, text(argv[1]), text(argv[2]), &handle, &response) == NESTSALDO_OK);
+    release(&response);
+
+    assert(nestsaldo_account_detail(handle, text(argv[3]), &response) == NESTSALDO_OK);
+    print_json(&response);
+
+    char day_request[100];
+    int day_size = snprintf(day_request, sizeof day_request, "{\"date\":\"%s\",\"compareTo\":\"%s\"}", argv[4], argv[5]);
+    assert(day_size > 0 && (size_t)day_size < sizeof day_request);
+    assert(nestsaldo_wealth_history_overview(handle, text(day_request), &response) == NESTSALDO_OK);
+    print_json(&response);
+
+    char range_request[160];
+    int range_size = snprintf(range_request, sizeof range_request,
+        "{\"query\":{\"from\":\"%s\",\"to\":\"%s\",\"includeCash\":true},\"granularity\":\"day\"}", argv[5], argv[4]);
+    assert(range_size > 0 && (size_t)range_size < sizeof range_request);
+    assert(nestsaldo_asset_changes_structure(handle, text(range_request), &response) == NESTSALDO_OK);
+    print_json(&response);
+    int32_t status = nestsaldo_asset_changes_structure(handle, text("{\"granularity\":\"quarter\"}"), &response);
+    expect_error(status, &response, "validation");
+
+    assert(nestsaldo_close(handle, &response) == NESTSALDO_OK);
+    release(&response);
+    return 0;
+}
+
 int main(int argc, char **argv) {
+    if (argc == 6) return check_asset_charts(argv);
     assert(argc == 3);
     assert(nestsaldo_abi_version() == NESTSALDO_ABI_VERSION);
     nestsaldo_text database = text(argv[1]);

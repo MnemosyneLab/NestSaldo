@@ -70,11 +70,22 @@ func TestWealthHistoryFirstDayAndBookLocalCutoff(t *testing.T) {
 	wantOverviewAmount(t, closed.Left.NetWorth, "12.34")
 	wantOverviewAmount(t, closed.Right.NetWorth, "19.12")
 	wantOverviewAmount(t, closed.Change.NetWorth, "6.78")
+	concentration := closed.Left.AssetConcentration
+	if concentration == nil || concentration.Positive != "12.34" || len(concentration.Leaves) != 1 || concentration.Leaves[0].Account != "Starting cash" {
+		t.Fatalf("closed concentration double-counted or borrowed current cash: %+v", concentration)
+	}
+	next, err := s.ReadWealthHistory(ctx, "2026-08-03", "")
+	if err == nil || next.Left.AssetConcentration != nil {
+		t.Fatal("accepted the current civil date as a stored close")
+	}
 	current, err = s.CurrentWealthHistory(ctx)
 	if err != nil || !current.Left.Current || current.Left.Date != "2026-08-03" {
 		t.Fatalf("current after midnight: %+v %v", current.Left, err)
 	}
 	wantOverviewAmount(t, current.Left.NetWorth, "19.12")
+	if current.Left.AssetConcentration == nil || current.Left.AssetConcentration.Positive != "19.12" {
+		t.Fatalf("explicit current selection did not report current cash: %+v", current.Left.AssetConcentration)
+	}
 	series, err := s.HistoricalOverviewSeries(ctx, "2026-08-02", "2026-08-02")
 	if err != nil || len(series.Points) != 1 || !series.Points[0].Available || series.Points[0].ConnectNetWorth {
 		t.Fatalf("single closed trend day: %+v %v", series.Points, err)

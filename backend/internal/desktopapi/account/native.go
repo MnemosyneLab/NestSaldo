@@ -45,10 +45,11 @@ func fromAccountViews(views []application.AccountView) []ListRowDTO {
 }
 
 type DetailDTO struct {
-	Record        wire.AccountRecordDTO      `json:"record"`
-	Valuation     *wire.AccountValuationDTO  `json:"valuation,omitempty"`
-	CashBalances  []wire.AccountCashValueDTO `json:"cashBalances"`
-	ValuationDate string                     `json:"valuationDate,omitempty"`
+	Record           wire.AccountRecordDTO                `json:"record"`
+	Valuation        *wire.AccountValuationDTO            `json:"valuation,omitempty"`
+	CashBalances     []wire.AccountCashValueDTO           `json:"cashBalances"`
+	ValuationDate    string                               `json:"valuationDate,omitempty"`
+	CompositionChart *application.AccountCompositionChart `json:"compositionChart,omitempty"`
 }
 
 func (s *Service) Detail(ctx context.Context, rawID string) (DetailDTO, error) {
@@ -68,6 +69,10 @@ func (s *Service) Detail(ctx context.Context, rawID string) (DetailDTO, error) {
 	if detail.Valuation != nil {
 		valuation := wire.FromAccountValuation(*detail.Valuation)
 		result.Valuation = &valuation
+		result.CompositionChart, err = application.NativeAccountCompositionChart(detail.Valuation.Composition)
+		if err != nil {
+			return DetailDTO{}, apierror.Wrap(err)
+		}
 	}
 	return result, nil
 }

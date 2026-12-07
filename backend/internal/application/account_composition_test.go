@@ -378,3 +378,57 @@ func TestAccountCompositionTypesUseExactPartitionInsteadOfRoundedDetailShares(t 
 		})
 	}
 }
+
+func TestNativeAccountDonutCapsBothPartitionsAndKeepsExactShares(t *testing.T) {
+	account := compositionFixture()
+	instruments := make(map[domain.InstrumentID]domain.Instrument)
+	for index, kind := range domain.AllInstrumentTypes() {
+		value := fmt.Sprint(20 - index)
+		if index >= 6 {
+			value = "0.333333333333333333"
+		}
+		component := compositionComponent(fmt.Sprintf("%02d", index), value)
+		account.Components = append(account.Components, component)
+		instruments[*component.InstrumentID] = domain.Instrument{ID: *component.InstrumentID, Type: kind}
+	}
+	account.Components = append(account.Components,
+		domain.ValuationComponent{NativeAmount: "4", NativeCurrency: "USD", Available: true, BaseAmountExact: "4"},
+		compositionComponent("missing", ""), compositionComponent("zero", "0"))
+	composition, err := projectAccountComposition(account, instruments, "USD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	chart, err := NativeAccountCompositionChart(&composition)
+	if err != nil || chart == nil || chart.ByType == nil || chart.ByDetail == nil {
+		t.Fatalf("missing native donut partitions: %+v, %v", chart, err)
+	}
+	for _, slice := range []struct {
+		rows      []domain.AccountCompositionItem
+		remainder *AccountCompositionChartRemainder
+	}{
+		{composition.Types, chart.ByType}, {composition.Details, chart.ByDetail},
+	} {
+		if slice.remainder.AmountExact != "0.666666666666666666" || len(slice.remainder.Keys) != 2 ||
+			!reflect.DeepEqual(slice.remainder.Keys, []string{slice.rows[7].Key, slice.rows[8].Key}) {
+			t.Fatalf("exact amount or stable tie order lost: %+v", slice.remainder)
+		}
+		sum := decimal.RequireFromString(slice.remainder.AmountExact)
+		shares := slice.remainder.ShareBPS
+		for _, row := range slice.rows[:7] {
+			sum = sum.Add(decimal.RequireFromString(row.BaseAmountExact))
+			shares += row.ShareBPS
+		}
+		if sum.String() != composition.TotalExact || shares != 10_000 {
+			t.Fatalf("folding changed the known denominator or allocated shares: %s / %d", sum, shares)
+		}
+	}
+	got, err := accountCompositionChartRemainder(append(append([]domain.AccountCompositionItem{}, composition.Details[:7]...), composition.Details[9:]...))
+	if err != nil || got != nil {
+		t.Fatalf("seven positive slices with zero and missing rows must not create Other: %+v, %v", got, err)
+	}
+	composition.Status = "invalid"
+	gotChart, err := NativeAccountCompositionChart(&composition)
+	if err != nil || gotChart != nil {
+		t.Fatalf("invalid signed partition must still suppress the donut: %+v, %v", gotChart, err)
+	}
+}

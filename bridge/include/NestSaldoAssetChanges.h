@@ -14,6 +14,8 @@ int32_t nestsaldo_asset_changes_context(uint64_t session, nestsaldo_buffer *resp
 int32_t nestsaldo_asset_changes_summary(uint64_t session, nestsaldo_text request, nestsaldo_buffer *response);
 int32_t nestsaldo_asset_changes_driver(uint64_t session, nestsaldo_text request, nestsaldo_buffer *response);
 int32_t nestsaldo_asset_changes_trend(uint64_t session, nestsaldo_text request, nestsaldo_buffer *response);
+/* Query plus day/week/month granularity. Returns closing allocations in ledger base currency. */
+int32_t nestsaldo_asset_changes_structure(uint64_t session, nestsaldo_text request, nestsaldo_buffer *response);
 int32_t nestsaldo_asset_changes_categories(uint64_t session, nestsaldo_text request, nestsaldo_buffer *response);
 int32_t nestsaldo_asset_changes_category_detail(uint64_t session, nestsaldo_text request, nestsaldo_buffer *response);
 
