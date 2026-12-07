@@ -126,7 +126,7 @@ struct ThemePalette {
     }
 
     var panelSurface: Color {
-        if theme == .system, !increasedContrast { return Self.color(dark ? 0x182839 : 0xFAFCFB) }
+        if theme == .system, !dark, !increasedContrast { return Self.color(0xFAFCFB) }
         return dark ? Color(nsColor: .controlBackgroundColor).mix(with: .white, by: 0.035)
             : Color(nsColor: .textBackgroundColor)
     }
