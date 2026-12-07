@@ -1,6 +1,11 @@
 import Foundation
 
 struct LedgerActivity: Decodable, Identifiable, Sendable {
+    enum CardTransaction: String {
+        case purchase = "card_purchase"
+        case refund = "card_refund"
+    }
+
     struct Trade: Decodable, Sendable {
         let instrumentId, quantity: String
         let gross: Money
@@ -30,6 +35,11 @@ struct LedgerActivity: Decodable, Identifiable, Sendable {
         kind == "reversal" || reversesActivityId != nil || productContext?.purpose == "reversal"
     }
 
+    var cardTransaction: CardTransaction? {
+        guard !isReversal, productContext == nil else { return nil }
+        return CardTransaction(rawValue: reason)
+    }
+
     static func days(_ activities: [Self]) -> [(date: String, activities: [Self])] {
         let byDate = Dictionary(grouping: activities, by: \.effectiveLocalDate)
         return byDate.keys.sorted(by: >).map { ($0, byDate[$0, default: []]) }
@@ -56,8 +66,21 @@ enum LedgerActivityArtwork {
         "money_removed": "cash_out",
     ]
 
-    static func assetName(for activity: LedgerActivity) -> String {
-        let artwork = activity.isReversal ? "reversal" : artworkByKind[activity.kind] ?? "unknown"
+    static func assetName(for activity: LedgerActivity, liabilityChange: Int? = nil) -> String {
+        let artwork: String
+        if activity.isReversal {
+            artwork = "reversal"
+        } else if let card = activity.cardTransaction {
+            artwork = card == .purchase ? "debt_draw" : "debt_payment"
+        } else if let liabilityChange {
+            switch liabilityChange {
+            case ..<0: artwork = "debt_draw"
+            case 1...: artwork = "debt_payment"
+            default: artwork = "value_update"
+            }
+        } else {
+            artwork = artworkByKind[activity.kind] ?? "unknown"
+        }
         return "LedgerAction-" + artwork
     }
 }

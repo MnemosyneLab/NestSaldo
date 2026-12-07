@@ -840,7 +840,7 @@ struct OverviewScreen: View {
                                 openLedger(item.id, item.effectiveLocalDate, overview.valuationTimezone)
                             } label: {
                                 HStack(spacing: 10) {
-                                    LedgerActivityIcon(activity: item)
+                                    LedgerActivityIcon(artwork: presentation.artwork)
                                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                                         VStack(alignment: .leading, spacing: 3) {
                                             Text(presentation.sentence).fixedSize(horizontal: false, vertical: true)
@@ -879,6 +879,7 @@ struct OverviewScreen: View {
             names.holdingInstruments[id] = holding.instrumentId
         }
         names.liabilities = Set(accounts.filter { $0.balanceSheetRole == "liability" }.map(\.id))
+        names.creditCards = Set(accounts.filter { $0.accountType == "credit_card" }.map(\.id))
         return names
     }
 

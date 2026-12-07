@@ -768,6 +768,7 @@ type OverviewBreakdownCoverage struct {
 // directory round-trip. IDs stay opaque strings at this boundary.
 type OverviewNamedRef struct {
 	BalanceSheetRole BalanceSheetRole
+	AccountType      AccountType
 	ID               string
 	Name             string
 }

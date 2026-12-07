@@ -988,6 +988,12 @@
 "catalog.ledger.entry.invalidDateTime" = "Enter a valid date and time in the ledger time zone.";
 "catalog.ledger.kind.money_added" = "Money In";
 "catalog.ledger.kind.money_removed" = "Money Out";
+"catalog.ledger.reconciliation.debt.increased" = "Debt increased";
+"catalog.ledger.reconciliation.debt.decreased" = "Debt decreased";
+"catalog.ledger.reconciliation.debt.unchanged" = "Debt unchanged";
+"catalog.ledger.reconciliation.card.increased" = "Credit card debt increased";
+"catalog.ledger.reconciliation.card.decreased" = "Credit card debt decreased";
+"catalog.ledger.reconciliation.card.unchanged" = "Credit card debt unchanged";
 "catalog.ledger.kind.cash_in" = "Money In";
 "catalog.ledger.kind.cash_out" = "Money Out";
 "catalog.ledger.kind.cash_dividend" = "Cash Dividend";
@@ -1007,8 +1013,8 @@
 "catalog.ledger.reason.gift" = "Gift";
 "catalog.ledger.reason.other" = "Other";
 "catalog.ledger.reason.expense" = "Expense";
-"catalog.ledger.reason.card_purchase" = "Card purchase";
-"catalog.ledger.reason.card_refund" = "Card refund";
+"catalog.ledger.reason.card_purchase" = "Credit card purchase";
+"catalog.ledger.reason.card_refund" = "Credit card refund";
 "catalog.ledger.reason.fee" = "Fee";
 "catalog.ledger.reason.tax" = "Tax";
 "catalog.ledger.reason.reconciliation" = "Reconciliation";
@@ -2202,6 +2208,7 @@
 "catalog.ledger.sentence.withDebtFee" = "%@ (interest or fee %@)";
 "catalog.ledger.sentence.reversalFeeReturned" = "Refunded %@ in fees to %@";
 "catalog.ledger.sentence.reversalFeeRemoved" = "Charged %@ in fees to %@";
+"catalog.ledger.sentence.liabilityReconciliation" = "%1$@ · %2$@ (account change %3$@)";
 "catalog.ledger.sentence.reversalDebtIncreased" = "Debt in %@ increased by %@";
 "catalog.ledger.sentence.reversalDebtDecreased" = "Debt in %@ decreased by %@";
 "catalog.ledger.sentence.reversal" = "Reversed an earlier entry";

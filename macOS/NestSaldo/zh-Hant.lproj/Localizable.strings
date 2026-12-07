@@ -988,6 +988,12 @@
 "catalog.ledger.entry.invalidDateTime" = "請按帳本時區輸入有效日期和時間。";
 "catalog.ledger.kind.money_added" = "資金增加";
 "catalog.ledger.kind.money_removed" = "資金減少";
+"catalog.ledger.reconciliation.debt.increased" = "負債增加";
+"catalog.ledger.reconciliation.debt.decreased" = "負債減少";
+"catalog.ledger.reconciliation.debt.unchanged" = "負債未變";
+"catalog.ledger.reconciliation.card.increased" = "信用卡欠款增加";
+"catalog.ledger.reconciliation.card.decreased" = "信用卡欠款減少";
+"catalog.ledger.reconciliation.card.unchanged" = "信用卡欠款未變";
 "catalog.ledger.kind.cash_in" = "資金增加";
 "catalog.ledger.kind.cash_out" = "資金減少";
 "catalog.ledger.kind.cash_dividend" = "現金股息";
@@ -2202,6 +2208,7 @@
 "catalog.ledger.sentence.withDebtFee" = "%@（利息或手續費 %@）";
 "catalog.ledger.sentence.reversalFeeReturned" = "向%2$@退回手續費%1$@";
 "catalog.ledger.sentence.reversalFeeRemoved" = "從%2$@扣除手續費%1$@";
+"catalog.ledger.sentence.liabilityReconciliation" = "%1$@ · %2$@（帳戶變動 %3$@）";
 "catalog.ledger.sentence.reversalDebtIncreased" = "%@的負債增加%@";
 "catalog.ledger.sentence.reversalDebtDecreased" = "%@的負債減少%@";
 "catalog.ledger.sentence.reversal" = "撤銷了一筆帳務記錄";

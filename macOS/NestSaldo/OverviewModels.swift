@@ -214,7 +214,7 @@ struct OverviewTrendPreset: Decodable, Sendable {
 struct Overview: Decodable, Sendable {
     struct Name: Decodable, Sendable {
         let id, name: String
-        let balanceSheetRole: String?
+        let balanceSheetRole, accountType: String?
     }
 
     struct Holding: Decodable, Sendable {

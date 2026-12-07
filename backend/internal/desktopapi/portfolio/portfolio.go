@@ -56,6 +56,7 @@ type OverviewDTO struct {
 
 type OverviewNamedDTO struct {
 	BalanceSheetRole string `json:"balanceSheetRole,omitempty"`
+	AccountType      string `json:"accountType,omitempty"`
 	ID               string `json:"id"`
 	Name             string `json:"name"`
 }
