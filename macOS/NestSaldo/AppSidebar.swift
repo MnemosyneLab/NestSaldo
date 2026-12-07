@@ -50,9 +50,10 @@ struct AppSidebar: View {
             }
             .background {
                 if !reduceTransparency {
-                    palette.sidebarBackdrop
+                    SidebarWindowMaterial()
                         .ignoresSafeArea(.container, edges: .top)
                         .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
             }
             .overlay(alignment: .trailing) {
@@ -89,7 +90,7 @@ struct AppSidebar: View {
             checksNavigation.refreshAll()
             if let paths, selection == .overview { overviewNavigation.loadOperating(paths) }
         }
-        .containerBackground(windowMaterial, for: .window)
+        .containerBackground(windowBackground, for: .window)
         .onChange(of: settingsRequest) {
             navigate(.settings)
         }
@@ -101,10 +102,8 @@ struct AppSidebar: View {
         reduceMotion ? nil : .smooth(duration: 0.24)
     }
 
-    private var windowMaterial: AnyShapeStyle {
-        reduceTransparency
-            ? AnyShapeStyle(Color(nsColor: .underPageBackgroundColor))
-            : AnyShapeStyle(.regularMaterial)
+    private var windowBackground: Color {
+        reduceTransparency ? Color(nsColor: .underPageBackgroundColor) : .clear
     }
 
     private func contentSurface(mode: SidebarMode, narrow: Bool, windowWidth: CGFloat) -> some View {
@@ -714,6 +713,19 @@ struct AppSidebar: View {
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
     }
+}
+
+private struct SidebarWindowMaterial: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        // Show more backdrop color while keeping the window behind the navigation blurred.
+        view.material = .menu
+        view.blendingMode = .behindWindow
+        view.state = .followsWindowActiveState
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
 private struct SidebarDrag {

@@ -105,13 +105,6 @@ struct ThemePalette {
             : Color(nsColor: .textBackgroundColor)
     }
 
-    var sidebarBackdrop: Color {
-        if theme == .system, !increasedContrast {
-            return Self.color(dark ? 0x152538 : 0xDAE8F0).opacity(dark ? 0.66 : 0.44)
-        }
-        return dark ? .black.opacity(0.42) : .clear
-    }
-
     func textTone(_ tone: ProductTone) -> Color {
         // Follow the Wails semantic hues, with stronger contrast for small native labels.
         let shades: Shades
