@@ -4,7 +4,7 @@
 
 | Surface | Before | After |
 | --- | --- | --- |
-| GitHub | `MnemosyneLab/NestworthUI` | `MnemosyneLab/NestSaldo` after acceptance |
+| GitHub | `MnemosyneLab/NestworthUI` | `MnemosyneLab/NestSaldo` |
 | Go module | `github.com/MnemosyneLab/NestworthUI/backend/v2` | `github.com/MnemosyneLab/NestSaldo/backend/v2` |
 | C bridge | `cmd/nestworth-bridge`, `Nestworth*.h`, `libnestworth.a`, `nw_*`, `NW_*` | `cmd/nestsaldo-bridge`, `NestSaldo*.h`, `libnestsaldo.a`, `nestsaldo_*`, `NESTSALDO_*` |
 | Xcode | `macOS/Nestworth.xcodeproj`, `Nestworth QA`, `NestworthTests`, `NestworthUITests` | `macOS/NestSaldo.xcodeproj`, `NestSaldo QA`, `NestSaldoTests`, `NestSaldoUITests` |
@@ -24,17 +24,16 @@ is selected separately through `NOTARY_PROFILE`.
 
 ## Repository and release order
 
-1. Review the brand PR in `MnemosyneLab/NestworthUI`. Confirm both GitHub CI
-   jobs cover its revision and record their run and job URLs. Complete the
-   Mac mini checks below with synthetic data and record the tested head.
-2. After approval, merge in the current repository. The repository
-   administrator then renames it to `MnemosyneLab/NestSaldo`. Until that
-   cutover, use `https://github.com/MnemosyneLab/NestworthUI.git` for checkouts.
-3. Update existing developer remotes, open Codex environments or saved
-   templates bound to the old repository, and CI or integration references
-   outside this repository. Confirm the personal connector still lists the
-   repository and that a fresh Codex checkout resolves `main` under the new
-   slug. For an existing clone, verify the remote and module from the root:
+The repository was renamed to `MnemosyneLab/NestSaldo` after
+[the branding PR](https://github.com/MnemosyneLab/NestSaldo/pull/42) merged.
+
+1. Update developer remotes, Codex environments or saved templates, and
+   external CI or integration references that still use the previous slug.
+   Confirm that the personal connector lists `MnemosyneLab/NestSaldo` and
+   that a fresh Codex checkout resolves `main`. To update an existing clone
+   and verify the Go module, run the following from the repository root.
+   The example uses HTTPS. If your remote uses SSH, keep your SSH host and
+   replace the repository path with `MnemosyneLab/NestSaldo.git`.
 
    ```sh
    git remote set-url origin https://github.com/MnemosyneLab/NestSaldo.git
@@ -42,13 +41,13 @@ is selected separately through `NOTARY_PROFILE`.
    (cd backend && GOWORK=off go list -m)
    ```
 
-4. Disable the old app's MCP listener when retiring that instance. On the
+2. Disable the old app's MCP listener when retiring that instance. On the
    new app, authorize the required mode and install the new `mcpServers.nestsaldo`
    entry from Settings. Remove the retired client entry, replace the installed
    skill with [`skills/nestsaldo`](../skills/nestsaldo/) and reopen the client or
    Codex chat to refresh discovery. For authorization details see the
    [skill connection guide](../skills/nestsaldo/references/connection.md).
-5. Verify the clone, issue form, contribution, security and release URLs
+3. Verify the clone, issue form, contribution, security and release URLs
    under the new slug. Follow the [release runbook](release.md) to package,
    sign, notarize and approve the exact candidate before publishing.
 
@@ -100,7 +99,6 @@ The expected content hits are:
   README navigation, provenance and linked upstream Wails/Gio evidence
   also retain the independent project name. The imported backend's license
   retains the original copyright.
-- The QA guide links to a historical commit using its original GitHub URL.
 - The review position epoch seed is an input to the existing deterministic
   Wails UUID derivation. Preserving it keeps imported investment-review IDs
   stable. The numeric SQLite application ID and schema stay the same.

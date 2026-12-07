@@ -1,8 +1,9 @@
 # Native macOS release
 
 This is the maintainer runbook for NestSaldo releases. The native v2.0.0
-prerelease used the Nestworth name and its original filenames. Complete the
-[repository cutover](brand-cutover.md#repository-and-release-order) before publishing.
+prerelease used the Nestworth name and its original filenames. Before publishing,
+verify that release links use the current `MnemosyneLab/NestSaldo` repository
+as described in the [cutover guide](brand-cutover.md#repository-and-release-order).
 The repository builds a local app and runs quick CI. Packaging and acceptance
 of a distributable image are manual. The [first-release notes](release-notes.md) and
 [changelog](../CHANGELOG.md) stay unreleased until the owner approves a
