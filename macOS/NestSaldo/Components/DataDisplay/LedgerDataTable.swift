@@ -46,9 +46,11 @@ struct LedgerDataTable<Row: Identifiable>: View {
     @State private var selectedID: Row.ID?
     @State private var wide = false
     @State private var measurement: TableMeasurement?
+    // Keep the scroller observation alive even if AppKit recycles the first cell.
+    @State private var scrollConfiguration = PageTableScrollConfiguration()
 
     private var tableHeight: CGFloat {
-        let estimated = CGFloat(rows.count * 24 + 36)
+        let estimated = CGFloat(rows.count * 24 + 43)
         guard let measurement, measurement.rowCount == rows.count else { return estimated }
         return max(estimated, measurement.height)
     }
@@ -85,7 +87,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
             .background {
                 // The cell is hosted inside this table's AppKit scroll view.
                 if leading, row.id == rows.first?.id {
-                    PageScrollingTable(rowCount: rows.count) { measured in
+                    PageScrollingTable(rowCount: rows.count, configuration: scrollConfiguration) { measured in
                         if measurement != measured { measurement = measured }
                     }
                     .allowsHitTesting(false)
@@ -121,18 +123,21 @@ private struct TableMeasurement: Equatable {
 // directly and provide enough height for the rows and any horizontal scroller.
 private struct PageScrollingTable: NSViewRepresentable {
     let rowCount: Int
+    let configuration: PageTableScrollConfiguration
     let measure: (TableMeasurement) -> Void
 
     func makeNSView(context: Context) -> Marker { Marker() }
 
     func updateNSView(_ view: Marker, context: Context) {
         view.rowCount = rowCount
+        view.configuration = configuration
         view.measure = measure
         view.scheduleConfiguration()
     }
 
     final class Marker: NSView {
         var rowCount = 0
+        var configuration: PageTableScrollConfiguration?
         var measure: ((TableMeasurement) -> Void)?
         private var configurationScheduled = false
 
@@ -160,13 +165,33 @@ private struct PageScrollingTable: NSViewRepresentable {
             var ancestor = superview
             while let view = ancestor, !(view is NSTableView) { ancestor = view.superview }
             guard let table = ancestor as? NSTableView, let scroll = table.enclosingScrollView else { return }
-            if scroll.hasVerticalScroller { scroll.hasVerticalScroller = false }
+            configuration?.attach(to: scroll)
             if scroll.verticalScrollElasticity != .none { scroll.verticalScrollElasticity = .none }
             guard rowCount > 0, table.numberOfRows == rowCount else { return }
-            let rowsHeight = table.rect(ofRow: rowCount - 1).maxY
-            let chrome = max(table.headerView?.frame.height ?? 0, scroll.bounds.height - scroll.contentView.bounds.height)
-            let height = ceil(rowsHeight + chrome + table.intercellSpacing.height + scroll.contentInsets.bottom)
+
+            // The native document includes bottom padding beyond the last row.
+            let rowsHeight = max(table.rect(ofRow: rowCount - 1).maxY, table.bounds.height)
+            let header = max(table.headerView?.frame.height ?? 0, scroll.contentInsets.top)
+            let scrollerSpace = scroll.bounds.height - scroll.contentView.frame.height
+            let height = ceil(rowsHeight + header + scrollerSpace + scroll.contentInsets.bottom)
             measure?(.init(rowCount: rowCount, height: height))
         }
+    }
+}
+
+@MainActor
+private final class PageTableScrollConfiguration {
+    private weak var scrollView: NSScrollView?
+    private var verticalScrollerObservation: NSKeyValueObservation?
+
+    func attach(to scroll: NSScrollView) {
+        guard scrollView !== scroll else { return }
+        scrollView = scroll
+        // SwiftUI enables the native scroller again when it updates the selection.
+        // Undo that change in the same update so AppKit never draws the gutter.
+        verticalScrollerObservation = scroll.observe(\.hasVerticalScroller, options: [.new]) { scroll, change in
+            if change.newValue == true { scroll.hasVerticalScroller = false }
+        }
+        if scroll.hasVerticalScroller { scroll.hasVerticalScroller = false }
     }
 }
