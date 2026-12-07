@@ -47,6 +47,20 @@ commands.
 
 For a distribution image, follow the [release runbook](release.md#build-and-sign-the-candidate).
 
+## Package the NestSaldo Skill
+
+Run `scripts/build/macos-build package-skill` to write
+`dist/nestsaldo-skill-<VERSION>.zip`. This command requires Git and Python 3.
+It resolves `HEAD` to a commit and reads both `skills/nestsaldo/VERSION` and
+the tracked Skill files from that commit. Use `--ref <revision>` to select a
+different commit or tag. VERSION must be a numeric `major.minor.patch`.
+
+The ZIP unpacks into a single `nestsaldo/` directory containing `SKILL.md`,
+`VERSION`, `agents/`, and `references/`. It is a separate artifact from the
+app and contains no local MCP configuration, credentials, ledger, or cache
+files. Run `python3 scripts/tests/test-macos-build-skill.py` to verify the
+packaging path with synthetic Git commits.
+
 ## Build the Debug QA app
 
 Open `macOS/NestSaldo.xcodeproj` for source editing. On a shared Mac, use the

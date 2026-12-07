@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -20,6 +21,7 @@ LOCK = BUILD / ".macos-build.lock"
 GO_DIRECTORIES = {"go-cache", "go-mod", "go-path"}
 BUILD_SCHEME = "NestSaldo QA"
 DISPLAY_NAME = "NestSaldo"
+SKILL_PATH = "skills/nestsaldo"
 BUILD_PROGRESS_INTERVAL = 15
 BUILD_POLL_INTERVAL = 0.25
 
@@ -172,6 +174,57 @@ def package(qa, fresh):
     print(destination)
 
 
+def git_output(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT)
+
+
+def package_skill(ref):
+    commit = git_output("rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}").decode().strip()
+    entries = git_output("ls-tree", "-rz", "--full-tree", commit, "--", f"{SKILL_PATH}/")
+    files = {}
+    for entry in entries.split(b"\0"):
+        if not entry:
+            continue
+        metadata, path = entry.split(b"\t", 1)
+        mode, kind, oid = metadata.decode().split()
+        if kind != "blob" or mode not in {"100644", "100755"}:
+            raise RuntimeError(f"Expected a regular tracked skill file at {os.fsdecode(path)}")
+        name = os.fsdecode(path).removeprefix(f"{SKILL_PATH}/")
+        files[name] = (mode, oid)
+
+    if (
+        not {"VERSION", "SKILL.md"}.issubset(files)
+        or not any(name.startswith("agents/") for name in files)
+        or not any(name.startswith("references/") for name in files)
+    ):
+        raise RuntimeError(f"Incomplete NestSaldo Skill at {commit}")
+
+    version_bytes = git_output("cat-file", "blob", files["VERSION"][1])
+    if not re.fullmatch(rb"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}\n?", version_bytes):
+        raise RuntimeError(f"Invalid {SKILL_PATH}/VERSION at {commit}: expected major.minor.patch")
+    version = version_bytes.decode().rstrip("\n")
+    if DIST.is_symlink():
+        raise RuntimeError(f"Expected a local package directory at {DIST}")
+    DIST.mkdir(exist_ok=True)
+    destination = DIST / f"nestsaldo-skill-{version}.zip"
+    if destination.is_symlink() or (destination.exists() and not destination.is_file()):
+        raise RuntimeError(f"Expected a ZIP file at {destination}")
+
+    progress(f"Packaging {destination.name} from {commit}")
+    with tempfile.TemporaryDirectory(prefix=".nestsaldo-skill.", dir=DIST) as staging:
+        staged_zip = Path(staging) / destination.name
+        with zipfile.ZipFile(staged_zip, "w") as archive:
+            archive.writestr("nestsaldo/", b"")
+            for name, (mode, oid) in files.items():
+                data = version_bytes if name == "VERSION" else git_output("cat-file", "blob", oid)
+                member = zipfile.ZipInfo(f"nestsaldo/{name}")
+                member.create_system = 3
+                member.external_attr = int(mode, 8) << 16
+                archive.writestr(member, data, compress_type=zipfile.ZIP_DEFLATED)
+        staged_zip.replace(destination)
+    print(destination)
+
+
 def clean(apply, include_go):
     if not BUILD.exists():
         print("No build outputs to clean.")
@@ -205,15 +258,21 @@ def clean(apply, include_go):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Build and clean the local NestSaldo macOS package.")
+    parser = argparse.ArgumentParser(description="Package the NestSaldo app or Skill and clean local app builds.")
     commands = parser.add_subparsers(dest="command", required=True)
     packaging = commands.add_parser("package", help="build the Release app into dist/")
     packaging.add_argument("--qa", action="store_true", help=f"build NestSaldo QA.app instead of {DISPLAY_NAME}.app")
     packaging.add_argument("--fresh", action="store_true", help="build once with fresh Xcode DerivedData")
+    skill = commands.add_parser("package-skill", help="package the tracked NestSaldo Skill into dist/")
+    skill.add_argument("--ref", default="HEAD", help="Git revision to package (default: HEAD)")
     cleanup = commands.add_parser("clean", help="preview or remove repository-local build outputs")
     cleanup.add_argument("--apply", action="store_true", help="remove the listed paths")
     cleanup.add_argument("--all", action="store_true", help="include repository-local Go caches")
     args = parser.parse_args()
+
+    if args.command == "package-skill":
+        package_skill(args.ref)
+        return
 
     if BUILD.is_symlink() or LOCK.is_symlink():
         raise RuntimeError(f"Expected a local build directory and lock at {BUILD}")
