@@ -314,6 +314,14 @@
 "catalog.directory.type.other" = "その他";
 "catalog.directory.showArchived" = "アーカイブ済みを表示";
 "catalog.directory.bankLogos" = "銀行・金融機関のロゴ";
+"catalog.directory.bankLogosShort" = "銀行ロゴ";
+"catalog.directory.institutionLogos" = "機関アイコン";
+"catalog.directory.institutionLogoGroup.banks" = "銀行・口座サービス";
+"catalog.directory.institutionLogoGroup.brokerages" = "証券会社";
+"catalog.directory.institutionLogoGroup.payments" = "決済・ウォレット";
+"catalog.directory.institutionLogoGroup.transit" = "交通・キャンパス";
+"catalog.directory.institutionLogoGroup.benefits" = "年金・福祉・公共サービス";
+"catalog.directory.institutionLogoGroup.crypto" = "暗号資産・保管";
 "catalog.directory.noIcons" = "一致するアイコンがありません";
 "catalog.directory.searchIcons" = "アイコンを検索";
 "catalog.directory.name" = "名前";

@@ -314,6 +314,14 @@
 "catalog.directory.type.other" = "Other";
 "catalog.directory.showArchived" = "Show archived";
 "catalog.directory.bankLogos" = "Bank & financial logos";
+"catalog.directory.bankLogosShort" = "Bank logos";
+"catalog.directory.institutionLogos" = "Institution icons";
+"catalog.directory.institutionLogoGroup.banks" = "Banks & account providers";
+"catalog.directory.institutionLogoGroup.brokerages" = "Brokerages";
+"catalog.directory.institutionLogoGroup.payments" = "Payments & wallets";
+"catalog.directory.institutionLogoGroup.transit" = "Transit & campus";
+"catalog.directory.institutionLogoGroup.benefits" = "Pensions, benefits & public services";
+"catalog.directory.institutionLogoGroup.crypto" = "Crypto & custody";
 "catalog.directory.noIcons" = "No matching icons";
 "catalog.directory.searchIcons" = "Search icons";
 "catalog.directory.name" = "Name";
