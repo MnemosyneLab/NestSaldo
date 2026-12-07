@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apierror"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 	"github.com/google/jsonschema-go/jsonschema"
@@ -147,7 +149,7 @@ func (s *Service) reconciliationSessionTools(server *toolSet, mode string) {
 		return project(page)
 	})
 	readTool(server, "get_reconciliation_session_page", "Page a reconciliation session's accounts, items, changes, links or attempts. changes are those since the prior successful check, including backdated entries, with recorded and effective times. Needs sessionId and section; filter by accountId and item status; attempts also needs accountId and itemId. Item rows omit full detail: get_reconciliation_item returns single-point evidence. Links keep the exact reviewed-before and committed-after evidence. Cursors are bound to the session revision; stale_cursor means restart that traversal.", s.reconciliationSessionPage)
-	readTool(server, "get_reconciliation_item", "Read one complete saved/working check point including product terms, exact values, source precision and reviewed financial revision. Attempts are separate pageable evidence with attemptCount, never silently truncated.", func(ctx context.Context, in ReconciliationReadInput) (any, error) {
+	readTool(server, "get_reconciliation_item", "Read one complete saved/working check point including product terms, exact values, source precision and reviewed financial revision. Liability balances and their references use amount owed. Attempts are separate pageable evidence with attemptCount, never silently truncated.", func(ctx context.Context, in ReconciliationReadInput) (any, error) {
 		v, e := s.app.GetReconciliationSession(ctx, in.SessionID)
 		if e != nil {
 			return nil, e
@@ -169,21 +171,20 @@ func (s *Service) reconciliationSessionTools(server *toolSet, mode string) {
 	if mode != ReadWrite {
 		return
 	}
-	readTool(server, "preview_reconciliation_session", "Preview a reconciliation session action: start, pause, resume, check or finish. start selects active accountIds (omitted means all, max 100); the others need sessionId and expectedRevision. check needs accountId, itemId, the current financialRevision and an outcome (confirmed, skipped, unresolved or pending). confirmed needs source.asOfDate (optional HH:mm in the ledger timezone; reference optional); skipped and unresolved need a note; a partial finish needs allowPartial and an explanation. Never fabricate an attestation; a correction never confirms an item. Inspect the returned counts, then commit_plan.", func(ctx context.Context, in application.ReconciliationAction) (any, error) {
+	readTool(server, "preview_reconciliation_session", "Preview a reconciliation session action: start, pause, resume, check or finish. start selects active accountIds (omitted means all, max 100); the others need sessionId and expectedRevision. check needs accountId, itemId, the current financialRevision and an outcome (confirmed, skipped, unresolved or pending). confirmed needs source.asOfDate on or before the ledger date (optional HH:mm in the ledger timezone; reference optional); skipped and unresolved need a note; a partial finish needs allowPartial and an explanation. Never fabricate an attestation; a correction never confirms items. For multiple reviewed points use preview_reconciliation_attestations. Inspect the preview, then commit_plan.", func(ctx context.Context, in application.ReconciliationAction) (any, error) {
 		// The desktop shows every proposed item. The MCP session envelope is
 		// deliberately bounded and has no pageable preview-item protocol yet.
 		if in.Action == "check_account" {
-			return nil, fail("validation", "account-wide confirmation requires the desktop account review; use individual check previews through MCP")
+			return nil, fail("validation", "account-wide confirmation requires the desktop account review; use explicit item IDs with preview_reconciliation_attestations")
+		}
+		if in.Action == "check_today" || in.Action == "attest_batch" {
+			return nil, fail("validation", "use action check or preview_reconciliation_attestations")
 		}
 		p, e := s.app.PreviewReconciliationSession(ctx, in)
 		if e != nil {
 			return nil, e
 		}
-		if e = s.writePrivate(filepath.Join(s.dir, "plans", p.ID+".json"), struct {
-			ID   string                                `json:"id"`
-			Type string                                `json:"type"`
-			Plan application.ReconciliationSessionPlan `json:"plan"`
-		}{p.ID, "reconciliation_session", p}); e != nil {
+		if e = s.saveReconciliationSessionPlan(p); e != nil {
 			return nil, e
 		}
 		var checked *domain.ReconciliationItem
@@ -206,7 +207,69 @@ func (s *Service) reconciliationSessionTools(server *toolSet, mode string) {
 		}
 		return map[string]any{"planId": p.ID, "expiresAt": p.ExpiresAt, "result": result, "action": p.Action, "checkedItem": checked}, nil
 	}, reconciliationActionSchema())
+	readTool(server, "preview_reconciliation_attestations",
+		"Preview 1–20 explicitly reviewed confirmations with a shared session revision and civil asOfDate on or before the ledger date, plus each accountId, itemId and current financialRevision. List scope only if reviewed separately. Optional referenceValue is compared exactly for current-day balance, cash or quantity. Any item error prevents a plan. With user approval commit_plan once, then verify its compact attestations. Writes check evidence only. Use preview_reconciliation for financial adjustments.",
+		s.previewReconciliationAttestations, reconciliationAttestationsSchema())
 }
+func (s *Service) saveReconciliationSessionPlan(plan application.ReconciliationSessionPlan) error {
+	return s.writePrivate(filepath.Join(s.dir, "plans", plan.ID+".json"), struct {
+		ID   string                                `json:"id"`
+		Type string                                `json:"type"`
+		Plan application.ReconciliationSessionPlan `json:"plan"`
+	}{plan.ID, "reconciliation_session", plan})
+}
+
+type reconciliationAttestationRow struct {
+	domain.ReconciliationAttestation
+	Error *apierror.WireError `json:"error,omitempty"`
+}
+
+func (s *Service) previewReconciliationAttestations(ctx context.Context, in application.ReconciliationAttestationBatch) (any, error) {
+	p, err := s.app.PreviewReconciliationAttestations(ctx, in)
+	if err != nil {
+		var problems *application.ReconciliationAttestationProblem
+		if !errors.As(err, &problems) {
+			return nil, err
+		}
+		rows := make([]reconciliationAttestationRow, 0, len(problems.Items))
+		for _, item := range problems.Items {
+			row := reconciliationAttestationRow{ReconciliationAttestation: item.ReconciliationAttestation}
+			if item.Error != nil {
+				row.Error = safeError(item.Error)
+			}
+			rows = append(rows, row)
+		}
+		return map[string]any{"sessionId": in.SessionID, "ready": false, "items": rows}, nil
+	}
+	if err := s.saveReconciliationSessionPlan(p); err != nil {
+		return nil, err
+	}
+	return map[string]any{
+		"ready": true, "planId": p.ID, "expiresAt": p.ExpiresAt, "sessionId": p.Result.ID,
+		"proposedRevision": p.Result.Revision, "counts": p.Result.Counts, "items": p.Result.Attestations,
+	}, nil
+}
+
+func reconciliationAttestationsSchema() *jsonschema.Schema {
+	schema, err := jsonschema.For[application.ReconciliationAttestationBatch](nil)
+	if err != nil {
+		panic(err)
+	}
+	minItems, maxItems := 1, application.MaxReconciliationAttestations
+	items := schema.Properties["items"]
+	items.MinItems, items.MaxItems = &minItems, &maxItems
+	uuidLength, itemIDLength, dateLength, referenceLength := 36, 128, 10, 36
+	schema.Properties["sessionId"].MinLength, schema.Properties["sessionId"].MaxLength = &uuidLength, &uuidLength
+	schema.Properties["asOfDate"].MinLength, schema.Properties["asOfDate"].MaxLength = &dateLength, &dateLength
+	items.Items.Properties["accountId"].MinLength, items.Items.Properties["accountId"].MaxLength = &uuidLength, &uuidLength
+	items.Items.Properties["itemId"].MinLength, items.Items.Properties["itemId"].MaxLength = &minItems, &itemIDLength
+	items.Items.Properties["referenceValue"].MaxLength = &referenceLength
+	firstRevision, zero := 1.0, 0.0
+	schema.Properties["expectedRevision"].Minimum = &firstRevision
+	items.Items.Properties["financialRevision"].Minimum = &zero
+	return schema
+}
+
 func (s *Service) listReconciliationSessions(ctx context.Context, in ReconciliationReadInput) (any, error) {
 	for _, date := range []string{in.From, in.To} {
 		if date != "" {

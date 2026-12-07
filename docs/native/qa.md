@@ -177,6 +177,62 @@ account ownership, archive observations, and activity effects. Collect native
 screenshots and UI traces in the run directory. Its process log records
 verified launch and teardown. The bridge log covers the Swift/C/Go contract.
 
+## Native reconciliation QA
+
+Build the **NestSaldo QA** scheme from the PR head and use the isolated Accounts
+runner above. Use `complete`, `zh-Hans`, `zh-Hant` and `ja` for the locale
+check. Use a synthetic bank, brokerage and credit card. In Accounts, give the
+brokerage a custom semantic icon and leave another account on its automatic
+icon. A synthetic statement can be a set of invented values written down
+before the run.
+
+1. Open **Tasks & Checks → Account Reconciliation → Start**. Verify an empty
+   selection, no amounts in account choices, and the same icons as Accounts.
+   Search by account name, institution or currency, select the bank, then search
+   for the brokerage and select it. Check that clearing search retains both
+   selections. Preview and confirm the scope. Use Tab, arrow keys and Return in
+   the session account picker. Check the artwork on the trigger, its results,
+   and the opened checklist.
+2. On a bank balance, cross-check the exact value and the pinned ledger civil
+   date and timezone, then activate **Confirm as correct**. Verify the same row
+   reads Confirmed without a second prompt, Account scope stays pending, and
+   keyboard focus advances to the next eligible row. Check the stored date
+   under Earlier checks. Reopen the session and verify the result. Compare
+   activity counts before and after. Repeat for brokerage cash and a holding,
+   checking that quantity and unit cost keep their original precision.
+3. Use **Details** to confirm an individual check with date only, then use
+   a different pending point to exercise optional statement reference and
+   ledger-local time. Try a current-day unequal statement value without a
+   note, and unresolved/skipped without an explanation. Verify each is blocked.
+   Add a discrepancy explanation and check the exact before/reference/delta in
+   the preview. Verify a partial finish requires both its toggle and a closing
+   explanation, with session-wide counts shown in the review.
+4. For the synthetic credit card, compare the signed balance on Accounts with
+   the positive **Ledger amount owed** in reconciliation. A matching positive
+   statement amount should have zero delta. A negative statement amount for an
+   overpayment must remain an explicit discrepancy. Try a negative adjustment
+   target, then preview a zero target and check that the delta is a decrease
+   in amount owed. Cancel the preview once and verify no new activity.
+5. From **Difference**, inspect **Record a missing transaction** and **Direct
+   adjustment**. The direct preview shows current value, target, and delta.
+   Confirm one synthetic adjustment, verify exactly one new activity for a
+   single balance target, and check that the corrected point still requires
+   review. Pause and resume, then check the refreshed point and confirm that
+   earlier attempts retain their previous values and dates.
+
+For loopback MCP, use a separate synthetic runner ledger in read-write mode.
+Follow the [batch attestation recipe](../../skills/nestsaldo/references/reconciliation-and-corrections.md#attest-several-reviewed-points).
+Submit one reviewed item each from a bank and a brokerage, verify the two results
+in the single receipt and that scope is still pending. Retry that receipt and
+check that attempts do not increase. Preview again, change a selected account's
+financial revision, and verify the stale commit leaves every selected check
+unwritten. On two pending bank balances, preview date-only confirmations using
+tomorrow in the ledger timezone. The batch returns an as-of date error for each
+item and no plan. An individual check with the same date returns a validation
+error. Compare the session revision, check counts and activity count before and
+after both previews. Repeat with a historical date and with the current ledger
+date to verify that both remain valid.
+
 ## Native Ledger Activity QA
 
 The bridge check runs the production Swift client against the linked Go

@@ -180,6 +180,12 @@ enum DirectoryIcons {
         return directoryArtwork(entry, kind: .institution)
     }
 
+    static func accountArtwork(_ record: LedgerAccountRecord) -> EntityIcon.Artwork {
+        accountArtwork(record.displayIconKey, type: record.account.accountType,
+                       institutionID: record.account.institutionId, institutionIconType: record.institutionIconType,
+                       usesTypeIcon: record.usesTypeIcon == true)
+    }
+
     static func accountArtwork(_ key: String, type: String, institutionID: String? = nil,
                                institutionIconType: String? = nil, usesTypeIcon: Bool) -> EntityIcon.Artwork {
         if let institutionIconType {

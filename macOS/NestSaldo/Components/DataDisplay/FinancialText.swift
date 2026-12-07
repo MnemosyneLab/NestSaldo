@@ -146,8 +146,8 @@ enum MoneyText {
         return currency.map { value + separator + $0 } ?? value
     }
 
-    static func quantity(_ exact: String, unit: String? = nil, strings: AppLocalization) -> String {
-        let value = number(exact, minimum: 0, maximum: 12, strings: strings)
+    static func quantity(_ exact: String, unit: String? = nil, precision: Int = 12, strings: AppLocalization) -> String {
+        let value = number(exact, minimum: 0, maximum: precision, strings: strings)
         return unit.flatMap { $0.isEmpty ? nil : value + separator + $0 } ?? value
     }
 

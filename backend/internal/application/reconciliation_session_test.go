@@ -20,6 +20,11 @@ import (
 
 func reconciliationFixture(t *testing.T) (*Service, *sqlite.DB, string) {
 	t.Helper()
+	return reconciliationFixtureInZone(t, "UTC")
+}
+
+func reconciliationFixtureInZone(t *testing.T, timezone string) (*Service, *sqlite.DB, string) {
+	t.Helper()
 	db, err := sqlite.Open(filepath.Join(t.TempDir(), "synthetic.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -36,7 +41,7 @@ func reconciliationFixture(t *testing.T) (*Service, *sqlite.DB, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.CaptureSyntheticOrigin(ctx, "UTC"); err != nil {
+	if _, err = s.CaptureSyntheticOrigin(ctx, timezone); err != nil {
 		t.Fatal(err)
 	}
 	return s, db, a.Account.ID.String()

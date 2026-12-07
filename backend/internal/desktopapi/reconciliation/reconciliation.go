@@ -56,6 +56,42 @@ func checkComparison(session domain.ReconciliationSession, accountID, itemID str
 	return nil
 }
 
+type AccountChoiceRequest struct {
+	IncludeArchived bool `json:"includeArchived"`
+}
+
+type AccountChoice struct {
+	ID                  string  `json:"id"`
+	Name                string  `json:"name"`
+	AccountType         string  `json:"accountType"`
+	Currency            string  `json:"currency"`
+	TrackingMode        string  `json:"trackingMode"`
+	InstitutionID       *string `json:"institutionId,omitempty"`
+	InstitutionName     string  `json:"institutionName,omitempty"`
+	DisplayIconKey      string  `json:"displayIconKey"`
+	InstitutionIconType string  `json:"institutionIconType,omitempty"`
+	UsesTypeIcon        bool    `json:"usesTypeIcon"`
+}
+
+func (s *Service) AccountChoices(ctx context.Context, in AccountChoiceRequest) ([]AccountChoice, error) {
+	records, err := s.app.ListAccounts(ctx, domain.AccountFilter{IncludeArchived: in.IncludeArchived})
+	if err != nil {
+		return nil, apierror.Wrap(err)
+	}
+	choices := make([]AccountChoice, 0, len(records))
+	for _, record := range records {
+		a := record.Account
+		icon := wire.FromAccountRecord(record)
+		choices = append(choices, AccountChoice{
+			ID: a.ID.String(), Name: a.Name, AccountType: icon.Account.AccountType, Currency: a.DefaultCurrency.String(),
+			TrackingMode: string(a.TrackingMode), InstitutionID: icon.Account.InstitutionID,
+			InstitutionName: icon.InstitutionName, DisplayIconKey: icon.DisplayIconKey,
+			InstitutionIconType: icon.InstitutionIconType, UsesTypeIcon: icon.UsesTypeIcon,
+		})
+	}
+	return choices, nil
+}
+
 func (s *Service) List(ctx context.Context) ([]domain.ReconciliationSession, error) {
 	v, e := s.app.ListReconciliationSessions(ctx)
 	return v, apierror.Wrap(e)
@@ -75,6 +111,10 @@ func (s *Service) LastSuccess(ctx context.Context, account string) (*domain.Reco
 func (s *Service) Preview(ctx context.Context, in application.ReconciliationAction) (SessionPreview, error) {
 	v, e := s.app.PreviewReconciliationSession(ctx, in)
 	if e != nil {
+		var mismatch *application.ReconciliationReferenceMismatch
+		if errors.As(e, &mismatch) {
+			return SessionPreview{}, adjustmentFieldError("referenceMismatch", e)
+		}
 		return SessionPreview{}, apierror.Wrap(e)
 	}
 	raw, e := jsoncodec.Marshal(v)
@@ -205,7 +245,7 @@ func (s *Service) PreviewAdjustment(ctx context.Context, in AdjustmentRequest) (
 	}
 	result := AdjustmentPreview{PlanID: plan.id}
 	for _, v := range values {
-		result.Changes = append(result.Changes, wire.FromChangePreview(v))
+		result.Changes = append(result.Changes, wire.FromReviewedChangePreview(v))
 	}
 	return result, nil
 }

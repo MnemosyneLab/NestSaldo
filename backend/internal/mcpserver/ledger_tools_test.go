@@ -39,11 +39,16 @@ func newLedgerFixtureWithClock(t *testing.T, clock func() time.Time) ledgerFixtu
 
 func newLedgerFixtureWithApp(t *testing.T, app *application.Service, clock func() time.Time) ledgerFixture {
 	t.Helper()
+	return newLedgerFixtureInZone(t, app, clock, "UTC")
+}
+
+func newLedgerFixtureInZone(t *testing.T, app *application.Service, clock func() time.Time, zone string) ledgerFixture {
+	t.Helper()
 	ctx := context.Background()
 	testfixture.SetClock(app, clock)
 	if err := app.CompleteOnboarding(ctx, application.OnboardingInput{
 		HouseholdName: "MCP ledger", BaseCurrency: "USD", MemberNames: []string{"Alice"},
-		Timezone: "UTC", HistoryStartDate: "2026-09-01",
+		Timezone: zone, HistoryStartDate: "2026-09-01",
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -507,9 +507,7 @@ struct AccountsScreen: View {
         let account = detail.record.account
         PageHeader(title: account.name, subtitle: [detail.record.institutionName,
                     strings.account("type." + account.accountType)].compactMap { $0 }.joined(separator: " · "),
-                   artwork: DirectoryIcons.accountArtwork(detail.record.displayIconKey, type: account.accountType,
-                       institutionID: account.institutionId, institutionIconType: detail.record.institutionIconType,
-                       usesTypeIcon: detail.record.usesTypeIcon == true)) {
+                   artwork: DirectoryIcons.accountArtwork(detail.record)) {
             Menu {
                 Button(strings.text(.returnAnalysis)) { openAnalysis(account.id, true) }
                     .accessibilityIdentifier("account-returns")
@@ -555,7 +553,7 @@ struct AccountsScreen: View {
         valuePanel(detail).id("account-value")
         postingMenu(account)
         if let paths, let options {
-            AccountReconciliationPanel(paths: paths, account: account, options: options, revision: revision,
+            AccountReconciliationPanel(paths: paths, record: detail.record, options: options, revision: revision,
                                        strings: strings, didChange: refreshAccount, openWorkspace: openReconciliation)
                 .id("account-reconciliation-" + account.id)
         }

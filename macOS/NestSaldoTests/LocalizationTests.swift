@@ -99,6 +99,32 @@ final class LocalizationTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testReconciliationAccountArtworkUsesSelectedAndFallbackIcons() throws {
+        let decoder = JSONDecoder()
+        let brokerage = try decoder.decode(ReconciliationAccountChoice.self, from: Data("""
+            {"id":"synthetic-broker","name":"Synthetic brokerage","accountType":"brokerage",
+             "currency":"USD","trackingMode":"holdings","displayIconKey":"wallet-cards","usesTypeIcon":false}
+            """.utf8))
+        guard case .symbol("wallet.pass", _) = brokerage.artwork else {
+            return XCTFail("The brokerage's explicit icon was replaced")
+        }
+        let bank = try decoder.decode(ReconciliationAccountChoice.self, from: Data("""
+            {"id":"synthetic-bank","name":"Synthetic bank","accountType":"bank_account",
+             "currency":"JPY","trackingMode":"balance","displayIconKey":"bank","usesTypeIcon":true}
+            """.utf8))
+        guard case .catalogArtwork("AccountType-bank_account") = bank.artwork else {
+            return XCTFail("The default account artwork did not resolve")
+        }
+        let unknown = try decoder.decode(ReconciliationAccountChoice.self, from: Data("""
+            {"id":"synthetic-fallback","name":"Synthetic fallback","accountType":"brokerage",
+             "currency":"USD","trackingMode":"holdings","displayIconKey":"unavailable-icon","usesTypeIcon":false}
+            """.utf8))
+        guard case .symbol("person.crop.rectangle", _) = unknown.artwork else {
+            return XCTFail("The shared fallback was bypassed")
+        }
+    }
+
     func testPickerTimestampUsesLedgerZoneAndExplicitClockPrecision() throws {
         let instant = try Date.ISO8601FormatStyle().parse("2026-03-10T06:30:45Z")
         let zone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
