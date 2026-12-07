@@ -314,6 +314,14 @@
 "catalog.directory.type.other" = "其他";
 "catalog.directory.showArchived" = "顯示已封存";
 "catalog.directory.bankLogos" = "銀行與金融機構標誌";
+"catalog.directory.bankLogosShort" = "銀行標誌";
+"catalog.directory.institutionLogos" = "機構圖示";
+"catalog.directory.institutionLogoGroup.banks" = "銀行與帳戶服務";
+"catalog.directory.institutionLogoGroup.brokerages" = "證券經紀";
+"catalog.directory.institutionLogoGroup.payments" = "支付與錢包";
+"catalog.directory.institutionLogoGroup.transit" = "交通與校園";
+"catalog.directory.institutionLogoGroup.benefits" = "公積金、保障與公共服務";
+"catalog.directory.institutionLogoGroup.crypto" = "加密貨幣與託管";
 "catalog.directory.noIcons" = "沒有相符的圖示";
 "catalog.directory.searchIcons" = "搜尋圖示";
 "catalog.directory.name" = "名稱";
@@ -909,6 +917,7 @@
 "catalog.ledger.instrument" = "標的";
 "catalog.ledger.amount" = "金額";
 "catalog.ledger.allKinds" = "所有紀錄類型";
+"catalog.ledger.selectedKinds" = "已選 %1$@ 種";
 "catalog.ledger.allAccounts" = "所有帳戶";
 "catalog.ledger.allInstruments" = "所有標的";
 "catalog.ledger.loading" = "正在載入帳務紀錄…";

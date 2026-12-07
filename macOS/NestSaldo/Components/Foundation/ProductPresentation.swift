@@ -232,6 +232,7 @@ struct CurrencyCodeLabel: View {
 struct EntityIcon: View {
     enum Artwork {
         case brand(Image, background: Color = .clear)
+        case institutionTile(Image)
         case symbol(String, tint: Color = .secondary)
         case emoji(String)
         case initials(String)
@@ -251,6 +252,8 @@ struct EntityIcon: View {
             case let .brand(image, background):
                 background
                 image.resizable().scaledToFit().padding(size * 0.10)
+            case let .institutionTile(image):
+                image.resizable().scaledToFill()
             case let .symbol(name, tint):
                 tint.opacity(scheme == .dark ? 0.24 : 0.16)
                 Image(systemName: name)

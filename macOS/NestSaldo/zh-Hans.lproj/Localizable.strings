@@ -314,6 +314,14 @@
 "catalog.directory.type.other" = "其他";
 "catalog.directory.showArchived" = "显示已归档";
 "catalog.directory.bankLogos" = "银行与金融机构标志";
+"catalog.directory.bankLogosShort" = "银行标志";
+"catalog.directory.institutionLogos" = "机构图标";
+"catalog.directory.institutionLogoGroup.banks" = "银行与账户服务";
+"catalog.directory.institutionLogoGroup.brokerages" = "证券经纪";
+"catalog.directory.institutionLogoGroup.payments" = "支付与钱包";
+"catalog.directory.institutionLogoGroup.transit" = "交通与校园";
+"catalog.directory.institutionLogoGroup.benefits" = "公积金、保障与公共服务";
+"catalog.directory.institutionLogoGroup.crypto" = "加密货币与托管";
 "catalog.directory.noIcons" = "没有匹配的图标";
 "catalog.directory.searchIcons" = "搜索图标";
 "catalog.directory.name" = "名称";
@@ -909,6 +917,7 @@
 "catalog.ledger.instrument" = "标的";
 "catalog.ledger.amount" = "金额";
 "catalog.ledger.allKinds" = "所有记录类型";
+"catalog.ledger.selectedKinds" = "已选 %1$@ 种";
 "catalog.ledger.allAccounts" = "所有账户";
 "catalog.ledger.allInstruments" = "所有标的";
 "catalog.ledger.loading" = "正在加载账务记录…";

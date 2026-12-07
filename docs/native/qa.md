@@ -43,13 +43,19 @@ scripts/tests/test-native-overview "$qa_run" "$PWD/.build/native-overview" overv
 The C test compares actual ABI reads with the decoded Go DTOs and checks that
 the database and preferences bytes remain unchanged. It also exercises
 invalid arguments, response ownership and concurrent session shutdown.
-The `overview-presets` scope checks trend date shortcuts. The wider `all`
+The `overview-presets` scope checks trend date shortcuts and scrolling through
+the expanded trend data table using the overview page. The wider `all`
 scope also compares accessible amounts, coverage and dates with Go, and
 exercises empty and retry states and navigation at both sidebar widths.
 XCTest uses a logged-in graphical macOS session. The launcher supplies
 isolated file paths and writes enabled case captures to `"$qa_run/screenshots"`.
 
 Keep QA files under `.local/` and generated build output under `.build/`.
+
+For the ledger activity type filter, use the complete fixture. Open Filters,
+choose two types, click Done, then Apply and check both names on the filter
+chip. Reopen the picker and choose All activity types. Cancel the filter
+edit and check that the chip remains. Repeat and Apply to clear the chip.
 
 ## Isolated component tests
 

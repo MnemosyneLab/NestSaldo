@@ -150,11 +150,14 @@ var supportedIconKeys = map[string]struct{}{
 }
 
 func SupportedIconKeys() []string {
-	result := make([]string, 0, len(supportedIconKeys)+len(bankLogoKeys))
+	result := make([]string, 0, len(supportedIconKeys)+len(bankLogoKeys)+len(institutionLogoKeys))
 	for key := range supportedIconKeys {
 		result = append(result, key)
 	}
 	for key := range bankLogoKeys {
+		result = append(result, key)
+	}
+	for key := range institutionLogoKeys {
 		result = append(result, key)
 	}
 	sort.Strings(result)
@@ -187,7 +190,8 @@ func ValidateIconKey(value string) error {
 	}
 	_, generic := supportedIconKeys[value]
 	_, bankLogo := bankLogoKeys[value]
-	if !generic && !bankLogo {
+	_, institutionLogo := institutionLogoKeys[value]
+	if !generic && !bankLogo && !institutionLogo {
 		return validation("iconKey", "unsupported icon")
 	}
 	return nil

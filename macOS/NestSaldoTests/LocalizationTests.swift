@@ -72,6 +72,33 @@ final class LocalizationTests: XCTestCase {
         XCTAssertNotNil(NSImage(named: "BrandWordmark"))
     }
 
+    @MainActor
+    func testInstitutionLogosRenderAndSearchAcrossLanguages() {
+        let english = AppLocalization(.english)
+        let chinese = AppLocalization(.simplifiedChinese)
+        let traditional = AppLocalization(.traditionalChinese)
+        let logos = DirectoryIcons.institutionLogos
+        XCTAssertEqual(Set(logos.map(\.key)).count, 39)
+        XCTAssertEqual(Set(logos.map(\.group)), Set(DirectoryIcons.InstitutionLogoGroup.allCases))
+        for logo in logos {
+            guard case .institutionTile = DirectoryIcons.artwork(logo.key, kind: .directory(.institution, id: nil)) else {
+                XCTFail("Missing atlas tile for \(logo.key)")
+                continue
+            }
+            XCTAssertEqual(DirectoryIcons.name(logo.key, english), logo.englishName)
+            XCTAssertEqual(DirectoryIcons.name(logo.key, chinese), logo.name)
+            XCTAssertEqual(DirectoryIcons.name(logo.key, traditional), logo.traditionalName ?? logo.name)
+            let searchable = DirectoryIcons.searchAliases[logo.key] ?? ""
+            for term in [logo.englishName, logo.name] + logo.aliases {
+                XCTAssertTrue(searchable.contains(DirectoryIcons.folded(term)), "\(logo.key): \(term)")
+            }
+        }
+        XCTAssertEqual(DirectoryIcons.bank("bank-logo:boc")?.key, "bank-logo:boc-rect")
+        guard case .brand = DirectoryIcons.artwork("bank-logo:boc", kind: .directory(.institution, id: nil)) else {
+            return XCTFail("The legacy bank key no longer renders with the bank atlas")
+        }
+    }
+
     func testPickerTimestampUsesLedgerZoneAndExplicitClockPrecision() throws {
         let instant = try Date.ISO8601FormatStyle().parse("2026-03-10T06:30:45Z")
         let zone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
