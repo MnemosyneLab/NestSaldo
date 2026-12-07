@@ -2250,4 +2250,5 @@
 "catalog.assetChanges.structure.gap.zero" = "正資產總額為零";
 "catalog.assetChanges.structure.cashIncluded" = "配置包含現金";
 "catalog.assetChanges.structure.cashExcluded" = "配置不含現金";
+"catalog.assetChanges.structure.assetCurrency" = "資產幣別";
 "catalog.assetChanges.structure.includeCash" = "配置中納入現金";

@@ -2247,4 +2247,5 @@
 "catalog.assetChanges.structure.gap.zero" = "正の資産合計がゼロ";
 "catalog.assetChanges.structure.cashIncluded" = "配分に現金を含む";
 "catalog.assetChanges.structure.cashExcluded" = "配分から現金を除く";
+"catalog.assetChanges.structure.assetCurrency" = "資産の通貨";
 "catalog.assetChanges.structure.includeCash" = "配分に現金を含める";

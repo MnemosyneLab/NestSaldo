@@ -2250,4 +2250,5 @@
 "catalog.assetChanges.structure.gap.zero" = "Positive total is zero";
 "catalog.assetChanges.structure.cashIncluded" = "Allocation includes cash";
 "catalog.assetChanges.structure.cashExcluded" = "Allocation excludes cash";
+"catalog.assetChanges.structure.assetCurrency" = "Asset currency";
 "catalog.assetChanges.structure.includeCash" = "Include cash in allocation";

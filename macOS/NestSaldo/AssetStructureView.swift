@@ -28,9 +28,7 @@ struct AssetStructureView: View {
     }
 
     private var request: Request {
-        var baseQuery = query
-        baseQuery.valuation = "base"
-        return Request(paths: paths, query: baseQuery, granularity: granularity, revision: revision, retry: retry)
+        Request(paths: paths, query: query, granularity: granularity, revision: revision, retry: retry)
     }
 
     var body: some View {

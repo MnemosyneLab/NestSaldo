@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import NestSaldo
 
@@ -114,6 +115,76 @@ final class LedgerPageStateTests: XCTestCase {
         XCTAssertEqual(english.sentence, "Reversed an earlier entry · Removed 1.23456789 units of QA Fund from QA Brokerage")
         let japanese = LedgerActivityPresentation(activity: record, names: names, strings: .init(.japanese))
         XCTAssertEqual(japanese.sentence, "以前の取引を取り消し · QA BrokerageのQA Fundを1.23456789口減少")
+    }
+
+    @MainActor
+    func testAssetStructureFiltersKeepOriginalValuationForOtherTabs() {
+        let navigation = AssetChangesNavigation()
+        let context = AssetChangesContext(timezone: "UTC", originDate: "2026-12-01", today: "2026-12-08",
+                                          lastClosedDate: "2026-12-07", baseCurrency: "CNY",
+                                          defaultFrom: "2026-12-02", defaultTo: "2026-12-07", maxDays: 31,
+                                          scopeKinds: ["household"], accounts: [], instruments: [], members: [],
+                                          currencies: ["CNY", "USD"], assetClasses: ["stock"], presets: nil)
+        navigation.setContext(context)
+        navigation.query.valuation = "native"
+        navigation.query.currency = "USD"
+        navigation.query.includeCash = false
+        let strings = AppLocalization(.english)
+        let query = Binding(get: { navigation.filterQuery }, set: { navigation.filterQuery = $0 })
+
+        XCTAssertEqual(analysisPageFilters(query, context: context, strings: strings).map(\.id),
+                       ["valuation", "cash", "currency"])
+        navigation.mode = .structure
+        XCTAssertTrue(navigation.usesFixedValuationCurrency)
+        XCTAssertEqual(navigation.readyQuery?.valuation, "base")
+        XCTAssertEqual(navigation.readyQuery?.currency, "USD")
+        XCTAssertEqual(navigation.readyQuery?.includeCash, false)
+        let cashTitle = strings.asset("structure.includeCash")
+        let currencyTitle = strings.asset("structure.assetCurrency")
+        let chips = analysisPageFilters(query, context: context, strings: strings,
+                                        cashTitle: cashTitle, currencyTitle: currencyTitle)
+        XCTAssertEqual(chips.map(\.id), ["cash", "currency"])
+        XCTAssertEqual(chips.map(\.label), [cashTitle, currencyTitle])
+        chips.first?.remove()
+        XCTAssertTrue(navigation.query.includeCash)
+        XCTAssertEqual(navigation.query.currency, "USD")
+
+        // Apply a sheet draft through the same projected binding used by the view.
+        var draft = query.wrappedValue
+        draft.currency = "CNY"
+        draft.includeCash = false
+        query.wrappedValue = draft
+        XCTAssertEqual(navigation.readyQuery?.currency, "CNY")
+        XCTAssertEqual(navigation.readyQuery?.includeCash, false)
+        XCTAssertEqual(navigation.query.valuation, "native")
+
+        navigation.mode = .trend
+        XCTAssertEqual(navigation.readyQuery?.valuation, "native")
+        XCTAssertEqual(analysisPageFilters(query, context: context, strings: strings).map(\.id),
+                       ["valuation", "cash", "currency"])
+        navigation.mode = .structure
+        XCTAssertEqual(navigation.filterQuery.valuation, "base")
+        XCTAssertEqual(navigation.query.valuation, "native")
+
+        navigation.setRange(.init(from: "2026-12-04", to: "2026-12-05"))
+        navigation.clearFilters()
+        XCTAssertEqual(navigation.query.range, .init(from: "2026-12-04", to: "2026-12-05"))
+        XCTAssertEqual(navigation.query.valuation, "native")
+        XCTAssertNil(navigation.query.currency)
+        XCTAssertTrue(navigation.query.includeCash)
+        XCTAssertTrue(analysisPageFilters(query, context: context, strings: strings).isEmpty)
+
+        navigation.query.currency = "USD"
+        navigation.query.includeCash = false
+        navigation.reset()
+        XCTAssertEqual(navigation.query.range, context.defaultRange)
+        XCTAssertEqual(navigation.query.valuation, "native")
+        XCTAssertTrue(analysisPageFilters(query, context: context, strings: strings).isEmpty)
+
+        navigation.mode = .drivers
+        XCTAssertEqual(navigation.readyQuery?.valuation, "native")
+        navigation.reset()
+        XCTAssertEqual(navigation.query.valuation, "base")
     }
 
     private func activity(_ id: String, date: String, kind: String, reason: String = "",
