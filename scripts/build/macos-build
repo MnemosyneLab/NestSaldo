@@ -54,13 +54,13 @@ def build_lines(log, finished):
         yield line.rstrip()
 
 
-def build_app(app_name, bundle_id, staging, env):
+def build_app(app_name, bundle_id, derived, staging, env):
     command = [
         "xcodebuild",
         "-project", str(ROOT / "macOS/NestSaldo.xcodeproj"),
         "-scheme", BUILD_SCHEME, "-configuration", "Release",
         "-destination", "platform=macOS,arch=arm64",
-        "-derivedDataPath", str(staging),
+        "-derivedDataPath", str(derived),
         f"PRODUCT_NAME={app_name}", f"PRODUCT_BUNDLE_IDENTIFIER={bundle_id}",
         "build",
     ]
@@ -112,7 +112,7 @@ def build_app(app_name, bundle_id, staging, env):
         raise RuntimeError(f"Xcode build exited with status {status}. Last reported stage: {stage}. Logs: {logs}")
 
 
-def package(qa):
+def package(qa, fresh):
     app_name = "NestSaldo QA" if qa else DISPLAY_NAME
     bundle_id = "com.mnemosynelab.nestsaldo.qa" if qa else "com.mnemosynelab.nestsaldo"
     if DIST.is_symlink():
@@ -124,31 +124,45 @@ def package(qa):
 
     progress(f"Packaging {destination.name} (Release, arm64)")
     env = os.environ.copy()
-    with tempfile.TemporaryDirectory(prefix="macos-release.", dir=BUILD) as staging:
-        derived = Path(staging)
-        build_app(app_name, bundle_id, derived, env)
-        progress("Verifying bundle identity, architecture and code signature…")
+    with tempfile.TemporaryDirectory(prefix="macos-package.", dir=BUILD) as directory:
+        staging = Path(directory)
+        if fresh:
+            derived = staging / "DerivedData"
+            progress("Using fresh Xcode DerivedData.")
+        else:
+            derived = BUILD / ("macos-release-qa" if qa else "macos-release")
+            if derived.is_symlink() or (derived.exists() and not derived.is_dir()):
+                raise RuntimeError(f"Expected a local Xcode build directory at {derived}")
+            progress(f"Using Xcode build cache at {derived}.")
+        build_app(app_name, bundle_id, derived, staging, env)
         product = derived / "Build/Products/Release" / destination.name
-        with (product / "Contents/Info.plist").open("rb") as handle:
+        staged_app = staging / destination.name
+        if fresh:
+            product.rename(staged_app)
+        else:
+            subprocess.run(["ditto", str(product), str(staged_app)], check=True)
+
+        progress("Verifying bundle identity, architecture and code signature…")
+        with (staged_app / "Contents/Info.plist").open("rb") as handle:
             info = plistlib.load(handle)
         if info.get("CFBundleIdentifier") != bundle_id:
-            raise RuntimeError(f"Unexpected bundle identifier in {product}")
+            raise RuntimeError(f"Unexpected bundle identifier in {staged_app}")
         if info.get("CFBundleDisplayName") != app_name or info.get("CFBundleName") != app_name:
-            raise RuntimeError(f"Unexpected app display name in {product}")
-        executable = product / "Contents/MacOS" / info["CFBundleExecutable"]
+            raise RuntimeError(f"Unexpected app display name in {staged_app}")
+        executable = staged_app / "Contents/MacOS" / info["CFBundleExecutable"]
         architectures = subprocess.check_output(
             ["xcrun", "lipo", "-archs", str(executable)], text=True,
         ).split()
         if architectures != ["arm64"]:
             raise RuntimeError(f"Unexpected app architectures: {architectures}")
-        subprocess.run(["codesign", "--verify", "--strict", str(product)], check=True)
+        subprocess.run(["codesign", "--verify", "--strict", str(staged_app)], check=True)
 
         progress(f"Publishing {destination}…")
-        previous = derived / "previous.app"
+        previous = staging / "previous.app"
         if destination.exists():
             destination.rename(previous)
         try:
-            product.rename(destination)
+            staged_app.rename(destination)
         except BaseException:
             if previous.exists():
                 previous.rename(destination)
@@ -195,6 +209,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     packaging = commands.add_parser("package", help="build the Release app into dist/")
     packaging.add_argument("--qa", action="store_true", help=f"build NestSaldo QA.app instead of {DISPLAY_NAME}.app")
+    packaging.add_argument("--fresh", action="store_true", help="build once with fresh Xcode DerivedData")
     cleanup = commands.add_parser("clean", help="preview or remove repository-local build outputs")
     cleanup.add_argument("--apply", action="store_true", help="remove the listed paths")
     cleanup.add_argument("--all", action="store_true", help="include repository-local Go caches")
@@ -213,7 +228,7 @@ def main():
         except BlockingIOError:
             raise RuntimeError("Another macos-build command is active.") from None
         if args.command == "package":
-            package(args.qa)
+            package(args.qa, args.fresh)
         else:
             clean(args.apply, args.all)
 

@@ -25,7 +25,7 @@ def fake_command(path, body):
 class PackagingCacheTests(unittest.TestCase):
     def test_release_and_qa_preserve_independent_cache_overrides(self):
         with tempfile.TemporaryDirectory() as directory:
-            project = Path(directory) / "project"
+            project = Path(directory).resolve() / "project"
             build_scripts = project / "scripts/build"
             build_scripts.mkdir(parents=True)
             (project / "backend").mkdir()
@@ -48,6 +48,7 @@ class PackagingCacheTests(unittest.TestCase):
                 ))
             """)
             fake_command(tools / "xcodebuild", """
+                import os
                 from pathlib import Path
                 import plistlib
                 import subprocess
@@ -59,7 +60,8 @@ class PackagingCacheTests(unittest.TestCase):
                 name = next(arg.split("=", 1)[1] for arg in args if arg.startswith("PRODUCT_NAME="))
                 bundle_id = next(arg.split("=", 1)[1] for arg in args if arg.startswith("PRODUCT_BUNDLE_IDENTIFIER="))
                 contents = derived / "Build/Products/Release" / (name + ".app") / "Contents"
-                contents.mkdir(parents=True)
+                contents.mkdir(parents=True, exist_ok=True)
+                Path(os.environ["DERIVED_CAPTURE"]).write_text(str(derived))
                 with (contents / "Info.plist").open("wb") as handle:
                     plistlib.dump({
                         "CFBundleName": name, "CFBundleDisplayName": name,
@@ -71,14 +73,21 @@ class PackagingCacheTests(unittest.TestCase):
                 print("arm64" if "lipo" in sys.argv else "/usr/bin/cc")
             """)
             fake_command(tools / "codesign", "pass\n")
+            fake_command(tools / "ditto", """
+                import shutil
+                import sys
+                shutil.copytree(sys.argv[1], sys.argv[2])
+            """)
 
             capture = Path(directory) / "cache.json"
-            for qa, build_cache, mod_cache in itertools.product((False, True), repeat=3):
-                with self.subTest(qa=qa, build_cache=build_cache, mod_cache=mod_cache):
+            derived_capture = Path(directory) / "derived.txt"
+            for qa, build_cache, mod_cache, fresh in itertools.product((False, True), repeat=4):
+                with self.subTest(qa=qa, build_cache=build_cache, mod_cache=mod_cache, fresh=fresh):
                     env = {key: value for key, value in os.environ.items() if key not in CACHE_NAMES}
                     env.update(
                         PATH=str(tools) + os.pathsep + env["PATH"], GO_EXECUTABLE=str(tools / "go"),
                         SDKROOT=directory, CACHE_CAPTURE=str(capture),
+                        DERIVED_CAPTURE=str(derived_capture),
                     )
                     expected = dict.fromkeys(CACHE_NAMES)
                     for name, enabled in zip(CACHE_NAMES, (build_cache, mod_cache)):
@@ -87,9 +96,21 @@ class PackagingCacheTests(unittest.TestCase):
                     command = [sys.executable, str(build_scripts / "macos-build"), "package"]
                     if qa:
                         command.append("--qa")
+                    if fresh:
+                        command.append("--fresh")
                     result = subprocess.run(command, env=env, capture_output=True, text=True)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(json.loads(capture.read_text()), expected)
+                    derived = Path(derived_capture.read_text())
+                    cache = project / ".build" / ("macos-release-qa" if qa else "macos-release")
+                    name = "NestSaldo QA.app" if qa else "NestSaldo.app"
+                    self.assertTrue((cache / "Build/Products/Release" / name).is_dir())
+                    self.assertTrue((project / "dist" / name).is_dir())
+                    if fresh:
+                        self.assertNotEqual(derived, cache)
+                        self.assertFalse(derived.exists())
+                    else:
+                        self.assertEqual(derived, cache)
                     self.assertFalse((project / ".build/go-cache").exists())
                     self.assertFalse((project / ".build/go-mod").exists())
 

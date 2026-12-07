@@ -33,7 +33,7 @@ Build the shipping app using the maintained wrapper on Apple silicon:
 ```sh
 set -e
 export GO_EXECUTABLE="$(command -v go)"
-scripts/build/macos-build package
+scripts/build/macos-build package --fresh
 app="$PWD/dist/NestSaldo.app"
 plist="$app/Contents/Info.plist"
 for key in CFBundleIdentifier CFBundleExecutable CFBundleShortVersionString CFBundleVersion LSMinimumSystemVersion; do
