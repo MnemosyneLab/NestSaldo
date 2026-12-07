@@ -8,7 +8,6 @@ struct AssetStructureView: View {
     let query: AssetChangesQuery
     let strings: AppLocalization
     let revision: Int
-    @Binding var granularity: String
     let openWealthDay: (String) -> Void
 
     @State private var display = Display.amount
@@ -23,19 +22,18 @@ struct AssetStructureView: View {
     private struct Request: Equatable {
         let paths: LedgerPaths
         let query: AssetChangesQuery
-        let granularity: String
         let revision, retry: Int
     }
 
     private var request: Request {
-        Request(paths: paths, query: query, granularity: granularity, revision: revision, retry: retry)
+        Request(paths: paths, query: query, revision: revision, retry: retry)
     }
 
     var body: some View {
         let request = request
         SectionPanel {
             VStack(alignment: .leading, spacing: 12) {
-                ChartHeader(title: copy("title")) { controls }
+                ChartHeader(title: copy("title")) { displayPicker }
                 Text(copy("purpose")).font(.caption).foregroundStyle(.secondary)
                 if captured == request, let result {
                     content(result)
@@ -55,31 +53,9 @@ struct AssetStructureView: View {
         .accessibilityIdentifier("asset-structure")
     }
 
-    private var controls: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) {
-                displayPicker
-                intervalPicker
-            }
-            VStack(alignment: .trailing, spacing: 7) {
-                displayPicker
-                intervalPicker
-            }
-        }
-    }
-
     private var displayPicker: some View {
         GlassSegmentedPicker(title: copy("display"), selection: $display, options: Display.allCases,
                              accessibilityID: "asset-structure-display") { copy($0.rawValue) }
-    }
-
-    private var intervalPicker: some View {
-        Picker(strings.asset("trendInterval"), selection: $granularity) {
-            ForEach(["day", "week", "month"], id: \.self) { interval in
-                Text(strings.asset("interval." + interval)).tag(interval)
-            }
-        }
-        .accessibilityIdentifier("asset-structure-interval")
     }
 
     private func content(_ data: AssetStructureData) -> some View {
@@ -89,9 +65,6 @@ struct AssetStructureView: View {
         return VStack(alignment: .leading, spacing: 10) {
             Label(strings.asset("baseCurrency", data.currency), systemImage: "chart.xyaxis.line")
                 .font(.caption).foregroundStyle(.secondary)
-            if granularity != "day" {
-                Text(copy("sampleRule")).font(.caption).foregroundStyle(.secondary)
-            }
             if omitted > 0 {
                 Text(strings.asset("structure.gaps", strings.count(omitted))).font(.caption).foregroundStyle(.secondary)
             }
@@ -238,18 +211,13 @@ struct AssetStructureView: View {
     private func samplesTable(_ data: AssetStructureData) -> some View {
         let rows = data.points.map { point in
             let date = strings.civilDate(point.date)
-            let label = (point.gapReason != nil || point.date != point.bucketEnd)
-                ? strings.text(.joinedDetails, date, point.gapReason.map(gapLabel) ?? copy("earlierClose")) : date
+            let label = point.gapReason.map { strings.text(.joinedDetails, date, gapLabel($0)) } ?? date
             return FinancialChartRow(id: point.id, label: label,
                                      amount: point.positive.map { Money(amount: $0, currency: data.currency) }, state: state(point))
         }
-        let endColumn = ChartDataColumn(title: copy("bucketEnd"), values: Dictionary(uniqueKeysWithValues: data.points.map {
-            ($0.id, strings.civilDate($0.bucketEnd))
-        }))
         return DisclosureGroup(copy("samples")) {
             FinancialChartDataTable(rows: rows, strings: strings, suppliedSelection: $selected,
-                                    itemHeading: strings.text(.chartDate), amountHeading: copy("positiveTotal"),
-                                    dataColumns: [endColumn])
+                                    itemHeading: strings.text(.chartDate), amountHeading: copy("positiveTotal"))
         }
     }
 
@@ -261,12 +229,6 @@ struct AssetStructureView: View {
 
     private func sampleNotes(_ point: AssetStructureData.Point, currency: String) -> [String] {
         var notes = [point.gapReason.map(gapLabel) ?? strings.text(state(point).label)]
-        if point.date != point.bucketEnd {
-            notes.append(strings.asset("structure.bucketEnded", strings.civilDate(point.bucketEnd)))
-        }
-        for reason in point.bucketGaps ?? [] where reason != point.gapReason {
-            notes.append(gapLabel(reason))
-        }
         if let negative = point.negative, negative != "0" {
             notes.append(strings.asset("structure.negative", MoneyText.format(negative, currency: currency, strings: strings)))
         }
@@ -290,7 +252,7 @@ struct AssetStructureView: View {
         hover = nil
         selected = nil
         do {
-            let value = try await AssetChangesClient.structure(request.paths, request.query, granularity: request.granularity)
+            let value = try await AssetChangesClient.structure(request.paths, request.query)
             try Task.checkCancellation()
             guard self.request == request else { return }
             result = value

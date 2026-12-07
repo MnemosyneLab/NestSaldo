@@ -2242,16 +2242,12 @@
 "catalog.assetChanges.structure.display" = "顯示方式";
 "catalog.assetChanges.structure.amount" = "金額";
 "catalog.assetChanges.structure.percent" = "佔比";
-"catalog.assetChanges.structure.sampleRule" = "每週或每月使用所選範圍內最後一個可用的收盤估值。資料表列出實際日期。";
 "catalog.assetChanges.structure.gaps" = "%@ 天缺少可用的正資產配置資料，圖表在缺口處中斷。";
 "catalog.assetChanges.structure.opening.missing" = "上一收盤估值缺失或不完整。圖中各餘額均取自取樣日的收盤估值。";
 "catalog.assetChanges.structure.opening.starting_point" = "區間從帳本起始日開始。首個繪製的餘額為當日收盤值。";
 "catalog.assetChanges.structure.empty" = "此區間沒有可用的正資產配置資料。";
 "catalog.assetChanges.structure.breakdown" = "本取樣日的資產明細";
 "catalog.assetChanges.structure.samples" = "取樣日期與覆蓋情況";
-"catalog.assetChanges.structure.bucketEnd" = "分組截止日期";
-"catalog.assetChanges.structure.bucketEnded" = "分組截止 %@";
-"catalog.assetChanges.structure.earlierClose" = "較早的可用收盤估值";
 "catalog.assetChanges.structure.positiveTotal" = "正資產總額";
 "catalog.assetChanges.structure.negative" = "堆疊圖外負值資產合計 · %@";
 "catalog.assetChanges.structure.gap.snapshot" = "快照缺失";
@@ -2261,3 +2257,5 @@
 "catalog.assetChanges.structure.cashExcluded" = "配置不含現金";
 "catalog.assetChanges.structure.assetCurrency" = "資產幣別";
 "catalog.assetChanges.structure.includeCash" = "配置中納入現金";
+"catalog.account.composition.other" = "其餘資產";
+"catalog.account.composition.otherHint" = "圖中單獨顯示金額最大的七項。資料表列出此檢視的全部項目。";

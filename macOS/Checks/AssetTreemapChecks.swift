@@ -22,6 +22,12 @@ enum AssetTreemapChecks {
         precondition(layout.hit(at: CGPoint(x: size.width, y: 100)) == nil)
         precondition(AssetTreemapLayout(values: [], size: size).tiles.isEmpty)
         precondition(AssetTreemapLayout(values: [("zero", 0)], size: size).tiles.isEmpty)
-        print("Treemap proportional area, shared edges, outside selection, and empty data passed.")
+        let narrow = AssetTreemapLabelMetrics(tile: CGSize(width: 72, height: 92))!
+        let wide = AssetTreemapLabelMetrics(tile: CGSize(width: 280, height: 130))!
+        let short = AssetTreemapLabelMetrics(tile: CGSize(width: 310, height: 28))!
+        precondition(AssetTreemapLabelMetrics(tile: CGSize(width: 25, height: 180)) == nil)
+        precondition(narrow.nameSize < wide.nameSize && wide.mayShowShare)
+        precondition(short.nameSize < wide.nameSize && short.fallbackLines == 1 && !short.mayShowShare)
+        print("Treemap proportional area, shared edges, outside selection, typography bounds, and empty data passed.")
     }
 }

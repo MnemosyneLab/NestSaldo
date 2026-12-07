@@ -176,10 +176,14 @@ struct AssetChangesCategoryDetail: Decodable, Sendable {
     let activityRefs: [AssetChangeDayLink]?
 }
 
+struct AssetStructureRequest: Encodable {
+    let query: AssetChangesQuery
+    let granularity = "day"
+}
+
 enum AssetChangesClient {
     private struct DriverRequest: Encodable { let query: AssetChangesQuery; let driverKey: String }
     private struct TrendRequest: Encodable { let query: AssetChangesQuery; let granularity, metric: String }
-    private struct StructureRequest: Encodable { let query: AssetChangesQuery; let granularity: String }
     private struct CategoryRequest: Encodable { let query: AssetChangesQuery; let categoryType: String; var rowKey: String? }
 
     static func context(_ paths: LedgerPaths) async throws -> AssetChangesContext {
@@ -200,8 +204,8 @@ enum AssetChangesClient {
         try await read(paths, TrendRequest(query: query, granularity: granularity, metric: metric), nestsaldo_asset_changes_trend)
     }
 
-    static func structure(_ paths: LedgerPaths, _ query: AssetChangesQuery, granularity: String) async throws -> AssetStructureData {
-        try await read(paths, StructureRequest(query: query, granularity: granularity), nestsaldo_asset_changes_structure)
+    static func structure(_ paths: LedgerPaths, _ query: AssetChangesQuery) async throws -> AssetStructureData {
+        try await read(paths, AssetStructureRequest(query: query), nestsaldo_asset_changes_structure)
     }
 
     static func categories(_ paths: LedgerPaths, _ query: AssetChangesQuery, categoryType: String) async throws -> AssetChangesCategories {

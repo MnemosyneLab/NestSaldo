@@ -353,6 +353,36 @@ and the stored snapshot status. Compare labeled readbacks before and after
 the visits. The bridge check also compares digests of source facts, snapshot
 rows and dirty state and verifies SQLite integrity.
 
+## Native asset chart smoke checks
+
+Prepare the synthetic layout and analysis ledgers for the fixed QA bundle:
+
+```sh
+qa_run="$(scripts/qa/native-accounts-qa prepare asset-charts asset-chart-layout asset-changes)"
+scripts/qa/native-accounts-qa run \
+  "$PWD/.build/native-accounts/Build/Products/Debug/NestSaldo QA.app" \
+  "$qa_run" asset-chart-layout asset-chart-layout-narrow asset-changes
+```
+
+- **Accounts**. Open Savings at Broker A. The fixture has eleven valued
+  positions and one cash sleeve. In each grouping, check seven slices plus
+  Other. The full data table has twelve detail rows and nine type rows.
+  The account total is CNY 1,795.25 in both views. Other is CNY 126.25 by
+  holding or cash and CNY 66.00 by type. Hover Other and select it with the
+  legend. Select a folded position in the table and check the Other highlight.
+- **Wealth History**. Select the latest closed date and open Asset
+  Concentration by individual asset. The largest tile is CNY 720 and the
+  smallest is CNY 0.25. Compare wide light and narrow dark windows. Check
+  wrapping for the long CJK and Latin names, percentages on tiles with room,
+  name-only short tiles, and hover and data-table access to tiny tiles. Drill
+  down and select the prior day to check the date and positive-asset subtotal.
+- **Asset Changes**. On the asset-changes ledger, choose a range with several
+  closes and set Trend to Monthly. Open Asset Structure and confirm the
+  period summary matches the other views when they use the same base-currency
+  query. Inspect daily dates and coverage in the structure data table. Switch
+  amount and share, check the asset currency filter and cash toggle, then
+  return to Trend and check that Monthly is still selected.
+
 ## Native first-launch QA
 
 Generate a native backup from the isolated Local Data fixture, then use its

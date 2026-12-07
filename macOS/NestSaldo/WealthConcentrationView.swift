@@ -115,13 +115,21 @@ struct WealthConcentrationView: View {
     private func rectangle(_ tile: AssetTreemapLayout.Tile, row: FinancialChartRow, classKey: String) -> some View {
         let bounds = tile.bounds
         let highlighted = (hover?.detail.id ?? selected) == row.id
-        let tint = palette.categorySeries(AllocationClassStyle.index(classKey))
+        let tint = palette.donutSeries(AllocationClassStyle.index(classKey))
+        let normal = palette.scheme == .dark ? 0.30 : 0.36
+        let emphasis = palette.scheme == .dark ? 0.36 : 0.54
+        let fill = palette.increasedContrast ? 0.24 : highlighted ? emphasis : normal
         return ZStack(alignment: .topLeading) {
-            Rectangle().fill(tint.opacity(highlighted ? 0.53 : 0.24))
-            Rectangle().strokeBorder(highlighted ? Color.primary : tint, lineWidth: highlighted ? 2 : 0.7)
-            if bounds.width >= 84 && bounds.height >= 26 {
-                Text(row.label).font(.caption.weight(.medium)).foregroundStyle(.primary)
-                    .lineLimit(1).padding(6)
+            Rectangle().fill(palette.panelSurface)
+            Rectangle().fill(tint.opacity(fill))
+            Rectangle().strokeBorder(highlighted ? palette.chartText : tint, lineWidth: highlighted ? 2 : 0.8)
+            if let metrics = AssetTreemapLabelMetrics(tile: bounds.size) {
+                AssetTreemapTileLabel(name: row.label,
+                                      share: row.shareRatio.map { MoneyText.ratio($0, strings: strings) },
+                                      metrics: metrics)
+                    .foregroundStyle(palette.chartText)
+                    .padding(metrics.inset)
+                    .allowsHitTesting(false)
             }
         }
         .frame(width: bounds.width, height: bounds.height)
@@ -188,4 +196,29 @@ struct WealthConcentrationView: View {
     }
 
     private func reset() { changeBranch(nil) }
+}
+
+struct AssetTreemapTileLabel: View {
+    let name: String
+    let share: String?
+    let metrics: AssetTreemapLabelMetrics
+
+    var body: some View {
+        let title = Text(verbatim: name).font(.system(size: metrics.nameSize, weight: .semibold))
+        let fullTitle = title.fixedSize(horizontal: false, vertical: true)
+            .frame(width: metrics.content.width, alignment: .leading)
+        return ViewThatFits(in: [.horizontal, .vertical]) {
+            if metrics.mayShowShare, let share {
+                VStack(alignment: .leading, spacing: 3) {
+                    fullTitle
+                    Text(verbatim: share)
+                        .font(.system(size: metrics.shareSize, weight: .medium)).monospacedDigit()
+                        .fixedSize()
+                }
+            }
+            fullTitle
+            title.lineLimit(metrics.fallbackLines).truncationMode(.tail)
+        }
+        .frame(width: metrics.content.width, height: metrics.content.height, alignment: .topLeading)
+    }
 }

@@ -560,7 +560,8 @@ struct AccountsScreen: View {
                 .id("account-reconciliation-" + account.id)
         }
         if let composition = detail.valuation?.composition, composition.status != "unsupported" {
-            AccountCompositionPanel(composition: composition, valuationDate: detail.valuationDate, strings: strings)
+            AccountCompositionPanel(composition: composition, chart: detail.compositionChart,
+                                    valuationDate: detail.valuationDate, strings: strings)
                 .id("account-composition-" + account.id)
         }
         if !detail.cashBalances.isEmpty {
@@ -915,6 +916,7 @@ private struct AccountCompositionPanel: View {
     enum Grouping: String, CaseIterable { case type, detail }
 
     let composition: LedgerAccountValuation.Composition
+    let chart: AccountCompositionChart?
     let valuationDate: String?
     let strings: AppLocalization
     @State private var grouping = Grouping.type
@@ -923,6 +925,15 @@ private struct AccountCompositionPanel: View {
     var body: some View {
         let items = grouping == .type ? composition.types : composition.details
         let rows = items.map(row)
+        let remainder = grouping == .type ? chart?.byType : chart?.byDetail
+        let folded = Set(remainder?.keys ?? [])
+        let other = remainder.map { item in
+            FinancialChartRow(id: "account-composition:chart-other", label: strings.account("composition.other"),
+                              amount: Money(amount: item.amountExact, currency: composition.currency),
+                              state: item.missingCount > 0 ? .partial : .verified,
+                              shareRatio: shareRatio(item.shareBps), shareBps: item.shareBps)
+        }
+        let plottedRows = rows.filter { !folded.contains($0.id) } + [other].compactMap { $0 }
         ChartPanel(title: strings.account("composition"), subtitle: valuationDate.map(strings.civilDate),
                    rows: rows, strings: strings,
                    suppliedSelection: $selection, dataColumns: columns(items), headerControls: AnyView(picker)) { selection in
@@ -939,12 +950,18 @@ private struct AccountCompositionPanel: View {
                 }
                 if composition.canPlot {
                     Text(strings.account("composition.basis")).font(.caption).foregroundStyle(.secondary)
-                    CategoryDonutChart(rows: rows, side: .assets, strings: strings, selection: selection)
+                    CategoryDonutChart(rows: plottedRows, side: .assets, strings: strings, selection: Binding {
+                        if let id = selection.wrappedValue, folded.contains(id) { return other?.id }
+                        return selection.wrappedValue
+                    } set: { selection.wrappedValue = $0 })
+                    if other != nil {
+                        Text(strings.account("composition.otherHint")).font(.caption).foregroundStyle(.secondary)
+                    }
                 } else {
                     Text(strings.account("composition.state." + composition.status))
                         .font(.callout).foregroundStyle(.secondary)
                 }
-                if let id = selection.wrappedValue, let row = rows.first(where: { $0.id == id }) {
+                if let id = selection.wrappedValue, let row = rows.first(where: { $0.id == id }) ?? (other?.id == id ? other : nil) {
                     let values = [row.hoverValue(strings), row.shareBps.map { MoneyText.basisPoints($0, strings: strings) },
                                   row.qualityText(strings)].compactMap { $0 }
                     LabeledContent(row.label, value: values.joined(separator: " · "))
@@ -953,6 +970,9 @@ private struct AccountCompositionPanel: View {
             }
         }
         .onChange(of: grouping) { selection = nil }
+        .onChange(of: other?.id) { previous, current in
+            if current == nil, selection == previous { selection = nil }
+        }
         .accessibilityIdentifier("account-composition")
     }
 
@@ -979,7 +999,11 @@ private struct AccountCompositionPanel: View {
         let state: ChartValueState = amount == nil ? .missing : item.missingCount > 0 ? .partial : .verified
         let share = composition.canPlot && amount != nil ? item.shareBps : nil
         return .init(id: item.id, label: label, amount: amount, state: state,
-                     shareRatio: share.map { NSDecimalNumber(decimal: Decimal($0) / 10_000).stringValue }, shareBps: share)
+                     shareRatio: share.map(shareRatio), shareBps: share)
+    }
+
+    private func shareRatio(_ basisPoints: Int) -> String {
+        NSDecimalNumber(decimal: Decimal(basisPoints) / 10_000).stringValue
     }
 
     private func columns(_ items: [AccountCompositionItem]) -> [ChartDataColumn] {

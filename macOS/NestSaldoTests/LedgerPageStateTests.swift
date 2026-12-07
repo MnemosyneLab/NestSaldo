@@ -1,3 +1,4 @@
+import CoreGraphics
 import SwiftUI
 import XCTest
 @testable import NestSaldo
@@ -185,6 +186,56 @@ final class LedgerPageStateTests: XCTestCase {
         XCTAssertEqual(navigation.readyQuery?.valuation, "native")
         navigation.reset()
         XCTAssertEqual(navigation.query.valuation, "base")
+    }
+
+    @MainActor
+    func testTreemapLabelsChoosePercentOnlyWhenRenderedTextFits() throws {
+        func pixels(_ name: String, share: String?, width: CGFloat, height: CGFloat) throws -> Data {
+            let metrics = try XCTUnwrap(AssetTreemapLabelMetrics(tile: .init(width: width, height: height)))
+            let renderer = ImageRenderer(content: AssetTreemapTileLabel(name: name, share: share, metrics: metrics)
+                .foregroundStyle(.black).background(.white).environment(\.colorScheme, .light))
+            renderer.scale = 1
+            let image = try XCTUnwrap(renderer.cgImage)
+            let bytes = try XCTUnwrap(image.dataProvider?.data) as Data
+            let rowLength = image.width * image.bitsPerPixel / 8
+            return Data((0..<image.height).flatMap { row in
+                let start = row * image.bytesPerRow
+                return bytes[start..<(start + rowLength)]
+            })
+        }
+
+        let title = "Synthetic Diversified International Income Fund"
+        let cjk = "合成全球多元資產配置長期指數基金定期持倉測試"
+        XCTAssertNotEqual(try pixels(title, share: "42.01%", width: 220, height: 130),
+                          try pixels(title, share: nil, width: 220, height: 130))
+        XCTAssertNotEqual(try pixels(cjk, share: "42.01%", width: 220, height: 130),
+                          try pixels(cjk, share: nil, width: 220, height: 130))
+        XCTAssertEqual(try pixels(cjk, share: "42.01%", width: 85, height: 52),
+                       try pixels(cjk, share: nil, width: 85, height: 52))
+        XCTAssertEqual(try pixels(title, share: "42.01%", width: 300, height: 28),
+                       try pixels(title, share: nil, width: 300, height: 28))
+        XCTAssertEqual(try pixels("Cash", share: String(repeating: "9", count: 32) + "%", width: 130, height: 110),
+                       try pixels("Cash", share: nil, width: 130, height: 110))
+    }
+
+    @MainActor
+    func testAssetStructureRequestsDailyClosesWithoutChangingSavedTrendInterval() throws {
+        let navigation = AssetChangesNavigation()
+        navigation.mode = .trend
+        navigation.granularity = "month"
+        navigation.query = AssetChangesQuery(from: "2026-12-01", to: "2026-12-07", valuation: "native",
+                                             includeCash: false, currency: "USD")
+        navigation.mode = .structure
+        let request = AssetStructureRequest(query: navigation.filterQuery)
+        let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
+        let query = try XCTUnwrap(payload["query"] as? [String: Any])
+        XCTAssertEqual(payload["granularity"] as? String, "day")
+        XCTAssertEqual(query["valuation"] as? String, "base")
+        XCTAssertEqual(query["currency"] as? String, "USD")
+        XCTAssertEqual(query["includeCash"] as? Bool, false)
+        navigation.mode = .trend
+        XCTAssertEqual(navigation.granularity, "month")
+        XCTAssertEqual(navigation.filterQuery.valuation, "native")
     }
 
     private func activity(_ id: String, date: String, kind: String, reason: String = "",

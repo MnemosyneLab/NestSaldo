@@ -100,9 +100,20 @@ struct LedgerAccountValuation: Decodable, Sendable {
     }
 }
 
+struct AccountCompositionChart: Decodable, Sendable {
+    struct Remainder: Decodable, Sendable {
+        let keys: [String]
+        let amountExact: String
+        let shareBps, missingCount: Int
+    }
+
+    let byType, byDetail: Remainder?
+}
+
 struct LedgerAccountDetail: Decodable, Sendable {
     let record: LedgerAccountRecord
     let valuation: LedgerAccountValuation?
+    let compositionChart: AccountCompositionChart?
     let cashBalances: [AccountRecordedValue]
     let valuationDate: String?
 }

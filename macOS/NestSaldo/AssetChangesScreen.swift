@@ -227,10 +227,6 @@ struct AssetChangesScreen: View {
     @State private var inspection: Inspection?
     @State private var afterSheet: (() -> Void)?
 
-    private var summaryQuery: AssetChangesQuery? {
-        navigation.mode == .structure ? nil : navigation.readyQuery
-    }
-
     private var visibleReport: AssetChangesSummary? {
         loaded == navigation.readyQuery ? report : nil
     }
@@ -240,8 +236,8 @@ struct AssetChangesScreen: View {
             if let paths {
                 content(paths)
                     .task(id: revision) { await loadContext(paths) }
-                    .task(id: Request(query: summaryQuery, revision: reportRevision)) {
-                        await loadReport(paths, summaryQuery)
+                    .task(id: Request(query: navigation.readyQuery, revision: reportRevision)) {
+                        await loadReport(paths, navigation.readyQuery)
                     }
                     .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in revision += 1 }
                     .sheet(isPresented: $filtersOpen) {
@@ -302,13 +298,11 @@ struct AssetChangesScreen: View {
                     let query = navigation.filterQuery
                     heading(context, query: query)
                     if let valid = navigation.readyQuery {
-                        if navigation.mode != .structure {
-                            if let visibleReport { summary(visibleReport, query: valid, context: context) }
-                            if let reportError {
-                                failure(reportError, title: "reportError") { reportRevision += 1 }
-                            } else if visibleReport == nil {
-                                ProgressView(strings.asset("loading")).frame(maxWidth: .infinity, minHeight: 130)
-                            }
+                        if let visibleReport { summary(visibleReport, query: valid, context: context) }
+                        if let reportError {
+                            failure(reportError, title: "reportError") { reportRevision += 1 }
+                        } else if visibleReport == nil {
+                            ProgressView(strings.asset("loading")).frame(maxWidth: .infinity, minHeight: 130)
                         }
                         views(paths, query: valid, context: context)
                     } else {
@@ -552,7 +546,7 @@ struct AssetChangesScreen: View {
                                   openMaintenance: { openMaintenance(query.range) })
         case .structure:
             AssetStructureView(paths: paths, query: query, strings: strings, revision: reportRevision,
-                               granularity: $navigation.granularity, openWealthDay: { openWealthHistory($0, query.range) })
+                               openWealthDay: { openWealthHistory($0, query.range) })
         case .categories:
             AssetChangesCategoriesView(paths: paths, query: query, strings: strings, context: context, revision: reportRevision,
                                        categoryType: $navigation.categoryType, selectedCategory: $navigation.selectedCategory,
@@ -769,7 +763,7 @@ struct AssetChangesScreen: View {
         do {
             let newReport = try await AssetChangesClient.summary(paths, query)
             try Task.checkCancellation()
-            guard summaryQuery == query else { return }
+            guard navigation.readyQuery == query else { return }
             report = newReport
             loaded = query
         } catch {
