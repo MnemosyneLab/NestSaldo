@@ -66,8 +66,9 @@ struct LedgerAccountList: Decodable, Sendable {
     let groups: [LedgerAccountGroup]
 }
 
-struct AccountCompositionType: Decodable, Identifiable, Sendable {
-    let key, typeKey: String
+struct AccountCompositionItem: Decodable, Identifiable, Sendable {
+    let key, typeKey, label: String
+    let identityLabel, nativeAmount, nativeCurrency, baseAmountExact: String?
     let baseAmount: Money?
     let shareBps, missingCount: Int
 
@@ -89,8 +90,13 @@ struct LedgerAccountValuation: Decodable, Sendable {
     let composition: Composition?
 
     struct Composition: Decodable, Sendable {
-        let status: String
-        let types: [AccountCompositionType]
+        let status, currency: String
+        let totalExact: String?
+        let complete: Bool
+        let missingCount: Int
+        let types, details: [AccountCompositionItem]
+
+        var canPlot: Bool { status == "ready" || status == "partial" }
     }
 }
 

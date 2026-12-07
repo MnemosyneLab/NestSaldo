@@ -2204,3 +2204,11 @@
 "catalog.tasks.sessionScope" = "%@（ほか %@ 口座）";
 "catalog.tasks.evidenceLinks" = "照合証跡に関連する取引";
 "catalog.tasks.accountChange" = "口座の変更";
+"catalog.account.composition.type" = "種類別";
+"catalog.account.composition.detail" = "保有・現金別";
+"catalog.account.composition.unknown" = "不明な資産の種類";
+"catalog.account.composition.missing" = "%@ 件の価格または為替レートが不足しています。";
+"catalog.account.composition.basis" = "比率はこの口座の評価済み保有資産と現金を基準にしています。";
+"catalog.account.composition.state.invalid" = "マイナス残高があるため構成図を表示できません。データ表で符号付きの金額を確認できます。";
+"catalog.account.composition.state.unavailable" = "評価額が利用できる保有資産や現金はありません。";
+"catalog.account.composition.state.empty" = "表示できる正の評価額の保有資産や現金はありません。";

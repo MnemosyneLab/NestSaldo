@@ -2207,3 +2207,11 @@
 "catalog.tasks.sessionScope" = "%@ 等（另 %@ 個帳戶）";
 "catalog.tasks.evidenceLinks" = "對帳證據關聯";
 "catalog.tasks.accountChange" = "帳戶變動";
+"catalog.account.composition.type" = "按類型";
+"catalog.account.composition.detail" = "按持倉或現金";
+"catalog.account.composition.unknown" = "未知資產類型";
+"catalog.account.composition.missing" = "%@ 項缺少價格或匯率。";
+"catalog.account.composition.basis" = "佔比以本帳戶已估值的持倉和現金為分母。";
+"catalog.account.composition.state.invalid" = "存在負餘額，無法繪製構成圖。可在資料表查看帶符號的金額。";
+"catalog.account.composition.state.unavailable" = "持倉和現金均無可用估值。";
+"catalog.account.composition.state.empty" = "沒有可繪製的正值持倉或現金。";

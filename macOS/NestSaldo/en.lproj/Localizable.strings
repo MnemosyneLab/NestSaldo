@@ -2207,3 +2207,11 @@
 "catalog.tasks.sessionScope" = "%@ and %@ more";
 "catalog.tasks.evidenceLinks" = "Linked to reconciliation evidence";
 "catalog.tasks.accountChange" = "Account change";
+"catalog.account.composition.type" = "By type";
+"catalog.account.composition.detail" = "By holding or cash";
+"catalog.account.composition.unknown" = "Unknown asset type";
+"catalog.account.composition.missing" = "%@ items need a price or exchange rate.";
+"catalog.account.composition.basis" = "Shares use valued holdings and cash in this account.";
+"catalog.account.composition.state.invalid" = "A negative balance prevents a meaningful composition chart. See the signed amounts in the data table.";
+"catalog.account.composition.state.unavailable" = "No holdings or cash have a usable valuation.";
+"catalog.account.composition.state.empty" = "No positive valued holdings or cash to plot.";
