@@ -179,15 +179,52 @@ func (s *Service) LedgerDetail(ctx context.Context, rawID string) (LedgerDetailD
 		value := reversedBy.String()
 		result.ReversedByID = &value
 	}
-	draft := nativeChangeDraft(activity)
+	draft, undoOnly, err := s.nativeAmendmentDraft(ctx, activity)
+	if err != nil {
+		return LedgerDetailDTO{}, apierror.Wrap(err)
+	}
 	if canAmend && draft != nil {
-		result.UndoEligible, result.FixEligible, result.FixDraft = true, true, draft
+		result.UndoEligible = true
+		if !undoOnly {
+			result.FixEligible, result.FixDraft = true, draft
+		}
 	}
 	status := statuses[id]
-	if status == "eligible" && draft != nil {
+	if status == "eligible" && draft != nil && !undoOnly {
 		result.RepeatEligible, result.RepeatDraft = true, draft
 	} else {
 		result.RepeatIneligibleReason = status
 	}
 	return result, nil
+}
+
+// A legacy card cash reconciliation stays reversible, but the native editor
+// only offers new card transactions and absolute debt balance corrections.
+func (s *Service) nativeAmendmentDraft(ctx context.Context, activity domain.Activity) (draft *ChangeCommandRequest, undoOnly bool, err error) {
+	draft = nativeChangeDraft(activity)
+	if draft == nil {
+		return nil, false, nil
+	}
+	cardTransaction := isCardReason(draft.Reason)
+	legacyReconciliation := draft.Reason == string(domain.ReasonReconciliation) &&
+		(draft.Kind == ChangeMoneyAdded || draft.Kind == ChangeMoneyRemoved)
+	if !cardTransaction && !legacyReconciliation {
+		return draft, false, nil
+	}
+	cardType := domain.TypeCreditCard
+	records, err := s.app.ListAccounts(ctx, domain.AccountFilter{AccountType: &cardType, IncludeArchived: legacyReconciliation})
+	if err != nil {
+		return nil, false, err
+	}
+	for _, record := range records {
+		card := record.Account
+		if card.ID.String() == draft.AccountID && card.TrackingMode == domain.TrackingBalance && card.IsLiability() {
+			return draft, legacyReconciliation, nil
+		}
+	}
+	if cardTransaction {
+		// Older ledgers can contain purchase and refund reasons on other liabilities.
+		return nil, false, nil
+	}
+	return draft, false, nil
 }

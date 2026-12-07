@@ -126,6 +126,7 @@ struct LedgerScreen: View {
     @State private var detailFailed = false
     @State private var detailRevision = 0
     @State private var editor: Editor?
+    @State private var posting: LedgerPostingRequest?
     @State private var reversal: Reversal?
     @State private var investmentAmendment: InvestmentAmendment?
     private struct FilterDraft {
@@ -168,6 +169,14 @@ struct LedgerScreen: View {
                                           suggestedKind: request.suggestedKind, intent: request.intent, strings: strings) {
                             editor = nil
                             afterWrite($0)
+                        }
+                    }
+                }
+                .sheet(item: $posting) { request in
+                    if let options {
+                        LedgerPostingEditor(paths: paths, options: options, request: request, strings: strings) { id in
+                            posting = nil
+                            afterWrite(id)
                         }
                     }
                 }
@@ -255,13 +264,15 @@ struct LedgerScreen: View {
     }
 
     private var addButton: some View {
-        Button {
-            editor = Editor(accountID: navigation.accountID, suggestedKind: nil, intent: .record)
-        } label: {
-            PageActionLabel(title: strings.ledger("entry.record"), symbol: "plus")
+        let actions = options.map {
+            LedgerPostingAction.available(in: $0, accountID: navigation.accountID, instrumentID: navigation.instrumentID)
+        } ?? []
+        return PageActionMenu(title: strings.ledger("entry.record"), symbol: "plus") {
+            LedgerPostingMenu(actions: actions, strings: strings, identifierPrefix: "ledger-post-") {
+                posting = LedgerPostingRequest(accountID: navigation.accountID, instrumentID: navigation.instrumentID, action: $0)
+            }
         }
-        .help(strings.ledger("entry.record"))
-        .disabled(options == nil)
+        .disabled(actions.isEmpty)
         .accessibilityIdentifier("ledger-new")
     }
 
@@ -637,16 +648,19 @@ struct LedgerScreen: View {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(strings.ledger("result")).font(.headline).accessibilityAddTraits(.isHeader)
-                    ForEach(Array(resulting.enumerated()), id: \.offset) { _, point in
-                        let label = options?.disambiguatedAccount(point.accountId, fallback: point.name) ?? point.name
-                        if let balance = presentation.resultingBalance(point) {
-                            exactRow(label, MoneyText.audit(balance, strings: strings), raw: balance.amount)
-                        } else if let quantity = point.quantity {
-                            exactRow(label, MoneyText.quantity(quantity, strings: strings), raw: quantity)
+                    LedgerDetailValueRows {
+                        ForEach(Array(resulting.enumerated()), id: \.offset) { _, point in
+                            let name = options?.disambiguatedAccount(point.accountId, fallback: point.name) ?? point.name
+                            if let balance = presentation.resultingBalance(point) {
+                                detailValueCells(name, MoneyText.audit(balance, strings: strings), raw: balance.amount)
+                            } else if let quantity = point.quantity {
+                                detailValueCells(name, MoneyText.quantity(quantity, strings: strings), raw: quantity)
+                            }
                         }
                     }
                 }
             }
+            .accessibilityIdentifier("ledger-resulting-balances")
         }
     }
 
@@ -656,20 +670,30 @@ struct LedgerScreen: View {
                 Text(strings.ledgerLabel("role", effect.role)).font(.callout.weight(.semibold))
             }
             if let amount = presentation.effectAmount(effect) {
-                exactRow(strings.ledger("role.amount"), amount.value, raw: amount.exact)
+                changeValueRow(strings.ledger("role.amount"), amount.value, raw: amount.exact)
             }
             if let quantity = effect.quantity {
-                exactRow(strings.ledger("role.quantity"), MoneyText.quantity(quantity, strings: strings), raw: quantity)
+                changeValueRow(strings.ledger("role.quantity"), MoneyText.quantity(quantity, strings: strings), raw: quantity)
             }
             if let cost = effect.costUnitPrice {
-                exactRow(strings.ledger("detail.unitCost"), MoneyText.quantity(cost, strings: strings), raw: cost)
+                changeValueRow(strings.ledger("detail.unitCost"), MoneyText.quantity(cost, strings: strings), raw: cost)
             }
             let holder = effect.holdingId.flatMap { id in options?.holdings?.first(where: { $0.id == id }) }
             if let id = effect.accountId ?? holder?.accountId, let name = options?.accountName(id) {
-                DetailFactRow(label: strings.ledger("account")) {
-                    Button(options?.disambiguatedAccount(id, fallback: name) ?? name) { openAccount(id) }
-                        .buttonStyle(.link)
-                        .accessibilityIdentifier("ledger-account-" + id)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(strings.ledger("account")).foregroundStyle(.secondary)
+                    Button {
+                        openAccount(id)
+                    } label: {
+                        Text(options?.disambiguatedAccount(id, fallback: name) ?? name)
+                            .underline()
+                            .foregroundStyle(Color(nsColor: .linkColor))
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("ledger-account-" + id)
                 }
             }
             if let id = effect.instrumentId ?? holder?.instrumentId,
@@ -685,11 +709,29 @@ struct LedgerScreen: View {
 
     private func exactRow(_ title: String, _ value: String, raw: String? = nil) -> some View {
         DetailFactRow(label: title) {
-            Text(value).monospacedDigit()
-                .multilineTextAlignment(.trailing)
-                .textSelection(.enabled)
-                .help(raw ?? value)
+            exactValue(value, raw: raw ?? value)
         }
+    }
+
+    private func changeValueRow(_ title: String, _ value: String, raw: String) -> some View {
+        LedgerDetailValueRows {
+            detailValueCells(title, value, raw: raw)
+        }
+    }
+
+    @ViewBuilder
+    private func detailValueCells(_ title: String, _ value: String, raw: String) -> some View {
+        Text(title)
+            .fixedSize(horizontal: false, vertical: true)
+        exactValue(value, raw: raw)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func exactValue(_ value: String, raw: String) -> some View {
+        Text(value).monospacedDigit()
+            .multilineTextAlignment(.trailing)
+            .textSelection(.enabled)
+            .help(raw)
     }
 
     private func load(_ paths: LedgerPaths, query: LedgerPageState.Query) async {
@@ -744,6 +786,68 @@ struct LedgerScreen: View {
         navigation.select(id)
         revision += 1
         detailRevision += 1
+    }
+}
+
+// Children arrive in label/value pairs. One measurement of the value column
+// sets the layout for the whole section, even when only one name needs to wrap.
+struct LedgerDetailValueRows: Layout {
+    private static let columnSpacing: CGFloat = 12
+    private static let minimumLabelWidth: CGFloat = 88
+
+    private static func labelColumnWidth(in width: CGFloat, widestLabel: CGFloat, widestValue: CGFloat) -> CGFloat? {
+        // Long names get room to wrap. Short labels need only their ideal width.
+        let available = width - widestValue - columnSpacing
+        return available >= min(minimumLabelWidth, widestLabel) ? available : nil
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(width: proposal.width, subviews: subviews)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        _ = arrange(width: bounds.width, subviews: subviews, origin: bounds.origin)
+    }
+
+    private func arrange(width proposedWidth: CGFloat?, subviews: Subviews, origin: CGPoint? = nil) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let rows = stride(from: 0, to: subviews.count - 1, by: 2)
+        let widestLabel = rows.map { subviews[$0].sizeThatFits(.unspecified).width }.max() ?? 0
+        let widestValue = rows.map { subviews[$0 + 1].sizeThatFits(.unspecified).width }.max() ?? 0
+        let idealWidth = widestLabel + Self.columnSpacing + widestValue
+        let width = proposedWidth.flatMap { $0.isFinite ? $0 : nil } ?? idealWidth
+        let labelWidth = Self.labelColumnWidth(in: width, widestLabel: widestLabel, widestValue: widestValue)
+        let labelProposal = ProposedViewSize(width: labelWidth ?? width, height: nil)
+        let valueProposal = labelWidth == nil ? ProposedViewSize(width: width, height: nil) : .unspecified
+        var height: CGFloat = 0
+
+        for row in rows {
+            if row > 0 { height += 12 }
+            let label = subviews[row]
+            let value = subviews[row + 1]
+            let labelSize = label.dimensions(in: labelProposal)
+            let valueSize = value.dimensions(in: valueProposal)
+            let labelOffset: CGFloat
+            let valueOffset: CGFloat
+            if labelWidth != nil {
+                let labelBaseline = labelSize[.firstTextBaseline]
+                let valueBaseline = valueSize[.firstTextBaseline]
+                let baseline = max(labelBaseline, valueBaseline)
+                labelOffset = baseline - labelBaseline
+                valueOffset = baseline - valueBaseline
+            } else {
+                labelOffset = 0
+                valueOffset = labelSize.height + 3
+            }
+            if let origin {
+                label.place(at: CGPoint(x: origin.x, y: origin.y + height + labelOffset),
+                            anchor: .topLeading, proposal: labelProposal)
+                value.place(at: CGPoint(x: origin.x + width, y: origin.y + height + valueOffset),
+                            anchor: .topTrailing, proposal: valueProposal)
+            }
+            height += max(labelOffset + labelSize.height, valueOffset + valueSize.height)
+        }
+        return CGSize(width: width, height: height)
     }
 }
 

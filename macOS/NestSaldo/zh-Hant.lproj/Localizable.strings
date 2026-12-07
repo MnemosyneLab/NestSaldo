@@ -968,6 +968,13 @@
 "catalog.ledger.entry.fix" = "更正紀錄";
 "catalog.ledger.entry.repeat" = "重複紀錄";
 "catalog.ledger.entry.kind" = "紀錄類型";
+"catalog.ledger.action.liability_increase" = "增加欠款";
+"catalog.ledger.action.liability_decrease" = "減少欠款";
+"catalog.ledger.action.cash_advance" = "信用卡預借現金";
+"catalog.ledger.action.debt_balance" = "修正欠款餘額";
+"catalog.ledger.entry.transferDirection" = "轉帳方向";
+"catalog.ledger.entry.transfer.outgoing" = "從此帳戶轉出";
+"catalog.ledger.entry.transfer.incoming" = "轉入此帳戶";
 "catalog.ledger.entry.account" = "帳戶";
 "catalog.ledger.entry.fromAccount" = "轉出帳戶";
 "catalog.ledger.entry.toAccount" = "轉入帳戶";
@@ -1142,7 +1149,8 @@
 "catalog.investment.entry.saleProceeds" = "賣出總額";
 "catalog.investment.entry.netProceeds" = "淨入帳額";
 "catalog.investment.entry.unitCost" = "原始單位成本";
-"catalog.investment.entry.adjustUnitCost" = "單位成本（選填）";
+"catalog.investment.entry.adjustUnitCost" = "單位成本";
+"catalog.investment.entry.adjustUnitCostHint" = "如果帳本無法確定現有成本基礎，則必須填寫。";
 "catalog.investment.entry.unitPrice" = "換算單價";
 "catalog.investment.entry.direction" = "異動";
 "catalog.investment.entry.add" = "增加數量";

@@ -94,7 +94,15 @@ func (s *Service) PreviewLedgerChange(ctx context.Context, request LedgerPreview
 	}
 	command.Reason = strings.TrimSpace(command.Reason)
 	if isCardReason(command.Reason) {
-		return LedgerPreviewDTO{}, invalidLedgerPlan("reason", "this reason is unavailable for recording")
+		matchingKind := command.Reason == string(domain.ReasonCardPurchase) && command.Kind == ChangeMoneyAdded ||
+			command.Reason == string(domain.ReasonCardRefund) && command.Kind == ChangeMoneyRemoved
+		if !matchingKind || (request.Operation != ledgerRecord && request.Operation != ledgerFix) {
+			return LedgerPreviewDTO{}, invalidLedgerPlan("reason", "choose the matching credit card purchase or refund action")
+		}
+		if command.FromAccountID != "" || command.ToAccountID != "" || command.SettlementAccountID != "" ||
+			command.DebtAccountID != "" || command.CashAccountID != "" {
+			return LedgerPreviewDTO{}, invalidLedgerPlan("accountId", "a purchase or refund changes only the credit card")
+		}
 	}
 	if command.Kind == changeCashBalance {
 		if request.Operation != ledgerRecord {
@@ -130,7 +138,7 @@ func (s *Service) PreviewLedgerChange(ctx context.Context, request LedgerPreview
 		if request.Operation == ledgerRepeat {
 			err = s.app.ValidateRepeatSource(ctx, id, plan.command)
 		} else if request.Operation == ledgerFix {
-			err = s.ensureNativeSource(ctx, id)
+			err = s.ensureNativeSource(ctx, id, &command)
 		}
 		return plan.command, err
 	}
@@ -159,19 +167,30 @@ func nativeInvestmentIdentitiesAllowed(command ChangeCommandRequest) bool {
 	return command.HoldingID == "" || command.Kind == ChangeTrade || command.Kind == ChangeCashDividend || command.Kind == ChangePositionAdjustment
 }
 
-func (s *Service) ensureNativeSource(ctx context.Context, id domain.ActivityID) error {
+func (s *Service) ensureNativeSource(ctx context.Context, id domain.ActivityID, replacement *ChangeCommandRequest) error {
 	activity, err := s.app.Activity(ctx, id)
 	if err != nil {
 		return err
 	}
-	if nativeChangeDraft(activity) == nil {
+	draft, undoOnly, err := s.nativeAmendmentDraft(ctx, activity)
+	if err != nil {
+		return err
+	}
+	if draft == nil {
 		return &domain.Error{Code: domain.ErrValidation, Field: "activityId", Message: "this activity is unavailable for amendment"}
+	}
+	if replacement != nil && undoOnly {
+		return &domain.Error{Code: domain.ErrCannotFixChange, Field: "activityId", Message: "use a balance correction to reconcile the card again"}
+	}
+	if replacement != nil && (isCardReason(draft.Reason) || isCardReason(replacement.Reason)) &&
+		(replacement.Kind != draft.Kind || replacement.Reason != draft.Reason || replacement.AccountID != draft.AccountID) {
+		return &domain.Error{Code: domain.ErrValidation, Field: "reason", Message: "a card correction must keep the original action and card"}
 	}
 	return nil
 }
 
 func (s *Service) previewLedgerUndo(ctx context.Context, id domain.ActivityID) (LedgerPreviewDTO, error) {
-	if err := s.ensureNativeSource(ctx, id); err != nil {
+	if err := s.ensureNativeSource(ctx, id, nil); err != nil {
 		return LedgerPreviewDTO{}, apierror.Wrap(err)
 	}
 	result, token, err := s.app.PreviewUndoChangeGuarded(ctx, id)

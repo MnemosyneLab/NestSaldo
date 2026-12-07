@@ -4,6 +4,171 @@ import XCTest
 @testable import NestSaldo
 
 final class LedgerPageStateTests: XCTestCase {
+    @MainActor
+    func testResultingBalanceRowsSwitchTogetherAtTheWidestValueBoundary() throws {
+        let rows = LedgerDetailValueRows {
+            // Deterministic geometry for a long name, a short name, and
+            // two unequal amount widths. Native QA exercises rendered text.
+            ForEach(0..<3) { row in
+                if row != 1 {
+                    Rectangle().frame(idealWidth: row == 0 ? 240 : 70, minHeight: 20, maxHeight: 20)
+                    Rectangle().frame(width: row == 0 ? 58 : 142, height: 20)
+                }
+            }
+        }
+        let renderer = ImageRenderer(content: rows)
+
+        // Widest value (142) + gap (12) + room for a wrapping label (88).
+        // A layout based on a single row or unwrapped names would switch
+        // at a different width.
+        renderer.proposedSize = ProposedViewSize(width: 242, height: nil)
+        let columns = try XCTUnwrap(renderer.nsImage)
+        XCTAssertEqual(columns.size, CGSize(width: 242, height: 52))
+
+        renderer.proposedSize = ProposedViewSize(width: 241, height: nil)
+        let stacked = try XCTUnwrap(renderer.nsImage)
+        XCTAssertEqual(stacked.size, CGSize(width: 241, height: 98))
+    }
+
+    @MainActor
+    func testRecordMenusShareTheFullLegalAccountMatrix() throws {
+        let combinations: [(type: String, role: String, mode: String)] = [
+            ("cash_on_hand", "asset", "balance"), ("cash_on_hand", "asset", "holdings"),
+            ("bank_account", "asset", "balance"), ("bank_account", "asset", "holdings"),
+            ("brokerage", "asset", "holdings"), ("brokerage", "asset", "manual_value"),
+            ("investment_account", "asset", "holdings"), ("investment_account", "asset", "manual_value"),
+            ("crypto_exchange", "asset", "holdings"), ("digital_wallet", "asset", "balance"),
+            ("digital_wallet", "asset", "holdings"), ("pension", "asset", "holdings"),
+            ("pension", "asset", "manual_value"), ("insurance_policy", "asset", "manual_value"),
+            ("property", "asset", "manual_value"), ("vehicle", "asset", "manual_value"),
+            ("collectible", "asset", "manual_value"), ("receivable", "asset", "balance"),
+            ("receivable", "asset", "manual_value"), ("credit_card", "liability", "balance"),
+            ("loan", "liability", "balance"), ("other", "asset", "balance"),
+            ("other", "asset", "manual_value"), ("other", "asset", "holdings"),
+            ("other", "liability", "balance"),
+        ]
+        let records = combinations.enumerated().map { index, row in
+            postingAccount("account-\(index)", type: row.type, role: row.role, mode: row.mode)
+        }
+        let instrumentHoldings = combinations.enumerated().compactMap { index, row -> [String: Any]? in
+            guard row.mode == "holdings", row.type != "cash_on_hand" else { return nil }
+            return ["id": "holding-\(index)", "accountId": "account-\(index)", "instrumentId": "stock", "quantity": "2"]
+        }
+        let options = try postingOptions(records, holdings: instrumentHoldings)
+        var globalExpected = Set<LedgerPostingAction>()
+
+        for (index, row) in combinations.enumerated() {
+            var expected: Set<LedgerPostingAction>
+            if row.type == "credit_card" {
+                expected = [.ledger(.cardPurchase), .ledger(.cardRefund), .ledger(.debtBalance), .ledger(.cashAdvance), .ledger(.payment)]
+            } else if row.role == "liability" {
+                expected = [.ledger(.liabilityIncrease), .ledger(.liabilityDecrease), .ledger(.debtBalance), .ledger(.draw), .ledger(.payment)]
+            } else {
+                expected = [.ledger(.moneyIn), .ledger(.moneyOut), .ledger(.transfer)]
+                if row.mode == "holdings" {
+                    expected.formUnion([.ledger(.cashBalance), .ledger(.conversion)])
+                    if row.type != "cash_on_hand" {
+                        expected.formUnion(InvestmentEntryOperation.allCases.map(LedgerPostingAction.investment))
+                    }
+                } else {
+                    expected.insert(.ledger(.value))
+                }
+                if row.mode != "manual_value" {
+                    expected.formUnion([.ledger(.draw), .ledger(.cashAdvance), .ledger(.payment)])
+                }
+            }
+            let actual = LedgerPostingAction.available(in: options, accountID: "account-\(index)")
+            XCTAssertEqual(Set(actual), expected, "\(row.type) / \(row.role) / \(row.mode)")
+            XCTAssertEqual(actual.count, expected.count)
+            globalExpected.formUnion(expected)
+        }
+        XCTAssertEqual(Set(LedgerPostingAction.available(in: options, accountID: nil)), globalExpected)
+        XCTAssertEqual(Set(LedgerPostingAction.available(in: options, accountID: nil, instrumentID: "stock")),
+                       Set([.buy, .sell, .dividend, .adjust, .transfer].map(LedgerPostingAction.investment)))
+    }
+
+    @MainActor
+    func testPostingActionsRequireEligiblePeersAndLockTheCorrectEndpoint() throws {
+        let options = try postingOptions([
+            postingAccount("card", type: "credit_card", role: "liability"),
+            postingAccount("cash", type: "bank_account", currency: "EUR"),
+            postingAccount("pension", type: "pension", mode: "manual_value"),
+            postingAccount("archived", type: "bank_account", archived: true),
+            postingAccount("broker", type: "brokerage", mode: "holdings", currency: "EUR"),
+        ], holdings: [
+            ["id": "archived-holding", "accountId": "broker", "instrumentId": "stock", "quantity": "3", "archivedAt": "2026-12-04"],
+            ["id": "managed-holding", "accountId": "broker", "instrumentId": "stock", "quantity": "2", "managedProductId": "product"],
+        ])
+        let cards = LedgerPostingAction.available(in: options, accountID: "card")
+        XCTAssertEqual(Set(cards), Set([.ledger(.cardPurchase), .ledger(.cardRefund), .ledger(.debtBalance)]))
+        XCTAssertTrue(LedgerPostingAction.available(in: options, accountID: "archived").isEmpty)
+        let investments = LedgerPostingAction.available(in: options, accountID: "broker")
+        XCTAssertFalse(investments.contains(.investment(.transfer)))
+        XCTAssertFalse(investments.contains(.investment(.adjust)))
+        XCTAssertFalse(investments.contains(.investment(.sell)))
+        XCTAssertTrue(investments.contains(.investment(.buy)))
+        XCTAssertTrue(investments.contains(.investment(.existing)))
+
+        let accounts = Dictionary(uniqueKeysWithValues: options.accounts.map { ($0.id, $0.account) })
+        let cash = try XCTUnwrap(accounts["cash"])
+        let pension = try XCTUnwrap(accounts["pension"])
+        let card = try XCTUnwrap(accounts["card"])
+        typealias Kind = LedgerEntryEditor.Kind
+        XCTAssertTrue(Kind.transfer.matches(cash, pension))
+        XCTAssertTrue(Kind.transfer.matches(pension, cash))
+        XCTAssertFalse(Kind.transfer.matches(cash, cash))
+        XCTAssertFalse(Kind.transfer.matches(card, cash))
+        XCTAssertFalse(Kind.cashAdvance.matches(card, cash))
+        XCTAssertFalse(Kind.payment.matches(card, pension))
+        XCTAssertEqual(Kind.transfer.endpoint(for: pension, direction: .incoming), .peer)
+        XCTAssertEqual(Kind.transfer.endpoint(for: pension, direction: .outgoing), .primary)
+        XCTAssertEqual(Kind.cashAdvance.endpoint(for: card), .primary)
+        XCTAssertEqual(Kind.cashAdvance.endpoint(for: cash), .peer)
+        XCTAssertEqual(Kind.payment.endpoint(for: cash), .peer)
+        XCTAssertEqual(Kind.cardRefund.endpoint(for: card), .primary)
+
+        let withCash = try postingOptions([
+            postingAccount("card", type: "credit_card", role: "liability"),
+            postingAccount("cash", type: "bank_account"),
+            postingAccount("loan", type: "loan", role: "liability"),
+            postingAccount("broker", type: "brokerage", mode: "holdings"),
+        ], holdings: [
+            ["id": "zero", "accountId": "broker", "instrumentId": "stock", "quantity": "0"],
+        ])
+        let cashActions = LedgerPostingAction.available(in: withCash, accountID: "cash")
+        XCTAssertTrue(cashActions.contains(.ledger(.draw)))
+        XCTAssertTrue(cashActions.contains(.ledger(.cashAdvance)))
+        XCTAssertTrue(cashActions.contains(.ledger(.payment)))
+        let zeroHoldingActions = LedgerPostingAction.available(in: withCash, accountID: "broker")
+        XCTAssertTrue(zeroHoldingActions.contains(.investment(.adjust)))
+        XCTAssertFalse(zeroHoldingActions.contains(.investment(.transfer)))
+        XCTAssertFalse(zeroHoldingActions.contains(.investment(.sell)))
+    }
+
+    private func postingAccount(_ id: String, type: String, role: String = "asset", mode: String = "balance",
+                                currency: String = "USD", archived: Bool = false) -> [String: Any] {
+        var account: [String: Any] = [
+            "id": id, "name": id, "accountType": type, "balanceSheetRole": role, "trackingMode": mode,
+            "defaultCurrency": currency, "iconKey": "wallet", "includeInNetWorth": true,
+        ]
+        if archived { account["archivedAt"] = "2026-12-04" }
+        return ["account": account, "displayIconKey": "wallet", "ownership": []]
+    }
+
+    private func postingOptions(_ accounts: [[String: Any]], holdings: [[String: Any]]) throws -> LedgerFormContext {
+        let input: [String: Any] = [
+            "accounts": accounts, "holdings": holdings,
+            "instruments": [
+                ["id": "stock", "name": "Synthetic Stock", "quoteCurrency": "USD", "archived": false],
+                ["id": "etf", "name": "Synthetic ETF", "quoteCurrency": "USD", "archived": false],
+            ],
+            "commandKinds": LedgerEntryEditor.Kind.allCases.map(\.command) + InvestmentEntryOperation.allCases.map(\.command),
+            "currencies": ["USD", "EUR"], "activityKinds": [], "moneyInReasons": [], "moneyOutReasons": [],
+            "valueUpdateReasons": [], "baseCurrency": "USD", "timezone": "UTC", "historyStartDate": "2026-12-01", "today": "2026-12-07",
+        ]
+        return try JSONDecoder().decode(LedgerFormContext.self, from: JSONSerialization.data(withJSONObject: input))
+    }
+
     func testLedgerDaySectionsUseCivilDatesAndKeepWithinDayOrder() throws {
         let records = try [
             activity("first", date: "2026-12-03", kind: "cash_in", effects: "[]"),
@@ -139,6 +304,22 @@ final class LedgerPageStateTests: XCTestCase {
         XCTAssertEqual(record.resulting?.first.flatMap(presentation.resultingBalance)?.amount, "32")
     }
 
+    func testDirectLiabilityChangeShowsDebtDirectionAndExactSign() throws {
+        let loan = try activity("expense", date: "2026-12-05", kind: "cash_in", reason: "fee", effects: """
+            [{"id":"loan-fee","role":"amount","direction":"added","target":"account_value","classification":"fee",
+              "accountId":"loan","money":{"amount":"2.0012","currency":"USD"}}]
+            """, resulting: """
+            [{"target":"account_value","name":"Synthetic Loan","accountId":"loan","amount":"23.0012","currency":"USD"}]
+            """)
+        var names = LedgerActivityNames()
+        names.accounts = ["loan": "Synthetic Loan"]
+        names.liabilities = ["loan"]
+        let presentation = LedgerActivityPresentation(activity: loan, names: names, strings: .init(.english))
+        XCTAssertEqual(presentation.title, "Debt increased")
+        XCTAssertEqual(presentation.effectAmount(loan.effects[0])?.exact, "-2.0012 USD")
+        XCTAssertEqual(loan.resulting?.first.flatMap(presentation.resultingBalance)?.amount, "-23.0012")
+    }
+
     func testDebtDrawNamesLoanAndReceivingAccountByRole() throws {
         let record = try activity("draw", date: "2026-12-03", kind: "debt_draw", reason: "principal", effects: """
             [
@@ -200,6 +381,23 @@ final class LedgerPageStateTests: XCTestCase {
         let english = LedgerActivityPresentation(activity: record, names: names, strings: .init(.english))
         XCTAssertEqual(english.sentence,
                        "Reversed an earlier entry · Refunded US$\u{00A0}0.0123 in fees to Checking · Took US$\u{00A0}14.0987 out of Savings · Added US$\u{00A0}14.0987 to Checking")
+    }
+
+    func testQuantityAdjustmentDetailKeepsTheStoredTransferKind() throws {
+        let adjustment = try activity("adjust", date: "2026-12-05", kind: "position_transfer", reason: "reconciliation", effects: """
+            [{"id":"quantity","role":"quantity","direction":"added","target":"holding_quantity","classification":"remeasurement",
+              "holdingId":"reserve-position","instrumentId":"equity","quantity":"0.1","costUnitPrice":"8.125"}]
+            """)
+        let transfer = try activity("transfer", date: "2026-12-05", kind: "position_transfer", effects: """
+            [{"id":"from","role":"transfer_from","direction":"removed","target":"holding_quantity","classification":"internal_transfer",
+              "holdingId":"original-position","instrumentId":"equity","quantity":"0.25"},
+             {"id":"to","role":"transfer_to","direction":"added","target":"holding_quantity","classification":"internal_transfer",
+              "holdingId":"reserve-position","instrumentId":"equity","quantity":"0.25"}]
+            """)
+        let strings = AppLocalization(.english)
+        XCTAssertEqual(adjustment.kind, transfer.kind)
+        XCTAssertEqual(LedgerActivityPresentation(activity: adjustment, names: .init(), strings: strings).title, "Adjust Quantity")
+        XCTAssertEqual(LedgerActivityPresentation(activity: transfer, names: .init(), strings: strings).title, "Position Transfer")
     }
 
     func testPositionReversalDescribesInstrumentAndQuantityUsingHoldingIdentity() throws {

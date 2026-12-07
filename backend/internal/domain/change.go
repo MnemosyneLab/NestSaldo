@@ -354,13 +354,14 @@ func (e ActivityEffect) Validate() error {
 }
 
 type ChangeAccountState struct {
-	ID        AccountID
-	Name      string
-	Currency  CurrencyCode
-	Mode      TrackingMode
-	Liability bool
-	Archived  bool
-	Current   Money
+	AccountType AccountType
+	ID          AccountID
+	Name        string
+	Currency    CurrencyCode
+	Mode        TrackingMode
+	Liability   bool
+	Archived    bool
+	Current     Money
 }
 
 type ChangeHoldingState struct {
@@ -904,8 +905,8 @@ func buildMoneyChange(state ChangeState, input any, added bool) (ChangePreview, 
 		return ChangePreview{}, err
 	}
 	cardReason := reason == ReasonCardPurchase || reason == ReasonCardRefund
-	if cardReason && (!account.Liability || account.Mode != TrackingBalance || (reason == ReasonCardPurchase) != added) {
-		return ChangePreview{}, changeError(ErrInvalidChange, "reason", "purchase increases liability and refund reduces liability; both require a Balance liability Account")
+	if cardReason && (account.AccountType != TypeCreditCard || !account.Liability || account.Mode != TrackingBalance || (reason == ReasonCardPurchase) != added) {
+		return ChangePreview{}, changeError(ErrInvalidChange, "reason", "a purchase increases debt and a refund reduces it; both require a Balance credit card")
 	}
 	if !cardReason {
 		if added {
@@ -1658,8 +1659,8 @@ func validateDebtEndpoints(state ChangeState, householdID HouseholdID, debtID, c
 	if debt.ID == cash.ID {
 		return ChangeAccountState{}, ChangeAccountState{}, changeError(ErrInvalidChange, "cashAccountId", "debt and cash Accounts must differ")
 	}
-	if !debt.Liability {
-		return ChangeAccountState{}, ChangeAccountState{}, changeError(ErrInvalidChange, "debtAccountId", "debt Account must be a liability")
+	if !debt.Liability || debt.Mode != TrackingBalance {
+		return ChangeAccountState{}, ChangeAccountState{}, changeError(ErrInvalidChange, "debtAccountId", "debt Account must be a Balance liability")
 	}
 	if cash.Liability || (cash.Mode != TrackingBalance && cash.Mode != TrackingHoldings) {
 		return ChangeAccountState{}, ChangeAccountState{}, changeError(ErrInvalidChange, "cashAccountId", "cash Account must be a non-liability Balance or Holdings Account")

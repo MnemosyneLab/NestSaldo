@@ -968,6 +968,13 @@
 "catalog.ledger.entry.fix" = "Correct Activity";
 "catalog.ledger.entry.repeat" = "Repeat Activity";
 "catalog.ledger.entry.kind" = "Activity type";
+"catalog.ledger.action.liability_increase" = "Increase Debt";
+"catalog.ledger.action.liability_decrease" = "Decrease Debt";
+"catalog.ledger.action.cash_advance" = "Credit Card Cash Advance";
+"catalog.ledger.action.debt_balance" = "Correct Debt Balance";
+"catalog.ledger.entry.transferDirection" = "Transfer Direction";
+"catalog.ledger.entry.transfer.outgoing" = "Out of This Account";
+"catalog.ledger.entry.transfer.incoming" = "Into This Account";
 "catalog.ledger.entry.account" = "Account";
 "catalog.ledger.entry.fromAccount" = "From account";
 "catalog.ledger.entry.toAccount" = "To account";
@@ -1142,7 +1149,8 @@
 "catalog.investment.entry.saleProceeds" = "Gross sale proceeds";
 "catalog.investment.entry.netProceeds" = "Net proceeds";
 "catalog.investment.entry.unitCost" = "Original unit cost";
-"catalog.investment.entry.adjustUnitCost" = "Unit cost (optional)";
+"catalog.investment.entry.adjustUnitCost" = "Unit cost";
+"catalog.investment.entry.adjustUnitCostHint" = "Required if the ledger cannot resolve an existing cost basis.";
 "catalog.investment.entry.unitPrice" = "Implied unit price";
 "catalog.investment.entry.direction" = "Change";
 "catalog.investment.entry.add" = "Add quantity";

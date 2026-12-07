@@ -278,6 +278,73 @@ The bridge check also covers stale preview rejection, fresh preview retry,
 duplicate confirmation and keyset paging with the same filter. Record
 observed UI coverage separately from the bridge log.
 
+### Record entry parity on the Mac mini
+
+Use a fresh synthetic run and the fixed QA bundle. The focused runner checks
+the Swift account matrix and balance-row geometry, records a purchase from
+Accounts and a refund from Ledger Activity, and saves a position transfer
+and quantity increase from Ledger Activity. It checks the saved quantities,
+quantity-only previews, and the decrease preview without a unit cost field.
+
+```sh
+qa_run="$(GOCACHE="$(go env GOCACHE)" scripts/qa/native-accounts-qa prepare record-parity investment-trades activity-funding)"
+scripts/tests/test-native-overview "$qa_run" "$PWD/.build/native-overview" ledger-entry
+```
+
+For interactive coverage, launch fresh `activity-funding` and
+`investment-trades` paths with the Accounts runner. Check the Record menus on
+both Accounts and Ledger Activity, including Ledger filtered to a single
+account. Use the readback command around consequential previews and saves.
+Run the following cases with synthetic data.
+
+1. **Credit card** — Starting with USD 1 owed, record a USD 0.5001 purchase
+   from Accounts and a USD 0.1001 refund from Ledger. Check the respective
+   signed changes of USD −0.5001 and +0.1001, the USD −1.40 resulting
+   balance, and the matching signed net-worth movement. Close and reopen
+   Ledger Activity and inspect both saved records. Check that Fix retains
+   the action and card, Repeat is unavailable, and reconciliation offers
+   a balance correction. Advance USD 0.25 into QA USD Cash, then make a
+   compatible repayment with a separate fee. Check principal legs, fee,
+   purchase and refund icons, and the signed balance after each save.
+2. **Loan and other balance liabilities** — Create a synthetic USD loan
+   and an Other liability. Check Increase Debt, Decrease Debt, Correct Debt
+   Balance, draw and repayment on each. Switch between USD and CNY cash
+   accounts when choosing a peer. Verify that only a distinct compatible
+   account can be used and that the active account remains on its debt
+   or cash endpoint. Review debt principal, fee, and signed debt balance.
+3. **Manual-value asset** — Create a synthetic CNY pension with Manual Value
+   tracking. Record direct Money In with the contribution reason, then
+   Money Out and an independent value update. From the pension, transfer
+   CNY 5 in from Bank B and then back out to Bank B. Each transfer should
+   produce two equal and opposite internal-transfer effects. Check the
+   signs, locked endpoint, and both same-currency previews.
+4. **Balance and holdings cash** — Start a transfer from each kind of cash
+   account. Switch its direction, verify which endpoint stays fixed, and
+   confirm the picker excludes the same account and liabilities. Use the
+   CNY → USD example above to inspect the separate received amount and
+   source-currency fee. Open borrow and repayment from eligible cash
+   accounts. Verify cash balance adjustment and FX remain available on
+   holdings-mode cash, including Cash on Hand.
+5. **Investments** — With the `investment-trades` ledger, check that Record
+   offers buy, sell, dividend, opening holdings, transfer, and adjustment
+   when their instruments, positions, and peers are available. From an
+   account with Synthetic Equity A, transfer 0.25 units to Synthetic
+   reserve brokerage. Using Ledger Activity, add or remove 0.125 units.
+   Check the source holding, distinct destination, unchanged cash, and
+   quantity-only resulting endpoints. Confirm that Cash on Hand, archived
+   instruments or accounts, and managed positions are excluded from
+   inappropriate actions.
+6. **Repayment detail layout** — On `activity-funding`, rename QA USD Cash to
+   `合成测试备用金账户 Synthetic Reserve Funding Account 北区` and Credit card
+   to `合成卡 QA Card`. Add USD 123456789012.3456 to the cash account and make
+   the repayment described above. Check that both Changes links use
+   stacked labels, wrap, and navigate from a continuation line and the
+   keyboard. In Resulting Balances verify the shared trailing edge,
+   exact tooltip and selectable value for both accounts in compact and
+   split detail views. Check a quantity-only endpoint in a position
+   transfer. The geometry test forces widths at and below the balance
+   layout boundary.
+
 ## Native Investment Assets QA
 
 The focused bridge check uses the production Swift clients and Go activity

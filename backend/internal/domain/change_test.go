@@ -426,7 +426,7 @@ func TestLiabilityPurchaseAndRefundKeepPositiveDebtAndEconomicClassification(t *
 	state, asset, _, _, _ := changeTestState(t)
 	debt := NewAccountID()
 	zero, _ := ParseMoney("0", "CNY")
-	state.Accounts[debt] = ChangeAccountState{ID: debt, Name: "Synthetic card", Currency: "CNY", Mode: TrackingBalance, Liability: true, Current: zero}
+	state.Accounts[debt] = ChangeAccountState{ID: debt, Name: "Synthetic card", AccountType: TypeCreditCard, Currency: "CNY", Mode: TrackingBalance, Liability: true, Current: zero}
 	amount, _ := ParseMoney("100", "CNY")
 	purchase := MoneyAddedInput{HouseholdID: state.HouseholdID, AccountID: debt, Amount: amount, Reason: ReasonCardPurchase}
 	preview, err := PreviewChange(state, purchase)

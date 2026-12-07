@@ -31,6 +31,80 @@ enum LedgerEntryIntent {
     var isRepeat: Bool { operation == "repeat" }
 }
 
+enum LedgerPostingAction: Hashable, Identifiable {
+    case ledger(LedgerEntryEditor.Kind)
+    case investment(InvestmentEntryOperation)
+
+    var id: Self { self }
+
+    var accessibilityKey: String {
+        switch self {
+        case .ledger(let kind): kind.rawValue
+        case .investment(let operation): operation.rawValue
+        }
+    }
+
+    func label(_ strings: AppLocalization) -> String {
+        switch self {
+        case .ledger(let kind): kind.label(strings)
+        case .investment(let operation): operation.label(strings)
+        }
+    }
+
+    @MainActor
+    static func available(in options: LedgerFormContext, accountID: String?, instrumentID: String? = nil) -> [Self] {
+        let accounts = options.accounts.map(\.account).filter { accountID == nil || $0.id == accountID }
+        let ledger = instrumentID == nil ? LedgerEntryEditor.Kind.allCases.filter { kind in
+            accounts.contains { kind.isAvailable(for: $0, in: options) }
+        } : []
+        let investments = Set(accounts.flatMap {
+            InvestmentEntryEditor.accountActions($0, options: options, instrumentID: instrumentID)
+        })
+        return ledger.map(Self.ledger) + InvestmentEntryOperation.allCases.filter(investments.contains).map(Self.investment)
+    }
+}
+
+struct LedgerPostingMenu: View {
+    let actions: [LedgerPostingAction]
+    let strings: AppLocalization
+    let identifierPrefix: String
+    let select: (LedgerPostingAction) -> Void
+
+    var body: some View {
+        ForEach(actions) { action in
+            Button(action.label(strings)) { select(action) }
+                .accessibilityIdentifier(identifierPrefix + action.accessibilityKey)
+        }
+    }
+}
+
+struct LedgerPostingRequest: Identifiable {
+    let id = UUID()
+    let accountID: String?
+    var instrumentID: String? = nil
+    let action: LedgerPostingAction
+}
+
+struct LedgerPostingEditor: View {
+    let paths: LedgerPaths
+    let options: LedgerFormContext
+    let request: LedgerPostingRequest
+    let strings: AppLocalization
+    let didSave: (String) -> Void
+
+    var body: some View {
+        switch request.action {
+        case .ledger(let kind):
+            LedgerEntryEditor(paths: paths, options: options, accountID: request.accountID,
+                              accountAction: kind, strings: strings, didSave: didSave)
+        case .investment(let operation):
+            InvestmentEntryEditor(paths: paths, options: options, accountID: request.accountID,
+                                  instrumentID: request.instrumentID, accountAction: operation,
+                                  strings: strings, didSave: didSave)
+        }
+    }
+}
+
 struct LedgerEntryEditor: View {
     let paths: LedgerPaths
     let options: LedgerFormContext
@@ -42,26 +116,114 @@ struct LedgerEntryEditor: View {
     let reconciliation: ReconciliationAdjustment.Link?
     private let clock: () -> Date
 
+    enum TransferDirection: String, CaseIterable {
+        case outgoing, incoming
+    }
+
+    enum Endpoint: Equatable {
+        case primary, peer
+    }
+
     enum Kind: String, CaseIterable, Identifiable {
         case moneyIn = "money_added"
         case moneyOut = "money_removed"
+        case cardPurchase = "card_purchase"
+        case cardRefund = "card_refund"
+        case liabilityIncrease = "liability_increase"
+        case liabilityDecrease = "liability_decrease"
         case transfer = "cash_transfer"
         case conversion = "fx_conversion"
         case value = "value_update"
+        case debtBalance = "debt_balance"
         case cashBalance = "cash_balance"
         case draw = "debt_draw"
+        case cashAdvance = "cash_advance"
         case payment = "debt_payment"
 
         var id: Self { self }
-        var isDebt: Bool { self == .draw || self == .payment }
+
+        var command: String {
+            switch self {
+            case .cardPurchase, .liabilityIncrease: Kind.moneyIn.rawValue
+            case .cardRefund, .liabilityDecrease: Kind.moneyOut.rawValue
+            case .cashAdvance: Kind.draw.rawValue
+            case .debtBalance: Kind.value.rawValue
+            default: rawValue
+            }
+        }
+
+        var isDebt: Bool { self == .draw || self == .cashAdvance || self == .payment }
         var hasPeer: Bool { self == .transfer || isDebt }
         var hasTwoCurrencies: Bool { self == .transfer || self == .conversion }
         var hasFee: Bool { hasTwoCurrencies || self == .payment }
-        var hasReason: Bool { self == .moneyIn || self == .moneyOut || self == .value }
+        var hasReason: Bool { command == Kind.moneyIn.rawValue || command == Kind.moneyOut.rawValue || command == Kind.value.rawValue }
+        var cardReason: String? { self == .cardPurchase || self == .cardRefund ? rawValue : nil }
+
+        func label(_ strings: AppLocalization) -> String {
+            if let cardReason { return strings.ledger("reason." + cardReason) }
+            switch self {
+            case .liabilityIncrease, .liabilityDecrease, .cashAdvance, .debtBalance:
+                return strings.ledger("action." + rawValue)
+            default:
+                return strings.ledger("kind." + rawValue)
+            }
+        }
+
+        func endpoint(for account: LedgerAccount, direction: TransferDirection = .outgoing) -> Endpoint {
+            if (self == .transfer && direction == .incoming) || (isDebt && !account.liability) { return .peer }
+            return .primary
+        }
+
+        func accepts(_ account: LedgerAccount, at endpoint: Endpoint) -> Bool {
+            let debt = account.liability && account.trackingMode == "balance"
+            let card = debt && account.accountType == "credit_card"
+            if endpoint == .peer {
+                return self == .transfer ? !account.liability :
+                    isDebt && !account.liability && (account.trackingMode == "balance" || account.holdings)
+            }
+
+            switch self {
+            case .moneyIn, .moneyOut, .transfer: return !account.liability
+            case .cardPurchase, .cardRefund, .cashAdvance: return card
+            case .liabilityIncrease, .liabilityDecrease, .draw: return debt && !card
+            case .conversion, .cashBalance: return !account.liability && account.holdings
+            case .value: return !account.liability && !account.holdings
+            case .debtBalance, .payment: return debt
+            }
+        }
+
+        func matches(_ primary: LedgerAccount, _ peer: LedgerAccount) -> Bool {
+            accepts(primary, at: .primary) && accepts(peer, at: .peer) &&
+                primary.id != peer.id && (!isDebt || primary.defaultCurrency == peer.defaultCurrency)
+        }
+
+        func isAvailable(for account: LedgerAccount, in options: LedgerFormContext) -> Bool {
+            let endpoint = endpoint(for: account)
+            guard !account.archived, options.commandKinds.contains(command), accepts(account, at: endpoint) else { return false }
+            return !hasPeer || options.accounts.contains {
+                let peer = $0.account
+                guard !peer.archived else { return false }
+                return endpoint == .primary ? matches(account, peer) : matches(peer, account)
+            }
+        }
+
+        static func from(command: String, reason: String?, account: LedgerAccount?) -> Self? {
+            if reason == "card_purchase" { return .cardPurchase }
+            if reason == "card_refund" { return .cardRefund }
+            guard let kind = Self(rawValue: command) else { return nil }
+            guard account?.liability == true else { return kind }
+            switch kind {
+            case .moneyIn: return .liabilityIncrease
+            case .moneyOut: return .liabilityDecrease
+            case .value: return .debtBalance
+            case .draw: return account?.accountType == "credit_card" ? .cashAdvance : kind
+            default: return kind
+            }
+        }
     }
 
     private enum Field: Hashable {
-        case kind, account, peer, currency, peerCurrency, amount, received, fee, reason, date, time, note
+        case kind, direction, account, peer, currency, peerCurrency, amount, received, fee, reason, date, time, note
     }
 
     private enum Work: Equatable { case preview, confirm }
@@ -73,6 +235,7 @@ struct LedgerEntryEditor: View {
 
     private struct Draft: Equatable {
         var kind: Kind
+        var transferDirection: TransferDirection = .outgoing
         var accountID, peerID, currency, peerCurrency: String?
         var amount = ""
         var received = ""
@@ -107,15 +270,19 @@ struct LedgerEntryEditor: View {
         self.options = options
         self.accountID = accountID
         self.intent = intent
-        self.accountAction = accountAction
+        let draftAccountID = intent.draft?.accountId ?? intent.draft?.debtAccountId
+        let sourceAccount = options.accounts.first { $0.id == draftAccountID }?.account
+        let sourceKind = intent.draft.flatMap { Kind.from(command: $0.kind, reason: $0.reason, account: sourceAccount) }
+        let context = options.accounts.first { $0.id == accountID }?.account
+        let explicitKind = accountAction.flatMap { Kind.from(command: $0.rawValue, reason: nil, account: context) }
+        self.accountAction = explicitKind ?? (sourceKind?.cardReason == nil ? nil : sourceKind)
         self.strings = strings
         self.didSave = didSave
         self.reconciliation = reconciliation
         self.clock = clock
 
-        let context = options.accounts.first { $0.account.id == accountID }?.account
-        let initialKind = context?.trackingMode == "manual_value" ? Kind.value : context?.liability == true ? .payment : .moneyIn
-        let kind = accountAction ?? (intent.draft?.kind ?? suggestedKind).flatMap(Kind.init(rawValue:)) ?? initialKind
+        let suggested = suggestedKind.flatMap { Kind.from(command: $0, reason: nil, account: context) }
+        let kind = explicitKind ?? sourceKind ?? suggested ?? .moneyIn
         let now = clock()
         let original = intent.isFix ? Self.instant(intent.original?.effectiveAt) : nil
         let selection = original ?? now
@@ -124,11 +291,11 @@ struct LedgerEntryEditor: View {
                             exactTime: intent.isFix ? intent.original?.effectiveAt : Self.iso(now))
         if let command = intent.draft {
             Self.load(command, into: &initial, strings: strings)
-        } else if kind.isDebt {
-            if context?.liability == true { initial.accountID = accountID }
-            else { initial.peerID = accountID }
-        } else {
-            initial.accountID = accountID
+        } else if let context {
+            switch kind.endpoint(for: context) {
+            case .primary: initial.accountID = context.id
+            case .peer: initial.peerID = context.id
+            }
         }
         _draft = State(initialValue: initial)
     }
@@ -165,53 +332,71 @@ struct LedgerEntryEditor: View {
     }
 
     private var allowedKinds: [Kind] {
-        Kind.allCases.filter { kind in
-            if let accountAction { return kind == accountAction }
-            guard options.commandKinds.contains(kind.rawValue) else { return false }
+        if let accountAction { return [accountAction] }
+        return Kind.allCases.filter { kind in
+            guard options.commandKinds.contains(kind.command) else { return false }
             if intent.isRepeat { return kind.rawValue == intent.draft?.kind }
-            if intent.isFix && kind == .cashBalance { return false }
-            guard let context, !intent.isFix else { return true }
-            if kind.isDebt && !context.liability { return Self.cashEligible(context) }
-            return Self.eligible(context, for: kind)
+            if intent.isFix { return kind != .cashBalance && kind.cardReason == nil }
+            if let context { return kind.isAvailable(for: context, in: options) }
+            return options.accounts.contains { kind.isAvailable(for: $0.account, in: options) }
         }
     }
+
+    private var lockedID: String? {
+        if let accountID, !intent.isFix { return accountID }
+        return intent.isFix && draft.kind.cardReason != nil ? intent.draft?.accountId : nil
+    }
+
+    private var lockedEndpoint: Endpoint? {
+        account(id: lockedID).map { draft.kind.endpoint(for: $0.account, direction: draft.transferDirection) }
+    }
+
     private var visibleAccounts: [LedgerAccountRecord] {
-        let originalIDs = if intent.isFix, let source = intent.draft {
+        let originalIDs = if intent.isFix, let source = intent.draft, draft.kind.cardReason == nil {
             Set([source.accountId, source.fromAccountId, source.toAccountId, source.debtAccountId, source.cashAccountId].compactMap { $0 })
         } else {
             Set<String>()
         }
         return options.accounts.filter { !$0.account.archived || originalIDs.contains($0.account.id) }
     }
+
     private var primaryAccounts: [LedgerAccountRecord] {
-        visibleAccounts.filter {
-            (accountAction == nil || $0.account.id == accountID) && Self.eligible($0.account, for: draft.kind)
-        }
-    }
-    private var peerAccounts: [LedgerAccountRecord] {
-        let selected = account(id: draft.accountID)?.account
+        let peer = lockedEndpoint == .peer ? account(id: lockedID)?.account : nil
         return visibleAccounts.filter { record in
-            let candidate = record.account
-            guard Self.cashEligible(candidate), candidate.id != selected?.id else { return false }
-            return !draft.kind.isDebt || selected == nil || candidate.defaultCurrency == selected?.defaultCurrency
+            let primary = record.account
+            guard draft.kind.accepts(primary, at: .primary), lockedEndpoint != .primary || primary.id == lockedID else { return false }
+            if let peer { return draft.kind.matches(primary, peer) }
+            return !draft.kind.hasPeer || visibleAccounts.contains { draft.kind.matches(primary, $0.account) }
         }
     }
+
+    private var peerAccounts: [LedgerAccountRecord] {
+        let primary = account(id: draft.accountID)?.account
+        return visibleAccounts.filter { record in
+            let peer = record.account
+            guard draft.kind.accepts(peer, at: .peer), lockedEndpoint != .peer || peer.id == lockedID else { return false }
+            return primary.map { draft.kind.matches($0, peer) } ?? true
+        }
+    }
+
     private var reasons: [String] {
-        let liability = account(id: draft.accountID)?.account.liability == true
+        if let cardReason = draft.kind.cardReason { return [cardReason] }
         let candidates: [String] = switch draft.kind {
-        case .moneyIn: liability ? (options.liabilityIncreaseReasons ?? []) : options.moneyInReasons
-        case .moneyOut: liability ? (options.liabilityDecreaseReasons ?? []) : options.moneyOutReasons
-        case .value: liability ? options.valueUpdateReasons.filter { $0 == "reconciliation" } : options.valueUpdateReasons
+        case .moneyIn: options.moneyInReasons
+        case .moneyOut: options.moneyOutReasons
+        case .liabilityIncrease: options.liabilityIncreaseReasons ?? []
+        case .liabilityDecrease: options.liabilityDecreaseReasons ?? []
+        case .debtBalance: options.valueUpdateReasons.filter { $0 == "reconciliation" }
+        case .value: options.valueUpdateReasons
         default: []
         }
         return candidates.filter {
-            $0 != "card_purchase" && $0 != "card_refund" &&
-                (!intent.isRepeat || $0 != "reconciliation")
+            $0 != "card_purchase" && $0 != "card_refund" && (!intent.isRepeat || $0 != "reconciliation")
         }
     }
     private var selectedReason: String {
         if reasons.contains(draft.reason) { return draft.reason }
-        if draft.kind == .value && reasons.contains("reconciliation") { return "reconciliation" }
+        if draft.kind.command == Kind.value.rawValue && reasons.contains("reconciliation") { return "reconciliation" }
         return reasons.contains("other") ? "other" : reasons.first ?? ""
     }
 
@@ -266,8 +451,9 @@ struct LedgerEntryEditor: View {
                     accountFields
                     amountFields
                     if draft.kind.hasReason {
-                        if reconciliation != nil {
-                            fact("entry.reason", strings.ledger("reason.reconciliation"), identifier: "ledger-entry-reason")
+                        if reconciliation != nil || draft.kind.cardReason != nil {
+                            let reason = reconciliation != nil ? "reconciliation" : selectedReason
+                            fact("entry.reason", strings.ledger("reason." + reason), identifier: "ledger-entry-reason")
                         } else {
                             reasonField
                         }
@@ -310,6 +496,16 @@ struct LedgerEntryEditor: View {
 
     private var accountFields: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if draft.kind == .transfer && lockedID != nil {
+                row(.direction) {
+                    FormPickerRow(title: strings.ledger("entry.transferDirection"),
+                                  selection: Binding(get: { draft.transferDirection }, set: changeTransferDirection),
+                                  options: TransferDirection.allCases, accessibilityID: "ledger-entry-transfer-direction") {
+                        strings.ledger("entry.transfer." + $0.rawValue)
+                    }
+                    .focused($focused, equals: .direction)
+                }
+            }
             let key = draft.kind.isDebt ? "entry.debtAccount" : draft.kind == .transfer ? "entry.fromAccount" : "entry.account"
             accountPicker(key, choices: primaryAccounts, selection: Binding(
                 get: { draft.accountID },
@@ -380,10 +576,11 @@ struct LedgerEntryEditor: View {
         switch draft.kind {
         case .transfer: "entry.sent"
         case .conversion: "entry.sold"
-        case .draw, .payment: "entry.principal"
-        case .value: account(id: draft.accountID)?.account.liability == true ? "entry.owed" : "entry.newValue"
+        case .draw, .cashAdvance, .payment: "entry.principal"
+        case .debtBalance: "entry.owed"
+        case .value: "entry.newValue"
         case .cashBalance: "entry.targetCashBalance"
-        case .moneyIn, .moneyOut: "entry.amount"
+        case .moneyIn, .moneyOut, .cardPurchase, .cardRefund, .liabilityIncrease, .liabilityDecrease: "entry.amount"
         }
     }
 
@@ -453,11 +650,16 @@ struct LedgerEntryEditor: View {
             return EntitySearchOption(id: account.id, title: account.name, detail: detail)
         }
         return row(field) {
-            LabeledContent(label) {
-                EntitySearchPicker(title: label, options: choices, selection: selection, strings: strings,
-                                   accessibilityID: identifier)
-                    .focused($focused, equals: field)
-                    .disabled(choices.isEmpty)
+            if (field == .account && lockedEndpoint == .primary) || (field == .peer && lockedEndpoint == .peer) {
+                LabeledContent(label, value: options.disambiguatedAccount(lockedID, fallback: strings.text(.notAvailableMark)))
+                    .accessibilityIdentifier(identifier)
+            } else {
+                LabeledContent(label) {
+                    EntitySearchPicker(title: label, options: choices, selection: selection, strings: strings,
+                                       accessibilityID: identifier)
+                        .focused($focused, equals: field)
+                        .disabled(choices.isEmpty)
+                }
             }
         }
     }
@@ -601,7 +803,12 @@ struct LedgerEntryEditor: View {
             if let fee = preview.effects.first(where: { $0.role == "fee" })?.money {
                 fact("entry.reviewInterestFee", exact(fee.amount, currency: fee.currency))
             }
-        } else if draft.kind != .value && draft.kind != .cashBalance, let amount = preview.effects.first?.money {
+        } else if draft.kind.cardReason != nil, let effect = preview.effects.first,
+                  let amount = LedgerActivityPresentation(activity: preview.activity, names: LedgerActivityNames(options),
+                                                          strings: strings).effectAmount(effect) {
+            fact("entry.amount", amount.value)
+                .help(amount.exact)
+        } else if draft.kind.command != Kind.value.rawValue && draft.kind != .cashBalance, let amount = preview.effects.first?.money {
             fact("entry.amount", exact(amount.amount, currency: amount.currency))
         }
         if draft.kind.hasReason { fact("entry.reason", strings.ledger("reason." + preview.activity.reason)) }
@@ -618,52 +825,14 @@ struct LedgerEntryEditor: View {
     }
 
     private func exact(_ value: String, currency: String?) -> String {
-        currency.map { MoneyText.format(value, currency: $0, strings: strings) }
+        currency.map { MoneyText.audit(Money(amount: value, currency: $0), strings: strings) }
             ?? MoneyText.quantity(value, strings: strings)
     }
 
-    private func kindLabel(_ kind: Kind) -> String { strings.ledger("kind." + kind.rawValue) }
+    private func kindLabel(_ kind: Kind) -> String { kind.label(strings) }
 
     private func account(id: String?) -> LedgerAccountRecord? {
         options.accounts.first { $0.account.id == id }
-    }
-
-    static func accountActions(_ account: LedgerAccount, options: LedgerFormContext) -> [Kind] {
-        guard !account.archived else { return [] }
-        let ordered: [Kind]
-        if account.liability {
-            ordered = [.value, .payment, .draw]
-        } else if account.holdings {
-            ordered = [.cashBalance, .moneyIn, .moneyOut, .conversion, .transfer]
-        } else if account.trackingMode == "balance" {
-            ordered = [.value, .moneyIn, .moneyOut, .transfer]
-        } else {
-            ordered = [.value]
-        }
-        return ordered.filter { kind in
-            guard options.commandKinds.contains(kind.rawValue), eligible(account, for: kind) else { return false }
-            return !kind.hasPeer || options.accounts.contains { record in
-                let other = record.account
-                return other.id != account.id && !other.archived && cashEligible(other)
-                    && (!kind.isDebt || account.defaultCurrency == other.defaultCurrency)
-            }
-        }
-    }
-
-    private static func cashEligible(_ account: LedgerAccount) -> Bool {
-        !account.liability && (account.trackingMode == "balance" || account.holdings)
-    }
-
-    private static func eligible(_ account: LedgerAccount, for kind: Kind) -> Bool {
-        switch kind {
-        case .moneyIn, .moneyOut:
-            return cashEligible(account) || (account.liability && account.accountType != "credit_card")
-        case .transfer: return cashEligible(account)
-        case .conversion, .cashBalance: return account.holdings
-        case .value: return !account.holdings
-        case .draw: return account.liability && account.accountType != "credit_card"
-        case .payment: return account.liability
-        }
     }
 
     private func effectiveCurrency(_ choice: String?, account: LedgerAccount?) -> String {
@@ -678,7 +847,7 @@ struct LedgerEntryEditor: View {
     private static func load(_ source: LedgerChangeRequest, into initial: inout Draft, strings: AppLocalization) {
         let raw: (amount: String?, received: String?, fee: String?)
         switch initial.kind {
-        case .moneyIn, .moneyOut, .cashBalance:
+        case .moneyIn, .moneyOut, .cardPurchase, .cardRefund, .liabilityIncrease, .liabilityDecrease, .cashBalance:
             initial.accountID = source.accountId
             initial.currency = source.currency
             raw = (source.amount, nil, nil)
@@ -693,11 +862,11 @@ struct LedgerEntryEditor: View {
             initial.currency = source.soldCurrency
             initial.peerCurrency = source.boughtCurrency
             raw = (source.sold, source.bought, source.fee)
-        case .value:
+        case .value, .debtBalance:
             initial.accountID = source.accountId
             initial.currency = source.newValueCurrency
             raw = (source.newValue, nil, nil)
-        case .draw, .payment:
+        case .draw, .cashAdvance, .payment:
             initial.accountID = source.debtAccountId
             initial.peerID = source.cashAccountId
             initial.currency = source.principalCurrency
@@ -721,12 +890,31 @@ struct LedgerEntryEditor: View {
         let previousID = draft.accountID
         var next = Draft(kind: kind, date: draft.date, time: draft.time, exactTime: draft.exactTime)
         next.note = draft.note
-        if kind.isDebt && context.map(Self.cashEligible) == true { next.peerID = accountID }
-        else if let context, Self.eligible(context, for: kind) { next.accountID = accountID }
-        else if let previous = account(id: previousID)?.account, Self.eligible(previous, for: kind) { next.accountID = previousID }
+        if let context, !intent.isFix {
+            switch kind.endpoint(for: context) {
+            case .primary: next.accountID = context.id
+            case .peer: next.peerID = context.id
+            }
+        } else if let previous = account(id: previousID)?.account, kind.accepts(previous, at: .primary) {
+            next.accountID = previousID
+        }
         draft = next
-        if draft.accountID == nil && primaryAccounts.count == 1 { draft.accountID = primaryAccounts.first?.account.id }
-        if kind.hasPeer && draft.peerID == nil && peerAccounts.count == 1 { draft.peerID = peerAccounts.first?.account.id }
+        normalizeDraft()
+    }
+
+    private func changeTransferDirection(_ direction: TransferDirection) {
+        guard direction != draft.transferDirection, let id = lockedID else { return }
+        draft.transferDirection = direction
+        let sourceID = draft.accountID
+        let sourceCurrency = draft.currency
+        draft.accountID = direction == .outgoing ? id : draft.peerID
+        draft.peerID = direction == .incoming ? id : sourceID
+        draft.currency = draft.peerCurrency
+        draft.peerCurrency = sourceCurrency
+        draft.amount = ""
+        draft.received = ""
+        draft.fee = ""
+        normalizeDraft()
     }
 
     private func updateCurrencies(_ update: () -> Void) {
@@ -787,7 +975,7 @@ struct LedgerEntryEditor: View {
             show("entry.distinctCurrencies", at: .peerCurrency)
             return nil
         }
-        guard let amount = parseAmount(draft.amount, at: .amount, allowZero: kind == .value || kind == .cashBalance) else { return nil }
+        guard let amount = parseAmount(draft.amount, at: .amount, allowZero: kind.command == Kind.value.rawValue || kind == .cashBalance) else { return nil }
         let received: String
         if hasReceived {
             guard let value = parseAmount(draft.received, at: .received) else { return nil }
@@ -800,9 +988,9 @@ struct LedgerEntryEditor: View {
             guard let value = parseAmount(draft.fee, at: .fee, allowZero: true) else { return nil }
             if MoneyText.direction(of: value) > 0 { fee = value }
         }
-        var request = LedgerChangeRequest(kind: kind.rawValue)
+        var request = LedgerChangeRequest(kind: kind.command)
         switch kind {
-        case .moneyIn, .moneyOut, .cashBalance:
+        case .moneyIn, .moneyOut, .cardPurchase, .cardRefund, .liabilityIncrease, .liabilityDecrease, .cashBalance:
             request.accountId = first
             request.amount = amount
             request.currency = currency
@@ -819,11 +1007,11 @@ struct LedgerEntryEditor: View {
             request.soldCurrency = currency
             request.bought = received
             request.boughtCurrency = otherCurrency
-        case .value:
+        case .value, .debtBalance:
             request.accountId = first
             request.newValue = amount
             request.newValueCurrency = currency
-        case .draw, .payment:
+        case .draw, .cashAdvance, .payment:
             request.debtAccountId = first
             request.cashAccountId = draft.peerID
             request.principal = amount

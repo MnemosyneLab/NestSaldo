@@ -7,7 +7,7 @@ import (
 )
 
 func TestLiabilityPurchaseRefundAndRepaymentPersistence(t *testing.T) {
-	s, _, household, bank, _, debt, _ := cashTransferLiabilityFixture(t)
+	s, _, household, bank, _, debt, _ := cashTransferLiabilityFixtureWithDebt(t, "credit_card")
 	ctx := t.Context()
 	amount := mustMoney(t, "100", "CNY")
 	commands := []any{

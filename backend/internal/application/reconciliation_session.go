@@ -953,9 +953,9 @@ func (s *Service) validateReconciliationCommandAccount(ctx context.Context, link
 	valid := false
 	switch in := command.(type) {
 	case domain.MoneyAddedInput:
-		valid = matches(in.AccountID)
+		valid = in.Reason != domain.ReasonCardPurchase && matches(in.AccountID)
 	case domain.MoneyRemovedInput:
-		valid = matches(in.AccountID)
+		valid = in.Reason != domain.ReasonCardRefund && matches(in.AccountID)
 	case domain.ValueUpdateInput:
 		valid = matches(in.AccountID)
 	case domain.FXConversionInput:

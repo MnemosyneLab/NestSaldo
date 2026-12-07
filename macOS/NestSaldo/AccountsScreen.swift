@@ -59,18 +59,7 @@ struct AccountsScreen: View {
         let record: LedgerAccountRecord?
     }
 
-    private struct Posting: Identifiable {
-        enum Action {
-            case ledger(LedgerEntryEditor.Kind)
-            case investment(InvestmentEntryOperation)
-        }
-
-        let id = UUID()
-        let accountID: String
-        let action: Action
-    }
-
-    @State private var posting: Posting?
+    @State private var posting: LedgerPostingRequest?
     @State private var postingOptions: LedgerFormContext?
     @State private var postingOptionsFailed = false
     @State private var cashHistory: [AccountCashObservation]?
@@ -152,13 +141,8 @@ struct AccountsScreen: View {
                 }
                 .sheet(item: $posting) { request in
                     if let postingOptions {
-                        switch request.action {
-                        case .ledger(let action):
-                            LedgerEntryEditor(paths: paths, options: postingOptions, accountID: request.accountID,
-                                              accountAction: action, strings: strings) { _ in afterPosting() }
-                        case .investment(let action):
-                            InvestmentEntryEditor(paths: paths, options: postingOptions, accountID: request.accountID,
-                                                   accountAction: action, strings: strings) { _ in afterPosting() }
+                        LedgerPostingEditor(paths: paths, options: postingOptions, request: request, strings: strings) { _ in
+                            afterPosting()
                         }
                     }
                 }
@@ -681,23 +665,11 @@ struct AccountsScreen: View {
     @ViewBuilder private func postingMenu(_ account: LedgerAccount) -> some View {
         if !account.archived {
             if let postingOptions {
-                let entries = LedgerEntryEditor.accountActions(account, options: postingOptions)
-                let investments = InvestmentEntryEditor.accountActions(account, options: postingOptions)
-                if !entries.isEmpty || !investments.isEmpty {
+                let actions = LedgerPostingAction.available(in: postingOptions, accountID: account.id)
+                if !actions.isEmpty {
                     Menu {
-                        ForEach(entries) { action in
-                            Button(action == .value ? strings.account(account.trackingMode == "manual_value" ? "postValue" : "postBalance")
-                                   : strings.ledger("kind." + action.rawValue)) {
-                                posting = Posting(accountID: account.id, action: .ledger(action))
-                            }
-                            .accessibilityIdentifier("account-post-" + action.rawValue)
-                        }
-                        if !entries.isEmpty && !investments.isEmpty { Divider() }
-                        ForEach(investments) { action in
-                            Button(action.label(strings)) {
-                                posting = Posting(accountID: account.id, action: .investment(action))
-                            }
-                            .accessibilityIdentifier("account-post-" + action.rawValue)
+                        LedgerPostingMenu(actions: actions, strings: strings, identifierPrefix: "account-post-") {
+                            posting = LedgerPostingRequest(accountID: account.id, action: $0)
                         }
                     } label: {
                         Label(strings.ledger("entry.record"), systemImage: "plus")
