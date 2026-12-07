@@ -192,6 +192,34 @@ final class OverviewUITests: XCTestCase {
         XCTAssertFalse(refreshingValuation.exists)
         XCTAssertTrue(oldestPoint.waitForExistence(timeout: 10))
         assertTrendDays(app, match: evidence.trend)
+
+        let scroller = app.scrollViews["overview-scroll"]
+        let toggle = app.disclosureTriangles["chart-data-toggle"]
+        for _ in 0..<8 where !toggle.isHittable {
+            scroller.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.78))
+                .scroll(byDeltaX: 0, deltaY: -240)
+        }
+        XCTAssertTrue(toggle.isHittable)
+        toggle.click()
+
+        let table = scroller.descendants(matching: .any)["chart-data-table"].firstMatch
+        XCTAssertTrue(table.waitForExistence(timeout: 5))
+        let firstRow = table.staticTexts["chart-row-\(oldest)"]
+        let lastRow = table.staticTexts["chart-row-\(try XCTUnwrap(dates.last))"]
+        let copyButton = scroller.buttons["chart-copy-data"]
+        XCTAssertTrue(firstRow.exists)
+
+        // Start over the table so this exercises scrolling through its rows on the page.
+        let tableViewport = table.frame.intersection(scroller.frame)
+        XCTAssertFalse(tableViewport.isEmpty)
+        let scrollPoint = scroller.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: tableViewport.midX - scroller.frame.minX,
+                                 dy: tableViewport.midY - scroller.frame.minY))
+        for _ in 0..<8 where !copyButton.isHittable {
+            scrollPoint.scroll(byDeltaX: 0, deltaY: -180)
+        }
+        XCTAssertTrue(copyButton.isHittable)
+        XCTAssertTrue(lastRow.isHittable)
     }
 
     @MainActor

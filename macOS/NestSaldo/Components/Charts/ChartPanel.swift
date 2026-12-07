@@ -46,6 +46,7 @@ struct ChartPanel<Plot: View>: View {
     var amountHeading: String? = nil
     var dataColumns: [ChartDataColumn] = []
     var headerControls: AnyView? = nil
+    var expandsDataTable = false
     var canCopyData: () -> Bool = { true }
     @ViewBuilder var plot: (Binding<String?>) -> Plot
 
@@ -74,7 +75,8 @@ struct ChartPanel<Plot: View>: View {
                     DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: suppliedDisclosure ?? $showsData) {
                         FinancialChartDataTable(rows: rows, strings: strings, suppliedSelection: selection,
                                                 itemHeading: itemHeading, amountHeading: amountHeading,
-                                                dataColumns: dataColumns, canCopyData: canCopyData)
+                                                dataColumns: dataColumns, expandsToFit: expandsDataTable,
+                                                canCopyData: canCopyData)
                     }
                     .disclosureIdentifier("chart-data-toggle")
                 }
@@ -97,11 +99,17 @@ struct FinancialChartDataTable: View {
     var amountHeading: String? = nil
     var dataColumns: [ChartDataColumn] = []
     var colorBySign: (FinancialChartRow) -> Bool = { _ in false }
+    var expandsToFit = false
     var canCopyData: () -> Bool = { true }
     @State private var wideTable = false
     @State private var selectedID: String?
 
     private var selection: Binding<String?> { suppliedSelection ?? $selectedID }
+
+    private var tableHeight: CGFloat {
+        // The full-height table uses the native row stride plus room for the header and insets.
+        expandsToFit ? CGFloat(rows.count * 24 + 36) : min(240, CGFloat(rows.count * 26 + 32))
+    }
 
     var body: some View {
         let hasDataColumns = !dataColumns.isEmpty
@@ -128,7 +136,9 @@ struct FinancialChartDataTable: View {
                 Text(strings.text(row.state.label))
             }.width(min: 75, ideal: 90)
         }
-        .frame(height: min(240, CGFloat(rows.count * 26 + 32)))
+        .frame(height: tableHeight)
+        .scrollDisabled(expandsToFit)
+        .scrollIndicators(expandsToFit ? .hidden : .automatic, axes: .vertical)
         .onGeometryChange(for: Bool.self) { hasDataColumns && $0.size.width >= 590 } action: { wideTable = $0 }
         .accessibilityIdentifier("chart-data-table")
         .chartDataCopy(strings, canCopy: canCopyData) {

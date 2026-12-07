@@ -524,6 +524,7 @@ struct OverviewScreen: View {
                           itemHeading: strings.text(.chartDate), amountHeading: strings.text(.netWorth),
                           dataColumns: trendColumns(rows, pointRecords),
                           headerControls: AnyView(rangePicker(overview)),
+                          expandsDataTable: true,
                           canCopyData: { result.map { navigation.isCurrentTrend($0, for: paths) } ?? false }) { selection in
             trendShortcuts(overview)
             switch status {
