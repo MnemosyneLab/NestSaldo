@@ -375,12 +375,8 @@ func (s *Service) prepareReconciliationSession(ctx context.Context, plan Reconci
 			return session, nil, err
 		}
 	}
-	ledgerDate := sync.OnceValues(func() (string, error) {
-		at, err := time.Parse(time.RFC3339Nano, plan.At)
-		if err != nil {
-			return "", err
-		}
-		return s.reconciliationCivilDate(ctx, at)
+	ledgerDates := sync.OnceValues(func() (reconciliationCheckDates, error) {
+		return s.reconciliationDates(ctx, plan.At)
 	})
 	for _, field := range []struct {
 		name, value string
@@ -476,7 +472,7 @@ func (s *Service) prepareReconciliationSession(ctx context.Context, plan Reconci
 		case "resume":
 			session.Status = "in_progress"
 		case "attest_batch":
-			if err := s.applyReconciliationAttestations(ctx, &session, plan.At, ledgerDate, plan.Attestations); err != nil {
+			if err := s.applyReconciliationAttestations(ctx, &session, plan.At, ledgerDates, plan.Attestations); err != nil {
 				return session, nil, err
 			}
 		case "check", "check_account", "check_today":
@@ -511,12 +507,7 @@ func (s *Service) prepareReconciliationSession(ctx context.Context, plan Reconci
 						continue
 					}
 					found = true
-					if in.Action == "check_today" {
-						if err := s.validateQuickReconciliationCheck(ctx, in, *item); err != nil {
-							return session, nil, err
-						}
-					}
-					if err := s.applyReconciliationCheck(ctx, in, item, plan.At, ledgerDate); err != nil {
+					if err := s.applyReconciliationCheck(ctx, in, item, plan.At, ledgerDates); err != nil {
 						return session, nil, err
 					}
 				}
@@ -563,7 +554,12 @@ func (s *Service) prepareReconciliationSession(ctx context.Context, plan Reconci
 
 // applyReconciliationCheck records one disposition in a working copy. Only the
 // shared session commit can persist it and its audit attempt.
-func (s *Service) applyReconciliationCheck(ctx context.Context, in ReconciliationAction, item *domain.ReconciliationItem, at string, ledgerDate func() (string, error)) error {
+func (s *Service) applyReconciliationCheck(ctx context.Context, in ReconciliationAction, item *domain.ReconciliationItem, at string, ledgerDates func() (reconciliationCheckDates, error)) error {
+	if in.Action == "check_today" {
+		if err := validateQuickReconciliationCheck(in, *item); err != nil {
+			return err
+		}
+	}
 	switch in.Outcome {
 	case "confirmed":
 		if (item.Kind == "cash" || item.Kind == "balance" || item.Kind == "holding") && item.Value == "" {
@@ -575,15 +571,26 @@ func (s *Service) applyReconciliationCheck(ctx context.Context, in Reconciliatio
 		if in.Source.AsOfDate == "" {
 			return reconciliationError("asOfDate", "confirmation requires an as-of date")
 		}
-		if _, err := time.Parse("2006-01-02", in.Source.AsOfDate); err != nil {
+		if _, err := time.Parse(time.DateOnly, in.Source.AsOfDate); err != nil {
 			return reconciliationError("asOfDate", "provide a valid civil date")
 		}
+		dates, err := ledgerDates()
+		if err != nil {
+			return err
+		}
+		// Check both dates before writing. A plan reviewed with a future date
+		// cannot become valid just because local midnight has since passed.
+		if in.Source.AsOfDate > dates.reviewed {
+			return reconciliationError("asOfDate", "the as-of date is after the ledger date at preview")
+		}
+		if in.Source.AsOfDate > dates.current {
+			return reconciliationError("asOfDate", "the as-of date is after the current ledger date; review again")
+		}
+		if in.Action == "check_today" && in.Source.AsOfDate != dates.current {
+			return reconciliationStale("asOfDate")
+		}
 		if in.ReferenceComparable && strings.TrimSpace(in.ReferenceValue) != "" && (item.Kind == "balance" || item.Kind == "cash" || item.Kind == "holding") {
-			today, err := ledgerDate()
-			if err != nil {
-				return err
-			}
-			if in.Source.AsOfDate != today {
+			if in.Source.AsOfDate != dates.reviewed {
 				return reconciliationError("referenceComparable", "historical source values are not comparable to the current ledger checkpoint")
 			}
 			if !reconciliationReferenceNumber.MatchString(strings.TrimSpace(in.ReferenceValue)) {
@@ -605,17 +612,10 @@ func (s *Service) applyReconciliationCheck(ctx context.Context, in Reconciliatio
 			}
 		}
 		if in.Source.AsOfTime != "" {
-			origin, err := s.HistoryOrigin(ctx)
-			if err != nil {
-				return err
-			}
-			if origin == nil {
-				return reconciliationError("asOfTime", "history timezone is required")
-			}
-			if _, err := domain.ResolveLocalDateTime(in.Source.AsOfDate, in.Source.AsOfTime, origin.Timezone); err != nil {
+			if _, err := domain.ResolveLocalDateTime(in.Source.AsOfDate, in.Source.AsOfTime, dates.timezone); err != nil {
 				return reconciliationError("asOfTime", "source time is not valid in the ledger timezone")
 			}
-			in.Source.Timezone = origin.Timezone
+			in.Source.Timezone = dates.timezone
 		} else {
 			in.Source.Timezone = ""
 		}
@@ -641,7 +641,7 @@ func (s *Service) applyReconciliationCheck(ctx context.Context, in Reconciliatio
 	return nil
 }
 
-func (s *Service) validateQuickReconciliationCheck(ctx context.Context, in ReconciliationAction, item domain.ReconciliationItem) error {
+func validateQuickReconciliationCheck(in ReconciliationAction, item domain.ReconciliationItem) error {
 	if in.Outcome != "confirmed" || in.Source.Reference != "" || in.Source.AsOfTime != "" ||
 		in.ReferenceComparable || in.ReferenceValue != "" || in.Note != "" {
 		return reconciliationError("source", "quick confirmation accepts only the reviewed ledger date")
@@ -650,29 +650,34 @@ func (s *Service) validateQuickReconciliationCheck(ctx context.Context, in Recon
 		(item.Kind != "scope" && item.Kind != "balance" && item.Kind != "cash" && item.Kind != "holding") {
 		return reconciliationError("itemId", "review this check through its details")
 	}
-	today, err := s.reconciliationCivilDate(ctx, s.clock())
-	if err != nil {
-		return err
-	}
-	if in.Source.AsOfDate != today {
-		return reconciliationStale("asOfDate")
-	}
 	return nil
 }
 
-func (s *Service) reconciliationCivilDate(ctx context.Context, at time.Time) (string, error) {
+type reconciliationCheckDates struct {
+	reviewed, current, timezone string
+}
+
+func (s *Service) reconciliationDates(ctx context.Context, reviewedAt string) (reconciliationCheckDates, error) {
+	at, err := time.Parse(time.RFC3339Nano, reviewedAt)
+	if err != nil {
+		return reconciliationCheckDates{}, err
+	}
 	origin, err := s.HistoryOrigin(ctx)
 	if err != nil {
-		return "", err
+		return reconciliationCheckDates{}, err
 	}
 	if origin == nil {
-		return "", onboardingRequired()
+		return reconciliationCheckDates{}, onboardingRequired()
 	}
 	loc, err := time.LoadLocation(origin.Timezone)
 	if err != nil {
-		return "", err
+		return reconciliationCheckDates{}, err
 	}
-	return at.In(loc).Format(time.DateOnly), nil
+	return reconciliationCheckDates{
+		reviewed: at.In(loc).Format(time.DateOnly),
+		current:  s.clock().In(loc).Format(time.DateOnly),
+		timezone: origin.Timezone,
+	}, nil
 }
 
 func (s *Service) CommitReconciliationSession(ctx context.Context, plan ReconciliationSessionPlan) (domain.ReconciliationSession, error) {

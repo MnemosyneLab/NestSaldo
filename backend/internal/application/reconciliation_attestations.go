@@ -15,7 +15,7 @@ const MaxReconciliationAttestations = 20
 type ReconciliationAttestationBatch struct {
 	SessionID        string                          `json:"sessionId" jsonschema:"In-progress reconciliation session UUID"`
 	ExpectedRevision int64                           `json:"expectedRevision" jsonschema:"Current session revision shared by all selected checks"`
-	AsOfDate         string                          `json:"asOfDate" jsonschema:"Reviewed evidence date, YYYY-MM-DD in the ledger timezone"`
+	AsOfDate         string                          `json:"asOfDate" jsonschema:"Reviewed evidence date, YYYY-MM-DD on or before the current day in the ledger timezone"`
 	Items            []ReconciliationAttestationItem `json:"items" jsonschema:"Explicit reviewed points including scope only if separately reviewed"`
 }
 
@@ -60,7 +60,7 @@ func validateAttestationBatch(batch *ReconciliationAttestationBatch) error {
 	return nil
 }
 
-func (s *Service) applyReconciliationAttestations(ctx context.Context, session *domain.ReconciliationSession, at string, civilDate func() (string, error), batch *ReconciliationAttestationBatch) error {
+func (s *Service) applyReconciliationAttestations(ctx context.Context, session *domain.ReconciliationSession, at string, dates func() (reconciliationCheckDates, error), batch *ReconciliationAttestationBatch) error {
 	if session.Status != "in_progress" {
 		return reconciliationError("status", "resume the session before checking")
 	}
@@ -94,7 +94,7 @@ func (s *Service) applyReconciliationAttestations(ctx context.Context, session *
 		if len(input.ItemID) <= 128 {
 			proposal.ItemID = input.ItemID
 		}
-		item, err := s.prepareSelectedAttestation(ctx, input, points[k], selected[k], batch.AsOfDate, at, civilDate)
+		item, err := s.prepareSelectedAttestation(ctx, input, points[k], selected[k], batch.AsOfDate, at, dates)
 		if err != nil {
 			var problem *domain.Error
 			if !errors.As(err, &problem) {
@@ -130,7 +130,7 @@ func (s *Service) applyReconciliationAttestations(ctx context.Context, session *
 	return nil
 }
 
-func (s *Service) prepareSelectedAttestation(ctx context.Context, input ReconciliationAttestationItem, item *domain.ReconciliationItem, occurrences int, date, at string, civilDate func() (string, error)) (domain.ReconciliationItem, error) {
+func (s *Service) prepareSelectedAttestation(ctx context.Context, input ReconciliationAttestationItem, item *domain.ReconciliationItem, occurrences int, date, at string, dates func() (reconciliationCheckDates, error)) (domain.ReconciliationItem, error) {
 	var reviewed domain.ReconciliationItem
 	switch {
 	case len(input.AccountID) != 36 || uuid.Validate(input.AccountID) != nil:
@@ -161,6 +161,6 @@ func (s *Service) prepareSelectedAttestation(ctx context.Context, input Reconcil
 	err := s.applyReconciliationCheck(ctx, ReconciliationAction{
 		Outcome: "confirmed", Source: domain.ReconciliationSource{AsOfDate: date},
 		ReferenceValue: input.ReferenceValue, ReferenceComparable: comparable,
-	}, &reviewed, at, civilDate)
+	}, &reviewed, at, dates)
 	return reviewed, err
 }

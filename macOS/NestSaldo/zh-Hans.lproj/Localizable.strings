@@ -664,6 +664,7 @@
 "catalog.account.tools.error.allowPartial" = "请明确选择部分完成并填写结束说明。";
 "catalog.account.tools.error.maturityOn" = "请输入有效的到期日。";
 "catalog.account.tools.error.principal" = "请输入有效的本金。";
+"catalog.account.tools.error.asOfDate" = "请选择有效的凭据日期，日期须为账本当天或之前。";
 "catalog.account.tools.error.referenceMismatch" = "凭证值与账簿不一致。请核对并更正、标记为未解决，或说明差异。";
 "catalog.account.tools.error.referenceValue" = "请核对比对金额和凭据日期。";
 "catalog.account.tools.error.cashExcludesProduct" = "请确认现有现金余额不含该产品。";

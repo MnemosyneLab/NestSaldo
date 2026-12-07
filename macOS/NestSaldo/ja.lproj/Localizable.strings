@@ -664,6 +664,7 @@
 "catalog.account.tools.error.allowPartial" = "一部完了を選び、終了メモを入力してください。";
 "catalog.account.tools.error.maturityOn" = "有効な満期日を入力してください。";
 "catalog.account.tools.error.principal" = "有効な元本を入力してください。";
+"catalog.account.tools.error.asOfDate" = "帳簿の日付以前の有効な証憑日を選択してください。";
 "catalog.account.tools.error.referenceMismatch" = "明細の値と帳簿が一致しません。訂正を確認するか、未解決にするか、相違の理由を入力してください。";
 "catalog.account.tools.error.referenceValue" = "比較値と基準日を確認してください。";
 "catalog.account.tools.error.cashExcludesProduct" = "記録済みの現金残高にこの商品が含まれていないことを確認してください。";

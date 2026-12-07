@@ -664,6 +664,7 @@
 "catalog.account.tools.error.allowPartial" = "Explicitly choose partial completion and enter a closing note.";
 "catalog.account.tools.error.maturityOn" = "Enter a valid maturity date.";
 "catalog.account.tools.error.principal" = "Enter a valid principal amount.";
+"catalog.account.tools.error.asOfDate" = "Choose a valid evidence date on or before the ledger date.";
 "catalog.account.tools.error.referenceMismatch" = "The statement value differs from the ledger. Review a correction, leave it unresolved, or explain the difference.";
 "catalog.account.tools.error.referenceValue" = "Check the comparison amount and its as-of date.";
 "catalog.account.tools.error.cashExcludesProduct" = "Confirm the recorded cash excludes this product.";

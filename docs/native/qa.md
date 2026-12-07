@@ -226,7 +226,12 @@ Submit one reviewed item each from a bank and a brokerage, verify the two result
 in the single receipt and that scope is still pending. Retry that receipt and
 check that attempts do not increase. Preview again, change a selected account's
 financial revision, and verify the stale commit leaves every selected check
-unwritten.
+unwritten. On two pending bank balances, preview date-only confirmations using
+tomorrow in the ledger timezone. The batch returns an as-of date error for each
+item and no plan. An individual check with the same date returns a validation
+error. Compare the session revision, check counts and activity count before and
+after both previews. Repeat with a historical date and with the current ledger
+date to verify that both remain valid.
 
 ## Native Ledger Activity QA
 

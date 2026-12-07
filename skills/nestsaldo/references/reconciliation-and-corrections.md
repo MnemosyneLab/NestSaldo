@@ -117,7 +117,8 @@ reported with pending/skipped/unresolved counts, never as all passed.
    checks the refreshed evidence. For a single point or a disposition with
    notes or provenance, use action check, expectedRevision,
    financialRevision and confirmed/skipped/unresolved/pending. Confirmation
-   requires source.asOfDate. source.reference is optional; omit it or leave it empty
+   requires source.asOfDate on or before the current ledger civil date.
+   source.reference is optional; omit it or leave it empty
    when no reference was supplied. Never invent reference text. A date-only source must omit
    asOfTime; HH:mm uses the ledger timezone. Actual checked/completion times
    are recorded separately by the App. Skipped/unresolved requires a note.
@@ -181,7 +182,9 @@ points and the brokerage's holdings are outside this reviewed set.
 {"sessionId":"${sessionId}","expectedRevision":4,"asOfDate":"${actualSourceCivilDate}","items":[{"accountId":"${bankAccountId}","itemId":"balance","financialRevision":12},{"accountId":"${brokerageAccountId}","itemId":"cash:USD","financialRevision":21,"referenceValue":"350.125"}]}
 ```
 
-Inspect every proposed item, including the exact value when shown. Supply
+Use the ledger timezone for the shared asOfDate and choose a date on or before
+the ledger date. Inspect every proposed item, including the exact value when
+shown. Supply
 `referenceValue` only for a user-supplied, same-basis current-day numeric
 reference. A mismatch, duplicate, or stale financial revision produces an item
 error and no plan. A stale session revision requires refresh of the entire set.

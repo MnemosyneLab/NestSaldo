@@ -171,7 +171,7 @@ func (s *Service) reconciliationSessionTools(server *toolSet, mode string) {
 	if mode != ReadWrite {
 		return
 	}
-	readTool(server, "preview_reconciliation_session", "Preview a reconciliation session action: start, pause, resume, check or finish. start selects active accountIds (omitted means all, max 100); the others need sessionId and expectedRevision. check needs accountId, itemId, the current financialRevision and an outcome (confirmed, skipped, unresolved or pending). confirmed needs source.asOfDate (optional HH:mm in the ledger timezone; reference optional); skipped and unresolved need a note; a partial finish needs allowPartial and an explanation. Never fabricate an attestation; a correction never confirms items. For multiple reviewed points use preview_reconciliation_attestations. Inspect the preview, then commit_plan.", func(ctx context.Context, in application.ReconciliationAction) (any, error) {
+	readTool(server, "preview_reconciliation_session", "Preview a reconciliation session action: start, pause, resume, check or finish. start selects active accountIds (omitted means all, max 100); the others need sessionId and expectedRevision. check needs accountId, itemId, the current financialRevision and an outcome (confirmed, skipped, unresolved or pending). confirmed needs source.asOfDate on or before the ledger date (optional HH:mm in the ledger timezone; reference optional); skipped and unresolved need a note; a partial finish needs allowPartial and an explanation. Never fabricate an attestation; a correction never confirms items. For multiple reviewed points use preview_reconciliation_attestations. Inspect the preview, then commit_plan.", func(ctx context.Context, in application.ReconciliationAction) (any, error) {
 		// The desktop shows every proposed item. The MCP session envelope is
 		// deliberately bounded and has no pageable preview-item protocol yet.
 		if in.Action == "check_account" {
@@ -208,7 +208,7 @@ func (s *Service) reconciliationSessionTools(server *toolSet, mode string) {
 		return map[string]any{"planId": p.ID, "expiresAt": p.ExpiresAt, "result": result, "action": p.Action, "checkedItem": checked}, nil
 	}, reconciliationActionSchema())
 	readTool(server, "preview_reconciliation_attestations",
-		"Preview 1–20 explicitly reviewed confirmations with a shared session revision and civil asOfDate, plus each accountId, itemId and current financialRevision. List scope only if reviewed separately. Optional referenceValue is compared exactly for current-day balance, cash or quantity. Any item error prevents a plan. With user approval commit_plan once, then verify its compact attestations. Writes check evidence only. Use preview_reconciliation for financial adjustments.",
+		"Preview 1–20 explicitly reviewed confirmations with a shared session revision and civil asOfDate on or before the ledger date, plus each accountId, itemId and current financialRevision. List scope only if reviewed separately. Optional referenceValue is compared exactly for current-day balance, cash or quantity. Any item error prevents a plan. With user approval commit_plan once, then verify its compact attestations. Writes check evidence only. Use preview_reconciliation for financial adjustments.",
 		s.previewReconciliationAttestations, reconciliationAttestationsSchema())
 }
 func (s *Service) saveReconciliationSessionPlan(plan application.ReconciliationSessionPlan) error {
