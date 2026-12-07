@@ -589,7 +589,8 @@ struct AppSidebar: View {
                 .frame(width: collapsed ? 34 : 40, height: 34)
             if !collapsed {
                 Text(strings.text(.appName))
-                    .font(.system(size: 21, weight: .bold))
+                    .font(.system(size: 20, weight: .semibold, design: .rounded))
+                    .tracking(0.35)
                     .foregroundStyle(palette.brandWordmark)
                     .lineLimit(1)
             }
