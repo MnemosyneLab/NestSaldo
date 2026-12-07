@@ -491,6 +491,14 @@
 /* Settings preferences */
 "catalog.preferences.aboutDescription" = "個人や世帯の貸借対照表を作成・管理する、ローカルファーストの家計管理デスクトップアプリです。";
 "catalog.preferences.accent" = "テーマカラー";
+"catalog.preferences.accent.blue" = "ブルー";
+"catalog.preferences.accent.purple" = "パープル";
+"catalog.preferences.accent.pink" = "ピンク";
+"catalog.preferences.accent.red" = "レッド";
+"catalog.preferences.accent.orange" = "オレンジ";
+"catalog.preferences.accent.yellow" = "イエロー";
+"catalog.preferences.accent.green" = "グリーン";
+"catalog.preferences.accent.gray" = "グレー";
 "catalog.preferences.accent.indigo" = "ディープインディゴ";
 "catalog.preferences.accent.lavender" = "ミストバイオレット";
 "catalog.preferences.accent.mint" = "ライトミント";

@@ -52,7 +52,8 @@ enum PreferencesBridgeChecks {
         let initial = try await PreferencesClient.load(paths: paths)
         var expected = initial.preferences
         try check(expected.appearance == "system" && expected.accent == "system", "Unexpected defaults")
-        for accent in ["mint", "sky", "peach", "system", "indigo", "lavender", "warm_copper", "glacier_blue"] {
+        for accent in ["blue", "purple", "pink", "red", "orange", "yellow", "green", "gray",
+                       "mint", "sky", "peach", "system", "indigo", "lavender", "warm_copper", "glacier_blue"] {
             let saved = try await PreferencesClient.save(paths: paths, changes: ["accent": accent])
             expected.accent = accent
             try check(saved.preferences == expected, "Accent changed another preference or did not round-trip: \(accent)")
@@ -74,7 +75,7 @@ enum PreferencesBridgeChecks {
         let bytesAfterInvalid = try Data(contentsOf: settings)
         try check(afterInvalid.preferences == expected && bytesAfterInvalid == bytesBeforeInvalid,
                   "An invalid accent modified settings")
-        print("Initial System defaults, eight valid accent IDs, three independent appearance values, and atomic rejection passed.")
+        print("Initial System defaults, all current and legacy accent IDs, three independent appearance values, and atomic rejection passed.")
     }
 
     private static func reopenTheme(_ paths: LedgerPaths) async throws {

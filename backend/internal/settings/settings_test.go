@@ -51,7 +51,10 @@ func TestStoreRoundTripUsesPrivateAtomicFile(t *testing.T) {
 }
 
 func TestAccentIdentifiersRemainStableInPresentationFile(t *testing.T) {
-	for _, raw := range []string{"indigo", "lavender", "mint", "sky", "peach", "system", "warm_copper", "glacier_blue"} {
+	for _, raw := range []string{
+		"system", "blue", "purple", "pink", "red", "orange", "yellow", "green", "gray",
+		"indigo", "lavender", "mint", "sky", "peach", "warm_copper", "glacier_blue",
+	} {
 		t.Run(raw, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "settings.json")
 			value := Default()
