@@ -4,6 +4,32 @@ import XCTest
 @testable import NestSaldo
 
 final class LedgerPageStateTests: XCTestCase {
+    @MainActor
+    func testResultingBalanceRowsSwitchTogetherAtTheWidestValueBoundary() throws {
+        let rows = LedgerDetailValueRows {
+            // Deterministic geometry for a long name, a short name, and
+            // two unequal amount widths. Native QA exercises rendered text.
+            ForEach(0..<3) { row in
+                if row != 1 {
+                    Rectangle().frame(idealWidth: row == 0 ? 240 : 70, minHeight: 20, maxHeight: 20)
+                    Rectangle().frame(width: row == 0 ? 58 : 142, height: 20)
+                }
+            }
+        }
+        let renderer = ImageRenderer(content: rows)
+
+        // Widest value (142) + gap (12) + room for a wrapping label (88).
+        // A layout based on a single row or unwrapped names would switch
+        // at a different width.
+        renderer.proposedSize = ProposedViewSize(width: 242, height: nil)
+        let columns = try XCTUnwrap(renderer.nsImage)
+        XCTAssertEqual(columns.size, CGSize(width: 242, height: 52))
+
+        renderer.proposedSize = ProposedViewSize(width: 241, height: nil)
+        let stacked = try XCTUnwrap(renderer.nsImage)
+        XCTAssertEqual(stacked.size, CGSize(width: 241, height: 98))
+    }
+
     func testLedgerDaySectionsUseCivilDatesAndKeepWithinDayOrder() throws {
         let records = try [
             activity("first", date: "2026-12-03", kind: "cash_in", effects: "[]"),
