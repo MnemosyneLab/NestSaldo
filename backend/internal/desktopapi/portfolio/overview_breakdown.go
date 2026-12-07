@@ -39,8 +39,12 @@ func (s *Service) NativeOverview(ctx context.Context, request account.AccountFil
 	if err != nil {
 		return NativeOverviewDTO{}, err
 	}
+	overview := fromOverview(value)
+	for i, label := range value.AccountLabels {
+		overview.AccountLabels[i].AccountType = string(label.AccountType)
+	}
 	return NativeOverviewDTO{
-		OverviewDTO:     fromOverview(value),
+		OverviewDTO:     overview,
 		AssetCategories: fromOverviewCategories(value.AssetCategories),
 		DebtCategories:  fromOverviewCategories(value.DebtCategories),
 		ByMember:        fromOverviewBreakdown(value.ByMember),

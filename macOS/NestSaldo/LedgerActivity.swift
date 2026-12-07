@@ -56,8 +56,19 @@ enum LedgerActivityArtwork {
         "money_removed": "cash_out",
     ]
 
-    static func assetName(for activity: LedgerActivity) -> String {
-        let artwork = activity.isReversal ? "reversal" : artworkByKind[activity.kind] ?? "unknown"
+    static func assetName(for activity: LedgerActivity, liabilityChange: Int? = nil) -> String {
+        let artwork: String
+        if activity.isReversal {
+            artwork = "reversal"
+        } else if let liabilityChange {
+            switch liabilityChange {
+            case ..<0: artwork = "debt_draw"
+            case 1...: artwork = "debt_payment"
+            default: artwork = "value_update"
+            }
+        } else {
+            artwork = artworkByKind[activity.kind] ?? "unknown"
+        }
         return "LedgerAction-" + artwork
     }
 }

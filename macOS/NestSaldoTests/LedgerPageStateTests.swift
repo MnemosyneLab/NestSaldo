@@ -25,25 +25,105 @@ final class LedgerPageStateTests: XCTestCase {
               {"id":"from","role":"transfer_from","direction":"removed","target":"balance","classification":"transfer",
                "accountId":"a","money":{"amount":"12.3456","currency":"USD"}}
             ]
+            """, resulting: """
+            [
+              {"target":"account_cash","name":"Checking","accountId":"a","amount":"100","currency":"USD"},
+              {"target":"account_value","name":"Savings","accountId":"b","amount":"50.3456","currency":"USD"}
+            ]
             """)
         var names = LedgerActivityNames()
         names.accounts = ["a": "Checking", "b": "Savings"]
         let english = LedgerActivityPresentation(activity: record, names: names, strings: .init(.english))
         XCTAssertEqual(english.sentence, "Transferred US$\u{00A0}12.3456 from Checking to Savings (fee US$\u{00A0}0.0101)")
+        XCTAssertEqual(record.resulting?.compactMap { english.resultingBalance($0)?.amount }, ["100", "50.3456"])
         let chinese = LedgerActivityPresentation(activity: record, names: names, strings: .init(.simplifiedChinese))
         XCTAssertEqual(chinese.sentence, "将US$\u{00A0}12.3456从Checking转入Savings（手续费 US$\u{00A0}0.0101）")
     }
 
-    func testCardPurchaseUsesTheRecordedReason() throws {
-        let record = try activity("card", date: "2026-12-04", kind: "debt_draw", reason: "card_purchase", effects: """
-            [{"id":"card-effect","role":"debt","direction":"added","target":"balance","classification":"expense",
-              "accountId":"card","money":{"amount":"9","currency":"USD"}}]
-            """)
+    func testCardPurchaseAndRefundKeepTheirNarrativesAndSignTheirBalances() throws {
         var names = LedgerActivityNames()
         names.accounts["card"] = "QA Card"
-        let presentation = LedgerActivityPresentation(activity: record, names: names, strings: .init(.english))
-        XCTAssertEqual(presentation.sentence, "Paid US$\u{00A0}9.00 with QA Card")
-        XCTAssertNil(presentation.reason)
+        names.liabilities = ["card"]
+        names.creditCards = ["card"]
+        for (kind, reason, direction, classification, balance, sentence) in [
+            ("cash_in", "card_purchase", "added", "external_outflow", "18", "Paid US$\u{00A0}9.00 with QA Card"),
+            ("cash_out", "card_refund", "removed", "external_inflow", "9", "Received a refund of US$\u{00A0}9.00 on QA Card"),
+        ] {
+            let record = try activity("card", date: "2026-12-04", kind: kind, reason: reason, effects: """
+                [{"id":"card-effect","role":"amount","direction":"\(direction)","target":"account_value",
+                  "classification":"\(classification)","accountId":"card","money":{"amount":"9","currency":"USD"}}]
+                """, resulting: """
+                [{"target":"account_value","name":"QA Card","accountId":"card","amount":"\(balance)","currency":"USD"}]
+                """)
+            let presentation = LedgerActivityPresentation(activity: record, names: names, strings: .init(.english))
+            XCTAssertEqual(presentation.sentence, sentence)
+            XCTAssertNil(presentation.reason)
+            XCTAssertEqual(presentation.effectAmount(record.effects[0])?.exact, "9 USD")
+            XCTAssertEqual(record.resulting?.first.flatMap(presentation.resultingBalance)?.amount, "-" + balance)
+        }
+    }
+
+    func testLegacyCardReconciliationUsesArchivedAccountContextAndSignedAmounts() throws {
+        let record = try activity("opening", date: "2026-12-03", kind: "cash_in", reason: "reconciliation", effects: """
+            [{"id":"amount","role":"amount","direction":"added","target":"account_value","classification":"remeasurement",
+              "accountId":"archived-card","money":{"amount":"123.4567","currency":"CNY"}}]
+            """, resulting: """
+            [{"target":"account_value","name":"QA Account","accountId":"archived-card","amount":"123.4567","currency":"CNY"}]
+            """)
+        let formJSON = """
+            {"accounts":[{"account":{"id":"archived-card","name":"QA Account","accountType":"credit_card",
+              "balanceSheetRole":"liability","trackingMode":"balance","defaultCurrency":"CNY",
+              "iconKey":"credit-card","archivedAt":"2026-12-04","includeInNetWorth":true},
+              "displayIconKey":"credit-card","ownership":[]}],
+             "currencies":[],"activityKinds":[],"commandKinds":[],"moneyInReasons":[],"moneyOutReasons":[],
+             "valueUpdateReasons":[],"baseCurrency":"CNY","timezone":"UTC","historyStartDate":"2026-12-01","today":"2026-12-07"}
+            """
+        let context = try JSONDecoder().decode(LedgerFormContext.self, from: Data(formJSON.utf8))
+        let presentation = LedgerActivityPresentation(activity: record, names: LedgerActivityNames(context),
+                                                       strings: .init(.simplifiedChinese))
+        XCTAssertEqual(presentation.title, "信用卡欠款增加")
+        XCTAssertEqual(presentation.sentence, "QA Account · 信用卡欠款增加（账户变动 −CN¥\u{00A0}123.4567）")
+        XCTAssertEqual(presentation.reason, "对账")
+        XCTAssertEqual(presentation.artwork, "LedgerAction-debt_draw")
+        XCTAssertEqual(presentation.effectAmount(record.effects[0])?.exact, "-123.4567 CNY")
+        XCTAssertEqual(record.resulting?.first.flatMap(presentation.resultingBalance)?.amount, "-123.4567")
+        XCTAssertEqual(record.kind, "cash_in")
+    }
+
+    func testLiabilityValueUpdateDistinguishesDecreaseOverpaymentAndZero() throws {
+        var names = LedgerActivityNames()
+        names.liabilities = ["loan"]
+        for (direction, delta, balance, title, exact, result, artwork) in [
+            ("removed", "30.125", "-10.125", "Debt decreased", "+30.125 USD", "10.125", "debt_payment"),
+            ("removed", "20", "0", "Debt decreased", "+20 USD", "0", "debt_payment"),
+            ("added", "0.00", "0", "Debt unchanged", "0.00 USD", "0", "value_update"),
+        ] {
+            let record = try activity("reconciled", date: "2026-12-03", kind: "value_update", reason: "reconciliation", effects: """
+                [{"id":"amount","role":"amount","direction":"\(direction)","target":"account_value",
+                  "classification":"remeasurement","accountId":"loan","money":{"amount":"\(delta)","currency":"USD"}}]
+                """, resulting: """
+                [{"target":"account_value","name":"QA Loan","accountId":"loan","amount":"\(balance)","currency":"USD"}]
+                """)
+            let presentation = LedgerActivityPresentation(activity: record, names: names, strings: .init(.english))
+            XCTAssertEqual(presentation.title, title)
+            XCTAssertEqual(presentation.artwork, "LedgerAction-" + artwork)
+            XCTAssertEqual(presentation.effectAmount(record.effects[0])?.exact, exact)
+            XCTAssertEqual(record.resulting?.first.flatMap(presentation.resultingBalance)?.amount, result)
+        }
+    }
+
+    func testBankDepositKeepsCashPresentationEvenWithReconciliationReason() throws {
+        let record = try activity("deposit", date: "2026-12-03", kind: "cash_in", reason: "reconciliation", effects: """
+            [{"id":"amount","role":"amount","direction":"added","target":"account_value","classification":"remeasurement",
+              "accountId":"bank","money":{"amount":"12","currency":"USD"}}]
+            """, resulting: """
+            [{"target":"account_value","name":"Checking","accountId":"bank","amount":"32","currency":"USD"}]
+            """)
+        let presentation = LedgerActivityPresentation(activity: record, names: LedgerActivityNames(), strings: .init(.english))
+        XCTAssertEqual(presentation.sentence, "Added US$\u{00A0}12.00 to Checking")
+        XCTAssertEqual(presentation.artwork, "LedgerAction-cash_in")
+        XCTAssertEqual(presentation.effectAmount(record.effects[0])?.exact, "12 USD")
+        XCTAssertEqual(record.resulting?.first.flatMap(presentation.resultingBalance)?.amount, "32")
     }
 
     func testDebtDrawNamesLoanAndReceivingAccountByRole() throws {
@@ -73,11 +153,20 @@ final class LedgerPageStateTests: XCTestCase {
               {"id":"loan","role":"debt","direction":"removed","target":"account_value","classification":"debt_principal",
                "accountId":"loan","money":{"amount":"125.4321","currency":"USD"}}
             ]
+            """, resulting: """
+            [
+              {"target":"account_value","name":"Checking","accountId":"cash","amount":"300","currency":"USD"},
+              {"target":"account_value","name":"QA Loan","accountId":"loan","amount":"200.5679","currency":"USD"}
+            ]
             """)
         var names = LedgerActivityNames()
         names.accounts = ["loan": "QA Loan", "cash": "Checking"]
+        names.liabilities = ["loan"]
         let english = LedgerActivityPresentation(activity: record, names: names, strings: .init(.english))
         XCTAssertEqual(english.sentence, "Repaid US$\u{00A0}125.4321 from Checking to QA Loan (interest or fee US$\u{00A0}0.0101)")
+        XCTAssertEqual(record.effects.compactMap { english.effectAmount($0)?.exact },
+                       ["0.0101 USD", "125.4321 USD", "125.4321 USD"])
+        XCTAssertEqual(record.resulting?.compactMap { english.resultingBalance($0)?.amount }, ["300", "-200.5679"])
         let chinese = LedgerActivityPresentation(activity: record, names: names, strings: .init(.traditionalChinese))
         XCTAssertEqual(chinese.sentence, "從Checking扣款US$\u{00A0}125.4321，償還至QA Loan（利息或手續費 US$\u{00A0}0.0101）")
     }
@@ -246,12 +335,12 @@ final class LedgerPageStateTests: XCTestCase {
     }
 
     private func activity(_ id: String, date: String, kind: String, reason: String = "",
-                          reverses: String? = nil, effects: String) throws -> LedgerActivity {
+                          reverses: String? = nil, effects: String, resulting: String = "null") throws -> LedgerActivity {
         let json = """
             {"id":"\(id)","kind":"\(kind)","reason":"\(reason)","effectiveLocalDate":"\(date)",
              "effectiveAt":"2026-12-03T16:30:00Z","createdAt":"2026-12-03T17:00:00Z",
              "reversesActivityId":\(reverses.map { "\"\($0)\"" } ?? "null"),
-             "repeatEligible":false,"repeatIneligibleReason":"","effects":\(effects)}
+             "repeatEligible":false,"repeatIneligibleReason":"","effects":\(effects),"resulting":\(resulting)}
             """
         return try JSONDecoder().decode(LedgerActivity.self, from: Data(json.utf8))
     }

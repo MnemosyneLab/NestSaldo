@@ -117,6 +117,7 @@ struct LedgerScreen: View {
     }
 
     @State private var options: LedgerFormContext?
+    @State private var optionsRevision: Int?
     @Environment(\.timeZone) private var ledgerTimeZone
     @Environment(\.themePalette) private var palette
     @State private var pages = LedgerPageState()
@@ -468,7 +469,7 @@ struct LedgerScreen: View {
         let selected = navigation.selection == activity.id
         return Button { selectActivity(activity.id) } label: {
             HStack(spacing: 10) {
-                LedgerActivityIcon(activity: activity)
+                LedgerActivityIcon(artwork: presentation.artwork)
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(sentence).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
@@ -501,7 +502,9 @@ struct LedgerScreen: View {
 
     private func detailSurface(compact: Bool) -> some View {
         VStack(spacing: 0) {
-            if let selection = selectedDetail {
+            // A deep link can finish loading detail before the account directory.
+            // Wait for it so liability balances never briefly show as amounts owed.
+            if let selection = selectedDetail, optionsRevision == revision {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) { activityDetail(selection) }
                         .frame(maxWidth: 620, alignment: .leading)
@@ -512,10 +515,13 @@ struct LedgerScreen: View {
 #if DEBUG
                 .task(id: selection.activity.id) { await QAWindowCapture.captureIfRequested(suffix: "ledger-detail") }
 #endif
-            } else if detailFailed {
+            } else if detailFailed || (navigation.selection != nil && accountContextFailed) {
                 ProductStateView(title: strings.ledger("failed"), symbol: "exclamationmark.triangle",
                                  detail: strings.ledger("failed.detail")) {
-                    Button(strings.text(.retry)) { detailRevision += 1 }
+                    Button(strings.text(.retry)) {
+                        if accountContextFailed { revision += 1 }
+                        detailRevision += 1
+                    }
                 }
             } else if navigation.selection != nil {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -525,6 +531,11 @@ struct LedgerScreen: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var accountContextFailed: Bool {
+        guard optionsRevision != revision, case .failed = pages.phase(for: query) else { return false }
+        return true
     }
 
     private func closeDetail() {
@@ -540,8 +551,9 @@ struct LedgerScreen: View {
     @ViewBuilder
     private func activityDetail(_ selection: LedgerActivityDetail) -> some View {
         let activity = selection.activity
+        let presentation = LedgerActivityPresentation(activity: activity, names: LedgerActivityNames(options), strings: strings)
         let dates = strings.withTimeZone(ledgerTimeZone)
-        PageHeader(title: strings.ledgerLabel("kind", activity.kind)) {
+        PageHeader(title: presentation.title) {
             if selection.undoEligible || selection.fixDraft != nil || selection.repeatDraft != nil {
                 Menu {
                     if let draft = selection.fixDraft, selection.fixEligible {
@@ -615,7 +627,7 @@ struct LedgerScreen: View {
                     Text(strings.ledger("effects")).font(.headline).accessibilityAddTraits(.isHeader)
                     ForEach(activity.effects) { effect in
                         if effect.id != activity.effects.first?.id { Divider() }
-                        effectRow(effect)
+                        effectRow(effect, presentation: presentation)
                     }
                 }
             }
@@ -626,8 +638,8 @@ struct LedgerScreen: View {
                     Text(strings.ledger("result")).font(.headline).accessibilityAddTraits(.isHeader)
                     ForEach(Array(resulting.enumerated()), id: \.offset) { _, point in
                         let label = options?.disambiguatedAccount(point.accountId, fallback: point.name) ?? point.name
-                        if let amount = point.amount, let currency = point.currency {
-                            exactRow(label, MoneyText.format(amount, currency: currency, strings: strings), raw: amount)
+                        if let balance = presentation.resultingBalance(point) {
+                            exactRow(label, MoneyText.audit(balance, strings: strings), raw: balance.amount)
                         } else if let quantity = point.quantity {
                             exactRow(label, MoneyText.quantity(quantity, strings: strings), raw: quantity)
                         }
@@ -637,13 +649,13 @@ struct LedgerScreen: View {
         }
     }
 
-    private func effectRow(_ effect: LedgerEffect) -> some View {
+    private func effectRow(_ effect: LedgerEffect, presentation: LedgerActivityPresentation) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if !["amount", "quantity", "cost"].contains(effect.role) {
                 Text(strings.ledgerLabel("role", effect.role)).font(.callout.weight(.semibold))
             }
-            if let money = effect.money {
-                exactRow(strings.ledger("role.amount"), money.display(strings), raw: money.exactDescription)
+            if let amount = presentation.effectAmount(effect) {
+                exactRow(strings.ledger("role.amount"), amount.value, raw: amount.exact)
             }
             if let quantity = effect.quantity {
                 exactRow(strings.ledger("role.quantity"), MoneyText.quantity(quantity, strings: strings), raw: quantity)
@@ -683,10 +695,11 @@ struct LedgerScreen: View {
         guard !Task.isCancelled, self.query == query else { return }
         let (request, readFilter) = pages.begin(query)
         do {
-            if options == nil || query.revision > 0 {
+            if optionsRevision != query.revision {
                 let context = try await LedgerClient.options(paths)
                 guard !Task.isCancelled, self.query == query else { return }
                 options = context
+                optionsRevision = query.revision
                 presentRequestedEditor()
             }
             let page = try await LedgerClient.page(paths, filter: readFilter)

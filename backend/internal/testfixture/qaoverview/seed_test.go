@@ -2,15 +2,71 @@ package qaoverview
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/account"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/analysis"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/history"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/portfolio"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/wire"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
 )
+
+func TestLedgerLiabilityFixturePreservesArchivedActivityAndCashInFacet(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	ctx := t.Context()
+	evidence, err := Seed(ctx, filepath.Join(t.TempDir(), "ledger"), "ledger-liability", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cardIndex := slices.IndexFunc(evidence.Overview.AccountLabels, func(label portfolio.OverviewNamedDTO) bool {
+		return label.Name == "QA Archived"
+	})
+	if cardIndex < 0 {
+		t.Fatal("archived card missing from Overview labels")
+	}
+	card := evidence.Overview.AccountLabels[cardIndex]
+	if card.BalanceSheetRole != "liability" || card.AccountType != "credit_card" {
+		t.Fatalf("missing native Overview account context: %+v", card)
+	}
+	db, err := sqlite.OpenReadOnlyForVerify(evidence.Database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	app := application.NewService(sqlite.NewRepository(db))
+	app.SetClock(func() time.Time { return now })
+	overview, err := portfolio.NewService(app).Overview(ctx, account.AccountFilterRequest{})
+	if err != nil || slices.ContainsFunc(overview.AccountLabels, func(label portfolio.OverviewNamedDTO) bool {
+		return label.AccountType != ""
+	}) {
+		t.Fatalf("shared Overview should keep its existing account labels: %+v, %v", overview.AccountLabels, err)
+	}
+	ledger := history.NewService(app)
+	options, err := ledger.LedgerOptions(ctx)
+	if err != nil || !slices.ContainsFunc(options.Accounts, func(record wire.AccountRecordDTO) bool {
+		return record.Account.ID == card.ID && record.Account.ArchivedAt != nil && record.Account.BalanceSheetRole == "liability"
+	}) {
+		t.Fatalf("Ledger options should resolve the archived liability: %v", err)
+	}
+	page, err := ledger.ListActivityPage(ctx, history.ActivityQueryRequest{AccountID: &card.ID, Kinds: []string{"cash_in"}})
+	if err != nil || len(page.Activities) != 1 {
+		t.Fatalf("legacy reconciliation missing from the cash-in facet: %+v, %v", page, err)
+	}
+	detail, err := ledger.LedgerDetail(ctx, page.Activities[0].ID)
+	if err != nil || detail.Kind != "cash_in" || detail.Reason != "reconciliation" ||
+		len(detail.Effects) != 1 || len(detail.Resulting) != 1 {
+		t.Fatalf("unexpected legacy detail: %+v, %v", detail, err)
+	}
+	effect, balance := detail.Effects[0], detail.Resulting[0]
+	if effect.Target != "account_value" || effect.Classification != "remeasurement" || effect.Direction != "added" ||
+		effect.Money == nil || effect.Money.Amount != "15" || balance.Amount != "15" || balance.Currency != "USD" {
+		t.Fatalf("legacy debt should retain the stored owed magnitude: %+v, %+v", effect, balance)
+	}
+}
 
 func TestReadOnlyTrendDoesNotPresentDirtySnapshot(t *testing.T) {
 	const dirty = "2026-11-29"

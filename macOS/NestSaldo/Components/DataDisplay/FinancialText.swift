@@ -105,12 +105,12 @@ enum MoneyText {
         return sign(digits, signed: false) + prefix + magnitude(digits, minimum: scale, maximum: scale, strings: strings)
     }
 
-    static func audit(_ money: Money, strings: AppLocalization) -> String {
+    static func audit(_ money: Money, strings: AppLocalization, signed: Bool = false) -> String {
         guard let digits = Digits(money.amount) else { return money.exactDescription }
         let minimum = money.currency == "JPY" || money.currency == "KRW" ? 0 : 2
         let scale = max(minimum, digits.fraction.count)
         let prefix = (prefixes[money.currency] ?? money.currency) + separator
-        return sign(digits, signed: false) + prefix + magnitude(digits, minimum: minimum, maximum: scale, strings: strings)
+        return sign(digits, signed: signed) + prefix + magnitude(digits, minimum: minimum, maximum: scale, strings: strings)
     }
 
     // The caller supplies an already scaled percentage (12.5 means 12.50%).

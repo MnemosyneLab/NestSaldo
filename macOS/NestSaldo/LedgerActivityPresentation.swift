@@ -7,6 +7,7 @@ struct LedgerActivityNames {
     var holdingAccounts: [String: String] = [:]
     var holdingInstruments: [String: String] = [:]
     var liabilities: Set<String> = []
+    var creditCards: Set<String> = []
 
     init() {}
 
@@ -20,6 +21,7 @@ struct LedgerActivityNames {
         holdingAccounts = Dictionary(uniqueKeysWithValues: (options.holdings ?? []).map { ($0.id, $0.accountId) })
         holdingInstruments = Dictionary(uniqueKeysWithValues: (options.holdings ?? []).map { ($0.id, $0.instrumentId) })
         liabilities = Set(options.accounts.filter { $0.account.liability }.map { $0.account.id })
+        creditCards = Set(options.accounts.filter { $0.account.accountType == "credit_card" }.map { $0.account.id })
     }
 }
 
@@ -27,6 +29,61 @@ struct LedgerActivityPresentation {
     let activity: LedgerActivity
     let names: LedgerActivityNames
     let strings: AppLocalization
+
+    private struct LiabilityReconciliation {
+        let effect: LedgerEffect
+        let delta: Money
+        let isCreditCard: Bool
+
+        var direction: Int { MoneyText.direction(of: delta.amount) }
+        var state: String {
+            if direction < 0 { return "increased" }
+            if direction > 0 { return "decreased" }
+            return "unchanged"
+        }
+    }
+
+    private var liabilityReconciliation: LiabilityReconciliation? {
+        guard !activity.isReversal, activity.productContext == nil, activity.reason == "reconciliation",
+              ["cash_in", "cash_out", "money_added", "money_removed", "value_update"].contains(activity.kind),
+              let effect = activity.effects.first(where: {
+                  $0.role == "amount" && $0.target == "account_value" && $0.classification == "remeasurement"
+              }),
+              let id = effect.accountId, names.liabilities.contains(id),
+              let magnitude = effect.money, ["added", "removed"].contains(effect.direction) else { return nil }
+        // The effect carries a magnitude and a direction in owed-amount terms.
+        // The resulting endpoint separately carries the signed stored observation.
+        let delta = magnitude.signedAccountValue(liability: effect.direction == "added")
+        return LiabilityReconciliation(effect: effect, delta: delta, isCreditCard: names.creditCards.contains(id))
+    }
+
+    var title: String {
+        liabilityReconciliation.map(reconciliationTitle) ?? strings.ledgerLabel("kind", activity.kind)
+    }
+
+    var artwork: String {
+        LedgerActivityArtwork.assetName(for: activity, liabilityChange: liabilityReconciliation?.direction)
+    }
+
+    func effectAmount(_ effect: LedgerEffect) -> (value: String, exact: String)? {
+        if let adjustment = liabilityReconciliation, adjustment.effect.id == effect.id {
+            let delta = adjustment.delta
+            let prefix = adjustment.direction > 0 ? "+" : ""
+            return (MoneyText.audit(delta, strings: strings, signed: true), prefix + delta.exactDescription)
+        }
+        return effect.money.map { ($0.display(strings), $0.exactDescription) }
+    }
+
+    func resultingBalance(_ endpoint: LedgerEndpoint) -> Money? {
+        guard let balance = endpoint.amount, let currency = endpoint.currency else { return nil }
+        let liability = endpoint.target == "account_value" && names.liabilities.contains(endpoint.accountId ?? "")
+        return Money(amount: balance, currency: currency).signedAccountValue(liability: liability)
+    }
+
+    private func reconciliationTitle(_ adjustment: LiabilityReconciliation) -> String {
+        let subject = adjustment.isCreditCard ? "card" : "debt"
+        return strings.ledger("reconciliation." + subject + "." + adjustment.state)
+    }
 
     var sentence: String {
         if activity.isReversal {
@@ -48,6 +105,10 @@ struct LedgerActivityPresentation {
     }
 
     private var activitySentence: String {
+        if let adjustment = liabilityReconciliation {
+            return copy("liabilityReconciliation", account(adjustment.effect), reconciliationTitle(adjustment),
+                        MoneyText.audit(adjustment.delta, strings: strings, signed: true))
+        }
         let firstMoney = activity.effects.first { $0.money != nil && $0.role != "fee" }
         let primary = firstMoney ?? activity.effects.first
         let amount = firstMoney?.money
@@ -103,10 +164,7 @@ struct LedgerActivityPresentation {
             }
         case "value_update", "cash_balance":
             let endpoint = activity.resulting?.first { $0.amount != nil }
-            if let endpoint, let balance = endpoint.amount, let currency = endpoint.currency {
-                // A liability endpoint stores the owed amount. Present its signed balance.
-                let value = Money(amount: balance, currency: currency)
-                    .signedAccountValue(liability: names.liabilities.contains(endpoint.accountId ?? ""))
+            if let endpoint, let value = resultingBalance(endpoint) {
                 let label = endpoint.accountId.flatMap { names.accounts[$0] } ?? endpoint.name
                 return copy("updatedValue", label, money(value))
             }
@@ -208,9 +266,9 @@ struct LedgerActivityPresentation {
 }
 
 struct LedgerActivityIcon: View {
-    let activity: LedgerActivity
+    let artwork: String
 
     var body: some View {
-        EntityIcon(artwork: .catalogArtwork(LedgerActivityArtwork.assetName(for: activity)), size: 28)
+        EntityIcon(artwork: .catalogArtwork(artwork), size: 28).accessibilityHidden(true)
     }
 }
