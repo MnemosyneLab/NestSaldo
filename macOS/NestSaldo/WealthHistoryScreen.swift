@@ -269,6 +269,8 @@ struct WealthHistoryScreen: View {
                             reconciliation(value, currency: visibleOverview.left.currency)
                         }
                         composition(visibleOverview)
+                        WealthConcentrationView(day: visibleOverview.left, strings: strings)
+                            .id("history-concentration")
                         accounts(visibleOverview)
                     }
                 } else if contextError == nil {

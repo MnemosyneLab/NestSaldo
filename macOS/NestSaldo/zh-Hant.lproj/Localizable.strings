@@ -2215,3 +2215,15 @@
 "catalog.account.composition.state.invalid" = "存在負餘額，無法繪製構成圖。可在資料表查看帶符號的金額。";
 "catalog.account.composition.state.unavailable" = "持倉和現金均無可用估值。";
 "catalog.account.composition.state.empty" = "沒有可繪製的正值持倉或現金。";
+"catalog.history.concentration.title" = "資產集中度";
+"catalog.history.concentration.classes" = "按資產類別";
+"catalog.history.concentration.assets" = "按個別資產";
+"catalog.history.concentration.basis" = "佔已估值正資產的比例 · %@";
+"catalog.history.concentration.missing" = "資料表列出 %@ 項缺少可用估值的資產。";
+"catalog.history.concentration.provisional" = "%@ 項資產使用暫定估值。";
+"catalog.history.concentration.zero" = "%@ 項資產估值為零。";
+"catalog.history.concentration.negative" = "圖外負值資產合計 · %@";
+"catalog.history.concentration.noDetails" = "選定日期缺少資產明細。";
+"catalog.history.concentration.empty" = "沒有可繪製的正資產估值。";
+"catalog.history.concentration.back" = "返回所有群組";
+"catalog.history.concentration.drill" = "查看分帳戶明細";

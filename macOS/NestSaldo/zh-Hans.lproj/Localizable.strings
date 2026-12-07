@@ -2215,3 +2215,15 @@
 "catalog.account.composition.state.invalid" = "存在负余额，无法绘制构成图。可在数据表查看带符号的金额。";
 "catalog.account.composition.state.unavailable" = "持仓和现金均无可用估值。";
 "catalog.account.composition.state.empty" = "没有可绘制的正值持仓或现金。";
+"catalog.history.concentration.title" = "资产集中度";
+"catalog.history.concentration.classes" = "按资产类别";
+"catalog.history.concentration.assets" = "按具体资产";
+"catalog.history.concentration.basis" = "占已估值正资产的比例 · %@";
+"catalog.history.concentration.missing" = "数据表列出 %@ 项缺少可用估值的资产。";
+"catalog.history.concentration.provisional" = "%@ 项资产使用暂定估值。";
+"catalog.history.concentration.zero" = "%@ 项资产估值为零。";
+"catalog.history.concentration.negative" = "图外负值资产合计 · %@";
+"catalog.history.concentration.noDetails" = "选定日期缺少资产明细。";
+"catalog.history.concentration.empty" = "没有可绘制的正资产估值。";
+"catalog.history.concentration.back" = "返回全部分组";
+"catalog.history.concentration.drill" = "查看分账户明细";

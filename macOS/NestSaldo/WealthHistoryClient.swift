@@ -108,6 +108,7 @@ struct WealthHistoryDay: Decodable, Sendable {
     let assets, liabilities, netWorth: String?
     let displayValuation: HouseholdValuation
     let byClass, byCurrency: [Allocation]?
+    let assetConcentration: WealthHistoryConcentration?
 
     var totals: WealthHistoryTotals { .init(assets: assets, liabilities: liabilities, netWorth: netWorth) }
 }
@@ -223,4 +224,23 @@ enum WealthHistoryClient {
             }
         }
     }
+}
+
+struct WealthHistoryConcentration: Decodable, Sendable {
+    struct Group: Decodable, Identifiable, Sendable {
+        let id, assetClass, label, amount, ratio: String
+        let leafIds: [String]
+        let missingCount, provisionalCount: Int
+    }
+
+    struct Leaf: Decodable, Identifiable, Sendable {
+        let id, assetClass, kind, label, account, currency: String
+        let amount, ratio: String?
+        let provisional: Bool
+    }
+
+    let positive, negative: String
+    let zeroCount, missingCount, provisionalCount: Int
+    let classes, assets: [Group]
+    let leaves: [Leaf]
 }

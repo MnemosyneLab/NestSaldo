@@ -37,21 +37,22 @@ type HistoricalOverviewTotalsChange struct {
 }
 
 type HistoricalOverviewState struct {
-	displayScope     string
-	displayBasis     string
-	DisplayValuation domain.HouseholdDisplayValuation `json:"displayValuation,omitempty"`
-	Date             string                           `json:"date"`
-	CutoffAt         string                           `json:"cutoffAt"`
-	Current          bool                             `json:"current"`
-	Currency         string                           `json:"currency"`
-	Complete         bool                             `json:"complete"`
-	Assets           *string                          `json:"assets"`
-	Liabilities      *string                          `json:"liabilities"`
-	NetWorth         *string                          `json:"netWorth"`
-	KnownAssets      string                           `json:"knownAssets"`
-	KnownLiabilities string                           `json:"knownLiabilities"`
-	ByClass          []HistoricalOverviewAllocation   `json:"byClass"`
-	ByCurrency       []HistoricalOverviewAllocation   `json:"byCurrency"`
+	AssetConcentration *WealthConcentration `json:"assetConcentration,omitempty"`
+	displayScope       string
+	displayBasis       string
+	DisplayValuation   domain.HouseholdDisplayValuation `json:"displayValuation,omitempty"`
+	Date               string                           `json:"date"`
+	CutoffAt           string                           `json:"cutoffAt"`
+	Current            bool                             `json:"current"`
+	Currency           string                           `json:"currency"`
+	Complete           bool                             `json:"complete"`
+	Assets             *string                          `json:"assets"`
+	Liabilities        *string                          `json:"liabilities"`
+	NetWorth           *string                          `json:"netWorth"`
+	KnownAssets        string                           `json:"knownAssets"`
+	KnownLiabilities   string                           `json:"knownLiabilities"`
+	ByClass            []HistoricalOverviewAllocation   `json:"byClass"`
+	ByCurrency         []HistoricalOverviewAllocation   `json:"byCurrency"`
 }
 
 type HistoricalOverviewAllocation struct {

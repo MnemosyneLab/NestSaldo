@@ -2212,3 +2212,15 @@
 "catalog.account.composition.state.invalid" = "マイナス残高があるため構成図を表示できません。データ表で符号付きの金額を確認できます。";
 "catalog.account.composition.state.unavailable" = "評価額が利用できる保有資産や現金はありません。";
 "catalog.account.composition.state.empty" = "表示できる正の評価額の保有資産や現金はありません。";
+"catalog.history.concentration.title" = "資産の集中度";
+"catalog.history.concentration.classes" = "資産クラス別";
+"catalog.history.concentration.assets" = "個別資産別";
+"catalog.history.concentration.basis" = "評価済みの正の資産に占める割合 · %@";
+"catalog.history.concentration.missing" = "評価額を利用できない資産 %@ 件はデータ表に表示しています。";
+"catalog.history.concentration.provisional" = "%@ 件の資産の評価額が暫定です。";
+"catalog.history.concentration.zero" = "%@ 件の資産の評価額がゼロです。";
+"catalog.history.concentration.negative" = "図に含まれない負の資産の合計 · %@";
+"catalog.history.concentration.noDetails" = "選択した日の資産明細を利用できません。";
+"catalog.history.concentration.empty" = "表示できる正の資産評価額がありません。";
+"catalog.history.concentration.back" = "すべてのグループ";
+"catalog.history.concentration.drill" = "口座別の内訳を表示";

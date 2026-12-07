@@ -2215,3 +2215,15 @@
 "catalog.account.composition.state.invalid" = "A negative balance prevents a meaningful composition chart. See the signed amounts in the data table.";
 "catalog.account.composition.state.unavailable" = "No holdings or cash have a usable valuation.";
 "catalog.account.composition.state.empty" = "No positive valued holdings or cash to plot.";
+"catalog.history.concentration.title" = "Asset concentration";
+"catalog.history.concentration.classes" = "By asset class";
+"catalog.history.concentration.assets" = "By individual asset";
+"catalog.history.concentration.basis" = "Share of valued positive assets · %@";
+"catalog.history.concentration.missing" = "%@ assets without a usable valuation are listed in the data table.";
+"catalog.history.concentration.provisional" = "%@ asset valuations are provisional.";
+"catalog.history.concentration.zero" = "%@ assets have zero value.";
+"catalog.history.concentration.negative" = "Signed negative assets outside the chart · %@";
+"catalog.history.concentration.noDetails" = "Asset details are unavailable for the selected date.";
+"catalog.history.concentration.empty" = "No positive asset values to plot.";
+"catalog.history.concentration.back" = "All groups";
+"catalog.history.concentration.drill" = "Show account details";
