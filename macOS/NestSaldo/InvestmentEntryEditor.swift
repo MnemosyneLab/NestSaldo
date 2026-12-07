@@ -470,6 +470,10 @@ struct InvestmentEntryEditor: View {
                 number(strings.investment(draft.operation == .existing ? "entry.unitCost" : "entry.adjustUnitCost"),
                        draft: $draft.cost, suffix: currency, rules: Self.costRules, scale: 8,
                        focus: $costFocused, field: .cost, id: "investment-entry-cost")
+                if draft.operation == .adjust {
+                    Text(strings.investment("entry.adjustUnitCostHint"))
+                        .font(.callout).foregroundStyle(.secondary)
+                }
             }
             if !draft.operation.movesCash {
                 Text(strings.investment("entry.nonCash")).font(.callout).foregroundStyle(.secondary)
@@ -647,6 +651,8 @@ struct InvestmentEntryEditor: View {
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 7))
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("investment-entry-review-" + endpoint.target)
             }
             if let note = preview.activity.note { LabeledContent(strings.ledger("entry.note"), value: note) }
         }
@@ -930,7 +936,11 @@ struct InvestmentEntryEditor: View {
             show(strings.ledger("entry.insufficientFunds"), at: .amount)
             return
         case "cost_basis_required":
-            show(strings.investment("entry.costRequired"), at: .cost)
+            if draft.operation == .adjust && !draft.adding {
+                show(strings.investment("costUnavailable"), at: .holding)
+            } else {
+                show(strings.investment("entry.costRequired"), at: .cost)
+            }
             return
         default: break
         }

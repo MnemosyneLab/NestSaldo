@@ -1149,7 +1149,8 @@
 "catalog.investment.entry.saleProceeds" = "卖出总额";
 "catalog.investment.entry.netProceeds" = "净到账额";
 "catalog.investment.entry.unitCost" = "原始单位成本";
-"catalog.investment.entry.adjustUnitCost" = "单位成本（可选）";
+"catalog.investment.entry.adjustUnitCost" = "单位成本";
+"catalog.investment.entry.adjustUnitCostHint" = "如果账本无法确定现有成本基础，则必须填写。";
 "catalog.investment.entry.unitPrice" = "折合单价";
 "catalog.investment.entry.direction" = "变动";
 "catalog.investment.entry.add" = "增加数量";

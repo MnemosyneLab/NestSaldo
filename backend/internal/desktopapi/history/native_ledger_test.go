@@ -461,8 +461,11 @@ func TestNativeLedgerPositionTransferAndAdjustmentKeepQuantityOnlyEffects(t *tes
 
 	adjust := history.ChangeCommandRequest{
 		Kind: history.ChangePositionAdjustment, HoldingID: *moved.Resulting[1].HoldingID, Quantity: "0.125",
-		Added: true, UnitCost: "3.125", EffectiveAt: stamp,
+		Added: true, EffectiveAt: stamp,
 	}
+	_, err := fx.service.PreviewLedgerChange(t.Context(), history.LedgerPreviewRequest{Operation: "record", Command: &adjust})
+	assertNativeLedgerError(t, err, "cost_basis_required", "unitCost")
+	adjust.UnitCost = "3.125"
 	adjustment := nativeLedgerPreview(t, fx, history.LedgerPreviewRequest{Operation: "record", Command: &adjust})
 	adjusted := nativeLedgerConfirm(t, fx, adjustment.PlanID)
 	if len(adjusted.Effects) != 1 || adjusted.Effects[0].Target != "holding_quantity" ||
@@ -470,8 +473,15 @@ func TestNativeLedgerPositionTransferAndAdjustmentKeepQuantityOnlyEffects(t *tes
 		t.Fatalf("wrong adjustment: %+v", adjusted)
 	}
 
-	adjust.Added, adjust.Quantity = false, "1"
-	_, err := fx.service.PreviewLedgerChange(t.Context(), history.LedgerPreviewRequest{Operation: "record", Command: &adjust})
+	adjust.Added, adjust.Quantity, adjust.UnitCost = false, "0.125", ""
+	reduction := nativeLedgerPreview(t, fx, history.LedgerPreviewRequest{Operation: "record", Command: &adjust})
+	reduced := nativeLedgerConfirm(t, fx, reduction.PlanID)
+	if len(reduced.Effects) != 1 || reduced.Effects[0].Target != "holding_quantity" ||
+		reduced.Effects[0].CostUnitPrice != nil || reduced.Resulting[0].Quantity != "0.5" {
+		t.Fatalf("wrong reduction: %+v", reduced)
+	}
+	adjust.Quantity = "1"
+	_, err = fx.service.PreviewLedgerChange(t.Context(), history.LedgerPreviewRequest{Operation: "record", Command: &adjust})
 	assertNativeLedgerError(t, err, "insufficient_quantity", "quantity")
 }
 

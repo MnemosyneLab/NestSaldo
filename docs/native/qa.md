@@ -282,8 +282,9 @@ observed UI coverage separately from the bridge log.
 
 Use a fresh synthetic run and the fixed QA bundle. The focused runner checks
 the Swift account matrix and balance-row geometry, records a purchase from
-Accounts and a refund from Ledger Activity, and verifies that Ledger Activity
-opens the investment editor for transfers and quantity adjustments.
+Accounts and a refund from Ledger Activity, and saves a position transfer
+and quantity increase from Ledger Activity. It checks the saved quantities,
+quantity-only previews, and the decrease preview without a unit cost field.
 
 ```sh
 qa_run="$(GOCACHE="$(go env GOCACHE)" scripts/qa/native-accounts-qa prepare record-parity investment-trades activity-funding)"

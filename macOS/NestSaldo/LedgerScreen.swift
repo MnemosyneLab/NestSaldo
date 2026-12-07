@@ -660,6 +660,7 @@ struct LedgerScreen: View {
                     }
                 }
             }
+            .accessibilityIdentifier("ledger-resulting-balances")
         }
     }
 

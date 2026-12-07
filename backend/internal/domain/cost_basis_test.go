@@ -290,6 +290,9 @@ func TestPositionAdjustmentCostRequirementAndHistoryComponentValidation(t *testi
 		t.Fatalf("added UnitCost rejected: %v", err)
 	}
 	state.Holdings[holding] = ChangeHoldingState{ID: holding, InstrumentID: InstrumentID("instrument"), InstrumentName: "Fixture ETF", Currency: CurrencyCode("USD"), Current: mustQuantity(t, "2"), CostBasisAvailable: true}
+	if _, err := PreviewChange(state, PositionAdjustmentInput{HouseholdID: household, HoldingID: holding, Quantity: quantity, Added: true}); err != nil {
+		t.Fatalf("addition with available cost basis unexpectedly requires UnitCost: %v", err)
+	}
 	if _, err := PreviewChange(state, PositionAdjustmentInput{HouseholdID: household, HoldingID: holding, Quantity: quantity, Added: false}); err != nil {
 		t.Fatalf("decrease unexpectedly requires UnitCost: %v", err)
 	}

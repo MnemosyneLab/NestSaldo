@@ -906,6 +906,78 @@ final class OverviewUITests: XCTestCase {
             XCTAssertTrue(form.waitForNonExistence(timeout: 5))
         }
 
+        func savedDetail(_ title: String) -> XCUIElement {
+            let detail = app.descendants(matching: .any).matching(NSPredicate(
+                format: "identifier IN %@", ["ledger-detail", "ledger-detail-overlay", "ledger-detail-pane"]
+            )).firstMatch
+            XCTAssertTrue(detail.waitForExistence(timeout: 8))
+            XCTAssertTrue(detail.staticTexts[title].firstMatch.waitForExistence(timeout: 8))
+            return detail
+        }
+
+        func closeBlockingDetail() {
+            let menu = app.descendants(matching: .any)["ledger-new"].firstMatch
+            if !menu.isHittable {
+                let back = app.buttons["ledger-detail-back"]
+                XCTAssertTrue(back.waitForExistence(timeout: 5))
+                back.click()
+            }
+            XCTAssertTrue(menu.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        }
+
+        func type(_ value: String, in field: String) {
+            let input = app.textFields[field]
+            XCTAssertTrue(input.waitForExistence(timeout: 5))
+            input.click()
+            input.typeText(value)
+        }
+
+        func pick(_ title: String, from picker: String, inAccount account: String? = nil) {
+            let button = app.buttons[picker]
+            XCTAssertTrue(button.waitForExistence(timeout: 5))
+            button.click()
+            let search = app.searchFields[picker + "-search"]
+            XCTAssertTrue(search.waitForExistence(timeout: 5))
+            search.click()
+            search.typeText(title)
+            let predicate = if let account {
+                NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@ AND value CONTAINS %@",
+                            picker + "-row-", title, account)
+            } else {
+                NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@", picker + "-row-", title)
+            }
+            let row = app.buttons.matching(predicate).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            row.click()
+            app.buttons[picker + "-choose"].click()
+            XCTAssertTrue(row.waitForNonExistence(timeout: 5))
+        }
+
+        func expectQuantity(_ value: String, in group: XCUIElement) {
+            let quantity = group.descendants(matching: .any).matching(NSPredicate(
+                format: "label == %@ OR value == %@ OR label ENDSWITH %@", value, value, ", " + value
+            )).firstMatch
+            XCTAssertTrue(quantity.waitForExistence(timeout: 5), "Missing exact quantity \(value)")
+        }
+
+        func investmentReview(holdingCount: Int) -> XCUIElement {
+            app.buttons["investment-entry-preview"].click()
+            let review = app.descendants(matching: .any)["investment-entry-review"].firstMatch
+            XCTAssertTrue(review.waitForExistence(timeout: 8))
+            XCTAssertTrue(review.staticTexts["This activity does not move cash."].firstMatch.exists)
+            XCTAssertEqual(review.descendants(matching: .any)
+                .matching(identifier: "investment-entry-review-holding_quantity").count, holdingCount)
+            XCTAssertFalse(review.descendants(matching: .any)["investment-entry-review-account_cash"].firstMatch.exists)
+            return review
+        }
+
+        func expectResult(_ values: [String], title: String) {
+            let detail = savedDetail(title)
+            let balances = detail.descendants(matching: .any)["ledger-resulting-balances"].firstMatch
+            XCTAssertTrue(balances.waitForExistence(timeout: 8))
+            for value in values { expectQuantity(value, in: balances) }
+        }
+
         app.buttons["sidebar-accounts"].click()
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
                                                     "account-row-", "Credit card")).firstMatch
@@ -926,17 +998,57 @@ final class OverviewUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Credit card refund"].firstMatch.exists)
         XCTAssertTrue(app.descendants(matching: .any)["ledger-entry-account"].firstMatch.exists)
         save("0.0123", expectedBalance: "−US$\u{00A0}1.1111", in: refund)
-        let detail = app.descendants(matching: .any)["ledger-detail"].firstMatch
-        XCTAssertTrue(detail.waitForExistence(timeout: 8))
+        _ = savedDetail("Credit card refund")
+        closeBlockingDetail()
 
-        for (action, label) in [("transfer", "Position Transfer"), ("adjust", "Adjust Quantity")] {
-            choose("ledger-post-" + action, label: label, from: "ledger-new")
-            let position = app.descendants(matching: .any)["investment-entry-operation"].firstMatch
-            XCTAssertTrue(position.waitForExistence(timeout: 5))
-            XCTAssertTrue(app.descendants(matching: .any)["investment-entry-holding"].firstMatch.exists)
-            app.buttons["investment-entry-cancel"].click()
-            XCTAssertTrue(position.waitForNonExistence(timeout: 5))
-        }
+        let instrument = "Synthetic Equity A"
+        let reserve = "Synthetic reserve brokerage"
+        choose("ledger-post-transfer", label: "Position Transfer", from: "ledger-new")
+        pick(instrument, from: "investment-entry-holding", inAccount: "Savings")
+        pick(reserve, from: "investment-entry-destination")
+        type("0.25", in: "investment-entry-quantity")
+        let transfer = investmentReview(holdingCount: 2)
+        expectQuantity("0.75", in: transfer)
+        expectQuantity("0.25", in: transfer)
+        app.buttons["investment-entry-confirm"].click()
+        XCTAssertTrue(transfer.waitForNonExistence(timeout: 8))
+        expectResult(["0.75", "0.25"], title: "Position Transfer")
+        closeBlockingDetail()
+
+        choose("ledger-post-adjust", label: "Adjust Quantity", from: "ledger-new")
+        pick(instrument, from: "investment-entry-holding", inAccount: reserve)
+        let cost = app.textFields["investment-entry-cost"]
+        XCTAssertTrue(cost.waitForExistence(timeout: 5))
+        XCTAssertEqual(cost.label, "Unit cost")
+        let costHint = app.staticTexts["Required if the ledger cannot resolve an existing cost basis."].firstMatch
+        XCTAssertTrue(costHint.exists)
+        type("0.10", in: "investment-entry-quantity")
+        app.buttons["investment-entry-preview"].click()
+        let issue = app.descendants(matching: .any)["investment-entry-error"].firstMatch
+        XCTAssertTrue(issue.waitForExistence(timeout: 8))
+        XCTAssertTrue(issue.label.contains("Enter the cost per unit."))
+        XCTAssertFalse(app.buttons["investment-entry-confirm"].exists)
+        app.typeText("8.125")
+        XCTAssertEqual(cost.value as? String, "8.125")
+        let increase = investmentReview(holdingCount: 1)
+        expectQuantity("0.35", in: increase)
+        app.buttons["investment-entry-confirm"].click()
+        XCTAssertTrue(increase.waitForNonExistence(timeout: 8))
+        expectResult(["0.35"], title: "Adjust Quantity")
+        closeBlockingDetail()
+
+        choose("ledger-post-adjust", label: "Adjust Quantity", from: "ledger-new")
+        pick(instrument, from: "investment-entry-holding", inAccount: reserve)
+        let direction = app.popUpButtons["investment-entry-direction"]
+        XCTAssertTrue(direction.waitForExistence(timeout: 5))
+        direction.click()
+        app.menuItems["Remove quantity"].firstMatch.click()
+        XCTAssertTrue(cost.waitForNonExistence(timeout: 5))
+        type("0.05", in: "investment-entry-quantity")
+        let decrease = investmentReview(holdingCount: 1)
+        expectQuantity("0.3", in: decrease)
+        app.buttons["investment-entry-cancel"].click()
+        XCTAssertTrue(decrease.waitForNonExistence(timeout: 5))
     }
 
     @MainActor

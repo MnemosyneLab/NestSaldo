@@ -64,6 +64,11 @@ struct LedgerActivityPresentation {
         if activity.kind == "debt_draw", let id = effect("debt")?.accountId, names.creditCards.contains(id) {
             return strings.ledger("action.cash_advance")
         }
+        if activity.kind == "position_transfer", activity.reason == "reconciliation",
+           activity.effects.count == 1, let adjustment = activity.effects.first,
+           adjustment.role == "quantity", adjustment.target == "holding_quantity", adjustment.quantity != nil {
+            return InvestmentEntryOperation.adjust.label(strings)
+        }
         return liabilityChange.map(liabilityTitle) ?? strings.ledgerLabel("kind", activity.kind)
     }
 

@@ -1149,7 +1149,8 @@
 "catalog.investment.entry.saleProceeds" = "売却代金";
 "catalog.investment.entry.netProceeds" = "受取額";
 "catalog.investment.entry.unitCost" = "元の単位取得原価";
-"catalog.investment.entry.adjustUnitCost" = "単位取得原価（任意）";
+"catalog.investment.entry.adjustUnitCost" = "単位取得原価";
+"catalog.investment.entry.adjustUnitCostHint" = "既存の取得原価を台帳で確認できない場合は入力が必要です。";
 "catalog.investment.entry.unitPrice" = "計算単価";
 "catalog.investment.entry.direction" = "変動";
 "catalog.investment.entry.add" = "数量を増やす";

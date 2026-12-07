@@ -1149,7 +1149,8 @@
 "catalog.investment.entry.saleProceeds" = "Gross sale proceeds";
 "catalog.investment.entry.netProceeds" = "Net proceeds";
 "catalog.investment.entry.unitCost" = "Original unit cost";
-"catalog.investment.entry.adjustUnitCost" = "Unit cost (optional)";
+"catalog.investment.entry.adjustUnitCost" = "Unit cost";
+"catalog.investment.entry.adjustUnitCostHint" = "Required if the ledger cannot resolve an existing cost basis.";
 "catalog.investment.entry.unitPrice" = "Implied unit price";
 "catalog.investment.entry.direction" = "Change";
 "catalog.investment.entry.add" = "Add quantity";

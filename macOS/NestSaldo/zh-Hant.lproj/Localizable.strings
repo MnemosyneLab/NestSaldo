@@ -1149,7 +1149,8 @@
 "catalog.investment.entry.saleProceeds" = "賣出總額";
 "catalog.investment.entry.netProceeds" = "淨入帳額";
 "catalog.investment.entry.unitCost" = "原始單位成本";
-"catalog.investment.entry.adjustUnitCost" = "單位成本（選填）";
+"catalog.investment.entry.adjustUnitCost" = "單位成本";
+"catalog.investment.entry.adjustUnitCostHint" = "如果帳本無法確定現有成本基礎，則必須填寫。";
 "catalog.investment.entry.unitPrice" = "換算單價";
 "catalog.investment.entry.direction" = "異動";
 "catalog.investment.entry.add" = "增加數量";

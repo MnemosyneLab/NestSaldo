@@ -383,6 +383,23 @@ final class LedgerPageStateTests: XCTestCase {
                        "Reversed an earlier entry · Refunded US$\u{00A0}0.0123 in fees to Checking · Took US$\u{00A0}14.0987 out of Savings · Added US$\u{00A0}14.0987 to Checking")
     }
 
+    func testQuantityAdjustmentDetailKeepsTheStoredTransferKind() throws {
+        let adjustment = try activity("adjust", date: "2026-12-05", kind: "position_transfer", reason: "reconciliation", effects: """
+            [{"id":"quantity","role":"quantity","direction":"added","target":"holding_quantity","classification":"remeasurement",
+              "holdingId":"reserve-position","instrumentId":"equity","quantity":"0.1","costUnitPrice":"8.125"}]
+            """)
+        let transfer = try activity("transfer", date: "2026-12-05", kind: "position_transfer", effects: """
+            [{"id":"from","role":"transfer_from","direction":"removed","target":"holding_quantity","classification":"internal_transfer",
+              "holdingId":"original-position","instrumentId":"equity","quantity":"0.25"},
+             {"id":"to","role":"transfer_to","direction":"added","target":"holding_quantity","classification":"internal_transfer",
+              "holdingId":"reserve-position","instrumentId":"equity","quantity":"0.25"}]
+            """)
+        let strings = AppLocalization(.english)
+        XCTAssertEqual(adjustment.kind, transfer.kind)
+        XCTAssertEqual(LedgerActivityPresentation(activity: adjustment, names: .init(), strings: strings).title, "Adjust Quantity")
+        XCTAssertEqual(LedgerActivityPresentation(activity: transfer, names: .init(), strings: strings).title, "Position Transfer")
+    }
+
     func testPositionReversalDescribesInstrumentAndQuantityUsingHoldingIdentity() throws {
         let record = try activity("undo", date: "2026-12-04", kind: "reversal", reverses: "position", effects: """
             [
