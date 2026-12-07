@@ -109,9 +109,9 @@ struct InvestmentPortfolioView: View {
                     CategoryDonutChart(rows: rows, side: .assets, strings: strings, selection: $category,
                                        categoryArtwork: DirectoryIcons.instrumentTypeArtwork)
                     DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsCategories) {
-                        CompositionTable(data: .init(rows: rows, strings: strings), plot: .init(rows: rows, side: .assets),
+                        CompositionTable(data: .init(rows: rows, strings: strings),
                                          selection: category, accessibilityPrefix: "investment-portfolio-allocation",
-                                         categoryArtwork: DirectoryIcons.instrumentTypeArtwork, showsCategoryDots: false)
+                                         categoryArtwork: DirectoryIcons.instrumentTypeArtwork)
                     }
                     .disclosureIdentifier("investment-portfolio-category-table")
                 }

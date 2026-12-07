@@ -31,7 +31,7 @@ struct OverviewComposition: View {
                                        showsProvisionalQuality: false, categoryArtwork: DirectoryIcons.assetClassArtwork)
                     DisclosureGroup(isExpanded: $expanded) {
                         CompositionTable(data: .init(rows: rows, strings: strings, showsProvisionalQuality: false),
-                                         plot: .init(rows: rows, side: side.plotSide), selection: selection,
+                                         selection: selection,
                                          categoryArtwork: DirectoryIcons.assetClassArtwork)
                     } label: {
                         Label(strings.catalog("catalog.charts.data"), systemImage: "tablecells")
@@ -49,12 +49,10 @@ struct OverviewComposition: View {
 
 struct CompositionTable: View {
     let data: OverviewCompositionTableData
-    let plot: CategoryDonutPlot
     let selection: String?
     var accessibilityPrefix = "overview-composition"
-    var categoryArtwork: ((String) -> EntityIcon.Artwork)? = nil
-    var showsCategoryDots = true
-    @Environment(\.themePalette) private var palette
+    let categoryArtwork: (String) -> EntityIcon.Artwork
+    private let categoryInset: CGFloat = 8
 
     private struct RowBounds: PreferenceKey {
         static var defaultValue: [String: [Anchor<CGRect>]] { [:] }
@@ -65,11 +63,11 @@ struct CompositionTable: View {
     }
 
     var body: some View {
-        let colors = Dictionary(uniqueKeysWithValues: plot.slices.enumerated().map { ($0.element.id, $0.offset) })
         VStack(alignment: .leading, spacing: 8) {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 0) {
                 GridRow {
                     heading(0, alignment: .leading)
+                        .padding(.leading, categoryInset)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     heading(1, alignment: .trailing)
                     heading(2, alignment: .trailing)
@@ -78,7 +76,8 @@ struct CompositionTable: View {
                 Divider().gridCellUnsizedAxes(.horizontal)
                 ForEach(data.rows) { row in
                     GridRow {
-                        category(row, color: colors[row.id].map(palette.donutSeries))
+                        category(row)
+                            .padding(.leading, categoryInset)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         number(row.hoverValue(data.strings), heading: data.headings[1], id: "amount-" + row.id,
                                help: row.amount?.exactDescription)
@@ -167,18 +166,9 @@ struct CompositionTable: View {
             .accessibilityIdentifier(accessibilityPrefix + "-heading-\(index)")
     }
 
-    private func category(_ row: FinancialChartRow, color: Color?) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 7) {
-            if showsCategoryDots {
-                if let color {
-                    Circle().fill(color).frame(width: 8, height: 8).accessibilityHidden(true)
-                } else {
-                    Circle().strokeBorder(.secondary, lineWidth: 1).frame(width: 8, height: 8).accessibilityHidden(true)
-                }
-            }
-            if let categoryArtwork {
-                EntityIcon(artwork: categoryArtwork(row.id), size: 18)
-            }
+    private func category(_ row: FinancialChartRow) -> some View {
+        HStack(alignment: .center, spacing: 7) {
+            EntityIcon(artwork: categoryArtwork(row.id), size: 18)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.label).fixedSize(horizontal: false, vertical: true)
                 if row.state != .verified, let quality = data.quality(row) {
@@ -188,7 +178,6 @@ struct CompositionTable: View {
                 }
             }
         }
-
     }
 
     private func number(_ value: String, heading: String, id: String, help: String? = nil) -> some View {
