@@ -35,7 +35,6 @@ final class OverviewNavigation: ObservableObject {
     }
     @Published var selectedDay: String?
     @Published var trendTable = false
-    @Published var allocationExpanded = false
     @Published var allocationTable = false
     @Published var allocationNode: String?
     @Published var composition = OverviewCompositionSide.assets
@@ -708,8 +707,8 @@ struct OverviewScreen: View {
     }
 
     private func allocation(_ overview: Overview) -> some View {
-        OverviewAllocation(overview: overview, strings: strings, expanded: $navigation.allocationExpanded,
-                           tableExpanded: $navigation.allocationTable, selected: $navigation.allocationNode,
+        OverviewAllocation(overview: overview, strings: strings, tableExpanded: $navigation.allocationTable,
+                           selected: $navigation.allocationNode,
                            openAccount: openAccount, openInvestments: openInvestments)
     }
 

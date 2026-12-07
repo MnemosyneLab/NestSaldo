@@ -202,7 +202,6 @@ struct CompositionTable: View {
 struct OverviewAllocation: View {
     let overview: Overview
     let strings: AppLocalization
-    @Binding var expanded: Bool
     @Binding var tableExpanded: Bool
     @Binding var selected: String?
     let openAccount: (String) -> Void
@@ -210,25 +209,21 @@ struct OverviewAllocation: View {
 
     var body: some View {
         SectionPanel {
-            DisclosureGroup(isExpanded: $expanded) {
-                VStack(alignment: .leading, spacing: 12) {
-                    diagram
-                    coverage
-                    if !overview.assetComposition.paths.isEmpty {
-                        DisclosureGroup(isExpanded: $tableExpanded) {
-                            pathTable
-                        } label: {
-                            Text(strings.catalog("catalog.overview.accountPaths"))
-                        }
-                        .disclosureIdentifier("overview-allocation-paths")
-                    }
-                }
-                .padding(.top, 12)
-            } label: {
+            VStack(alignment: .leading, spacing: 12) {
                 Text(strings.catalog("catalog.overview.allocationTitle"))
                     .font(.title3.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                diagram
+                coverage
+                if !overview.assetComposition.paths.isEmpty {
+                    DisclosureGroup(isExpanded: $tableExpanded) {
+                        pathTable
+                    } label: {
+                        Text(strings.catalog("catalog.overview.accountPaths"))
+                    }
+                    .disclosureIdentifier("overview-allocation-paths")
+                }
             }
-            .disclosureIdentifier("overview-allocation-toggle")
         }
     }
 

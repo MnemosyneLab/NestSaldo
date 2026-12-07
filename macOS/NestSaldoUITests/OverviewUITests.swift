@@ -129,7 +129,8 @@ final class OverviewUITests: XCTestCase {
         XCTAssertGreaterThan(range.frame.midX, chart.frame.midX)
         XCTAssertEqual(Set(result.assetComposition.paths.map(\.accountId)).count, 2)
         XCTAssertEqual(result.assetComposition.paths.map(\.amount), ["60", "40", "20"])
-        expandOverviewSection(app, "overview-allocation-toggle")
+        XCTAssertTrue(app.descendants(matching: .any)["catalog-sankey-chart"].firstMatch.exists)
+        XCTAssertFalse(app.disclosureTriangles["overview-allocation-toggle"].exists)
         expandOverviewSection(app, "overview-allocation-paths")
         for path in result.assetComposition.paths {
             XCTAssertEqual(path.accountName, "Savings")
@@ -547,7 +548,6 @@ final class OverviewUITests: XCTestCase {
         label(app, "fx-date", contains: result.fxReferenceDates.oldest)
         label(app, "trend-caption", contains: "Gaps")
         assertTrendDays(app, match: evidence.trend)
-        expandOverviewSection(app, "overview-allocation-toggle")
         label(app, "composition-coverage", contains: "1 zero value · 2 missing asset values")
         try assertCapturedWindow()
     }
