@@ -523,7 +523,7 @@ struct AppSidebar: View {
         switch page {
         case .overview:
             return NavigationVisit(.page(page), restore: navigationSnapshot(overviewNavigation,
-                \.trendSelection, \.selectedDay, \.trendTable, \.allocationExpanded,
+                \.trendSelection, \.selectedDay, \.trendTable,
                 \.allocationTable, \.allocationNode, \.composition, \.breakdown, \.scrollOffset))
         case .accounts:
             let state = accountsNavigation

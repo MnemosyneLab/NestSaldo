@@ -97,3 +97,68 @@ func TestBankIconsSurviveEditsAndSnapshotReopen(t *testing.T) {
 	defer db.Close()
 	assertIcons(NewService(repos.New(db)))
 }
+
+func TestInstitutionLogosSurviveCreateEditAndReopen(t *testing.T) {
+	t.Parallel()
+	service, ctx, _, _ := newOnboardedService(t, "institution-icons", nil)
+	expected := map[domain.InstitutionID]string{}
+	for _, entry := range []struct {
+		name, key string
+		kind      domain.InstitutionType
+	}{
+		{"Synthetic broker", "institution-logo:moomoo", domain.InstitutionBrokerage},
+		{"Synthetic payments", "institution-logo:wechat-pay", domain.InstitutionOther},
+		{"Synthetic benefits", "institution-logo:housing-provident-fund", domain.InstitutionGovernment},
+		{"Synthetic legacy bank", "bank-logo:boc", domain.InstitutionBank},
+		{"Synthetic custom icon", "wallet", domain.InstitutionOther},
+		{"Synthetic automatic icon", "", domain.InstitutionOther},
+	} {
+		institution, err := service.CreateInstitution(ctx, entry.name, entry.kind, entry.key)
+		if err != nil {
+			t.Fatalf("create %s: %v", entry.name, err)
+		}
+		expected[institution.ID] = entry.key
+		name := institution.Name + " revised"
+		edit := DirectoryEdit{Name: &name}
+		if entry.key == "institution-logo:wechat-pay" {
+			newIcon := "institution-logo:quickpass"
+			edit.IconKey = &newIcon
+			expected[institution.ID] = newIcon
+		}
+		if _, err := service.EditInstitution(ctx, institution.ID, edit); err != nil {
+			t.Fatalf("edit %s: %v", entry.name, err)
+		}
+	}
+
+	snapshot := filepath.Join(t.TempDir(), "institution-icons.db")
+	if err := service.SnapshotTo(ctx, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sqlite.Open(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	institutions, err := NewService(repos.New(db)).ListInstitutions(ctx, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, institution := range institutions {
+		want, tracked := expected[institution.ID]
+		if !tracked {
+			continue
+		}
+		delete(expected, institution.ID)
+		if want == "" {
+			if institution.IconKey != nil || institution.AutomaticIconType() != domain.InstitutionOther {
+				t.Errorf("automatic icon changed on reopen: %+v", institution)
+			}
+		} else if institution.IconKey == nil || *institution.IconKey != want || institution.AutomaticIconType() != "" {
+			t.Errorf("%s: stored icon = %q, want %q", institution.Name, institution.DisplayIconKey(), want)
+		}
+	}
+	if len(expected) != 0 {
+		t.Fatalf("institutions missing after reopen: %v", expected)
+	}
+}

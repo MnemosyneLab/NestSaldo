@@ -206,19 +206,10 @@ struct ReturnAnalysisContribution: View {
                 TextField(strings.performance("search"), text: $selection.search)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("return-contribution-search")
-                LazyVStack(spacing: 0) {
-                    AlternatingRows(table) { row in
-                        if row.id != table.first?.id { Divider().accessibilityHidden(true) }
-                        Button { open(row) } label: {
-                            tableRow(row)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(selection.row == row.id ? .isSelected : [])
-                        .accessibilityIdentifier("return-contribution-table-" + row.id)
-                    }
-                }
                 if table.isEmpty {
                     Text(strings.performance("noMatches")).font(.callout).foregroundStyle(.secondary)
+                } else {
+                    contributionTable(table)
                 }
             }
             .disclosureIdentifier("return-contribution-table")
@@ -253,7 +244,7 @@ struct ReturnAnalysisContribution: View {
     private func rankingRow(_ row: ReturnAnalysisContributionRow, scale: Double) -> some View {
         Button { open(row) } label: {
             VStack(alignment: .leading, spacing: 5) {
-                tableRow(row)
+                rankingValues(row)
                 if let amount = row.amount, let number = Double(amount.amount), number.isFinite && scale > 0 {
                     ContributionBar(value: number, scale: scale)
                         .accessibilityHidden(true)
@@ -268,7 +259,7 @@ struct ReturnAnalysisContribution: View {
         .accessibilityIdentifier("return-contribution-row-" + row.id)
     }
 
-    private func tableRow(_ row: ReturnAnalysisContributionRow) -> some View {
+    private func rankingValues(_ row: ReturnAnalysisContributionRow) -> some View {
         let label = contributionName(row.key, label: row.label, group: selection.groupBy, catalog: catalog, strings: strings)
         return HStack(alignment: .firstTextBaseline, spacing: 7) {
             Text(label).lineLimit(2).help(label)
@@ -287,6 +278,29 @@ struct ReturnAnalysisContribution: View {
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
+    }
+
+    private func contributionTable(_ rows: [ReturnAnalysisContributionRow]) -> some View {
+        var columns: [LedgerDataColumn<ReturnAnalysisContributionRow>] = [
+            .init(strings.performance("group." + selection.groupBy), text: { row in
+                contributionName(row.key, label: row.label, group: selection.groupBy, catalog: catalog, strings: strings)
+            }),
+            .init(strings.performance("returnAmount"), numeric: true, cell: { row in
+                .init(strings.assetAmount(row.amount, signed: true), help: row.amount?.exactDescription,
+                      tone: MoneyText.changeTone(row.amount))
+            })
+        ]
+        if selection.returnType == "total_return" {
+            columns.append(.init(strings.catalog("catalog.calendar.rate"), numeric: true, cell: { row in
+                .init(strings.performanceRate(row.rate),
+                      help: row.rate ?? strings.performanceRateReason(row.rateMissingReason, rated: row.ratedDays, total: row.totalDays),
+                      tone: MoneyText.changeTone(for: row.rate) ?? .neutral)
+            }))
+        }
+        let selected = Binding<String?>(get: { selection.row }, set: { selection.row = $0 })
+        return LedgerDataTable(rows: rows, columns: columns, selection: selected,
+                               accessibilityID: "return-contribution-data",
+                               rowIdentifier: { "return-contribution-table-" + $0.id }, openRow: open)
     }
 
     private func rankedRows(_ rows: [ReturnAnalysisContributionRow]) -> [ReturnAnalysisContributionRow] {

@@ -17,33 +17,41 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/screenshots/overview.webp" width="100%" alt="NestSaldo Overview showing household net worth, assets, liabilities, valuation coverage and a net worth trend with a provisional estimate">
+  <img src="docs/assets/screenshots/overview.webp" width="100%" alt="NestSaldo Overview showing the household balance sheet and net worth trend">
 </p>
 <p align="center">
-  <sub>Captured in the native macOS app with a synthetic household ledger.</sub>
+  <sub>Overview in the native macOS app, using a synthetic household ledger.</sub>
 </p>
 
 ## What you can do
 
 - **See the household balance sheet.** View assets, liabilities and net worth
-  across accounts, currencies and household members. Inspect how prices and
-  exchange rates contributed to a current or historical value.
+  across accounts, currencies and household members. Follow assets from each
+  category through institutions to individual accounts, and open the trend
+  data table for daily balances and valuation quality.
 - **Keep a ledger and track investments.** Record cash movements, transfers,
-  debt payments, trades and dividends. Inspect linked effects, reconcile
-  accounts and review investment alerts and upcoming actions.
+  debt payments, trades and dividends. Filter activity by account, investment,
+  date or several activity types. Reconcile accounts and review investment
+  alerts and upcoming actions.
 - **Understand what changed.** Compare dates in Wealth History and explore
   Asset Changes and Return Analysis. Data Maintenance helps you find missing
   prices and FX rates and review repairs.
+- **Organize your directory.** Manage household members, institutions and
+  account groups. Search institution icons by name or alias.
 - **Keep control of your data.** Core ledger work uses local SQLite and runs
   without an account. Create and restore local backups, configure market data
   sources and optionally connect a local MCP client.
 
+<p align="center">
+  <img src="docs/assets/screenshots/asset-flow.webp" width="100%" alt="Overview asset flow diagram tracing cash and stocks through institutions to individual accounts">
+</p>
+
 ## Install
 
-NestSaldo targets **Apple silicon (arm64) and macOS 27.0 or later**. The native
-v2.0.0 prerelease was published as Nestworth. See the
-[installation guide](docs/install.md) for a fresh installation, backup and
-restore, and options for data from earlier builds.
+NestSaldo 2.0.1 targets **Apple silicon (arm64) and macOS 27.0 or later**. To
+try this version, build it from source below. The earlier native v2.0.0
+prerelease was published as Nestworth. The [installation guide](docs/install.md)
+covers installation, backup and restore, and options for data from earlier builds.
 
 ## Build from source
 

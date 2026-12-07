@@ -314,6 +314,14 @@
 "catalog.directory.type.other" = "その他";
 "catalog.directory.showArchived" = "アーカイブ済みを表示";
 "catalog.directory.bankLogos" = "銀行・金融機関のロゴ";
+"catalog.directory.bankLogosShort" = "銀行ロゴ";
+"catalog.directory.institutionLogos" = "機関アイコン";
+"catalog.directory.institutionLogoGroup.banks" = "銀行・口座サービス";
+"catalog.directory.institutionLogoGroup.brokerages" = "証券会社";
+"catalog.directory.institutionLogoGroup.payments" = "決済・ウォレット";
+"catalog.directory.institutionLogoGroup.transit" = "交通・キャンパス";
+"catalog.directory.institutionLogoGroup.benefits" = "年金・福祉・公共サービス";
+"catalog.directory.institutionLogoGroup.crypto" = "暗号資産・保管";
 "catalog.directory.noIcons" = "一致するアイコンがありません";
 "catalog.directory.searchIcons" = "アイコンを検索";
 "catalog.directory.name" = "名前";
@@ -909,6 +917,7 @@
 "catalog.ledger.instrument" = "銘柄";
 "catalog.ledger.amount" = "金額";
 "catalog.ledger.allKinds" = "すべての記録の種類";
+"catalog.ledger.selectedKinds" = "%1$@ 種類を選択済み";
 "catalog.ledger.allAccounts" = "すべての口座";
 "catalog.ledger.allInstruments" = "すべての銘柄";
 "catalog.ledger.loading" = "記録を読み込み中…";

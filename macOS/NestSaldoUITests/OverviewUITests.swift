@@ -129,8 +129,15 @@ final class OverviewUITests: XCTestCase {
         XCTAssertGreaterThan(range.frame.midX, chart.frame.midX)
         XCTAssertEqual(Set(result.assetComposition.paths.map(\.accountId)).count, 2)
         XCTAssertEqual(result.assetComposition.paths.map(\.amount), ["60", "40", "20"])
-        expandOverviewSection(app, "overview-allocation-toggle")
+        XCTAssertTrue(app.descendants(matching: .any)["catalog-sankey-chart"].firstMatch.exists)
+        XCTAssertFalse(app.disclosureTriangles["overview-allocation-toggle"].exists)
         expandOverviewSection(app, "overview-allocation-paths")
+        let paths = app.descendants(matching: .any)["overview-allocation-path-table"].firstMatch
+        XCTAssertTrue(paths.waitForExistence(timeout: 5))
+        assertNoTableVerticalScroller(paths, in: app.scrollViews["overview-scroll"])
+        for heading in ["Account", "Asset class", "Institution", "Amount"] {
+            XCTAssertTrue(paths.buttons[heading].exists, "Missing account paths column: \(heading)")
+        }
         for path in result.assetComposition.paths {
             XCTAssertEqual(path.accountName, "Savings")
             let id = "composition-\(path.accountId)-\(path.assetClass)"
@@ -140,6 +147,17 @@ final class OverviewUITests: XCTestCase {
         }
         XCTAssertGreaterThan(app.windows.firstMatch.frame.width, 800)
         try assertCapturedWindow()
+
+        let firstPath = try XCTUnwrap(result.assetComposition.paths.first)
+        let account = paths.buttons["composition-\(firstPath.accountId)-\(firstPath.assetClass)"]
+        let scroller = app.scrollViews["overview-scroll"]
+        for _ in 0..<5 where !account.isHittable {
+            scroller.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.78))
+                .scroll(byDeltaX: 0, deltaY: -180)
+        }
+        XCTAssertTrue(account.isHittable)
+        account.click()
+        XCTAssertTrue(app.buttons["sidebar-accounts"].wait(for: \.isSelected, toEqual: true, timeout: 5))
     }
 
     @MainActor
@@ -192,6 +210,43 @@ final class OverviewUITests: XCTestCase {
         XCTAssertFalse(refreshingValuation.exists)
         XCTAssertTrue(oldestPoint.waitForExistence(timeout: 10))
         assertTrendDays(app, match: evidence.trend)
+
+        let scroller = app.scrollViews["overview-scroll"]
+        expandOverviewSection(app, "chart-data-toggle")
+
+        let table = scroller.descendants(matching: .any)["chart-data-table"].firstMatch
+        XCTAssertTrue(table.waitForExistence(timeout: 5))
+        assertNoTableVerticalScroller(table, in: scroller)
+        let firstRow = table.staticTexts["chart-row-\(oldest)"]
+        let lastRow = table.staticTexts["chart-row-\(try XCTUnwrap(dates.last))"]
+        let copyButton = scroller.buttons["chart-copy-data"]
+        XCTAssertTrue(firstRow.exists)
+
+        // Start over the table so this exercises scrolling through its rows on the page.
+        let tableViewport = table.frame.intersection(scroller.frame)
+        XCTAssertFalse(tableViewport.isEmpty)
+        let scrollPoint = scroller.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: tableViewport.midX - scroller.frame.minX,
+                                 dy: tableViewport.midY - scroller.frame.minY))
+        for _ in 0..<8 where !copyButton.isHittable {
+            scrollPoint.scroll(byDeltaX: 0, deltaY: -180)
+        }
+        XCTAssertTrue(copyButton.isHittable)
+        XCTAssertTrue(lastRow.isHittable)
+    }
+
+    @MainActor
+    private func assertNoTableVerticalScroller(_ table: XCUIElement, in page: XCUIElement,
+                                               file: StaticString = #filePath, line: UInt = #line) {
+        let host = page.scrollViews.containing(.any, identifier: table.identifier).firstMatch
+        let noVerticalScroller = NSPredicate { _, _ in
+            !host.exists || !host.scrollBars.allElementsBoundByIndex.contains { bar in
+                let frame = bar.frame
+                return frame.height > frame.width
+            }
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: noVerticalScroller, object: nil)],
+                                      timeout: 5), .completed, "The data table has a vertical scroller", file: file, line: line)
     }
 
     @MainActor
@@ -519,7 +574,6 @@ final class OverviewUITests: XCTestCase {
         label(app, "fx-date", contains: result.fxReferenceDates.oldest)
         label(app, "trend-caption", contains: "Gaps")
         assertTrendDays(app, match: evidence.trend)
-        expandOverviewSection(app, "overview-allocation-toggle")
         label(app, "composition-coverage", contains: "1 zero value · 2 missing asset values")
         try assertCapturedWindow()
     }

@@ -31,7 +31,7 @@ struct OverviewComposition: View {
                                        showsProvisionalQuality: false, categoryArtwork: DirectoryIcons.assetClassArtwork)
                     DisclosureGroup(isExpanded: $expanded) {
                         CompositionTable(data: .init(rows: rows, strings: strings, showsProvisionalQuality: false),
-                                         plot: .init(rows: rows, side: side.plotSide), selection: selection,
+                                         selection: selection,
                                          categoryArtwork: DirectoryIcons.assetClassArtwork)
                     } label: {
                         Label(strings.catalog("catalog.charts.data"), systemImage: "tablecells")
@@ -49,11 +49,10 @@ struct OverviewComposition: View {
 
 struct CompositionTable: View {
     let data: OverviewCompositionTableData
-    let plot: CategoryDonutPlot
     let selection: String?
     var accessibilityPrefix = "overview-composition"
-    var categoryArtwork: ((String) -> EntityIcon.Artwork)? = nil
-    @Environment(\.themePalette) private var palette
+    let categoryArtwork: (String) -> EntityIcon.Artwork
+    private let categoryInset: CGFloat = 8
 
     private struct RowBounds: PreferenceKey {
         static var defaultValue: [String: [Anchor<CGRect>]] { [:] }
@@ -64,11 +63,11 @@ struct CompositionTable: View {
     }
 
     var body: some View {
-        let colors = Dictionary(uniqueKeysWithValues: plot.slices.enumerated().map { ($0.element.id, $0.offset) })
         VStack(alignment: .leading, spacing: 8) {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 0) {
                 GridRow {
                     heading(0, alignment: .leading)
+                        .padding(.leading, categoryInset)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     heading(1, alignment: .trailing)
                     heading(2, alignment: .trailing)
@@ -77,7 +76,8 @@ struct CompositionTable: View {
                 Divider().gridCellUnsizedAxes(.horizontal)
                 ForEach(data.rows) { row in
                     GridRow {
-                        category(row, color: colors[row.id].map(palette.donutSeries))
+                        category(row)
+                            .padding(.leading, categoryInset)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         number(row.hoverValue(data.strings), heading: data.headings[1], id: "amount-" + row.id,
                                help: row.amount?.exactDescription)
@@ -166,16 +166,9 @@ struct CompositionTable: View {
             .accessibilityIdentifier(accessibilityPrefix + "-heading-\(index)")
     }
 
-    private func category(_ row: FinancialChartRow, color: Color?) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 7) {
-            if let color {
-                Circle().fill(color).frame(width: 8, height: 8).accessibilityHidden(true)
-            } else {
-                Circle().strokeBorder(.secondary, lineWidth: 1).frame(width: 8, height: 8).accessibilityHidden(true)
-            }
-            if let categoryArtwork {
-                EntityIcon(artwork: categoryArtwork(row.id), size: 18)
-            }
+    private func category(_ row: FinancialChartRow) -> some View {
+        HStack(alignment: .center, spacing: 7) {
+            EntityIcon(artwork: categoryArtwork(row.id), size: 18)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.label).fixedSize(horizontal: false, vertical: true)
                 if row.state != .verified, let quality = data.quality(row) {
@@ -185,7 +178,6 @@ struct CompositionTable: View {
                 }
             }
         }
-
     }
 
     private func number(_ value: String, heading: String, id: String, help: String? = nil) -> some View {
@@ -202,7 +194,6 @@ struct CompositionTable: View {
 struct OverviewAllocation: View {
     let overview: Overview
     let strings: AppLocalization
-    @Binding var expanded: Bool
     @Binding var tableExpanded: Bool
     @Binding var selected: String?
     let openAccount: (String) -> Void
@@ -210,25 +201,21 @@ struct OverviewAllocation: View {
 
     var body: some View {
         SectionPanel {
-            DisclosureGroup(isExpanded: $expanded) {
-                VStack(alignment: .leading, spacing: 12) {
-                    diagram
-                    coverage
-                    if !overview.assetComposition.paths.isEmpty {
-                        DisclosureGroup(isExpanded: $tableExpanded) {
-                            pathTable
-                        } label: {
-                            Text(strings.catalog("catalog.overview.accountPaths"))
-                        }
-                        .disclosureIdentifier("overview-allocation-paths")
-                    }
-                }
-                .padding(.top, 12)
-            } label: {
+            VStack(alignment: .leading, spacing: 12) {
                 Text(strings.catalog("catalog.overview.allocationTitle"))
                     .font(.title3.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                diagram
+                coverage
+                if !overview.assetComposition.paths.isEmpty {
+                    DisclosureGroup(isExpanded: $tableExpanded) {
+                        pathTable
+                    } label: {
+                        Text(strings.catalog("catalog.overview.accountPaths"))
+                    }
+                    .disclosureIdentifier("overview-allocation-paths")
+                }
             }
-            .disclosureIdentifier("overview-allocation-toggle")
         }
     }
 
@@ -294,31 +281,17 @@ struct OverviewAllocation: View {
     }
 
     private var pathTable: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            AlternatingRows(overview.assetComposition.paths) { path in
-                Button { openAccount(path.accountId) } label: {
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(path.accountName).font(.callout.weight(.medium))
-                            Text(strings.text(.joinedDetails, strings.text(path.classLabel),
-                                              institutionLabel(path.institutionName)))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        .lineLimit(1)
-                        .help(strings.text(.joinedDetails, path.accountName, institutionLabel(path.institutionName)))
-                        Spacer(minLength: 4)
-                        Text(MoneyText.format(path.amount, currency: overview.currency, strings: strings))
-                            .monospacedDigit().fixedSize()
-                        Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("composition-\(path.accountId)-\(path.assetClass)")
-                Divider()
-            }
-        }
+        LedgerDataTable(rows: overview.assetComposition.paths, columns: [
+            .init(strings.text(.genericAccount), text: { $0.accountName }),
+            .init(strings.catalog("catalog.sankey.class"), text: { strings.text($0.classLabel) }),
+            .init(strings.ledger("institution"), text: { institutionLabel($0.institutionName) }),
+            .init(strings.catalog("catalog.overview.composition.amount"), numeric: true, cell: { path in
+                .init(MoneyText.format(path.amount, currency: overview.currency, strings: strings),
+                      help: path.amount + " " + overview.currency)
+            })
+        ], accessibilityID: "overview-allocation-path-table",
+           rowIdentifier: { "composition-\($0.accountId)-\($0.assetClass)" },
+           openRow: { openAccount($0.accountId) })
         .chartDataCopy(strings) {
             overview.assetComposition.paths.map { path in
                 [path.accountName, strings.text(path.classLabel), institutionLabel(path.institutionName),
