@@ -4,14 +4,18 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 run="${1:?usage: test-native-bridge SEED_RUN_DIR [BUILD_OUTPUT_DIR]}"
 build="${2:-$root/.build/native-bridge-test}"
-export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-27.0}"
-"$root/scripts/build/build-native-bridge" "$build"
-xcrun --sdk macosx clang -arch arm64 -Wall -Wextra -Werror \
-    -I "$root/bridge/include" "$root/bridge/tests/bridge.c" "$build/libnestsaldo.a" \
-    -framework CoreFoundation -framework Security -o "$build/bridge-test"
+binary="${NESTSALDO_BRIDGE_TEST_BINARY:-$build/bridge-test}"
+if [[ -z "${NESTSALDO_BRIDGE_TEST_BINARY:-}" ]]; then
+    export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-27.0}"
+    "$root/scripts/build/build-native-bridge" "$build"
+    xcrun --sdk macosx clang -arch arm64 -Wall -Wextra -Werror \
+        -I "$root/bridge/include" "$root/bridge/tests/bridge.c" "$build/libnestsaldo.a" \
+        -framework CoreFoundation -framework Security -o "$binary"
+fi
 
-python3 - "$run" "$build/bridge-test" <<'PY'
+python3 - "$run" "$binary" <<'PY'
 from datetime import datetime
+from decimal import Decimal
 import hashlib
 import json
 from pathlib import Path
@@ -66,5 +70,28 @@ for scenario in ("complete", "partial", "empty"):
         else:
             assert actual["complete"] and composition["missingCount"] == 0
             assert all(point["complete"] for point in trend["points"])
+        broker = next(row["accountId"] for row in composition["paths"] if row["assetClass"] == "stock")
+        previous, final = [point["localDate"] for point in trend["points"] if not point["current"]][-2:]
+        lines = subprocess.check_output([command, *paths, broker, final, previous], text=True).splitlines()
+        account, history, structure = map(json.loads, lines)
+        scope = account["valuation"]["composition"]
+        assert scope["totalExact"] == "100" and scope["currency"] == "CNY"
+        assert sum(Decimal(row["baseAmountExact"]) for row in scope["details"] if "baseAmountExact" in row) == 100
+        assert sum(1 for row in scope["details"] if row["typeKey"] == "cash") == 1
+        assert scope["missingCount"] == (1 if scenario == "partial" else 0)
+        concentration = history["left"]["assetConcentration"]
+        assert history["left"]["date"] == final and history["right"]["date"] == previous
+        assert concentration["positive"] == "120" and concentration["zeroCount"] == 1
+        assert sum(Decimal(asset["amount"]) for asset in concentration["assets"]) == 120
+        assert concentration["missingCount"] == (2 if scenario == "partial" else 0)
+        assert structure["currency"] == "CNY" and [point["date"] for point in structure["points"]] == [previous, final]
+        assert structure["points"][0]["positive"] == "119"
+        close = structure["points"][-1]
+        if scenario == "partial":
+            assert close["gapReason"] == "incomplete" and close["assets"] == [] and "positive" not in close
+        else:
+            assert close["positive"] == "120" and close["quality"] == "verified"
+            assert {row["key"]: row["amount"] for row in close["assets"]} == {"cash": "60", "stock": "60"}
+            assert sum(Decimal(row["percent"]) for row in close["assets"]) == 100
     print(f"{scenario}: bridge DTOs match Go, ledger and preferences unchanged")
 PY

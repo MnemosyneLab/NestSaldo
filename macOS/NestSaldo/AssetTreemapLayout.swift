@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 // Binary partitioning along the longest side keeps proportional area without
 // imposing a minimum area on small positions. Input order breaks ties.
@@ -39,7 +42,7 @@ struct AssetTreemapLayout {
                 low -= 1
             }
             let ratio = (prefix[low] - start) / total
-            let (first, second) = bounds.divided(atDistance: ratio * max(bounds.width, bounds.height),
+            let (first, second) = bounds.divided(atDistance: CGFloat(ratio) * max(bounds.width, bounds.height),
                                                  from: bounds.width >= bounds.height ? .minXEdge : .minYEdge)
             split(range.lowerBound..<low, in: first)
             split(low..<range.upperBound, in: second)

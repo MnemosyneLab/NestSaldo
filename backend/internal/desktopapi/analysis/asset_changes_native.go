@@ -159,6 +159,20 @@ func (s *Service) NativeAssetTrend(ctx context.Context, request NativeAssetTrend
 	return s.AssetTrend(ctx, request.Query, request.Granularity, request.Metric)
 }
 
+type NativeAssetStructureRequest struct {
+	Query       AnalysisQueryRequest `json:"query"`
+	Granularity string               `json:"granularity"`
+}
+
+func (s *Service) NativeAssetStructure(ctx context.Context, request NativeAssetStructureRequest) (application.AssetStructureResult, error) {
+	query, err := request.Query.ToDomain()
+	if err != nil {
+		return application.AssetStructureResult{}, apierror.Wrap(err)
+	}
+	result, err := s.app.AssetStructure(ctx, query, application.AssetTrendGranularity(request.Granularity))
+	return result, apierror.Wrap(err)
+}
+
 type NativeAssetCategoriesRequest struct {
 	Query        AnalysisQueryRequest `json:"query"`
 	CategoryType string               `json:"categoryType"`

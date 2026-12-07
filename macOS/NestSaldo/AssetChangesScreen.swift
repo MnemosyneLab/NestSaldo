@@ -41,7 +41,7 @@ extension AppLocalization {
 @MainActor
 final class AssetChangesNavigation: ObservableObject {
     enum Mode: String, CaseIterable {
-        case drivers, trend, categories
+        case drivers, trend, categories, structure
     }
 
     @Published var query = AssetChangesQuery(from: "", to: "")
@@ -208,6 +208,10 @@ struct AssetChangesScreen: View {
     @State private var inspection: Inspection?
     @State private var afterSheet: (() -> Void)?
 
+    private var summaryQuery: AssetChangesQuery? {
+        navigation.mode == .structure ? nil : navigation.readyQuery
+    }
+
     private var visibleReport: AssetChangesSummary? {
         loaded == navigation.readyQuery ? report : nil
     }
@@ -217,14 +221,15 @@ struct AssetChangesScreen: View {
             if let paths {
                 content(paths)
                     .task(id: revision) { await loadContext(paths) }
-                    .task(id: Request(query: navigation.readyQuery, revision: reportRevision)) {
-                        await loadReport(paths, navigation.readyQuery)
+                    .task(id: Request(query: summaryQuery, revision: reportRevision)) {
+                        await loadReport(paths, summaryQuery)
                     }
                     .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in revision += 1 }
                     .sheet(isPresented: $filtersOpen) {
                         if let context = navigation.context {
                             AssetChangesFilters(query: $navigation.query, context: context, strings: strings,
-                                                reset: navigation.reset, done: { filtersOpen = false })
+                                                reset: navigation.reset, done: { filtersOpen = false },
+                                                cashTitle: navigation.mode == .structure ? strings.asset("structure.includeCash") : nil)
                         }
                     }
                     .sheet(item: $inspection, onDismiss: {
@@ -272,11 +277,13 @@ struct AssetChangesScreen: View {
                     let query = navigation.query
                     heading(context, query: query)
                     if let valid = navigation.readyQuery {
-                        if let visibleReport { summary(visibleReport, query: valid, context: context) }
-                        if let reportError {
-                            failure(reportError, title: "reportError") { reportRevision += 1 }
-                        } else if visibleReport == nil {
-                            ProgressView(strings.asset("loading")).frame(maxWidth: .infinity, minHeight: 130)
+                        if navigation.mode != .structure {
+                            if let visibleReport { summary(visibleReport, query: valid, context: context) }
+                            if let reportError {
+                                failure(reportError, title: "reportError") { reportRevision += 1 }
+                            } else if visibleReport == nil {
+                                ProgressView(strings.asset("loading")).frame(maxWidth: .infinity, minHeight: 130)
+                            }
                         }
                         views(paths, query: valid, context: context)
                     } else {
@@ -335,9 +342,11 @@ struct AssetChangesScreen: View {
         let member = context.members.first(where: { $0.id == query.memberId })?.name
         let values = [
             scope,
-            query.valuation == "base" ? strings.asset("baseCurrency", context.baseCurrency) : strings.asset("nativeCurrency"),
-            navigation.mode == .trend && navigation.metric == "return_rate"
-                ? strings.asset(query.includeCash ? "cashIncluded" : "cashExcluded") : nil,
+            navigation.mode == .structure || query.valuation == "base"
+                ? strings.asset("baseCurrency", context.baseCurrency) : strings.asset("nativeCurrency"),
+            navigation.mode == .structure ? strings.asset(query.includeCash ? "structure.cashIncluded" : "structure.cashExcluded") :
+                navigation.mode == .trend && navigation.metric == "return_rate"
+                    ? strings.asset(query.includeCash ? "cashIncluded" : "cashExcluded") : nil,
             account, instrument, query.currency, query.assetClass.map(strings.assetClass), member,
         ]
         return values.compactMap { $0 }.joined(separator: " · ")
@@ -517,6 +526,9 @@ struct AssetChangesScreen: View {
                                   selectedPeriod: $navigation.selectedPeriod,
                                   openWealthDay: { openWealthHistory($0, query.range) },
                                   openMaintenance: { openMaintenance(query.range) })
+        case .structure:
+            AssetStructureView(paths: paths, query: query, strings: strings, revision: reportRevision,
+                               granularity: $navigation.granularity, openWealthDay: { openWealthHistory($0, query.range) })
         case .categories:
             AssetChangesCategoriesView(paths: paths, query: query, strings: strings, context: context, revision: reportRevision,
                                        categoryType: $navigation.categoryType, selectedCategory: $navigation.selectedCategory,
@@ -733,7 +745,7 @@ struct AssetChangesScreen: View {
         do {
             let newReport = try await AssetChangesClient.summary(paths, query)
             try Task.checkCancellation()
-            guard navigation.readyQuery == query else { return }
+            guard summaryQuery == query else { return }
             report = newReport
             loaded = query
         } catch {

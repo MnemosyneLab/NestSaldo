@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/analysis"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/portfolio"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
 )
@@ -188,6 +189,25 @@ func TestAssetChangesSyntheticAttribution(t *testing.T) {
 				change.Summary.Change == nil || change.Summary.Change.Amount != "70" || change.Summary.Change.Currency != "CNY" {
 				t.Fatalf("unexpected Go boundaries or coverage: %+v", change)
 			}
+			db, err := sqlite.Open(seed.Database)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			app := application.NewService(sqlite.NewRepository(db))
+			app.SetClock(func() time.Time { return now })
+			structure, err := analysis.NewService(app).NativeAssetStructure(t.Context(), analysis.NativeAssetStructureRequest{
+				Query: analysis.AnalysisQueryRequest{From: e.From, To: e.To, IncludeCash: true, Valuation: "native"}, Granularity: "day",
+			})
+			if err != nil || structure.Currency != "CNY" || len(structure.Points) != 4 {
+				t.Fatalf("structure API: %+v, %v", structure, err)
+			}
+			last := structure.Points[3]
+			if last.Positive != change.Summary.EndingValue.Amount || last.Date != e.To || last.Quality != "verified" || len(last.Assets) != 2 ||
+				last.Assets[0].Key != "cash" || last.Assets[0].Amount != "126" || last.Assets[1].Key != "stock" || last.Assets[1].Amount != "144" {
+				t.Fatalf("structure counted a transfer twice or diverged from Assets: %+v", last)
+			}
+
 			want := map[string]string{"external_flow": "20", "price_change": "20", "fx_impact": "34", "fee": "-1"}
 			if scenario == "asset-changes-balanced" {
 				if e.ConversionID == "" {

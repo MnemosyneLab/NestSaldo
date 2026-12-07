@@ -95,6 +95,14 @@ jobs:
           else
             test "$?" -eq 1
           fi
+      - name: Check deterministic allocation chart geometry
+        run: |
+          swiftc macOS/NestSaldo/AssetTreemapLayout.swift macOS/Checks/AssetTreemapChecks.swift \
+            -o "$RUNNER_TEMP/asset-treemap-checks"
+          "$RUNNER_TEMP/asset-treemap-checks"
+          swiftc macOS/NestSaldo/AssetTreemapLayout.swift macOS/NestSaldo/AssetStructureData.swift \
+            macOS/Checks/AssetStructureChecks.swift -o "$RUNNER_TEMP/asset-structure-checks"
+          "$RUNNER_TEMP/asset-structure-checks"
       - name: Build the QA app and Go bridge
         run: |
           # The Xcode build phase prepends system paths. Give it the pinned Go binary.

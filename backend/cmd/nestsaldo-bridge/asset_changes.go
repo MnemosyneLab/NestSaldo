@@ -51,6 +51,11 @@ func nestsaldo_asset_changes_trend(handle C.uint64_t, payload C.nestsaldo_text, 
 	return analysisJSON(handle, payload, out, (*analysis.Service).NativeAssetTrend)
 }
 
+//export nestsaldo_asset_changes_structure
+func nestsaldo_asset_changes_structure(handle C.uint64_t, payload C.nestsaldo_text, out *C.nestsaldo_buffer) C.int32_t {
+	return analysisJSON(handle, payload, out, (*analysis.Service).NativeAssetStructure)
+}
+
 //export nestsaldo_asset_changes_categories
 func nestsaldo_asset_changes_categories(handle C.uint64_t, payload C.nestsaldo_text, out *C.nestsaldo_buffer) C.int32_t {
 	return analysisJSON(handle, payload, out, (*analysis.Service).NativeAssetCategories)

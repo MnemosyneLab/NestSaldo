@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 @main
 enum AssetTreemapChecks {
@@ -11,7 +14,7 @@ enum AssetTreemapChecks {
         precondition(layout.tiles.count == expected.count)
         for tile in layout.tiles {
             let measured = tile.bounds.width * tile.bounds.height / area
-            precondition(abs(measured - expected[tile.id]!) < 1e-12)
+            precondition(abs(Double(measured) - expected[tile.id]!) < 1e-12)
             precondition(layout.hit(at: CGPoint(x: tile.bounds.midX, y: tile.bounds.midY)) == tile.id)
         }
         precondition(layout.hit(at: CGPoint(x: 249.999, y: 100)) == "cash")
