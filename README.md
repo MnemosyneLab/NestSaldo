@@ -48,9 +48,8 @@ restore, and options for data from earlier builds.
 ## Build from source
 
 Install full Xcode 27.2, Python 3 and the Go version pinned in
-[`backend/go.mod`](backend/go.mod). After the
-[repository cutover](docs/brand-cutover.md#repository-and-release-order), use
-the following commands on an Apple silicon Mac:
+[`backend/go.mod`](backend/go.mod). Use the following commands on an Apple
+silicon Mac:
 
 ```sh
 git clone https://github.com/MnemosyneLab/NestSaldo.git

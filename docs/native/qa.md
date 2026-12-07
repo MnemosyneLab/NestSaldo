@@ -383,4 +383,4 @@ scope. Follow a contribution to the filtered ledger and return to the same
 analysis. Treat materialized closed-day snapshots separately from source
 activity and quote facts when comparing the ledger before and after a read.
 The previous porting notes and acceptance examples remain available in the
-[pre-consolidation documentation](https://github.com/MnemosyneLab/NestworthUI/tree/3f0d0d565916ed628dcf6a08222213cf440256f85cbf2a4c30b8192fb887c06a/docs/native).
+[pre-consolidation documentation](https://github.com/MnemosyneLab/NestSaldo/tree/3f0d0d565916ed628dcf6a08222213cf440256f85cbf2a4c30b8192fb887c06a/docs/native).
