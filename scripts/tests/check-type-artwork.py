@@ -46,7 +46,7 @@ account_types = enum_codes(accounts, "AccountType", "Type")
 instrument_types = enum_codes(instruments, "InstrumentType", "Instrument")
 asset_classes = set(re.findall(r'^\s*Bucket\w+\s*=\s*"([^"]+)"', accounts, re.M))
 
-native = root / "macOS/Nestworth"
+native = root / "macOS/NestSaldo"
 directory_icons = (native / "DirectoryIcons.swift").read_text()
 asset_artwork = swift_artwork_map(directory_icons, "assetClassAssets")
 instrument_artwork = swift_artwork_map(directory_icons, "instrumentTypeAssets")

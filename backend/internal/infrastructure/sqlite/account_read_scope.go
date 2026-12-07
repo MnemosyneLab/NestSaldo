@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"strings"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 // Restrict authoritative current-input queries, including their preflights,

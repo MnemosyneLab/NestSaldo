@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 // Recalculation can legitimately restore an earlier value/timestamp. Deduplicate

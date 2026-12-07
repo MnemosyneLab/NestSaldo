@@ -1,6 +1,6 @@
 package application
 
-import "github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+import "github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 
 // planAnalysisQuoteDependencies changes only quote hydration. Classification runs
 // before output filtering, so all activity instruments (including opposite

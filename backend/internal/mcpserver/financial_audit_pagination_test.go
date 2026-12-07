@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
 )
 
 // Full audit walkers use explicit bulk limits, not a larger production default.

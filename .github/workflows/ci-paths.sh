@@ -13,7 +13,7 @@ fi
 
 go=false
 macos=false
-changed="$RUNNER_TEMP/nestworth-ci-paths"
+changed="$RUNNER_TEMP/nestsaldo-ci-paths"
 if [[ -n "$base" ]] && git diff --name-only --no-renames -z "$base" HEAD -- > "$changed"; then
     while IFS= read -r -d '' path; do
         case "$path" in

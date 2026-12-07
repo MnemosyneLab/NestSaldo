@@ -3,7 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 process="$root/scripts/qa/native-overview-qa-process.swift"
-if [[ -z "${NESTWORTHUI_QA_RUN_OWNER:-}" ]]; then exec "$process" lock "$0" "$@"; fi
+if [[ -z "${NESTSALDO_QA_RUN_OWNER:-}" ]]; then exec "$process" lock "$0" "$@"; fi
 qa_run="${1:?usage: test-native-overview SEED_RUN_DIR [DERIVED_DATA_DIR [all|sidebar-drag|charts|hover|waterfall|calendar|sankey|directory|settings|appearance|composition|date-time|sheet-layout|review-filters|overview-presets|maintenance-scroll [LOCALE]]]}"
 qa_run="$(cd "$qa_run" && pwd -P)"
 scope="${3:-all}"
@@ -14,13 +14,13 @@ case "$chart_locale" in all|en|zh-Hans|zh-Hant|ja) ;; *) echo "Unknown chart loc
 derived="${2:-$root/.build/native-overview}"
 mkdir -p "$derived" "$qa_run/results" "$qa_run/screenshots"
 derived="$(cd "$derived" && pwd -P)"
-app="$derived/Build/Products/Debug/Nestworth QA.app"
-xcode=(xcodebuild -project "$root/macOS/Nestworth.xcodeproj" -scheme 'Nestworth QA'
+app="$derived/Build/Products/Debug/NestSaldo QA.app"
+xcode=(xcodebuild -project "$root/macOS/NestSaldo.xcodeproj" -scheme 'NestSaldo QA'
        -destination 'platform=macOS,arch=arm64' -derivedDataPath "$derived"
        -parallel-testing-enabled NO)
 
 # Hosted unit tests may create the QA process before the UI tests do.
-export TEST_RUNNER_NESTWORTHUI_QA_RUN_OWNER="$NESTWORTHUI_QA_RUN_OWNER"
+export TEST_RUNNER_NESTSALDO_QA_RUN_OWNER="$NESTSALDO_QA_RUN_OWNER"
 runner_pid=""
 finish() {
     local status=$?
@@ -39,8 +39,8 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 if [[ "$scope" != sidebar-drag && "$scope" != directory && "$scope" != settings && "$scope" != appearance && "$scope" != composition && "$scope" != date-time && "$scope" != sheet-layout && "$scope" != review-filters && "$scope" != overview-presets && "$scope" != maintenance-scroll ]]; then
-    unit_scope=NestworthTests
-    if [[ "$scope" != all ]]; then unit_scope=NestworthTests/LocalizationTests; fi
+    unit_scope=NestSaldoTests
+    if [[ "$scope" != all ]]; then unit_scope=NestSaldoTests/LocalizationTests; fi
     "${xcode[@]}" "-only-testing:$unit_scope" -resultBundlePath "$qa_run/results/unit.xcresult" test-without-building &
     runner_pid=$!
     wait "$runner_pid"
@@ -50,7 +50,7 @@ fi
 
 export TEST_RUNNER_NATIVE_OVERVIEW_QA_RUN="$qa_run"
 export TEST_RUNNER_NATIVE_OVERVIEW_QA_APP="$app"
-export TEST_RUNNER_NATIVE_OVERVIEW_QA_SKIP_SCREENSHOTS="${NESTWORTHUI_QA_SKIP_SCREENSHOTS:-0}"
+export TEST_RUNNER_NATIVE_OVERVIEW_QA_SKIP_SCREENSHOTS="${NESTSALDO_QA_SKIP_SCREENSHOTS:-0}"
 
 wait_for_line() {
     local pid="$1" log="$2" marker="$3" deadline=$((SECONDS + 45))
@@ -64,7 +64,7 @@ wait_for_line() {
 ui_test() {
     local name="$1" scenario="$2" appearance="$3" window="$4" capture="${5:-}"
     local language="${6-en}" locale="${7:-}" result="$name" suite="${8:-OverviewUITests}"
-    if [[ -n "${NESTWORTHUI_QA_ONLY_CASE:-}" && "$name" != "$NESTWORTHUI_QA_ONLY_CASE" ]]; then return; fi
+    if [[ -n "${NESTSALDO_QA_ONLY_CASE:-}" && "$name" != "$NESTSALDO_QA_ONLY_CASE" ]]; then return; fi
     if [[ -n "$locale" ]]; then result="$name-$locale"; fi
     local fixture=""
     case "$name" in
@@ -94,28 +94,28 @@ ui_test() {
         export TEST_RUNNER_NATIVE_OVERVIEW_RETRY_DATABASE="$retry_db"
     fi
     "$process" idle "$app"
-    "${xcode[@]}" "-only-testing:NestworthUITests/$suite/$name" \
+    "${xcode[@]}" "-only-testing:NestSaldoUITests/$suite/$name" \
         -resultBundlePath "$qa_run/results/$result.xcresult" test-without-building > "$log" 2>&1 &
     runner_pid=$!
     local pid=$runner_pid
-    if wait_for_line "$pid" "$log" 'NESTWORTH_QA_LAUNCH_READY'; then
+    if wait_for_line "$pid" "$log" 'NESTSALDO_QA_LAUNCH_READY'; then
         if [[ "$scenario" == retry ]]; then
             "$process" launch "$app" \
-                --env "NESTWORTHUI_DATABASE_PATH=$retry_db" \
-                --env "NESTWORTHUI_SETTINGS_PATH=$qa_run/complete/preferences.json" \
-                --env "NESTWORTHUI_QA_LANGUAGE=en"
-            if wait_for_line "$pid" "$log" 'NESTWORTH_QA_RETRY_READY'; then
+                --env "NESTSALDO_DATABASE_PATH=$retry_db" \
+                --env "NESTSALDO_SETTINGS_PATH=$qa_run/complete/preferences.json" \
+                --env "NESTSALDO_QA_LANGUAGE=en"
+            if wait_for_line "$pid" "$log" 'NESTSALDO_QA_RETRY_READY'; then
                 cp "$qa_run/complete/ledger.sqlite3" "$retry_db.staging"
                 mv "$retry_db.staging" "$retry_db"
             fi
         elif [[ "$scenario" == unconfigured ]]; then
             "$process" launch "$app" \
-                --env "NESTWORTHUI_QA_FIXTURE=$fixture" \
-                --env "NESTWORTHUI_DATABASE_PATH=" \
-                --env "NESTWORTHUI_SETTINGS_PATH=" \
-                --env "NESTWORTHUI_QA_LANGUAGE=en"
+                --env "NESTSALDO_QA_FIXTURE=$fixture" \
+                --env "NESTSALDO_DATABASE_PATH=" \
+                --env "NESTSALDO_SETTINGS_PATH=" \
+                --env "NESTSALDO_QA_LANGUAGE=en"
         else
-            NESTWORTHUI_QA_FIXTURE="$fixture" NESTWORTHUI_QA_LANGUAGE="$language" NESTWORTHUI_QA_CAPTURE_PATH="$capture_path" \
+            NESTSALDO_QA_FIXTURE="$fixture" NESTSALDO_QA_LANGUAGE="$language" NESTSALDO_QA_CAPTURE_PATH="$capture_path" \
                 "$root/scripts/qa/launch-native-overview-qa" "$app" "$qa_run/$scenario" "$appearance" "$window"
         fi
     fi

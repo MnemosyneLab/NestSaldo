@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
 )
 
 func TestReviewStateSurvivesCompleteBackup(t *testing.T) {
@@ -50,7 +50,7 @@ INSERT INTO investment_review_mutation_receipts(household_id,mutation_id,request
 	}
 	settings := []byte(`{"schema_version":2}`)
 	pkg := Package{Manifest: NewManifest(time.Now().UTC(), payload, settings, sqlite.EntityCounts{Households: 1, Instruments: 1}), Database: payload, Settings: settings}
-	archive := filepath.Join(dir, "synthetic.nestworthui-backup")
+	archive := filepath.Join(dir, "synthetic.nestsaldo-backup")
 	if err := WritePackage(archive, pkg); err != nil {
 		t.Fatal(err)
 	}

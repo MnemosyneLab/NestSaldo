@@ -4,7 +4,7 @@ import (
 	"context"
 	"reflect"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 // Called only after this Open initialized a new schema, never for a reopened,

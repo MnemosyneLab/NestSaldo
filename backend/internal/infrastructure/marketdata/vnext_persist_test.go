@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture/storage"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture/storage"
 	yfinancemodels "github.com/wnjoon/go-yfinance/pkg/models"
 )
 

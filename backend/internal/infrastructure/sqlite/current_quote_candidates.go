@@ -1,6 +1,6 @@
 package sqlite
 
-import "github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+import "github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 
 // Keep separate daily, realtime and converted candidates. Cutting everything
 // down to one timestamp per source discards data needed to resolve overlays.

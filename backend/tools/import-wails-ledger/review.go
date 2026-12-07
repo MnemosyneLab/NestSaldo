@@ -6,9 +6,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
 )
 
 func rebuildReview(ctx context.Context, app *application.Service, db *sqlite.DB, report *Report) error {

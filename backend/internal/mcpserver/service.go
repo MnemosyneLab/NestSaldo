@@ -19,12 +19,14 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+const serverName = "nestsaldo"
 
 const ChangedEvent = "agent.data.changed"
 const ReconciliationChangedEvent = "agent.reconciliation.changed"
@@ -367,7 +369,7 @@ func (s *Service) Connection() (Connection, error) {
 		return Connection{}, fmt.Errorf("agent connection configuration is unavailable")
 	}
 	endpoint := fmt.Sprintf("http://127.0.0.1:%d/mcp", s.config.Port)
-	value := map[string]any{"mcpServers": map[string]any{"nestworth": map[string]any{"url": endpoint, "headers": map[string]string{"Authorization": "Bearer " + s.config.Token}}}}
+	value := map[string]any{"mcpServers": map[string]any{serverName: map[string]any{"url": endpoint, "headers": map[string]string{"Authorization": "Bearer " + s.config.Token}}}}
 	data, err := jsoncodec.MarshalIndent(value, "", "  ")
 	return Connection{Endpoint: endpoint, Token: s.config.Token, JSON: string(data)}, err
 }

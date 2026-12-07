@@ -5,7 +5,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
 	"github.com/google/uuid"
 	modernc "modernc.org/sqlite"
 )
@@ -243,8 +243,8 @@ func TestDirectoryCompositeSQLiteFaults(t *testing.T) {
 // bounds the promise: directory fields are atomic, but an outer MCP receipt can
 // remain unknown. Neither restart nor retry may dispatch that operation again.
 func TestDirectoryCompositeCrashBoundary(t *testing.T) {
-	if os.Getenv("NESTWORTH_DIRECTORY_CRASH_CHILD") == "1" {
-		dir, kind, id, phase := os.Getenv("NESTWORTH_DIRECTORY_CRASH_DIR"), os.Getenv("NESTWORTH_DIRECTORY_CRASH_KIND"), os.Getenv("NESTWORTH_DIRECTORY_CRASH_ID"), os.Getenv("NESTWORTH_DIRECTORY_CRASH_PHASE")
+	if os.Getenv("NESTSALDO_DIRECTORY_CRASH_CHILD") == "1" {
+		dir, kind, id, phase := os.Getenv("NESTSALDO_DIRECTORY_CRASH_DIR"), os.Getenv("NESTSALDO_DIRECTORY_CRASH_KIND"), os.Getenv("NESTSALDO_DIRECTORY_CRASH_ID"), os.Getenv("NESTSALDO_DIRECTORY_CRASH_PHASE")
 		s, db, repo, _ := directoryAtomicFixture(t, dir)
 		c := connect(t, s)
 		if phase == "in_sql" {
@@ -260,8 +260,8 @@ func TestDirectoryCompositeCrashBoundary(t *testing.T) {
 		} else {
 			repo.afterCommit = func() { os.Exit(73) }
 		}
-		archived := os.Getenv("NESTWORTH_DIRECTORY_CRASH_ARCHIVED") == "true"
-		call(t, c, "update_"+kind, map[string]any{"operationId": os.Getenv("NESTWORTH_DIRECTORY_CRASH_OP"), "input": map[string]any{"id": id, "name": "Changed", "iconKey": "fund", "archived": archived}}, false)
+		archived := os.Getenv("NESTSALDO_DIRECTORY_CRASH_ARCHIVED") == "true"
+		call(t, c, "update_"+kind, map[string]any{"operationId": os.Getenv("NESTSALDO_DIRECTORY_CRASH_OP"), "input": map[string]any{"id": id, "name": "Changed", "iconKey": "fund", "archived": archived}}, false)
 		t.Fatal("child did not exit at fault")
 	}
 	t.Parallel()
@@ -287,7 +287,7 @@ func TestDirectoryCompositeCrashBoundary(t *testing.T) {
 					crashCtx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 					defer cancel()
 					cmd := exec.CommandContext(crashCtx, os.Args[0], "-test.run=^TestDirectoryCompositeCrashBoundary$")
-					cmd.Env = append(os.Environ(), "NESTWORTH_DIRECTORY_CRASH_CHILD=1", "NESTWORTH_DIRECTORY_CRASH_DIR="+dir, "NESTWORTH_DIRECTORY_CRASH_KIND="+entity.kind, "NESTWORTH_DIRECTORY_CRASH_ID="+id, "NESTWORTH_DIRECTORY_CRASH_PHASE="+phase, "NESTWORTH_DIRECTORY_CRASH_OP="+opID, fmt.Sprintf("NESTWORTH_DIRECTORY_CRASH_ARCHIVED=%t", archived))
+					cmd.Env = append(os.Environ(), "NESTSALDO_DIRECTORY_CRASH_CHILD=1", "NESTSALDO_DIRECTORY_CRASH_DIR="+dir, "NESTSALDO_DIRECTORY_CRASH_KIND="+entity.kind, "NESTSALDO_DIRECTORY_CRASH_ID="+id, "NESTSALDO_DIRECTORY_CRASH_PHASE="+phase, "NESTSALDO_DIRECTORY_CRASH_OP="+opID, fmt.Sprintf("NESTSALDO_DIRECTORY_CRASH_ARCHIVED=%t", archived))
 					output, err := cmd.CombinedOutput()
 					var exit *exec.ExitError
 					if !errors.As(err, &exit) || exit.ExitCode() != 73 {

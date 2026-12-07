@@ -19,7 +19,7 @@ The first native macOS release is in preparation. See the
 - Local backup and verified recovery, scheduled-data inspection, reviewed
   quote retrieval and focused history repair. Use the standalone importer
   to convert an audited schema-23 Wails ledger.
-- Optional external loopback MCP and the Nestworth Skill. Client permission
+- Optional external loopback MCP and the NestSaldo skill. Client permission
   and the service switch are separate, and restore clears client authorization.
 - Arm64 macOS packaging for local use and an isolated QA bundle and fixtures.
 

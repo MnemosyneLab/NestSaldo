@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 // Resolve retraction identity through the immediate target, never the root of a

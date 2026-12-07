@@ -3,13 +3,13 @@ package mcpserver
 import (
 	"context"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/agentcapability"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apierror"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/agentcapability"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apierror"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const recoveryMeta = "nestworth.errorRecovery"
+const recoveryMeta = "nestsaldo.errorRecovery"
 
 type RecoveryHint struct {
 	Action         string `json:"action"`

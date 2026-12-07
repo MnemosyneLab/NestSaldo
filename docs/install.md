@@ -10,7 +10,7 @@ For a local build, move `dist/NestSaldo.app` to Applications in Finder and open
 it. The local packager uses ad hoc signing. For a NestSaldo DMG, verify its
 checksum first, open the image, drag **NestSaldo.app** to Applications, eject the
 image and open the installed app. If macOS rejects the public candidate,
-stop and report the exact message via the [issue form](https://github.com/MnemosyneLab/NestworthUI/issues/new/choose).
+stop and report the exact message via the [issue form](https://github.com/MnemosyneLab/NestSaldo/issues/new/choose).
 
 From the folder containing the published DMG and its checksum manifest, run
 `shasum -a 256 -c SHA256SUMS.txt`. Continue only if the DMG is reported as
@@ -22,9 +22,9 @@ the distribution signature separately.
 
 Create a household ledger and choose its base currency, time zone and history
 start, or select **Restore from a Local Backup…** and preview a compatible
-`.nestworthui-backup`. A ready ledger opens Overview. A standard install keeps
+`.nestsaldo-backup`. A ready ledger opens Overview. A standard install keeps
 `ledger.sqlite` and `preferences.json` under
-`~/Library/Application Support/com.mnemosynelab.nestworth/`.
+`~/Library/Application Support/com.mnemosynelab.nestsaldo/`.
 
 For a ledger from the Wails app, start with the
 [standalone importer](../backend/tools/import-wails-ledger/README.md). It produces
@@ -33,7 +33,7 @@ the native archive that the onboarding restore accepts.
 ## Back up and restore
 
 1. Open **Settings → Local Data → Create Backup…**. Save the verified
-   `.nestworthui-backup` in a private location separate from the live ledger.
+   `.nestsaldo-backup` in a private location separate from the live ledger.
    It can contain all household records, provider API keys and saved settings.
 2. To restore into an initialized ledger, use **Settings → Local Data →
    Restore from Backup…**. Read the preview, choose which optional
@@ -43,31 +43,28 @@ the native archive that the onboarding restore accepts.
    dates. External MCP starts disabled after restore. Create a fresh
    authorization in Settings if you use a client.
 
-Native backups use archive format 2. Native schema 1 and 2 archives with a
-valid manifest and database are supported. Schema 1 is upgraded on a private
+NestSaldo backups use archive format 2. Archives with the NestSaldo identity,
+valid checksums and native schema 1 or 2 are supported. Schema 1 is upgraded on a private
 staging copy during restore. Keep the original archive. See
 [storage and recovery](architecture.md#storage-and-recovery).
 
-## Upgrade and roll back
+## Data from an earlier native build
 
-NestSaldo is the new name of the native Nestworth app. To upgrade from
-`Nestworth.app`, back up the ledger, quit the old app, and move the old app
-out of Applications before installing `NestSaldo.app`. Keep the old copy
-with its backup for rollback. Leave the existing Application Support folder
-in place. The two app names use the same bundle identifier and ledger
-location. Open only the replacement from Applications and update any old
-Dock shortcut.
+Install NestSaldo as a fresh app. Keep the earlier app, its support directory,
+and a verified backup made with that build. NestSaldo starts with its own
+preferences, ledger, and MCP authorization. Legacy native archives are
+incompatible with its restore flow. Renaming an archive extension cannot
+convert it. Leave the old database, SQLite sidecars and backup together for a
+separately planned manual migration.
 
-Before replacing an earlier native app, create a backup with that build, quit
-the app, and retain the original app and a private copy of its entire
-Application Support folder. Copy the closed folder as a unit, including any
-SQLite sidecars. Install the replacement app, then verify version and build
-in **Settings → About**, the expected ledger, and its latest records.
+To bring data into NestSaldo today, restore a compatible NestSaldo backup, use
+the separate Wails importer for a supported Wails ledger, or create a fresh
+ledger with manually verified opening balances and positions. Check the
+household, currency, ledger time zone and history start before recording new
+activity. Keep both data sets private.
 
-Opening a supported older native ledger can upgrade it. To roll back, quit
-the current app, preserve a separate copy of its ledger and any new work, then
-use the previous app with its matching pre-upgrade support folder or an
-archive verified with that app. If restoring the old support folder, move the
-newer folder aside before putting back the complete older folder. A binary
-swap alone can leave the previous app facing a newer schema. Review any changes
-made after the backup before resuming work.
+For a later NestSaldo upgrade, create a verified backup, quit, and retain a
+private copy of its full support directory, including any SQLite sidecars.
+If rollback is needed, quit the current version, preserve any newer work, and
+pair the earlier build with its matching copy. Compare balances and dates
+before recording further activity.

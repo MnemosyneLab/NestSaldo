@@ -11,11 +11,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 )
 
 func TestStoreRoundTripUsesPrivateAtomicFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "Nestworth", "settings.json")
+	path := filepath.Join(t.TempDir(), "NestSaldo", "settings.json")
 	store := NewStore(path)
 	want := Default()
 	want.Appearance = AppearanceDark
@@ -279,7 +279,7 @@ func TestValidateRejectsOutOfRangeWindowSize(t *testing.T) {
 // One hand-edited invalid value must not discard the rest of the stored
 // preferences: only the offending field resets to its default.
 func TestLoadSalvagesValidFieldsWhenOneFieldIsInvalid(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "Nestworth", "settings.json")
+	path := filepath.Join(t.TempDir(), "NestSaldo", "settings.json")
 	store := NewStore(path)
 	stored := Default()
 	stored.Appearance = AppearanceDark

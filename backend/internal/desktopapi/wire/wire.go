@@ -10,7 +10,7 @@ package wire
 import (
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 // timestampLayout matches the RFC 3339 millisecond-precision, UTC format

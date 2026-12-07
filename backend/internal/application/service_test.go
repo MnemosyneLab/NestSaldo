@@ -6,15 +6,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture/repos"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture/repos"
 	"github.com/shopspring/decimal"
 )
 
 func TestHouseholdAccountAndOverviewFlow(t *testing.T) {
 	t.Parallel()
-	service, ctx, bootstrap, setClock := newOnboardedService(t, "nestworth", []string{"Alice", "Bob"})
+	service, ctx, bootstrap, setClock := newOnboardedService(t, "nestsaldo", []string{"Alice", "Bob"})
 	setClock(time.Date(2026, time.August, 21, 12, 0, 0, 0, time.UTC))
 	if bootstrap.Household == nil || len(bootstrap.Members) != 2 {
 		t.Fatalf("bootstrap = %#v", bootstrap)
@@ -152,7 +152,7 @@ func (r *directoryCountingRepository) ListGroups(ctx context.Context, includeArc
 
 func TestIdentityOnlyMutationsDoNotLoadBootstrapDirectories(t *testing.T) {
 	t.Parallel()
-	database, err := sqlite.Open(filepath.Join(t.TempDir(), "nestworth.db"))
+	database, err := sqlite.Open(filepath.Join(t.TempDir(), "nestsaldo.db"))
 	if err != nil {
 		t.Fatalf("open database: %v", err)
 	}

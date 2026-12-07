@@ -3,21 +3,21 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 process="$root/scripts/qa/native-overview-qa-process.swift"
-if [[ -z "${NESTWORTHUI_QA_RUN_OWNER:-}" ]]; then exec "$process" lock "$0" "$@"; fi
+if [[ -z "${NESTSALDO_QA_RUN_OWNER:-}" ]]; then exec "$process" lock "$0" "$@"; fi
 app="${1:?usage: launch-native-overview-qa APP_PATH SEED_DIRECTORY [system|light|dark|saved] [normal|narrow|short]}"
 seed="${2:?pass a directory created by native-overview-qa-seed}"
 appearance="${3:-saved}"
 window="${4:-normal}"
 case "$appearance" in saved) appearance="" ;; system|light|dark) ;; *) exit 2 ;; esac
 case "$window" in normal|narrow|short) ;; *) exit 2 ;; esac
-contrast="${NESTWORTHUI_QA_CONTRAST:-}"
+contrast="${NESTSALDO_QA_CONTRAST:-}"
 case "$contrast" in ""|increased) ;; *) exit 2 ;; esac
 
 plist="$app/Contents/Info.plist"
 read_plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist"; }
-[[ "$(read_plist CFBundleIdentifier)" == com.mnemosynelab.nestworth.qa ]]
-[[ "$(basename "$app")" == "Nestworth QA.app" ]]
-[[ "$(read_plist CFBundleExecutable)" == "Nestworth QA" ]]
+[[ "$(read_plist CFBundleIdentifier)" == com.mnemosynelab.nestsaldo.qa ]]
+[[ "$(basename "$app")" == "NestSaldo QA.app" ]]
+[[ "$(read_plist CFBundleExecutable)" == "NestSaldo QA" ]]
 seed="$(cd "$seed" && pwd -P)"
 database="$seed/ledger.sqlite3"
 preferences="$seed/preferences.json"
@@ -46,13 +46,13 @@ with sqlite3.connect(db.as_uri() + read_only, uri=True) as conn:
 assert json.loads(preferences.read_text())["schema_version"] == 2
 PY
 "$process" launch "$app" \
-    --env "NESTWORTHUI_DATABASE_PATH=$database" \
-    --env "NESTWORTHUI_SETTINGS_PATH=$preferences" \
-    --env "NESTWORTHUI_QA_APPEARANCE=$appearance" \
-    --env "NESTWORTHUI_QA_LANGUAGE=${NESTWORTHUI_QA_LANGUAGE:-}" \
-    --env "NESTWORTHUI_QA_FIXTURE=${NESTWORTHUI_QA_FIXTURE:-}" \
-    --env "NESTWORTHUI_QA_WINDOW=$window" \
-    --env "NESTWORTHUI_QA_CAPTURE_PATH=${NESTWORTHUI_QA_CAPTURE_PATH:-}" \
-    --env "NESTWORTHUI_QA_SYSTEM_APPEARANCE=${NESTWORTHUI_QA_SYSTEM_APPEARANCE:-}" \
-    --env "NESTWORTHUI_QA_CONTRAST=$contrast" \
-    --env "NESTWORTHUI_QA_APPEARANCE_LOG=${NESTWORTHUI_QA_APPEARANCE_LOG:-}"
+    --env "NESTSALDO_DATABASE_PATH=$database" \
+    --env "NESTSALDO_SETTINGS_PATH=$preferences" \
+    --env "NESTSALDO_QA_APPEARANCE=$appearance" \
+    --env "NESTSALDO_QA_LANGUAGE=${NESTSALDO_QA_LANGUAGE:-}" \
+    --env "NESTSALDO_QA_FIXTURE=${NESTSALDO_QA_FIXTURE:-}" \
+    --env "NESTSALDO_QA_WINDOW=$window" \
+    --env "NESTSALDO_QA_CAPTURE_PATH=${NESTSALDO_QA_CAPTURE_PATH:-}" \
+    --env "NESTSALDO_QA_SYSTEM_APPEARANCE=${NESTSALDO_QA_SYSTEM_APPEARANCE:-}" \
+    --env "NESTSALDO_QA_CONTRAST=$contrast" \
+    --env "NESTSALDO_QA_APPEARANCE_LOG=${NESTSALDO_QA_APPEARANCE_LOG:-}"

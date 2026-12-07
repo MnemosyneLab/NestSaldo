@@ -1,12 +1,12 @@
 name: Bug report
-description: Report a reproducible problem in NestworthUI
+description: Report a reproducible problem in NestSaldo
 body:
   - type: markdown
     attributes:
       value: |
         Use synthetic data in examples. Remove credentials, balances, account
         identifiers and personal data from any logs or screenshots. See the
-        [security policy](https://github.com/MnemosyneLab/NestworthUI/security/policy)
+        [security policy](https://github.com/MnemosyneLab/NestSaldo/security/policy)
         for reporting vulnerabilities.
   - type: input
     id: version

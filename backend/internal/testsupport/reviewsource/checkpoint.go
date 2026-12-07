@@ -2,7 +2,7 @@
 // Application/runtime packages must not import test support.
 package reviewsource
 
-import "github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+import "github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 
 type Verdict string
 

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 // incompleteSnapshotHealth reads both stored results and current local inputs.

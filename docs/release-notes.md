@@ -2,7 +2,7 @@
 
 Version, build and publication date are pending release approval.
 
-Nestworth brings a local household balance sheet and ledger to a native
+NestSaldo brings a local household balance sheet and ledger to a native
 macOS app. It targets Apple silicon. The project deployment target is
 macOS 27.0. The published support statement will follow
 [release verification](release.md#required-smoke).
@@ -23,9 +23,9 @@ macOS 27.0. The published support statement will follow
 ## Installation and existing ledgers
 
 Follow [installation and maintenance](install.md) for the DMG checksum, first
-launch and native upgrades. For an older native development build, keep a
-verified backup and its matching app before replacing it. The current native
-ledger schema is 2 and native backups use format 2.
+launch and recovery. Keep the older native app with its data and verified backup.
+NestSaldo starts in a dedicated support directory and restores NestSaldo
+archives. The current native ledger schema is 2 and backups use format 2.
 
 For NestworthGo Wails, retain the original ledger or backup and run the
 [standalone importer](../backend/tools/import-wails-ledger/README.md) on an

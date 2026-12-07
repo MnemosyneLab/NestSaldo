@@ -23,7 +23,7 @@ CGO_ENABLED=1 GOWORK=off go test -mod=readonly -short -count=1 -timeout=5m ./...
 CGO_ENABLED=1 GOWORK=off go vet -mod=readonly ./...
 ```
 
-On arm64 with Xcode 27.2, the native job runs the **Nestworth QA** Debug build
+On arm64 with Xcode 27.2, the native job runs the **NestSaldo QA** Debug build
 from [the development guide](../docs/development.md), then uses the documented
 synthetic seed and `scripts/tests/test-native-bridge` to check the C ABI against the
 Go Overview and trend DTOs. This also checks buffer ownership, invalid input,
@@ -34,8 +34,8 @@ acceptance runs on an isolated QA host.
 Both jobs use the setup-go cache for modules and compiled objects, scoped by
 runner platform, architecture, Go version and `backend/go.sum`. The macOS job
 builds directly with Xcode and inherits the cached Go directories. The local
-packaging wrapper defaults to its own `.build/go-*` directories and is outside
-this workflow.
+packaging wrapper inherits the selected Go toolchain's cache defaults and
+supports independent environment overrides. It runs outside this workflow.
 
 ## Extended checks
 
@@ -49,7 +49,7 @@ From `backend/`:
 - Run `go test -mod=readonly -tags=perf -run '^TestMCPPayloadBudgetsLarge$' ./internal/mcpserver`
   for the large synthetic MCP profile. Other scale tests use `-tags=perf` and
   an explicit `-run` for the named test. Benchmarks are opt-in with `-bench`.
-- Use `NESTWORTHUI_LIVE_MARKET_DATA=1` with `TestControlledLiveProviderChecks`
+- Use `NESTSALDO_LIVE_MARKET_DATA=1` with `TestControlledLiveProviderChecks`
   for opt-in provider HTTP tests, `-tags=jsoncompat` for JSON compatibility,
   or `tools/import-wails-ledger/test-import-wails-ledger` with the pinned Wails
   checkout for the cross-repo migration fixture.

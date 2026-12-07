@@ -9,14 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apierror"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apitest"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/household"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/settings"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
-	appsettings "github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apierror"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apitest"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/household"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/settings"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
+	appsettings "github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
 )
 
 func newTestService(t *testing.T) *settings.Service {
@@ -42,7 +42,7 @@ func TestLoadReturnsDefaultsWhenNoFileExists(t *testing.T) {
 	settingsPath := filepath.Join(t.TempDir(), "settings.json")
 	service := settings.NewService(appsettings.NewStore(settingsPath), apitest.NewService(t))
 	want := defaultDTO()
-	want.LogFilePath = filepath.Join(filepath.Dir(settingsPath), "logs", "nestworth.log")
+	want.LogFilePath = filepath.Join(filepath.Dir(settingsPath), "logs", "nestsaldo.log")
 	value, err := service.Load()
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -87,7 +87,7 @@ func TestSaveAndLoadRoundTrip(t *testing.T) {
 
 func TestSaveFailurePreservesSettingsAndRuntimeUntilRetry(t *testing.T) {
 	dir := t.TempDir()
-	path, database := filepath.Join(dir, "settings.json"), filepath.Join(dir, "nestworth.db")
+	path, database := filepath.Join(dir, "settings.json"), filepath.Join(dir, "nestsaldo.db")
 	open := func() (*sqlite.DB, *sqlite.ConfigurationRepository, *appsettings.Store, *application.Service, *settings.Service) {
 		t.Helper()
 		db, err := sqlite.Open(database)
@@ -190,7 +190,7 @@ func TestResetRestoresDefaults(t *testing.T) {
 	settingsPath := filepath.Join(t.TempDir(), "settings.json")
 	service := settings.NewService(appsettings.NewStore(settingsPath), apitest.NewService(t))
 	want := defaultDTO()
-	want.LogFilePath = filepath.Join(filepath.Dir(settingsPath), "logs", "nestworth.log")
+	want.LogFilePath = filepath.Join(filepath.Dir(settingsPath), "logs", "nestsaldo.log")
 	updated := defaultDTO()
 	updated.Appearance = appsettings.AppearanceDark
 	updated.Accent = appsettings.AccentGlacierBlue
@@ -285,7 +285,7 @@ func TestLoggingPreferencesRoundTripAndReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if value.LogLevel != "" || !strings.HasSuffix(value.LogFilePath, filepath.Join("logs", "nestworth.log")) {
+	if value.LogLevel != "" || !strings.HasSuffix(value.LogFilePath, filepath.Join("logs", "nestsaldo.log")) {
 		t.Fatalf("unexpected log defaults: %+v", value)
 	}
 	value.LogLevel = "debug"

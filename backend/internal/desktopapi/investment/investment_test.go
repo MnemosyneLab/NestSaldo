@@ -7,15 +7,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/account"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apierror"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apitest"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/history"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/household"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/instrument"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/investment"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/quote"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/wire"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/account"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apierror"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apitest"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/history"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/household"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/instrument"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/investment"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/quote"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/wire"
 )
 
 func TestNativeInvestmentReadPreservesValuesQuoteDatesAndMissingCoverage(t *testing.T) {

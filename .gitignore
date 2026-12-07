@@ -22,8 +22,8 @@ DerivedData/
 
 # Go and C build outputs
 /backend/bin/
-/backend/nestworth-bridge
-/backend/cmd/nestworth-bridge/nestworth-bridge
+/backend/nestsaldo-bridge
+/backend/cmd/nestsaldo-bridge/nestsaldo-bridge
 *.o
 *.a
 *.dylib
@@ -42,23 +42,20 @@ go.work.sum
 *.mobileprovision
 *.provisionprofile
 
-# Nestworth runtime data, SQLite sidecars and recovery artifacts
+# NestSaldo runtime data, SQLite sidecars and recovery artifacts
 *.db
 *.sqlite
 *.sqlite3
 *.db-*
 *.sqlite-*
 *.sqlite3-*
-*.nestworth-backup
-*.nestworthui-backup
+*.nestsaldo-backup
 *.pre-restore-*
 *.failed-restore-*
 *.restore-staging
 *.restore-staging-*
-.nestworth-v*-recovery-*/
-.nestworth-restore-journal.json
-.nestworth-backup-status.json
-.nestworthui-restore-journal.json
-.nestworthui-backup-status.json
-nestworth.log
-nestworth.log.*
+.nestsaldo-v*-recovery-*/
+.nestsaldo-restore-journal.json
+.nestsaldo-backup-status.json
+nestsaldo.log
+nestsaldo.log.*

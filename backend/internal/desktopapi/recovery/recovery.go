@@ -3,10 +3,10 @@ package recovery
 import (
 	"context"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apierror"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/native"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apierror"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/native"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 type Service struct {
@@ -53,7 +53,7 @@ type RestorePreviewDTO struct {
 }
 
 func (s *Service) InspectBackup() (RestorePreviewDTO, error) {
-	path, err := s.dialogs.OpenFile(native.RestoreTitle, native.BackupFilter, "*.nestworthui-backup")
+	path, err := s.dialogs.OpenFile(native.RestoreTitle, native.BackupFilter, "*.nestsaldo-backup")
 	if err != nil {
 		return RestorePreviewDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrUnavailable, Message: "the backup file could not be selected"})
 	}

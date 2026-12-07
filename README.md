@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="macOS/Nestworth/Assets.xcassets/BrandMark.imageset/mark.svg" width="88" alt="NestSaldo logo">
+  <img src="macOS/NestSaldo/Assets.xcassets/BrandMark.imageset/mark.svg" width="88" alt="NestSaldo logo">
 </p>
 
 <h1 align="center">NestSaldo</h1>
@@ -42,17 +42,19 @@
 
 NestSaldo targets **Apple silicon (arm64) and macOS 27.0 or later**. The native
 v2.0.0 prerelease was published as Nestworth. See the
-[installation guide](docs/install.md) for upgrading that app, backing up the
-existing ledger and installing current builds.
+[installation guide](docs/install.md) for a fresh installation, backup and
+restore, and options for data from earlier builds.
 
 ## Build from source
 
 Install full Xcode 27.2, Python 3 and the Go version pinned in
-[`backend/go.mod`](backend/go.mod). On an Apple silicon Mac, run:
+[`backend/go.mod`](backend/go.mod). After the
+[repository cutover](docs/brand-cutover.md#repository-and-release-order), use
+the following commands on an Apple silicon Mac:
 
 ```sh
-git clone https://github.com/MnemosyneLab/NestworthUI.git
-cd NestworthUI
+git clone https://github.com/MnemosyneLab/NestSaldo.git
+cd NestSaldo
 export GO_EXECUTABLE="$(command -v go)"
 scripts/build/macos-build package
 open dist/NestSaldo.app

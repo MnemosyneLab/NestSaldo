@@ -7,15 +7,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/backup"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/backup"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture"
 )
 
 func TestBackupWithoutDesktop(t *testing.T) {
 	service, ctx := newWiredService(t, "backup-ports", []string{"Alice"})
-	dest := filepath.Join(t.TempDir(), "household.nestworthui-backup")
+	dest := filepath.Join(t.TempDir(), "household.nestsaldo-backup")
 	created, err := service.CreateBackup(ctx, dest, []byte("{}\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -176,16 +176,16 @@ func writeTestBackup(t *testing.T, dir string) (backupPath, live string) {
 		Database: data,
 		Settings: []byte("{}\n"),
 	}
-	backupPath = filepath.Join(dir, "ok.nestworthui-backup")
+	backupPath = filepath.Join(dir, "ok.nestsaldo-backup")
 	if err := backup.WritePackage(backupPath, pkg); err != nil {
 		t.Fatal(err)
 	}
-	return backupPath, filepath.Join(dir, "nestworth.db")
+	return backupPath, filepath.Join(dir, "nestsaldo.db")
 }
 
 func stagedRestorePath(t *testing.T, dir, token string) string {
 	t.Helper()
-	matches, err := filepath.Glob(filepath.Join(dir, ".nestworth-restore-"+token+"*"))
+	matches, err := filepath.Glob(filepath.Join(dir, ".nestsaldo-restore-"+token+"*"))
 	if err != nil || len(matches) != 1 {
 		t.Fatalf("staged files = %v err=%v", matches, err)
 	}

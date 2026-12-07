@@ -123,7 +123,7 @@ enum ExternalMCPBridgeChecks {
     private static func connection(_ paths: LedgerPaths) async throws -> Endpoint {
         let json = try await ExternalMCPClient.connection(paths)
         let config = try JSONDecoder().decode(Configuration.self, from: Data(json.utf8))
-        guard let endpoint = config.mcpServers["nestworth"], endpoint.url.scheme == "http",
+        guard let endpoint = config.mcpServers["nestsaldo"], endpoint.url.scheme == "http",
               endpoint.url.host == "127.0.0.1", endpoint.url.path == "/mcp",
               endpoint.headers["Authorization"]?.hasPrefix("Bearer ") == true
         else { throw CheckFailure("Invalid loopback connection configuration") }

@@ -12,8 +12,8 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
 )
 
 // Tables shared by both schemas whose persisted facts, IDs and references are

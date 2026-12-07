@@ -1,6 +1,6 @@
 package sqlite
 
-import "github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+import "github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 
 // reviewEpisodeEvidence stores the current rolling window alongside the
 // immutable opening window. The latter anchors first-hit metadata and dated

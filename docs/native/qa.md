@@ -96,7 +96,7 @@ selected date in Wealth History.
 An optional fourth argument selects `en`, `zh-Hans`, `zh-Hant` or `ja`.
 Window captures are written to the run’s `screenshots/` directory. If the
 host fails to capture WindowServer screenshots in XCTest, set
-`NESTWORTHUI_QA_SKIP_SCREENSHOTS=1`. The hover assertions then still run and
+`NESTSALDO_QA_SKIP_SCREENSHOTS=1`. The hover assertions then still run and
 the isolated QA app writes view-cache captures. Such captures do not
 represent all compositor effects.
 
@@ -115,9 +115,9 @@ Run the `appearance` scope on a fresh fixture to check immediate appearance
 and accent changes while a date format edit is pending. Its second launch
 verifies the saved choices in a narrow window.
 
-Use `NESTWORTHUI_QA_ONLY_CASE` to repeat one UI method and retain earlier logs
+Use `NESTSALDO_QA_ONLY_CASE` to repeat one UI method and retain earlier logs
 and result bundles. The QA launcher uses the saved appearance by default. An explicit `system`,
-`light` or `dark` argument provides a per-launch override. Set `NESTWORTHUI_QA_LANGUAGE`
+`light` or `dark` argument provides a per-launch override. Set `NESTSALDO_QA_LANGUAGE`
 only when the scenario calls for a language override. Keep screenshots of
 credentials outside the evidence set. Standalone checks generate their own
 synthetic ledgers and do not launch a window.
@@ -141,11 +141,11 @@ scripts/tests/test-native-accounts
 
 qa_run="$(scripts/qa/native-accounts-qa prepare)"
 scripts/qa/native-accounts-qa run \
-  "$PWD/.build/native-accounts/Build/Products/Debug/Nestworth QA.app" \
+  "$PWD/.build/native-accounts/Build/Products/Debug/NestSaldo QA.app" \
   "$qa_run" empty complete reopen partial zh-Hans zh-Hant ja
 ```
 
-Build the shared **Nestworth QA** scheme using the locked
+Build the shared **NestSaldo QA** scheme using the locked
 [development command](../development.md#build-the-debug-qa-app), with
 `-derivedDataPath "$PWD/.build/native-accounts"`. The runner keeps the
 single-instance lock while you drive the app. Use the normal application
@@ -187,7 +187,7 @@ with a fresh run label:
 ```sh
 qa_run="$(scripts/qa/native-accounts-qa prepare activity activity-page activity-funding)"
 scripts/qa/native-accounts-qa run \
-  "$PWD/.build/native-accounts/Build/Products/Debug/Nestworth QA.app" \
+  "$PWD/.build/native-accounts/Build/Products/Debug/NestSaldo QA.app" \
   "$qa_run" empty complete reopen partial zh-Hans zh-Hant ja activity-page activity-funding
 ```
 
@@ -225,13 +225,13 @@ plans with separate complete, partial, empty, and trading ledgers:
 scripts/tests/test-native-investments
 ```
 
-For real-window evidence, build the fixed Nestworth QA bundle. Prepare a fresh
+For real-window evidence, build the fixed NestSaldo QA bundle. Prepare a fresh
 run and select the cases required for this change:
 
 ```sh
 qa_run="$(scripts/qa/native-accounts-qa prepare investments investment-trades)"
 scripts/qa/native-accounts-qa run \
-  "$PWD/.build/native-accounts/Build/Products/Debug/Nestworth QA.app" \
+  "$PWD/.build/native-accounts/Build/Products/Debug/NestSaldo QA.app" \
   "$qa_run" complete partial investment-trades empty zh-Hans zh-Hant ja
 ```
 
@@ -268,7 +268,7 @@ scripts/tests/test-native-maintenance
 
 qa_run="$(scripts/qa/native-accounts-qa prepare maintenance maintenance-manual maintenance-blocked maintenance-snapshot)"
 scripts/qa/native-accounts-qa run \
-  "$PWD/.build/native-accounts/Build/Products/Debug/Nestworth QA.app" \
+  "$PWD/.build/native-accounts/Build/Products/Debug/NestSaldo QA.app" \
   "$qa_run" maintenance-manual maintenance-manual-reopen maintenance-blocked maintenance-snapshot
 
 scroll_run="$(scripts/qa/native-accounts-qa prepare maintenance-scroll maintenance-scroll maintenance-snapshot)"
@@ -314,12 +314,12 @@ Run the production Swift/C/Go checks with the small synthetic ledgers:
 scripts/tests/test-native-wealth-history
 ```
 
-For real-window evidence, use the fixed Nestworth QA bundle:
+For real-window evidence, use the fixed NestSaldo QA bundle:
 
 ```sh
 qa_run="$(scripts/qa/native-accounts-qa prepare wealth-history wealth-boundary maintenance-snapshot)"
 scripts/qa/native-accounts-qa run \
-  "$PWD/.build/native-accounts/Build/Products/Debug/Nestworth QA.app" \
+  "$PWD/.build/native-accounts/Build/Products/Debug/NestSaldo QA.app" \
   "$qa_run" complete partial wealth-boundary wealth-boundary-narrow maintenance-snapshot empty
 ```
 
@@ -355,7 +355,7 @@ reported run directory to run the focused onboarding scenarios:
 ```sh
 scripts/tests/test-native-local-data
 scripts/tests/test-native-onboarding "$PWD/.build/native-onboarding" all \
-  "$PWD/.local/native-local-data/<reported-run>/complete/Verified.nestworthui-backup"
+  "$PWD/.local/native-local-data/<reported-run>/complete/Verified.nestsaldo-backup"
 ```
 
 The launcher uses the fixed QA bundle and a new synthetic directory for each

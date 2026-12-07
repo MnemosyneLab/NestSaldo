@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 )
 
 func TestUnsupportedBackupSchemasNeverReplaceLiveDatabase(t *testing.T) {
@@ -38,12 +38,12 @@ func TestUnsupportedBackupSchemasNeverReplaceLiveDatabase(t *testing.T) {
 			config := []byte(`{"schema_version":2}`)
 			pkg := Package{Manifest: NewManifest(time.Now(), data, config, sqlite.EntityCounts{}), Database: data, Settings: config}
 			pkg.Manifest.SchemaVersion = version
-			rejectedOutput := filepath.Join(dir, "rejected.nestworthui-backup")
+			rejectedOutput := filepath.Join(dir, "rejected.nestsaldo-backup")
 			assertUnsupportedSchema(t, WritePackage(rejectedOutput, pkg))
 			if _, err := os.Stat(rejectedOutput); !errors.Is(err, os.ErrNotExist) {
 				t.Fatal("unsupported creation wrote a package")
 			}
-			archive := filepath.Join(dir, "unsupported.nestworthui-backup")
+			archive := filepath.Join(dir, "unsupported.nestsaldo-backup")
 			file, err := os.Create(archive)
 			if err != nil {
 				t.Fatal(err)
@@ -166,7 +166,7 @@ func TestSupportedPackageRestorePreservesSource(t *testing.T) {
 	if pkg.Manifest.SchemaVersion != sqlite.CurrentSchemaVersion {
 		t.Fatal("manifest mislabeled supported source")
 	}
-	archive := filepath.Join(dir, "supported.nestworthui-backup")
+	archive := filepath.Join(dir, "supported.nestsaldo-backup")
 	if err := WritePackage(archive, pkg); err != nil {
 		t.Fatal(err)
 	}

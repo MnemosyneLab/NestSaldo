@@ -3,7 +3,7 @@ package application
 import (
 	"strings"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 // FieldOp is the presence of one field on a partial instrument edit.

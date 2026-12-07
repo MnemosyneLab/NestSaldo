@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
 )
 
 func TestSharedDialogLabelsCoverEffectiveLanguages(t *testing.T) {

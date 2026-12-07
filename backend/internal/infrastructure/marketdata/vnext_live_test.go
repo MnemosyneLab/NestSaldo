@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
 )
 
 func TestControlledLiveProviderChecks(t *testing.T) {
-	if os.Getenv("NESTWORTHUI_LIVE_MARKET_DATA") != "1" {
-		t.Skip("NOT RUN: set NESTWORTHUI_LIVE_MARKET_DATA=1 for controlled live provider HTTP")
+	if os.Getenv("NESTSALDO_LIVE_MARKET_DATA") != "1" {
+		t.Skip("NOT RUN: set NESTSALDO_LIVE_MARKET_DATA=1 for controlled live provider HTTP")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()

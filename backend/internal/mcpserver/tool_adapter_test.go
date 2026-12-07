@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/version"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/version"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -30,7 +30,7 @@ func inMemoryClient(t *testing.T, server *mcp.Server) *mcp.ClientSession {
 
 func TestTypedMCPValidationAndErrorsMatchPriorAdapter(t *testing.T) {
 	t.Parallel()
-	prior := mcp.NewServer(&mcp.Implementation{Name: version.Name, Version: version.Version}, nil)
+	prior := mcp.NewServer(&mcp.Implementation{Name: serverName, Version: version.Version}, nil)
 	closed, destructive := false, false
 	handler := func(_ context.Context, in IDInput) (Response, error) {
 		if in.ID == "refuse" {

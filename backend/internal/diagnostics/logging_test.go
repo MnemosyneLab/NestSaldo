@@ -8,7 +8,7 @@ import (
 )
 
 func TestLevelChangesAndDisableAffectExistingLogger(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "logs", "nestworth.log")
+	path := filepath.Join(t.TempDir(), "logs", "nestsaldo.log")
 	sink := New(path)
 	t.Cleanup(func() { _ = sink.Close() })
 	logger := sink.Logger().With("component", "test")
@@ -44,7 +44,7 @@ func TestLevelChangesAndDisableAffectExistingLogger(t *testing.T) {
 }
 
 func TestRotationRetainsTwoOlderFiles(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "nestworth.log")
+	path := filepath.Join(t.TempDir(), "nestsaldo.log")
 	sink := New(path)
 	t.Cleanup(func() { _ = sink.Close() })
 	if err := sink.Configure("debug"); err != nil {

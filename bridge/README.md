@@ -1,24 +1,24 @@
 # Native C bridge
 
-The public interface is [NestworthBridge.h](include/NestworthBridge.h). The
-implementation is in [backend/cmd/nestworth-bridge](../backend/cmd/nestworth-bridge/).
+The public interface is [NestSaldoBridge.h](include/NestSaldoBridge.h). The
+implementation is in [backend/cmd/nestsaldo-bridge](../backend/cmd/nestsaldo-bridge/).
 
 ## ABI version 1
 
-- Check `NW_ABI_VERSION` against `nw_abi_version()` when diagnosing a build
-  mismatch. `nw_open` also validates the caller's expected version.
+- Check `NESTSALDO_ABI_VERSION` against `nestsaldo_abi_version()` when diagnosing a build
+  mismatch. `nestsaldo_open` also validates the caller's expected version.
 - Inputs are length-delimited UTF-8. The caller supplies readable storage for
   the duration of each call. No trailing NUL is required. Pass absolute
   database and preferences paths as absolute paths.
-- Initialize each `nw_buffer` to zero before passing it as an output. On
-  `NW_OK`, reads return UTF-8 JSON encoded from the desktop portfolio DTOs.
-  `nw_open`, `nw_open_management` and `nw_close` succeed with an empty
-  response. On `NW_ERROR`, decode the
+- Initialize each `nestsaldo_buffer` to zero before passing it as an output. On
+  `NESTSALDO_OK`, reads return UTF-8 JSON encoded from the desktop portfolio DTOs.
+  `nestsaldo_open`, `nestsaldo_open_management` and `nestsaldo_close` succeed with an empty
+  response. On `NESTSALDO_ERROR`, decode the
   bytes as a `WireError` object with `code`, `message`, and optional `field`
-  and `maxLength`. `NW_NO_RESPONSE` means the output could not be written,
+  and `maxLength`. `NESTSALDO_NO_RESPONSE` means the output could not be written,
   for example because the buffer was missing or already held a response.
 - Go allocates returned bytes in C memory. The caller owns them until
-  `nw_release` and must release successful and failed responses. Releasing a
+  `nestsaldo_release` and must release successful and failed responses. Releasing a
   zeroed buffer or releasing the same buffer again is safe. Do not copy
   owning buffers or access their bytes after release. Buffers outlive
   their session and may be released after it closes.
@@ -28,7 +28,7 @@ implementation is in [backend/cmd/nestworth-bridge](../backend/cmd/nestworth-bri
   either finish or return `session_closed`. Reads on one session are
   serialized. Independent sessions can read concurrently. Use a separate
   response buffer for each concurrent call.
-- The original `nw_open` opens SQLite in read-only mode and reads the settings file without
+- The original `nestsaldo_open` opens SQLite in read-only mode and reads the settings file without
   attaching it to the ledger or persisting changes. Trend reads use
   published closed-day snapshots and leave dirty or unpublished days as
   gaps. No network server or market refresh starts when opening a session.
@@ -39,24 +39,24 @@ implementation is in [backend/cmd/nestworth-bridge](../backend/cmd/nestworth-bri
 
 ## Startup and onboarding
 
-`nw_open_startup` checks the native ledger under its instance lock and returns
+`nestsaldo_open_startup` checks the native ledger under its instance lock and returns
 a handle with a JSON startup state. `ready` opens the management session below.
 `empty` returns the supported currencies, default currency, resolved ledger time
 zone and default civil date. The empty handle can complete onboarding or inspect,
 discard and confirm a native recovery preview. Invalid files return an error.
 
-`nw_complete_onboarding` takes a UTF-8 JSON request with a household name, base
+`nestsaldo_complete_onboarding` takes a UTF-8 JSON request with a household name, base
 currency and ordered member names. An omitted history start date uses the
 current day in the ledger time zone. The operation creates the initial history
 and directory records together with the household. After creating or restoring,
-close the session and call `nw_open_startup` again.
+close the session and call `nestsaldo_open_startup` again.
 
 ## Management sessions
 
-`nw_open_management` opens one existing native ledger for the lifetime of the
+`nestsaldo_open_management` opens one existing native ledger for the lifetime of the
 window. Directory, preference, local data and external MCP calls require this
-handle. Portfolio reads accept either handle. Close both with `nw_close`.
-See the public headers included by `NestworthBridge.h` for arguments and
+handle. Portfolio reads accept either handle. Close both with `nestsaldo_close`.
+See the public headers included by `NestSaldoBridge.h` for arguments and
 response ownership. Keep credential-bearing return buffers out of diagnostic logs.
 
 Go validates directory changes inside the existing application transactions.
@@ -90,7 +90,7 @@ scripts/build/build-native-bridge "$PWD/.build/native-bridge"
 ```
 
 The script targets Apple silicon and defaults to macOS 27.0. It writes
-`libnestworth.a` and the cgo-generated `libnestworth.h` to the output directory.
+`libnestsaldo.a` and the cgo-generated `libnestsaldo.h` to the output directory.
 The Xcode target runs the same script in DerivedData with its deployment
 target. Swift imports the checked-in public header.
 The native [QA workflow](../docs/native/qa.md#native-overview-qa) includes

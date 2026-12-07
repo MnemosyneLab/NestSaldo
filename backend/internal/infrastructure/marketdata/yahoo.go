@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 	yfinanceclient "github.com/wnjoon/go-yfinance/pkg/client"
 	yfinancemodels "github.com/wnjoon/go-yfinance/pkg/models"
 	yfinanceticker "github.com/wnjoon/go-yfinance/pkg/ticker"

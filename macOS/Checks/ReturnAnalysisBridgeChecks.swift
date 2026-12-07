@@ -16,7 +16,7 @@ enum ReturnAnalysisBridgeChecks {
     static func main() async throws {
         let environment = ProcessInfo.processInfo.environment
         guard CommandLine.arguments.count == 2,
-              environment["NESTWORTHUI_DATABASE_PATH"] != nil, environment["NESTWORTHUI_SETTINGS_PATH"] != nil,
+              environment["NESTSALDO_DATABASE_PATH"] != nil, environment["NESTSALDO_SETTINGS_PATH"] != nil,
               let paths = LedgerPaths(environment: environment) else {
             throw ReturnCheckFailure(description: "Use scripts/tests/test-native-return-analysis with isolated ledgers.")
         }

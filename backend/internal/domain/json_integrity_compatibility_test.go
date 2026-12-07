@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	json "github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+	json "github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 )
 
 // Exact-byte comparison for small synthetic integrity-bearing domain values.

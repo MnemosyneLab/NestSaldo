@@ -4,7 +4,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 const providerPersistenceTimestampLayout = "2006-01-02T15:04:05.000Z07:00"

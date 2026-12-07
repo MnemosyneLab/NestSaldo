@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 )
@@ -31,6 +31,7 @@ func ReviewPositionEpochID(householdID domain.HouseholdID, instrumentID domain.I
 	} else {
 		return "", fmt.Errorf("review position epoch has no reliable opening boundary")
 	}
+	// Keep the Wails v1 UUID input so imported review epochs retain their identity.
 	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("nestworth-review-epoch-v1/"+householdID.String()+"/"+instrumentID.String()+"/"+key)).String(), nil
 }
 

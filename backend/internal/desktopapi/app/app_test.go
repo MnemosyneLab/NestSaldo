@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/app"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/version"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/app"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/version"
 )
 
 func TestAppInfoMatchesVersionPackage(t *testing.T) {
@@ -99,7 +99,7 @@ func TestStartupMapsEveryBootstrapStatus(t *testing.T) {
 }
 
 func TestStartupGenericErrorNeverLeaksDetail(t *testing.T) {
-	sensitive := fmt.Errorf("sqlite: open /Users/alice/Library/nestworth.db: permission denied")
+	sensitive := fmt.Errorf("sqlite: open /Users/alice/Library/nestsaldo.db: permission denied")
 	startup := app.NewService(sensitive, "en").Startup()
 	if startup.Available {
 		t.Fatal("Startup() available = true, want false")

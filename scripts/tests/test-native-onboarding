@@ -3,7 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd -P)"
 process="$root/scripts/qa/native-overview-qa-process.swift"
-if [[ -z "${NESTWORTHUI_QA_RUN_OWNER:-}" ]]; then exec "$process" lock "$0" "$@"; fi
+if [[ -z "${NESTSALDO_QA_RUN_OWNER:-}" ]]; then exec "$process" lock "$0" "$@"; fi
 derived="${1:?usage: test-native-onboarding DERIVED_DATA [all|create|timezone|startup-error|recovery|localization] [SYNTHETIC_ARCHIVE]}"
 scope="${2:-all}"
 case "$scope" in all|create|timezone|startup-error|recovery|localization) ;; *) exit 2 ;; esac
@@ -16,14 +16,14 @@ echo "Onboarding QA evidence: $run"
 
 archive=""
 if [[ "$scope" == all || "$scope" == recovery ]]; then
-    source="${3:?pass the Verified.nestworthui-backup fixture from scripts/tests/test-native-local-data}"
+    source="${3:?pass the Verified.nestsaldo-backup fixture from scripts/tests/test-native-local-data}"
     [[ -f "$source" && ! -L "$source" ]]
     source="$(cd "$(dirname "$source")" && pwd -P)/$(basename "$source")"
     case "$source" in
-        "$root"/.local/native-local-data/run.*/complete/Verified.nestworthui-backup) ;;
+        "$root"/.local/native-local-data/run.*/complete/Verified.nestsaldo-backup) ;;
         *) echo "Expected the standalone Local Data fixture in this checkout." >&2; exit 2 ;;
     esac
-    archive="$run/Synthetic.nestworthui-backup"
+    archive="$run/Synthetic.nestsaldo-backup"
     cp "$source" "$archive"
     unzip -p "$archive" database.sqlite > "$run/archive.sqlite"
     sqlite3 -readonly "$run/archive.sqlite" "SELECT name || '|' || base_currency FROM households; SELECT value FROM app_configuration WHERE key = 'qa.native_overview';" > "$run/results/archive-identity.txt"
@@ -31,8 +31,8 @@ if [[ "$scope" == all || "$scope" == recovery ]]; then
     shasum -a 256 "$archive" > "$run/results/archive.sha256"
 fi
 
-app="$derived/Build/Products/Debug/Nestworth QA.app"
-xcode=(xcodebuild -project "$root/macOS/Nestworth.xcodeproj" -scheme 'Nestworth QA'
+app="$derived/Build/Products/Debug/NestSaldo QA.app"
+xcode=(xcodebuild -project "$root/macOS/NestSaldo.xcodeproj" -scheme 'NestSaldo QA'
        -destination 'platform=macOS,arch=arm64' -derivedDataPath "$derived"
        -parallel-testing-enabled NO -test-timeouts-enabled YES
        -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 120)
@@ -52,7 +52,7 @@ fi
     shasum -a 256 "$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
 } > "$run/results/environment.txt"
 
-export TEST_RUNNER_NESTWORTHUI_QA_RUN_OWNER="$NESTWORTHUI_QA_RUN_OWNER"
+export TEST_RUNNER_NESTSALDO_QA_RUN_OWNER="$NESTSALDO_QA_RUN_OWNER"
 export TEST_RUNNER_NATIVE_OVERVIEW_QA_RUN="$run"
 export TEST_RUNNER_NATIVE_OVERVIEW_QA_APP="$app"
 export TEST_RUNNER_NATIVE_ONBOARDING_QA_ARCHIVE="$archive"
@@ -79,18 +79,18 @@ ui_test() {
     "$process" idle "$app"
     mkdir -p "$target"
     [[ "$target" == "$run"/* && ! -L "$target" && ! -L "$target/ledger.sqlite3" && ! -L "$target/preferences.json" ]]
-    "${xcode[@]}" "-only-testing:NestworthUITests/OnboardingUITests/$test" \
+    "${xcode[@]}" "-only-testing:NestSaldoUITests/OnboardingUITests/$test" \
         -resultBundlePath "$run/results/$name.xcresult" test-without-building > "$log" 2>&1 &
     runner_pid=$!
     local deadline=$((SECONDS + 45))
     while kill -0 "$runner_pid" 2>/dev/null && (( SECONDS < deadline )); do
-        if grep -q 'NESTWORTH_QA_LAUNCH_READY' "$log"; then
+        if grep -q 'NESTSALDO_QA_LAUNCH_READY' "$log"; then
             "$process" launch "$app" \
-                --env "NESTWORTHUI_DATABASE_PATH=$target/ledger.sqlite3" \
-                --env "NESTWORTHUI_SETTINGS_PATH=$target/preferences.json" \
-                --env "NESTWORTHUI_QA_LANGUAGE=$language" \
-                --env "NESTWORTHUI_QA_APPEARANCE=$appearance" \
-                --env "NESTWORTHUI_QA_WINDOW=$window" | tee -a "$run/results/process.log"
+                --env "NESTSALDO_DATABASE_PATH=$target/ledger.sqlite3" \
+                --env "NESTSALDO_SETTINGS_PATH=$target/preferences.json" \
+                --env "NESTSALDO_QA_LANGUAGE=$language" \
+                --env "NESTSALDO_QA_APPEARANCE=$appearance" \
+                --env "NESTSALDO_QA_WINDOW=$window" | tee -a "$run/results/process.log"
             launched=1
             break
         fi
@@ -185,12 +185,12 @@ fi
 if [[ "$scope" == all || "$scope" == recovery ]]; then
     ui_test testRecoveryPreviewAndCancel "$run/cancelled" cancel
     [[ ! -e "$run/cancelled/ledger.sqlite3" && ! -e "$run/cancelled/preferences.json" ]]
-    cancelled_stage=("$run/cancelled"/.nestworth-restore-*.nestworthui-backup)
+    cancelled_stage=("$run/cancelled"/.nestsaldo-restore-*.nestsaldo-backup)
     [[ ! -e "${cancelled_stage[0]}" ]]
     echo "Preview cancellation left the ledger, settings and staged backup absent." | tee -a "$run/results/readback.txt"
     ui_test testRestoreBackupAndOpenOverview "$run/restored" restore
     readback "$run/restored" restored
-    [[ ! -e "$run/restored/.nestworthui-restore-journal.json" ]]
+    [[ ! -e "$run/restored/.nestsaldo-restore-journal.json" ]]
     shasum -a 256 -c "$run/results/archive.sha256" | tee -a "$run/results/readback.txt"
     cmp "$archive" "$source"
 fi

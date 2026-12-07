@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/account"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/portfolio"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/wire"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/account"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/portfolio"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/wire"
 )
 
 type OverviewReadInput struct {

@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apitest"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/native"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apitest"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/native"
 )
 
 type memoryDialogs struct {
@@ -50,9 +50,9 @@ func TestCreateBackupNormalizesFileSuffix(t *testing.T) {
 	for _, test := range []struct {
 		name, expected string
 	}{
-		{"Nestworth Backup 2026-11-30 15-23.nestworthui-backup", "Nestworth Backup 2026-11-30 15-23.nestworthui-backup"},
-		{"Synthetic backup", "Synthetic backup.nestworthui-backup"},
-		{"Synthetic.NESTWORTHUI-BACKUP", "Synthetic.NESTWORTHUI-BACKUP"},
+		{"NestSaldo Backup 2026-11-30 15-23.nestsaldo-backup", "NestSaldo Backup 2026-11-30 15-23.nestsaldo-backup"},
+		{"Synthetic backup", "Synthetic backup.nestsaldo-backup"},
+		{"Synthetic.NESTSALDO-BACKUP", "Synthetic.NESTSALDO-BACKUP"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			dir := t.TempDir()

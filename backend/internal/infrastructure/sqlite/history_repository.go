@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 func (r *Repository) HistoryOrigin(ctx context.Context, householdID domain.HouseholdID) (*domain.HistoryOrigin, error) {

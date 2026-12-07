@@ -7,11 +7,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture/repos"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/testfixture/storage"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture/repos"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture/storage"
 )
 
 // Repository registers a temporary fixture DB, preserving the real database

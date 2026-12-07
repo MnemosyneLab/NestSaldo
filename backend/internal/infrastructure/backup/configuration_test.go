@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/settings"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
 )
 
 func TestCurrentBackupRestoresDurableSettingsAndDatabaseAuthority(t *testing.T) {
@@ -43,7 +43,7 @@ func TestCurrentBackupRestoresDurableSettingsAndDatabaseAuthority(t *testing.T) 
 		t.Fatal(err)
 	}
 	pkg := Package{Manifest: NewManifest(time.Now(), data, config, sqlite.EntityCounts{}), Database: data, Settings: config}
-	archive := filepath.Join(dir, "current.nestworthui-backup")
+	archive := filepath.Join(dir, "current.nestsaldo-backup")
 	if err := WritePackage(archive, pkg); err != nil {
 		t.Fatal(err)
 	}

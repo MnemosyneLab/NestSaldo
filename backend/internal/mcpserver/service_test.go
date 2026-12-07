@@ -12,10 +12,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apitest"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apitest"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -53,12 +53,34 @@ func connect(t *testing.T, s *Service) *mcp.ClientSession {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var config struct {
+		Servers map[string]struct {
+			URL     string            `json:"url"`
+			Headers map[string]string `json:"headers"`
+		} `json:"mcpServers"`
+	}
+	if err := jsoncodec.Unmarshal([]byte(cfg.JSON), &config); err != nil {
+		t.Fatal(err)
+	}
+	server, exists := config.Servers["nestsaldo"]
+	if !exists || len(config.Servers) != 1 || server.URL != cfg.Endpoint ||
+		server.Headers["Authorization"] != "Bearer "+cfg.Token {
+		t.Fatal("unexpected NestSaldo client configuration")
+	}
 	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
-	session, err := client.Connect(context.Background(), &mcp.StreamableClientTransport{Endpoint: cfg.Endpoint, HTTPClient: &http.Client{Transport: authorizedTransport{cfg.Token}}, DisableStandaloneSSE: true}, nil)
+	transport := &mcp.StreamableClientTransport{
+		Endpoint: server.URL, HTTPClient: &http.Client{
+			Transport: authorizedTransport{strings.TrimPrefix(server.Headers["Authorization"], "Bearer ")},
+		}, DisableStandaloneSSE: true,
+	}
+	session, err := client.Connect(t.Context(), transport, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { session.Close() })
+	if info := session.InitializeResult().ServerInfo; info == nil || info.Name != "nestsaldo" {
+		t.Fatalf("MCP initialize serverInfo = %+v", info)
+	}
 	return session
 }
 func call(t *testing.T, c *mcp.ClientSession, name string, args any, wantError bool) map[string]any {

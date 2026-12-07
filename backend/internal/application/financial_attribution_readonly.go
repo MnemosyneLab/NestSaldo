@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 var errReadOnlyAttributionBudget = errors.New("read_only_snapshot_budget_exceeded")

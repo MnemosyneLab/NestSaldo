@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 const (
@@ -103,7 +103,7 @@ func (r *Recovery) InspectBackup(ctx context.Context, sourcePath string) (Restor
 		return RestorePreview{}, err
 	}
 	dir := filepath.Dir(r.liveDBPath)
-	inspectPath := filepath.Join(dir, ".nestworth-inspect-"+randomToken()+".sqlite")
+	inspectPath := filepath.Join(dir, ".nestsaldo-inspect-"+randomToken()+".sqlite")
 	if err := r.backup.ExtractDatabase(pkg, inspectPath); err != nil {
 		return RestorePreview{}, err
 	}
@@ -152,7 +152,7 @@ func (r *Recovery) InspectBackup(ctx context.Context, sourcePath string) (Restor
 	if err := r.retainLocked(int64(len(pkg.Database))); err != nil {
 		return RestorePreview{}, err
 	}
-	stagedPath := filepath.Join(dir, ".nestworth-restore-"+preview.Token+r.backup.FileExt())
+	stagedPath := filepath.Join(dir, ".nestsaldo-restore-"+preview.Token+r.backup.FileExt())
 	if err := r.backup.WritePackage(stagedPath, pkg, nil); err != nil {
 		return RestorePreview{}, err
 	}

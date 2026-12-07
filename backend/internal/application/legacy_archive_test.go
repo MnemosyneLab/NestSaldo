@@ -2,7 +2,7 @@ package application
 
 import (
 	"database/sql"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 	"testing"
 )
 

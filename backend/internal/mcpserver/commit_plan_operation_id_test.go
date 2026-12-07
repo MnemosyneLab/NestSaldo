@@ -4,15 +4,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/agentcapability"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/agentcapability"
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func TestDerivedCommitPlanOperationIDIsStable(t *testing.T) {
 	t.Parallel()
-	namespace := uuid.NewSHA1(uuid.NameSpaceURL, []byte("nestworth:mcp:commit_plan:operation"))
-	if commitPlanOperationNamespace != namespace || namespace.String() != "f1f65af0-bbb8-5d57-af9c-b624de715dcb" {
+	namespace := uuid.NewSHA1(uuid.NameSpaceURL, []byte("nestsaldo:mcp:commit_plan:operation"))
+	if commitPlanOperationNamespace != namespace || namespace.String() != "d8e6ba3c-c2d5-58f6-8765-d23bea978a75" {
 		t.Fatalf("namespace = %s", commitPlanOperationNamespace)
 	}
 	const planID = "11111111-1111-4111-8111-111111111111"
@@ -21,7 +21,7 @@ func TestDerivedCommitPlanOperationIDIsStable(t *testing.T) {
 		t.Fatal(err)
 	}
 	parsed, err := uuid.Parse(got)
-	if err != nil || parsed.Version() != 5 || got != "ea140a3e-eff3-54df-b11b-7a05f1d01270" {
+	if err != nil || parsed.Version() != 5 || got != "03eccb33-7c0a-5b00-89ee-5d102ee66a26" {
 		t.Fatalf("derived id = %s version %d, err %v", got, parsed.Version(), err)
 	}
 	again, err := derivedCommitPlanOperationID(planID)

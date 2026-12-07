@@ -3,8 +3,8 @@ package mcpserver
 import (
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/liquidity"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/liquidity"
 )
 
 func TestPagedManagedProductKindsRemainDistinct(t *testing.T) {

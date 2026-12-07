@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 // PrepareReviewPublication runs outside a write transaction. The repository

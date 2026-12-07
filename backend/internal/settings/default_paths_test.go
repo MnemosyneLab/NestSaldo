@@ -5,15 +5,17 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/version"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/version"
 )
 
 func TestNativePathsUseDedicatedApplicationDirectory(t *testing.T) {
 	t.Setenv(DatabasePathEnv, "")
 	t.Setenv(SettingsPathEnv, "")
 	originalLedger := filepath.Join(t.TempDir(), "old.db")
-	t.Setenv("NESTWORTH_DATABASE_PATH", originalLedger)
-	t.Setenv("NESTWORTH_SETTINGS_PATH", originalLedger)
+	// Old native and Wails path overrides must remain inert.
+	for _, name := range []string{"NESTWORTHUI_DATABASE_PATH", "NESTWORTHUI_SETTINGS_PATH", "NESTWORTH_DATABASE_PATH", "NESTWORTH_SETTINGS_PATH"} {
+		t.Setenv(name, originalLedger)
+	}
 	config, err := os.UserConfigDir()
 	if err != nil {
 		t.Fatal(err)

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 	_ "modernc.org/sqlite"
 )
 
@@ -72,9 +72,9 @@ func (e *BootstrapError) SafeError() *domain.Error {
 	}
 	switch e.Status {
 	case StatusIncompatibleDatabase:
-		return &domain.Error{Code: domain.ErrDatabaseIncompatible, Field: "database", Message: "this database was not created by this Nestworth version"}
+		return &domain.Error{Code: domain.ErrDatabaseIncompatible, Field: "database", Message: "this database was not created by this NestSaldo version"}
 	case StatusUnsupportedFuture:
-		return &domain.Error{Code: domain.ErrDatabaseFromNewerVersion, Field: "database", Message: "this database was created by a newer Nestworth version"}
+		return &domain.Error{Code: domain.ErrDatabaseFromNewerVersion, Field: "database", Message: "this database was created by a newer NestSaldo version"}
 	case StatusIntegrityFailed:
 		return &domain.Error{Code: domain.ErrDatabaseIntegrityFailed, Field: "database", Message: "the local database failed an integrity check"}
 	default:

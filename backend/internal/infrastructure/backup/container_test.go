@@ -9,13 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 )
 
 func TestWriteAndReadPackageRoundTrip(t *testing.T) {
 	dir := t.TempDir()
-	dest := filepath.Join(dir, "Nestworth Backup 2026-09-01 12-00.nestworthui-backup")
+	dest := filepath.Join(dir, "NestSaldo Backup 2026-09-01 12-00.nestsaldo-backup")
 	database := []byte("sqlite-bytes")
 	settingsJSON := []byte(`{"schema_version":2}`)
 	pkg := Package{
@@ -40,24 +41,76 @@ func TestWriteAndReadPackageRoundTrip(t *testing.T) {
 	if got.Manifest.FormatVersion != FormatVersion || got.Manifest.SchemaVersion != sqlite.CurrentSchemaVersion {
 		t.Fatalf("manifest %+v", got.Manifest)
 	}
-	if got.Manifest.AppName != "Nestworth" {
-		t.Fatalf("archive identity = %q, want Nestworth", got.Manifest.AppName)
+	if got.Manifest.AppName != "NestSaldo" {
+		t.Fatalf("archive identity = %q, want NestSaldo", got.Manifest.AppName)
 	}
 	if !bytes.Equal(got.Database, database) || !bytes.Equal(got.Settings, settingsJSON) {
 		t.Fatal("payload mismatch")
 	}
 }
 
+func TestReadPackageRejectsOldNativeIdentity(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "synthetic"+FileExt)
+	database, settings := []byte("sqlite-bytes"), []byte(`{}`)
+	pkg := Package{
+		Manifest: NewManifest(time.Now(), database, settings, sqlite.EntityCounts{}),
+		Database: database,
+		Settings: settings,
+	}
+	if err := WritePackage(path, pkg); err != nil {
+		t.Fatal(err)
+	}
+	oldPath := filepath.Join(dir, "synthetic.nestworthui-backup")
+	if err := os.Rename(path, oldPath); err != nil {
+		t.Fatal(err)
+	}
+	assertInvalid := func(path string) {
+		t.Helper()
+		var backupError *domain.Error
+		if _, err := ReadPackage(path); !errors.As(err, &backupError) || backupError.Code != domain.ErrBackupInvalidFormat {
+			t.Fatalf("expected invalid archive format, got %v", err)
+		}
+	}
+	assertInvalid(oldPath)
+
+	pkg.Manifest.AppName = "Nestworth"
+	manifest, err := jsoncodec.Marshal(pkg.Manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var archive bytes.Buffer
+	writer := zip.NewWriter(&archive)
+	for name, content := range map[string][]byte{
+		MemberManifest: manifest, MemberDatabase: database, MemberSettings: settings,
+	} {
+		member, err := writer.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := member.Write(content); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, archive.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	assertInvalid(path)
+}
+
 func TestDefaultBackupFileNameUsesDisplayName(t *testing.T) {
 	now := time.Date(2026, 9, 1, 12, 0, 0, 0, time.Local)
-	if got := DefaultBackupFileName(now); got != "NestSaldo Backup 2026-09-01 12-00.nestworthui-backup" {
+	if got := DefaultBackupFileName(now); got != "NestSaldo Backup 2026-09-01 12-00.nestsaldo-backup" {
 		t.Fatalf("default backup filename = %q", got)
 	}
 }
 
 func TestReadPackageRejectsExtraMember(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "bad.nestworthui-backup")
+	path := filepath.Join(dir, "bad.nestsaldo-backup")
 	file, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +141,7 @@ func TestReadPackageRejectsExtraMember(t *testing.T) {
 
 func TestWritePackageRejectsChecksumMismatch(t *testing.T) {
 	dir := t.TempDir()
-	dest := filepath.Join(dir, "broken.nestworthui-backup")
+	dest := filepath.Join(dir, "broken.nestsaldo-backup")
 	database := []byte("hello")
 	settingsJSON := []byte(`{}`)
 	pkg := Package{
@@ -107,7 +160,7 @@ func TestWritePackageRejectsChecksumMismatch(t *testing.T) {
 
 func TestWritePackagePreservesExistingOnValidationFailure(t *testing.T) {
 	dir := t.TempDir()
-	dest := filepath.Join(dir, "backup.nestworthui-backup")
+	dest := filepath.Join(dir, "backup.nestsaldo-backup")
 	oldDatabase := []byte("old")
 	oldSettings := []byte(`{}`)
 	old := Package{Manifest: NewManifest(time.Now().UTC(), oldDatabase, oldSettings, sqlite.EntityCounts{}), Database: oldDatabase, Settings: oldSettings}
@@ -130,14 +183,14 @@ func TestWritePackagePreservesExistingOnValidationFailure(t *testing.T) {
 
 func TestMoveFileGroupMovesSidecars(t *testing.T) {
 	dir := t.TempDir()
-	src := filepath.Join(dir, "nestworth.db")
+	src := filepath.Join(dir, "nestsaldo.db")
 	if err := os.WriteFile(src, []byte("db"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(src+"-wal", []byte("wal"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	dest := filepath.Join(dir, "nestworth.db.pre-restore-1")
+	dest := filepath.Join(dir, "nestsaldo.db.pre-restore-1")
 	if err := MoveFileGroup(src, dest); err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +204,7 @@ func TestMoveFileGroupMovesSidecars(t *testing.T) {
 
 func TestMoveFileGroupMovesOrphanWAL(t *testing.T) {
 	dir := t.TempDir()
-	src := filepath.Join(dir, "nestworth.db")
+	src := filepath.Join(dir, "nestsaldo.db")
 	if err := os.WriteFile(src+"-wal", []byte("wal"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +214,7 @@ func TestMoveFileGroupMovesOrphanWAL(t *testing.T) {
 	if !GroupExists(src) {
 		t.Fatal("orphan sidecars should count as a live group")
 	}
-	dest := filepath.Join(dir, "nestworth.db.pre-restore-orphan")
+	dest := filepath.Join(dir, "nestsaldo.db.pre-restore-orphan")
 	if err := MoveFileGroup(src, dest); err != nil {
 		t.Fatal(err)
 	}
@@ -178,11 +231,11 @@ func TestMoveFileGroupMovesOrphanWAL(t *testing.T) {
 
 func TestMoveFileGroupRejectsExistingDestSidecar(t *testing.T) {
 	dir := t.TempDir()
-	src := filepath.Join(dir, "nestworth.db")
+	src := filepath.Join(dir, "nestsaldo.db")
 	if err := os.WriteFile(src, []byte("db"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	dest := filepath.Join(dir, "nestworth.db.pre-restore-2")
+	dest := filepath.Join(dir, "nestsaldo.db.pre-restore-2")
 	if err := os.WriteFile(dest+"-shm", []byte("shm"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -196,8 +249,8 @@ func TestMoveFileGroupRejectsExistingDestSidecar(t *testing.T) {
 
 func TestMoveFileGroupRollsBackWhenSidecarMoveFails(t *testing.T) {
 	dir := t.TempDir()
-	src := filepath.Join(dir, "nestworth.db")
-	dest := filepath.Join(dir, "nestworth.db.pre-restore")
+	src := filepath.Join(dir, "nestsaldo.db")
+	dest := filepath.Join(dir, "nestsaldo.db.pre-restore")
 	if err := os.WriteFile(src, []byte("db"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -224,8 +277,8 @@ func TestMoveFileGroupRollsBackWhenSidecarMoveFails(t *testing.T) {
 
 func TestMoveFileGroupReportsRollbackFailure(t *testing.T) {
 	dir := t.TempDir()
-	src := filepath.Join(dir, "nestworth.db")
-	dest := filepath.Join(dir, "nestworth.db.pre-restore")
+	src := filepath.Join(dir, "nestsaldo.db")
+	dest := filepath.Join(dir, "nestsaldo.db.pre-restore")
 	if err := os.WriteFile(src, []byte("db"), 0o600); err != nil {
 		t.Fatal(err)
 	}

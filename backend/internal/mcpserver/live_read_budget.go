@@ -3,7 +3,7 @@ package mcpserver
 import (
 	"context"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
 )
 
 // Re-query the same live page with a smaller row bound so the authoritative

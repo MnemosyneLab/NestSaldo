@@ -3,8 +3,8 @@ package mcpserver
 import (
 	"context"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/agentcapability"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/version"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/agentcapability"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/version"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -20,7 +20,7 @@ type toolSet struct {
 func newToolSet(instructions string, external bool) *toolSet {
 	set := &toolSet{paging: &pageCodec{key: newBoundedReadCache().key}, Registry: agentcapability.New(instructions), pages: map[string]func(context.Context, []byte, int) (any, error){}}
 	if external {
-		set.server = mcp.NewServer(&mcp.Implementation{Name: version.Name, Version: version.Version}, &mcp.ServerOptions{Instructions: instructions, PageSize: 16})
+		set.server = mcp.NewServer(&mcp.Implementation{Name: serverName, Version: version.Version}, &mcp.ServerOptions{Instructions: instructions, PageSize: 16})
 	}
 	return set
 }

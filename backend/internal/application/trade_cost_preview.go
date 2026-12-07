@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 // ExistingTradeCostPreview adds native cost and realized gain to the ordinary

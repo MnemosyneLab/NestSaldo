@@ -28,7 +28,7 @@ distribution changes, consult the [first-release checklist](docs/release.md).
 - Use synthetic ledgers and explicitly isolated settings and database paths
   for development and QA. Keep user data and generated artifacts out of Git.
   Follow the [native QA recipes](docs/native/qa.md) when checking app behavior.
-- On every Mac, run one Nestworth QA instance at a time. Verify the QA bundle
+- On every Mac, run one NestSaldo QA instance at a time. Verify the QA bundle
   ID, path and process ownership before launch or cleanup. After each case,
   including a failure, retry or interruption, close the run's QA process and
   verify it has exited before the next launch. Preserve unrelated instances.

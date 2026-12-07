@@ -4,11 +4,11 @@ import (
 	"context"
 	"testing"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/account"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/apierror"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/history"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/holding"
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/desktopapi/household"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/account"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apierror"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/history"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/holding"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/household"
 )
 
 func TestPositionTransferFixFromStoredActivityUsesExistingHolding(t *testing.T) {

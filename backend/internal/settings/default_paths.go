@@ -6,12 +6,12 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/MnemosyneLab/NestworthUI/backend/v2/internal/version"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/version"
 )
 
 const (
-	DatabasePathEnv = "NESTWORTHUI_DATABASE_PATH"
-	SettingsPathEnv = "NESTWORTHUI_SETTINGS_PATH"
+	DatabasePathEnv = "NESTSALDO_DATABASE_PATH"
+	SettingsPathEnv = "NESTSALDO_SETTINGS_PATH"
 )
 
 func DefaultStore() (*Store, error) {

@@ -3,8 +3,8 @@ import AppKit
 import Darwin
 import Foundation
 
-let qaID = "com.mnemosynelab.nestworth.qa"
-let ownerKey = "NESTWORTHUI_QA_RUN_OWNER"
+let qaID = "com.mnemosynelab.nestsaldo.qa"
+let ownerKey = "NESTSALDO_QA_RUN_OWNER"
 let args = Array(CommandLine.arguments.dropFirst())
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data(("QA harness: " + message + "\n").utf8))
@@ -40,7 +40,7 @@ func owned(_ process: NSRunningApplication) -> Bool {
     var bytes = [UInt8](repeating: 0, count: size)
     guard sysctl(&query, 3, &bytes, &size, nil, 0) == 0 else { return false }
     let fields = bytes[4..<size].split(separator: 0)
-    return fields.contains { $0.elementsEqual(("--nestworth-qa-owner=" + owner).utf8)
+    return fields.contains { $0.elementsEqual(("--nestsaldo-qa-owner=" + owner).utf8)
                           || $0.elementsEqual((ownerKey + "=" + owner).utf8) }
 }
 func instances() -> [NSRunningApplication] {
@@ -62,7 +62,7 @@ case "launch":
     idle()
     let command = Process()
     command.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-    command.arguments = [app.path] + args.dropFirst(2) + ["--args", "--nestworth-qa-owner=" + owner]
+    command.arguments = [app.path] + args.dropFirst(2) + ["--args", "--nestsaldo-qa-owner=" + owner]
     try command.run()
     command.waitUntilExit()
     guard command.terminationStatus == 0 else { fail("Launch Services returned \(command.terminationStatus)") }

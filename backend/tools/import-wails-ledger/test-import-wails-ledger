@@ -48,7 +48,7 @@ if sys.argv[4] == "release":
     str(wails / "internal/application/wails_import_fixture_test.go"): str(fixture)
 }}))
 PY
-export NESTWORTH_WAILS_IMPORT_FIXTURE="$scratch/wails ledger #fixture?.sqlite"
+export NESTSALDO_WAILS_IMPORT_FIXTURE="$scratch/wails ledger #fixture?.sqlite"
 (
   cd "$wails_root"
   go test -count=1 -overlay "$scratch/overlay.json" ./internal/application -run '^TestProduceNativeImportWailsFixture$' -v

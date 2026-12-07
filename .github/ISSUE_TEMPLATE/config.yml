@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: Report a security vulnerability
-    url: https://github.com/MnemosyneLab/NestworthUI/security/policy
+    url: https://github.com/MnemosyneLab/NestSaldo/security/policy
     about: Read how to contact the maintainers privately before sharing details.
