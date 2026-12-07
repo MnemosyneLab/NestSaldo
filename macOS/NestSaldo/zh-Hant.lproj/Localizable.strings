@@ -968,6 +968,13 @@
 "catalog.ledger.entry.fix" = "更正紀錄";
 "catalog.ledger.entry.repeat" = "重複紀錄";
 "catalog.ledger.entry.kind" = "紀錄類型";
+"catalog.ledger.action.liability_increase" = "增加欠款";
+"catalog.ledger.action.liability_decrease" = "減少欠款";
+"catalog.ledger.action.cash_advance" = "信用卡預借現金";
+"catalog.ledger.action.debt_balance" = "修正欠款餘額";
+"catalog.ledger.entry.transferDirection" = "轉帳方向";
+"catalog.ledger.entry.transfer.outgoing" = "從此帳戶轉出";
+"catalog.ledger.entry.transfer.incoming" = "轉入此帳戶";
 "catalog.ledger.entry.account" = "帳戶";
 "catalog.ledger.entry.fromAccount" = "轉出帳戶";
 "catalog.ledger.entry.toAccount" = "轉入帳戶";

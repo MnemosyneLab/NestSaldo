@@ -968,6 +968,13 @@
 "catalog.ledger.entry.fix" = "Correct Activity";
 "catalog.ledger.entry.repeat" = "Repeat Activity";
 "catalog.ledger.entry.kind" = "Activity type";
+"catalog.ledger.action.liability_increase" = "Increase Debt";
+"catalog.ledger.action.liability_decrease" = "Decrease Debt";
+"catalog.ledger.action.cash_advance" = "Credit Card Cash Advance";
+"catalog.ledger.action.debt_balance" = "Correct Debt Balance";
+"catalog.ledger.entry.transferDirection" = "Transfer Direction";
+"catalog.ledger.entry.transfer.outgoing" = "Out of This Account";
+"catalog.ledger.entry.transfer.incoming" = "Into This Account";
 "catalog.ledger.entry.account" = "Account";
 "catalog.ledger.entry.fromAccount" = "From account";
 "catalog.ledger.entry.toAccount" = "To account";

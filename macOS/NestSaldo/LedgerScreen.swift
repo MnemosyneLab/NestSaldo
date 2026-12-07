@@ -126,6 +126,7 @@ struct LedgerScreen: View {
     @State private var detailFailed = false
     @State private var detailRevision = 0
     @State private var editor: Editor?
+    @State private var posting: LedgerPostingRequest?
     @State private var reversal: Reversal?
     @State private var investmentAmendment: InvestmentAmendment?
     private struct FilterDraft {
@@ -168,6 +169,14 @@ struct LedgerScreen: View {
                                           suggestedKind: request.suggestedKind, intent: request.intent, strings: strings) {
                             editor = nil
                             afterWrite($0)
+                        }
+                    }
+                }
+                .sheet(item: $posting) { request in
+                    if let options {
+                        LedgerPostingEditor(paths: paths, options: options, request: request, strings: strings) { id in
+                            posting = nil
+                            afterWrite(id)
                         }
                     }
                 }
@@ -255,13 +264,15 @@ struct LedgerScreen: View {
     }
 
     private var addButton: some View {
-        Button {
-            editor = Editor(accountID: navigation.accountID, suggestedKind: nil, intent: .record)
-        } label: {
-            PageActionLabel(title: strings.ledger("entry.record"), symbol: "plus")
+        let actions = options.map {
+            LedgerPostingAction.available(in: $0, accountID: navigation.accountID, instrumentID: navigation.instrumentID)
+        } ?? []
+        return PageActionMenu(title: strings.ledger("entry.record"), symbol: "plus") {
+            LedgerPostingMenu(actions: actions, strings: strings, identifierPrefix: "ledger-post-") {
+                posting = LedgerPostingRequest(accountID: navigation.accountID, instrumentID: navigation.instrumentID, action: $0)
+            }
         }
-        .help(strings.ledger("entry.record"))
-        .disabled(options == nil)
+        .disabled(actions.isEmpty)
         .accessibilityIdentifier("ledger-new")
     }
 

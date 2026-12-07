@@ -855,9 +855,14 @@ final class OverviewUITests: XCTestCase {
 
         toggleFixture(app)
         app.buttons["sidebar-transactions"].click()
-        let record = app.buttons["ledger-new"]
+        let record = app.descendants(matching: .any)["ledger-new"].firstMatch
         XCTAssertTrue(record.wait(for: \.isEnabled, toEqual: true, timeout: 8))
         record.click()
+        let moneyInLabel = localized.localizedString(forKey: "catalog.ledger.kind.money_added", value: nil, table: nil)
+        let moneyIn = app.menuItems.matching(NSPredicate(format: "identifier == %@ OR label == %@",
+                                                         "ledger-post-money_added", moneyInLabel)).firstMatch
+        XCTAssertTrue(moneyIn.waitForExistence(timeout: 5))
+        moneyIn.click()
         let second = app.descendants(matching: .any)["ledger-entry-time-second"]
         XCTAssertTrue(second.waitForExistence(timeout: 8))
         if !second.isHittable {
@@ -871,6 +876,67 @@ final class OverviewUITests: XCTestCase {
         try checkSecondsStayFocused(app, prefix: "ledger-entry-time")
         app.buttons["ledger-entry-cancel"].click()
         XCTAssertTrue(second.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testAccountAndLedgerRecordMenusOpenTheCorrectEditors() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+
+        func choose(_ item: String, label: String, from menu: String) {
+            let trigger = app.descendants(matching: .any)[menu].firstMatch
+            XCTAssertTrue(trigger.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+            trigger.click()
+            let action = app.menuItems.matching(NSPredicate(format: "identifier == %@ OR label == %@", item, label)).firstMatch
+            XCTAssertTrue(action.waitForExistence(timeout: 5))
+            action.click()
+        }
+
+        func save(_ value: String, expectedBalance: String, in form: XCUIElement) {
+            let amount = app.textFields["ledger-entry-amount"]
+            XCTAssertTrue(amount.waitForExistence(timeout: 5))
+            amount.click()
+            amount.typeText(value)
+            app.buttons["ledger-entry-preview"].click()
+            let review = app.descendants(matching: .any)["ledger-entry-review"].firstMatch
+            XCTAssertTrue(review.waitForExistence(timeout: 5))
+            let balance = review.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", expectedBalance)).firstMatch
+            XCTAssertTrue(balance.exists)
+            app.buttons["ledger-entry-confirm"].click()
+            XCTAssertTrue(form.waitForNonExistence(timeout: 5))
+        }
+
+        app.buttons["sidebar-accounts"].click()
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                    "account-row-", "Credit card")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 8))
+        card.click()
+        choose("account-post-card_purchase", label: "Credit card purchase", from: "account-record-activity")
+        let purchase = app.descendants(matching: .any)["ledger-entry-kind"].firstMatch
+        XCTAssertTrue(purchase.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Credit card purchase"].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["Credit card"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["ledger-entry-account"].exists)
+        save("0.1234", expectedBalance: "−US$\u{00A0}1.1234", in: purchase)
+
+        app.buttons["sidebar-transactions"].click()
+        choose("ledger-post-card_refund", label: "Credit card refund", from: "ledger-new")
+        let refund = app.descendants(matching: .any)["ledger-entry-kind"].firstMatch
+        XCTAssertTrue(refund.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Credit card refund"].firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any)["ledger-entry-account"].firstMatch.exists)
+        save("0.0123", expectedBalance: "−US$\u{00A0}1.1111", in: refund)
+        let detail = app.descendants(matching: .any)["ledger-detail"].firstMatch
+        XCTAssertTrue(detail.waitForExistence(timeout: 8))
+
+        for (action, label) in [("transfer", "Position Transfer"), ("adjust", "Adjust Quantity")] {
+            choose("ledger-post-" + action, label: label, from: "ledger-new")
+            let position = app.descendants(matching: .any)["investment-entry-operation"].firstMatch
+            XCTAssertTrue(position.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.descendants(matching: .any)["investment-entry-holding"].firstMatch.exists)
+            app.buttons["investment-entry-cancel"].click()
+            XCTAssertTrue(position.waitForNonExistence(timeout: 5))
+        }
     }
 
     @MainActor

@@ -143,10 +143,16 @@ struct InvestmentEntryEditor: View {
     }
 
     private var operations: [InvestmentEntryOperation] {
-        InvestmentEntryOperation.allCases.filter {
-            options.commandKinds.contains($0.command) && (correction == nil || $0 == correction?.operation)
-                && (accountAction == nil || $0 == accountAction)
+        if let correction {
+            return InvestmentEntryOperation.allCases.filter {
+                options.commandKinds.contains($0.command) && $0 == correction.operation
+            }
         }
+        if reconciliation != nil, let accountAction { return [accountAction] }
+        let available = Set(sourceAccounts.flatMap {
+            Self.accountActions($0.account, options: options, instrumentID: instrumentID, holdingID: holdingID)
+        })
+        return InvestmentEntryOperation.allCases.filter { available.contains($0) && (accountAction == nil || $0 == accountAction) }
     }
 
     static func isInvestmentAccount(_ account: LedgerAccount) -> Bool {
@@ -157,23 +163,29 @@ struct InvestmentEntryEditor: View {
         instrument.managedProductId == nil && instrument.quoteCurrency.map(options.currencies.contains) == true
     }
 
-    static func accountActions(_ account: LedgerAccount, options: LedgerFormContext) -> [InvestmentEntryOperation] {
+    static func accountActions(_ account: LedgerAccount, options: LedgerFormContext,
+                               instrumentID: String? = nil, holdingID: String? = nil) -> [InvestmentEntryOperation] {
         guard !account.archived, isInvestmentAccount(account) else { return [] }
         let tradable = Set((options.instruments ?? []).filter {
-            $0.archived == false && isRecordableInstrument($0, options: options)
+            $0.archived == false && (instrumentID == nil || $0.id == instrumentID) && isRecordableInstrument($0, options: options)
         }.map(\.id))
         let holdings = (options.holdings ?? []).filter {
-            $0.accountId == account.id && $0.archivedAt == nil && $0.managedProductId == nil && tradable.contains($0.instrumentId)
+            $0.accountId == account.id && (holdingID == nil || $0.id == holdingID) &&
+                $0.archivedAt == nil && $0.managedProductId == nil && tradable.contains($0.instrumentId)
         }
         let heldInstruments = Set(holdings.map(\.instrumentId))
-        return [.buy, .sell, .dividend, .existing].filter { operation in
+        let positiveHoldings = holdings.contains { MoneyText.direction(of: $0.quantity) > 0 }
+        return InvestmentEntryOperation.allCases.filter { operation in
             guard options.commandKinds.contains(operation.command) else { return false }
             switch operation {
-            case .buy: return !tradable.isEmpty
-            case .sell: return holdings.contains { MoneyText.direction(of: $0.quantity) > 0 }
-            case .dividend: return !holdings.isEmpty
-            case .existing: return !tradable.subtracting(heldInstruments).isEmpty
-            default: return false
+            case .buy: return holdingID == nil ? !tradable.isEmpty : !holdings.isEmpty
+            case .sell: return positiveHoldings
+            case .dividend, .adjust: return !holdings.isEmpty
+            case .existing: return holdingID == nil && !tradable.subtracting(heldInstruments).isEmpty
+            case .transfer:
+                return positiveHoldings && options.accounts.contains {
+                    $0.id != account.id && !$0.account.archived && isInvestmentAccount($0.account)
+                }
             }
         }
     }
@@ -189,15 +201,21 @@ struct InvestmentEntryEditor: View {
         return options.accounts.filter { record in
             let account = record.account
             return (!account.archived || retained.contains(account.id)) &&
-                Self.isInvestmentAccount(account) && (accountAction == nil || account.id == accountID)
+                Self.isInvestmentAccount(account)
         }
+    }
+
+    private var sourceAccounts: [LedgerAccountRecord] {
+        guard correction == nil, let accountID else { return eligibleAccounts }
+        return eligibleAccounts.filter { $0.id == accountID }
     }
 
     private var eligibleInstruments: [LedgerFormContext.Instrument] {
         (options.instruments ?? []).filter { instrument in
             let retained = correction != nil && instrument.id == instrumentID
             guard instrument.archived == false || retained else { return false }
-            return Self.isRecordableInstrument(instrument, options: options)
+            return (correction != nil || instrumentID == nil || instrument.id == instrumentID) &&
+                Self.isRecordableInstrument(instrument, options: options)
         }
     }
 
@@ -221,8 +239,11 @@ struct InvestmentEntryEditor: View {
 
     private var holdingOptions: [LedgerFormContext.Holding] {
         let removesQuantity = draft.operation == .sell || draft.operation == .transfer || (draft.operation == .adjust && !draft.adding)
-        guard correction == nil && removesQuantity else { return eligibleHoldings }
-        return eligibleHoldings.filter { MoneyText.direction(of: $0.quantity) > 0 }
+        let sources = Set(sourceAccounts.map(\.id))
+        return eligibleHoldings.filter {
+            sources.contains($0.accountId) && (correction != nil || holdingID == nil || $0.id == holdingID) &&
+                (correction != nil || !removesQuantity || MoneyText.direction(of: $0.quantity) > 0)
+        }
     }
 
     private var selection: LedgerFormContext.Holding? {
@@ -314,7 +335,7 @@ struct InvestmentEntryEditor: View {
     private var form: some View {
         ResponsiveFormRows {
             VStack(alignment: .leading, spacing: 12) {
-                if operations.isEmpty || eligibleAccounts.isEmpty {
+                if operations.isEmpty || sourceAccounts.isEmpty {
                     Text(strings.ledger("entry.noEligibleAccounts")).foregroundStyle(.secondary)
                 } else {
                     row(.operation) {
@@ -352,7 +373,7 @@ struct InvestmentEntryEditor: View {
         VStack(alignment: .leading, spacing: 9) {
             if draft.operation.choosesInstrument {
                 entity(draft.operation.isTrade ? strings.investment("entry.settlementAccount") : strings.ledger("entry.account"),
-                       options: accountOptions(eligibleAccounts), selection: Binding(
+                       options: accountOptions(sourceAccounts), selection: Binding(
                            get: { draft.accountID },
                            set: { id in
                                draft.accountID = id
@@ -522,11 +543,22 @@ struct InvestmentEntryEditor: View {
     private func entity(_ title: String, options: [EntitySearchOption], selection: Binding<String?>,
                         field: Field, id: String) -> some View {
         row(field) {
-            LabeledContent(title) {
-                EntitySearchPicker(title: title, options: options, selection: selection, strings: strings,
-                                   accessibilityID: id)
-                    .focused($focus, equals: field)
-                    .disabled(options.isEmpty)
+            let lock: String? = switch field {
+            case .account: accountID
+            case .instrument: instrumentID
+            case .holding: holdingID
+            default: nil
+            }
+            if correction == nil, let lock, let option = options.first(where: { $0.id == lock }) {
+                LabeledContent(title, value: option.title)
+                    .accessibilityIdentifier(id)
+            } else {
+                LabeledContent(title) {
+                    EntitySearchPicker(title: title, options: options, selection: selection, strings: strings,
+                                       accessibilityID: id)
+                        .focused($focus, equals: field)
+                        .disabled(options.isEmpty)
+                }
             }
         }
     }
@@ -576,7 +608,7 @@ struct InvestmentEntryEditor: View {
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("investment-entry-preview")
-                    .disabled(work != nil || operations.isEmpty || eligibleAccounts.isEmpty)
+                    .disabled(work != nil || operations.isEmpty || sourceAccounts.isEmpty)
             } else {
                 Button(strings.ledger(uncertain ? "entry.retryConfirm" : "entry.confirm"), action: confirm)
                     .buttonStyle(.borderedProminent)
@@ -695,8 +727,8 @@ struct InvestmentEntryEditor: View {
     private func completeSelection() {
         guard correction == nil else { return }
         if !operations.contains(draft.operation), let operation = operations.first { draft.operation = operation }
-        if !eligibleAccounts.contains(where: { $0.account.id == draft.accountID }) {
-            draft.accountID = eligibleAccounts.count == 1 ? eligibleAccounts.first?.account.id : nil
+        if !sourceAccounts.contains(where: { $0.account.id == draft.accountID }) {
+            draft.accountID = sourceAccounts.count == 1 ? sourceAccounts.first?.account.id : nil
         }
         if draft.operation.choosesInstrument {
             if !instrumentOptions.contains(where: { $0.id == draft.instrumentID }) {
@@ -743,7 +775,7 @@ struct InvestmentEntryEditor: View {
     private func makeCommand() -> LedgerChangeRequest? {
         let operation = draft.operation
         guard operations.contains(operation) else { return nil }
-        if operation.choosesInstrument && !eligibleAccounts.contains(where: { $0.account.id == draft.accountID }) {
+        if operation.choosesInstrument && !sourceAccounts.contains(where: { $0.account.id == draft.accountID }) {
             show(strings.ledger("entry.requiredAccount"), at: .account)
             return nil
         }
@@ -793,6 +825,12 @@ struct InvestmentEntryEditor: View {
             request.instrumentId = instrument.id
             if operation == .sell {
                 request.holdingId = selection?.id
+            } else if let holdingID, correction == nil {
+                guard eligibleHoldings.contains(where: { $0.id == holdingID }) else {
+                    show(strings.investment("entry.selectHolding"), at: .instrument)
+                    return nil
+                }
+                request.holdingId = holdingID
             } else if correction != nil {
                 let matches = eligibleHoldings.filter { $0.accountId == draft.accountID && $0.instrumentId == instrument.id }
                 guard let holding = matches.first(where: { $0.id == correction?.draft.holdingId }) ?? matches.first else {

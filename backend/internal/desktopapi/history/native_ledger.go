@@ -179,7 +179,10 @@ func (s *Service) LedgerDetail(ctx context.Context, rawID string) (LedgerDetailD
 		value := reversedBy.String()
 		result.ReversedByID = &value
 	}
-	draft := nativeChangeDraft(activity)
+	draft, err := s.nativeAmendmentDraft(ctx, activity)
+	if err != nil {
+		return LedgerDetailDTO{}, apierror.Wrap(err)
+	}
 	if canAmend && draft != nil {
 		result.UndoEligible, result.FixEligible, result.FixDraft = true, true, draft
 	}
@@ -190,4 +193,25 @@ func (s *Service) LedgerDetail(ctx context.Context, rawID string) (LedgerDetailD
 		result.RepeatIneligibleReason = status
 	}
 	return result, nil
+}
+
+// Older ledgers can contain card reasons on other liabilities. Keep those
+// rows readable without offering a native edit that cannot pass validation.
+func (s *Service) nativeAmendmentDraft(ctx context.Context, activity domain.Activity) (*ChangeCommandRequest, error) {
+	draft := nativeChangeDraft(activity)
+	if draft == nil || !isCardReason(draft.Reason) {
+		return draft, nil
+	}
+	cardType := domain.TypeCreditCard
+	records, err := s.app.ListAccounts(ctx, domain.AccountFilter{AccountType: &cardType})
+	if err != nil {
+		return nil, err
+	}
+	for _, record := range records {
+		card := record.Account
+		if card.ID.String() == draft.AccountID && card.TrackingMode == domain.TrackingBalance && card.IsLiability() {
+			return draft, nil
+		}
+	}
+	return nil, nil
 }

@@ -968,6 +968,13 @@
 "catalog.ledger.entry.fix" = "記録を訂正";
 "catalog.ledger.entry.repeat" = "同じ内容を記録";
 "catalog.ledger.entry.kind" = "記録の種類";
+"catalog.ledger.action.liability_increase" = "債務を増やす";
+"catalog.ledger.action.liability_decrease" = "債務を減らす";
+"catalog.ledger.action.cash_advance" = "クレジットカードのキャッシング";
+"catalog.ledger.action.debt_balance" = "債務残高を修正";
+"catalog.ledger.entry.transferDirection" = "振替方向";
+"catalog.ledger.entry.transfer.outgoing" = "この口座から出金";
+"catalog.ledger.entry.transfer.incoming" = "この口座へ入金";
 "catalog.ledger.entry.account" = "口座";
 "catalog.ledger.entry.fromAccount" = "送金元口座";
 "catalog.ledger.entry.toAccount" = "送金先口座";

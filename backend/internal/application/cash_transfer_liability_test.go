@@ -14,6 +14,11 @@ import (
 
 func cashTransferLiabilityFixture(t *testing.T) (*Service, *sqlite.DB, domain.HouseholdID, domain.AccountID, domain.AccountID, domain.AccountID, domain.AccountID) {
 	t.Helper()
+	return cashTransferLiabilityFixtureWithDebt(t, "loan")
+}
+
+func cashTransferLiabilityFixtureWithDebt(t *testing.T, debtType string) (*Service, *sqlite.DB, domain.HouseholdID, domain.AccountID, domain.AccountID, domain.AccountID, domain.AccountID) {
+	t.Helper()
 	ctx, s, _, db, boot, _ := historicalInsertionFixture(t)
 	create := func(name, kind, role, amount string) domain.AccountID {
 		t.Helper()
@@ -25,7 +30,7 @@ func cashTransferLiabilityFixture(t *testing.T) (*Service, *sqlite.DB, domain.Ho
 	}
 	bank := create("Synthetic Bank", "bank_account", "asset", "1000")
 	savings := create("Synthetic Savings", "bank_account", "asset", "0")
-	loan := create("Synthetic Loan", "loan", "liability", "500")
+	loan := create("Synthetic Loan", debtType, "liability", "500")
 	otherLoan := create("Synthetic Other Loan", "loan", "liability", "0")
 	if _, err := s.CaptureSyntheticOrigin(ctx, "UTC"); err != nil {
 		t.Fatal(err)

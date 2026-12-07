@@ -5,7 +5,7 @@ import "github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 // Take editable facts from audit evidence. A value update stores an absolute
 // target in the recorded endpoints and a relative change in its effects.
 func nativeChangeDraft(activity domain.Activity) *ChangeCommandRequest {
-	if isCardReason(string(activity.Reason)) || activity.ProductContext != nil ||
+	if activity.ProductContext != nil ||
 		(activity.DividendDetail != nil && activity.Kind != domain.ActivityCashDividend) {
 		return nil
 	}
@@ -18,6 +18,9 @@ func nativeChangeDraft(activity domain.Activity) *ChangeCommandRequest {
 		return domain.ActivityEffect{}
 	}
 	request := ChangeCommandRequest{Note: activity.Note, Reason: string(activity.Reason)}
+	if isCardReason(request.Reason) && activity.Kind != domain.ActivityCashIn && activity.Kind != domain.ActivityCashOut {
+		return nil
+	}
 	switch activity.Kind {
 	case domain.ActivityCashIn, domain.ActivityCashOut:
 		request.Kind = ChangeMoneyAdded
@@ -25,6 +28,18 @@ func nativeChangeDraft(activity domain.Activity) *ChangeCommandRequest {
 			request.Kind = ChangeMoneyRemoved
 		}
 		entry := effect(domain.EffectRoleAmount)
+		if isCardReason(request.Reason) {
+			purchase := activity.Reason == domain.ReasonCardPurchase
+			expectedDirection := domain.EffectRemoved
+			if purchase {
+				expectedDirection = domain.EffectAdded
+			}
+			if purchase != (activity.Kind == domain.ActivityCashIn) || len(activity.Effects) != 1 ||
+				entry.Target != domain.EffectTargetAccountValue || entry.Direction != expectedDirection ||
+				entry.AccountID == nil || entry.Money == nil {
+				return nil
+			}
+		}
 		request.AccountID, request.Amount, request.Currency = cashEffect(entry)
 	case domain.ActivityCashTransfer:
 		request.Kind = ChangeCashTransfer

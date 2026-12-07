@@ -22,9 +22,22 @@ Saved snapshot status and revision are available separately from replayed histor
 
 | Page | Actions |
 | --- | --- |
-| Accounts | Search and filter by ownership, type, institution, group or archive state. Create, edit, archive and restore accounts. The Go account catalog determines the permitted tracking modes and actions. |
-| Ledger Activity | Filter by date, account and type. Review the balance effects before recording cash, transfer, liability and value changes. Eligible records can be reversed, corrected or repeated. Investment entries and their linked effects are also visible here. |
+| Accounts | Search and filter by ownership, type, institution, group or archive state. Create, edit, archive and restore accounts. The Go account catalog determines permitted tracking modes. Record offers actions for the selected account. |
+| Ledger Activity | Filter by date, account and type. Record cash, transfers, liabilities, valuation changes and investment activity. Review the effects before confirming. Eligible records can be reversed, corrected or repeated. |
 | Investment Assets | Browse holdings, the instrument catalog and the portfolio. Inspect instrument history, cost and recorded activity. Record buys, sells, dividends, existing positions, transfers and adjustments through reviewed forms. |
+
+Record uses the same eligibility rules in Accounts and Ledger Activity. An
+account-scoped transfer lets you choose **Into This Account** or **Out of This
+Account**. Manual-value assets support Money In, Money Out, and internal
+transfers alongside valuation updates. Eligible cash accounts support
+borrowing and repayment, with debt principal shown separately from any
+repayment fee.
+
+Use **Credit card purchase** or **Credit card refund** for an ordinary card
+transaction. Enter a positive amount. The preview shows the signed change to
+the card balance. **Credit Card Cash Advance** requires a compatible receiving
+cash account. Card purchases and refunds can be corrected on the original card
+when eligible. For reconciliation, use the balance correction workflow.
 
 For eligible conversions and trades, a saved quote can fill a blank amount
 and shows its reference date and source. The normal preview and confirmation
