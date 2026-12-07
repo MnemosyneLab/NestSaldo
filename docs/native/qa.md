@@ -286,7 +286,7 @@ Accounts and a refund from Ledger Activity, and verifies that Ledger Activity
 opens the investment editor for transfers and quantity adjustments.
 
 ```sh
-qa_run="$(scripts/qa/native-accounts-qa prepare record-parity investment-trades activity-funding)"
+qa_run="$(GOCACHE="$(go env GOCACHE)" scripts/qa/native-accounts-qa prepare record-parity investment-trades activity-funding)"
 scripts/tests/test-native-overview "$qa_run" "$PWD/.build/native-overview" ledger-entry
 ```
 

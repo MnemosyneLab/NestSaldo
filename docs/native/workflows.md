@@ -38,6 +38,8 @@ transaction. Enter a positive amount. The preview shows the signed change to
 the card balance. **Credit Card Cash Advance** requires a compatible receiving
 cash account. Card purchases and refunds can be corrected on the original card
 when eligible. For reconciliation, use the balance correction workflow.
+Eligible legacy card reconciliations recorded as Money In or Money Out can
+be reversed from Ledger Activity.
 
 For eligible conversions and trades, a saved quote can fill a blank amount
 and shows its reference date and source. The normal preview and confirmation

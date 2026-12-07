@@ -39,13 +39,25 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 if [[ "$scope" != sidebar-drag && "$scope" != directory && "$scope" != settings && "$scope" != appearance && "$scope" != composition && "$scope" != date-time && "$scope" != sheet-layout && "$scope" != review-filters && "$scope" != overview-presets && "$scope" != maintenance-scroll ]]; then
-    unit_scope=NestSaldoTests
+    unit_tests=(-only-testing:NestSaldoTests)
     if [[ "$scope" == ledger-entry ]]; then
-        unit_scope=NestSaldoTests/LedgerPageStateTests
+        ledger_suite=NestSaldoTests/LedgerPageStateTests
+        unit_tests=(
+            "-only-testing:$ledger_suite/testResultingBalanceRowsSwitchTogetherAtTheWidestValueBoundary"
+            "-only-testing:$ledger_suite/testRecordMenusShareTheFullLegalAccountMatrix"
+            "-only-testing:$ledger_suite/testPostingActionsRequireEligiblePeersAndLockTheCorrectEndpoint"
+            "-only-testing:$ledger_suite/testNaturalTransferUsesEffectRolesAndPreservesExactMoney"
+            "-only-testing:$ledger_suite/testCardPurchaseAndRefundKeepTheirNarrativesAndSignTheirChangesAndBalances"
+            "-only-testing:$ledger_suite/testLegacyCardReconciliationUsesArchivedAccountContextAndSignedAmounts"
+            "-only-testing:$ledger_suite/testLiabilityValueUpdateDistinguishesDecreaseOverpaymentAndZero"
+            "-only-testing:$ledger_suite/testDirectLiabilityChangeShowsDebtDirectionAndExactSign"
+            "-only-testing:$ledger_suite/testDebtDrawNamesLoanAndReceivingAccountByRole"
+            "-only-testing:$ledger_suite/testDebtPaymentNamesBothAccountsAndKeepsExactFee"
+        )
     elif [[ "$scope" != all ]]; then
-        unit_scope=NestSaldoTests/LocalizationTests
+        unit_tests=(-only-testing:NestSaldoTests/LocalizationTests)
     fi
-    "${xcode[@]}" "-only-testing:$unit_scope" -resultBundlePath "$qa_run/results/unit.xcresult" test-without-building &
+    "${xcode[@]}" "${unit_tests[@]}" -resultBundlePath "$qa_run/results/unit.xcresult" test-without-building &
     runner_pid=$!
     wait "$runner_pid"
     runner_pid=""

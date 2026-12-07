@@ -126,6 +126,44 @@ func TestNativeLedgerReadsExistingCardPurchaseFromTheLegacyEntryPath(t *testing.
 	}
 }
 
+func TestNativeLedgerLegacyCardReconciliationCanUndoWithoutOfferingFix(t *testing.T) {
+	for _, kind := range []history.ChangeCommandKind{history.ChangeMoneyAdded, history.ChangeMoneyRemoved} {
+		t.Run(string(kind), func(t *testing.T) {
+			ctx := t.Context()
+			fx := newFixture(t)
+			stamp := nativeLedgerStart(t, fx)
+			if kind == history.ChangeMoneyRemoved {
+				if _, err := fx.service.RecordChange(ctx, history.ChangeCommandRequest{
+					Kind: history.ChangeValueUpdate, AccountID: fx.cardID, NewValue: "10",
+					NewValueCurrency: "USD", Reason: "reconciliation", EffectiveAt: stamp,
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			command := history.ChangeCommandRequest{Kind: kind, AccountID: fx.cardID, Amount: "3.4567",
+				Currency: "USD", Reason: "reconciliation", EffectiveAt: stamp}
+			legacy, err := fx.service.RecordChange(ctx, command)
+			if err != nil {
+				t.Fatal(err)
+			}
+			detail, err := fx.service.LedgerDetail(ctx, legacy.Activity.ID)
+			if err != nil || detail.Reason != "reconciliation" || !detail.UndoEligible ||
+				detail.FixEligible || detail.FixDraft != nil || detail.RepeatEligible || detail.RepeatDraft != nil {
+				t.Fatalf("legacy card reconciliation detail: %+v, %v", detail, err)
+			}
+			_, err = fx.service.PreviewLedgerChange(ctx, history.LedgerPreviewRequest{
+				Operation: "fix", ActivityID: legacy.Activity.ID, Command: &command,
+			})
+			assertNativeLedgerError(t, err, "cannot_fix_change", "activityId")
+			undo := nativeLedgerPreview(t, fx, history.LedgerPreviewRequest{Operation: "undo", ActivityID: legacy.Activity.ID})
+			reversed := nativeLedgerConfirm(t, fx, undo.PlanID)
+			if reversed.Activity.ReversesActivityID == nil || *reversed.Activity.ReversesActivityID != legacy.Activity.ID {
+				t.Fatalf("legacy reconciliation reversal: %+v", reversed.Activity)
+			}
+		})
+	}
+}
+
 func TestNativeLedgerRejectsMisleadingCardCommands(t *testing.T) {
 	ctx := t.Context()
 	fx := newFixture(t)

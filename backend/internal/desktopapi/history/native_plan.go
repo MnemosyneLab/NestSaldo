@@ -172,12 +172,15 @@ func (s *Service) ensureNativeSource(ctx context.Context, id domain.ActivityID, 
 	if err != nil {
 		return err
 	}
-	draft, err := s.nativeAmendmentDraft(ctx, activity)
+	draft, undoOnly, err := s.nativeAmendmentDraft(ctx, activity)
 	if err != nil {
 		return err
 	}
 	if draft == nil {
 		return &domain.Error{Code: domain.ErrValidation, Field: "activityId", Message: "this activity is unavailable for amendment"}
+	}
+	if replacement != nil && undoOnly {
+		return &domain.Error{Code: domain.ErrCannotFixChange, Field: "activityId", Message: "use a balance correction to reconcile the card again"}
 	}
 	if replacement != nil && (isCardReason(draft.Reason) || isCardReason(replacement.Reason)) &&
 		(replacement.Kind != draft.Kind || replacement.Reason != draft.Reason || replacement.AccountID != draft.AccountID) {
