@@ -98,7 +98,6 @@ struct FinancialChartDataTable: View {
     var amountHeading: String? = nil
     var dataColumns: [ChartDataColumn] = []
     var colorBySign: (FinancialChartRow) -> Bool = { _ in false }
-    var expandsToFit = true
     var canCopyData: () -> Bool = { true }
     @State private var selectedID: String?
 
@@ -118,7 +117,7 @@ struct FinancialChartDataTable: View {
             .init(column.title, numeric: true, wideOnly: true, text: { column.values[$0.id] ?? strings.text(.notAvailableMark) })
         } + [.init(quality, text: { strings.text($0.state.label) })]
 
-        LedgerDataTable(rows: rows, columns: columns, selection: selection, expandsToFit: expandsToFit,
+        LedgerDataTable(rows: rows, columns: columns, selection: selection,
                         accessibilityID: "chart-data-table", rowIdentifier: { "chart-row-" + $0.id })
             .chartDataCopy(strings, canCopy: canCopyData) {
                 let selectedRows = rows.filter { $0.id == selection.wrappedValue }

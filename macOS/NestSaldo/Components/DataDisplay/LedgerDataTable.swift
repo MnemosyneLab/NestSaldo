@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct LedgerDataCell {
@@ -38,13 +39,19 @@ struct LedgerDataTable<Row: Identifiable>: View {
     let rows: [Row]
     let columns: [LedgerDataColumn<Row>]
     var selection: Binding<Row.ID?>? = nil
-    var expandsToFit = true
     let accessibilityID: String
     var rowIdentifier: ((Row) -> String)? = nil
     var openRow: ((Row) -> Void)? = nil
 
     @State private var selectedID: Row.ID?
     @State private var wide = false
+    @State private var measurement: TableMeasurement?
+
+    private var tableHeight: CGFloat {
+        let estimated = CGFloat(rows.count * 24 + 36)
+        guard let measurement, measurement.rowCount == rows.count else { return estimated }
+        return max(estimated, measurement.height)
+    }
 
     var body: some View {
         let visibleColumns = columns.enumerated().filter { wide || !$0.element.wideOnly }
@@ -58,10 +65,9 @@ struct LedgerDataTable<Row: Identifiable>: View {
         }
         .tableStyle(.inset)
         .alternatingRowBackgrounds(.enabled)
-        // A full-height table uses the native row stride plus its header and insets.
-        .frame(height: expandsToFit ? CGFloat(rows.count * 24 + 36) : min(240, CGFloat(rows.count * 26 + 32)))
+        .frame(height: tableHeight)
         .scrollBounceBehavior(.basedOnSize, axes: .vertical)
-        .scrollIndicators(expandsToFit ? .hidden : .automatic, axes: .vertical)
+        .scrollIndicators(.hidden, axes: .vertical)
         .onGeometryChange(for: Bool.self) { $0.size.width >= 590 } action: { wide = $0 }
         .accessibilityIdentifier(accessibilityID)
     }
@@ -76,6 +82,16 @@ struct LedgerDataTable<Row: Identifiable>: View {
             .frame(maxWidth: .infinity, alignment: column.numeric ? .trailing : .leading)
             .financialValueTone(value.tone)
             .help(value.help ?? value.value)
+            .background {
+                // The cell is hosted inside this table's AppKit scroll view.
+                if leading, row.id == rows.first?.id {
+                    PageScrollingTable(rowCount: rows.count) { measured in
+                        if measurement != measured { measurement = measured }
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
         if leading, let openRow {
             Button { openRow(row) } label: {
                 HStack(spacing: 5) {
@@ -92,6 +108,65 @@ struct LedgerDataTable<Row: Identifiable>: View {
             text.accessibilityIdentifier(identifier)
         } else {
             text
+        }
+    }
+}
+
+private struct TableMeasurement: Equatable {
+    let rowCount: Int
+    let height: CGFloat
+}
+
+// Native tables manage their own scroll indicators. Configure the inner view
+// directly and provide enough height for the rows and any horizontal scroller.
+private struct PageScrollingTable: NSViewRepresentable {
+    let rowCount: Int
+    let measure: (TableMeasurement) -> Void
+
+    func makeNSView(context: Context) -> Marker { Marker() }
+
+    func updateNSView(_ view: Marker, context: Context) {
+        view.rowCount = rowCount
+        view.measure = measure
+        view.scheduleConfiguration()
+    }
+
+    final class Marker: NSView {
+        var rowCount = 0
+        var measure: ((TableMeasurement) -> Void)?
+        private var configurationScheduled = false
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            scheduleConfiguration()
+        }
+
+        override func layout() {
+            super.layout()
+            scheduleConfiguration()
+        }
+
+        func scheduleConfiguration() {
+            guard !configurationScheduled else { return }
+            configurationScheduled = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.configurationScheduled = false
+                self.configureTable()
+            }
+        }
+
+        private func configureTable() {
+            var ancestor = superview
+            while let view = ancestor, !(view is NSTableView) { ancestor = view.superview }
+            guard let table = ancestor as? NSTableView, let scroll = table.enclosingScrollView else { return }
+            if scroll.hasVerticalScroller { scroll.hasVerticalScroller = false }
+            if scroll.verticalScrollElasticity != .none { scroll.verticalScrollElasticity = .none }
+            guard rowCount > 0, table.numberOfRows == rowCount else { return }
+            let rowsHeight = table.rect(ofRow: rowCount - 1).maxY
+            let chrome = max(table.headerView?.frame.height ?? 0, scroll.bounds.height - scroll.contentView.bounds.height)
+            let height = ceil(rowsHeight + chrome + table.intercellSpacing.height + scroll.contentInsets.bottom)
+            measure?(.init(rowCount: rowCount, height: height))
         }
     }
 }

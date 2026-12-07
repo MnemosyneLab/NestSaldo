@@ -53,6 +53,7 @@ struct CompositionTable: View {
     let selection: String?
     var accessibilityPrefix = "overview-composition"
     var categoryArtwork: ((String) -> EntityIcon.Artwork)? = nil
+    var showsCategoryDots = true
     @Environment(\.themePalette) private var palette
 
     private struct RowBounds: PreferenceKey {
@@ -168,10 +169,12 @@ struct CompositionTable: View {
 
     private func category(_ row: FinancialChartRow, color: Color?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
-            if let color {
-                Circle().fill(color).frame(width: 8, height: 8).accessibilityHidden(true)
-            } else {
-                Circle().strokeBorder(.secondary, lineWidth: 1).frame(width: 8, height: 8).accessibilityHidden(true)
+            if showsCategoryDots {
+                if let color {
+                    Circle().fill(color).frame(width: 8, height: 8).accessibilityHidden(true)
+                } else {
+                    Circle().strokeBorder(.secondary, lineWidth: 1).frame(width: 8, height: 8).accessibilityHidden(true)
+                }
             }
             if let categoryArtwork {
                 EntityIcon(artwork: categoryArtwork(row.id), size: 18)

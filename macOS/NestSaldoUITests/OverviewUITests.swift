@@ -134,6 +134,7 @@ final class OverviewUITests: XCTestCase {
         expandOverviewSection(app, "overview-allocation-paths")
         let paths = app.descendants(matching: .any)["overview-allocation-path-table"].firstMatch
         XCTAssertTrue(paths.waitForExistence(timeout: 5))
+        assertNoTableVerticalScroller(paths, in: app.scrollViews["overview-scroll"])
         for heading in ["Account", "Asset class", "Institution", "Amount"] {
             XCTAssertTrue(paths.buttons[heading].exists, "Missing account paths column: \(heading)")
         }
@@ -211,16 +212,11 @@ final class OverviewUITests: XCTestCase {
         assertTrendDays(app, match: evidence.trend)
 
         let scroller = app.scrollViews["overview-scroll"]
-        let toggle = app.disclosureTriangles["chart-data-toggle"]
-        for _ in 0..<8 where !toggle.isHittable {
-            scroller.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.78))
-                .scroll(byDeltaX: 0, deltaY: -240)
-        }
-        XCTAssertTrue(toggle.isHittable)
-        toggle.click()
+        expandOverviewSection(app, "chart-data-toggle")
 
         let table = scroller.descendants(matching: .any)["chart-data-table"].firstMatch
         XCTAssertTrue(table.waitForExistence(timeout: 5))
+        assertNoTableVerticalScroller(table, in: scroller)
         let firstRow = table.staticTexts["chart-row-\(oldest)"]
         let lastRow = table.staticTexts["chart-row-\(try XCTUnwrap(dates.last))"]
         let copyButton = scroller.buttons["chart-copy-data"]
@@ -237,6 +233,20 @@ final class OverviewUITests: XCTestCase {
         }
         XCTAssertTrue(copyButton.isHittable)
         XCTAssertTrue(lastRow.isHittable)
+    }
+
+    @MainActor
+    private func assertNoTableVerticalScroller(_ table: XCUIElement, in page: XCUIElement,
+                                               file: StaticString = #filePath, line: UInt = #line) {
+        let host = page.scrollViews.containing(.any, identifier: table.identifier).firstMatch
+        let noVerticalScroller = NSPredicate { _, _ in
+            !host.exists || !host.scrollBars.allElementsBoundByIndex.contains { bar in
+                let frame = bar.frame
+                return frame.height > frame.width
+            }
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: noVerticalScroller, object: nil)],
+                                      timeout: 5), .completed, "The data table has a vertical scroller", file: file, line: line)
     }
 
     @MainActor

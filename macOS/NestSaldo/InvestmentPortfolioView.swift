@@ -111,7 +111,7 @@ struct InvestmentPortfolioView: View {
                     DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsCategories) {
                         CompositionTable(data: .init(rows: rows, strings: strings), plot: .init(rows: rows, side: .assets),
                                          selection: category, accessibilityPrefix: "investment-portfolio-allocation",
-                                         categoryArtwork: DirectoryIcons.instrumentTypeArtwork)
+                                         categoryArtwork: DirectoryIcons.instrumentTypeArtwork, showsCategoryDots: false)
                     }
                     .disclosureIdentifier("investment-portfolio-category-table")
                 }
