@@ -142,7 +142,7 @@ final class SettingsUITests: XCTestCase {
         try pick("decimalSeparator", "catalog.preferences.mark.comma", app)
         try pick("dateFormat", "catalog.preferences.date.day-first", app)
         try pick("timeFormat", "catalog.preferences.time.12h", app)
-        app.buttons["settings-theme-lavender"].click()
+        app.buttons["settings-theme-purple"].click()
         app.buttons["settings-appearance-dark"].click()
         app.buttons["settings-appearance-system"].click()
         app.buttons["settings-appearance-dark"].click()
@@ -172,7 +172,7 @@ final class SettingsUITests: XCTestCase {
             try expect(app.popUpButtons["settings-dateFormat"], label: "catalog.preferences.date.day-first")
             XCTAssertTrue(saveButton.isEnabled)
         }
-        let accent = app.buttons["settings-theme-lavender"]
+        let accent = app.buttons["settings-theme-purple"]
         accent.click()
         XCTAssertTrue(accent.wait(for: \.isSelected, toEqual: true, timeout: 5))
         try save(app)
@@ -183,7 +183,7 @@ final class SettingsUITests: XCTestCase {
         let app = try start()
         defer { app.terminate() }
         XCTAssertTrue(app.buttons["settings-appearance-dark"].isSelected)
-        XCTAssertTrue(app.buttons["settings-theme-lavender"].isSelected)
+        XCTAssertTrue(app.buttons["settings-theme-purple"].isSelected)
         try expect(app.popUpButtons["settings-dateFormat"], label: "catalog.preferences.date.day-first")
         XCTAssertFalse(app.buttons["settings-save"].isEnabled)
     }
@@ -191,7 +191,7 @@ final class SettingsUITests: XCTestCase {
     @MainActor func testSettingsReopensSavedPreferences() throws {
         let app = try start()
         defer { app.terminate() }
-        try expect(app.buttons["settings-theme-lavender"], label: "catalog.preferences.accent.lavender")
+        try expect(app.buttons["settings-theme-purple"], label: "catalog.preferences.accent.purple")
         try expect(app.popUpButtons["settings-groupingSeparator"], label: "catalog.preferences.mark.space")
         try expect(app.popUpButtons["settings-decimalSeparator"], label: "catalog.preferences.mark.comma")
         try expect(app.popUpButtons["settings-dateFormat"], label: "catalog.preferences.date.day-first")

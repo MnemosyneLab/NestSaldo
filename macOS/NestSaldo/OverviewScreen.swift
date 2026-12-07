@@ -373,9 +373,10 @@ struct OverviewScreen: View {
         return SectionPanel {
             VStack(alignment: .leading, spacing: 14) {
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 18) {
-                        metric(.netWorth, valuation.netWorth, id: "net-worth", prominent: true).frame(minWidth: 210)
-                        periodChange(trend).frame(minWidth: 210, alignment: .leading)
+                    HStack(alignment: .top, spacing: 28) {
+                        metric(.netWorth, valuation.netWorth, id: "net-worth", prominent: true)
+                            .fixedSize(horizontal: true, vertical: false)
+                        periodChange(trend)
                     }
                     VStack(alignment: .leading, spacing: 12) {
                         metric(.netWorth, valuation.netWorth, id: "net-worth", prominent: true)

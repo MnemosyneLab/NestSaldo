@@ -491,6 +491,14 @@
 /* Settings preferences */
 "catalog.preferences.aboutDescription" = "一款以本地優先為理念、用於建立和維護個人或家庭資產負債表的財務桌面應用程式。";
 "catalog.preferences.accent" = "顏色主題";
+"catalog.preferences.accent.blue" = "藍色";
+"catalog.preferences.accent.purple" = "紫色";
+"catalog.preferences.accent.pink" = "粉色";
+"catalog.preferences.accent.red" = "紅色";
+"catalog.preferences.accent.orange" = "橙色";
+"catalog.preferences.accent.yellow" = "黃色";
+"catalog.preferences.accent.green" = "綠色";
+"catalog.preferences.accent.gray" = "灰色";
 "catalog.preferences.accent.indigo" = "深靛藍";
 "catalog.preferences.accent.lavender" = "霧紫";
 "catalog.preferences.accent.mint" = "淺薄荷綠";

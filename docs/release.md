@@ -33,7 +33,8 @@ Build the shipping app using the maintained wrapper on Apple silicon:
 ```sh
 set -e
 export GO_EXECUTABLE="$(command -v go)"
-scripts/build/macos-build package
+release_commit="$(git rev-parse HEAD)"
+scripts/build/macos-build package --fresh
 app="$PWD/dist/NestSaldo.app"
 plist="$app/Contents/Info.plist"
 for key in CFBundleIdentifier CFBundleExecutable CFBundleShortVersionString CFBundleVersion LSMinimumSystemVersion; do
@@ -106,17 +107,21 @@ and [notarization guide](https://developer.apple.com/documentation/security/nota
 xcrun notarytool submit "$dmg" --keychain-profile "$NOTARY_PROFILE" --wait
 ```
 
-Once the submission shows **Accepted**, verify the final image and generate
-its checksum:
+Once the submission shows **Accepted**, verify the final image and package
+the Skill from the same release commit. Stage the ZIP alongside the DMG and
+record both checksums:
 
 ```sh
 xcrun stapler staple "$dmg"
 xcrun stapler validate "$dmg"
 hdiutil verify "$dmg"
 codesign --verify --strict --verbose=2 "$dmg"
+skill_zip="$(scripts/build/macos-build package-skill --ref "$release_commit")"
+unzip -t "$skill_zip"
+cp "$skill_zip" "$stage/"
 (
   cd "$stage"
-  shasum -a 256 "$(basename "$dmg")" > SHA256SUMS.txt
+  shasum -a 256 "$(basename "$dmg")" "$(basename "$skill_zip")" > SHA256SUMS.txt
   shasum -a 256 -c SHA256SUMS.txt
 )
 ```
@@ -172,8 +177,10 @@ supporting bridge and GUI checks.
 ## Public artifacts and GO/NO-GO
 
 The proposed GitHub Release assets are
-`NestSaldo-<version>-macOS-arm64.dmg` and `SHA256SUMS.txt` with the final
-DMG hash. Include the supported platforms, signing state, known limitations,
+`NestSaldo-<version>-macOS-arm64.dmg`, `nestsaldo-skill-<VERSION>.zip`, and
+`SHA256SUMS.txt` with hashes for both artifacts. The Skill filename takes its
+version from the committed `skills/nestsaldo/VERSION`. Include the supported
+platforms, signing state, known limitations,
 installation, upgrade, backup and Wails migration links in the release notes.
 The [Wails importer](../backend/tools/import-wails-ledger/README.md) is a
 source-run tool with its own Go prerequisites and verification.

@@ -146,7 +146,7 @@ struct ThemePicker: View {
         let palette = ThemePalette(theme: theme, scheme: active.scheme, increasedContrast: active.increasedContrast)
         return Button { select(theme.rawValue) } label: {
             HStack(spacing: 9) {
-                Circle().fill(palette.series).frame(width: 21, height: 21)
+                Circle().fill(palette.swatch).frame(width: 21, height: 21)
                     .padding(3)
                     .overlay {
                         Circle().strokeBorder(selected ? palette.accent : .clear, lineWidth: 2)
@@ -154,8 +154,8 @@ struct ThemePicker: View {
                     .overlay {
                         if selected {
                             Image(systemName: "checkmark").font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(theme == .system ? palette.primaryText :
-                                    active.increasedContrast ? palette.primaryText : .black)
+                                .foregroundStyle(theme.isLegacy || theme == .system ? palette.primaryText :
+                                    theme == .purple ? .white : .black)
                         }
                     }
                     .accessibilityHidden(true)

@@ -491,6 +491,14 @@
 /* Settings preferences */
 "catalog.preferences.aboutDescription" = "A local-first personal finance desktop application for building and maintaining a personal or household balance sheet.";
 "catalog.preferences.accent" = "Color theme";
+"catalog.preferences.accent.blue" = "Blue";
+"catalog.preferences.accent.purple" = "Purple";
+"catalog.preferences.accent.pink" = "Pink";
+"catalog.preferences.accent.red" = "Red";
+"catalog.preferences.accent.orange" = "Orange";
+"catalog.preferences.accent.yellow" = "Yellow";
+"catalog.preferences.accent.green" = "Green";
+"catalog.preferences.accent.gray" = "Gray";
 "catalog.preferences.accent.indigo" = "Deep Indigo";
 "catalog.preferences.accent.lavender" = "Mist Violet";
 "catalog.preferences.accent.mint" = "Light Mint";

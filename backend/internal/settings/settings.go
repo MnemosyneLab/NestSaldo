@@ -31,6 +31,14 @@ const (
 type Accent string
 
 const (
+	AccentBlue        = Accent("blue")
+	AccentPurple      = Accent("purple")
+	AccentPink        = Accent("pink")
+	AccentRed         = Accent("red")
+	AccentOrange      = Accent("orange")
+	AccentYellow      = Accent("yellow")
+	AccentGreen       = Accent("green")
+	AccentGray        = Accent("gray")
 	AccentIndigo      = Accent("indigo")
 	AccentLavender    = Accent("lavender")
 	AccentMint        = Accent("mint")
@@ -246,8 +254,9 @@ func AllLanguages() []Language {
 
 func AllAccents() []Accent {
 	return []Accent{
+		AccentSystem, AccentBlue, AccentPurple, AccentPink, AccentRed, AccentOrange, AccentYellow, AccentGreen, AccentGray,
 		AccentIndigo, AccentLavender, AccentMint, AccentSky, AccentPeach,
-		AccentSystem, AccentWarmCopper, AccentGlacierBlue,
+		AccentWarmCopper, AccentGlacierBlue,
 	}
 }
 

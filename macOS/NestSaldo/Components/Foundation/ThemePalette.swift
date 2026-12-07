@@ -2,12 +2,13 @@ import AppKit
 import SwiftUI
 
 enum AppTheme: String, CaseIterable, Identifiable {
-    case system, indigo, lavender
+    case system, blue, purple, pink, red, orange, yellow, green, gray
+    case indigo, lavender
     case warmCopper = "warm_copper"
     case glacierBlue = "glacier_blue"
     case mint, sky, peach
 
-    static let choices: [Self] = [.system, .indigo, .lavender, .warmCopper, .glacierBlue, .mint]
+    static let choices: [Self] = [.system, .blue, .purple, .pink, .red, .orange, .yellow, .green, .gray]
 
     var id: String { rawValue }
     var isLegacy: Bool { !Self.choices.contains(self) }
@@ -59,6 +60,8 @@ struct ThemePalette {
         case .mint: return Self.color(0xA8E7B9)
         case .system: return Color(nsColor: .controlAccentColor)
         case .sky, .peach: return controlTint ?? accent
+        case .blue, .purple, .pink, .red, .orange, .yellow, .green, .gray:
+            return Self.color(emphasis.dark)
         }
     }
 
@@ -67,6 +70,23 @@ struct ThemePalette {
         case .system: Color(nsColor: .alternateSelectedControlTextColor)
         case .peach, .sky: .black
         default: increasedContrast && !dark ? .white : .black
+        }
+    }
+
+    var swatch: Color { referenceColor.map(Self.color) ?? series }
+
+    // Solid center samples from the reference, in sRGB and in picker order.
+    private var referenceColor: UInt32? {
+        switch theme {
+        case .blue: 0x027AFF
+        case .purple: 0x953E96
+        case .pink: 0xF74F9F
+        case .red: 0xE0383D
+        case .orange: 0xF7821B
+        case .yellow: 0xFFC724
+        case .green: 0x62BA46
+        case .gray: 0x999898
+        default: nil
         }
     }
 
@@ -83,6 +103,12 @@ struct ThemePalette {
         case .mint: shade = 0x5CBF83
         case .sky: shade = 0x338DEF
         case .peach: shade = 0xDF773C
+        case .blue, .purple, .red: return referenceColor.map(Self.color) ?? accent
+        case .pink: shade = 0xD63782
+        case .orange: shade = 0xC45B00
+        case .yellow: shade = 0xAD7900
+        case .green: shade = 0x448F2E
+        case .gray: shade = 0x838282
         }
         return Self.color(shade)
     }
@@ -103,13 +129,6 @@ struct ThemePalette {
         if theme == .system, !increasedContrast { return Self.color(dark ? 0x182839 : 0xFAFCFB) }
         return dark ? Color(nsColor: .controlBackgroundColor).mix(with: .white, by: 0.035)
             : Color(nsColor: .textBackgroundColor)
-    }
-
-    var sidebarBackdrop: Color {
-        if theme == .system, !increasedContrast {
-            return Self.color(dark ? 0x152538 : 0xDAE8F0).opacity(dark ? 0.66 : 0.44)
-        }
-        return dark ? .black.opacity(0.42) : .clear
     }
 
     func textTone(_ tone: ProductTone) -> Color {
@@ -160,6 +179,14 @@ struct ThemePalette {
     private var emphasis: Shades {
         switch theme {
         case .system: Shades(light: 0x315ACC, dark: 0x95AFFF, highLight: 0x23458F, highDark: 0xBDCEFF)
+        case .blue: Shades(light: 0x005DC1, dark: 0x8ABFFF, highLight: 0x003C82, highDark: 0xC6E0FF)
+        case .purple: Shades(light: 0x833084, dark: 0xDA9BDC, highLight: 0x5F1F60, highDark: 0xF3C7F5)
+        case .pink: Shades(light: 0xAC2866, dark: 0xFFA2CF, highLight: 0x7D1647, highDark: 0xFFC9E5)
+        case .red: Shades(light: 0xB7272C, dark: 0xFF9B9D, highLight: 0x84181C, highDark: 0xFFCACC)
+        case .orange: Shades(light: 0xA74800, dark: 0xFFBC80, highLight: 0x773000, highDark: 0xFFD9B7)
+        case .yellow: Shades(light: 0x805800, dark: 0xFFDA73, highLight: 0x5C3F00, highDark: 0xFFECAC)
+        case .green: Shades(light: 0x337624, dark: 0xA8DF94, highLight: 0x22531A, highDark: 0xD2F2C4)
+        case .gray: Shades(light: 0x606060, dark: 0xC5C4C4, highLight: 0x404040, highDark: 0xEAE9E9)
         case .indigo: Shades(light: 0x545FD0, dark: 0xB8C0FF, highLight: 0x2D206A, highDark: 0xCBCCFF)
         case .lavender: Shades(light: 0x8E50AB, dark: 0xE0B3FA, highLight: 0x522E68, highDark: 0xEECFF9)
         case .warmCopper: Shades(light: 0xAD501F, dark: 0xFFC39C, highLight: 0x6D3217, highDark: 0xFFD2BA)
