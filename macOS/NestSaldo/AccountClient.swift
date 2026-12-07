@@ -21,7 +21,7 @@ struct AccountRecordedValue: Decodable, Sendable {
     let effectiveAt: String
 }
 
-struct LedgerAccountRecord: Decodable, Sendable {
+struct LedgerAccountRecord: Decodable, Identifiable, Sendable {
     let account: LedgerAccount
     let displayIconKey: String
     let usesTypeIcon: Bool?
@@ -29,6 +29,8 @@ struct LedgerAccountRecord: Decodable, Sendable {
     let ownership: [AccountOwnership]
     let latestValue: AccountRecordedValue?
     let institutionName, groupName: String?
+
+    var id: String { account.id }
 }
 
 struct AccountCurrencyValue: Decodable, Sendable {

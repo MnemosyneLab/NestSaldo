@@ -135,7 +135,8 @@ private struct ChecksSessionDetail: View {
     @State private var changes: [ReconciliationChange] = []
     @State private var historyFailed = false
     @State private var selectedAccount: String?
-    @State private var editAccount: LedgerAccount?
+    @State private var editAccount: LedgerAccountRecord?
+    @State private var accountChoices: [String: ReconciliationAccountChoice] = [:]
     @State private var context: AccountFormContext?
     @State private var revision = 0
     @State private var working = false
@@ -152,14 +153,12 @@ private struct ChecksSessionDetail: View {
                             Text(strings.text(.accounts)).font(.headline).accessibilityAddTraits(.isHeader)
                             Spacer(minLength: 6)
                             if accounts.count > 1 {
-                                Picker(strings.text(.accounts), selection: $selectedAccount) {
-                                    ForEach(accounts, id: \.accountId) { account in
-                                        Text(accountLabel(account, among: accounts)).tag(Optional(account.accountId))
-                                    }
-                                }
-                                .labelsHidden()
-                                .frame(maxWidth: 250, alignment: .trailing)
-                                .accessibilityIdentifier("tasks-session-account")
+                                EntitySearchPicker(title: strings.text(.accounts),
+                                                   options: accounts.map(accountOption), selection: $selectedAccount,
+                                                   strings: strings, accessibilityID: "tasks-session-account",
+                                                   searchPrompt: strings.checks("searchAccounts"), allowsClearing: false,
+                                                   optionArtwork: { choice in accountArtwork(choice.id) })
+                                    .frame(maxWidth: 280, alignment: .trailing)
                             }
                         }
                         accountSummary(account, showsName: accounts.count == 1)
@@ -179,9 +178,9 @@ private struct ChecksSessionDetail: View {
             }
         }
         .task(id: revision) { await load() }
-        .sheet(item: $editAccount) { account in
+        .sheet(item: $editAccount) { record in
             if let context {
-                AccountReconciliationSheet(paths: paths, account: account, options: context,
+                AccountReconciliationSheet(paths: paths, record: record, options: context,
                                            strings: strings, initialSessionID: id) {
                     navigation.refresh(.reconciliation)
                     revision += 1
@@ -340,17 +339,26 @@ private struct ChecksSessionDetail: View {
             : item.label
     }
 
-    private func accountLabel(_ account: ReconciliationSession.CheckedAccount,
-                              among accounts: [ReconciliationSession.CheckedAccount]) -> String {
-        let peers = accounts.filter { $0.name == account.name }
-        guard peers.count > 1 else { return account.name }
-        let tracking = account.mode.map { strings.account("tracking." + $0) }
-        return [account.name, tracking, account.currency].compactMap { $0 }.joined(separator: " · ")
+    private func accountOption(_ account: ReconciliationSession.CheckedAccount) -> EntitySearchOption {
+        let choice = accountChoices[account.accountId]
+        let type = choice.map { strings.account("type." + $0.accountType) }
+            ?? account.mode.map { strings.account("tracking." + $0) }
+        let detail = [choice?.institutionName, type, account.currency].compactMap { $0 }.joined(separator: " · ")
+        return EntitySearchOption(id: account.accountId, title: account.name, detail: detail)
+    }
+
+    private func accountArtwork(_ id: String) -> EntityIcon.Artwork {
+        accountChoices[id]?.artwork ?? DirectoryIcons.accountArtwork("", type: "", usesTypeIcon: false)
     }
 
     private func accountSummary(_ account: ReconciliationSession.CheckedAccount, showsName: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            if showsName { Text(account.name).font(.headline) }
+            if showsName {
+                HStack(spacing: 8) {
+                    EntityIcon(artwork: accountArtwork(account.accountId), size: 22)
+                    Text(account.name).font(.headline)
+                }
+            }
             LabeledContent(strings.reconciliation("lastSuccess"),
                            value: account.priorSuccessfulAt.nonempty.map(strings.accountDate) ?? strings.reconciliation("never"))
             Text(strings.reconciliation("counts", strings.count(account.counts.confirmed), strings.count(account.counts.pending),
@@ -360,7 +368,10 @@ private struct ChecksSessionDetail: View {
                 Label(strings.reconciliation("coverage"), systemImage: "exclamationmark.triangle")
             }
             AlternatingRows(account.items ?? []) { item in
-                DetailFactRow(label: itemTitle(item)) { Text(strings.reconciliation("outcome." + item.outcome)) }
+                DetailFactRow(label: itemTitle(item)) {
+                    Text(strings.reconciliation(item.recheckRequired && item.outcome == "pending"
+                                                ? "recheck" : "outcome." + item.outcome))
+                }
             }
         }
     }
@@ -380,6 +391,8 @@ private struct ChecksSessionDetail: View {
             return
         }
 
+        async let choices: [ReconciliationAccountChoice]? = try? AccountService.call(
+            paths, .reconciliation, "account_choices", ReconciliationAccountChoice.Request(includeArchived: true))
         do {
             async let options = AccountClient.options(paths)
             async let links: [ReconciliationLinkRecord] = AccountService.call(paths, .reconciliation, "links", AccountService.ID(id: id))
@@ -391,6 +404,9 @@ private struct ChecksSessionDetail: View {
             historyFailed = false
         } catch {
             if !Task.isCancelled { historyFailed = true }
+        }
+        if let choices = await choices, !Task.isCancelled {
+            accountChoices = Dictionary(uniqueKeysWithValues: choices.map { ($0.id, $0) })
         }
     }
 
@@ -405,7 +421,7 @@ private struct ChecksSessionDetail: View {
             do {
                 async let account = AccountClient.detail(paths, id: id)
                 if context == nil { context = try await AccountClient.options(paths) }
-                editAccount = try await account.record.account
+                editAccount = try await account.record
             } catch {
                 issue = AccountService.error(error, strings: strings)
             }
@@ -419,7 +435,8 @@ struct ChecksReconciliationStart: View {
     let sessions: [ReconciliationSession]
     let didStart: (ReconciliationSession) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var accounts: [LedgerAccountRow]?
+    @State private var accounts: [ReconciliationAccountChoice]?
+    @State private var search = ""
     @State private var selection: Set<String> = []
     @State private var note = ""
     @State private var preview: ReconciliationPreview?
@@ -431,31 +448,63 @@ struct ChecksReconciliationStart: View {
         sessions.contains { $0.status != "completed" && !selection.isDisjoint(with: $0.accountIds ?? []) }
     }
 
+    private func matching(_ accounts: [ReconciliationAccountChoice]) -> [ReconciliationAccountChoice] {
+        let options = accounts.map {
+            EntitySearchOption(id: $0.id, title: $0.name, detail: $0.subtitle(strings))
+        }
+        let visible = Set(EntitySearchOption.matches(search, in: options, locale: strings.locale).map(\.id))
+        return accounts.filter { visible.contains($0.id) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(strings.reconciliation("start")).font(.title2.weight(.semibold))
+            if preview == nil, let accounts, !accounts.isEmpty {
+                TextField(strings.checks("searchAccounts"), text: $search)
+                    .disabled(busy)
+                    .accessibilityIdentifier("tasks-start-search")
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if let preview {
                         Text(strings.checks("startReview")).font(.headline)
                         ForEach(preview.result.accounts ?? [], id: \.accountId) { account in
-                            LabeledContent(account.name, value: account.priorSuccessfulAt.nonempty.map(strings.accountDate)
-                                           ?? strings.reconciliation("never"))
+                            LabeledContent {
+                                Text(account.priorSuccessfulAt.nonempty.map(strings.accountDate) ?? strings.reconciliation("never"))
+                            } label: {
+                                HStack(spacing: 8) {
+                                    EntityIcon(artwork: accounts?.first { $0.id == account.accountId }?.artwork
+                                               ?? DirectoryIcons.accountArtwork("", type: "", usesTypeIcon: false), size: 22)
+                                    Text(account.name)
+                                }
+                            }
                         }
                     } else if let accounts {
                         Text(strings.checks(accounts.isEmpty ? "noEligibleAccounts" : "pickAccounts"))
                             .foregroundStyle(.secondary)
-                        ForEach(accounts) { row in
-                            Toggle(isOn: Binding(get: { selection.contains(row.id) }, set: { selected in
-                                if selected { selection.insert(row.id) } else { selection.remove(row.id) }
-                            })) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(row.account.name)
-                                    Text([row.institutionName, row.account.defaultCurrency].compactMap { $0 }.joined(separator: " · "))
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
+                        if !accounts.isEmpty {
+                            let matches = matching(accounts)
+                            if matches.isEmpty {
+                                ContentUnavailableView.search(text: search)
                             }
-                            .accessibilityIdentifier("tasks-account-choice-" + row.id)
+                            ForEach(matches) { row in
+                                Toggle(isOn: Binding(get: { selection.contains(row.id) }, set: { selected in
+                                    if selected { selection.insert(row.id) } else { selection.remove(row.id) }
+                                })) {
+                                    HStack(spacing: 8) {
+                                        EntityIcon(artwork: row.artwork, size: 24)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(row.name)
+                                            Text(row.subtitle(strings)).font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                }
+                                .toggleStyle(.checkbox)
+                                .disabled(selection.count >= 100 && !selection.contains(row.id))
+                                .accessibilityLabel(row.name)
+                                .accessibilityHint(row.subtitle(strings))
+                                .accessibilityIdentifier("tasks-account-choice-" + row.id)
+                            }
                         }
                         TextField(strings.reconciliation("note"), text: $note)
                             .accessibilityIdentifier("tasks-start-note")
@@ -482,6 +531,10 @@ struct ChecksReconciliationStart: View {
                         .disabled(busy || uncertain)
                 }
                 Spacer()
+                if !selection.isEmpty {
+                    Text(strings.checks("selectedAccounts", strings.count(selection.count)))
+                        .font(.callout).foregroundStyle(.secondary)
+                }
                 if accounts == nil && !busy {
                     Button(strings.text(.retry)) { load() }
                 }
@@ -501,7 +554,10 @@ struct ChecksReconciliationStart: View {
     }
 
     private func load() {
-        run { accounts = try await AccountClient.list(paths, filter: .init()).filter { !$0.account.archived } }
+        run {
+            accounts = try await AccountService.call(paths, .reconciliation, "account_choices",
+                                                      ReconciliationAccountChoice.Request(includeArchived: false))
+        }
     }
 
     private func makePreview() {
@@ -537,6 +593,19 @@ struct ChecksReconciliationStart: View {
                 issue = AccountService.error(error, strings: strings)
             }
         }
+    }
+}
+
+extension ReconciliationAccountChoice {
+    @MainActor var artwork: EntityIcon.Artwork {
+        DirectoryIcons.accountArtwork(displayIconKey, type: accountType,
+                                      institutionID: institutionId, institutionIconType: institutionIconType,
+                                      usesTypeIcon: usesTypeIcon)
+    }
+
+    func subtitle(_ strings: AppLocalization) -> String {
+        [institutionName, strings.account("type." + accountType), currency]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 }
 

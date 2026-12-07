@@ -55,6 +55,14 @@ enum AccountService {
     }
 }
 
+struct ReconciliationAccountChoice: Decodable, Sendable, Identifiable {
+    let id, name, accountType, currency, trackingMode, displayIconKey: String
+    let institutionId, institutionName, institutionIconType: String?
+    let usesTypeIcon: Bool
+
+    struct Request: Encodable, Sendable { let includeArchived: Bool }
+}
+
 struct ReconciliationSummary: Decodable, Sendable {
     let sessions: [ReconciliationSession]
     let last: ReconciliationSession?
@@ -90,7 +98,7 @@ struct ReconciliationSession: Decodable, Sendable, Identifiable {
     func account(_ id: String) -> CheckedAccount? { accounts?.first { $0.accountId == id } }
 }
 
-struct ReconciliationSource: Codable, Sendable {
+struct ReconciliationSource: Codable, Equatable, Sendable {
     let reference: String
     let asOfDate: String
     var asOfTime: String? = nil
@@ -101,17 +109,24 @@ struct ReconciliationItem: Decodable, Sendable, Identifiable {
     let id, kind, label, outcome, note: String
     let currency, holdingId, instrumentId, productId, value, cost, referenceValue, checkedAt: String?
     let archivedNonzero, referenceComparable: Bool?
+    let financialRevision: Int
     let source: ReconciliationSource
     let recheckRequired: Bool
     let attempts: [Attempt]?
 
     struct Attempt: Decodable, Sendable {
         let outcome, note, checkedAt: String
+        let financialRevision: Int
         let value, cost, referenceValue: String?
         let source: ReconciliationSource
     }
 
-    var canAdjust: Bool { ["balance", "cash", "holding"].contains(kind) && currency != nil }
+    var canAdjust: Bool { ["balance", "cash", "holding"].contains(kind) && currency != nil && archivedNonzero != true }
+
+    var canQuickConfirm: Bool {
+        outcome == "pending" && (attempts?.count ?? 0) < 100 &&
+            (kind == "scope" || (canAdjust && value != nil && (kind != "holding" || cost != nil)))
+    }
 }
 
 struct ReconciliationChange: Decodable, Sendable, Identifiable {

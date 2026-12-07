@@ -664,6 +664,7 @@
 "catalog.account.tools.error.allowPartial" = "一部完了を選び、終了メモを入力してください。";
 "catalog.account.tools.error.maturityOn" = "有効な満期日を入力してください。";
 "catalog.account.tools.error.principal" = "有効な元本を入力してください。";
+"catalog.account.tools.error.referenceMismatch" = "明細の値と帳簿が一致しません。訂正を確認するか、未解決にするか、相違の理由を入力してください。";
 "catalog.account.tools.error.referenceValue" = "比較値と基準日を確認してください。";
 "catalog.account.tools.error.cashExcludesProduct" = "記録済みの現金残高にこの商品が含まれていないことを確認してください。";
 "catalog.account.tools.error.amount" = "有効な金額を入力してください。";
@@ -715,8 +716,30 @@
 "catalog.account.reconcile.reference" = "資料名（任意）";
 "catalog.account.reconcile.referenceAmount" = "明細の値（任意）";
 "catalog.account.reconcile.quantity" = "数量";
-"catalog.account.reconcile.targetBalance" = "照合した残高";
+"catalog.account.reconcile.targetBalance" = "目標残高";
 "catalog.account.reconcile.note" = "メモ";
+"catalog.account.reconcile.quickConfirm" = "相違なしを確認";
+"catalog.account.reconcile.quickConfirmFor" = "%@ に相違がないことを確認";
+"catalog.account.reconcile.checkDetails" = "詳細";
+"catalog.account.reconcile.checkDetailsFor" = "%@ の照合詳細";
+"catalog.account.reconcile.difference" = "相違あり";
+"catalog.account.reconcile.differenceFor" = "%@ の相違を確認";
+"catalog.account.reconcile.quickDate" = "クイック確認日 %1$@ · %2$@";
+"catalog.account.reconcile.scopeHelp" = "通貨、保有銘柄、商品、未記録・未決済の取引を含め、口座全体を確認してください。";
+"catalog.account.reconcile.checkAgain" = "要再確認";
+"catalog.account.reconcile.unitCost" = "取得単価";
+"catalog.account.reconcile.directAdjustment" = "直接調整";
+"catalog.account.reconcile.missingTransaction" = "未記録の取引を登録";
+"catalog.account.reconcile.targetQuantity" = "目標数量";
+"catalog.account.reconcile.targetTotalCost" = "目標取得総額";
+"catalog.account.reconcile.adjustmentTarget" = "目標値";
+"catalog.account.reconcile.requiredNote" = "理由（必須）";
+"catalog.account.reconcile.verifyCheck" = "保存済みの照合結果を確認できませんでした。再試行して同じ結果を取得してください。";
+"catalog.account.reconcile.ledgerOwed" = "帳簿の債務額";
+"catalog.account.reconcile.referenceOwed" = "明細の債務額（任意）";
+"catalog.account.reconcile.targetOwed" = "目標債務額";
+"catalog.account.reconcile.owedReferenceHelp" = "未払い額は正の数、完済済みならゼロ、過払いの残高は明細額に負の数を入力してください。";
+"catalog.account.reconcile.owedTargetHelp" = "未払い額は正の数、完済済みならゼロを入力してください。明細が過払いを示す場合は相違として確認してください。";
 "catalog.account.reconcile.back" = "戻る";
 "catalog.account.product.title" = "定期預金とロック商品";
 "catalog.account.product.add" = "商品を追加";
@@ -1875,6 +1898,8 @@
 "catalog.tasks.duringSession" = "照合期間内の変更";
 "catalog.tasks.startReview" = "照合を開始する前に対象口座を確認します。残高は変わりません。";
 "catalog.tasks.noEligibleAccounts" = "照合できる有効な口座はありません。";
+"catalog.tasks.searchAccounts" = "口座を検索";
+"catalog.tasks.selectedAccounts" = "%@ 件を選択中";
 "catalog.tasks.pickAccounts" = "照合する口座を選択します。";
 "catalog.tasks.overlap" = "選択した口座の一部に未完了の照合があります。";
 "catalog.tasks.previous" = "前のページ";
@@ -1883,8 +1908,6 @@
 "catalog.tasks.includeSourceTime" = "証拠の時刻を指定";
 "catalog.tasks.sourceTime" = "証拠の時刻";
 "catalog.tasks.confirmCheck" = "照合を確定";
-"catalog.tasks.recordDifference" = "差額を記録";
-"catalog.tasks.evidenceRequired" = "照合を確定する前に、証拠の出典、値、またはメモを入力してください。";
 
 "catalog.tasks.review.acknowledge" = "確認しました";
 "catalog.tasks.review.addCondition" = "条件の追加";

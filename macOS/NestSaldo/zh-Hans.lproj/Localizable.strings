@@ -664,6 +664,7 @@
 "catalog.account.tools.error.allowPartial" = "请明确选择部分完成并填写结束说明。";
 "catalog.account.tools.error.maturityOn" = "请输入有效的到期日。";
 "catalog.account.tools.error.principal" = "请输入有效的本金。";
+"catalog.account.tools.error.referenceMismatch" = "凭证值与账簿不一致。请核对并更正、标记为未解决，或说明差异。";
 "catalog.account.tools.error.referenceValue" = "请核对比对金额和凭据日期。";
 "catalog.account.tools.error.cashExcludesProduct" = "请确认现有现金余额不含该产品。";
 "catalog.account.tools.error.amount" = "请输入有效的金额。";
@@ -715,8 +716,30 @@
 "catalog.account.reconcile.reference" = "凭据说明（可选）";
 "catalog.account.reconcile.referenceAmount" = "凭据记录值（可选）";
 "catalog.account.reconcile.quantity" = "数量";
-"catalog.account.reconcile.targetBalance" = "核对后的余额";
+"catalog.account.reconcile.targetBalance" = "目标余额";
 "catalog.account.reconcile.note" = "说明";
+"catalog.account.reconcile.quickConfirm" = "确认无误";
+"catalog.account.reconcile.quickConfirmFor" = "确认%@无误";
+"catalog.account.reconcile.checkDetails" = "详情";
+"catalog.account.reconcile.checkDetailsFor" = "查看%@的核对详情";
+"catalog.account.reconcile.difference" = "有差异";
+"catalog.account.reconcile.differenceFor" = "处理%@的差异";
+"catalog.account.reconcile.quickDate" = "快速确认日期 %1$@ · %2$@";
+"catalog.account.reconcile.scopeHelp" = "核对账户内容是否完整，包括币种、持仓、产品及遗漏或未结算的记录。";
+"catalog.account.reconcile.checkAgain" = "需要复核";
+"catalog.account.reconcile.unitCost" = "单位成本";
+"catalog.account.reconcile.directAdjustment" = "直接调整";
+"catalog.account.reconcile.missingTransaction" = "补录交易";
+"catalog.account.reconcile.targetQuantity" = "目标数量";
+"catalog.account.reconcile.targetTotalCost" = "目标总成本";
+"catalog.account.reconcile.adjustmentTarget" = "目标值";
+"catalog.account.reconcile.requiredNote" = "说明（必填）";
+"catalog.account.reconcile.verifyCheck" = "暂时无法核实已保存的核对结果。请重试确认以获取同一结果。";
+"catalog.account.reconcile.ledgerOwed" = "账本欠款";
+"catalog.account.reconcile.referenceOwed" = "凭据欠款（可选）";
+"catalog.account.reconcile.targetOwed" = "目标欠款";
+"catalog.account.reconcile.owedReferenceHelp" = "有欠款时填写正数，结清时填写零。凭据显示溢缴款时，凭据欠款填负数。";
+"catalog.account.reconcile.owedTargetHelp" = "有欠款时填写正数，结清时填写零。凭据显示溢缴款时，请按差异处理。";
 "catalog.account.reconcile.back" = "返回";
 "catalog.account.product.title" = "定存与锁定产品";
 "catalog.account.product.add" = "新增产品";
@@ -1878,6 +1901,8 @@
 "catalog.tasks.duringSession" = "核对区间内变动";
 "catalog.tasks.startReview" = "确认对账的账户范围。开始对账不会改变余额。";
 "catalog.tasks.noEligibleAccounts" = "暂无可对账的活动账户。";
+"catalog.tasks.searchAccounts" = "搜索账户";
+"catalog.tasks.selectedAccounts" = "已选 %@ 个";
 "catalog.tasks.pickAccounts" = "选择要核对的账户。";
 "catalog.tasks.overlap" = "部分选中账户已有未完成会话。";
 "catalog.tasks.previous" = "上一页";
@@ -1886,8 +1911,6 @@
 "catalog.tasks.includeSourceTime" = "填写凭证时间";
 "catalog.tasks.sourceTime" = "凭证时间";
 "catalog.tasks.confirmCheck" = "确认核对";
-"catalog.tasks.recordDifference" = "补录差异流水";
-"catalog.tasks.evidenceRequired" = "确认前填写凭证来源、凭证值或说明。";
 
 "catalog.tasks.review.acknowledge" = "已了解";
 "catalog.tasks.review.addCondition" = "添加条件";
