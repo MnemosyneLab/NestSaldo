@@ -202,10 +202,10 @@ struct ReturnAnalysisContribution: View {
                 .font(.callout).foregroundStyle(.secondary)
         }
         if !(result.rows ?? []).isEmpty {
+            Divider().opacity(0.6)
             DisclosureGroup(strings.catalog("catalog.charts.data")) {
-                TextField(strings.performance("search"), text: $selection.search)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityIdentifier("return-contribution-search")
+                InlineSearchField(placeholder: strings.performance("search"), text: $selection.search,
+                                  clearLabel: strings.catalog("catalog.clear"), accessibilityID: "return-contribution-search")
                 if table.isEmpty {
                     Text(strings.performance("noMatches")).font(.callout).foregroundStyle(.secondary)
                 } else {
@@ -251,6 +251,7 @@ struct ReturnAnalysisContribution: View {
                 }
             }
             .padding(.horizontal, 5).padding(.vertical, 2)
+            .interactiveRow(cornerRadius: 7)
             .themedSelection(selection.row == row.id)
             .contentShape(Rectangle())
         }
@@ -392,7 +393,7 @@ private struct ReturnContributionInspector: View {
                     .accessibilityIdentifier("return-contribution-close")
             }
             .padding(16)
-            Divider()
+            Divider().opacity(0.6)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 9) {
                     if let detail {
@@ -407,7 +408,7 @@ private struct ReturnContributionInspector: View {
                 .padding(16)
             }
             if let detail, !detail.historyHint.from.isEmpty, !detail.historyHint.to.isEmpty {
-                Divider()
+                Divider().opacity(0.6)
                 VStack(alignment: .leading, spacing: 5) {
                     if query.assetClass != nil || query.currency != nil || query.memberId != nil || group == "currency" || group == "asset_class" {
                         Text(strings.performance("relatedLedgerWarning")).font(.caption).foregroundStyle(.secondary)
@@ -453,11 +454,13 @@ private struct ReturnContributionInspector: View {
     private func amounts(_ values: [ReturnAnalysisContributionItem.Component]?, title: String) -> some View {
         if let values, !values.isEmpty {
             Text(strings.performance(title)).font(.headline).accessibilityAddTraits(.isHeader)
-            AlternatingRows(values) { value in
-                let name = value.accountId.flatMap(catalog.accountName)
-                    ?? value.instrumentId.flatMap(catalog.instrumentName)
-                    ?? strings.performanceLabel("component", value.key, fallback: value.currency ?? strings.performance("otherComponent"))
-                LabeledContent(name) { strings.signedChangeAmount(value.amount) }
+            VStack(spacing: 2) {
+                AlternatingRows(values) { value in
+                    let name = value.accountId.flatMap(catalog.accountName)
+                        ?? value.instrumentId.flatMap(catalog.instrumentName)
+                        ?? strings.performanceLabel("component", value.key, fallback: value.currency ?? strings.performance("otherComponent"))
+                    LabeledContent(name) { strings.signedChangeAmount(value.amount) }
+                }
             }
         }
     }

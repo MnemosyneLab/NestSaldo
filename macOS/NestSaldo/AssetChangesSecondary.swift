@@ -383,7 +383,7 @@ struct AssetChangesCategoriesView: View {
 
         if let rows = result.rows, !rows.isEmpty, result.available {
             LazyVStack(spacing: 2) {
-                AlternatingRows(rows) { row in
+                AlternatingRows(rows, isSelected: { selectedCategory == $0.id }, interactive: true) { row in
                     Button {
                         selectedCategory = row.id
                         openCategory(row)

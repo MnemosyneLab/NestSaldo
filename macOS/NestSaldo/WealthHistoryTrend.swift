@@ -15,8 +15,12 @@ struct WealthHistoryTrend<RangeControl: View>: View {
 
         SectionPanel {
             VStack(alignment: .leading, spacing: 13) {
-                ChartHeader(title: strings.text(.trend), controls: rangeControl)
-                metricPicker
+                ChartHeader(title: strings.text(.trend)) {
+                    HStack(spacing: 8) {
+                        metricPicker
+                        rangeControl()
+                    }
+                }
 
                 if let dateDomain, plot.contains(where: { $0.row.coordinate != nil }) {
                     DailyTrendChart(points: plot, dates: dateDomain, valueTitle: strings.history(metric.titleKey),
@@ -31,6 +35,7 @@ struct WealthHistoryTrend<RangeControl: View>: View {
                 }
 
                 if !days.isEmpty {
+                    Divider().opacity(0.6)
                     DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsDailyValues) {
                         LedgerDataTable(rows: days, columns: [
                             .init(strings.text(.chartDate), text: { strings.civilDate($0.id) }),

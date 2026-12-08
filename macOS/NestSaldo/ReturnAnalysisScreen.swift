@@ -431,7 +431,7 @@ struct ReturnAnalysisScreen: View {
         let rateDetail = summary.returnRate == nil
             ? strings.performanceRateReason(summary.rateMissingReason ?? result.rateMissingReason, rated: summary.ratedDays, total: summary.totalDays)
             : (summary.ratedDays < summary.totalDays ? strings.performance("linkedRatedDays") : nil)
-        return SectionPanel {
+        return SectionPanel(style: .prominent) {
             VStack(alignment: .leading, spacing: 11) {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -445,14 +445,14 @@ struct ReturnAnalysisScreen: View {
                     }
                 }
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 24) {
+                    HStack(alignment: .top, spacing: 10) {
                         headlineMetric(strings.performance("returnRate"), strings.performanceRate(summary.returnRate),
                                        help: summary.returnRate, detail: rateDetail, id: "rate",
                                        tone: MoneyText.changeTone(for: summary.returnRate))
                         headlineMetric(strings.performance("returnAmount"), strings.assetAmount(summary.returnAmount, signed: true, style: .compact),
                                        help: summary.returnAmount?.exactDescription, detail: amountDetail, id: "amount",
                                        copyAmount: summary.returnAmount,
-                                       font: .financialAmount(.title2), tone: MoneyText.changeTone(summary.returnAmount))
+                                       useAmountHierarchy: true, tone: MoneyText.changeTone(summary.returnAmount))
                     }
                     VStack(alignment: .leading, spacing: 9) {
                         compactMetric(strings.performance("returnRate"), strings.performanceRate(summary.returnRate),
@@ -484,6 +484,7 @@ struct ReturnAnalysisScreen: View {
                 if result.valuationForced != nil {
                     Text(strings.performance("forcedValuation")).font(.caption).foregroundStyle(.secondary)
                 }
+                Divider().opacity(0.6)
                 DisclosureGroup(strings.performance("openingAndClosing")) {
                     VStack(alignment: .leading, spacing: 6) {
                         LabeledContent(strings.performance("beginning"), value: strings.assetAmount(summary.beginningInvestedValue))
@@ -498,7 +499,7 @@ struct ReturnAnalysisScreen: View {
                 .disclosureIdentifier("return-analysis-invested-values")
                 if navigation.mode == .calendar, let contributors = result.topContributors, !contributors.isEmpty {
                     DisclosureGroup(strings.performance("contributors")) {
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 2) {
                             AlternatingRows(contributors) { contributor in
                                 let label = navigation.context?.catalog.instrumentName(contributor.key) ??
                                     (contributor.key == "cash" ? strings.asset("cash") : contributor.label)
@@ -514,6 +515,7 @@ struct ReturnAnalysisScreen: View {
                     HStack { summaryActions(result, query: query) }
                     VStack(alignment: .leading, spacing: 6) { summaryActions(result, query: query) }
                 }
+                .controlSize(.small)
             }
         }
         .id("return-analysis-summary")
@@ -541,24 +543,41 @@ struct ReturnAnalysisScreen: View {
     }
 
     private func headlineMetric(_ name: String, _ value: String, help: String?, detail: String?, id: String, copyAmount: Money? = nil,
-                                font: Font = .title2.weight(.semibold).monospacedDigit(), tone: ProductTone? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(name).font(.callout).foregroundStyle(.secondary)
-            let amount = Text(value).font(font).financialValueTone(tone)
-                .help(help ?? detail ?? name)
-            if let copyAmount {
-                amount.contextMenu {
-                    Button(strings.catalog("catalog.charts.copyData")) {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(copyAmount.exactDescription, forType: .string)
-                    }
-                }
+                                useAmountHierarchy: Bool = false, tone: ProductTone? = nil) -> some View {
+        let amountView = Group {
+            if useAmountHierarchy {
+                FinancialAmountText(
+                    formatted: value,
+                    decimalSeparator: strings.decimalSeparator,
+                    size: 28,
+                    weight: .semibold,
+                    tone: tone
+                )
             } else {
-                amount.textSelection(.enabled)
+                Text(value)
+                    .font(.financialAmount(size: 28, weight: .semibold))
+                    .financialValueTone(tone)
             }
-            if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
         }
-        .fixedSize(horizontal: true, vertical: false)
+        .help(help ?? detail ?? name)
+        return SectionPanel(style: .inset) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(name)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                if let copyAmount {
+                    amountView.contextMenu {
+                        Button(strings.catalog("catalog.charts.copyData")) {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(copyAmount.exactDescription, forType: .string)
+                        }
+                    }
+                } else {
+                    amountView.textSelection(.enabled)
+                }
+                if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+            }
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("return-analysis-" + id)

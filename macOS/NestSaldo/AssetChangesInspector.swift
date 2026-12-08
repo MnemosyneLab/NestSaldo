@@ -45,7 +45,7 @@ struct AssetChangesInspector: View {
                     .accessibilityIdentifier("asset-change-inspector-close")
             }
             .padding(16)
-            Divider()
+            Divider().opacity(0.6)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 13) {
                     LabeledContent(strings.asset("contribution")) {
@@ -70,7 +70,7 @@ struct AssetChangesInspector: View {
                 .padding(16)
             }
             if let openReturns {
-                Divider()
+                Divider().opacity(0.6)
                 Button(strings.performance("viewInvestmentReturns"), action: openReturns)
                     .padding(16)
                     .accessibilityIdentifier("asset-driver-to-returns")
@@ -135,20 +135,22 @@ struct AssetChangesInspector: View {
     private func dimensions(_ title: String, rows: [AssetChangeDimension]?) -> some View {
         if let rows, !rows.isEmpty {
             Text(strings.asset(title)).font(.headline).accessibilityAddTraits(.isHeader)
-            AlternatingRows(rows) { row in
-                let name = Self.dimensionName(row, strings: strings, context: context)
-                if row.accountId != nil || row.instrumentId != nil {
-                    Button {
-                        openLedger(.init(date: "", componentKey: nil, activityId: nil, accountId: row.accountId,
-                                         instrumentId: row.instrumentId, holdingId: nil, amount: row.amount))
-                    } label: {
-                        rowLabel(name, subtitle: nil, amount: row.amount, action: "arrow.up.right")
+            VStack(spacing: 2) {
+                AlternatingRows(rows, isInteractive: { $0.accountId != nil || $0.instrumentId != nil }) { row in
+                    let name = Self.dimensionName(row, strings: strings, context: context)
+                    if row.accountId != nil || row.instrumentId != nil {
+                        Button {
+                            openLedger(.init(date: "", componentKey: nil, activityId: nil, accountId: row.accountId,
+                                             instrumentId: row.instrumentId, holdingId: nil, amount: row.amount))
+                        } label: {
+                            rowLabel(name, subtitle: nil, amount: row.amount, action: "arrow.up.right")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(strings.asset("openLedger"))
+                        .accessibilityIdentifier("asset-change-dimension-" + row.key)
+                    } else {
+                        rowLabel(name, subtitle: nil, amount: row.amount)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(strings.asset("openLedger"))
-                    .accessibilityIdentifier("asset-change-dimension-" + row.key)
-                } else {
-                    rowLabel(name, subtitle: nil, amount: row.amount)
                 }
             }
         }

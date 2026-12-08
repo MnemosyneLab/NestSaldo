@@ -29,13 +29,8 @@ struct ReturnAnalysisTrend: View {
         let request = request
         SectionPanel {
             VStack(alignment: .leading, spacing: 11) {
-                ViewThatFits(in: .horizontal) {
-                    HStack {
-                        heading
-                        Spacer(minLength: 7)
-                        modePicker.fixedSize()
-                    }
-                    VStack(alignment: .leading, spacing: 6) { heading; modePicker }
+                ChartHeader(title: strings.performance("trendTitle")) {
+                    modePicker.fixedSize()
                 }
                 if last == request, let result {
                     content(result)
@@ -50,10 +45,6 @@ struct ReturnAnalysisTrend: View {
         .id("return-trend")
         .accessibilityIdentifier("return-trend-view")
         .task(id: request) { await load(request) }
-    }
-
-    private var heading: some View {
-        Text(strings.performance("trendTitle")).font(.headline).accessibilityAddTraits(.isHeader)
     }
 
     private var modePicker: some View {
@@ -95,6 +86,7 @@ struct ReturnAnalysisTrend: View {
             .accessibilityIdentifier("return-trend-inspect")
         }
         if !days.isEmpty {
+            Divider().opacity(0.6)
             DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $table) {
                 LedgerDataTable(rows: days, columns: [
                     .init(strings.text(.chartDate), text: { strings.civilDate($0.date) }),
@@ -120,7 +112,7 @@ struct ReturnAnalysisTrend: View {
         }
         if let sources = result.sources, !sources.isEmpty {
             DisclosureGroup(strings.performance("sources")) {
-                VStack(alignment: .leading, spacing: 7) {
+                VStack(alignment: .leading, spacing: 2) {
                     AlternatingRows(sources) { source in
                         LabeledContent(strings.performanceLabel("component", source.key, fallback: source.label)) {
                             HStack {

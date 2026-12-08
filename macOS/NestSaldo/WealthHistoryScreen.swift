@@ -441,11 +441,11 @@ struct WealthHistoryScreen: View {
     @ViewBuilder
     private var summary: some View {
         if let result = visibleOverview {
-            SectionPanel {
+            SectionPanel(style: .prominent) {
                 VStack(alignment: .leading, spacing: 12) {
                     daySummary(result.left, snapshot: result.leftSnapshot, result: result)
                     if let comparison = result.right {
-                        Divider()
+                        Divider().opacity(0.6)
                         daySummary(comparison, snapshot: result.rightSnapshot, result: result)
                         if let change = result.change {
                             changes(change, estimated: result.estimatedChange, left: result.left, right: comparison)
@@ -479,7 +479,7 @@ struct WealthHistoryScreen: View {
                 }
             }
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 22) {
+                HStack(alignment: .top, spacing: 10) {
                     summaryMetrics(day, large: true)
                 }
                 VStack(alignment: .leading, spacing: 8) {
@@ -510,13 +510,22 @@ struct WealthHistoryScreen: View {
             let amount = historyAmount(metric.amount(in: day.totals), valuation: value, currency: day.currency)
             let tone: ProductTone? = metric == .liabilities && value.amount != nil ? .loss : nil
             if large {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(strings.history(metric.titleKey)).font(.callout).foregroundStyle(.secondary)
-                    Text(amount).font(.financialAmount(metric == .netWorth ? .title2 : .title3))
-                        .financialValueTone(tone)
+                SectionPanel(style: .inset) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(strings.history(metric.titleKey))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        FinancialAmountText(
+                            formatted: amount,
+                            decimalSeparator: strings.decimalSeparator,
+                            size: metric == .netWorth ? 28 : 22,
+                            weight: .semibold,
+                            tone: tone
+                        )
                         .fixedSize(horizontal: true, vertical: false)
-                    if let qualifier = qualifier(value, metric: metric) {
-                        Text(qualifier).font(.caption).foregroundStyle(.secondary)
+                        if let qualifier = qualifier(value, metric: metric) {
+                            Text(qualifier).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -605,9 +614,11 @@ struct WealthHistoryScreen: View {
                 VStack(alignment: .leading, spacing: 7) {
                     LabeledContent(strings.history("explained"), value: formatted(value.supported, currency: currency))
                     LabeledContent(strings.history("unexplained"), value: formatted(value.residual, currency: currency))
-                    AlternatingRows(value.contributions) { item in
-                        LabeledContent(strings.historyLabel("contribution", item.key, fallback: "otherContribution"),
-                                       value: formatted(item.amount, currency: currency))
+                    VStack(spacing: 2) {
+                        AlternatingRows(value.contributions) { item in
+                            LabeledContent(strings.historyLabel("contribution", item.key, fallback: "otherContribution"),
+                                           value: formatted(item.amount, currency: currency))
+                        }
                     }
                     if !value.reasons.isEmpty {
                         Text(strings.history(value.status == "partial" ? "explanationPartial" : "explanationUnavailable"))
