@@ -124,6 +124,13 @@ enum ChecksRead<Value> {
 
 @MainActor
 final class ChecksNavigation: ObservableObject {
+    func captureVisit() -> NavigationVisit {
+        return NavigationVisit(.checks(self.route),
+            owner: self, snapshot: VisitSnapshot(self, \.route, \.sessionFilter, \.sessionPage, \.sessionScrollID,
+                                        \.reviewFilter, \.reviewSelection, \.reviewCursors, \.upcomingLimit,
+                                        \.upcomingScrollID))
+    }
+
     @Published var route = ChecksRoute()
     @Published var sessionFilter = SessionFilter.all
     @Published var sessionPage = 0

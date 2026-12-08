@@ -7,36 +7,23 @@ struct InvestmentHoldingsQuery: Equatable {
 }
 
 struct InvestmentHoldingsRead<Value> {
-    struct Request: Equatable {
-        let query: InvestmentHoldingsQuery
-        private let id = UUID()
-    }
-
-    private var request: Request?
-    private var result: Result<Value, ReadFailure>?
-
-    private struct ReadFailure: Error {}
+    private var read = KeyedRead<InvestmentHoldingsQuery, Int, Value>()
+    typealias Request = KeyedRead<InvestmentHoldingsQuery, Int, Value>.Request
 
     mutating func begin(_ query: InvestmentHoldingsQuery) -> Request {
-        let request = Request(query: query)
-        self.request = request
-        result = nil
-        return request
+        read.begin(query, revision: query.revision, retainingValue: false)
     }
 
     mutating func finish(_ request: Request, value: Value?) {
-        guard request == self.request else { return }
-        result = value.map { .success($0) } ?? .failure(ReadFailure())
+        read.finish(request, value: value)
     }
 
     func value(for query: InvestmentHoldingsQuery) -> Value? {
-        guard request?.query == query, case let .success(value) = result else { return nil }
-        return value
+        read.value(for: query, revision: query.revision)
     }
 
     func failed(for query: InvestmentHoldingsQuery) -> Bool {
-        guard request?.query == query, case .failure = result else { return false }
-        return true
+        read.failed(for: query, revision: query.revision)
     }
 }
 

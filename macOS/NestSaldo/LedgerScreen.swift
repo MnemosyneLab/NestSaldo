@@ -15,6 +15,20 @@ extension AppLocalization {
 
 @MainActor
 final class LedgerNavigation: ObservableObject {
+    func captureVisit() -> NavigationVisit {
+        let scrollID = self.scrollID
+        let scrollFilter = self.scrollFilter
+        let loadedPage = self.loadedActivityPage
+        let restore = VisitSnapshot(self, \.selection, \.showDetail, \.accountID, \.instrumentID,
+                                         \.activityKinds, \.range)
+        return NavigationVisit(.ledger(self.showDetail ? self.selection : nil, self.accountID, self.instrumentID, self.range, self.activityKinds)) { [weak self] in
+            guard let self else { return }
+            restore.apply(to: self)
+            self.loadedActivityPage = loadedPage
+            self.requestScroll(to: scrollID, filter: scrollFilter)
+        }
+    }
+
     @Published var selection: String?
     @Published var showDetail = false
     @Published var accountID: String?

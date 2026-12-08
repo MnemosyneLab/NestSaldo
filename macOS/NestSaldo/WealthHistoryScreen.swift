@@ -15,6 +15,12 @@ extension AppLocalization {
 
 @MainActor
 final class WealthHistoryNavigation: ObservableObject {
+    func captureVisit() -> NavigationVisit {
+        return NavigationVisit(.wealth(self.day, self.range),
+            owner: self, snapshot: VisitSnapshot(self, \.day, \.comparison, \.range, \.dimension, \.category,
+                                        \.role, \.expanded, \.changesOnly, \.scrollID))
+    }
+
     enum Dimension: String, CaseIterable {
         case byClass, byCurrency
     }

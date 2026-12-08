@@ -4,7 +4,14 @@ import SwiftUI
 private struct DirectoryScope: Equatable {
     let kind: DirectoryKind
     let includeArchived: Bool
+}
+
+private struct DirectoryQuery: Equatable {
+    let scope: DirectoryScope
     let revision: Int
+
+    var kind: DirectoryKind { scope.kind }
+    var includeArchived: Bool { scope.includeArchived }
 }
 
 private struct DirectoryForm: Identifiable {
@@ -14,6 +21,11 @@ private struct DirectoryForm: Identifiable {
 
 @MainActor
 final class DirectoryNavigation: ObservableObject {
+    func captureVisit() -> NavigationVisit {
+        return NavigationVisit(.directory(self.kind, self.details[self.kind]?.id),
+            owner: self, snapshot: VisitSnapshot(self, \.kind, \.queries, \.selection, \.archiveFilters, \.details))
+    }
+
     @Published var kind: DirectoryKind = .member
     @Published var queries: [DirectoryKind: String] = [:]
     @Published var archiveFilters: [DirectoryKind: Bool] = [:]
@@ -43,9 +55,7 @@ struct DirectoryScreen: View {
     let strings: AppLocalization
     let openAccount: (String) -> Void
     @ObservedObject var navigation: DirectoryNavigation
-    @State private var reading: DirectoryScope?
-    @State private var data: DirectoryPageData?
-    @State private var readError = false
+    @State private var read = KeyedRead<DirectoryScope, Int, DirectoryPageData>()
     @State private var revision = 0
     let visitDetail: (DirectoryEntry?) -> Void
     @State private var form: DirectoryForm?
@@ -57,10 +67,11 @@ struct DirectoryScreen: View {
     @State private var pendingExternalRefresh = false
     private var editing: Bool { form != nil || archiveTarget != nil || mutating }
 
-    private var scope: DirectoryScope {
-        DirectoryScope(kind: navigation.kind, includeArchived: navigation.archiveFilters[navigation.kind] ?? false, revision: revision)
+    private var scope: DirectoryQuery {
+        DirectoryQuery(scope: DirectoryScope(kind: navigation.kind, includeArchived: navigation.archiveFilters[navigation.kind] ?? false),
+                       revision: revision)
     }
-    private var currentData: DirectoryPageData? { reading == scope ? data : nil }
+    private var currentData: DirectoryPageData? { read.value(for: scope.scope, revision: revision) }
     private var query: Binding<String> {
         Binding(get: { navigation.queries[navigation.kind] ?? "" }, set: { navigation.queries[navigation.kind] = $0 })
     }
@@ -88,7 +99,7 @@ struct DirectoryScreen: View {
                         } else {
                             list(data, paths: paths)
                         }
-                    } else if readError && reading == scope {
+                    } else if read.failed(for: scope.scope, revision: revision) {
                         ProductStateView(title: strings.directory("loadError"), symbol: "exclamationmark.triangle",
                                          detail: strings.directory("retryHint"), titleID: "directory-load-error") {
                             Button(strings.text(.retry)) { revision += 1 }
@@ -325,19 +336,17 @@ struct DirectoryScreen: View {
         revision += 1
     }
 
-    private func load(paths: LedgerPaths, scope request: DirectoryScope) async {
+    private func load(paths: LedgerPaths, scope request: DirectoryQuery) async {
         guard !Task.isCancelled, scope == request else { return }
-        reading = request
-        data = nil
-        readError = false
+        let ticket = read.begin(request.scope, revision: request.revision, retainingValue: false)
         do {
             let result = try await DirectoryClient.list(paths: paths, kind: request.kind, includeArchived: request.includeArchived)
             guard !Task.isCancelled, scope == request else { return }
-            data = result
+            read.finish(ticket, value: result)
             navigation.validateDetail(kind: request.kind, entries: result.entries)
         } catch {
             guard !Task.isCancelled, scope == request else { return }
-            readError = true
+            read.finish(ticket, value: nil)
         }
     }
 }

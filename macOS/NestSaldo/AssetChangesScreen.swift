@@ -39,6 +39,12 @@ extension AppLocalization {
 
 @MainActor
 final class AssetChangesNavigation: ObservableObject {
+    func captureVisit() -> NavigationVisit {
+        return NavigationVisit(.analysis(.assetChanges, self.query),
+            owner: self, snapshot: VisitSnapshot(self, \.query, \.mode, \.categoryType, \.metric, \.granularity,
+                                        \.scrollID, \.selectedShortcut, \.preservesReturnsRange))
+    }
+
     enum Mode: String, CaseIterable {
         case drivers, trend, categories, structure
     }

@@ -64,7 +64,6 @@ struct InvestmentEntryEditor: View {
         case operation, account, instrument, holding, destination, direction, quantity, amount, currency, fee, cost, date, time, note
     }
 
-    private enum Work: Equatable { case preview, confirm }
 
     private struct Draft: Equatable {
         var operation: InvestmentEntryOperation
@@ -97,11 +96,13 @@ struct InvestmentEntryEditor: View {
     @FocusState private var costFocused: Bool
     @FocusState private var confirmFocused: Bool
     @AccessibilityFocusState private var issueFocused: Bool
+    @State private var lifecycle = LedgerPlanLifecycle<LedgerPlan>()
+    private var plan: LedgerPlan? { lifecycle.plan }
+    private var work: LedgerPlanLifecycle<LedgerPlan>.Work? { lifecycle.work }
+    private var uncertain: Bool { lifecycle.confirmationUncertain }
+
     @State private var draft: Draft
-    @State private var work: Work?
-    @State private var plan: LedgerPlan?
     @State private var issue: Issue?
-    @State private var uncertain = false
 
     init(paths: LedgerPaths, options: LedgerFormContext, accountID: String? = nil, instrumentID: String? = nil,
          holdingID: String? = nil, suggestedOperation: InvestmentEntryOperation? = nil,
@@ -881,40 +882,37 @@ struct InvestmentEntryEditor: View {
         issue = nil
         guard var command = makeCommand() else { return }
         command.reconciliationLink = reconciliation
-        work = .preview
+        guard lifecycle.beginPreview() else { return }
         Task { @MainActor in
-            defer { work = nil }
             do {
                 let operation = reconciliation != nil ? "record_reconciliation" : (correction == nil ? "record" : "fix")
-                plan = try await LedgerClient.preview(paths, operation: operation,
+                let review = try await LedgerClient.preview(paths, operation: operation,
                                                       activityID: correction?.original.id, command: command)
+                lifecycle.finishPreview(review)
+            } catch {
+                lifecycle.finishPreview(nil)
+                showPreviewError(error)
             }
-            catch { showPreviewError(error) }
         }
     }
 
     private func confirm() {
-        guard work == nil, let plan else { return }
-        work = .confirm
+        guard let plan = lifecycle.beginConfirmation() else { return }
         issue = nil
         Task { @MainActor in
-            defer { work = nil }
             do {
                 let receipt = try await LedgerClient.confirm(paths, planID: plan.planId)
-                self.plan = nil
+                lifecycle.finishConfirmation()
                 didSave(receipt.activity.id)
                 dismiss()
             } catch {
-                if !uncertain && code(error) == "stale_preview" {
-                    self.plan = nil
+                let stale = code(error) == "stale_preview"
+                let recovered = lifecycle.rejectConfirmation(definitively: stale || error is LedgerFieldFailure)
+                if recovered {
                     discard(plan)
-                    show(strings.ledger("entry.stale"))
-                } else if !uncertain && error is LedgerFieldFailure {
-                    self.plan = nil
-                    discard(plan)
-                    showPreviewError(error)
+                    if stale { show(strings.ledger("entry.stale")) }
+                    else { showPreviewError(error) }
                 } else {
-                    uncertain = true
                     show(strings.ledger("entry.confirmError"))
                 }
             }
@@ -1007,8 +1005,7 @@ struct InvestmentEntryEditor: View {
     }
 
     private func back() {
-        guard work == nil, !uncertain, let plan else { return }
-        self.plan = nil
+        guard let plan = lifecycle.abandon() else { return }
         issue = nil
         discard(plan)
     }

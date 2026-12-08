@@ -8,6 +8,12 @@ extension AppLocalization {
 
 @MainActor
 final class AccountsNavigation: ObservableObject {
+    func captureVisit() -> NavigationVisit {
+        return NavigationVisit(.accounts(self.selectedID, self.filter),
+            owner: self, snapshot: VisitSnapshot(self, \.selectedID, \.firstVisibleID, \.query,
+                                        \.filter, \.groupByInstitution, \.openedDirectly, \.detailScrollID, \.cashHistoryOpen))
+    }
+
     @Published var selectedID: String?
     @Published var firstVisibleID: String?
     @Published var detailScrollID: String?

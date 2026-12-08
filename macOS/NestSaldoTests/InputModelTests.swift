@@ -348,6 +348,29 @@ extension InputModelTests {
         XCTAssertEqual(navigation.marketHistory, rates)
     }
 
+    @MainActor
+    func testWindowRouterRestoresSamePageVisitsAndKeepsSeparateWindowState() {
+        let router = WindowRouter()
+        router.navigate(.accounts) { router.accountsNavigation.open("first") }
+        router.accountsNavigation.firstVisibleID = "anchor"
+        router.navigate(.accounts) { router.accountsNavigation.open("second", directly: true) }
+
+        XCTAssertEqual(router.destination(backward: true), .accounts("first", LedgerAccountFilter()))
+        router.move(backward: true)
+        XCTAssertEqual(router.selection, .accounts)
+        XCTAssertEqual(router.accountsNavigation.selectedID, "first")
+        XCTAssertEqual(router.accountsNavigation.firstVisibleID, "anchor")
+        router.move(backward: false)
+        XCTAssertEqual(router.accountsNavigation.selectedID, "second")
+        XCTAssertTrue(router.accountsNavigation.openedDirectly)
+
+        // NestSaldoApp keys the sidebar by LedgerPaths and creates a fresh router.
+        let replacement = WindowRouter()
+        XCTAssertEqual(replacement.selection, .overview)
+        XCTAssertNil(replacement.accountsNavigation.selectedID)
+        XCTAssertNil(replacement.destination(backward: true))
+    }
+
     func testNavigationHistoryRetainsLatestStateAndRemovesForwardBranch() {
         struct Visit: Equatable {
             let destination: String

@@ -4,6 +4,49 @@ import XCTest
 @testable import NestSaldo
 
 final class LedgerPageStateTests: XCTestCase {
+    func testKeyedReadKeepsOnlySameScopeValuesAndRejectsLateResults() {
+        var read = KeyedRead<String, Int, String>()
+        let first = read.begin("A", revision: 0, retainingValue: true)
+        read.finish(first, value: "original")
+        let refresh = read.begin("A", revision: 1, retainingValue: true)
+        XCTAssertEqual(read.value(for: "A", revision: 1), "original")
+
+        let switched = read.begin("B", revision: 1, retainingValue: true)
+        read.finish(refresh, value: "late")
+        XCTAssertNil(read.value(for: "B", revision: 1))
+        read.finish(switched, value: nil)
+        XCTAssertTrue(read.failed(for: "B", revision: 1))
+        XCTAssertFalse(read.failed(for: "A", revision: 1))
+    }
+
+    func testPlanRetriesOnlyTheOriginalTicketAfterAnUncertainReceipt() {
+        var lifecycle = LedgerPlanLifecycle<String>()
+        XCTAssertTrue(lifecycle.beginPreview())
+        XCTAssertFalse(lifecycle.beginPreview())
+        lifecycle.finishPreview("one")
+        XCTAssertEqual(lifecycle.beginConfirmation(), "one")
+        XCTAssertNil(lifecycle.beginConfirmation())
+        XCTAssertFalse(lifecycle.rejectConfirmation(definitively: false))
+        XCTAssertTrue(lifecycle.confirmationUncertain)
+        XCTAssertNil(lifecycle.abandon())
+        XCTAssertEqual(lifecycle.beginConfirmation(), "one")
+        XCTAssertFalse(lifecycle.rejectConfirmation(definitively: true))
+        XCTAssertEqual(lifecycle.beginConfirmation(), "one")
+        lifecycle.finishConfirmation()
+        XCTAssertNil(lifecycle.plan)
+        XCTAssertFalse(lifecycle.confirmationUncertain)
+    }
+
+    func testDefinitivelyExpiredPlanReturnsToDraft() {
+        var lifecycle = LedgerPlanLifecycle<String>()
+        XCTAssertTrue(lifecycle.beginPreview())
+        lifecycle.finishPreview("expired")
+        XCTAssertEqual(lifecycle.beginConfirmation(), "expired")
+        XCTAssertTrue(lifecycle.rejectConfirmation(definitively: true))
+        XCTAssertNil(lifecycle.plan)
+        XCTAssertTrue(lifecycle.beginPreview())
+    }
+
     @MainActor
     func testResultingBalanceRowsSwitchTogetherAtTheWidestValueBoundary() throws {
         let rows = LedgerDetailValueRows {

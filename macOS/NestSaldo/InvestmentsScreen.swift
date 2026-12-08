@@ -16,6 +16,13 @@ extension AppLocalization {
 
 @MainActor
 final class InvestmentNavigation: ObservableObject {
+    func captureVisit() -> NavigationVisit {
+        return NavigationVisit(.investment(self.selectedID, self.accountID, self.viewTab),
+            owner: self, snapshot: VisitSnapshot(self, \.selectedID, \.accountID, \.search, \.includeClosed,
+                                        \.sort, \.detailTab, \.range, \.scrollID, \.viewTab, \.catalogSearch, \.showArchivedInstruments, \.performancePeriod,
+                                        \.portfolioRange, \.portfolioShortcut, \.portfolioDay, \.portfolioScrollID))
+    }
+
     enum ViewTab: String, CaseIterable { case holdings, instruments, portfolio }
     enum DetailTab: String, CaseIterable { case holdings, prices, activity }
 

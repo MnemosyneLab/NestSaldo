@@ -2,6 +2,12 @@ import SwiftUI
 
 @MainActor
 final class OverviewNavigation: ObservableObject {
+    func captureVisit() -> NavigationVisit {
+        return NavigationVisit(.page(.overview), owner: self, snapshot: VisitSnapshot(self,
+            \.trendSelection, \.selectedDay, \.trendTable,
+            \.allocationTable, \.allocationNode, \.composition, \.breakdown, \.scrollOffset))
+    }
+
     enum State {
         case unconfigured, loading, empty, loaded(Overview), failed(LedgerFailure)
     }

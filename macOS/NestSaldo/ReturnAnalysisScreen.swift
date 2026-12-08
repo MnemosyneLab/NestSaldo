@@ -41,6 +41,12 @@ extension AppLocalization {
 
 @MainActor
 final class ReturnAnalysisNavigation: ObservableObject {
+    func captureVisit() -> NavigationVisit {
+        return NavigationVisit(.analysis(.returns, self.query),
+            owner: self, snapshot: VisitSnapshot(self, \.query, \.mode, \.trendDisplay, \.month, \.yearView,
+                                        \.trendDay, \.contribution, \.shortcut, \.scrollID))
+    }
+
     enum Mode: String, CaseIterable {
         case calendar, trend, contribution
     }

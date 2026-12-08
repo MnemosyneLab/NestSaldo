@@ -79,6 +79,17 @@ struct MarketHistoryDestination: Equatable {
 
 @MainActor
 final class MaintenanceNavigation: ObservableObject {
+    func captureVisit() -> NavigationVisit {
+        let history = self.marketHistory
+        let restore = VisitSnapshot(self, \.tab, \.severity, \.healthQuery, \.healthScrollOffset, \.healthDateRange,
+                                         \.includeRelated, \.instrumentList, \.fxList)
+        return NavigationVisit(.maintenance(self.tab, self.healthDateRange, self.visibleMarketHistory)) { [weak self] in
+            guard let self else { return }
+            restore.apply(to: self)
+            self.openMarketHistory(history)
+        }
+    }
+
     enum Tab: String, CaseIterable {
         case health, instruments, fx
 
