@@ -46,7 +46,7 @@ struct LedgerPlan: Decodable, Sendable {
     let preview: LedgerPreview
 }
 
-struct LedgerCursor: Decodable, Sendable {
+struct LedgerCursor: Decodable, Equatable, Sendable {
     let effectiveAt, createdAt, id: String
 }
 
@@ -252,6 +252,28 @@ enum LedgerClient {
                 try BridgeClient.read { nestsaldo_ledger_list(session, request, $0) }
             }
         }
+    }
+
+    static func pageRestoring(_ filter: LedgerFilter, anchor: String?,
+                              read: (LedgerFilter) async throws -> LedgerPage) async throws -> LedgerPage {
+        let first = try await read(filter)
+        guard let anchor, !first.activities.contains(where: { $0.id == anchor }) else { return first }
+        var rows = first.activities
+        var ids = Set(rows.map(\.id))
+        var page = first
+        var continuation = filter
+        continuation.limit = 200
+        for _ in 0..<16 {
+            try Task.checkCancellation()
+            guard page.hasMore, let cursor = page.next else { break }
+            page = try await read(continuation.continuing(from: cursor))
+            rows.append(contentsOf: page.activities.filter { ids.insert($0.id).inserted })
+            if ids.contains(anchor) {
+                return LedgerPage(activities: rows, next: page.next, hasMore: page.hasMore)
+            }
+            if page.next == cursor { break }
+        }
+        return first
     }
 
     static func detail(_ paths: LedgerPaths, id: String) async throws -> LedgerActivityDetail {

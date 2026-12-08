@@ -18,6 +18,24 @@ final class DirectoryNavigation: ObservableObject {
     @Published var queries: [DirectoryKind: String] = [:]
     @Published var archiveFilters: [DirectoryKind: Bool] = [:]
     @Published var selection: [DirectoryKind: String] = [:]
+    @Published var details: [DirectoryKind: Detail] = [:]
+
+    struct Detail {
+        let id: String
+        let archived: Bool
+
+        func matches(_ entry: DirectoryEntry) -> Bool { entry.id == id && entry.archived == archived }
+    }
+
+    func open(_ entry: DirectoryEntry?) {
+        details[kind] = entry.map { Detail(id: $0.id, archived: $0.archived) }
+        if let entry { selection[kind] = entry.id }
+    }
+
+    func validateDetail(kind: DirectoryKind, entries: [DirectoryEntry]) {
+        guard let detail = details[kind], !entries.contains(where: detail.matches) else { return }
+        details[kind] = nil
+    }
 }
 
 struct DirectoryScreen: View {
@@ -29,7 +47,7 @@ struct DirectoryScreen: View {
     @State private var data: DirectoryPageData?
     @State private var readError = false
     @State private var revision = 0
-    @State private var detailID: String?
+    let visitDetail: (DirectoryEntry?) -> Void
     @State private var form: DirectoryForm?
     @State private var archiveTarget: DirectoryEntry?
     @State private var mutating = false
@@ -65,7 +83,7 @@ struct DirectoryScreen: View {
                     .disabled(mutating)
                     feedback
                     if let data = currentData {
-                        if let detailID, let entry = data.entries.first(where: { $0.id == detailID }) {
+                        if let route = navigation.details[navigation.kind], let entry = data.entries.first(where: route.matches) {
                             detail(entry: entry, paths: paths)
                         } else {
                             list(data, paths: paths)
@@ -81,7 +99,7 @@ struct DirectoryScreen: View {
                 }
                 .padding(MainPageLayout.inset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .task(id: scope) { await load(paths: paths, scope: scope) }
+                .task(id: scope) { [scope] in await load(paths: paths, scope: scope) }
                 .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in
                     if editing { pendingExternalRefresh = true } else { revision += 1 }
                 }
@@ -92,7 +110,6 @@ struct DirectoryScreen: View {
                     }
                 }
                 .onChange(of: navigation.kind) {
-                    detailID = nil
                     notice = nil
                     actionError = nil
                 }
@@ -122,9 +139,9 @@ struct DirectoryScreen: View {
     }
 
     private var detailBack: PageBackAction? {
-        guard detailID != nil else { return nil }
+        guard navigation.details[navigation.kind] != nil else { return nil }
         return PageBackAction(title: strings.directory("back." + navigation.kind.rawValue), id: "directory-back") {
-            detailID = nil
+            visitDetail(nil)
         }
     }
 
@@ -200,11 +217,11 @@ struct DirectoryScreen: View {
                         actions(entry, paths: paths, showDetails: true)
                     }
                 } primaryAction: { ids in
-                    if let id = ids.first { detailID = id }
+                    if let entry = rows.first(where: { ids.contains($0.id) }) { visitDetail(entry) }
                 }
                 .accessibilityIdentifier("directory-list")
                 HStack {
-                    Button(strings.directory("details")) { detailID = active?.id }
+                    Button(strings.directory("details")) { if let active { visitDetail(active) } }
                         .accessibilityIdentifier("directory-details")
                     Button(strings.directory("edit")) { if let active { form = DirectoryForm(existing: active) } }
                         .accessibilityIdentifier("directory-edit")
@@ -270,7 +287,7 @@ struct DirectoryScreen: View {
 
     @ViewBuilder private func actions(_ entry: DirectoryEntry, paths: LedgerPaths, showDetails: Bool) -> some View {
         if showDetails {
-            Button(strings.directory("details")) { detailID = entry.id }
+            Button(strings.directory("details")) { visitDetail(entry) }
         }
         Button(strings.directory("edit")) { form = DirectoryForm(existing: entry) }
             .accessibilityIdentifier("directory-detail-edit")
@@ -293,7 +310,6 @@ struct DirectoryScreen: View {
             defer { mutating = false }
             do {
                 _ = try await DirectoryClient.setArchived(paths: paths, kind: navigation.kind, id: entry.id, archived: !entry.archived)
-                if !entry.archived && !includeArchived.wrappedValue { detailID = nil }
                 updated(entry.archived ? "restoredNotice" : "archivedNotice", name: entry.name)
             } catch {
                 actionError = error
@@ -310,6 +326,7 @@ struct DirectoryScreen: View {
     }
 
     private func load(paths: LedgerPaths, scope request: DirectoryScope) async {
+        guard !Task.isCancelled, scope == request else { return }
         reading = request
         data = nil
         readError = false
@@ -317,7 +334,7 @@ struct DirectoryScreen: View {
             let result = try await DirectoryClient.list(paths: paths, kind: request.kind, includeArchived: request.includeArchived)
             guard !Task.isCancelled, scope == request else { return }
             data = result
-            if let id = detailID, !result.entries.contains(where: { $0.id == id }) { detailID = nil }
+            navigation.validateDetail(kind: request.kind, entries: result.entries)
         } catch {
             guard !Task.isCancelled, scope == request else { return }
             readError = true

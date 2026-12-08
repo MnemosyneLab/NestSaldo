@@ -23,6 +23,7 @@ struct AppSidebar: View {
     @StateObject private var directoryNavigation = DirectoryNavigation()
     @StateObject private var checksNavigation = ChecksNavigation()
     @State private var settingsSection = PreferenceSection.general
+    @State private var settingsChanges: [String: String] = [:]
     @State private var destinations = NavigationHistory<NavigationVisit>()
     @State private var objectNames: [String: String] = [:]
     @State private var narrowExpanded = false
@@ -308,10 +309,15 @@ struct AppSidebar: View {
                               recordAccountValue: { openLedger($0, posting: "value_update") },
                               onMarketChanged: { overviewNavigation.load(paths) })
         case .settings:
-            NativeSettingsScreen(paths: paths, strings: strings, section: $settingsSection)
+            NativeSettingsScreen(paths: paths, strings: strings, section: $settingsSection, changes: $settingsChanges)
                 .mainPage(strings: strings)
         case .directory:
-            DirectoryScreen(paths: paths, strings: strings, openAccount: openAccount, navigation: directoryNavigation)
+            DirectoryScreen(paths: paths, strings: strings, openAccount: openAccount, navigation: directoryNavigation) { entry in
+                navigate(.directory) {
+                    directoryNavigation.open(entry)
+                    if let entry { objectNames[entry.id] = entry.name }
+                }
+            }
         case .reviews:
             TasksChecksScreen(paths: paths, strings: strings, navigation: checksNavigation,
                               visit: openChecks, openLedger: openAccountLedger, openInstrument: openInstrument,
@@ -553,13 +559,14 @@ struct AppSidebar: View {
         case .transactions:
             let state = ledgerNavigation
             let scrollID = state.scrollID
+            let scrollFilter = state.scrollFilter
             let loadedPage = state.loadedActivityPage
             let restore = navigationSnapshot(state, \.selection, \.showDetail, \.accountID, \.instrumentID,
                                              \.activityKinds, \.range)
             return NavigationVisit(.ledger(state.showDetail ? state.selection : nil, state.accountID, state.instrumentID, state.range, state.activityKinds)) {
                 restore()
                 state.loadedActivityPage = loadedPage
-                state.requestScroll(to: scrollID)
+                state.requestScroll(to: scrollID, filter: scrollFilter)
             }
         case .investments:
             let state = investmentNavigation
@@ -593,7 +600,8 @@ struct AppSidebar: View {
             }
         case .directory:
             let state = directoryNavigation
-            return NavigationVisit(.page(page), restore: navigationSnapshot(state, \.kind, \.queries, \.selection, \.archiveFilters))
+            return NavigationVisit(.directory(state.kind, state.details[state.kind]?.id),
+                restore: navigationSnapshot(state, \.kind, \.queries, \.selection, \.archiveFilters, \.details))
         case .settings:
             let destination = settingsSection
             let binding = $settingsSection
@@ -865,6 +873,7 @@ private enum SidebarPage: String {
         case .assetChanges: .assetChanges
         case .directory: .directory
         case .maintenance: .maintenance
+        case .directory: .directory
         case .settings: .settings
         }
     }
@@ -923,6 +932,7 @@ private enum NavigationTarget: Equatable {
     case wealth(String?, WealthHistoryRange?)
     case analysis(SidebarPage, AssetChangesQuery)
     case maintenance(MaintenanceNavigation.Tab, WealthHistoryRange?, MarketHistoryDestination?)
+    case directory(DirectoryKind, String?)
     case settings(PreferenceSection)
     case checks(ChecksRoute)
 
@@ -934,6 +944,7 @@ private enum NavigationTarget: Equatable {
         case .investment: .investments
         case .wealth: .assetHistory
         case .maintenance: .maintenance
+        case .directory: .directory
         case .settings: .settings
         case .checks: .reviews
         }
@@ -945,6 +956,7 @@ private enum NavigationTarget: Equatable {
         case let .ledger(_, account, instrument, _, _): account ?? instrument
         case let .investment(id, account, _): id ?? account
         case let .analysis(_, query): query.scopeId
+        case let .directory(_, id): id
         default: nil
         }
     }

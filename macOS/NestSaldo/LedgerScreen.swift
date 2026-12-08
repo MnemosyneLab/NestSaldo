@@ -22,6 +22,7 @@ final class LedgerNavigation: ObservableObject {
     @Published var createRequest: CreateRequest?
     @Published private(set) var scrollRequest = ScrollRequest(activityID: nil)
     var scrollID: String?
+    var scrollFilter: LedgerFilter?
     var visibleActivityIDs: [String] = []
     var loadedActivityPage: (filter: LedgerFilter, count: Int)?
     @Published var activityKinds: Set<String> = []
@@ -83,8 +84,9 @@ final class LedgerNavigation: ObservableObject {
         showDetail = true
     }
 
-    func requestScroll(to id: String?) {
+    func requestScroll(to id: String?, filter: LedgerFilter? = nil) {
         scrollID = id
+        scrollFilter = filter
         visibleActivityIDs = []
         scrollRequest = ScrollRequest(activityID: id)
     }
@@ -464,7 +466,11 @@ struct LedgerScreen: View {
                 activityRows(days, names: names, width: width, compact: compact)
                     .onAppear { restoreActivityPosition(reader, to: navigation.scrollID) }
                     .onChange(of: navigation.scrollRequest) { _, request in
-                        restoreActivityPosition(reader, to: request.activityID ?? activities.first?.id)
+                        if let id = request.activityID, !activities.contains(where: { $0.id == id }) {
+                            revision += 1
+                        } else {
+                            restoreActivityPosition(reader, to: request.activityID ?? activities.first?.id)
+                        }
                     }
             }
         }
@@ -519,7 +525,10 @@ struct LedgerScreen: View {
         // That binding lets the pinned stack reanchor on unrelated view updates.
         .onScrollTargetVisibilityChange(idType: String.self) { ids in
             navigation.visibleActivityIDs = ids
-            if let id = ids.first { navigation.scrollID = id }
+            if let id = ids.first {
+                navigation.scrollID = id
+                navigation.scrollFilter = filter
+            }
         }
         .accessibilityIdentifier(compact ? "ledger-compact-list" : "ledger-table")
         .frame(width: width)
@@ -861,6 +870,12 @@ struct LedgerScreen: View {
 
     private func load(_ paths: LedgerPaths, query: LedgerPageState.Query) async {
         guard !Task.isCancelled, self.query == query else { return }
+        if let previous = navigation.scrollFilter, previous != query.filter {
+            navigation.scrollID = nil
+            navigation.visibleActivityIDs = []
+        }
+        navigation.scrollFilter = query.filter
+        let anchor = navigation.scrollID
         let count = navigation.loadedActivityPage.flatMap { $0.filter == query.filter ? $0.count : nil } ?? 0
         let (request, readFilter) = pages.begin(query, restoringCount: count)
         do {
@@ -871,8 +886,13 @@ struct LedgerScreen: View {
                 optionsRevision = query.revision
                 presentRequestedEditor()
             }
-            let page = try await LedgerClient.page(paths, filter: readFilter)
+            let page = try await LedgerClient.pageRestoring(readFilter, anchor: anchor) {
+                try await LedgerClient.page(paths, filter: $0)
+            }
             guard !Task.isCancelled, self.query == query else { return }
+            if navigation.scrollID == anchor, !page.activities.contains(where: { $0.id == anchor }) {
+                navigation.scrollID = page.activities.first?.id
+            }
             pages.finish(request, page: page)
             navigation.loadedActivityPage = (query.filter, page.activities.count)
         } catch {

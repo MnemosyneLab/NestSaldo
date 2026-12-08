@@ -29,7 +29,7 @@ struct NativeSettingsScreen: View {
     @EnvironmentObject private var preferences: WindowPreferences
     @Binding var section: PreferenceSection
     @State private var snapshot: PreferencesSnapshot?
-    @State private var changes: [String: String] = [:]
+    @Binding var changes: [String: String]
     @State private var loading = true
     @State private var failed = false
     @State private var busy = false

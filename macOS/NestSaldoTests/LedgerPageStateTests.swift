@@ -736,6 +736,37 @@ final class LedgerPageStateTests: XCTestCase {
     }
 
     @MainActor
+    func testDeepAnchorRestoresOnReturnAndRefreshAndFallsBackWhenUnavailable() async throws {
+        let filter = LedgerFilter(accountId: "synthetic")
+        let records = (1...240).map { String($0) }
+        var requests: [LedgerFilter] = []
+        let read: (LedgerFilter) async throws -> LedgerPage = { request in
+            requests.append(request)
+            let offset = request.afterId.flatMap(Int.init) ?? 0
+            let end = min(records.count, offset + request.limit)
+            return self.page(Array(records[offset..<end]), next: end < records.count ? String(end) : nil)
+        }
+        for revision in 0...1 {
+            var state = LedgerPageState()
+            let query = LedgerPageState.Query(filter: filter, revision: revision)
+            let (request, firstFilter) = state.begin(query, restoringCount: 240)
+            let restored = try await LedgerClient.pageRestoring(firstFilter, anchor: "225", read: read)
+            state.finish(request, page: restored)
+            XCTAssertEqual(try rows(state, query).activities[224].id, "225")
+            XCTAssertNil(try rows(state, query).next)
+        }
+        XCTAssertEqual(requests.map(\.afterId), [nil, "200", nil, "200"])
+        XCTAssertTrue(requests.allSatisfy { $0.accountId == filter.accountId })
+        let fallback = try await LedgerClient.pageRestoring(filter, anchor: "missing", read: read)
+        XCTAssertEqual(fallback.activities.count, 60)
+        XCTAssertEqual(fallback.next?.id, "60")
+        requests.removeAll()
+        let changedFilter = LedgerFilter(accountId: "other")
+        _ = try await LedgerClient.pageRestoring(changedFilter, anchor: nil, read: read)
+        XCTAssertEqual(requests, [changedFilter])
+    }
+
+    @MainActor
     func testHistoryHandoffKeepsAllActivityKindsWithAccountInstrumentAndCivilDates() async throws {
         let zone = try XCTUnwrap(TimeZone(identifier: "Asia/Singapore"))
         let calendar = LedgerCalendar(timeZone: zone)
