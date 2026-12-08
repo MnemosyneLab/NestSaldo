@@ -51,6 +51,26 @@ final class InputModelTests: XCTestCase {
         XCTAssertFalse(session.canQuickConfirm(try product("product:due"), on: "2026-12-08"))
     }
 
+    func testReconciliationHistoryPresentsPartialFinishAndActualAccountSuccess() throws {
+        let session = try JSONDecoder().decode(ReconciliationSession.self, from: Data("""
+            {"id":"session","status":"completed","startedAt":"2026-12-08","completedAt":"2026-12-09",
+             "note":"","revision":4,"partial":true,"counts":{"pending":1,"confirmed":2,"skipped":0,"unresolved":0},
+             "accounts":[
+                {"accountId":"checked","name":"Checked","outcome":"confirmed","financialRevision":1,"recheckRequired":true,
+                 "priorSuccessfulAt":"2026-12-01","lastSuccessfulAt":"2026-12-09",
+                 "counts":{"pending":0,"confirmed":1,"skipped":0,"unresolved":0}},
+                {"accountId":"legacy","name":"Legacy","outcome":"confirmed","financialRevision":1,"recheckRequired":false,
+                 "counts":{"pending":0,"confirmed":1,"skipped":0,"unresolved":0}},
+                {"accountId":"unfinished","name":"Unfinished","outcome":"partial","financialRevision":1,"recheckRequired":false,
+                 "priorSuccessfulAt":"2026-12-01","counts":{"pending":1,"confirmed":0,"skipped":0,"unresolved":0}}
+             ]}
+            """.utf8))
+        XCTAssertEqual(session.displayStatusKey, "partial")
+        XCTAssertEqual(session.lastSuccessfulDate(for: try XCTUnwrap(session.account("checked"))), "2026-12-09")
+        XCTAssertEqual(session.lastSuccessfulDate(for: try XCTUnwrap(session.account("legacy"))), "2026-12-09")
+        XCTAssertEqual(session.lastSuccessfulDate(for: try XCTUnwrap(session.account("unfinished"))), "2026-12-01")
+    }
+
     func testMoneyDraftPreservesExactDigitsWithoutFloatingPoint() throws {
         let exact = "123456789012345678901234.00000001"
         XCTAssertEqual(try rules.parse(exact, locale: english).get(), exact)

@@ -211,17 +211,22 @@ scripts/qa/native-accounts-qa readback "$qa_run" reconciliation-partial partial-
 1. Open **Tasks & Checks → Account Reconciliation → Start**, search for the
    synthetic accounts and select all three. Check that clearing search retains
    selections, no amounts appear in the start picker, and the icons match
-   Accounts. Preview, confirm, and verify the workbench starts at the first
-   unfinished account. Widen the window until the account rail appears. Resize
-   back to use the selector. On both, verify account icons, names, status labels,
-   and confirmed totals. Use Tab, arrow keys, Return and VoiceOver to select
-   accounts and navigate to the checklist and Finish.
+   Accounts. Check that the preview names all three accounts and offers
+   **Start Reconciliation**. At the normal 1050-point window size, verify the
+   app sidebar remains available and the session opens with its own account rail
+   and full-width session header. The Back button returns to the session list and
+   history. Resize to a compact window, open the account selector and press Escape.
+   The selector closes and the workbench stays open. On both sizes, verify
+   account icons, names, status labels and confirmed totals. Use Tab, arrow keys,
+   Return and VoiceOver to navigate the checklist.
 2. On **QA Deposits**, check both term deposits using **Confirm as correct**.
    Verify the date and `Asia/Tokyo` are visible, the check needs no evidence form,
    and Earlier checks records the correct date and exact principal once per
    deposit. Confirm cash and the account scope separately. The completed account
-   stays selected and offers **Next unfinished account**. Visit a different
-   account, switch back, and check that the completed account remains available.
+   stays selected and offers **Next unfinished account**. After a quick check,
+   use Space to activate the next focused check. When the account is complete,
+   use Space on **Next unfinished account** and verify that focus moves into the
+   next checklist. Switch back and check that the completed account remains available.
    Compare activity IDs, product states/revisions, and cash to the baseline.
    Close the app at the end of the first case.
 3. On **reconciliation-reopen**, open the same session from the list. Verify the
@@ -229,16 +234,19 @@ scripts/qa/native-accounts-qa readback "$qa_run" reconciliation-partial partial-
    Cross-check the card's positive **Ledger amount owed** against the signed
    balance in Accounts. Verify Finish stays reachable when scrolled, becomes
    prominent once every account is checked, and opens an operation-specific
-   **Confirm Finish** review. Back out once and re-read the in-progress session.
-   Then finish, open Reconciliation History, and use **Close** on an account
-   detail sheet viewed from Accounts. Check the full finish readback.
+   **Confirm Finish** review with the names, results and confirmed totals of
+   all accounts. Back out once and re-read the in-progress session. Then finish,
+   open Reconciliation History and verify each completed account shows the
+   session's finish date as its last successful reconciliation. Use **Close**
+   in the Accounts detail sheet and check the full finish readback.
 4. On **reconciliation-partial**, leave a bank item pending, mark a card check
    unresolved and a reserve item skipped. Check that those states need notes and
    never earn a completed badge. Open the scoped workbench from Accounts and
    verify Finish previews all three accounts. Return from the preview to a
    listed item. Check that publishing a partial result requires explicitly
-   selecting the partial option and entering an explanation. After confirming,
-   verify history updates and compare the stored counts and explanation.
+   selecting the partial option and entering an explanation. Check that both
+   the final preview and history label the result **Partially completed**.
+   Compare the stored counts and explanation after confirming.
 5. On an isolated rerun, use Details to confirm by date only, then check optional
    reference and ledger-local time on another item. An unequal current-day
    statement value needs an explanation. For the card, review a negative
@@ -249,6 +257,15 @@ scripts/qa/native-accounts-qa readback "$qa_run" reconciliation-partial partial-
    after the recheck. For history recheck state, make a bookkeeping change after
    a full finish and reopen that session. Its frozen checks remain readable and
    the affected account indicates that another check is needed.
+
+On a logged-in Mac, the focused UI regression drives a full finish through the
+production workbench. Give it a freshly prepared fixture independent of the
+manual run.
+
+```sh
+qa_ui_run="$(scripts/qa/native-accounts-qa prepare workbench-ui reconciliation)"
+scripts/tests/test-native-overview "$qa_ui_run" "$PWD/.build/native-accounts" reconciliation
+```
 
 The existing runner locales `complete`, `zh-Hans`, `zh-Hant` and `ja` can
 also be used for label and layout checks. Use

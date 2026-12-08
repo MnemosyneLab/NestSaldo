@@ -87,11 +87,12 @@ struct ReconciliationSession: Decodable, Sendable, Identifiable {
     let ledgerDate: String?
     let quickProductItemIds: [String]?
 
-    struct CheckedAccount: Decodable, Sendable {
+    struct CheckedAccount: Decodable, Sendable, Identifiable {
         let accountId: String
+        var id: String { accountId }
         let name: String
         let currency, mode: String?
-        let priorSuccessfulAt, outcome: String?
+        let priorSuccessfulAt, lastSuccessfulAt, outcome: String?
         let financialRevision: Int
         let recheckRequired: Bool
         let inventoryCoverageGap, financialRevisionChanged: Bool?
@@ -111,9 +112,17 @@ struct ReconciliationSession: Decodable, Sendable, Identifiable {
         }
     }
 
+    var displayStatusKey: String { partial ? "partial" : "status." + status }
+
     var accountWork: [CheckedAccount] { accounts ?? [] }
     var affectedAccounts: [CheckedAccount] { accountWork.filter { $0.progress != .done } }
     var readyToFinish: Bool { !accountWork.isEmpty && affectedAccounts.isEmpty && !counts.incomplete }
+
+    func lastSuccessfulDate(for account: CheckedAccount) -> String? {
+        if let lastSuccessfulAt = account.lastSuccessfulAt, !lastSuccessfulAt.isEmpty { return lastSuccessfulAt }
+        if status == "completed", account.outcome == "confirmed", let completedAt { return completedAt }
+        return account.priorSuccessfulAt
+    }
 
     func selectedAccount(saved: String?, preferred: String?) -> String? {
         saved.flatMap { account($0)?.accountId } ?? preferred.flatMap { account($0)?.accountId }

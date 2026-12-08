@@ -272,7 +272,7 @@ struct TasksChecksScreen: View {
                 switch navigation.route.section {
                 case .reconciliation:
                     ChecksReconciliation(paths: paths, strings: strings, navigation: navigation,
-                                         detailBack: detailBack, visit: visit, openLedger: openLedger)
+                                         visit: visit, openLedger: openLedger)
                 case .review:
                     ChecksReview(paths: paths, strings: strings, navigation: navigation,
                                  detailBack: detailBack, openInstrument: openInstrument, openReturns: openReturns)
@@ -334,8 +334,8 @@ struct TasksChecksScreen: View {
         let title = strings.catalog("catalog.closeDetail")
         switch navigation.route.section {
         case .reconciliation where navigation.route.sessionID != nil:
-            return PageBackAction(title: title, id: "tasks-session-back", belowWidth: width,
-                                  closesOnEscape: true, replacesPageActions: true, splitCloseID: "tasks-session-detail-close") {
+            return PageBackAction(title: strings.reconciliation("history"), id: "tasks-session-back",
+                                  replacesPageActions: true) {
                 var route = navigation.route
                 route.sessionID = nil
                 visit(route)

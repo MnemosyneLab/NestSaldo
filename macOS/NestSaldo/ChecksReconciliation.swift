@@ -4,16 +4,26 @@ struct ChecksReconciliation: View {
     let paths: LedgerPaths
     let strings: AppLocalization
     @ObservedObject var navigation: ChecksNavigation
-    let detailBack: PageBackAction?
     let visit: (ChecksRoute) -> Void
     let openLedger: (String, String) -> Void
     @State private var historyOpen = true
 
     var body: some View {
-        ListDetailView(layout: .workspace, back: detailBack, accessibilityID: "tasks-session-detail") { _ in
+        let sessionOpen = navigation.route.sessionID != nil
+        ZStack(alignment: .topLeading) {
             list
-        } detail: { compact in
-            detail.padding(.leading, compact ? 0 : 12)
+                .opacity(sessionOpen ? 0 : 1)
+                .disabled(sessionOpen)
+                .allowsHitTesting(!sessionOpen)
+                .accessibilityHidden(sessionOpen)
+            if let id = navigation.route.sessionID {
+                ChecksSessionDetail(paths: paths, strings: strings, id: id, preferredAccount: navigation.route.accountID,
+                                    navigation: navigation, openLedger: openLedger)
+                    .id(id)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("tasks-session-detail")
+            }
         }
     }
 
@@ -77,7 +87,7 @@ struct ChecksReconciliation: View {
             scope.isEmpty ? strings.reconciliation("title") : scope
         }
         let date = strings.accountDate(value.completedAt.nonempty ?? value.startedAt)
-        let status = strings.reconciliation("status." + value.status)
+        let status = strings.reconciliation(value.displayStatusKey)
         let selected = navigation.route.sessionID == value.id
         return Button { select(value.id) } label: {
             VStack(alignment: .leading, spacing: 4) {
@@ -100,19 +110,6 @@ struct ChecksReconciliation: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier((historicalList ? "tasks-session-history-" : "tasks-session-open-") + value.id)
         .id((historicalList ? "history-" : "open-") + value.id)
-    }
-
-    @ViewBuilder private var detail: some View {
-        if let id = navigation.route.sessionID {
-            ChecksSessionDetail(paths: paths, strings: strings, id: id, preferredAccount: navigation.route.accountID,
-                                navigation: navigation, openLedger: openLedger)
-                .id(id)
-        } else {
-            SectionPanel {
-                Label(strings.checks("selectSession"), systemImage: "checklist")
-                    .foregroundStyle(.secondary)
-            }
-        }
     }
 
     private func select(_ id: String) {
@@ -359,9 +356,10 @@ struct ChecksReconciliationStart: View {
                 VStack(alignment: .leading, spacing: 10) {
                     if let preview {
                         Text(strings.checks("startReview")).font(.headline)
-                        ForEach(preview.result.accounts ?? [], id: \.accountId) { account in
+                        ForEach(preview.result.accountWork, id: \.accountId) { account in
+                            let lastSuccess = account.priorSuccessfulAt.nonempty.map(strings.accountDate) ?? strings.reconciliation("never")
                             LabeledContent {
-                                Text(account.priorSuccessfulAt.nonempty.map(strings.accountDate) ?? strings.reconciliation("never"))
+                                Text(lastSuccess)
                             } label: {
                                 HStack(spacing: 8) {
                                     EntityIcon(artwork: accounts?.first { $0.id == account.accountId }?.artwork
@@ -369,6 +367,10 @@ struct ChecksReconciliationStart: View {
                                     Text(account.name)
                                 }
                             }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(account.name)
+                            .accessibilityValue([strings.reconciliation("lastSuccess"), lastSuccess].joined(separator: ", "))
+                            .accessibilityIdentifier("tasks-start-review-account-" + account.accountId)
                         }
                     } else if let accounts {
                         Text(strings.checks(accounts.isEmpty ? "noEligibleAccounts" : "pickAccounts"))
@@ -429,7 +431,7 @@ struct ChecksReconciliationStart: View {
                 if accounts == nil && !busy {
                     Button(strings.text(.retry)) { load() }
                 }
-                Button(strings.ledger(preview == nil ? "entry.preview" : (uncertain ? "entry.retryConfirm" : "entry.confirm"))) {
+                Button(confirmationTitle) {
                     if let preview { confirm(preview) } else { makePreview() }
                 }
                 .buttonStyle(.borderedProminent)
@@ -442,6 +444,12 @@ struct ChecksReconciliationStart: View {
         .frame(minWidth: 350, idealWidth: 490, minHeight: 380, idealHeight: 475, alignment: .topLeading)
         .interactiveDismissDisabled(busy || uncertain)
         .onAppear { load() }
+    }
+
+    private var confirmationTitle: String {
+        if preview == nil { return strings.ledger("entry.preview") }
+        if uncertain { return strings.ledger("entry.retryConfirm") }
+        return strings.reconciliation("start")
     }
 
     private func load() {
