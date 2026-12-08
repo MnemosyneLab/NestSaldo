@@ -46,7 +46,13 @@ invalid arguments, response ownership and concurrent session shutdown.
 The `overview-presets` scope checks trend date shortcuts and scrolling through
 the expanded trend data table using the overview page. The wider `all`
 scope also compares accessible amounts, coverage and dates with Go, and
-exercises empty and retry states and navigation at both sidebar widths.
+exercises empty and retry states and navigation at both sidebar widths. It
+checks the vertical alignment of the two net-worth amounts and opens Data
+Health using the button beside Data completeness after visiting another
+maintenance tab. The sidebar cases check that the vertical scrollbar stays
+hidden when toggling the sidebar and that short windows can still scroll to
+Settings. They also check that the toolbar title follows the sidebar in a
+regular window and stays in place when a narrow window opens the overlay.
 XCTest uses a logged-in graphical macOS session. The launcher supplies
 isolated file paths and writes enabled case captures to `"$qa_run/screenshots"`.
 
@@ -287,7 +293,8 @@ and quantity increase from Ledger Activity. It checks the saved quantities,
 quantity-only previews, and the decrease preview without a unit cost field.
 
 ```sh
-qa_run="$(GOCACHE="$(go env GOCACHE)" scripts/qa/native-accounts-qa prepare record-parity investment-trades activity-funding)"
+qa_run="$(GOCACHE="$(go env GOCACHE)" scripts/qa/native-accounts-qa prepare \
+  record-parity activity-page investment-trades activity-funding)"
 scripts/tests/test-native-overview "$qa_run" "$PWD/.build/native-overview" ledger-entry
 ```
 
@@ -337,13 +344,21 @@ Run the following cases with synthetic data.
 6. **Repayment detail layout** — On `activity-funding`, rename QA USD Cash to
    `合成测试备用金账户 Synthetic Reserve Funding Account 北区` and Credit card
    to `合成卡 QA Card`. Add USD 123456789012.3456 to the cash account and make
-   the repayment described above. Check that both Changes links use
-   stacked labels, wrap, and navigate from a continuation line and the
-   keyboard. In Resulting Balances verify the shared trailing edge,
-   exact tooltip and selectable value for both accounts in compact and
-   split detail views. Check a quantity-only endpoint in a position
-   transfer. The geometry test forces widths at and below the balance
-   layout boundary.
+   the repayment described above. Check that both account links start
+   on the label's line, show the account name, wrap within the right
+   column, and navigate from a continuation line and the keyboard. In
+   Resulting Balances verify the labels, shared trailing edge, exact
+   tooltip and selectable value for both accounts in compact and split
+   detail views. Check the instrument and labeled quantity after a
+   position transfer. The geometry test forces widths at and below the
+   balance layout boundary.
+
+A separate window test resizes an open record from the full-page detail to
+the split pane and checks the card insets in both. It also checks the wide
+list headers and the signed amount and short account name in both list
+layouts. The Swift model tests check both sides of a currency exchange,
+positive and negative monetary tones, and the default color for transfers
+and holding quantities.
 
 ## Native Investment Assets QA
 

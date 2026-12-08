@@ -3,6 +3,7 @@ import SwiftUI
 
 struct LedgerActivityNames {
     var accounts: [String: String] = [:]
+    var accountDetails: [String: LedgerAccount] = [:]
     var instruments: [String: String] = [:]
     var holdingAccounts: [String: String] = [:]
     var holdingInstruments: [String: String] = [:]
@@ -13,10 +14,8 @@ struct LedgerActivityNames {
 
     init(_ options: LedgerFormContext?) {
         guard let options else { return }
-        accounts = Dictionary(uniqueKeysWithValues: options.accounts.map { record in
-            let account = record.account
-            return (account.id, [account.name, record.institutionName].compactMap { $0 }.joined(separator: " · "))
-        })
+        accounts = Dictionary(uniqueKeysWithValues: options.accounts.map { ($0.id, $0.account.name) })
+        accountDetails = Dictionary(uniqueKeysWithValues: options.accounts.map { ($0.id, $0.account) })
         instruments = Dictionary(uniqueKeysWithValues: (options.instruments ?? []).map { ($0.id, $0.name) })
         holdingAccounts = Dictionary(uniqueKeysWithValues: (options.holdings ?? []).map { ($0.id, $0.accountId) })
         holdingInstruments = Dictionary(uniqueKeysWithValues: (options.holdings ?? []).map { ($0.id, $0.instrumentId) })
@@ -29,6 +28,11 @@ struct LedgerActivityPresentation {
     let activity: LedgerActivity
     let names: LedgerActivityNames
     let strings: AppLocalization
+
+    struct ResultingRow {
+        let label, value, exact: String
+        let account, instrument: String?
+    }
 
     private struct LiabilityChange {
         let effect: LedgerEffect
@@ -76,6 +80,95 @@ struct LedgerActivityPresentation {
         LedgerActivityArtwork.assetName(for: activity, liabilityChange: liabilityChange?.direction)
     }
 
+    private var transfer: (source: LedgerEffect, destination: LedgerEffect)? {
+        guard let from = effect("transfer_from"), let to = effect("transfer_to") else { return nil }
+        return from.direction == "added" && to.direction == "removed" ? (to, from) : (from, to)
+    }
+
+    private var listEffect: LedgerEffect? {
+        effect("principal") ?? activity.effects.first { $0.money != nil && $0.role != "fee" }
+            ?? activity.effects.first
+    }
+
+    var listInformation: String {
+        let position = activity.effects.first { $0.holdingId != nil || $0.instrumentId != nil }
+        let instrumentID = activity.productContext?.instrumentId ?? activity.tradeDetail?.instrumentId
+            ?? activity.dividendDetail?.instrumentId ?? position?.instrumentId
+            ?? position?.holdingId.flatMap { names.holdingInstruments[$0] }
+        let instrumentName = instrumentID.flatMap { names.instruments[$0] }
+        let accounts: String
+        if let transfer {
+            let source = account(transfer.source)
+            let destination = account(transfer.destination)
+            accounts = source == destination && transfer.source.accountId != nil
+                && transfer.source.accountId == transfer.destination.accountId ? source : "\(source) → \(destination)"
+        } else if let cash = effect("principal"), let debt = effect("debt") {
+            let source = cash.direction == "removed" ? cash : debt
+            let destination = cash.direction == "removed" ? debt : cash
+            accounts = "\(account(source)) → \(account(destination))"
+        } else if let primary = listEffect {
+            accounts = account(primary)
+        } else {
+            accounts = ""
+        }
+        let tradeQuantity = activity.tradeDetail?.quantity ?? (listEffect?.money != nil ? position?.quantity : nil)
+        return [accounts, instrumentName ?? "", tradeQuantity.map { listQuantity($0) } ?? ""]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    var listValues: [LedgerDataCell] {
+        if let transfer, let sent = transfer.source.money, let received = transfer.destination.money {
+            if sent.currency == received.currency && sent.amount == received.amount { return [LedgerDataCell(money(sent))] }
+            let isExchange = activity.kind == "fx_conversion" || (activity.isReversal
+                && transfer.source.accountId != nil && transfer.source.accountId == transfer.destination.accountId)
+            return [signedListAmount(sent, decreasing: true, showsTone: isExchange),
+                    signedListAmount(received, decreasing: false, showsTone: isExchange)]
+        }
+        let primary = listEffect
+        if let amount = activity.tradeDetail?.gross ?? activity.dividendDetail?.amount ?? primary?.money {
+            guard let primary, effect("debt") == nil, ["added", "removed"].contains(primary.direction) else {
+                return [LedgerDataCell(money(amount))]
+            }
+            let liability = primary.target == "account_value" && names.liabilities.contains(primary.accountId ?? "")
+            return [signedListAmount(amount, decreasing: (primary.direction == "removed") != liability)]
+        }
+        if let quantity = transfer?.source.quantity ?? transfer?.destination.quantity {
+            return [LedgerDataCell(listQuantity(quantity))]
+        }
+        if let quantity = primary?.quantity {
+            return [LedgerDataCell(listQuantity(quantity, direction: primary?.direction))]
+        }
+        if let cost = primary?.costUnitPrice {
+            return [LedgerDataCell(strings.ledger("detail.unitCost") + " " + MoneyText.quantity(cost, strings: strings))]
+        }
+        return []
+    }
+
+    var listFee: String? {
+        guard listEffect?.role != "fee", let fee = activity.tradeDetail?.fee ?? effect("fee")?.money else { return nil }
+        return strings.ledgerLabel("role", "fee") + " " + money(fee)
+    }
+
+    private func signedListAmount(_ amount: Money, decreasing: Bool, showsTone: Bool = true) -> LedgerDataCell {
+        let signed = amount.signedAccountValue(liability: decreasing)
+        return LedgerDataCell(MoneyText.audit(signed, strings: strings, signed: true),
+                              tone: showsTone ? MoneyText.changeTone(signed) : nil)
+    }
+
+    private func listQuantity(_ quantity: String, direction: String? = nil) -> String {
+        let sign: String
+        if MoneyText.direction(of: quantity) == 0 {
+            sign = ""
+        } else {
+            switch direction {
+            case "added": sign = "+"
+            case "removed": sign = "−"
+            default: sign = ""
+            }
+        }
+        return strings.ledger("role.quantity") + " " + sign + MoneyText.quantity(quantity, strings: strings)
+    }
+
     func effectAmount(_ effect: LedgerEffect) -> (value: String, exact: String)? {
         guard let amount = effect.money else { return nil }
         let delta: Money
@@ -95,6 +188,41 @@ struct LedgerActivityPresentation {
         guard let balance = endpoint.amount, let currency = endpoint.currency else { return nil }
         let liability = endpoint.target == "account_value" && names.liabilities.contains(endpoint.accountId ?? "")
         return Money(amount: balance, currency: currency).signedAccountValue(liability: liability)
+    }
+
+    var resultingRows: [ResultingRow] {
+        (activity.resulting ?? []).flatMap { endpoint -> [ResultingRow] in
+            let holdingID = endpoint.holdingId
+            let effect = holdingID.flatMap { id in activity.effects.first { $0.holdingId == id } }
+            let accountID = endpoint.accountId ?? holdingID.flatMap { names.holdingAccounts[$0] } ?? effect?.accountId
+            let account = accountID.flatMap { names.accountDetails[$0] }
+            let instrumentID = holdingID.flatMap { names.holdingInstruments[$0] } ?? effect?.instrumentId
+            let recordedName = endpoint.name.isEmpty ? nil : endpoint.name
+            let accountName = account?.name ?? (holdingID == nil ? recordedName : nil)
+            let instrumentName = instrumentID.flatMap { names.instruments[$0] } ?? (holdingID == nil ? nil : recordedName)
+
+            if let balance = resultingBalance(endpoint) {
+                let label: String
+                if endpoint.target == "account_cash" {
+                    label = strings.reconciliation("kind.cash")
+                } else if account?.liability == true {
+                    label = strings.ledger("detail.debtBalance")
+                } else if account?.trackingMode == "manual_value" {
+                    label = strings.ledger("detail.accountValue")
+                } else {
+                    label = strings.reconciliation("kind.balance")
+                }
+                return [ResultingRow(label: label, value: MoneyText.audit(balance, strings: strings), exact: balance.amount,
+                                     account: accountName, instrument: nil)]
+            }
+
+            let values = [("detail.holdingQuantity", endpoint.quantity), ("detail.unitCost", endpoint.costUnitPrice)]
+            return values.compactMap { key, exact in
+                guard let exact else { return nil }
+                return ResultingRow(label: strings.ledger(key), value: MoneyText.quantity(exact, strings: strings), exact: exact,
+                                    account: accountName, instrument: instrumentName)
+            }
+        }
     }
 
     private func liabilityTitle(_ adjustment: LiabilityChange) -> String {
@@ -261,7 +389,7 @@ struct LedgerActivityPresentation {
         let id = effect.accountId ?? effect.holdingId.flatMap { names.holdingAccounts[$0] }
         if let name = id.flatMap({ names.accounts[$0] }) { return name }
         return activity.resulting?.first { endpoint in
-            (id != nil && endpoint.accountId == id) || (effect.holdingId != nil && endpoint.holdingId == effect.holdingId)
+            !endpoint.name.isEmpty && endpoint.holdingId == nil && id != nil && endpoint.accountId == id
         }?.name
     }
 

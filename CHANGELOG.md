@@ -55,6 +55,14 @@ The first native macOS release is in preparation. See the
 - The sidebar uses a more translucent backdrop and a softer wordmark.
   Appearance settings offer eight macOS-inspired accent choices. Net worth
   change appears next to the total in Overview.
+- Overview aligns the net-worth amounts and opens Data Health from the Data
+  completeness heading. Ledger activity separates record types, details, and
+  amounts, colors signed monetary changes, and labels cash balances and
+  holding quantities in the wider detail pane.
+- The main sidebar hides its vertical scrollbar and remains scrollable when
+  the window is too short to show every navigation item.
+- The sidebar opens and closes with a slower transition, keeping the
+  navigation icons aligned as the labels fade.
 - Local macOS packaging reuses Xcode build caches by default and supports a
   fresh build with `--fresh`.
 - Data Maintenance uses a single switcher for Data Health, Instrument Quotes

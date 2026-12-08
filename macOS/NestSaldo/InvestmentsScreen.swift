@@ -50,8 +50,6 @@ final class InvestmentNavigation: ObservableObject {
 }
 
 struct InvestmentsScreen: View {
-    private static let factColumnWidth: CGFloat = 325
-
     let paths: LedgerPaths?
     let strings: AppLocalization
     @ObservedObject var navigation: InvestmentNavigation
@@ -697,7 +695,6 @@ struct InvestmentsScreen: View {
                     }
                 }
             }
-            .frame(maxWidth: Self.factColumnWidth, alignment: .leading)
         }
     }
 
@@ -739,7 +736,6 @@ struct InvestmentsScreen: View {
                         }
                         DetailFactRow(label: strings.investment("marketValue")) { moneyCell(holding.amounts.currentValue) }
                     }
-                    .frame(maxWidth: Self.factColumnWidth, alignment: .leading)
                 }
             }
         }
@@ -797,7 +793,6 @@ struct InvestmentsScreen: View {
                         .accessibilityIdentifier("investment-no-quote")
                 }
             }
-            .frame(maxWidth: Self.factColumnWidth, alignment: .leading)
         }
     }
 

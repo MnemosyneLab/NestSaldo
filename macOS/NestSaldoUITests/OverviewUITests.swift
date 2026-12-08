@@ -114,6 +114,11 @@ final class OverviewUITests: XCTestCase {
         XCTAssertTrue(result.complete)
         XCTAssertEqual([result.assets, result.liabilities, result.netWorth], ["120", "5", "115"])
         label(app, "net-worth", contains: "CN¥\u{00A0}" + result.netWorth)
+        let netWorth = app.descendants(matching: .any)["net-worth"].firstMatch
+        let periodChange = app.staticTexts["overview-period-change"]
+        XCTAssertTrue(periodChange.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(periodChange.frame.minX, netWorth.frame.maxX)
+        XCTAssertEqual(periodChange.frame.midY, netWorth.frame.midY, accuracy: 2)
         label(app, "assets", contains: "CN¥\u{00A0}" + result.assets)
         label(app, "liabilities", contains: "CN¥\u{00A0}" + result.liabilities)
         label(app, "data-completeness", contains: "Complete")
@@ -509,10 +514,16 @@ final class OverviewUITests: XCTestCase {
         let window = app.windows.firstMatch
         let toggle = app.buttons["sidebar-toggle"]
         let overview = app.buttons["sidebar-overview"]
+        let navigation = app.scrollViews["sidebar-navigation"]
+        let title = app.descendants(matching: .any)["page-title"].firstMatch
+        XCTAssertTrue(title.exists)
+        let titleX = title.frame.minX
         let initialWidth = window.frame.width
         XCTAssertLessThan(initialWidth, 560)
         toggle.click()
         XCTAssertGreaterThan(overview.frame.width, 160)
+        XCTAssertEqual(title.frame.minX, titleX, accuracy: 1)
+        XCTAssertEqual(navigation.scrollBars.count, 0)
 
         let rightEdge = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
             .withOffset(CGVector(dx: -2, dy: 0))
@@ -520,8 +531,10 @@ final class OverviewUITests: XCTestCase {
         rightEdge.click(forDuration: 0.1, thenDragTo: wider)
         XCTAssertGreaterThan(window.frame.width, 680)
 
-        let narrower = rightEdge.withOffset(CGVector(dx: initialWidth - window.frame.width, dy: 0))
-        rightEdge.click(forDuration: 0.1, thenDragTo: narrower)
+        let widenedRightEdge = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.65))
+            .withOffset(CGVector(dx: -2, dy: 0))
+        let narrower = widenedRightEdge.withOffset(CGVector(dx: initialWidth - window.frame.width, dy: 0))
+        widenedRightEdge.click(forDuration: 0.1, thenDragTo: narrower)
         XCTAssertLessThan(window.frame.width, 560)
         XCTAssertEqual(toggle.label, "Expand Sidebar")
         XCTAssertLessThanOrEqual(overview.frame.width, 64)
@@ -533,19 +546,21 @@ final class OverviewUITests: XCTestCase {
         let shorter = topEdge.withOffset(CGVector(dx: 0, dy: window.frame.height - 490))
         topEdge.click(forDuration: 0.1, thenDragTo: shorter)
         XCTAssertLessThan(window.frame.height, 540)
+        XCTAssertEqual(navigation.scrollBars.count, 0)
 
         toggle.click()
-        let navigation = app.descendants(matching: .any).matching(identifier: "sidebar-navigation").firstMatch
         let settings = app.buttons["sidebar-settings"]
         let appearance = app.buttons["sidebar-appearance"]
         XCTAssertTrue(appearance.isHittable)
         let appearanceY = appearance.frame.midY
         XCTAssertTrue(navigation.exists)
+        XCTAssertEqual(navigation.scrollBars.count, 0)
         XCTAssertFalse(settings.isHittable)
 
         navigation.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .scroll(byDeltaX: 0, deltaY: -600)
         XCTAssertTrue(settings.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(navigation.scrollBars.count, 0)
         XCTAssertTrue(appearance.isHittable)
         XCTAssertEqual(appearance.frame.midY, appearanceY, accuracy: 1)
         settings.click()
@@ -576,6 +591,25 @@ final class OverviewUITests: XCTestCase {
         assertTrendDays(app, match: evidence.trend)
         label(app, "composition-coverage", contains: "1 zero value · 2 missing asset values")
         try assertCapturedWindow()
+
+        app.buttons["sidebar-maintenance"].click()
+        let fx = app.buttons["maintenance-tabs-fx"]
+        XCTAssertTrue(fx.waitForExistence(timeout: 8))
+        fx.click()
+        XCTAssertTrue(fx.isSelected)
+        app.buttons["sidebar-overview"].click()
+
+        let dataHealth = app.buttons["overview-data-health"]
+        XCTAssertTrue(dataHealth.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        let completeness = app.staticTexts["overview-completeness-title"]
+        XCTAssertEqual(dataHealth.label, "Data Health")
+        XCTAssertEqual(dataHealth.frame.midY, completeness.frame.midY, accuracy: 2)
+        XCTAssertGreaterThanOrEqual(dataHealth.frame.minX, completeness.frame.maxX)
+        dataHealth.click()
+        XCTAssertTrue(app.buttons["maintenance-tabs-health"].wait(for: \.isSelected, toEqual: true, timeout: 8))
+        XCTAssertTrue(app.scrollViews["maintenance-issues"].exists)
+        app.buttons["navigation-back"].click()
+        XCTAssertTrue(dataHealth.wait(for: \.isHittable, toEqual: true, timeout: 8))
     }
 
     @MainActor
@@ -621,23 +655,29 @@ final class OverviewUITests: XCTestCase {
         label(app, "net-worth", contains: "CN¥\u{00A0}115.00")
 
         let toggle = app.buttons["sidebar-toggle"]
+        let navigation = app.scrollViews["sidebar-navigation"]
         let overview = app.buttons["sidebar-overview"]
+        let title = app.descendants(matching: .any)["page-title"].firstMatch
         let accounts = app.buttons["sidebar-accounts"]
         let settings = app.buttons["sidebar-settings"]
         let appearance = app.buttons["sidebar-appearance"]
         let language = app.descendants(matching: .any).matching(identifier: "sidebar-language").firstMatch
         if toggle.label == "Expand Sidebar" { toggle.click() }
         XCTAssertEqual(toggle.label, "Collapse Sidebar")
-        let expandedWidth = overview.frame.width
+        XCTAssertTrue(title.exists)
+        let expandedTitleX = title.frame.minX
+        let expandedFrame = overview.frame
         let overviewAmount = app.descendants(matching: .any).matching(identifier: "net-worth").firstMatch
         let expandedAmountPosition = overviewAmount.frame.minX
-        XCTAssertGreaterThan(expandedWidth, 160)
+        XCTAssertGreaterThan(expandedFrame.width, 160)
 
         toggle.click()
         XCTAssertEqual(toggle.label, "Expand Sidebar")
         XCTAssertGreaterThan(overview.frame.width, 0)
         XCTAssertLessThan(overview.frame.width, 64)
+        XCTAssertEqual(navigation.scrollBars.count, 0)
         XCTAssertLessThan(overviewAmount.frame.minX, expandedAmountPosition)
+        XCTAssertLessThan(title.frame.minX, expandedTitleX)
         XCTAssertEqual(accounts.label, "Accounts")
         XCTAssertTrue(settings.isHittable)
         XCTAssertTrue(appearance.isHittable)
@@ -660,7 +700,9 @@ final class OverviewUITests: XCTestCase {
 
         toggle.click()
         XCTAssertEqual(toggle.label, "Collapse Sidebar")
-        XCTAssertEqual(overview.frame.width, expandedWidth, accuracy: 1)
+        XCTAssertTrue(overview.wait(for: \.frame, toEqual: expandedFrame, timeout: 4))
+        XCTAssertEqual(title.frame.minX, expandedTitleX, accuracy: 1)
+        XCTAssertEqual(navigation.scrollBars.count, 0)
     }
 
     @MainActor
@@ -876,6 +918,96 @@ final class OverviewUITests: XCTestCase {
         try checkSecondsStayFocused(app, prefix: "ledger-entry-time")
         app.buttons["ledger-entry-cancel"].click()
         XCTAssertTrue(second.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testLedgerListShowsAlignedColumnsAndCompactAmounts() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.activate()
+        let window = app.windows.firstMatch
+        app.buttons["sidebar-transactions"].click()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ledger-row-")).firstMatch
+        XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        let columns = app.descendants(matching: .any)["ledger-list-columns"].firstMatch
+        XCTAssertTrue(columns.staticTexts["Activity type"].exists)
+        XCTAssertTrue(columns.staticTexts["Amount / Quantity"].exists)
+        XCTAssertEqual(columns.frame.maxX, row.frame.maxX - 13, accuracy: 2)
+        XCTAssertTrue(row.label.contains("Money In, Savings, +CN¥\u{00A0}0.01"))
+        XCTAssertFalse(row.label.contains("Bank B"))
+
+        let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: -1, dy: 0))
+        edge.click(forDuration: 0.15, thenDragTo: edge.withOffset(CGVector(dx: 540 - window.frame.width, dy: 0)))
+        XCTAssertTrue(app.scrollViews["ledger-compact-list"].waitForExistence(timeout: 8))
+        XCTAssertFalse(columns.exists)
+        XCTAssertTrue(row.label.contains("Money In, Savings, +CN¥\u{00A0}0.01"))
+    }
+
+    @MainActor
+    func testLedgerRecordDetailsFillOverlayAndSplitPane() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.activate()
+        let window = app.windows.firstMatch
+        app.buttons["sidebar-transactions"].click()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ledger-row-")).firstMatch
+        XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        row.click()
+
+        let record = app.descendants(matching: .any)["ledger-record-details"].firstMatch
+        let overlay = app.descendants(matching: .any)["ledger-detail-overlay"].firstMatch
+        let pane = app.descendants(matching: .any)["ledger-detail-pane"].firstMatch
+        let account = app.links.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ledger-account-")).firstMatch
+        let result = app.descendants(matching: .any)["ledger-resulting-balances"].firstMatch
+
+        func checkRecordFillsDetail(_ detail: XCUIElement, inset: CGFloat,
+                                    file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(record.waitForExistence(timeout: 8), file: file, line: line)
+            XCTAssertEqual(record.frame.minX - detail.frame.minX, inset, accuracy: 2, file: file, line: line)
+            XCTAssertEqual(detail.frame.maxX - record.frame.maxX, inset, accuracy: 2, file: file, line: line)
+            XCTAssertTrue(account.exists, file: file, line: line)
+            XCTAssertEqual(account.label, "Savings", file: file, line: line)
+            let accountLabel = detail.staticTexts[account.identifier + "-label"]
+            XCTAssertEqual(accountLabel.frame.midY, account.frame.midY, accuracy: 2, file: file, line: line)
+            XCTAssertEqual(account.frame.maxX, record.frame.maxX - 19, accuracy: 2, file: file, line: line)
+        }
+
+        XCTAssertTrue(overlay.waitForExistence(timeout: 8))
+        XCTAssertGreaterThan(overlay.frame.width, 660, "Exercise the original capped layout.")
+        checkRecordFillsDetail(overlay, inset: 20)
+        XCTAssertTrue(result.staticTexts["Account balance"].exists)
+
+        let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: -1, dy: 0))
+        edge.click(forDuration: 0.15, thenDragTo: edge.withOffset(CGVector(dx: 1280 - window.frame.width, dy: 0)))
+        XCTAssertTrue(pane.waitForExistence(timeout: 8))
+        XCTAssertEqual(pane.frame.width, 432, accuracy: 2)
+        checkRecordFillsDetail(pane, inset: 16)
+        account.click()
+        XCTAssertTrue(app.buttons["sidebar-accounts"].wait(for: \.isSelected, toEqual: true, timeout: 8))
+
+        let actions = app.menuButtons["account-actions"]
+        XCTAssertTrue(actions.waitForExistence(timeout: 8))
+        actions.click()
+        app.menuItems["Edit Account"].click()
+        let name = app.textFields["account-editor-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.click()
+        name.typeKey("a", modifierFlags: .command)
+        let longName = "Synthetic Reserve Funding Account for Long Term Household Savings"
+        name.typeText(longName)
+        app.buttons["account-editor-save"].click()
+        XCTAssertTrue(name.waitForNonExistence(timeout: 8))
+
+        app.buttons["navigation-back"].click()
+        XCTAssertTrue(account.wait(for: \.label, toEqual: longName, timeout: 8))
+        let accountLabel = pane.staticTexts[account.identifier + "-label"]
+        XCTAssertEqual(account.frame.minY, accountLabel.frame.minY, accuracy: 2)
+        XCTAssertGreaterThan(account.frame.height, accountLabel.frame.height + 5)
+        XCTAssertEqual(account.frame.maxX, record.frame.maxX - 19, accuracy: 2)
+        account.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.80)).click()
+        XCTAssertTrue(app.buttons["sidebar-accounts"].wait(for: \.isSelected, toEqual: true, timeout: 8))
     }
 
     @MainActor

@@ -939,6 +939,8 @@
 "catalog.ledger.kind" = "記録の種類";
 "catalog.ledger.account" = "口座";
 "catalog.ledger.instrument" = "銘柄";
+"catalog.ledger.list.record" = "記録内容";
+"catalog.ledger.list.value" = "金額 / 数量";
 "catalog.ledger.amount" = "金額";
 "catalog.ledger.allKinds" = "すべての記録の種類";
 "catalog.ledger.selectedKinds" = "%1$@ 種類を選択済み";
@@ -1237,6 +1239,9 @@
 "catalog.ledger.detail.record" = "記録の詳細";
 "catalog.ledger.detail.note" = "メモ";
 "catalog.ledger.detail.unitCost" = "単位取得原価";
+"catalog.ledger.detail.holdingQuantity" = "保有数量";
+"catalog.ledger.detail.debtBalance" = "負債残高";
+"catalog.ledger.detail.accountValue" = "口座評価額";
 "catalog.maintenance.reviewTitle" = "市場データの処理計画を確認";
 "catalog.maintenance.reviewRepairTitle" = "修復計画を確認";
 "catalog.maintenance.reviewSnapshots" = "スナップショット修復を確認";
