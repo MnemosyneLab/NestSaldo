@@ -26,6 +26,11 @@ The first native macOS release is in preparation. See the
 
 ### Changed during native development
 
+- NestSaldo Skill 3.0.27 makes batch reconciliation attestations discoverable
+  and distinguishes confirmations, financial adjustments and historical fixes.
+- The MCP exposes selectable entity icons by kind, name and alias; the skill
+  explains explicit selection and includes a numbered member avatar sheet.
+
 - Began the native lineage with Go `v2.0.0-dev.1`, isolated app storage and a
   native SQLite identity. Native schema 2 upgrades schema 1 and preserves the
   existing native backup format.
