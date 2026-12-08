@@ -4,6 +4,12 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"strings"
+	"unicode"
+
+	"golang.org/x/text/cases"
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 )
 
@@ -23,6 +29,18 @@ type IconChoicesInput struct {
 	Limit      int    `json:"limit,omitempty"`
 }
 
+// Match the native picker's compatibility, case and diacritic folding while
+// ignoring whitespace, hyphens and underscores. This is scoped to icon search.
+func foldIconSearch(value string) string {
+	value = cases.Fold().String(norm.NFKD.String(value))
+	return strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) || unicode.IsSpace(r) || r == '-' || r == '_' {
+			return -1
+		}
+		return r
+	}, value)
+}
+
 func (s *Service) listIconChoices(ctx context.Context, generation uint64, in IconChoicesInput) (ReadEnvelope, error) {
 	switch in.EntityKind {
 	case "member", "institution", "group", "account", "instrument":
@@ -34,6 +52,8 @@ func (s *Service) listIconChoices(ctx context.Context, generation uint64, in Ico
 		return ReadEnvelope{}, err
 	}
 	choices := make([]map[string]string, 0)
+	emptyQuery := strings.TrimSpace(in.Query) == ""
+	needle := foldIconSearch(in.Query)
 	for _, choice := range catalog {
 		allowed := false
 		for _, kind := range choice.Kinds {
@@ -46,8 +66,19 @@ func (s *Service) listIconChoices(ctx context.Context, generation uint64, in Ico
 			continue
 		}
 		values := append([]string{choice.IconKey, choice.Label}, choice.Aliases...)
-		if !matches(in.Query, values...) {
-			continue
+		if !emptyQuery {
+			matched := false
+			if needle != "" {
+				for _, value := range values {
+					if strings.Contains(foldIconSearch(value), needle) {
+						matched = true
+						break
+					}
+				}
+			}
+			if !matched {
+				continue
+			}
 		}
 		choices = append(choices, map[string]string{"iconKey": choice.IconKey, "label": choice.Label, "category": choice.Category})
 	}

@@ -51,7 +51,7 @@ func TestIconChoicesMCP(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, q := range []struct{ kind, query, key string }{{"institution", "moomoo", "institution-logo:moomoo"}, {"institution", "微信支付", "institution-logo:wechat-pay"}, {"member", "avatar-24", "member-avatar-24"}} {
+			for _, q := range []struct{ kind, query, key string }{{"institution", "moomoo", "institution-logo:moomoo"}, {"institution", "微信支付", "institution-logo:wechat-pay"}, {"member", "avatar-24", "member-avatar-24"}, {"member", "头像24", "member-avatar-24"}, {"member", "avatar24", "member-avatar-24"}, {"institution", "ZA-Bank", "institution-logo:za"}, {"institution", "MoomooSG", "institution-logo:moomoo"}, {"institution", "ＭＯＯＭＯＯＳＧ", "institution-logo:moomoo"}, {"institution", "MóomooSG", "institution-logo:moomoo"}, {"institution", "institution-logo:moomoo", "institution-logo:moomoo"}} {
 				cap := scaleCapture(t, c, "list_icon_choices", map[string]any{"entityKind": q.kind, "query": q.query})
 				rows := scaleSection(t, c, cap, "iconChoices")
 				found := false
@@ -63,6 +63,16 @@ func TestIconChoicesMCP(t *testing.T) {
 				if !found {
 					t.Fatalf("missing %s: %v", q.key, rows)
 				}
+			}
+			for _, query := range []string{"-", "_ - _", "－＿"} {
+				empty := scaleCapture(t, c, "list_icon_choices", map[string]any{"entityKind": "institution", "query": query})
+				if got := scaleSection(t, c, empty, "iconChoices"); len(got) != 0 {
+					t.Fatalf("separator query %q returned %d rows", query, len(got))
+				}
+			}
+			whitespace := scaleCapture(t, c, "list_icon_choices", map[string]any{"entityKind": "institution", "query": " \t ", "limit": 1})
+			if got := scaleSection(t, c, whitespace, "iconChoices"); len(got) < 100 {
+				t.Fatalf("whitespace query returned %d", len(got))
 			}
 			cap := scaleCapture(t, c, "list_icon_choices", map[string]any{"entityKind": "institution", "limit": 1})
 			rows := scaleSection(t, c, cap, "iconChoices")
