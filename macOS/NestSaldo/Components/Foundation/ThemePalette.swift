@@ -287,10 +287,13 @@ extension View {
 /// Keep custom data lists in step with the alternating rows of a native macOS table.
 struct AlternatingRows<Data: RandomAccessCollection, Row: View>: View where Data.Element: Identifiable {
     let data: Data
+    let isSelected: (Data.Element) -> Bool
     let row: (Data.Element) -> Row
 
-    init(_ data: Data, @ViewBuilder row: @escaping (Data.Element) -> Row) {
+    init(_ data: Data, isSelected: @escaping (Data.Element) -> Bool = { _ in false },
+         @ViewBuilder row: @escaping (Data.Element) -> Row) {
         self.data = data
+        self.isSelected = isSelected
         self.row = row
     }
 
@@ -300,6 +303,7 @@ struct AlternatingRows<Data: RandomAccessCollection, Row: View>: View where Data
                 .padding(.horizontal, 5)
                 .padding(.vertical, 2)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .themedSelection(isSelected(element))
                 .alternatingDataRow(index)
         }
     }

@@ -112,7 +112,7 @@ struct InstrumentCatalogView<Actions: View>: View {
                                     EntityIcon(artwork: DirectoryIcons.instrumentTypeArtwork(group.id), size: 20)
                                     Text(group.title).font(.headline).accessibilityAddTraits(.isHeader)
                                 }
-                                AlternatingRows(group.items) { item in
+                                AlternatingRows(group.items, isSelected: { $0.id == selectedID }) { item in
                                     HStack(spacing: 8) {
                                         Button { open(item.id) } label: {
                                             HStack(spacing: 10) {
@@ -141,7 +141,6 @@ struct InstrumentCatalogView<Actions: View>: View {
                                         actions(item)
                                     }
                                     .padding(.vertical, 6)
-                                    .themedSelection(selectedID == item.id)
                                 }
                             }
                         }
