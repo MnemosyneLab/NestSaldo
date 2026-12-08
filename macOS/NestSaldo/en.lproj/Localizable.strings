@@ -154,7 +154,8 @@
 "catalog.inputNone" = "None";
 "catalog.inputSearchEntity" = "Search by name or institution";
 "catalog.inputClear" = "Clear";
-"catalog.inputChoose" = "Choose";
+"catalog.inputSelectedCount" = "%1$@ selected";
+"catalog.inputSelectionLimit" = "Select up to %1$@ items.";
 "catalog.inputChooseDates" = "Choose dates";
 "catalog.inputStartDate" = "Start date";
 "catalog.inputEndDate" = "End date";
@@ -978,7 +979,6 @@
 "catalog.ledger.list.value" = "Amount / Quantity";
 "catalog.ledger.amount" = "Amount";
 "catalog.ledger.allKinds" = "All activity types";
-"catalog.ledger.selectedKinds" = "%1$@ selected";
 "catalog.ledger.allAccounts" = "All accounts";
 "catalog.ledger.allInstruments" = "All instruments";
 "catalog.ledger.loading" = "Loading activities…";
@@ -1965,7 +1965,6 @@
 "catalog.tasks.startReview" = "Review the account scope before starting. Balances do not change.";
 "catalog.tasks.noEligibleAccounts" = "There are no active accounts to reconcile.";
 "catalog.tasks.searchAccounts" = "Search accounts";
-"catalog.tasks.selectedAccounts" = "%@ selected";
 "catalog.tasks.pickAccounts" = "Select the accounts to reconcile.";
 "catalog.tasks.overlap" = "Some selected accounts already have an unfinished session.";
 "catalog.tasks.previous" = "Previous page";
@@ -2093,7 +2092,6 @@
 "catalog.tasks.review.selectInstrument" = "Select an investment";
 "catalog.tasks.review.selectReview" = "Select an investment to inspect.";
 "catalog.tasks.review.selectRule" = "Select a rule";
-"catalog.tasks.review.selectedCount" = "Selected investments (%1$@)";
 "catalog.tasks.review.selectedInstruments" = "Selected investments";
 "catalog.tasks.review.severity" = "Priority";
 "catalog.tasks.review.single" = "One daily hit";

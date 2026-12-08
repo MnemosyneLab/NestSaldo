@@ -26,7 +26,7 @@ struct AccountEditor: View {
     }
 
     private enum Field: Hashable {
-        case name, type, role, tracking, currency, amount, owners, owner(String), share(String), institution, group, icon, date, note
+        case name, type, role, tracking, currency, amount, owners, share(String), institution, group, icon, date, note
     }
 
     private struct Issue: Equatable {
@@ -378,45 +378,37 @@ struct AccountEditor: View {
     }
 
     private var owners: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(strings.account("edit.owners")).font(.headline)
-                .accessibilityAddTraits(.isHeader)
-            ForEach(ownerOptions) { member in
-                ownerRow(member)
+        let title = strings.account("edit.owners")
+        let choices = ownerOptions
+        let selectedOwners = Binding(
+            get: { Set(draft.ownerIDs) },
+            set: { draft.ownerIDs = EntitySelectionDraft.orderedIDs($0, preserving: draft.ownerIDs) }
+        )
+        return VStack(alignment: .leading, spacing: 6) {
+            LabeledContent(title) {
+                EntitySearchPicker(title: title, options: choices.map {
+                    EntitySearchOption(id: $0.id, title: directoryName($0), detail: "")
+                }, selection: selectedOwners, strings: strings, accessibilityID: "account-editor-owners",
+                                   optionArtwork: { option in
+                    choices.first { $0.id == option.id }.map { DirectoryIcons.directoryArtwork($0, kind: .member) }
+                })
+                .focused($focus, equals: .owners)
             }
             if draft.ownerIDs.count > 1 {
                 Toggle(strings.account("edit.customShares"), isOn: $draft.customShares)
                     .toggleStyle(.checkbox)
                     .accessibilityIdentifier("account-editor-custom-shares")
+                if draft.customShares {
+                    ForEach(choices.filter { draft.ownerIDs.contains($0.id) }) { member in
+                        let name = directoryName(member)
+                        LabeledContent(name) { shareInput(member, name: name) }
+                            .id(Field.share(member.id))
+                    }
+                }
             }
             issueLabel(at: .owners, identifier: "account-editor-owners-error")
         }
         .id(Field.owners)
-    }
-
-    private func ownerRow(_ member: DirectoryEntry) -> some View {
-        let name = directoryName(member)
-        return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            ownerToggle(member, name: name)
-            Spacer(minLength: 4)
-            if draft.customShares && draft.ownerIDs.count > 1 && draft.ownerIDs.contains(member.id) {
-                shareInput(member, name: name)
-            }
-        }
-        .id(Field.share(member.id))
-    }
-
-    private func ownerToggle(_ member: DirectoryEntry, name: String) -> some View {
-        Toggle(name, isOn: Binding(
-            get: { draft.ownerIDs.contains(member.id) },
-            set: { selected in
-                if selected { draft.ownerIDs.append(member.id) }
-                else { draft.ownerIDs.removeAll { $0 == member.id } }
-            }
-        ))
-        .toggleStyle(.checkbox)
-        .focused($focus, equals: .owner(member.id))
-        .accessibilityIdentifier("account-editor-owner-" + member.id)
     }
 
     private func shareInput(_ member: DirectoryEntry, name: String) -> some View {
@@ -589,8 +581,6 @@ struct AccountEditor: View {
         issue = Issue(field: field, message: message)
         if field == .amount {
             amountFocused = true
-        } else if field == .owners {
-            if let first = ownerOptions.first { focus = .owner(first.id) }
         } else {
             focus = field
         }

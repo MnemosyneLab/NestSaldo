@@ -306,11 +306,21 @@ final class OverviewUITests: XCTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 8))
         XCTAssertTrue(start.wait(for: \.isEnabled, toEqual: true, timeout: 8))
         start.click()
+        let accountPicker = "tasks-start-accounts"
+        app.buttons[accountPicker].click()
+        let accountSearch = app.searchFields[accountPicker + "-search"]
+        XCTAssertTrue(accountSearch.waitForExistence(timeout: 5))
         for name in names {
-            let account = app.checkBoxes[name]
+            replaceRangeText(accountSearch, with: name)
+            let account = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
+                                                            accountPicker + "-row-", name)).firstMatch
             XCTAssertTrue(account.waitForExistence(timeout: 5))
             account.click()
+            XCTAssertTrue(account.isSelected)
         }
+        label(app, accountPicker + "-selection-count", contains: "3 selected")
+        app.buttons[accountPicker + "-apply"].click()
+        XCTAssertTrue(accountSearch.waitForNonExistence(timeout: 5))
         app.buttons["tasks-start-preview"].click()
         for name in names {
             let account = elements.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
@@ -351,7 +361,6 @@ final class OverviewUITests: XCTestCase {
                                                         "tasks-session-account-row-", "QA Deposits")).firstMatch
         XCTAssertTrue(deposits.waitForExistence(timeout: 5))
         deposits.click()
-        app.buttons["tasks-session-account-choose"].click()
         XCTAssertTrue(search.waitForNonExistence(timeout: 5))
         let cash = app.buttons["account-reconciliation-quick-cash:CNY"]
         XCTAssertTrue(cash.waitForExistence(timeout: 5))
@@ -457,6 +466,93 @@ final class OverviewUITests: XCTestCase {
         app.typeKey(.escape, modifierFlags: [])
         app.buttons["page-filters-clear"].click()
         XCTAssertTrue(searchChip.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testReviewRuleUsesSharedPickersForTargetsAndMembership() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.buttons["sidebar-reviews"].click()
+        let review = app.buttons["tasks-sections-review"]
+        XCTAssertTrue(review.waitForExistence(timeout: 8))
+        review.click()
+        app.descendants(matching: .any)["tasks-review-actions"].firstMatch.click()
+        app.menuItems["Rules"].firstMatch.click()
+        let newRule = app.buttons["review-new-rule"]
+        XCTAssertTrue(newRule.waitForExistence(timeout: 8))
+        newRule.click()
+
+        let target = app.popUpButtons["review-rule-target"]
+        XCTAssertTrue(target.waitForExistence(timeout: 8))
+        target.click()
+        app.menuItems["Selected investments"].firstMatch.click()
+
+        func select(_ name: String, with picker: String, expectedCount: String) {
+            let trigger = app.buttons[picker].firstMatch
+            XCTAssertTrue(trigger.waitForExistence(timeout: 5))
+            trigger.click()
+            let search = app.searchFields[picker + "-search"]
+            replaceRangeText(search, with: name)
+            let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
+                                                        picker + "-row-", name)).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            row.click()
+            label(app, picker + "-selection-count", contains: expectedCount)
+            app.buttons[picker + "-apply"].click()
+            XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+            label(app, picker, contains: name)
+        }
+
+        select("Synthetic Equity A", with: "review-rule-target-instruments", expectedCount: "1 selected")
+        select("Synthetic Equity B", with: "review-rule-target-instruments", expectedCount: "2 selected")
+        let metric = app.popUpButtons["review-rule-predicate-metric"].firstMatch
+        metric.click()
+        app.menuItems["Investment"].firstMatch.click()
+        select("Synthetic Equity A", with: "review-rule-predicate-instruments", expectedCount: "1 selected")
+        metric.click()
+        app.menuItems["Type"].firstMatch.click()
+        select("Stock", with: "review-rule-predicate-types", expectedCount: "1 selected")
+        label(app, "review-rule-target-instruments", contains: "2 selected")
+        app.buttons["review-rule-cancel"].click()
+        XCTAssertTrue(newRule.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testAccountOwnerPickerUpdatesTheAccountFormDraft() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.buttons["sidebar-accounts"].click()
+        let newAccount = app.buttons["accounts-new"]
+        XCTAssertTrue(newAccount.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        newAccount.click()
+        let picker = "account-editor-owners"
+        let trigger = app.buttons[picker]
+        XCTAssertTrue(trigger.waitForExistence(timeout: 8))
+        if !trigger.isHittable {
+            let scroll = app.sheets.firstMatch.scrollViews.firstMatch
+            scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.65))
+                .scroll(byDeltaX: 0, deltaY: -420)
+        }
+        label(app, picker, contains: "Synthetic owner")
+        trigger.click()
+        let search = app.searchFields[picker + "-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        app.buttons[picker + "-clear"].click()
+        app.buttons[picker + "-apply"].click()
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+        label(app, picker, contains: "0 selected")
+
+        trigger.click()
+        replaceRangeText(search, with: "Synthetic owner")
+        let owner = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
+                                                       picker + "-row-", "Synthetic owner")).firstMatch
+        XCTAssertTrue(owner.waitForExistence(timeout: 5))
+        owner.click()
+        app.buttons[picker + "-apply"].click()
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+        label(app, picker, contains: "Synthetic owner")
+        app.buttons["account-editor-cancel"].click()
+        XCTAssertTrue(trigger.waitForNonExistence(timeout: 5))
     }
 
     @MainActor
@@ -1204,6 +1300,90 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testLedgerActivityTypePickerKeepsSelectionAcrossSearchesAndOuterApply() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.buttons["sidebar-transactions"].click()
+        let filters = app.buttons["ledger-filters"]
+        XCTAssertTrue(filters.waitForExistence(timeout: 8))
+        let picker = "ledger-filter-kind"
+        let trigger = app.buttons[picker]
+        let search = app.searchFields[picker + "-search"]
+        let moneyIn = app.buttons[picker + "-row-money_added"]
+        let moneyOut = app.buttons[picker + "-row-money_removed"]
+        let chip = app.descendants(matching: .any)["page-filter-chip-kind"].firstMatch
+        let apply = app.buttons[picker + "-apply"]
+        let outerApply = app.buttons["page-filter-apply"]
+        let clear = app.buttons[picker + "-clear"]
+
+        filters.click()
+        XCTAssertTrue(trigger.waitForExistence(timeout: 5))
+        trigger.click()
+        replaceRangeText(search, with: "Money In")
+        XCTAssertTrue(moneyIn.waitForExistence(timeout: 5))
+        moneyIn.click()
+        XCTAssertTrue(moneyIn.isSelected)
+        replaceRangeText(search, with: "synthetic-missing-choice")
+        XCTAssertTrue(moneyIn.waitForNonExistence(timeout: 5))
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(search.exists)
+        label(app, picker + "-selection-count", contains: "1 selected")
+        replaceRangeText(search, with: "Money Out")
+        XCTAssertTrue(moneyOut.waitForExistence(timeout: 5))
+        app.typeKey(.downArrow, modifierFlags: [])
+        XCTAssertFalse(moneyOut.isSelected)
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(moneyOut.isSelected)
+        label(app, picker + "-selection-count", contains: "2 selected")
+
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(outerApply.exists)
+        label(app, picker, contains: "All activity types")
+        XCTAssertFalse(chip.exists)
+
+        trigger.click()
+        replaceRangeText(search, with: "Money In")
+        XCTAssertFalse(moneyIn.isSelected)
+        moneyIn.click()
+        replaceRangeText(search, with: "Money Out")
+        moneyOut.click()
+        apply.click()
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+        label(app, picker, contains: "2 selected")
+        XCTAssertFalse(chip.exists)
+        app.buttons["page-filter-cancel"].click()
+        XCTAssertTrue(trigger.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(chip.exists)
+
+        filters.click()
+        XCTAssertTrue(trigger.waitForExistence(timeout: 5))
+        trigger.click()
+        replaceRangeText(search, with: "Money In")
+        moneyIn.click()
+        replaceRangeText(search, with: "Money Out")
+        moneyOut.click()
+        apply.click()
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+        outerApply.click()
+        XCTAssertTrue(chip.waitForExistence(timeout: 5))
+        XCTAssertTrue(chip.label.contains("Money In") && chip.label.contains("Money Out"))
+
+        filters.click()
+        XCTAssertTrue(trigger.waitForExistence(timeout: 5))
+        trigger.click()
+        XCTAssertTrue(clear.waitForExistence(timeout: 5))
+        clear.click()
+        label(app, picker + "-selection-count", contains: "0 selected")
+        apply.click()
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+        label(app, picker, contains: "All activity types")
+        XCTAssertTrue(chip.exists)
+        outerApply.click()
+        XCTAssertTrue(chip.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
     func testReturnAnalysisQuickRangeStopsAtLastClosedDay() throws {
         let evidence = try reference("complete")
         let closed = try XCTUnwrap(evidence.overview.historyLastClosedDate)
@@ -1529,12 +1709,25 @@ final class OverviewUITests: XCTestCase {
         let search = app.searchFields["ledger-entry-account-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.click()
+        search.typeText("Savings Bank B")
+        let savings = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                        "ledger-entry-account-row-", "Savings")).firstMatch
+        XCTAssertTrue(savings.waitForExistence(timeout: 5))
+        savings.click()
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+        label(app, "ledger-entry-account", contains: "Savings")
+        app.typeKey(.space, modifierFlags: [])
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "Closing returns keyboard focus to the account picker.")
+        search.click()
         search.typeText("Zero balance")
         let zeroBalance = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
                                                            "ledger-entry-account-row-", "Zero balance")).firstMatch
         XCTAssertTrue(zeroBalance.waitForExistence(timeout: 5))
-        zeroBalance.click()
-        app.buttons["ledger-entry-account-choose"].click()
+        app.typeKey(.downArrow, modifierFlags: [])
+        label(app, "ledger-entry-account", contains: "Savings")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+        label(app, "ledger-entry-account", contains: "Zero balance")
         let amount = app.textFields["ledger-entry-amount"]
         amount.click()
         amount.typeText("0.01")
@@ -1896,7 +2089,6 @@ final class OverviewUITests: XCTestCase {
             let row = app.buttons.matching(predicate).firstMatch
             XCTAssertTrue(row.waitForExistence(timeout: 5))
             row.click()
-            app.buttons[picker + "-choose"].click()
             XCTAssertTrue(row.waitForNonExistence(timeout: 5))
         }
 

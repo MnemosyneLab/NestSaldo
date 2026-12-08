@@ -158,6 +158,7 @@ fi
 
 if [[ "$scope" == all || "$scope" == review-filters ]]; then
     ui_test testReviewFiltersUseToolbarAndApplyDraft complete light normal
+    ui_test testReviewRuleUsesSharedPickersForTargetsAndMembership complete light normal
     if [[ "$scope" == review-filters ]]; then exit 0; fi
 fi
 
@@ -269,6 +270,8 @@ if [[ "$scope" == all || "$scope" == date-time ]]; then
 fi
 
 if [[ "$scope" == all || "$scope" == ledger-entry ]]; then
+    ui_test testLedgerActivityTypePickerKeepsSelectionAcrossSearchesAndOuterApply complete light normal
+    ui_test testAccountOwnerPickerUpdatesTheAccountFormDraft complete light normal
     ui_test testLedgerListShowsAlignedColumnsAndCompactAmounts activity-page light normal
     ui_test testLedgerListKeepsItsColumnsWhenOpeningSplitDetail activity-page light normal
     ui_test testLedgerRecordDetailsFillOverlayAndSplitPane activity-page light normal

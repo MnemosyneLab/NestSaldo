@@ -626,3 +626,30 @@ struct EntitySearchOption: Identifiable, Equatable {
         return options.filter { matcher.matches([$0.title, $0.detail]) }
     }
 }
+
+struct EntitySelectionDraft {
+    private(set) var ids: Set<String>
+    let maximum: Int?
+
+    init(ids: Set<String> = [], maximum: Int? = nil) {
+        self.ids = ids
+        self.maximum = maximum
+    }
+
+    func canToggle(_ id: String) -> Bool {
+        ids.contains(id) || maximum.map { ids.count < $0 } != false
+    }
+
+    mutating func toggle(_ id: String) {
+        guard canToggle(id) else { return }
+        if ids.remove(id) == nil { ids.insert(id) }
+    }
+
+    mutating func clear() { ids.removeAll() }
+
+    static func orderedIDs(_ ids: Set<String>, preserving previous: [String]) -> [String] {
+        var remaining = ids
+        let retained = previous.filter { remaining.remove($0) != nil }
+        return retained + remaining.sorted()
+    }
+}
