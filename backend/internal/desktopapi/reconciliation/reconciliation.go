@@ -22,6 +22,7 @@ type Service struct {
 	products    preview.Store[productPlan]
 	app         *application.Service
 	adjustments preview.Store[adjustmentPlan]
+	finishPlans preview.Store[application.ReconciliationSessionPlan]
 }
 
 func NewService(app *application.Service) *Service { return &Service{app: app} }
@@ -71,6 +72,8 @@ type AccountChoice struct {
 	DisplayIconKey      string  `json:"displayIconKey"`
 	InstitutionIconType string  `json:"institutionIconType,omitempty"`
 	UsesTypeIcon        bool    `json:"usesTypeIcon"`
+	Archived            bool    `json:"archived"`
+	Liability           bool    `json:"liability"`
 }
 
 func (s *Service) AccountChoices(ctx context.Context, in AccountChoiceRequest) ([]AccountChoice, error) {
@@ -87,6 +90,7 @@ func (s *Service) AccountChoices(ctx context.Context, in AccountChoiceRequest) (
 			TrackingMode: string(a.TrackingMode), InstitutionID: icon.Account.InstitutionID,
 			InstitutionName: icon.InstitutionName, DisplayIconKey: icon.DisplayIconKey,
 			InstitutionIconType: icon.InstitutionIconType, UsesTypeIcon: icon.UsesTypeIcon,
+			Archived: a.ArchivedAt != nil, Liability: a.BalanceSheetRole.IsLiability(),
 		})
 	}
 	return choices, nil
@@ -98,6 +102,10 @@ func (s *Service) List(ctx context.Context) ([]domain.ReconciliationSession, err
 }
 func (s *Service) Get(ctx context.Context, id string) (domain.ReconciliationSession, error) {
 	v, e := s.app.GetReconciliationSession(ctx, id)
+	return v, apierror.Wrap(e)
+}
+func (s *Service) Workbench(ctx context.Context, id string) (application.ReconciliationWorkbench, error) {
+	v, e := s.app.ReconciliationWorkbench(ctx, id)
 	return v, apierror.Wrap(e)
 }
 func (s *Service) Links(ctx context.Context, id string) ([]domain.ReconciliationLinkedChange, error) {
@@ -117,6 +125,11 @@ func (s *Service) Preview(ctx context.Context, in application.ReconciliationActi
 		}
 		return SessionPreview{}, apierror.Wrap(e)
 	}
+	if in.Action == "finish" {
+		// Keep previews in memory. The committed receipt is still durable.
+		s.finishPlans.PutWithID(v.ID, v)
+		return SessionPreview{PlanID: v.ID, Result: v.Result}, nil
+	}
 	raw, e := jsoncodec.Marshal(v)
 	if e == nil {
 		e = s.app.SaveReconciliationPlan(ctx, "session", v.ID, raw)
@@ -127,6 +140,13 @@ func (s *Service) Preview(ctx context.Context, in application.ReconciliationActi
 	return SessionPreview{PlanID: v.ID, Result: v.Result, Comparison: checkComparison(v.Result, in.AccountID, in.ItemID)}, nil
 }
 func (s *Service) Commit(ctx context.Context, id string) (domain.ReconciliationSession, error) {
+	if plan, err := s.finishPlans.Get(id); err == nil {
+		v, e := s.app.CommitReconciliationSession(ctx, plan)
+		if e == nil {
+			s.finishPlans.Delete(id)
+		}
+		return v, apierror.Wrap(e)
+	}
 	var plan application.ReconciliationSessionPlan
 	raw, e := s.app.LoadReconciliationPlan(ctx, "session", id)
 	if e != nil {

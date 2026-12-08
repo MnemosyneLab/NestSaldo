@@ -154,12 +154,15 @@ struct EntitySearchPicker: View {
     var emptySelectionTitle: String? = nil
     var allowsClearing = true
     var optionArtwork: ((EntitySearchOption) -> EntityIcon.Artwork?)? = nil
+    var optionStatus: ((EntitySearchOption) -> (label: String, symbol: String)?)? = nil
+    var presentation: Binding<Bool>? = nil
 
     @Environment(\.fillsFormControlColumn) private var fillsColumn
-    @State private var presented = false
+    @State private var localPresentation = false
     @State private var query = ""
     @State private var highlightedID: String?
 
+    private var presented: Binding<Bool> { presentation ?? $localPresentation }
     private var selected: EntitySearchOption? { options.first { $0.id == selection } }
     private var results: [EntitySearchOption] { EntitySearchOption.matches(query, in: options, locale: strings.locale) }
     private var highlighted: EntitySearchOption? {
@@ -170,7 +173,7 @@ struct EntitySearchPicker: View {
         Button {
             query = ""
             highlightedID = selection
-            presented = true
+            presented.wrappedValue = true
         } label: {
             HStack(spacing: 8) {
                 if let selected { badge(for: selected, size: 20) }
@@ -183,6 +186,9 @@ struct EntitySearchPicker: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(fillsColumn ? 1 : nil)
                     }
+                    if let selected, let status = optionStatus?(selected) {
+                        Label(status.label, systemImage: status.symbol).font(.caption)
+                    }
                 }
                 if fillsColumn { Spacer(minLength: 0) }
                 Image(systemName: "chevron.up.chevron.down")
@@ -192,12 +198,15 @@ struct EntitySearchPicker: View {
         }
         .accessibilityIdentifier(accessibilityID)
         .accessibilityLabel(title)
-        .accessibilityValue(selected.map { $0.detail.isEmpty ? $0.title : "\($0.title), \($0.detail)" } ?? strings.catalog("catalog.inputNone"))
-        .popover(isPresented: $presented, arrowEdge: .bottom) {
+        .accessibilityValue(selected.map { option in
+            [option.title, option.detail, optionStatus?(option)?.label ?? ""]
+                .filter { !$0.isEmpty }.joined(separator: ", ")
+        } ?? strings.catalog("catalog.inputNone"))
+        .popover(isPresented: presented, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
                 EntityPickerSearchField(query: $query, prompt: searchPrompt ?? strings.catalog("catalog.inputSearchEntity"),
                                        accessibilityID: accessibilityID + "-search", move: moveHighlight,
-                                       confirm: { _ = chooseHighlighted() }, cancel: { presented = false })
+                                       confirm: { _ = chooseHighlighted() }, cancel: { presented.wrappedValue = false })
                     .frame(height: 24)
                 if results.isEmpty {
                     ContentUnavailableView.search(text: query)
@@ -209,7 +218,7 @@ struct EntitySearchPicker: View {
                     if allowsClearing {
                         Button(strings.catalog("catalog.inputClear")) {
                             selection = nil
-                            presented = false
+                            presented.wrappedValue = false
                         }
                         .disabled(selection == nil)
                         .accessibilityIdentifier(accessibilityID + "-clear")
@@ -227,8 +236,9 @@ struct EntitySearchPicker: View {
             .onChange(of: query) { _, _ in
                 highlightedID = EntitySearchOption.highlight(in: results, keeping: highlightedID)
             }
-            .onExitCommand { presented = false }
+            .onExitCommand { presented.wrappedValue = false }
         }
+        .onDisappear { presentation?.wrappedValue = false }
     }
 
     private var resultList: some View {
@@ -260,7 +270,7 @@ struct EntitySearchPicker: View {
 
     private func resultButton(_ option: EntitySearchOption) -> some View {
         let isHighlighted = option.id == highlightedID
-        let spokenDetail = [option.detail, option.disabledReason ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+        let spokenDetail = [option.detail, optionStatus?(option)?.label ?? "", option.disabledReason ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
         return Button { highlightedID = option.id } label: {
             resultLabel(option, highlighted: isHighlighted)
         }
@@ -288,6 +298,9 @@ struct EntitySearchPicker: View {
                 if !option.detail.isEmpty {
                     Text(option.detail).font(.caption).foregroundStyle(.secondary)
                 }
+                if let status = optionStatus?(option) {
+                    Label(status.label, systemImage: status.symbol).font(.caption)
+                }
                 if let reason = option.disabledReason {
                     Text(reason).font(.caption).foregroundStyle(.secondary)
                 }
@@ -311,7 +324,7 @@ struct EntitySearchPicker: View {
     private func chooseHighlighted() -> Bool {
         guard let highlighted else { return false }
         selection = highlighted.id
-        presented = false
+        presented.wrappedValue = false
         return true
     }
 }

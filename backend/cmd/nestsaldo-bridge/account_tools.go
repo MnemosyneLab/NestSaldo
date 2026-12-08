@@ -70,7 +70,7 @@ func nestsaldo_account_reconciliation(handle C.uint64_t, operation, payload C.ne
 		}
 		return withManagement(handle, func(s *managementSession) (any, error) {
 			ctx := context.Background()
-			service := reconciliation.NewService(s.app)
+			service := s.reconciliation
 			switch verb {
 			case "list":
 				return accountToolRequest(ctx, payload, func(ctx context.Context, input accountToolsKey) (any, error) {
@@ -82,6 +82,8 @@ func nestsaldo_account_reconciliation(handle C.uint64_t, operation, payload C.ne
 				return accountToolRequest(ctx, payload, service.AccountChoices)
 			case "detail":
 				return accountToolByID(ctx, payload, service.Get)
+			case "workbench":
+				return accountToolByID(ctx, payload, service.Workbench)
 			case "links":
 				return accountToolByID(ctx, payload, service.Links)
 			case "changes":

@@ -6,6 +6,71 @@ final class InputModelTests: XCTestCase {
     private let english = Locale(identifier: "en_US")
     private let rules = DecimalDraftRules(allowsNegative: true, integerDigits: 24, fractionDigits: 8)
 
+    func testReconciliationAccountProgressAndSelectionRespectServiceEvidence() throws {
+        let work = try JSONDecoder().decode(ReconciliationSession.self, from: Data("""
+            {"id":"session","status":"in_progress","startedAt":"","note":"","revision":4,"partial":false,
+             "counts":{"pending":2,"confirmed":6,"skipped":1,"unresolved":1},
+             "accounts":[
+                {"accountId":"checked","name":"Checked","outcome":"confirmed","financialRevision":2,"recheckRequired":false,
+                 "counts":{"pending":0,"confirmed":2,"skipped":0,"unresolved":0}},
+                {"accountId":"exceptions","name":"Exceptions","outcome":"partial","financialRevision":1,"recheckRequired":false,
+                 "counts":{"pending":0,"confirmed":0,"skipped":1,"unresolved":1}},
+                {"accountId":"reopened","name":"Reopened","outcome":"confirmed","financialRevision":3,"recheckRequired":true,
+                 "counts":{"pending":0,"confirmed":2,"skipped":0,"unresolved":0}},
+                {"accountId":"gap","name":"Gap","outcome":"confirmed","financialRevision":3,"recheckRequired":false,
+                 "inventoryCoverageGap":true,"counts":{"pending":0,"confirmed":2,"skipped":0,"unresolved":0}},
+                {"accountId":"new","name":"New","outcome":"partial","financialRevision":1,"recheckRequired":false,
+                 "counts":{"pending":2,"confirmed":0,"skipped":0,"unresolved":0}}
+             ]}
+            """.utf8))
+        XCTAssertEqual(work.accountWork.map(\.progress), [.done, .attention, .recheck, .attention, .notStarted])
+        XCTAssertFalse(work.readyToFinish)
+        XCTAssertEqual(work.account("exceptions")?.counts.total, 2)
+        XCTAssertEqual(work.selectedAccount(saved: nil, preferred: nil), "exceptions")
+        XCTAssertEqual(work.selectedAccount(saved: "gone", preferred: "new"), "new")
+        XCTAssertEqual(work.selectedAccount(saved: "checked", preferred: nil), "checked")
+        XCTAssertEqual(work.nextUnfinished(after: "checked"), "exceptions")
+        XCTAssertEqual(work.nextUnfinished(after: "new"), "exceptions")
+    }
+
+    func testReconciliationQuickProductNeedsCurrentLedgerDateAndServerEligibility() throws {
+        let session = try JSONDecoder().decode(ReconciliationSession.self, from: Data("""
+            {"id":"session","status":"in_progress","startedAt":"","note":"","revision":4,"partial":false,
+             "ledgerDate":"2026-12-08","quickProductItemIds":["product:eligible"],
+             "counts":{"pending":2,"confirmed":0,"skipped":0,"unresolved":0}}
+            """.utf8))
+        func product(_ id: String) throws -> ReconciliationItem {
+            try JSONDecoder().decode(ReconciliationItem.self, from: Data("""
+                {"id":"\(id)","kind":"product","label":"QA Term Deposit","outcome":"pending","note":"",
+                 "financialRevision":1,"source":{"reference":"","asOfDate":""},"recheckRequired":false}
+                """.utf8))
+        }
+        let eligible = try product("product:eligible")
+        XCTAssertTrue(session.canQuickConfirm(eligible, on: "2026-12-08"))
+        XCTAssertFalse(session.canQuickConfirm(eligible, on: "2026-12-09"))
+        XCTAssertFalse(session.canQuickConfirm(try product("product:due"), on: "2026-12-08"))
+    }
+
+    func testReconciliationHistoryPresentsPartialFinishAndActualAccountSuccess() throws {
+        let session = try JSONDecoder().decode(ReconciliationSession.self, from: Data("""
+            {"id":"session","status":"completed","startedAt":"2026-12-08","completedAt":"2026-12-09",
+             "note":"","revision":4,"partial":true,"counts":{"pending":1,"confirmed":2,"skipped":0,"unresolved":0},
+             "accounts":[
+                {"accountId":"checked","name":"Checked","outcome":"confirmed","financialRevision":1,"recheckRequired":true,
+                 "priorSuccessfulAt":"2026-12-01","lastSuccessfulAt":"2026-12-09",
+                 "counts":{"pending":0,"confirmed":1,"skipped":0,"unresolved":0}},
+                {"accountId":"legacy","name":"Legacy","outcome":"confirmed","financialRevision":1,"recheckRequired":false,
+                 "counts":{"pending":0,"confirmed":1,"skipped":0,"unresolved":0}},
+                {"accountId":"unfinished","name":"Unfinished","outcome":"partial","financialRevision":1,"recheckRequired":false,
+                 "priorSuccessfulAt":"2026-12-01","counts":{"pending":1,"confirmed":0,"skipped":0,"unresolved":0}}
+             ]}
+            """.utf8))
+        XCTAssertEqual(session.displayStatusKey, "partial")
+        XCTAssertEqual(session.lastSuccessfulDate(for: try XCTUnwrap(session.account("checked"))), "2026-12-09")
+        XCTAssertEqual(session.lastSuccessfulDate(for: try XCTUnwrap(session.account("legacy"))), "2026-12-09")
+        XCTAssertEqual(session.lastSuccessfulDate(for: try XCTUnwrap(session.account("unfinished"))), "2026-12-01")
+    }
+
     func testMoneyDraftPreservesExactDigitsWithoutFloatingPoint() throws {
         let exact = "123456789012345678901234.00000001"
         XCTAssertEqual(try rules.parse(exact, locale: english).get(), exact)
