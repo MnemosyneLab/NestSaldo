@@ -9,28 +9,43 @@ struct KeyedRead<Scope: Equatable, Revision: Equatable, Value> {
 
     private var request: Request?
     private var value: Value?
-    private var failed = false
+    private var failure: (any Error)?
+
+    private struct ReadFailure: Error {}
 
     mutating func begin(_ scope: Scope, revision: Revision, retainingValue: Bool) -> Request {
         if !retainingValue || request?.scope != scope { value = nil }
         let next = Request(scope: scope, revision: revision)
         request = next
-        failed = false
+        failure = nil
         return next
     }
 
     mutating func finish(_ request: Request, value: Value?) {
         guard request == self.request else { return }
         if let value { self.value = value }
-        failed = value == nil
+        failure = value == nil ? ReadFailure() : nil
+    }
+
+    mutating func fail(_ request: Request, error: any Error) {
+        guard request == self.request else { return }
+        failure = error
     }
 
     func value(for scope: Scope, revision: Revision) -> Value? {
         matches(scope, revision: revision) ? value : nil
     }
 
+    func retainedValue(for scope: Scope) -> Value? {
+        request?.scope == scope ? value : nil
+    }
+
+    func error(for scope: Scope, revision: Revision) -> (any Error)? {
+        matches(scope, revision: revision) ? failure : nil
+    }
+
     func failed(for scope: Scope, revision: Revision) -> Bool {
-        matches(scope, revision: revision) && failed
+        error(for: scope, revision: revision) != nil
     }
 
     private func matches(_ scope: Scope, revision: Revision) -> Bool {

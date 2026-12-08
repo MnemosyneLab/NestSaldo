@@ -336,7 +336,7 @@ struct OverviewScreen: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: paths) { navigation.load(paths) }
-        .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in refresh() }
+        .onLedgerInvalidation(paths, scope: [.reports, .checks]) { refresh() }
         .onDisappear { navigation.cancel() }
         .mainPage(strings: strings) {
             PageRefreshButton(title: copy("refresh"), id: "overview-refresh") { refresh() }

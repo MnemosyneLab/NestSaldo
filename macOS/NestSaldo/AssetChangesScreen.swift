@@ -221,9 +221,7 @@ struct AssetChangesScreen: View {
     }
 
     @State private var contextError: Error?
-    @State private var report: AssetChangesSummary?
-    @State private var reportError: Error?
-    @State private var loaded: AssetChangesQuery?
+    @State private var reportRead = KeyedRead<AssetChangesQuery, Int, AssetChangesSummary>()
     @State private var revision = 0
     @State private var reportRevision = 0
     @State private var loadingContext = false
@@ -233,18 +231,24 @@ struct AssetChangesScreen: View {
     @State private var afterSheet: (() -> Void)?
 
     private var visibleReport: AssetChangesSummary? {
-        loaded == navigation.readyQuery ? report : nil
+        navigation.readyQuery.flatMap { reportRead.retainedValue(for: $0) }
     }
+
+    private var reportError: (any Error)? {
+        navigation.readyQuery.flatMap { reportRead.error(for: $0, revision: reportRevision) }
+    }
+
+    private var reportRequest: Request { .init(query: navigation.readyQuery, revision: reportRevision) }
 
     var body: some View {
         Group {
             if let paths {
                 content(paths)
                     .task(id: revision) { await loadContext(paths) }
-                    .task(id: Request(query: navigation.readyQuery, revision: reportRevision)) {
-                        await loadReport(paths, navigation.readyQuery)
+                    .task(id: reportRequest) {
+                        await loadReport(paths, reportRequest)
                     }
-                    .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in revision += 1 }
+                    .onLedgerInvalidation(paths, scope: .reports) { revision += 1 }
                     .sheet(isPresented: $filtersOpen) {
                         if let context = navigation.context {
                             AssetChangesFilters(query: $navigation.filterQuery, context: context, strings: strings,
@@ -753,17 +757,16 @@ struct AssetChangesScreen: View {
         }
     }
 
-    private func loadReport(_ paths: LedgerPaths, _ query: AssetChangesQuery?) async {
-        reportError = nil
-        guard let query else { return }
+    private func loadReport(_ paths: LedgerPaths, _ request: Request) async {
+        guard let query = request.query, request == reportRequest, !Task.isCancelled else { return }
+        let ticket = reportRead.begin(query, revision: request.revision, retainingValue: true)
         do {
-            let newReport = try await AssetChangesClient.summary(paths, query)
-            try Task.checkCancellation()
-            guard navigation.readyQuery == query else { return }
-            report = newReport
-            loaded = query
+            let result = try await AssetChangesClient.summary(paths, query)
+            guard !Task.isCancelled, request == reportRequest else { return }
+            reportRead.finish(ticket, value: result)
         } catch {
-            if !Task.isCancelled, navigation.readyQuery == query { reportError = error }
+            guard !Task.isCancelled, request == reportRequest else { return }
+            reportRead.fail(ticket, error: error)
         }
     }
 }

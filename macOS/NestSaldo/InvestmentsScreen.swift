@@ -148,7 +148,7 @@ struct InvestmentsScreen: View {
                 .task(id: [navigation.selectedID ?? "", navigation.detailTab.rawValue, String(activityRevision), String(revision)]) {
                     if navigation.detailTab == .activity, let id = navigation.selectedID { await loadActivity(paths, instrumentID: id) }
                 }
-                .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in revision += 1 }
+                .onLedgerInvalidation(paths, scope: [.investments, .activity]) { revision += 1 }
                 .sheet(item: $entry) { request in
                     if let options {
                         InvestmentEntryEditor(paths: paths, options: options, accountID: request.accountID,
@@ -870,10 +870,10 @@ struct InvestmentsScreen: View {
         detailFailed = false
         do {
             let detail = try await InvestmentClient.detail(paths, instrumentID: id, range: query.range)
-            guard !Task.isCancelled, navigation.selectedID == id else { return }
+            guard !Task.isCancelled, detailQuery == query else { return }
             chosen = detail
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, detailQuery == query else { return }
             chosen = nil
             detailFailed = true
         }

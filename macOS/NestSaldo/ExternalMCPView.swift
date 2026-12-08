@@ -336,15 +336,12 @@ struct SettingsMCPView: View {
     }
 }
 
-extension Notification.Name {
-    static let externalMCPLedgerChanged = Notification.Name("NestSaldo.ExternalMCPLedgerChanged")
-}
-
 // The observer never requests connection credentials. Hidden pages load fresh
 // data on entry, so only visible ledger pages need a revision check.
 struct ExternalMCPChanges: ViewModifier {
     let paths: LedgerPaths?
     let observing: Bool
+    let center: LedgerInvalidationCenter
     @Environment(\.scenePhase) private var scenePhase
     @State private var lastRevision: UInt64 = 0
 
@@ -372,7 +369,8 @@ struct ExternalMCPChanges: ViewModifier {
         if let revision = try? await ExternalMCPClient.revision(paths), !Task.isCancelled,
            lastRevision != revision {
             lastRevision = revision
-            NotificationCenter.default.post(name: .externalMCPLedgerChanged, object: nil)
+            // The external revision API reports a ledger-wide version.
+            center.send(.init(paths: paths, revision: revision, scope: .all))
         }
     }
 }

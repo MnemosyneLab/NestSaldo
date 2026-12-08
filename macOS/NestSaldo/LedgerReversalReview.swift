@@ -1,0 +1,87 @@
+import SwiftUI
+
+struct LedgerReversalReview: View {
+    let paths: LedgerPaths
+    let activityID: String
+    let strings: AppLocalization
+    let options: LedgerFormContext?
+    let completed: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var plan: LedgerPlan?
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(strings.ledger("undo.title")).font(.title2.weight(.semibold))
+            Text(strings.ledger("undo.detail")).foregroundStyle(.secondary)
+            if let plan {
+                ForEach(Array((plan.preview.review ?? []).enumerated()), id: \.offset) { _, change in
+                    let label = options?.disambiguatedAccount(change.accountId, fallback: change.accountName) ?? change.accountName
+                    let unit = change.currency.map { " " + $0 } ?? ""
+                    LabeledContent(label) {
+                        Text(strings.ledger("change", change.before + unit, change.after + unit)).monospacedDigit()
+                    }
+                }
+            }
+            if let error {
+                StatusBadge(label: error, symbol: "exclamationmark.circle", tone: .loss)
+                    .accessibilityIdentifier("ledger-undo-error")
+            }
+            HStack {
+                Button(strings.catalog("catalog.cancel"), action: cancel).keyboardShortcut(.cancelAction)
+                Spacer()
+                if busy { ProgressView().controlSize(.small) }
+                if let plan {
+                    Button(strings.ledger("undo.confirm"), role: .destructive) { confirm(plan) }
+                        .accessibilityIdentifier("ledger-undo-confirm")
+                } else if error != nil {
+                    Button(strings.text(.retry)) { Task { await load() } }
+                }
+            }
+            .disabled(busy)
+        }
+        .padding(20)
+        .frame(minWidth: 360, idealWidth: 480)
+        .interactiveDismissDisabled()
+        .task { await load() }
+    }
+
+    private func load() async {
+        busy = true
+        defer { busy = false }
+        error = nil
+        do { plan = try await LedgerClient.preview(paths, operation: "undo", activityID: activityID) }
+        catch { self.error = strings.ledger("entry.previewError") }
+    }
+
+    private func confirm(_ plan: LedgerPlan) {
+        guard !busy else { return }
+        busy = true
+        error = nil
+        Task {
+            defer { busy = false }
+            do {
+                let result = try await LedgerClient.confirm(paths, planID: plan.planId)
+                completed(result.activity.id)
+            } catch LedgerFailure.backend("stale_preview") {
+                self.plan = nil
+                error = strings.ledger("entry.stale")
+            } catch let failure as LedgerFieldFailure where failure.code == "not_found" && failure.field == "planId" {
+                self.plan = nil
+                error = strings.ledger("entry.stale")
+            } catch {
+                self.error = strings.ledger("entry.confirmError")
+            }
+        }
+    }
+
+    private func cancel() {
+        guard !busy else { return }
+        busy = true
+        Task {
+            if let plan { try? await LedgerClient.discard(paths, planID: plan.planId) }
+            dismiss()
+        }
+    }
+}

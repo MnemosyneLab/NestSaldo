@@ -51,13 +51,14 @@ struct AppSidebar: View {
             .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
             .onChange(of: narrow) { dismissOverlay() }
         }
-        .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory || selection == .accounts || selection == .transactions || selection == .investments || selection == .assetHistory || selection == .assetChanges || selection == .returns || selection == .reviews))
+        .modifier(ExternalMCPChanges(paths: paths, observing: selection.observesLedger, center: router.invalidation))
         .task(id: paths) { checksNavigation.activate(paths) }
-        .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in checksNavigation.refreshAll() }
+        .onLedgerInvalidation(paths, scope: .checks) { checksNavigation.refreshAll() }
         .onReceive(NotificationCenter.default.publisher(for: .taskChecksChanged)) { _ in
             checksNavigation.refreshAll()
             if let paths, selection == .overview { overviewNavigation.loadOperating(paths) }
         }
+        .environment(\.ledgerInvalidation, router.invalidation)
         .containerBackground(windowBackground, for: .window)
         .onChange(of: settingsRequest) {
             navigate(.settings)
@@ -777,6 +778,8 @@ enum SidebarPage: String {
     case reviews, transactions
     case assetHistory, returns, assetChanges
     case directory, maintenance, settings
+
+    var observesLedger: Bool { self != .settings }
 
     var title: AppText {
         switch self {

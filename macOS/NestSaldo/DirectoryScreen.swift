@@ -111,7 +111,7 @@ struct DirectoryScreen: View {
                 .padding(MainPageLayout.inset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .task(id: scope) { [scope] in await load(paths: paths, scope: scope) }
-                .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in
+                .onLedgerInvalidation(paths, scope: .directory) {
                     if editing { pendingExternalRefresh = true } else { revision += 1 }
                 }
                 .onChange(of: editing) {

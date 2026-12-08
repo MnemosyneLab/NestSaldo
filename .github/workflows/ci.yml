@@ -124,3 +124,10 @@ jobs:
               -dir "$qa_run/$scenario" -scenario "$scenario") > "$qa_run/$scenario.json"
           done
           time scripts/tests/test-native-bridge "$qa_run" "$RUNNER_TEMP/nestsaldo-bridge-build"
+      - name: Run native unit tests
+        run: |
+          export GO_EXECUTABLE="$(command -v go)"
+          time xcodebuild -quiet -project macOS/NestSaldo.xcodeproj -scheme 'NestSaldo QA' \
+            -configuration Debug -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath "$RUNNER_TEMP/nestsaldo-derived" \
+            -parallel-testing-enabled NO -only-testing:NestSaldoTests test

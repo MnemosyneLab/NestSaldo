@@ -25,7 +25,8 @@ struct SettingsLocalDataView: View {
     @State private var issue: String?
     @State private var savedFile: String?
     @State private var replacement: URL?
-    @State private var preview: LocalRestorePreview?
+    @StateObject private var restoreSession = LocalRestoreSession()
+    private var preview: LocalRestorePreview? { restoreSession.preview }
     @State private var rebuilt: LocalRebuildResult?
     @State private var rebuilding = false
     @State private var terminalError: String?
@@ -76,7 +77,7 @@ struct SettingsLocalDataView: View {
             }
         }
         .task { await loadStatus() }
-        .sheet(item: $preview) { candidate in
+        .sheet(item: Binding(get: { preview }, set: { _ in })) { candidate in
             RestoreReview(preview: candidate, strings: strings, busy: busy,
                           cancel: { discard(candidate) },
                           install: { word, ack, chrome, format in
@@ -180,10 +181,8 @@ struct SettingsLocalDataView: View {
             guard let url = LocalRestoreFile.choose(strings) else { return }
             begin()
             Task {
-                let accessed = url.startAccessingSecurityScopedResource()
-                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
                 do {
-                    preview = try await LocalDataClient.inspect(paths, source: url)
+                    try await restoreSession.inspect(paths, source: url)
                     busy = false // Keep the parent locked while the review sheet is open.
                 } catch {
                     issue = LocalRestoreFile.errorKey(error)
@@ -217,9 +216,8 @@ struct SettingsLocalDataView: View {
         guard !busy else { return }
         busy = true
         Task {
-            do { try await LocalDataClient.discard(paths, token: candidate.token) }
+            do { try await restoreSession.discard(paths, candidate: candidate) }
             catch { issue = LocalRestoreFile.errorKey(error) }
-            preview = nil
             finish()
         }
     }
@@ -229,9 +227,8 @@ struct SettingsLocalDataView: View {
         busy = true
         Task {
             do {
-                let outcome = try await LocalDataClient.restore(paths, token: candidate.token, confirmation: word,
+                let outcome = try await restoreSession.install(paths, candidate: candidate, word: word,
                                                                acknowledged: ack, chrome: chrome, format: format)
-                preview = nil
                 if outcome.restartRequired {
                     if let code = outcome.errorCode { terminalError = LocalRestoreFile.errorKey(LedgerFailure.backend(code)) }
                     else { NSApp.terminate(nil) }
@@ -239,8 +236,6 @@ struct SettingsLocalDataView: View {
                 }
             } catch {
                 issue = LocalRestoreFile.errorKey(error)
-                try? await LocalDataClient.discard(paths, token: candidate.token)
-                preview = nil
             }
             finish()
         }

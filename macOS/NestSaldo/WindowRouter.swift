@@ -5,6 +5,7 @@ import SwiftUI
 final class WindowRouter: ObservableObject {
     @Published private(set) var selection: SidebarPage = .overview
     @Published var settingsSection = PreferenceSection.general
+    let invalidation = LedgerInvalidationCenter()
     private var history = NavigationHistory<NavigationVisit>()
 
     let overviewNavigation = OverviewNavigation()
@@ -114,7 +115,7 @@ struct NavigationVisit {
     @MainActor
     init<Owner: AnyObject>(_ target: NavigationTarget, owner: Owner, snapshot: VisitSnapshot<Owner>) {
         self.init(target) { [weak owner] in
-            if let owner { snapshot.apply(to: owner) }
+            if let owner { snapshot.apply(owner) }
         }
     }
 
@@ -132,7 +133,7 @@ struct VisitSnapshot<Owner: AnyObject> {
     @MainActor
     init<each Value>(_ owner: Owner, _ paths: repeat ReferenceWritableKeyPath<Owner, each Value>) {
         var fields: [@MainActor (Owner) -> Void] = []
-        func capture<Value>(_ path: ReferenceWritableKeyPath<Owner, Value>) -> @MainActor (Owner) -> Void {
+        func capture<Field>(_ path: ReferenceWritableKeyPath<Owner, Field>) -> @MainActor (Owner) -> Void {
             let value = owner[keyPath: path]
             return { $0[keyPath: path] = value }
         }

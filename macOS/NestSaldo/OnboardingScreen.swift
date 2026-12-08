@@ -64,7 +64,8 @@ struct OnboardingScreen: View {
     @State private var busy = false
     @State private var issue: String?
     @State private var issueField: Field?
-    @State private var preview: LocalRestorePreview?
+    @StateObject private var restoreSession = LocalRestoreSession()
+    private var preview: LocalRestorePreview? { restoreSession.preview }
     @State private var terminalIssue: String?
     @FocusState private var focus: Field?
     @AccessibilityFocusState private var issueFocused: Bool
@@ -110,7 +111,7 @@ struct OnboardingScreen: View {
             .background(Color(nsColor: .windowBackgroundColor))
         }
         .onChange(of: language) { clearIssue() }
-        .sheet(item: $preview) { candidate in
+        .sheet(item: Binding(get: { preview }, set: { _ in })) { candidate in
             RestoreReview(preview: candidate, strings: strings, busy: busy, firstRun: true,
                           cancel: { discard(candidate) }, install: { word, acknowledged, chrome, format in
                 restore(candidate, word: word, acknowledged: acknowledged, chrome: chrome, format: format)
@@ -445,12 +446,8 @@ struct OnboardingScreen: View {
         clearIssue()
         busy = true
         Task {
-            let accessed = url.startAccessingSecurityScopedResource()
-            defer {
-                if accessed { url.stopAccessingSecurityScopedResource() }
-                busy = false
-            }
-            do { preview = try await LocalDataClient.inspect(paths, source: url) }
+            defer { busy = false }
+            do { try await restoreSession.inspect(paths, source: url) }
             catch { issue = strings.localData(LocalRestoreFile.errorKey(error)) }
         }
     }
@@ -459,9 +456,8 @@ struct OnboardingScreen: View {
         guard !busy else { return }
         busy = true
         Task {
-            do { try await LocalDataClient.discard(paths, token: candidate.token) }
+            do { try await restoreSession.discard(paths, candidate: candidate) }
             catch { issue = strings.localData(LocalRestoreFile.errorKey(error)) }
-            preview = nil
             busy = false
         }
     }
@@ -472,18 +468,15 @@ struct OnboardingScreen: View {
         Task {
             defer { busy = false }
             do {
-                let result = try await LocalDataClient.restore(paths, token: candidate.token, confirmation: word,
-                                                               acknowledged: acknowledged, chrome: chrome, format: format)
-                guard result.restartRequired else { throw LedgerFailure.invalidResponse }
-                preview = nil
+                let result = try await restoreSession.install(paths, candidate: candidate, word: word,
+                                                              acknowledged: acknowledged, chrome: chrome, format: format,
+                                                              requiresRestart: true)
                 if let code = result.errorCode {
                     terminalIssue = strings.localData(LocalRestoreFile.errorKey(LedgerFailure.backend(code)))
                 } else {
                     await reopen()
                 }
             } catch {
-                try? await LocalDataClient.discard(paths, token: candidate.token)
-                preview = nil
                 issue = strings.localData(LocalRestoreFile.errorKey(error))
             }
         }

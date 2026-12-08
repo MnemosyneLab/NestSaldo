@@ -10,6 +10,22 @@ struct DecimalDraftRules {
     let fractionDigits: Int
 
     func parse(_ draft: String, locale: Locale) -> Result<String, DecimalDraftError> {
+        DraftDecimalCodec(locale: locale, rules: self).parse(draft)
+    }
+
+    func roundsForDisplay(_ exact: String, fractionScale: Int) -> Bool {
+        guard let separator = exact.firstIndex(of: ".") else { return false }
+        return exact[exact.index(after: separator)...].dropFirst(fractionScale).contains { $0 != "0" }
+    }
+}
+
+// Draft text uses the input locale. Wire amounts use an ASCII decimal
+// point. Ledger display preferences apply only to rendered values.
+struct DraftDecimalCodec {
+    let locale: Locale
+    let rules: DecimalDraftRules
+
+    func parse(_ draft: String) -> Result<String, DecimalDraftError> {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
             .folding(options: .widthInsensitive, locale: locale)
         guard !text.isEmpty else { return .failure(.empty) }
@@ -23,20 +39,19 @@ struct DecimalDraftRules {
               parts.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) } }) else {
             return .failure(.invalid)
         }
-        guard allowsNegative || !negative else { return .failure(.negative) }
+        guard rules.allowsNegative || !negative else { return .failure(.negative) }
 
         let integral = String(parts[0].drop(while: { $0 == "0" }))
         let fraction = parts.count == 2 ? parts[1] : ""
-        guard integral.count <= integerDigits else { return .failure(.integerLimit) }
-        guard fraction.count <= fractionDigits else { return .failure(.fractionLimit) }
+        guard integral.count <= rules.integerDigits else { return .failure(.integerLimit) }
+        guard fraction.count <= rules.fractionDigits else { return .failure(.fractionLimit) }
 
         let sign = negative && (!integral.isEmpty || fraction.contains(where: { $0 != "0" })) ? "-" : ""
         return .success(sign + (integral.isEmpty ? "0" : integral) + (fraction.isEmpty ? "" : "." + fraction))
     }
 
-    func roundsForDisplay(_ exact: String, fractionScale: Int) -> Bool {
-        guard let separator = exact.firstIndex(of: ".") else { return false }
-        return exact[exact.index(after: separator)...].dropFirst(fractionScale).contains { $0 != "0" }
+    func draft(_ exact: String?) -> String {
+        (exact ?? "").replacingOccurrences(of: ".", with: locale.decimalSeparator ?? ".")
     }
 }
 

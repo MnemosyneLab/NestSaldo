@@ -45,13 +45,9 @@ enum AccountService {
         return strings.account("tools.error")
     }
 
-    static func decimal(_ input: String, maximum: Int = 4, signed: Bool = false, strings: AppLocalization) -> String {
+    static func decimalCodec(maximum: Int = 4, signed: Bool = false, strings: AppLocalization) -> DraftDecimalCodec {
         let rules = DecimalDraftRules(allowsNegative: signed, integerDigits: 18, fractionDigits: maximum)
-        return (try? rules.parse(input, locale: strings.locale).get()) ?? input
-    }
-
-    static func draft(_ exact: String?, strings: AppLocalization) -> String {
-        (exact ?? "").replacingOccurrences(of: ".", with: strings.locale.decimalSeparator ?? ".")
+        return DraftDecimalCodec(locale: strings.locale, rules: rules)
     }
 }
 
@@ -393,4 +389,32 @@ struct ProductTermsUpdate: Encodable, Sendable {
     let expectedRevision: Int
     let terms: ProductTerms
     let policy: ProductPolicy
+}
+
+
+enum ReconciliationReceiptVerifier {
+    enum Failure: Error { case unverified }
+
+    static func verify(receipt: ReconciliationSession, preview: ReconciliationSession,
+                       refreshed: ReconciliationSession, closing: Bool = false) throws {
+        guard receipt.id == preview.id, refreshed.id == receipt.id, receipt.revision == preview.revision,
+              refreshed.revision >= receipt.revision else { throw Failure.unverified }
+        if closing {
+            guard refreshed.status == "completed", refreshed.revision == receipt.revision,
+                  refreshed.completedAt == preview.completedAt, refreshed.partial == preview.partial,
+                  refreshed.closingNote == preview.closingNote else { throw Failure.unverified }
+        }
+    }
+
+    static func verifyQuickCheck(receipt: ReconciliationSession, preview: ReconciliationSession,
+                                 refreshed: ReconciliationSession, accountID: String, itemID: String) throws {
+        try verify(receipt: receipt, preview: preview, refreshed: refreshed)
+        guard let expected = preview.account(accountID)?.items?.first(where: { $0.id == itemID })?.attempts?.last,
+              let item = refreshed.account(accountID)?.items?.first(where: { $0.id == itemID }),
+              item.attempts?.contains(where: {
+                  $0.checkedAt == expected.checkedAt && $0.outcome == "confirmed" &&
+                      $0.financialRevision == expected.financialRevision && $0.source == expected.source &&
+                      $0.value == expected.value && $0.cost == expected.cost
+              }) == true else { throw Failure.unverified }
+    }
 }

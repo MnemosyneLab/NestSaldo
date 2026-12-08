@@ -326,6 +326,15 @@ final class InputModelTests: XCTestCase {
 }
 
 extension InputModelTests {
+    func testDraftDecimalCodecSeparatesLocalizedDraftFromWirePrecision() throws {
+        let codec = DraftDecimalCodec(locale: Locale(identifier: "fr_FR"),
+                                      rules: DecimalDraftRules(allowsNegative: true, integerDigits: 18, fractionDigits: 12))
+        XCTAssertEqual(codec.draft("-0.000000000127"), "-0,000000000127")
+        XCTAssertEqual(try codec.parse("−０,０００００００００１２７").get(), "-0.000000000127")
+        XCTAssertEqual(codec.parse("0.000000000127"), .failure(.invalid))
+        XCTAssertEqual(codec.parse("12,34,56"), .failure(.invalid))
+    }
+
     func testSearchKeepsPageMatchingPolicies() {
         let en = Locale(identifier: "en_US")
         XCTAssertTrue(SearchMatcher("cafe USD", locale: en).matches(["Café", "usd"]))
