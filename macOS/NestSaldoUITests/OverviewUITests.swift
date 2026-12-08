@@ -922,6 +922,70 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testClockDialConfirmsMinutesAndKeepsSecondsOptional() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        toggleFixture(app)
+
+        let dial = "preview-time-dial"
+        let trigger = app.buttons[dial]
+        let face = app.descendants(matching: .any)[dial + "-face"].firstMatch
+        let apply = app.buttons[dial + "-apply"]
+        let secondHeading = app.buttons[dial + "-mode-second"]
+        XCTAssertTrue(trigger.waitForExistence(timeout: 5))
+        expectTimeValue(app, "preview-time-second", "58")
+
+        trigger.click()
+        XCTAssertTrue(face.waitForExistence(timeout: 5))
+        secondHeading.click()
+        XCTAssertEqual(face.label, "Second")
+        label(app, dial + "-face", contains: "58")
+        app.buttons[dial + "-mode-minute"].click()
+        XCTAssertEqual(face.label, "Minute")
+        app.buttons[dial + "-mode-hour"].click()
+        XCTAssertEqual(face.label, "Hour")
+        clockPoint(on: face, spoke: 11, count: 12, radius: 0.265).click()
+        XCTAssertEqual(face.label, "Minute")
+        app.typeKey(.rightArrow, modifierFlags: [])
+        XCTAssertEqual(face.label, "Minute")
+        label(app, dial + "-face", contains: "00")
+        app.typeKey(.leftArrow, modifierFlags: [])
+        XCTAssertEqual(face.label, "Minute")
+        label(app, dial + "-face", contains: "59")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertEqual(face.label, "Second")
+        label(app, dial + "-face", contains: "58")
+        apply.click()
+        XCTAssertTrue(face.waitForNonExistence(timeout: 5))
+        expectTimeValue(app, "preview-time-hour", "23")
+        expectTimeValue(app, "preview-time-minute", "59")
+        expectTimeValue(app, "preview-time-second", "58")
+
+        trigger.click()
+        XCTAssertTrue(face.waitForExistence(timeout: 5))
+        clockPoint(on: face, spoke: 11, count: 12, radius: 0.265).click()
+        clockPoint(on: face, spoke: 59, count: 60).click()
+        XCTAssertEqual(face.label, "Second", "Clicking the current minute also advances to seconds.")
+        clockPoint(on: face, spoke: 0, count: 60).click()
+        XCTAssertEqual(face.label, "Second")
+        label(app, dial + "-face", contains: "00")
+        app.buttons[dial + "-cancel"].click()
+        XCTAssertTrue(face.waitForNonExistence(timeout: 5))
+        expectTimeValue(app, "preview-time-second", "58")
+
+        trigger.click()
+        XCTAssertTrue(face.waitForExistence(timeout: 5))
+        secondHeading.click()
+        clockPoint(on: face, spoke: 59, count: 60).click()
+        app.typeKey(.space, modifierFlags: [])
+        XCTAssertEqual(face.label, "Second")
+        label(app, dial + "-face", contains: "59")
+        apply.click()
+        XCTAssertTrue(face.waitForNonExistence(timeout: 5))
+        expectTimeValue(app, "preview-time-second", "59")
+    }
+
+    @MainActor
     func testCombinedClockDialPreservesCivilDayAndValidatesBeforeCommit() throws {
         let app = try runningApp()
         defer { app.terminate() }
@@ -939,22 +1003,29 @@ final class OverviewUITests: XCTestCase {
         trigger.click()
         XCTAssertTrue(face.waitForExistence(timeout: 5))
         clockPoint(on: face, spoke: 3, count: 12).click()
+        clockPoint(on: face, spoke: 30, count: 60).click()
+        XCTAssertEqual(face.label, "Second")
+        clockPoint(on: face, spoke: 59, count: 60).click()
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(face.waitForNonExistence(timeout: 5))
         XCTAssertTrue(apply.exists, "Escape from the dial keeps the combined editor open.")
         expectTimeValue(app, "preview-date-time-time-hour", "02")
+        expectTimeValue(app, "preview-date-time-time-second", "45")
 
         trigger.click()
         XCTAssertTrue(face.waitForExistence(timeout: 5))
         clockPoint(on: face, spoke: 3, count: 12).click()
+        clockPoint(on: face, spoke: 30, count: 60).click()
+        XCTAssertEqual(face.label, "Second")
+        clockPoint(on: face, spoke: 0, count: 60).click()
         app.buttons[dial + "-apply"].click()
         XCTAssertTrue(face.waitForNonExistence(timeout: 5))
         expectTimeValue(app, "preview-date-time-time-hour", "15")
-        expectTimeValue(app, "preview-date-time-time-second", "45")
+        expectTimeValue(app, "preview-date-time-time-second", "00")
         XCTAssertEqual(field.value as? String, original, "The dial applies to the combined draft.")
         apply.click()
         XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
-        label(app, "preview-date-time", contains: "2026-03-07 15:30:45")
+        label(app, "preview-date-time", contains: "2026-03-07 15:30:00")
 
         field.click()
         app.buttons["ledger-calendar-day-2026-03-08"].click()
@@ -964,10 +1035,10 @@ final class OverviewUITests: XCTestCase {
         app.buttons[dial + "-apply"].click()
         XCTAssertTrue(face.waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["preview-date-time-error"].exists)
-        XCTAssertFalse(apply.isEnabled, "02:30:45 is in the Los Angeles spring-forward gap.")
+        XCTAssertFalse(apply.isEnabled, "02:30:00 is in the Los Angeles spring-forward gap.")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
-        label(app, "preview-date-time", contains: "2026-03-07 15:30:45")
+        label(app, "preview-date-time", contains: "2026-03-07 15:30:00")
     }
 
     @MainActor
@@ -1470,22 +1541,22 @@ final class OverviewUITests: XCTestCase {
         XCTAssertTrue(face.waitForExistence(timeout: 5))
         clockPoint(on: face, spoke: 11, count: 12, radius: 0.265).click()
         XCTAssertEqual(face.label, "Minute")
-        clockPoint(on: face, spoke: 17, count: 60).click()
-        label(app, dialID + "-face", contains: "17")
         let dragStart = clockPoint(on: face, spoke: 55, count: 60)
-        dragStart.click(forDuration: 0.1, thenDragTo: clockPoint(on: face, spoke: 58, count: 60))
-        label(app, dialID + "-face", contains: "58")
-        app.typeKey(.rightArrow, modifierFlags: [])
+        dragStart.click(forDuration: 0.1, thenDragTo: clockPoint(on: face, spoke: 59, count: 60))
+        XCTAssertEqual(face.label, "Second")
+        label(app, dialID + "-face", contains: "37")
+        clockPoint(on: face, spoke: 59, count: 60).click()
+        XCTAssertEqual(face.label, "Second")
         label(app, dialID + "-face", contains: "59")
         app.buttons[dialID + "-apply"].click()
         XCTAssertTrue(face.waitForNonExistence(timeout: 5))
         expectTimeValue(app, prefix + "-hour", "23")
         expectTimeValue(app, prefix + "-minute", "59")
-        expectTimeValue(app, prefix + "-second", "37")
+        expectTimeValue(app, prefix + "-second", "59")
         label(app, "ledger-entry-date", contains: previousDay)
 
         app.buttons["ledger-entry-preview"].click()
-        let expectedTimestamp = previousDay + " 23:59:37"
+        let expectedTimestamp = previousDay + " 23:59:59"
         label(app, "ledger-entry-review-time", contains: expectedTimestamp)
         app.buttons["ledger-entry-confirm"].click()
         XCTAssertTrue(second.waitForNonExistence(timeout: 8))
@@ -1535,6 +1606,8 @@ final class OverviewUITests: XCTestCase {
         XCTAssertTrue(face.waitForExistence(timeout: 5))
         clockPoint(on: face, spoke: 11, count: 12, radius: 0.265).click()
         clockPoint(on: face, spoke: 59, count: 60).click()
+        XCTAssertEqual(face.label, "Second")
+        label(app, prefix + "-dial-face", contains: seconds)
         app.buttons[prefix + "-dial-apply"].click()
         XCTAssertTrue(face.waitForNonExistence(timeout: 5))
         expectTimeValue(app, prefix + "-hour", "23")

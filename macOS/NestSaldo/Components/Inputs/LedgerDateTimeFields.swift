@@ -117,6 +117,7 @@ struct LedgerLocalTimeField: View {
     let strings: AppLocalization
     let accessibilityID: String
     var onCancel: (() -> Void)? = nil
+    var onSecondEdit: (() -> Void)? = nil
     // The combined editor hosts its dial in the same popover as its date draft.
     var embeddedDialOpen: Binding<Bool>? = nil
 
@@ -170,7 +171,8 @@ struct LedgerLocalTimeField: View {
             LedgerPickerTrigger(title: "", label: label, value: "", accessibilityID: identifier,
                                 symbol: "clock", help: label, appearance: .form, presentation: .popover { popover in
                 AnyView(LedgerClockDialEditor(title: title, time: $time, strings: strings,
-                                             accessibilityID: identifier, close: popover.close))
+                                             accessibilityID: identifier, onSecondEdit: onSecondEdit,
+                                             close: popover.close))
             })
             .environment(\.fillsFormControlColumn, false)
         }
@@ -184,7 +186,7 @@ struct LedgerLocalTimeField: View {
         NativeLedgerClockPartField(
             time: $time, part: part, usesTwelveHourClock: strings.usesTwelveHourClock,
             locale: strings.locale, label: strings.catalog(label), identifier: accessibilityID + "-" + suffix,
-            onCancel: onCancel
+            onCancel: onCancel, onEdit: part == .second ? onSecondEdit : nil
         )
         .frame(width: 32)
     }
@@ -200,6 +202,7 @@ private struct NativeLedgerClockPartField: NSViewRepresentable {
     let label: String
     let identifier: String
     let onCancel: (() -> Void)?
+    let onEdit: (() -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator(owner: self) }
 
@@ -225,6 +228,7 @@ private struct NativeLedgerClockPartField: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var owner: NativeLedgerClockPartField
         private var renderedValue: Int?
+        private var isRendering = false
 
         init(owner: NativeLedgerClockPartField) { self.owner = owner }
 
@@ -246,7 +250,7 @@ private struct NativeLedgerClockPartField: NSViewRepresentable {
         }
 
         func controlTextDidChange(_ notification: Notification) {
-            guard let field = notification.object as? NSTextField,
+            guard !isRendering, let field = notification.object as? NSTextField,
                   let editor = field.currentEditor() as? NSTextView, !editor.hasMarkedText() else { return }
             let input = editor.string.folding(options: .widthInsensitive, locale: owner.locale)
             if input.isEmpty || (input == "0" && owner.part == .hour && owner.usesTwelveHourClock) { return }
@@ -259,6 +263,7 @@ private struct NativeLedgerClockPartField: NSViewRepresentable {
             }
             renderedValue = number
             if updated != owner.time { owner.time = updated }
+            owner.onEdit?()
         }
 
         func controlTextDidEndEditing(_ notification: Notification) {
@@ -280,6 +285,7 @@ private struct NativeLedgerClockPartField: NSViewRepresentable {
             default: return false
             }
             owner.time = owner.time.stepping(owner.part, by: offset, usesTwelveHourClock: owner.usesTwelveHourClock)
+            owner.onEdit?()
             renderedValue = value
             replaceText(in: textView)
             return true
@@ -288,6 +294,8 @@ private struct NativeLedgerClockPartField: NSViewRepresentable {
         private func replaceText(in editor: NSTextView) {
             let display = formattedValue
             if editor.string != display {
+                isRendering = true
+                defer { isRendering = false }
                 editor.string = display
                 editor.didChangeText()
             }
@@ -343,6 +351,7 @@ struct LedgerDateTimeField: View {
         let original: Date?
         var day: Date
         var time: LedgerLocalTime
+        var editedSecond = false
     }
 
     private var bounds: PickerDayBounds {
@@ -384,7 +393,8 @@ struct LedgerDateTimeField: View {
         @State var dialOpen = false
 
         private var result: (instant: Date?, error: String?) {
-            switch dates.resolve(day: draft.day, time: draft.time, preserving: draft.original) {
+            switch dates.resolve(day: draft.day, time: draft.time, preserving: draft.original,
+                                 editedSecond: draft.editedSecond) {
             case .nonexistent:
                 return (nil, strings.catalog("catalog.inputMissingLocalTime"))
             case .ambiguous:
@@ -407,7 +417,8 @@ struct LedgerDateTimeField: View {
                 if dialOpen {
                     LedgerClockDialEditor(title: strings.catalog("catalog.inputTime"), time: $draft.time,
                                           strings: strings, accessibilityID: accessibilityID + "-time-dial",
-                                          focusOnAppear: true, close: { dialOpen = false })
+                                          focusOnAppear: true, onSecondEdit: { draft.editedSecond = true },
+                                          close: { dialOpen = false })
                 }
             }
             .onExitCommand {
@@ -428,6 +439,7 @@ struct LedgerDateTimeField: View {
                 LedgerLocalTimeField(title: strings.catalog("catalog.inputTime"), time: $draft.time,
                                      precision: precision, strings: strings,
                                      accessibilityID: accessibilityID + "-time", onCancel: close,
+                                     onSecondEdit: { draft.editedSecond = true },
                                      embeddedDialOpen: $dialOpen)
                 if let error = result.error {
                     Text(error)

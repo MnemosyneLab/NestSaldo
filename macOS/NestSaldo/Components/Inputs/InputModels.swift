@@ -244,7 +244,7 @@ enum LedgerTimePrecision {
     case minute, second
 }
 
-enum LedgerClockPart: Hashable, Sendable {
+enum LedgerClockPart: String, CaseIterable, Sendable {
     case hour, minute, second
 
     func validRange(usesTwelveHourClock: Bool) -> ClosedRange<Int> {
@@ -337,20 +337,45 @@ struct LedgerLocalTime: Equatable, Sendable {
     }
 }
 
-enum LedgerClockDialMode: String, Hashable {
-    case hour, minute
+struct LedgerClockDialDraft {
+    let original: LedgerLocalTime
+    let usesTwelveHourClock: Bool
+    var time: LedgerLocalTime
+    var mode: LedgerClockPart = .hour
+    private(set) var editedSecond = false
 
-    var part: LedgerClockPart { self == .hour ? .hour : .minute }
+    init(time: LedgerLocalTime, usesTwelveHourClock: Bool) {
+        self.original = time
+        self.time = time
+        self.usesTwelveHourClock = usesTwelveHourClock
+    }
+
+    var selection: Int { time.displayValue(for: mode, usesTwelveHourClock: usesTwelveHourClock) }
+
+    mutating func step(by offset: Int) {
+        time = time.stepping(mode, by: offset, usesTwelveHourClock: usesTwelveHourClock)
+        if mode == .second { editedSecond = true }
+    }
+
+    mutating func confirm(_ value: Int) {
+        guard let updated = time.setting(mode, to: value, usesTwelveHourClock: usesTwelveHourClock) else { return }
+        time = updated
+        switch mode {
+        case .hour: mode = .minute
+        case .minute: mode = .second
+        case .second: editedSecond = true
+        }
+    }
 }
 
 struct LedgerClockDialScale {
-    let mode: LedgerClockDialMode
+    let mode: LedgerClockPart
     let usesTwelveHourClock: Bool
 
-    var values: ClosedRange<Int> { mode.part.validRange(usesTwelveHourClock: usesTwelveHourClock) }
-    var labels: [Int] { mode == .minute ? Array(stride(from: 0, to: 60, by: 5)) : Array(values) }
+    var values: ClosedRange<Int> { mode.validRange(usesTwelveHourClock: usesTwelveHourClock) }
+    var labels: [Int] { mode == .hour ? Array(values) : Array(stride(from: 0, to: 60, by: 5)) }
 
-    private var positions: Int { mode == .minute ? 60 : 12 }
+    private var positions: Int { mode == .hour ? 12 : 60 }
     private var hasInnerRing: Bool { mode == .hour && !usesTwelveHourClock }
     private let outerRadius: CGFloat = 0.413
     private let innerRadius: CGFloat = 0.265
@@ -372,7 +397,7 @@ struct LedgerClockDialScale {
         let angle = atan2(point.x - 0.5, 0.5 - point.y)
         let spoke = Int((angle * CGFloat(positions) / (2 * .pi)).rounded())
         let wrapped = (spoke + positions) % positions
-        if mode == .minute { return wrapped }
+        if mode != .hour { return wrapped }
         if hasInnerRing && radius < (innerRadius + outerRadius) / 2 {
             return wrapped == 0 ? 0 : wrapped + 12
         }
@@ -402,15 +427,19 @@ extension LedgerCalendar {
         LedgerLocalTime(at: instant, calendar: calendar)
     }
 
-    func resolve(day: Date, time: LedgerLocalTime, preserving original: Date? = nil) -> LedgerLocalDateTimeResolution {
-        resolve(civilDate: label(day), time: time, preserving: original)
+    func resolve(day: Date, time: LedgerLocalTime, preserving original: Date? = nil,
+                 editedSecond: Bool = false) -> LedgerLocalDateTimeResolution {
+        resolve(civilDate: label(day), time: time, preserving: original, editedSecond: editedSecond)
     }
 
     func resolve(civilDate: String, time: LedgerLocalTime,
-                 preserving original: Date? = nil) -> LedgerLocalDateTimeResolution {
+                 preserving original: Date? = nil, editedSecond: Bool = false) -> LedgerLocalDateTimeResolution {
         if let original, label(original) == civilDate, localTime(at: original) == time {
-            return .unique(original)
+            let wholeSecond = floor(original.timeIntervalSinceReferenceDate)
+            return .unique(editedSecond ? Date(timeIntervalSinceReferenceDate: wholeSecond) : original)
         }
+        let originalSeconds = original?.timeIntervalSinceReferenceDate ?? 0
+        let fraction = editedSecond ? 0 : originalSeconds - floor(originalSeconds)
         let civil = LedgerCalendar(timeZone: .gmt)
         guard let neutralDay = civil.day(civilDate) else { return .nonexistent }
         let seconds = (time.hour * 60 + time.minute) * 60 + time.second
@@ -423,7 +452,8 @@ extension LedgerCalendar {
         })
         let matches = offsets.compactMap { offset -> Date? in
             let candidate = neutralTime.addingTimeInterval(-TimeInterval(offset))
-            return label(candidate) == civilDate && localTime(at: candidate) == time ? candidate : nil
+            return label(candidate) == civilDate && localTime(at: candidate) == time
+                ? candidate.addingTimeInterval(fraction) : nil
         }.sorted()
         guard let earlier = matches.first, let later = matches.last else { return .nonexistent }
         return earlier == later ? .unique(earlier) : .ambiguous(earlier: earlier, later: later)

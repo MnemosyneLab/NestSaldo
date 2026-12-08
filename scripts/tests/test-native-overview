@@ -89,7 +89,7 @@ ui_test() {
     case "$name" in
         testAccountCatalogReviewsExactInputAndRetriesWithoutLedger) fixture=account ;;
         testLedgerCatalogRetainsFiltersAndSelectionAtBothSampleSizes) fixture=ledger ;;
-        testDateTimePopoversPresentContentOnFirstOpen|testCombinedClockDialPreservesCivilDayAndValidatesBeforeCommit|testDateRangeCalendarsBrowseAndEditIndependently|testDateRangeCalendarsRememberPagesInNarrowWindow|testDatePopoverKeyboardFocusCannotReachBackgroundClock|testSimplifiedChineseTimeEditorsKeepSecondsFocus) fixture=dateTime ;;
+        testDateTimePopoversPresentContentOnFirstOpen|testClockDialConfirmsMinutesAndKeepsSecondsOptional|testCombinedClockDialPreservesCivilDayAndValidatesBeforeCommit|testDateRangeCalendarsBrowseAndEditIndependently|testDateRangeCalendarsRememberPagesInNarrowWindow|testDatePopoverKeyboardFocusCannotReachBackgroundClock|testSimplifiedChineseTimeEditorsKeepSecondsFocus) fixture=dateTime ;;
         testTrendHover) fixture=trend ;;
         testBarsHover) fixture=bars ;;
         testDonutHoverClearsAtCenter) fixture=donut ;;
@@ -256,6 +256,7 @@ chart_tests ja ja dark normal
 if [[ "$scope" == all || "$scope" == date-time ]]; then
     ui_test testLedgerClockDialWritesDateAndSeconds complete light normal
     ui_test testInvestmentEntryClockDialPreservesDayAndSeconds complete light normal
+    ui_test testClockDialConfirmsMinutesAndKeepsSecondsOptional complete light normal
     ui_test testCombinedClockDialPreservesCivilDayAndValidatesBeforeCommit complete light normal
     ui_test testLedgerFilterQuickRangeCommitsOnlyOnOuterApply complete light normal
     ui_test testLedgerFilterDateDraftSurvivesResizeAndEscape complete light normal
