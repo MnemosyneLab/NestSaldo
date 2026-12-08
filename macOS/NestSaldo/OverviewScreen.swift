@@ -428,7 +428,8 @@ struct OverviewScreen: View {
 
     private func metric(_ title: AppText, _ value: Valuation, id: String, prominent: Bool = false) -> some View {
         MetricCard(title: strings.text(title), value: value, id: id, prominent: prominent, strings: strings,
-                   tone: title == .liabilities && value.amount != nil ? .loss : nil)
+                   tone: title == .liabilities && value.amount != nil ? .loss : nil,
+                   showsProvisionalQualifier: false)
     }
 
     private func completeness(_ overview: Overview) -> some View {

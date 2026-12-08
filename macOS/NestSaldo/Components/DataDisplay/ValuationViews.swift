@@ -15,6 +15,7 @@ struct MetricCard: View {
     var prominent = false
     let strings: AppLocalization
     var tone: ProductTone? = nil
+    var showsProvisionalQualifier = true
 
     var body: some View {
         let display = value.amount?.display(strings)
@@ -33,7 +34,7 @@ struct MetricCard: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(strings.text(.labeledValue, title, display ?? strings.text(.unavailable)))
             .accessibilityIdentifier(id)
-            if let qualifier = value.qualifier {
+            if let qualifier = value.qualifier, showsProvisionalQualifier || qualifier != .provisional {
                 let label = strings.text(qualifier)
                 StatusBadge(label: label,
                             symbol: qualifier == .provisional ? "clock" : "info.circle",
