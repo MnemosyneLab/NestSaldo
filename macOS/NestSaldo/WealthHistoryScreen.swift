@@ -735,7 +735,7 @@ struct WealthHistoryScreen: View {
                 if accounts.isEmpty {
                     Text(strings.history("noAccounts")).foregroundStyle(.secondary).font(.callout)
                 }
-                LazyVStack(alignment: .leading, spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(accounts.enumerated(), id: \.element.id) { index, account in
                         let members = (children[account.id] ?? []).filter { child in
                             (navigation.category?.matches(child) ?? true) &&
@@ -748,7 +748,6 @@ struct WealthHistoryScreen: View {
                                 else { navigation.expanded.remove(account.id) }
                             }
                         )
-                        Divider()
                         Group {
                             if members.isEmpty {
                                 accountRow(account, result: result, child: false)
@@ -776,7 +775,6 @@ struct WealthHistoryScreen: View {
                         .alternatingDataRow(index)
                         if !members.isEmpty, expanded.wrappedValue {
                             AlternatingRows(members) { row in
-                                Divider().padding(.leading, 35)
                                 accountRow(row, result: result, child: true).padding(.leading, 35)
                             }
                         }

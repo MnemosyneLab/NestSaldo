@@ -126,34 +126,35 @@ struct InvestmentPortfolioView: View {
                 if accounts.isEmpty {
                     Text(strings.investment("portfolio.noAccounts")).foregroundStyle(.secondary)
                 } else {
-                    AlternatingRows(accounts) { row in
-                        Button { openAccount(row.id) } label: {
-                            HStack(alignment: .top, spacing: 9) {
-                                EntityIcon(artwork: DirectoryIcons.accountArtwork(row.displayIconKey, type: row.account.accountType,
-                                    institutionID: row.account.institutionId, institutionIconType: row.institutionIconType,
-                                    usesTypeIcon: row.usesTypeIcon == true))
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(row.account.name).fontWeight(.medium)
-                                    if let institution = row.institutionName {
-                                        Text(institution).font(.caption).foregroundStyle(.secondary)
+                    VStack(spacing: 2) {
+                        AlternatingRows(accounts) { row in
+                            Button { openAccount(row.id) } label: {
+                                HStack(alignment: .top, spacing: 9) {
+                                    EntityIcon(artwork: DirectoryIcons.accountArtwork(row.displayIconKey, type: row.account.accountType,
+                                        institutionID: row.account.institutionId, institutionIconType: row.institutionIconType,
+                                        usesTypeIcon: row.usesTypeIcon == true))
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(row.account.name).fontWeight(.medium)
+                                        if let institution = row.institutionName {
+                                            Text(institution).font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    }.multilineTextAlignment(.leading)
+                                    Spacer(minLength: 5)
+                                    VStack(alignment: .trailing, spacing: 3) {
+                                        Text(row.baseValue?.display(strings) ?? strings.text(.unavailable))
+                                            .monospacedDigit().fixedSize(horizontal: true, vertical: false)
+                                        if !row.complete {
+                                            Text(strings.text(row.baseValue == nil ? .partial : .knownAmount))
+                                                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                                        }
                                     }
-                                }.multilineTextAlignment(.leading)
-                                Spacer(minLength: 5)
-                                VStack(alignment: .trailing, spacing: 3) {
-                                    Text(row.baseValue?.display(strings) ?? strings.text(.unavailable))
-                                        .monospacedDigit().fixedSize(horizontal: true, vertical: false)
-                                    if !row.complete {
-                                        Text(strings.text(row.baseValue == nil ? .partial : .knownAmount))
-                                            .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
-                                    }
+                                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
                                 }
-                                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                                .padding(.vertical, 4).contentShape(Rectangle())
                             }
-                            .padding(.vertical, 4).contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("investment-portfolio-account-" + row.id)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("investment-portfolio-account-" + row.id)
-                        if row.id != accounts.last?.id { Divider() }
                     }
                 }
             }

@@ -786,15 +786,16 @@ struct InvestmentsScreen: View {
                 if detail.quoteSeries.points.isEmpty {
                     Text(strings.investment("noQuoteHistory")).foregroundStyle(.secondary)
                 } else {
-                    LazyVStack(alignment: .leading, spacing: 8) {
+                    LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(Array(detail.quoteSeries.points.reversed().enumerated()), id: \.offset) { index, quote in
                             DetailFactRow(label: quote.effectiveDate.map(strings.civilDate) ?? strings.accountDate(quote.quotedAt)) {
                                 let currency = quote.currency ?? detail.instrument.quoteCurrency
                                 Text(MoneyText.unitPrice(quote.value, currency: currency, strings: strings))
                                     .monospacedDigit().help(quote.value)
                             }
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 5)
                             .alternatingDataRow(index)
-                            Divider().opacity(0.6)
                         }
                     }
                 }
@@ -814,24 +815,25 @@ struct InvestmentsScreen: View {
                     Button(strings.text(.retry)) { activityRevision += 1 }
                 } else if let activity {
                     if activity.isEmpty { Text(strings.investment("noActivity")).foregroundStyle(.secondary) }
-                    AlternatingRows(activity) { item in
-                        Divider().opacity(0.6)
-                        Button { openLedger(instrumentID, item.id) } label: {
-                            let presentation = LedgerActivityPresentation(activity: item, names: LedgerActivityNames(options), strings: strings)
-                            HStack(spacing: 8) {
-                                LedgerActivityIcon(artwork: presentation.artwork)
-                                DetailFactRow(label: presentation.title) {
-                                    HStack(spacing: 7) {
-                                        Text(strings.civilDate(item.effectiveLocalDate))
-                                            .monospacedDigit().foregroundStyle(.secondary)
-                                        Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                    VStack(spacing: 2) {
+                        AlternatingRows(activity) { item in
+                            Button { openLedger(instrumentID, item.id) } label: {
+                                let presentation = LedgerActivityPresentation(activity: item, names: LedgerActivityNames(options), strings: strings)
+                                HStack(spacing: 8) {
+                                    LedgerActivityIcon(artwork: presentation.artwork)
+                                    DetailFactRow(label: presentation.title) {
+                                        HStack(spacing: 7) {
+                                            Text(strings.civilDate(item.effectiveLocalDate))
+                                                .monospacedDigit().foregroundStyle(.secondary)
+                                            Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                                        }
                                     }
                                 }
+                                .contentShape(.rect)
                             }
-                            .contentShape(.rect)
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("investment-activity-" + item.id)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("investment-activity-" + item.id)
                     }
                 } else {
                     ProgressView().controlSize(.small)

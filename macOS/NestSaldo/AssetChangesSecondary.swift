@@ -382,9 +382,8 @@ struct AssetChangesCategoriesView: View {
         }
 
         if let rows = result.rows, !rows.isEmpty, result.available {
-            LazyVStack(spacing: 0) {
+            LazyVStack(spacing: 2) {
                 AlternatingRows(rows) { row in
-                    Divider().accessibilityHidden(true)
                     Button {
                         selectedCategory = row.id
                         openCategory(row)

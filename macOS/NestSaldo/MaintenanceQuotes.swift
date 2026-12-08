@@ -672,24 +672,27 @@ struct MarketQuoteInspector: View {
     }
 
     private func observations(_ observations: [MarketPoint]) -> some View {
-        LazyVStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 9) {
             Text(strings.maintenance("market.observations"))
                 .font(.headline).accessibilityAddTraits(.isHeader)
-            ForEach(Array(observations.reversed().enumerated()), id: \.offset) { index, point in
-                let date = MarketPresentation.displayDate(point.effectiveDate, quotedAt: point.quotedAt, timezone: catalog.timezone, strings: strings)
-                let label = MarketPresentation.source(point.sourceKind, key: point.sourceKey, strings: strings)
-                let units = point.currency ?? instrument?.quoteCurrency ?? target.quoteCurrency
-                VStack(alignment: .leading, spacing: 5) {
-                    widthAwareFact(date, marketValue(point.value, currency: units)).help(point.value)
-                    Text([label, point.delayed ? strings.investment("delayed") : nil,
-                          point.effectiveDate == nil ? nil : strings.historyTime(point.quotedAt, timezone: catalog.timezone)]
-                        .compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary)
+            LazyVStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(observations.reversed().enumerated()), id: \.offset) { index, point in
+                    let date = MarketPresentation.displayDate(point.effectiveDate, quotedAt: point.quotedAt, timezone: catalog.timezone, strings: strings)
+                    let label = MarketPresentation.source(point.sourceKind, key: point.sourceKey, strings: strings)
+                    let units = point.currency ?? instrument?.quoteCurrency ?? target.quoteCurrency
+                    VStack(alignment: .leading, spacing: 5) {
+                        widthAwareFact(date, marketValue(point.value, currency: units)).help(point.value)
+                        Text([label, point.delayed ? strings.investment("delayed") : nil,
+                              point.effectiveDate == nil ? nil : strings.historyTime(point.quotedAt, timezone: catalog.timezone)]
+                            .compactMap { $0 }.joined(separator: " · "))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 5)
+                    .accessibilityElement(children: .combine)
+                    .alternatingDataRow(index)
+                    .accessibilityIdentifier("maintenance-market-observation-" + String(index))
                 }
-                .accessibilityElement(children: .combine)
-                .alternatingDataRow(index)
-                .accessibilityIdentifier("maintenance-market-observation-" + String(index))
-                Divider()
             }
         }
         .accessibilityIdentifier("maintenance-market-observations")

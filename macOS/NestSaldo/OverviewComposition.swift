@@ -85,9 +85,6 @@ struct CompositionTable: View {
                     }
                     .padding(.vertical, 6)
                     .anchorPreference(key: RowBounds.self, value: .bounds) { [row.id: [$0]] }
-                    if row.id != data.rows.last?.id {
-                        Divider().opacity(0.6).gridCellUnsizedAxes(.horizontal)
-                    }
                 }
             }
             .backgroundPreferenceValue(RowBounds.self) { anchors in

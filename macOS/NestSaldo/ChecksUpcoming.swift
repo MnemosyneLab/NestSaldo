@@ -78,9 +78,10 @@ struct ChecksUpcoming: View {
                 VStack(alignment: .leading, spacing: 8) {
                     groupHeading(group, count: count(group, report: report))
                     if rows.isEmpty { Text(strings.checks("upcomingEmptyFilter")).foregroundStyle(.secondary) }
-                    AlternatingRows(rows.prefix(navigation.upcomingLimit)) { item in
-                        actionRow(item, observedOn: report.localDate)
-                        if item.id != rows.prefix(navigation.upcomingLimit).last?.id { Divider() }
+                    VStack(spacing: 2) {
+                        AlternatingRows(rows.prefix(navigation.upcomingLimit)) { item in
+                            actionRow(item, observedOn: report.localDate)
+                        }
                     }
                     if rows.count > navigation.upcomingLimit { more }
                 }
@@ -94,22 +95,23 @@ struct ChecksUpcoming: View {
                 VStack(alignment: .leading, spacing: 8) {
                     groupHeading(.checks, count: report.counts.dataChecks)
                     if report.dataChecks.isEmpty { Text(strings.checks("upcomingEmptyFilter")).foregroundStyle(.secondary) }
-                    AlternatingRows(report.dataChecks.prefix(navigation.upcomingLimit)) { check in
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(check.displayName).font(.headline)
-                            if let day = check.anchorOn { Text(strings.civilDate(day)).font(.caption) }
-                            ForEach(check.reasonCodes, id: \.self) { code in Text(reason(code)).font(.callout) }
-                            if let id = check.productId {
-                                Button(strings.checks("viewTerms"), systemImage: "doc.text") {
-                                    openProduct(id, expected: nil)
-                                }.disabled(opening)
-                            }
-                            if check.category == "data_issue" || ([check.target] + check.targets).contains(where: { $0.kind == "data_health" }) {
-                                Button(strings.checks("reviewData"), systemImage: "arrow.up.right") { openMaintenance(check.anchorOn) }
-                                    .accessibilityIdentifier("upcoming-data-" + check.id)
-                            }
-                        }.padding(.vertical, 4)
-                        if check.id != report.dataChecks.prefix(navigation.upcomingLimit).last?.id { Divider() }
+                    VStack(spacing: 2) {
+                        AlternatingRows(report.dataChecks.prefix(navigation.upcomingLimit)) { check in
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(check.displayName).font(.headline)
+                                if let day = check.anchorOn { Text(strings.civilDate(day)).font(.caption) }
+                                ForEach(check.reasonCodes, id: \.self) { code in Text(reason(code)).font(.callout) }
+                                if let id = check.productId {
+                                    Button(strings.checks("viewTerms"), systemImage: "doc.text") {
+                                        openProduct(id, expected: nil)
+                                    }.disabled(opening)
+                                }
+                                if check.category == "data_issue" || ([check.target] + check.targets).contains(where: { $0.kind == "data_health" }) {
+                                    Button(strings.checks("reviewData"), systemImage: "arrow.up.right") { openMaintenance(check.anchorOn) }
+                                        .accessibilityIdentifier("upcoming-data-" + check.id)
+                                }
+                            }.padding(.vertical, 4)
+                        }
                     }
                     if report.dataChecks.count > navigation.upcomingLimit { more }
                 }
