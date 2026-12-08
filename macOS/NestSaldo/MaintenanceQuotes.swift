@@ -69,9 +69,9 @@ struct MaintenanceQuotes<Intro: View>: View {
     }
 
     private var search: some View {
-        TextField(strings.maintenance(showsFX ? "market.searchFX" : "market.searchInstruments"), text: $query)
-            .textFieldStyle(.roundedBorder)
-            .accessibilityIdentifier("maintenance-market-search")
+        InlineSearchField(placeholder: strings.maintenance(showsFX ? "market.searchFX" : "market.searchInstruments"),
+                          text: $query, clearLabel: strings.catalog("catalog.clear"),
+                          accessibilityID: "maintenance-market-search")
     }
 
     @ViewBuilder private var addRate: some View {

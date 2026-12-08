@@ -100,6 +100,7 @@ struct MaintenanceScreen: View {
         }
     }
 
+    @Environment(\.themePalette) private var palette
     @State private var sheet: Inspection?
     @State private var pending: (() -> Void)?
     @State private var showWork = false
@@ -244,7 +245,7 @@ struct MaintenanceScreen: View {
         let issues = report?.issues ?? []
         let counted = issues.filter { $0.collapsed != true }
         let state = healthState(report)
-        return SectionPanel {
+        return SectionPanel(style: .prominent) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     StatusBadge(label: strings.maintenance(state.label), symbol: state.symbol, tone: state.tone)
@@ -326,14 +327,25 @@ struct MaintenanceScreen: View {
                 ForEach(sections, id: \.severity) { section in
                     Section {
                         ForEach(section.issues.enumerated(), id: \.element.id) { index, issue in
-                            issueRow(issue).alternatingDataRow(index).id(issue.id)
+                            issueRow(issue)
+                                .interactiveRow(cornerRadius: 6)
+                                .alternatingDataRow(index)
+                                .padding(.vertical, 1)
+                                .id(issue.id)
                         }
                     } header: {
                         Text(strings.maintenance("severity." + section.severity))
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 11).padding(.vertical, 6)
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color(nsColor: .controlBackgroundColor))
+                            .background { palette.pageSurface }
+                            .overlay(alignment: .bottom) {
+                                Rectangle()
+                                    .fill(palette.panelBorder)
+                                    .frame(height: 0.5)
+                                    .accessibilityHidden(true)
+                            }
                             .accessibilityAddTraits(.isHeader)
                     }
                 }
@@ -346,8 +358,8 @@ struct MaintenanceScreen: View {
             ResponsiveFormRows {
                 VStack(alignment: .leading, spacing: 8) {
                     LabeledContent(strings.maintenance("searchIssues")) {
-                        TextField(strings.maintenance("searchIssues"), text: $navigation.healthQuery)
-                            .labelsHidden().accessibilityIdentifier("maintenance-search")
+                        InlineSearchField(placeholder: strings.maintenance("searchIssues"), text: $navigation.healthQuery,
+                                          clearLabel: strings.catalog("catalog.clear"), accessibilityID: "maintenance-search")
                     }
                     FormPickerRow(title: strings.maintenance("severityFilter"), selection: $navigation.severity,
                                   options: MaintenanceNavigation.Severity.allCases, accessibilityID: "maintenance-severity") {
@@ -434,10 +446,6 @@ struct MaintenanceScreen: View {
             }
             .padding(.horizontal, 10).padding(.vertical, 9)
             .contentShape(.rect)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(Color(nsColor: .separatorColor).opacity(0.6)).frame(height: 1)
-                    .accessibilityHidden(true)
-            }
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
@@ -458,7 +466,7 @@ struct MaintenanceScreen: View {
     private func issueInspector(_ issue: MaintenanceIssue) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             PageHeader(title: issueTitle(issue), subtitle: issueTitle(issue) == issueKind(issue) ? nil : issueKind(issue)) {}
-            Divider()
+            Divider().opacity(0.6)
             ScrollView {
                 VStack(alignment: .leading, spacing: 11) {
                     StatusBadge(label: strings.maintenance("severity." + issue.severity),
@@ -486,7 +494,7 @@ struct MaintenanceScreen: View {
                 .padding(.vertical, 4)
             }
             .frame(maxHeight: 245)
-            Divider()
+            Divider().opacity(0.6)
             HStack {
                 if let target = issue.marketTarget, issue.action != "manual_entry", issue.action != "instrument_editor",
                    !(target.selection.kind == "fx" && issue.action == "repair" && issue.executable) {

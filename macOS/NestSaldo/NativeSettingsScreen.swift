@@ -81,7 +81,7 @@ struct NativeSettingsScreen: View {
                         }
                         .accessibilityIdentifier("settings-scroll")
                         if [.general, .market, .diagnostics].contains(section) || !changes.isEmpty {
-                            Divider()
+                            Divider().opacity(0.6)
                             actions(paths)
                         }
                     }
