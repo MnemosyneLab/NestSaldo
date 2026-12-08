@@ -174,11 +174,6 @@ struct WealthHistoryScreen: View {
         let revision: Int
     }
 
-    private struct SeriesQuery: Equatable {
-        let range: WealthHistoryRange?
-        let revision: Int
-    }
-
     private struct Inspection: Identifiable {
         let row: WealthHistoryRow
         let result: WealthHistoryOverview
@@ -186,11 +181,9 @@ struct WealthHistoryScreen: View {
     }
 
     @State private var overviewRead = KeyedRead<WealthHistoryRequest, Int, WealthHistoryOverview>()
-    @State private var seriesRead = KeyedRead<WealthHistoryRange, Int, WealthHistorySeries>()
     @State private var contextError: Error?
     @State private var revision = 0
     @State private var detailRevision = 0
-    @State private var seriesRevision = 0
     @State private var inspection: Inspection?
     @State private var afterInspection: (() -> Void)?
     @State private var editingDate: DateOpening?
@@ -203,22 +196,13 @@ struct WealthHistoryScreen: View {
     }
 
     private var overviewQuery: OverviewQuery { .init(request: navigation.request, revision: detailRevision) }
-    private var seriesQuery: SeriesQuery { .init(range: navigation.range, revision: seriesRevision) }
 
     private var visibleOverview: WealthHistoryOverview? {
         navigation.request.flatMap { overviewRead.retainedValue(for: $0) }
     }
 
-    private var visibleSeries: WealthHistorySeries? {
-        navigation.range.flatMap { seriesRead.retainedValue(for: $0) }
-    }
-
     private var overviewError: (any Error)? {
         navigation.request.flatMap { overviewRead.error(for: $0, revision: detailRevision) }
-    }
-
-    private var seriesError: (any Error)? {
-        navigation.range.flatMap { seriesRead.error(for: $0, revision: seriesRevision) }
     }
 
     var body: some View {
@@ -228,9 +212,6 @@ struct WealthHistoryScreen: View {
                     .task(id: revision) { await loadContext(paths) }
                     .task(id: overviewQuery) {
                         await loadOverview(paths, overviewQuery)
-                    }
-                    .task(id: seriesQuery) {
-                        await loadSeries(paths, seriesQuery)
                     }
                     .onLedgerInvalidation(paths, scope: .reports) { revision += 1 }
                     .onChange(of: navigation.dimension) { navigation.category = nil }
@@ -276,14 +257,13 @@ struct WealthHistoryScreen: View {
                         Text(strings.history("noClosed")).font(.callout).foregroundStyle(.secondary)
                     }
                     summary.id("history-date-controls")
-                    trend(context)
                     if let visibleOverview {
+                        WealthConcentrationView(day: visibleOverview.left, strings: strings)
+                            .id("history-concentration")
                         if let value = visibleOverview.reconciliation, visibleOverview.right?.current == false {
                             reconciliation(value, currency: visibleOverview.left.currency)
                         }
                         composition(visibleOverview)
-                        WealthConcentrationView(day: visibleOverview.left, strings: strings)
-                            .id("history-concentration")
                         accounts(visibleOverview)
                     }
                 } else if contextError == nil {
@@ -542,38 +522,6 @@ struct WealthHistoryScreen: View {
                 }
                 .accessibilityIdentifier("history-total-" + metric.rawValue)
             }
-        }
-    }
-
-    @ViewBuilder
-    private func trend(_ context: WealthHistoryContext) -> some View {
-        if let visibleSeries {
-            WealthHistoryTrend(series: visibleSeries, selectedDay: Binding {
-                navigation.day == "current" ? nil : navigation.day
-            } set: { day in
-                if let day { navigation.selectDay(day) }
-            }, strings: strings) {
-                trendRange(context)
-            }
-            .id("history-trend")
-            if let seriesError { failure(seriesError, title: "seriesError") { seriesRevision += 1 } }
-        } else {
-            ChartHeader(title: strings.text(.trend)) { trendRange(context) }
-            if let seriesError {
-                failure(seriesError, title: "seriesError") { seriesRevision += 1 }
-            } else if context.closedDays != nil {
-                ProgressView(strings.history("readingTrend")).frame(maxWidth: .infinity, minHeight: 160)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func trendRange(_ context: WealthHistoryContext) -> some View {
-        if let dates = context.dates, let bounds = calendarBounds(context, dates: dates) {
-            LedgerDateRangePicker(title: strings.history("trendRange"), selection: chartRange(dates), dates: dates,
-                                  referenceDay: bounds.upperBound, strings: strings, accessibilityID: "history-range",
-                                  allowedDays: bounds, rangeHint: strings.history("rangeLimit", strings.count(context.maxSeriesDays)),
-                                  maximumDays: context.maxSeriesDays, glass: true)
         }
     }
 
@@ -1157,20 +1105,6 @@ struct WealthHistoryScreen: View {
         return start...end
     }
 
-    private func chartRange(_ dates: LedgerCalendar) -> Binding<LedgerDayRange?> {
-        Binding {
-            guard let chosen = navigation.range,
-                  let from = dates.day(chosen.from), let to = dates.day(chosen.to) else { return nil }
-            return dates.range(start: from, end: to)
-        } set: { chosen in
-            if let chosen {
-                navigation.range = .init(from: dates.label(chosen.start), to: dates.label(chosen.end))
-            } else {
-                navigation.range = navigation.context?.defaultRange
-            }
-        }
-    }
-
     private func failure(_ error: Error, title: String, retry: @escaping () -> Void) -> some View {
         let code: String?
         if case let LedgerFailure.backend(problem) = error { code = problem }
@@ -1200,7 +1134,6 @@ struct WealthHistoryScreen: View {
             try Task.checkCancellation()
             navigation.setContext(context)
             detailRevision += 1
-            seriesRevision += 1
         } catch {
             if !Task.isCancelled { contextError = error }
         }
@@ -1216,19 +1149,6 @@ struct WealthHistoryScreen: View {
         } catch {
             guard !Task.isCancelled, query == overviewQuery else { return }
             overviewRead.fail(ticket, error: error)
-        }
-    }
-
-    private func loadSeries(_ paths: LedgerPaths, _ query: SeriesQuery) async {
-        guard let range = query.range, navigation.context != nil, query == seriesQuery, !Task.isCancelled else { return }
-        let ticket = seriesRead.begin(range, revision: query.revision, retainingValue: true)
-        do {
-            let result = try await WealthHistoryClient.series(paths, range)
-            guard !Task.isCancelled, query == seriesQuery else { return }
-            seriesRead.finish(ticket, value: result)
-        } catch {
-            guard !Task.isCancelled, query == seriesQuery else { return }
-            seriesRead.fail(ticket, error: error)
         }
     }
 }
