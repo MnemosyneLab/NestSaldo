@@ -12,17 +12,16 @@ extension AppLocalization {
         return label == key ? fallback : label
     }
 
-    func assetAmount(_ amount: Money?, signed: Bool = false) -> String {
-        guard let amount else { return text(.notAvailableMark) }
-        let sign = signed && MoneyText.direction(of: amount.amount) > 0 ? "+" : ""
-        return sign + amount.display(self)
+    func assetAmount(_ amount: Money?, signed: Bool = false, style: MoneyText.Style = .full) -> String {
+        amount?.display(self, style: style, signed: signed) ?? text(.notAvailableMark)
     }
 
     @MainActor
-    func signedAssetAmount(_ amount: Money?) -> some View {
-        Text(assetAmount(amount, signed: true))
+    func signedChangeAmount(_ amount: Money?) -> some View {
+        Text(assetAmount(amount, signed: true, style: .compact))
             .monospacedDigit()
             .financialValueTone(MoneyText.changeTone(amount))
+            .help(amount?.exactDescription ?? text(.unavailable))
     }
 
     func assetPeriod(_ range: WealthHistoryRange) -> String {
@@ -413,12 +412,12 @@ struct AssetChangesScreen: View {
                     HStack(alignment: .top, spacing: 24) {
                         metric(strings.asset("beginning"), change.beginningValue, subtitle: basis, id: "beginning")
                         metric(strings.asset("ending"), change.endingValue, subtitle: strings.civilDate(ending), id: "ending")
-                        metric(strings.asset("change"), change.change, signed: true, prominent: true, id: "change")
+                        metric(strings.asset("change"), change.change, showsChange: true, prominent: true, id: "change")
                     }
                     VStack(alignment: .leading, spacing: 9) {
                         compactMetric(strings.asset("beginning"), change.beginningValue, subtitle: basis, id: "beginning")
                         compactMetric(strings.asset("ending"), change.endingValue, subtitle: strings.civilDate(ending), id: "ending")
-                        compactMetric(strings.asset("change"), change.change, signed: true, id: "change")
+                        compactMetric(strings.asset("change"), change.change, showsChange: true, id: "change")
                     }
                 }
                 periodRate(change)
@@ -488,13 +487,14 @@ struct AssetChangesScreen: View {
         }
     }
 
-    private func metric(_ label: String, _ amount: Money?, subtitle: String? = nil, signed: Bool = false,
+    private func metric(_ label: String, _ amount: Money?, subtitle: String? = nil, showsChange: Bool = false,
                         prominent: Bool = false, id: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(label).foregroundStyle(.secondary).font(.callout)
-            Text(strings.assetAmount(amount, signed: signed))
+            Text(strings.assetAmount(amount, signed: showsChange, style: showsChange ? .compact : .full))
                 .font(.financialAmount(prominent ? .title2 : .title3))
-                .financialValueTone(signed ? MoneyText.changeTone(amount) : nil)
+                .financialValueTone(showsChange ? MoneyText.changeTone(amount) : nil)
+                .exactAmountHelp(showsChange ? amount : nil)
             if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
         }
         .fixedSize(horizontal: true, vertical: false)
@@ -504,10 +504,12 @@ struct AssetChangesScreen: View {
     }
 
     private func compactMetric(_ label: String, _ value: Money?, subtitle: String? = nil,
-                               signed: Bool = false, id: String) -> some View {
+                               showsChange: Bool = false, id: String) -> some View {
         LabeledContent {
-            Text(strings.assetAmount(value, signed: signed)).font(.headline).monospacedDigit()
-                .financialValueTone(signed ? MoneyText.changeTone(value) : nil)
+            Text(strings.assetAmount(value, signed: showsChange, style: showsChange ? .compact : .full))
+                .font(.headline).monospacedDigit()
+                .financialValueTone(showsChange ? MoneyText.changeTone(value) : nil)
+                .exactAmountHelp(showsChange ? value : nil)
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label)
@@ -579,12 +581,13 @@ struct AssetChangesScreen: View {
                     } set: { key in
                         guard let row = rows.first(where: { $0.key == key }) else { return }
                         openDriver(row, query: query)
-                    }, selectable: { $0.kind == .change })
+                    }, selectable: { $0.kind == .change }, changeAmountStyle: .compact)
                     .accessibilityIdentifier("asset-changes-waterfall")
                     DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsWaterfallData) {
                         let changes = Set(steps.filter(\.showsChange).map(\.id))
                         FinancialChartDataTable(rows: steps.map(\.row), strings: strings,
-                                                colorBySign: { changes.contains($0.id) })
+                                                colorBySign: { changes.contains($0.id) },
+                                                amountStyle: { changes.contains($0.id) ? .compact : .full })
                     }
                     .disclosureIdentifier("asset-changes-waterfall-data-toggle")
                 } else {
@@ -644,7 +647,7 @@ struct AssetChangesScreen: View {
 
     private func driverTotal(_ label: String, amount: Money?, id: String) -> some View {
         LabeledContent(label) {
-            strings.signedAssetAmount(amount)
+            strings.signedChangeAmount(amount)
         }
         .font(.callout.weight(.semibold))
         .accessibilityIdentifier(id)
@@ -658,7 +661,7 @@ struct AssetChangesScreen: View {
             HStack(alignment: .firstTextBaseline, spacing: 9) {
                 Text(driverName(row))
                 Spacer(minLength: 8)
-                strings.signedAssetAmount(row.amount)
+                strings.signedChangeAmount(row.amount)
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }

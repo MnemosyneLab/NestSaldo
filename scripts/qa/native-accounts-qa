@@ -14,12 +14,13 @@ usage: native-accounts-qa prepare [LABEL [EXTRA_FIXTURE ...]]
 
 Cases: empty, complete, reopen, partial, zh-Hans, zh-Hant, ja.
 Extra fixtures: activity-page, activity-funding, investment-trades, asset-chart-layout,
-maintenance-manual, maintenance-blocked, maintenance-snapshot, maintenance-scroll, wealth-boundary, asset-changes, asset-changes-balanced.
+maintenance-manual, maintenance-blocked, maintenance-snapshot, maintenance-scroll, wealth-boundary, asset-changes, asset-changes-balanced, asset-changes-compact.
 Use reopen for a second launch of the same complete ledger.
 For theme QA, prepare with theme-legacy-light, theme-legacy-dark and theme-legacy-system.
 Run theme-system-light or theme-system-dark to inject an inherited appearance for
 the saved System choice. Run theme-contrast-light or theme-contrast-dark for increased contrast.
 Use asset-chart-layout-narrow, activity-funding-narrow, maintenance-manual-reopen, wealth-boundary-narrow, asset-changes-narrow or return-analysis-narrow to reopen the matching ledger in a narrow window.
+Use asset-changes-compact-narrow to reopen the compact amount fixture in a narrow window.
 USAGE
     exit 2
 }
@@ -52,6 +53,8 @@ case_config() {
         asset-chart-layout-narrow) seed=asset-chart-layout; scenario=asset-chart-layout; appearance=dark; window=narrow ;;
         asset-changes) scenario=asset-changes ;;
         asset-changes-balanced) scenario=asset-changes-balanced ;;
+        asset-changes-compact) scenario=asset-changes-compact ;;
+        asset-changes-compact-narrow) seed=asset-changes-compact; scenario=asset-changes-compact; appearance=dark; window=narrow ;;
         asset-changes-narrow) seed=asset-changes; scenario=asset-changes; appearance=dark; window=narrow ;;
         return-analysis-narrow) seed=asset-changes-balanced; scenario=asset-changes-balanced; appearance=dark; window=narrow ;;
         theme-legacy-light|theme-legacy-dark|theme-legacy-system) appearance=saved ;;
@@ -205,7 +208,7 @@ case "${1:-}" in
     prepare)
         for extra in "${@:3}"; do
             case "$extra" in
-                activity-page|activity-funding|investment-trades|asset-chart-layout|maintenance-manual|maintenance-blocked|maintenance-snapshot|maintenance-scroll|wealth-boundary|asset-changes|asset-changes-balanced)
+                activity-page|activity-funding|investment-trades|asset-chart-layout|maintenance-manual|maintenance-blocked|maintenance-snapshot|maintenance-scroll|wealth-boundary|asset-changes|asset-changes-balanced|asset-changes-compact)
                     cases+=("$extra") ;;
                 theme-legacy-light|theme-legacy-dark|theme-legacy-system)
                     cases+=("$extra") ;;

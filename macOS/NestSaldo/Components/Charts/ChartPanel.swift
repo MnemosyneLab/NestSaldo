@@ -98,6 +98,7 @@ struct FinancialChartDataTable: View {
     var amountHeading: String? = nil
     var dataColumns: [ChartDataColumn] = []
     var colorBySign: (FinancialChartRow) -> Bool = { _ in false }
+    var amountStyle: (FinancialChartRow) -> MoneyText.Style = { _ in .full }
     var canCopyData: () -> Bool = { true }
     @State private var selectedID: String?
 
@@ -110,7 +111,7 @@ struct FinancialChartDataTable: View {
         let columns: [LedgerDataColumn<FinancialChartRow>] = [
             .init(item, text: { $0.label }),
             .init(value, numeric: true, identifierPrefix: "chart-value-", cell: { row in
-                .init(amount(row), help: row.amount?.exactDescription ?? row.percentage,
+                .init(row.hoverValue(strings, style: amountStyle(row)), help: row.amount?.exactDescription ?? row.percentage,
                       tone: colorBySign(row) ? MoneyText.changeTone(for: row.percentage ?? row.amount?.amount) : nil)
             })
         ] + dataColumns.map { column in
@@ -124,16 +125,10 @@ struct FinancialChartDataTable: View {
                 let copied = selectedRows.isEmpty ? rows : selectedRows
                 let headings = [item, value] + dataColumns.map(\.title) + [quality]
                 return [headings] + copied.map { row in
-                    [row.label, row.amount?.exactDescription ?? row.percentage ?? amount(row)]
+                    [row.label, row.amount?.exactDescription ?? row.percentage ?? row.hoverValue(strings)]
                         + dataColumns.map { $0.values[row.id] ?? "" } + [strings.text(row.state.label)]
                 }
             }
-    }
-
-    private func amount(_ row: FinancialChartRow) -> String {
-        if let percentage = row.percentage { return MoneyText.percentage(percentage, strings: strings) }
-        if let amount = row.amount { return amount.display(strings) }
-        return strings.text(.notAvailableMark)
     }
 }
 
@@ -149,9 +144,9 @@ struct ChartHover: Equatable {
 }
 
 extension FinancialChartRow {
-    func hoverValue(_ strings: AppLocalization) -> String {
+    func hoverValue(_ strings: AppLocalization, style: MoneyText.Style = .full) -> String {
         if let percentage { return MoneyText.percentage(percentage, strings: strings) }
-        return amount?.display(strings) ?? strings.text(.notAvailableMark)
+        return amount?.display(strings, style: style) ?? strings.text(.notAvailableMark)
     }
 
     func hoverDetail(_ strings: AppLocalization) -> ChartHoverDetail {

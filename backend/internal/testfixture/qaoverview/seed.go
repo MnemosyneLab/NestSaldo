@@ -42,7 +42,7 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 	}
 	switch scenario {
 	case "complete", "partial", "composition", "asset-chart-layout", "empty", "accounts-empty", "activity-page", "activity-funding", "ledger-liability", "investment-trades",
-		"maintenance-manual", "maintenance-blocked", "maintenance-snapshot", "maintenance-scroll", "wealth-boundary", "asset-changes", "asset-changes-balanced":
+		"maintenance-manual", "maintenance-blocked", "maintenance-snapshot", "maintenance-scroll", "wealth-boundary", "asset-changes", "asset-changes-balanced", "asset-changes-compact":
 	default:
 		return Evidence{}, fmt.Errorf("unknown native QA scenario %q", scenario)
 	}
@@ -70,9 +70,9 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 		if err := populateLedgerLiability(ctx, app, now); err != nil {
 			return Evidence{}, err
 		}
-	case "asset-changes", "asset-changes-balanced":
+	case "asset-changes", "asset-changes-balanced", "asset-changes-compact":
 		app = testfixture.NewService(testfixture.Repository(db))
-		result.AssetChanges, err = populateAssetChanges(ctx, app, now, scenario == "asset-changes-balanced")
+		result.AssetChanges, err = populateAssetChanges(ctx, app, now, scenario)
 		if err != nil {
 			return Evidence{}, err
 		}

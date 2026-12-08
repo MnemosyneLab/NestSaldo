@@ -165,7 +165,7 @@ struct ReturnAnalysisContribution: View {
         }
         HStack(spacing: 14) {
             LabeledContent(strings.performance("contributionTotal")) {
-                strings.signedAssetAmount(result.summary.total).fontWeight(.semibold)
+                strings.signedChangeAmount(result.summary.total).fontWeight(.semibold)
             }
             if selection.returnType == "total_return" {
                 Text(strings.performanceCoverage(result.ratedDays, result.totalDays))
@@ -176,12 +176,12 @@ struct ReturnAnalysisContribution: View {
         if let positive = result.summary.positive, let negative = result.summary.negative {
             ViewThatFits(in: .horizontal) {
                 HStack {
-                    LabeledContent(strings.performance("direction.positive")) { strings.signedAssetAmount(positive) }
-                    LabeledContent(strings.performance("direction.negative")) { strings.signedAssetAmount(negative) }
+                    LabeledContent(strings.performance("direction.positive")) { strings.signedChangeAmount(positive) }
+                    LabeledContent(strings.performance("direction.negative")) { strings.signedChangeAmount(negative) }
                 }
                 VStack(alignment: .leading, spacing: 5) {
-                    LabeledContent(strings.performance("direction.positive")) { strings.signedAssetAmount(positive) }
-                    LabeledContent(strings.performance("direction.negative")) { strings.signedAssetAmount(negative) }
+                    LabeledContent(strings.performance("direction.positive")) { strings.signedChangeAmount(positive) }
+                    LabeledContent(strings.performance("direction.negative")) { strings.signedChangeAmount(negative) }
                 }
             }
             .font(.caption).monospacedDigit()
@@ -265,8 +265,7 @@ struct ReturnAnalysisContribution: View {
             Text(label).lineLimit(2).help(label)
             Spacer(minLength: 7)
             VStack(alignment: .trailing, spacing: 3) {
-                strings.signedAssetAmount(row.amount)
-                    .help(row.amount.map { $0.amount + " " + $0.currency } ?? strings.text(.unavailable))
+                strings.signedChangeAmount(row.amount)
                 if selection.returnType == "total_return" {
                     Text(strings.performanceRate(row.rate))
                         .font(.caption).monospacedDigit()
@@ -286,7 +285,7 @@ struct ReturnAnalysisContribution: View {
                 contributionName(row.key, label: row.label, group: selection.groupBy, catalog: catalog, strings: strings)
             }),
             .init(strings.performance("returnAmount"), numeric: true, cell: { row in
-                .init(strings.assetAmount(row.amount, signed: true), help: row.amount?.exactDescription,
+                .init(strings.assetAmount(row.amount, signed: true, style: .compact), help: row.amount?.exactDescription,
                       tone: MoneyText.changeTone(row.amount))
             })
         ]
@@ -429,7 +428,7 @@ private struct ReturnContributionInspector: View {
 
     private func display(_ item: ReturnAnalysisContributionItem) -> some View {
         Group {
-            LabeledContent(strings.performance("returnAmount")) { strings.signedAssetAmount(item.amount) }
+            LabeledContent(strings.performance("returnAmount")) { strings.signedChangeAmount(item.amount) }
             if type == "total_return" {
                 LabeledContent(strings.performance("returnRate")) {
                     Text(strings.performanceRate(item.rate)).financialValueTone(MoneyText.changeTone(for: item.rate))
@@ -459,7 +458,7 @@ private struct ReturnContributionInspector: View {
                 let name = value.accountId.flatMap(catalog.accountName)
                     ?? value.instrumentId.flatMap(catalog.instrumentName)
                     ?? strings.performanceLabel("component", value.key, fallback: value.currency ?? strings.performance("otherComponent"))
-                LabeledContent(name) { strings.signedAssetAmount(value.amount) }
+                LabeledContent(name) { strings.signedChangeAmount(value.amount) }
             }
         }
     }

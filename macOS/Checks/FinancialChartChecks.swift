@@ -43,6 +43,7 @@ private enum FinancialChartChecks {
         precondition(owed.signedAccountValue(liability: false) == owed)
         precondition(MoneyText.signedAccountValue("0.00", liability: true) == "0.00")
         precondition(MoneyText.signedAccountValue("-10.25", liability: true) == "10.25")
+        checkCompactAmounts(strings)
 
         AssetWaterfallChecks.run()
         ReturnCalendarChecks.run()
@@ -70,6 +71,48 @@ private enum FinancialChartChecks {
             })
         }
         print("Financial chart selection, crowded composition, exact display, civil dates, and Go valuation mapping passed.")
+    }
+
+    private static func checkCompactAmounts(_ strings: AppLocalization) {
+        let cases = [
+            ("999.99", "CNY", "CN¥\u{00a0}999.99"),
+            ("1000", "USD", "US$\u{00a0}1.00K"),
+            ("001000", "HKD", "HK$\u{00a0}1.00K"),
+            ("1005", "JPY", "JP¥\u{00a0}1.00K"),
+            ("1005.000000000000000001", "KRW", "₩\u{00a0}1.01K"),
+            ("1015", "EUR", "€\u{00a0}1.02K"),
+            ("999994.99", "CNY", "CN¥\u{00a0}999.99K"),
+            ("999995", "CNY", "CN¥\u{00a0}1.00M"),
+            ("999999", "USD", "US$\u{00a0}1.00M"),
+            ("1000000", "SGD", "S$\u{00a0}1.00M"),
+            ("1230512.02", "CNY", "CN¥\u{00a0}1.23M"),
+            ("999994999.99", "CNY", "CN¥\u{00a0}999.99M"),
+            ("-999995000", "GBP", "−£\u{00a0}1.00B"),
+            ("1000000000", "CHF", "CHF\u{00a0}1.00B"),
+            ("1234560000000", "CAD", "CAD\u{00a0}1,234.56B"),
+        ]
+        for (amount, currency, expected) in cases {
+            let actual = Money(amount: amount, currency: currency).display(strings, style: .compact)
+            precondition(actual == expected, "\(amount) \(currency): \(actual) != \(expected)")
+        }
+        for (amount, currency) in [("0", "USD"), ("-0.000", "CNY"), ("0.00000000000001", "EUR"), ("-0.0045", "CNY"),
+                                   ("999.9", "JPY"), ("999.999", "USD"), ("", "CNY"), ("NaN", "USD")] {
+            let money = Money(amount: amount, currency: currency)
+            precondition(money.display(strings, style: .compact, signed: true) == money.display(strings, signed: true))
+        }
+        let money = Money(amount: "+1230512.02", currency: "CNY")
+        precondition(money.display(strings, style: .compact, signed: true) == "+CN¥\u{00a0}1.23M")
+        precondition(money.display(strings) == "CN¥\u{00a0}1,230,512.02")
+        precondition(money.exactDescription == "+1230512.02 CNY")
+        precondition(MoneyText.format("", currency: "CNY", strings: strings, style: .compact) == strings.text(.notAvailableMark))
+
+        for language in [AppLanguage.english, .simplifiedChinese, .traditionalChinese, .japanese] {
+            for (grouping, separator) in [("space", " "), (".", "."), ("none", "")] {
+                let local = AppLocalization(language).withFormat(decimal: ",", grouping: grouping, date: "iso", time: "24h")
+                precondition(MoneyText.format("1234560000000", currency: "CNY", strings: local, style: .compact) ==
+                             "CN¥\u{00a0}1\(separator)234,56B")
+            }
+        }
     }
 
     private static func checkCrowdedComposition(_ strings: AppLocalization) {

@@ -24,9 +24,18 @@ extension View {
     func financialValueTone(_ tone: ProductTone?) -> some View {
         modifier(FinancialValueTone(tone: tone))
     }
+
+    @ViewBuilder
+    func exactAmountHelp(_ amount: Money?) -> some View {
+        if let amount { help(amount.exactDescription) }
+        else { self }
+    }
 }
 
 enum MoneyText {
+    enum Style { case full, compact }
+
+    private static let compactUnits = [(shift: 3, suffix: "K"), (shift: 6, suffix: "M"), (shift: 9, suffix: "B")]
     // Position currency marks consistently even when the configured grouping
     // separator is a space. Currency marks and the value stay together.
     private static let separator = "\u{00A0}"
@@ -98,11 +107,14 @@ enum MoneyText {
         }
     }
 
-    static func format(_ amount: String, currency: String, strings: AppLocalization = AppLocalization(.english)) -> String {
+    static func format(_ amount: String, currency: String, strings: AppLocalization = AppLocalization(.english),
+                       style: Style = .full, signed: Bool = false) -> String {
         guard let digits = Digits(amount) else { return strings.text(.notAvailableMark) }
-        let scale = currency == "JPY" || currency == "KRW" ? 0 : 2
         let prefix = (prefixes[currency] ?? currency) + separator
-        return sign(digits, signed: false) + prefix + magnitude(digits, minimum: scale, maximum: scale, strings: strings)
+        let head = sign(digits, signed: signed) + prefix
+        if style == .compact, let compact = compactMagnitude(digits, strings: strings) { return head + compact }
+        let scale = currency == "JPY" || currency == "KRW" ? 0 : 2
+        return head + magnitude(digits, minimum: scale, maximum: scale, strings: strings)
     }
 
     static func audit(_ money: Money, strings: AppLocalization, signed: Bool = false) -> String {
@@ -178,6 +190,19 @@ enum MoneyText {
     private static func sign(_ digits: Digits, signed: Bool) -> String {
         if digits.isZero { return "" }
         return digits.negative ? "−" : signed ? "+" : ""
+    }
+
+    private static func compactMagnitude(_ value: Digits, strings: AppLocalization) -> String? {
+        let wholeCount = value.whole.drop(while: { $0 == 48 }).count
+        guard let index = compactUnits.lastIndex(where: { wholeCount > $0.shift }),
+              let scaled = Digits(value.canonical(shifting: -compactUnits[index].shift)) else { return nil }
+        let rounded = round(scaled, scale: 2)
+        // A rounded 1000.00 has four whole digits and carries into the next unit.
+        if index + 1 < compactUnits.count, rounded.drop(while: { $0 == 48 }).count > 5,
+           let promoted = Digits(value.canonical(shifting: -compactUnits[index + 1].shift)) {
+            return render(round(promoted, scale: 2), scale: 2, minimum: 2, strings: strings) + compactUnits[index + 1].suffix
+        }
+        return render(rounded, scale: 2, minimum: 2, strings: strings) + compactUnits[index].suffix
     }
 
     private static func magnitude(_ value: Digits, minimum: Int, maximum: Int, strings: AppLocalization) -> String {
