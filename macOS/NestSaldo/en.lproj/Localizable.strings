@@ -939,6 +939,8 @@
 "catalog.ledger.kind" = "Activity type";
 "catalog.ledger.account" = "Account";
 "catalog.ledger.instrument" = "Instrument";
+"catalog.ledger.list.record" = "Record information";
+"catalog.ledger.list.value" = "Amount / Quantity";
 "catalog.ledger.amount" = "Amount";
 "catalog.ledger.allKinds" = "All activity types";
 "catalog.ledger.selectedKinds" = "%1$@ selected";
@@ -1237,6 +1239,9 @@
 "catalog.ledger.detail.record" = "Record Details";
 "catalog.ledger.detail.note" = "Note";
 "catalog.ledger.detail.unitCost" = "Unit Cost";
+"catalog.ledger.detail.holdingQuantity" = "Holding quantity";
+"catalog.ledger.detail.debtBalance" = "Liability balance";
+"catalog.ledger.detail.accountValue" = "Account value";
 "catalog.maintenance.reviewTitle" = "Review Market Data Plan";
 "catalog.maintenance.reviewRepairTitle" = "Review Repair Plan";
 "catalog.maintenance.reviewSnapshots" = "Review Snapshot Repair";

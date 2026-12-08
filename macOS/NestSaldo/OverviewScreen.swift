@@ -372,7 +372,7 @@ struct OverviewScreen: View {
         return SectionPanel {
             VStack(alignment: .leading, spacing: 14) {
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 28) {
+                    HStack(alignment: .financialAmountCenter, spacing: 28) {
                         metric(.netWorth, valuation.netWorth, id: "net-worth", prominent: true)
                             .fixedSize(horizontal: true, vertical: false)
                         periodChange(trend)
@@ -429,7 +429,9 @@ struct OverviewScreen: View {
     }
 
     private func completeness(_ overview: Overview) -> some View {
-        ValuationQualityView(quality: overview.displayValuation.netWorth.quality, complete: overview.complete, strings: strings)
+        ValuationQualityView(quality: overview.displayValuation.netWorth.quality, complete: overview.complete, strings: strings) {
+            openMaintenance(nil, nil)
+        }
     }
 
     private func periodChange(_ trend: NetWorthTrend?) -> some View {
@@ -440,6 +442,7 @@ struct OverviewScreen: View {
             Text(value?.display(strings) ?? strings.text(.notAvailableMark))
                 .font(.financialAmount(.title2))
                 .financialValueTone(MoneyText.changeTone(value))
+                .alignmentGuide(.financialAmountCenter) { $0[VerticalAlignment.center] }
                 .accessibilityIdentifier("overview-period-change")
             if let trend, let from = trend.startDate, let to = trend.endDate {
                 Text(dateLabel(from, to)).font(.caption).foregroundStyle(.secondary)

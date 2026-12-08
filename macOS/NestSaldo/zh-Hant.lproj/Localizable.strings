@@ -939,6 +939,8 @@
 "catalog.ledger.kind" = "紀錄類型";
 "catalog.ledger.account" = "帳戶";
 "catalog.ledger.instrument" = "標的";
+"catalog.ledger.list.record" = "記錄資訊";
+"catalog.ledger.list.value" = "金額 / 數量";
 "catalog.ledger.amount" = "金額";
 "catalog.ledger.allKinds" = "所有紀錄類型";
 "catalog.ledger.selectedKinds" = "已選 %1$@ 種";
@@ -1237,6 +1239,9 @@
 "catalog.ledger.detail.record" = "記錄詳情";
 "catalog.ledger.detail.note" = "備註";
 "catalog.ledger.detail.unitCost" = "單位成本";
+"catalog.ledger.detail.holdingQuantity" = "持倉數量";
+"catalog.ledger.detail.debtBalance" = "負債餘額";
+"catalog.ledger.detail.accountValue" = "帳戶價值";
 "catalog.maintenance.reviewTitle" = "檢查行情更新計畫";
 "catalog.maintenance.reviewRepairTitle" = "檢查修復計畫";
 "catalog.maintenance.reviewSnapshots" = "檢查快照修復計畫";

@@ -200,9 +200,86 @@ final class LedgerPageStateTests: XCTestCase {
         names.accounts = ["a": "Checking", "b": "Savings"]
         let english = LedgerActivityPresentation(activity: record, names: names, strings: .init(.english))
         XCTAssertEqual(english.sentence, "Transferred US$\u{00A0}12.3456 from Checking to Savings (fee US$\u{00A0}0.0101)")
+        XCTAssertEqual(english.listValues.map(\.value), ["US$\u{00A0}12.3456"])
+        XCTAssertNil(english.listValues.first?.tone)
         XCTAssertEqual(record.resulting?.compactMap { english.resultingBalance($0)?.amount }, ["100", "50.3456"])
         let chinese = LedgerActivityPresentation(activity: record, names: names, strings: .init(.simplifiedChinese))
         XCTAssertEqual(chinese.sentence, "将US$\u{00A0}12.3456从Checking转入Savings（手续费 US$\u{00A0}0.0101）")
+    }
+
+    func testResultingRowsDescribeCashHoldingsLiabilityAndManualValue() throws {
+        let options = try postingOptions([
+            postingAccount("Brokerage", type: "brokerage", mode: "holdings"),
+            postingAccount("Card", type: "credit_card", role: "liability", archived: true),
+            postingAccount("Property", type: "property", mode: "manual_value"),
+        ], holdings: [["id": "position", "accountId": "Brokerage", "instrumentId": "stock", "quantity": "10"]])
+        let record = try activity("results", date: "2026-12-07", kind: "buy", effects: """
+            [{"id":"legacy","role":"cost","direction":"added","target":"holding_cost","classification":"remeasurement",
+              "holdingId":"legacy-position","instrumentId":"etf"}]
+            """, resulting: """
+            [
+              {"target":"account_cash","name":"","accountId":"Brokerage","amount":"957.1234","currency":"USD"},
+              {"target":"holding_quantity","name":"","holdingId":"position","quantity":"0"},
+              {"target":"account_value","name":"","accountId":"Card","amount":"24.125","currency":"USD"},
+              {"target":"account_value","name":"","accountId":"Property","amount":"800","currency":"USD"},
+              {"target":"holding_cost","name":"","holdingId":"legacy-position","costUnitPrice":"3.125"}
+            ]
+            """)
+        let presentation = LedgerActivityPresentation(activity: record, names: .init(options), strings: .init(.english))
+        let rows = presentation.resultingRows
+        XCTAssertEqual(rows.map(\.label), ["Cash balance", "Holding quantity", "Liability balance", "Account value", "Unit Cost"])
+        XCTAssertEqual(rows.map(\.account), ["Brokerage", "Brokerage", "Card", "Property", nil])
+        XCTAssertEqual(rows.map(\.instrument), [nil, "Synthetic Stock", nil, nil, "Synthetic ETF"])
+        XCTAssertEqual(rows.map(\.exact), ["957.1234", "0", "-24.125", "800", "3.125"])
+        XCTAssertEqual(rows[0].value, "US$\u{00A0}957.1234")
+        XCTAssertEqual(rows[2].value, "−US$\u{00A0}24.125")
+    }
+
+    func testLedgerListShowsSeparateCurrencyLegsAndNonMoneyValues() throws {
+        var brokerage = postingAccount("Brokerage", type: "brokerage", mode: "holdings")
+        brokerage["institutionName"] = "Synthetic Institution"
+        let options = try postingOptions([brokerage], holdings: [
+            ["id": "position", "accountId": "Brokerage", "instrumentId": "stock", "quantity": "10"],
+        ])
+        let names = LedgerActivityNames(options)
+        let strings = AppLocalization(.english)
+        let exchange = try activity("fx", date: "2026-12-07", kind: "fx_conversion", effects: """
+            [
+              {"id":"fee","role":"fee","direction":"removed","target":"account_cash","classification":"fee",
+               "accountId":"Brokerage","money":{"amount":"0.01","currency":"USD"}},
+              {"id":"from","role":"transfer_from","direction":"removed","target":"account_cash","classification":"internal_transfer",
+               "accountId":"Brokerage","money":{"amount":"10.1234","currency":"USD"}},
+              {"id":"to","role":"transfer_to","direction":"added","target":"account_cash","classification":"internal_transfer",
+               "accountId":"Brokerage","money":{"amount":"9","currency":"EUR"}}
+            ]
+            """)
+        let row = LedgerActivityPresentation(activity: exchange, names: names, strings: strings)
+        XCTAssertEqual(row.listInformation, "Brokerage")
+        XCTAssertEqual(row.listValues.map(\.value), ["−US$\u{00A0}10.1234", "+€\u{00A0}9.00"])
+        XCTAssertEqual(row.listValues.map(\.tone), [.loss, .success])
+        XCTAssertEqual(row.listFee, "Fee US$\u{00A0}0.01")
+        XCTAssertFalse(row.sentence.contains("Synthetic Institution"))
+
+        let transfer = try activity("transfer", date: "2026-12-07", kind: "cash_transfer", effects: """
+            [
+              {"id":"from","role":"transfer_from","direction":"removed","target":"account_cash","classification":"internal_transfer",
+               "accountId":"Brokerage","money":{"amount":"10.1234","currency":"USD"}},
+              {"id":"to","role":"transfer_to","direction":"added","target":"account_cash","classification":"internal_transfer",
+               "accountId":"Savings","money":{"amount":"9","currency":"EUR"}}
+            ]
+            """)
+        let transferRow = LedgerActivityPresentation(activity: transfer, names: names, strings: strings)
+        XCTAssertEqual(transferRow.listValues.map(\.value), row.listValues.map(\.value))
+        XCTAssertEqual(transferRow.listValues.map(\.tone), [nil, nil])
+
+        let position = try activity("position", date: "2026-12-07", kind: "position_transfer", effects: """
+            [{"id":"qty","role":"quantity","direction":"added","target":"holding_quantity","classification":"remeasurement",
+              "holdingId":"position","quantity":"0.125"}]
+            """)
+        let positionRow = LedgerActivityPresentation(activity: position, names: names, strings: strings)
+        XCTAssertEqual(positionRow.listInformation, "Brokerage · Synthetic Stock")
+        XCTAssertEqual(positionRow.listValues.map(\.value), ["Quantity +0.125"])
+        XCTAssertNil(positionRow.listValues.first?.tone)
     }
 
     func testCardPurchaseAndRefundKeepTheirNarrativesAndSignTheirChangesAndBalances() throws {
@@ -228,6 +305,7 @@ final class LedgerPageStateTests: XCTestCase {
             XCTAssertNil(presentation.reason)
             XCTAssertEqual(presentation.effectAmount(record.effects[0])?.exact, purchase ? "-20 USD" : "+10 USD")
             XCTAssertEqual(presentation.effectAmount(record.effects[0])?.value, purchase ? "−US$\u{00A0}20.00" : "+US$\u{00A0}10.00")
+            XCTAssertEqual(presentation.listValues.first?.tone, purchase ? .loss : .success)
             XCTAssertEqual(record.resulting?.first.flatMap(presentation.resultingBalance)?.amount, "-" + balance)
             XCTAssertEqual(record.kind, kind)
             for (language, title) in [

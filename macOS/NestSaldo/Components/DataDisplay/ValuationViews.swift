@@ -1,5 +1,13 @@
 import SwiftUI
 
+extension VerticalAlignment {
+    private struct FinancialAmountCenter: AlignmentID {
+        static func defaultValue(in dimensions: ViewDimensions) -> CGFloat { dimensions[VerticalAlignment.center] }
+    }
+
+    static let financialAmountCenter = VerticalAlignment(FinancialAmountCenter.self)
+}
+
 struct MetricCard: View {
     let title: String
     let value: Valuation
@@ -17,6 +25,7 @@ struct MetricCard: View {
                 .financialValueTone(tone)
                 .lineLimit(1)
                 .minimumScaleFactor(0.55)
+                .alignmentGuide(.financialAmountCenter) { $0[VerticalAlignment.center] }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(strings.text(.labeledValue, title, display ?? strings.text(.unavailable)))
                 .accessibilityIdentifier(id)
@@ -38,13 +47,31 @@ struct ValuationQualityView: View {
     let quality: Valuation.Quality
     let complete: Bool
     let strings: AppLocalization
+    let openDataHealth: () -> Void
 
     var body: some View {
         let missing = quality.unpricedCount
         let verified = complete && quality.coverage == "verified"
         let status = strings.text(verified ? .complete : (missing > 0 || !complete ? .partial : .provisional))
         VStack(alignment: .leading, spacing: 5) {
-            Text(strings.text(.completeness)).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+            HStack(spacing: 5) {
+                Text(strings.text(.completeness))
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("overview-completeness-title")
+                let destination = strings.maintenance("tab.health")
+                Button(action: openDataHealth) {
+                    Label(destination, systemImage: "arrow.up.right.circle")
+                        .labelStyle(.iconOnly)
+                        .font(.subheadline)
+                        .foregroundStyle(.tint)
+                        .frame(width: 20, height: 20)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+                .help(destination)
+                .accessibilityIdentifier("overview-data-health")
+            }
             if verified {
                 StatusBadge(label: status, symbol: "checkmark.circle.fill", tone: .success)
                     .font(.system(size: 20, weight: .medium))

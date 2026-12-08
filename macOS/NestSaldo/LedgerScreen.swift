@@ -139,10 +139,16 @@ struct LedgerScreen: View {
     @State private var filtersOpen = false
     @State private var filterKindsOpen = false
     @State private var filterDatesOpen = false
+    @State private var activityContentWidth: CGFloat?
     @FocusState private var focusedActivity: String?
 
     private static let regularRecordsWidth: CGFloat = 660
-    private static let detailLayout = ListDetailLayout.detailSidebar(width: 352, minimumListWidth: regularRecordsWidth)
+    private static let detailLayout = ListDetailLayout.detailSidebar(width: 432, minimumListWidth: 580)
+    private static let listTypeWidth: CGFloat = 146
+    private static let listAmountWidth: CGFloat = 154
+    private static let listTimeWidth: CGFloat = 76
+    private static let listColumnSpacing: CGFloat = 12
+    private static let listRowInset: CGFloat = 13
     private var filter: LedgerFilter { navigation.filter(in: ledgerTimeZone) }
     private var query: LedgerPageState.Query { .init(filter: filter, revision: revision) }
     private var detailQuery: DetailQuery { DetailQuery(id: navigation.selection, revision: detailRevision) }
@@ -435,75 +441,149 @@ struct LedgerScreen: View {
     private func activityTable(_ activities: [LedgerActivity], compact: Bool) -> some View {
         let names = LedgerActivityNames(options)
         let days = LedgerActivity.days(activities)
-        return ScrollView(.vertical) {
-            LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
-                ForEach(days, id: \.date) { day in
-                    Section {
-                        ForEach(day.activities.enumerated(), id: \.element.id) { index, activity in
-                            activityRow(activity, names: names).alternatingDataRow(index).id(activity.id)
+        return VStack(alignment: .leading, spacing: 0) {
+            if !compact {
+                activityColumns.frame(width: activityContentWidth)
+            }
+            ScrollView(.vertical) {
+                LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
+                    ForEach(days, id: \.date) { day in
+                        Section {
+                            ForEach(day.activities.enumerated(), id: \.element.id) { index, activity in
+                                activityRow(activity, names: names, compact: compact).alternatingDataRow(index).id(activity.id)
+                            }
+                        } header: {
+                            Label {
+                                Text(strings.civilDate(day.date))
+                            } icon: {
+                                Image(systemName: "calendar").foregroundStyle(palette.accent)
+                                    .accessibilityHidden(true)
+                            }
+                            .font(.headline)
+                            .monospacedDigit()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, Self.listRowInset)
+                            .padding(.vertical, 10)
+                            .background {
+                                Color(nsColor: .controlBackgroundColor).overlay { Color.primary.opacity(0.045) }
+                            }
+                            .overlay(alignment: .bottom) { recordSeparator }
+                            .overlay(alignment: .top) { recordSeparator.opacity(0.55) }
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("ledger-day-" + day.date)
+                        } footer: {
+                            Color.clear.frame(height: 12).accessibilityHidden(true)
                         }
-                    } header: {
-                        Label {
-                            Text(strings.civilDate(day.date))
-                        } icon: {
-                            Image(systemName: "calendar").foregroundStyle(palette.accent)
-                                .accessibilityHidden(true)
-                        }
-                        .font(.headline)
-                        .monospacedDigit()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 10)
-                        .background {
-                            Color(nsColor: .controlBackgroundColor).overlay { Color.primary.opacity(0.045) }
-                        }
-                        .overlay(alignment: .bottom) { recordSeparator }
-                        .overlay(alignment: .top) { recordSeparator.opacity(0.55) }
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("ledger-day-" + day.date)
-                    } footer: {
-                        Color.clear.frame(height: 12).accessibilityHidden(true)
                     }
                 }
+                .scrollTargetLayout()
+                // A legacy scroller reserves space inside the scroll view.
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { activityContentWidth = $0 }
             }
-            .scrollTargetLayout()
+            .scrollPosition(id: $navigation.scrollID)
+            .accessibilityIdentifier(compact ? "ledger-compact-list" : "ledger-table")
         }
-        .scrollPosition(id: $navigation.scrollID)
-        .accessibilityIdentifier(compact ? "ledger-compact-list" : "ledger-table")
     }
 
-    private func activityRow(_ activity: LedgerActivity, names: LedgerActivityNames) -> some View {
+    private var activityColumns: some View {
+        HStack(spacing: Self.listColumnSpacing) {
+            Text(strings.ledger("kind")).frame(width: Self.listTypeWidth, alignment: .leading)
+            Text(strings.ledger("list.record")).frame(maxWidth: .infinity, alignment: .leading)
+            Text(strings.ledger("list.value")).frame(width: Self.listAmountWidth, alignment: .trailing)
+            Text(strings.ledger("entry.time")).frame(width: Self.listTimeWidth, alignment: .trailing)
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, Self.listRowInset)
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("ledger-list-columns")
+    }
+
+    private func activityRow(_ activity: LedgerActivity, names: LedgerActivityNames, compact: Bool) -> some View {
         let presentation = LedgerActivityPresentation(activity: activity, names: names, strings: strings)
-        let sentence = presentation.sentence
+        let title = presentation.title
+        let information = presentation.listInformation
+        let values = presentation.listValues
         let time = strings.withTimeZone(ledgerTimeZone).accountTime(activity.effectiveAt)
-        let detail = [presentation.reason, activity.note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        let detail = [presentation.reason, presentation.listFee, activity.note].compactMap { $0 }
+            .filter { !$0.isEmpty }.joined(separator: " · ")
+        let date = strings.civilDate(activity.effectiveLocalDate)
+        let labelParts = [title, information] + values.map(\.value) + [detail, date, time]
+        let label = labelParts.filter { !$0.isEmpty }.joined(separator: ", ")
         let selected = navigation.selection == activity.id
         return Button { selectActivity(activity.id) } label: {
-            HStack(spacing: 10) {
-                LedgerActivityIcon(artwork: presentation.artwork)
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
+            HStack(alignment: compact ? .top : .firstTextBaseline, spacing: Self.listColumnSpacing) {
+                if compact {
+                    LedgerActivityIcon(artwork: presentation.artwork)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(sentence).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
-                        if !detail.isEmpty {
-                            Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2).help(detail)
-                        }
+                        Text(title).font(.callout.weight(.semibold))
+                        activityInformation(information, detail: detail)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(time).font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                    VStack(alignment: .trailing, spacing: 3) {
+                        activityValues(values)
+                        activityTime(time)
+                    }
+                    .frame(width: 126, alignment: .trailing)
+                } else {
+                    HStack(spacing: 8) {
+                        LedgerActivityIcon(artwork: presentation.artwork)
+                        Text(title).font(.callout.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(width: Self.listTypeWidth, alignment: .leading)
+                    activityInformation(information, detail: detail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    activityValues(values)
+                        .frame(width: Self.listAmountWidth, alignment: .trailing)
+                    activityTime(time).frame(width: Self.listTimeWidth, alignment: .trailing)
                 }
             }
-            .padding(.horizontal, 13)
-            .padding(.vertical, 11)
+            .padding(.horizontal, Self.listRowInset)
+            .padding(.vertical, 10)
             .themedSelection(selected)
-            .overlay(alignment: .bottom) { recordSeparator.opacity(0.4).padding(.horizontal, 13) }
+            .overlay(alignment: .bottom) { recordSeparator.opacity(0.4).padding(.horizontal, Self.listRowInset) }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .focused($focusedActivity, equals: activity.id)
-        .accessibilityLabel([sentence, detail, strings.civilDate(activity.effectiveLocalDate), time]
-            .filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityLabel(label)
         .accessibilityIdentifier("ledger-row-" + activity.id)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func activityInformation(_ information: String, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if !information.isEmpty {
+                Text(information).font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
+            if !detail.isEmpty {
+                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2).help(detail)
+            }
+        }
+    }
+
+    private func activityValues(_ values: [LedgerDataCell]) -> some View {
+        VStack(alignment: .trailing, spacing: 3) {
+            if values.isEmpty {
+                Text(strings.text(.notAvailableMark)).foregroundStyle(.secondary)
+            } else {
+                ForEach(values.indices, id: \.self) { index in
+                    let value = values[index]
+                    Text(value.value)
+                        .financialValueTone(value.tone)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                        .help(value.help ?? value.value)
+                }
+            }
+        }
+        .font(.callout.weight(.semibold).monospacedDigit())
+    }
+
+    private func activityTime(_ time: String) -> some View {
+        Text(time).font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
     }
 
     private var recordSeparator: some View {
@@ -518,9 +598,8 @@ struct LedgerScreen: View {
             if let selection = selectedDetail, optionsRevision == revision {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) { activityDetail(selection) }
-                        .frame(maxWidth: 620, alignment: .leading)
-                        .padding(compact ? MainPageLayout.inset : 16)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(compact ? MainPageLayout.inset : 16)
                 }
                 .accessibilityIdentifier("ledger-detail")
 #if DEBUG
@@ -633,6 +712,7 @@ struct LedgerScreen: View {
                 }
             }
         }
+        .accessibilityIdentifier("ledger-record-details")
         if !activity.effects.isEmpty {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 12) {
@@ -644,18 +724,25 @@ struct LedgerScreen: View {
                 }
             }
         }
-        if let resulting = activity.resulting, !resulting.isEmpty {
+        let resulting = presentation.resultingRows
+        if !resulting.isEmpty {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(strings.ledger("result")).font(.headline).accessibilityAddTraits(.isHeader)
                     LedgerDetailValueRows {
-                        ForEach(Array(resulting.enumerated()), id: \.offset) { _, point in
-                            let name = options?.disambiguatedAccount(point.accountId, fallback: point.name) ?? point.name
-                            if let balance = presentation.resultingBalance(point) {
-                                detailValueCells(name, MoneyText.audit(balance, strings: strings), raw: balance.amount)
-                            } else if let quantity = point.quantity {
-                                detailValueCells(name, MoneyText.quantity(quantity, strings: strings), raw: quantity)
+                        ForEach(Array(resulting.enumerated()), id: \.offset) { _, row in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(row.label).font(.callout.weight(.medium))
+                                if let account = row.account {
+                                    Text(account).font(.caption).foregroundStyle(.secondary)
+                                }
+                                if let instrument = row.instrument {
+                                    Text(instrument).font(.caption).foregroundStyle(.secondary)
+                                }
                             }
+                            .fixedSize(horizontal: false, vertical: true)
+                            exactValue(row.value, raw: row.exact)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
@@ -680,30 +767,28 @@ struct LedgerScreen: View {
             }
             let holder = effect.holdingId.flatMap { id in options?.holdings?.first(where: { $0.id == id }) }
             if let id = effect.accountId ?? holder?.accountId, let name = options?.accountName(id) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(strings.ledger("account")).foregroundStyle(.secondary)
-                    Button {
-                        openAccount(id)
-                    } label: {
-                        Text(options?.disambiguatedAccount(id, fallback: name) ?? name)
-                            .underline()
-                            .foregroundStyle(Color(nsColor: .linkColor))
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("ledger-account-" + id)
-                }
+                changeLinkRow(strings.ledger("account"), name: name, id: "ledger-account-" + id) { openAccount(id) }
             }
             if let id = effect.instrumentId ?? holder?.instrumentId,
                let name = options?.instruments?.first(where: { $0.id == id })?.name {
-                DetailFactRow(label: strings.ledger("instrument")) {
-                    Button(name) { openInstrument(id) }
-                        .buttonStyle(.link)
-                        .accessibilityIdentifier("ledger-instrument-" + id)
-                }
+                changeLinkRow(strings.ledger("instrument"), name: name, id: "ledger-instrument-" + id) { openInstrument(id) }
             }
+        }
+    }
+
+    private func changeLinkRow(_ title: String, name: String, id: String, action: @escaping () -> Void) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(title).fixedSize()
+                .accessibilityIdentifier(id + "-label")
+            Button(action: action) {
+                Text(name)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.link)
+            .accessibilityIdentifier(id)
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
