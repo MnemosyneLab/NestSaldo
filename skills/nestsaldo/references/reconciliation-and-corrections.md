@@ -64,11 +64,19 @@ session checks using their refreshed financial revisions.
 ## Historical fix and current undo
 
 For `preview_correction` with `action:"fix"`, provide `activityId` and a full
-`replacement` command without timestamps or mutation IDs. The App preserves the
-original time and validates later balances/positions. Trade replacements need
+`replacement` command without timestamps, mutation IDs or reconciliation links.
+The App preserves the original time and validates later balances and positions.
+Trade replacements need
 an explicit existing `holdingId`; `position_import` cannot be a replacement.
 `preview.resulting` describes the historical replacement state, not today's
 balance. Query current state again after committing.
+
+For a misclassified card charge, see
+[Fix a previously recorded credit-card purchase](cash-and-debt.md#fix-a-previously-recorded-credit-card-purchase).
+A `reconciliation` reason alone does not establish a session link.
+If `preview_correction` returns `reconciliation_linked_activity`, stop and
+report the linked activity. Do not substitute a fresh transaction, undo the
+reconciliation or bypass the link.
 
 For `action:"undo"`, supply `activityId` and omit replacement. The inverse is
 posted at preview time. A later quantity event can block undo because of cost

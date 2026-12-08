@@ -425,6 +425,7 @@ type AccountCashValue struct {
 	ActivityKind     *ActivityKind
 	ActivityReason   *ActivityReason
 	ActivityNote     *string
+	ProductContext   *ProductActivityContext `json:"-"`
 	Change           *SignedMoney
 }
 

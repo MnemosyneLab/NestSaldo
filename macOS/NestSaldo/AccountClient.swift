@@ -80,6 +80,7 @@ struct AccountCompositionItem: Decodable, Identifiable, Sendable {
 struct AccountCashObservation: Decodable, Identifiable, Sendable {
     let id, effectiveAt, createdAt, observationKind: String
     let activityId, activityKind, activityReason, activityNote: String?
+    let productContext: LedgerActivity.Product?
     let amount: Money
     let change: Money?
 }

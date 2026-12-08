@@ -17,7 +17,6 @@ extension AppLocalization {
 @MainActor
 final class InvestmentNavigation: ObservableObject {
     enum ViewTab: String, CaseIterable { case holdings, instruments, portfolio }
-    enum Sort: String, CaseIterable { case value, name, weight }
     enum DetailTab: String, CaseIterable { case holdings, prices, activity }
 
     @Published var viewTab = ViewTab.holdings
@@ -27,7 +26,7 @@ final class InvestmentNavigation: ObservableObject {
     @Published var portfolioShortcut: String? = "1m"
     @Published var portfolioDay: String?
     @Published var portfolioScrollID: String?
-    @Published var sort = Sort.value
+    @Published var sort = InvestmentSort.value
     @Published var detailTab = DetailTab.holdings
     @Published var range = "1y"
     @Published var performancePeriod = InstrumentPerformancePeriod.month
@@ -92,7 +91,7 @@ struct InvestmentsScreen: View {
         var search = ""
         var accountID: String?
         var includeClosed = false
-        var sort = InvestmentNavigation.Sort.value
+        var sort = InvestmentSort.value
     }
 
     @State private var filterDraft = FilterDraft()
@@ -379,7 +378,7 @@ struct InvestmentsScreen: View {
                             .labeledContentStyle(.automatic)
                             .accessibilityIdentifier("investments-show-closed")
                         FormPickerRow(title: strings.investment("sort"), selection: $filterDraft.sort,
-                                      options: InvestmentNavigation.Sort.allCases, accessibilityID: "investments-sort") {
+                                      options: InvestmentSort.allCases, accessibilityID: "investments-sort") {
                             strings.investment("sort." + $0.rawValue)
                         }
                     }
@@ -434,24 +433,7 @@ struct InvestmentsScreen: View {
                     .contains { $0.range(of: term, options: [.caseInsensitive, .diacriticInsensitive], locale: strings.locale) != nil }
             }
         }
-        return rows.sorted { first, second in
-            let a = sortValue(first)
-            let b = sortValue(second)
-            if a != b {
-                if let a, let b { return a > b }
-                return a != nil
-            }
-            let order = first.name.localizedStandardCompare(second.name)
-            return order == .orderedSame ? first.id < second.id : order == .orderedAscending
-        }
-    }
-
-    private func sortValue(_ row: InvestmentRow) -> Decimal? {
-        switch navigation.sort {
-        case .name: nil
-        case .value: row.baseValue.flatMap { Decimal(string: $0.amount, locale: Locale(identifier: "en_US_POSIX")) }
-        case .weight: row.weightBps.map { Decimal($0) }
-        }
+        return navigation.sort.ordered(rows)
     }
 
     private func summary(_ summary: InvestmentSummary) -> some View {

@@ -482,10 +482,13 @@ func (r *Repository) SetHoldingArchive(ctx context.Context, householdID domain.H
 func (r *Repository) ListAccountCashValues(ctx context.Context, accountID domain.AccountID) ([]domain.AccountCashValue, error) {
 	rows, err := r.database.SQL.QueryContext(ctx, `
 		SELECT c.id, c.account_id, c.amount, c.currency, c.effective_at, c.created_at, c.projection_kind,
-		       e.activity_id, a.kind, a.reason, a.note, e.id, e.direction, e.amount, e.currency
+		       e.activity_id, a.kind, a.reason, a.note, e.id, e.direction, e.amount, e.currency,
+		       link.operation_id, link.product_id, link.purpose, product.holding_id, product.instrument_id, product.kind
 		FROM account_cash_values c
 		LEFT JOIN activity_effects e ON e.id = c.activity_effect_id
 		LEFT JOIN activities a ON a.id = e.activity_id
+		LEFT JOIN product_operation_activities link ON link.activity_id = a.id
+		LEFT JOIN product_contracts product ON product.id = link.product_id
 		WHERE c.account_id = ? AND c.projection_kind IN ('baseline', 'event')
 		ORDER BY c.effective_at DESC, c.created_at DESC, c.currency ASC, c.id DESC`, accountID.String())
 	if err != nil {
@@ -1110,7 +1113,12 @@ func scanCashHistoryValues(rows *sql.Rows) ([]domain.AccountCashValue, error) {
 func scanCashHistoryValue(row interface{ Scan(...any) error }) (domain.AccountCashValue, error) {
 	var id, accountID, amount, currency, effectiveAt, createdAt, observationKind string
 	var activityID, activityKind, activityReason, activityNote, activityEffectID, direction, effectAmount, effectCurrency sql.NullString
-	if err := row.Scan(&id, &accountID, &amount, &currency, &effectiveAt, &createdAt, &observationKind, &activityID, &activityKind, &activityReason, &activityNote, &activityEffectID, &direction, &effectAmount, &effectCurrency); err != nil {
+	var operationID, productID, purpose, holdingID, instrumentID, productKind sql.NullString
+	if err := row.Scan(
+		&id, &accountID, &amount, &currency, &effectiveAt, &createdAt, &observationKind,
+		&activityID, &activityKind, &activityReason, &activityNote, &activityEffectID, &direction, &effectAmount, &effectCurrency,
+		&operationID, &productID, &purpose, &holdingID, &instrumentID, &productKind,
+	); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.AccountCashValue{}, &domain.Error{Code: domain.ErrNotFound, Message: "cash value was not found"}
 		}
@@ -1150,6 +1158,13 @@ func scanCashHistoryValue(row interface{ Scan(...any) error }) (domain.AccountCa
 		value.ActivityReason = &parsed
 	}
 	value.ActivityNote = parseNullable(nullString(activityNote))
+	if operationID.Valid {
+		product, err := productActivityContextFromParts(operationID.String, productID.String, purpose.String, holdingID.String, instrumentID.String, productKind.String)
+		if err != nil {
+			return domain.AccountCashValue{}, err
+		}
+		value.ProductContext = &product
+	}
 	if effectAmount.Valid && effectAmount.String != "" && effectCurrency.Valid && effectCurrency.String != "" {
 		parsedCurrency, parseErr := domain.ParseCurrency(effectCurrency.String)
 		if parseErr != nil {

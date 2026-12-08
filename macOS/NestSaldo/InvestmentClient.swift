@@ -40,6 +40,31 @@ struct InvestmentRow: Decodable, Identifiable, Sendable {
     var id: String { instrumentId }
 }
 
+enum InvestmentSort: String, CaseIterable {
+    case value, name, weight
+
+    func ordered(_ rows: [InvestmentRow]) -> [InvestmentRow] {
+        rows.sorted { first, second in
+            let a = sortValue(first)
+            let b = sortValue(second)
+            if a != b {
+                if let a, let b { return a > b }
+                return a != nil
+            }
+            let order = first.name.localizedStandardCompare(second.name)
+            return order == .orderedSame ? first.id < second.id : order == .orderedAscending
+        }
+    }
+
+    private func sortValue(_ row: InvestmentRow) -> Decimal? {
+        switch self {
+        case .name: nil
+        case .value: row.baseValue.flatMap { Decimal(string: $0.amount, locale: Locale(identifier: "en_US_POSIX")) }
+        case .weight: row.weightBps.map { Decimal($0) }
+        }
+    }
+}
+
 struct InvestmentPage: Decodable, Sendable {
     let summary: InvestmentSummary
     let holdings: [InvestmentRow]

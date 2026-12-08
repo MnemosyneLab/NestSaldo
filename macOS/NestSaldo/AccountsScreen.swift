@@ -731,8 +731,11 @@ struct AccountsScreen: View {
                     } else if let cashHistory {
                         if cashHistory.isEmpty {
                             Text(strings.account("cashHistoryEmpty")).foregroundStyle(.secondary)
+                        } else {
+                            AccountCashHistoryList(rows: cashHistory, strings: strings) { id in
+                                openLedger(account.id, id)
+                            }
                         }
-                        AlternatingRows(cashHistory) { row in cashHistoryRow(row, account: account) }
                     } else {
                         ProgressView().controlSize(.small)
                     }
@@ -744,33 +747,6 @@ struct AccountsScreen: View {
             .disclosureIdentifier("account-cash-history")
         }
         .id("account-cash-history")
-    }
-
-    @ViewBuilder private func cashHistoryRow(_ row: AccountCashObservation, account: LedgerAccount) -> some View {
-        let label = row.activityKind.map { strings.ledgerLabel("kind", $0) }
-            ?? strings.account(row.observationKind == "event" ? "cashHistory" : "openingCash")
-        VStack(alignment: .leading, spacing: 3) {
-            if let id = row.activityId {
-                Button(label, systemImage: "arrow.up.right") { openLedger(account.id, id) }
-                    .buttonStyle(.link)
-                    .accessibilityIdentifier("account-cash-activity-" + id)
-            } else {
-                Text(label)
-            }
-            let timestamp = strings.accountDate(row.effectiveAt)
-            Text(timestamp)
-                .font(.caption).foregroundStyle(.secondary)
-                .help(strings.account("lastRecordedAt", strings.accountDate(row.createdAt)))
-            if let note = row.activityNote, !note.isEmpty {
-                Text(note).font(.caption).foregroundStyle(.secondary)
-            }
-            if let change = row.change {
-                let sign = MoneyText.direction(of: change.amount) > 0 ? "+" : ""
-                LabeledContent(strings.account("cashChange"), value: sign + change.display(strings)).monospacedDigit()
-            }
-            amountRow(strings.account("value"), amount: row.amount)
-            Divider()
-        }
     }
 
     private func afterPosting() {
@@ -800,7 +776,7 @@ struct AccountsScreen: View {
         do {
             let result = try await InvestmentClient.list(paths, accountID: id)
             guard !Task.isCancelled, marketHoldingsQuery == query else { return }
-            positions = result.holdings.filter { $0.managedProductId == nil }
+            positions = InvestmentSort.value.ordered(result.holdings.filter { $0.managedProductId == nil })
         } catch {
             guard !Task.isCancelled, marketHoldingsQuery == query else { return }
             positionsFailed = true
@@ -877,6 +853,155 @@ struct AccountsScreen: View {
                 archiveIssue = strings.account("archive.failed")
             }
         }
+    }
+}
+
+private struct AccountCashHistoryList: View {
+    let rows: [AccountCashObservation]
+    let strings: AppLocalization
+    let openActivity: (String) -> Void
+
+    @State private var compact = true
+
+    private var changeLabel: String { strings.account("cashChange") }
+    private var dateLabel: String { strings.catalog("catalog.inputDateTime") }
+    private var balanceLabel: String { strings.account("cashBalanceAfter") }
+
+    var body: some View {
+        LazyVStack(spacing: 0) {
+            if !compact {
+                columns(linked: false) {
+                    Text(strings.ledger("kind"))
+                } change: {
+                    Text(changeLabel)
+                } date: {
+                    Text(dateLabel)
+                } balance: {
+                    Text(balanceLabel)
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .accessibilityHidden(true)
+            }
+            ForEach(rows.enumerated(), id: \.element.id) { index, row in
+                record(row).alternatingDataRow(index)
+            }
+        }
+        .onGeometryChange(for: Bool.self) { $0.size.width < 540 } action: { compact = $0 }
+        .accessibilityIdentifier("account-cash-history-list")
+    }
+
+    @ViewBuilder private func record(_ row: AccountCashObservation) -> some View {
+        let title = row.title(strings)
+        let note = row.activityNote ?? ""
+        let date = strings.accountDate(row.effectiveAt)
+        let change = row.change.map { MoneyText.audit($0, strings: strings, signed: true) }
+        let balance = MoneyText.audit(row.amount, strings: strings)
+        let label = [title, note, dateLabel + " " + date, changeLabel + " " + (change ?? strings.text(.unavailable)),
+                     balanceLabel + " " + balance].filter { !$0.isEmpty }.joined(separator: ", ")
+        let content = recordContent(row, title: title, note: note, date: date, change: change, balance: balance)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
+            .contentShape(.rect)
+
+        if let id = row.activityId {
+            Button { openActivity(id) } label: { content }
+                .buttonStyle(.plain)
+                .accessibilityLabel(label)
+                .accessibilityIdentifier("account-cash-activity-" + id)
+        } else {
+            content.accessibilityElement(children: .ignore)
+                .accessibilityLabel(label)
+                .accessibilityIdentifier("account-cash-observation-" + row.id)
+        }
+    }
+
+    private func recordContent(_ row: AccountCashObservation, title: String, note: String, date: String,
+                               change: String?, balance: String) -> some View {
+        let linked = row.activityId != nil
+        let dateText = Text(date)
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .help(strings.account("lastRecordedAt", strings.accountDate(row.createdAt)))
+        let changeText = amount(change ?? strings.text(.notAvailableMark), value: row.change,
+                                tone: MoneyText.changeTone(row.change))
+        let balanceText = amount(balance, value: row.amount)
+        return Group {
+            if compact {
+                HStack(spacing: 10) {
+                    LedgerActivityIcon(artwork: LedgerActivityArtwork.assetName(forKind: row.activityKind ?? "cash_balance"))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title).font(.callout.weight(.semibold))
+                        dateText
+                        noteText(note)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .trailing, spacing: 3) {
+                        changeText
+                        Text(balanceLabel).font(.caption2).foregroundStyle(.secondary)
+                        balanceText
+                    }
+                    rowAccessory(linked)
+                }
+            } else {
+                columns(linked: linked) {
+                    HStack(spacing: 8) {
+                        LedgerActivityIcon(artwork: LedgerActivityArtwork.assetName(forKind: row.activityKind ?? "cash_balance"))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(title).font(.callout.weight(.semibold))
+                            noteText(note)
+                        }
+                    }
+                } change: {
+                    changeText
+                } date: {
+                    dateText
+                } balance: {
+                    balanceText
+                }
+            }
+        }
+    }
+
+    private func columns<TypeCell: View, Change: View, DateCell: View, Balance: View>(
+        linked: Bool, @ViewBuilder type: () -> TypeCell, @ViewBuilder change: () -> Change,
+        @ViewBuilder date: () -> DateCell, @ViewBuilder balance: () -> Balance
+    ) -> some View {
+        HStack(spacing: 10) {
+            type().frame(maxWidth: .infinity, alignment: .leading)
+            change().frame(width: 116, alignment: .trailing)
+            date().frame(width: 112, alignment: .trailing)
+            balance().frame(width: 116, alignment: .trailing)
+            rowAccessory(linked)
+        }
+    }
+
+    private func rowAccessory(_ linked: Bool) -> some View {
+        Image(systemName: "chevron.forward")
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .frame(width: 8)
+            .opacity(linked ? 1 : 0)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func noteText(_ note: String) -> some View {
+        if !note.isEmpty {
+            Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(2).help(note)
+        }
+    }
+
+    private func amount(_ text: String, value: Money?, tone: ProductTone? = nil) -> some View {
+        Text(text)
+            .font(.callout.weight(.semibold).monospacedDigit())
+            .financialValueTone(tone)
+            .lineLimit(1)
+            .minimumScaleFactor(0.65)
+            .exactAmountHelp(value)
     }
 }
 

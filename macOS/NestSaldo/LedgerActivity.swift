@@ -19,6 +19,26 @@ struct LedgerActivity: Decodable, Identifiable, Sendable {
 
     struct Product: Decodable, Sendable {
         let purpose, instrumentId, productKind: String
+
+        enum Action: String {
+            case depositOpened, depositPrincipalReceived, productSubscribed, productRedeemed
+            case productRecorded, productInterestReceived, productReversed
+
+            func title(_ strings: AppLocalization) -> String {
+                strings.catalog("catalog.ledger.productAction." + rawValue)
+            }
+        }
+
+        var action: Action? {
+            switch purpose {
+            case "acquisition": productKind == "term_deposit" ? .depositOpened : .productSubscribed
+            case "redemption": productKind == "term_deposit" ? .depositPrincipalReceived : .productRedeemed
+            case "existing_position": .productRecorded
+            case "interest": .productInterestReceived
+            case "reversal": .productReversed
+            default: nil
+            }
+        }
     }
 
     let id, kind, reason, effectiveAt, effectiveLocalDate, createdAt: String
@@ -79,9 +99,13 @@ enum LedgerActivityArtwork {
             default: artwork = "value_update"
             }
         } else {
-            artwork = artworkByKind[activity.kind] ?? "unknown"
+            return assetName(forKind: activity.kind)
         }
         return "LedgerAction-" + artwork
+    }
+
+    static func assetName(forKind kind: String) -> String {
+        "LedgerAction-" + (artworkByKind[kind] ?? "unknown")
     }
 }
 

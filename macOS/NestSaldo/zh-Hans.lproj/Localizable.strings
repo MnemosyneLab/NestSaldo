@@ -658,6 +658,7 @@
 "catalog.account.cashHistoryEmpty" = "暂无现金流水";
 "catalog.account.openingCash" = "期初现金";
 "catalog.account.cashChange" = "现金变动";
+"catalog.account.cashBalanceAfter" = "变动后余额";
 "catalog.account.cashLike" = "类现金产品";
 "catalog.account.tools.changed" = "记录已变化，请重新读取并复核。";
 "catalog.account.tools.error" = "无法完成请求。请检查填写内容或重试。";
@@ -2272,6 +2273,13 @@
 "catalog.ledger.sentence.reversalDebtDecreased" = "%@的负债减少%@";
 "catalog.ledger.sentence.reversal" = "撤销了一笔账务记录";
 "catalog.ledger.sentence.withFee" = "%@（手续费 %@）";
+"catalog.ledger.productAction.depositOpened" = "定存开立";
+"catalog.ledger.productAction.depositPrincipalReceived" = "定存本金到账";
+"catalog.ledger.productAction.productSubscribed" = "产品申购";
+"catalog.ledger.productAction.productRedeemed" = "产品赎回";
+"catalog.ledger.productAction.productRecorded" = "登记已有产品";
+"catalog.ledger.productAction.productInterestReceived" = "利息到账";
+"catalog.ledger.productAction.productReversed" = "产品冲正";
 "catalog.ledger.sentence.productReversed" = "撤销了一笔产品记录";
 "catalog.ledger.sentence.depositOpened" = "从%2$@存入%3$@，开立定期存款%1$@";
 "catalog.ledger.sentence.productSubscribed" = "从%2$@出资%3$@，申购%1$@";

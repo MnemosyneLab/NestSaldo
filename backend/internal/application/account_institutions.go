@@ -34,6 +34,7 @@ func (s *Service) GroupAccountViews(ctx context.Context, filter domain.AccountFi
 		return nil, nil, err
 	}
 	groups := make(map[domain.InstitutionID]*institutionAccounts)
+	magnitudes := make(map[domain.AccountID]decimal.Decimal, len(views))
 	for _, view := range views {
 		account := view.Record.Account
 		var institutionID domain.InstitutionID
@@ -61,6 +62,7 @@ func (s *Service) GroupAccountViews(ctx context.Context, filter domain.AccountFi
 			continue
 		}
 		amount := view.baseExact
+		magnitudes[account.ID] = amount.Abs()
 		if account.IsLiability() {
 			amount = amount.Neg()
 		}
@@ -69,6 +71,20 @@ func (s *Service) GroupAccountViews(ctx context.Context, filter domain.AccountFi
 	}
 	ordered := make([]*institutionAccounts, 0, len(groups))
 	for _, group := range groups {
+		slices.SortStableFunc(group.AccountIDs, func(left, right domain.AccountID) int {
+			a, hasA := magnitudes[left]
+			b, hasB := magnitudes[right]
+			switch {
+			case hasA && hasB:
+				return b.Cmp(a)
+			case hasA:
+				return -1
+			case hasB:
+				return 1
+			default:
+				return 0
+			}
+		})
 		if group.hasValue {
 			amount, err := signedMoneyView(group.exact, currency)
 			if err != nil {

@@ -658,6 +658,7 @@
 "catalog.account.cashHistoryEmpty" = "尚無現金流水";
 "catalog.account.openingCash" = "期初現金";
 "catalog.account.cashChange" = "現金變動";
+"catalog.account.cashBalanceAfter" = "變動後餘額";
 "catalog.account.cashLike" = "類現金商品";
 "catalog.account.tools.changed" = "記錄已變更，請重新讀取並複核。";
 "catalog.account.tools.error" = "無法完成請求。請檢查填寫內容或重試。";
@@ -2272,6 +2273,13 @@
 "catalog.ledger.sentence.reversalDebtDecreased" = "%@的負債減少%@";
 "catalog.ledger.sentence.reversal" = "撤銷了一筆帳務記錄";
 "catalog.ledger.sentence.withFee" = "%@（手續費 %@）";
+"catalog.ledger.productAction.depositOpened" = "定存開立";
+"catalog.ledger.productAction.depositPrincipalReceived" = "定存本金入帳";
+"catalog.ledger.productAction.productSubscribed" = "產品申購";
+"catalog.ledger.productAction.productRedeemed" = "產品贖回";
+"catalog.ledger.productAction.productRecorded" = "登記已有產品";
+"catalog.ledger.productAction.productInterestReceived" = "利息入帳";
+"catalog.ledger.productAction.productReversed" = "產品沖銷";
 "catalog.ledger.sentence.productReversed" = "撤銷了一筆產品記錄";
 "catalog.ledger.sentence.depositOpened" = "從%2$@存入%3$@，開立定期存款%1$@";
 "catalog.ledger.sentence.productSubscribed" = "從%2$@出資%3$@，申購%1$@";
