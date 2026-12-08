@@ -2,6 +2,19 @@ import XCTest
 @testable import NestSaldo
 
 final class OverviewTests: XCTestCase {
+    func testChartDisplayAndExportUseTheSameQuantityAndKeepQuality() {
+        let amount = Money(amount: "-0.000112", currency: "JPY")
+        let row = FinancialChartRow(id: "dual", label: "Account", amount: amount,
+                                    state: .partial, percentage: "1.375", hasProvisionalValue: true)
+        let strings = AppLocalization(.english)
+        XCTAssertEqual(row.exactDisplayValue, "1.375")
+        XCTAssertEqual(row.coordinate, 1.375)
+        XCTAssertTrue(row.qualityText(strings).contains(strings.text(.provisional)))
+        XCTAssertEqual(FinancialChartRow(id: "money", label: "", amount: amount).exactDisplayValue, "-0.000112 JPY")
+        XCTAssertEqual(FinancialChartRow(id: "zero", label: "", amount: Money(amount: "0", currency: "KRW")).coordinate, 0)
+        XCTAssertNil(FinancialChartRow(id: "missing", label: "", amount: nil, state: .missing).coordinate)
+    }
+
     func testAmountAxisLabelsRemainDistinctAcrossSmallRanges() throws {
         let strings = AppLocalization(.english)
         for values in [[2670.0], [2670, 2670], [2670, 2670.01, 2670.02], [-0.01, 0, 0.01], [1_000_000_000_000, 1_000_000_000_000.01]] {

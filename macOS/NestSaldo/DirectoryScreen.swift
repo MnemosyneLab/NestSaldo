@@ -170,10 +170,9 @@ struct DirectoryScreen: View {
     }
 
     private func list(_ data: DirectoryPageData, paths: LedgerPaths) -> some View {
-        let filter = (navigation.queries[navigation.kind] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let rows = data.entries.filter { filter.isEmpty || $0.name.range(
-            of: filter, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: strings.locale
-        ) != nil }
+        let matcher = SearchMatcher(navigation.queries[navigation.kind] ?? "", locale: strings.locale,
+                                    mode: .phrase, ignoresWidth: true)
+        let rows = data.entries.filter { matcher.matches([$0.name]) }
         let active = rows.first { $0.id == selected.wrappedValue }
         return VStack(alignment: .leading, spacing: 10) {
             ViewThatFits(in: .horizontal) {

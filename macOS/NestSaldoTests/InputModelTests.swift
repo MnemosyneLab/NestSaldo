@@ -326,6 +326,19 @@ final class InputModelTests: XCTestCase {
 }
 
 extension InputModelTests {
+    func testSearchKeepsPageMatchingPolicies() {
+        let en = Locale(identifier: "en_US")
+        XCTAssertTrue(SearchMatcher("cafe USD", locale: en).matches(["Café", "usd"]))
+        XCTAssertTrue(SearchMatcher("ＵＳＤ", locale: en, mode: .phrase, ignoresWidth: true).matches(["USD"]))
+        XCTAssertFalse(SearchMatcher("cafe USD", locale: en, mode: .phrase).matches(["Café", "usd"]))
+        XCTAssertFalse(SearchMatcher("Bank B", locale: en, mode: .entityTerms, ignoresWidth: true).matches(["Bank Boston"]))
+        XCTAssertTrue(SearchMatcher("Bank B", locale: en, mode: .entityTerms, ignoresWidth: true).matches(["Bank", "B"]))
+        let chinese = SearchMatcher("台湾", locale: Locale(identifier: "zh_Hans"), ignoresWidth: true)
+        XCTAssertFalse(chinese.matches(["臺灣"]))
+    }
+}
+
+extension InputModelTests {
     @MainActor
     func testMarketHistoryRestoresDistinctDestinationsAndRejectsEditsFromAnOldVisit() async {
         let dates = WealthHistoryRange(from: "2026-11-25", to: "2026-11-29")

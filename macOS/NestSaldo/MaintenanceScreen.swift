@@ -85,7 +85,7 @@ final class MaintenanceNavigation: ObservableObject {
                                          \.includeRelated, \.instrumentList, \.fxList)
         return NavigationVisit(.maintenance(self.tab, self.healthDateRange, self.visibleMarketHistory)) { [weak self] in
             guard let self else { return }
-            restore.apply(to: self)
+            restore.apply(self)
             self.openMarketHistory(history)
         }
     }

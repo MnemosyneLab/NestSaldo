@@ -207,9 +207,7 @@ struct OverviewCategory: Decodable, Sendable {
     let missingCount, provisionalCount: Int
 
     var state: ChartValueState {
-        if amount == nil { return .missing }
-        if missingCount > 0 { return .partial }
-        return provisionalCount > 0 ? .provisional : .verified
+        .valuation(hasAmount: amount != nil, missingCount: missingCount, provisionalCount: provisionalCount)
     }
 
     func row(side: OverviewCompositionSide, currency: String, strings: AppLocalization) -> FinancialChartRow {

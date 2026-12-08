@@ -396,7 +396,8 @@ struct TasksChecksScreen: View {
         }
         .disabled(paths == nil)
         .popover(isPresented: $reviewFiltersOpen, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 11) {
+            FilterPopover(strings: strings, width: 270,
+                          cancel: { reviewFiltersOpen = false }, apply: applyReviewFilters) {
                 TextField(strings.review("search"), text: $reviewFilterDraft.query)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("review-search")
@@ -416,11 +417,7 @@ struct TasksChecksScreen: View {
                         }
                     }
                 }
-                Divider()
-                PageFilterFormActions(strings: strings, cancel: { reviewFiltersOpen = false }, apply: applyReviewFilters)
             }
-            .padding(14)
-            .frame(width: 270)
             .defaultFocus($reviewSearchFocused, true)
         }
     }

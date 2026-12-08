@@ -375,25 +375,12 @@ struct AssetChangesScreen: View {
         return values.compactMap { $0 }.joined(separator: " · ")
     }
 
-    @ViewBuilder
     private func rangePicker(_ context: AssetChangesContext) -> some View {
-        if let dates = context.calendar,
-           let first = dates.day(context.originDate), let last = dates.day(context.lastClosedDate), first <= last {
-            let range = Binding<LedgerDayRange?> {
-                context.localRange(navigation.query.range)
-            } set: { range in
-                navigation.setRange(range.map { .init(from: dates.label($0.start), to: dates.label($0.end)) } ?? context.defaultRange)
-            }
-            let shortcuts: [LedgerDateRangePicker.Shortcut] = (context.presets ?? []).compactMap { preset in
-                guard let range = context.localRange(preset.range) else { return nil }
-                return .init(id: preset.key, title: strings.assetLabel("preset", preset.key, fallback: strings.assetPeriod(preset.range)),
-                             range: range, width: preset.width)
-            }
-            LedgerDateRangePicker(title: strings.asset("period"), selection: range, dates: dates, referenceDay: last,
+        ClosedLedgerPeriodControl(context: context, range: navigation.query.range, presets: context.presets ?? [],
                                   strings: strings, accessibilityID: "asset-changes-range",
-                                  allowedDays: first...last, maximumDays: context.maxDays, shortcuts: shortcuts,
-                                  selectedShortcut: $navigation.selectedShortcut)
-        }
+                                  selectedShortcut: $navigation.selectedShortcut, presetTitle: { preset in
+            strings.assetLabel("preset", preset.key, fallback: strings.assetPeriod(preset.range))
+        }, apply: { navigation.setRange($0 ?? context.defaultRange) })
     }
 
     private func summary(_ report: AssetChangesSummary, query: AssetChangesQuery, context: AssetChangesContext) -> some View {

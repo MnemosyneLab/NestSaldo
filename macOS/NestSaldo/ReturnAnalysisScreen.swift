@@ -386,28 +386,15 @@ struct ReturnAnalysisScreen: View {
         return values.compactMap { $0 }.joined(separator: " · ")
     }
 
-    @ViewBuilder
     private func rangePicker(_ context: ReturnAnalysisContext) -> some View {
         let catalog = context.catalog
-        if let dates = catalog.calendar, let first = dates.day(catalog.originDate),
-           let last = dates.day(catalog.lastClosedDate), first <= last {
-            let range = Binding<LedgerDayRange?> {
-                catalog.localRange(navigation.query.range)
-            } set: { value in
-                navigation.changeToolbarRange(value.map { .init(from: dates.label($0.start), to: dates.label($0.end)) })
-            }
-            let source = navigation.mode == .trend ? context.trendPresets : catalog.presets ?? []
-            let shortcuts: [LedgerDateRangePicker.Shortcut] = source.compactMap { preset in
-                guard let period = catalog.localRange(preset.range) else { return nil }
-                let title = strings.performanceLabel("preset", preset.key, fallback:
-                    strings.assetLabel("preset", preset.key, fallback: strings.assetPeriod(preset.range)))
-                return .init(id: preset.key, title: title, range: period, width: preset.width)
-            }
-            LedgerDateRangePicker(title: strings.asset("period"), selection: range, dates: dates, referenceDay: last,
-                                  strings: strings, accessibilityID: "return-analysis-range",
-                                  allowedDays: first...last, maximumDays: catalog.maxDays, shortcuts: shortcuts,
-                                  selectedShortcut: $navigation.shortcut)
-        }
+        let source = navigation.mode == .trend ? context.trendPresets : catalog.presets ?? []
+        return ClosedLedgerPeriodControl(context: catalog, range: navigation.query.range, presets: source,
+                                         strings: strings, accessibilityID: "return-analysis-range",
+                                         selectedShortcut: $navigation.shortcut, presetTitle: { preset in
+            strings.performanceLabel("preset", preset.key, fallback:
+                strings.assetLabel("preset", preset.key, fallback: strings.assetPeriod(preset.range)))
+        }, apply: navigation.changeToolbarRange)
     }
 
     private var modePicker: some View {

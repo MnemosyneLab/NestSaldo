@@ -699,43 +699,14 @@ struct LedgerEntryEditor: View {
 
     @ViewBuilder private func issueLabel(for field: Field?) -> some View {
         if let issue, issue.field == field {
-            Label(issue.message, systemImage: "exclamationmark.circle")
-                .font(.callout)
-                .foregroundStyle(.red)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("ledger-entry-error")
-                .accessibilityFocused($issueFocused)
+            FormIssueBanner(message: issue.message, id: "ledger-entry-error", focus: $issueFocused)
         }
     }
 
     private var footer: some View {
-        HStack {
-            Button(strings.catalog("catalog.cancel")) { cancel() }
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("ledger-entry-cancel")
-                .disabled(work != nil || confirmationUncertain)
-            if plan != nil && !confirmationUncertain {
-                Button(strings.ledger("entry.edit"), action: back)
-                    .accessibilityIdentifier("ledger-entry-back")
-                    .disabled(work != nil)
-            }
-            Spacer()
-            if work != nil { ProgressView().controlSize(.small) }
-            if plan != nil {
-                Button(strings.ledger(confirmationUncertain ? "entry.retryConfirm" : "entry.confirm"), action: confirm)
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .focused($confirmFocused)
-                    .accessibilityIdentifier("ledger-entry-confirm")
-                    .disabled(work != nil)
-            } else {
-                Button(strings.ledger("entry.preview"), action: preview)
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("ledger-entry-preview")
-                    .disabled(work != nil || allowedKinds.isEmpty)
-            }
-        }
+        ReviewFooter(strings: strings, id: "ledger-entry", reviewing: plan != nil, busy: work != nil,
+                     uncertain: confirmationUncertain, canPreview: !allowedKinds.isEmpty, confirmationFocus: $confirmFocused,
+                     cancel: cancel, edit: back, preview: preview, confirm: confirm)
     }
 
     private func review(_ preview: LedgerPreview) -> some View {

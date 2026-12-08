@@ -349,6 +349,7 @@
 "catalog.directory.clearSearch" = "清除搜索";
 "catalog.directory.searchHint" = "请尝试其他名称或清除搜索。";
 "catalog.directory.details" = "查看详情";
+"catalog.viewDetails" = "查看详情";
 "catalog.directory.archiveTitle" = "归档此条目？";
 "catalog.directory.archivePrompt" = "“%1$@”将从在用列表中隐藏。勾选“显示已归档”后可以恢复。";
 "catalog.directory.created" = "已添加“%1$@”。";
@@ -2305,8 +2306,11 @@
 "catalog.history.concentration.assets" = "按具体资产";
 "catalog.history.concentration.basis" = "占已估值正资产的比例 · %@";
 "catalog.history.concentration.missing" = "数据表列出 %@ 项缺少可用估值的资产。";
+"catalog.history.concentration.missing.one" = "数据表列出 %@ 项缺少可用估值的资产。";
 "catalog.history.concentration.provisional" = "%@ 项资产使用暂定估值。";
+"catalog.history.concentration.provisional.one" = "%@ 项资产使用暂定估值。";
 "catalog.history.concentration.zero" = "%@ 项资产估值为零。";
+"catalog.history.concentration.zero.one" = "%@ 项资产估值为零。";
 "catalog.history.concentration.negative" = "图外负值资产合计 · %@";
 "catalog.history.concentration.noDetails" = "选定日期缺少资产明细。";
 "catalog.history.concentration.empty" = "没有可绘制的正资产估值。";

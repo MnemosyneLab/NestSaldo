@@ -349,6 +349,7 @@
 "catalog.directory.clearSearch" = "清除搜尋";
 "catalog.directory.searchHint" = "請嘗試其他名稱或清除搜尋。";
 "catalog.directory.details" = "檢視詳情";
+"catalog.viewDetails" = "檢視詳情";
 "catalog.directory.archiveTitle" = "封存此項目？";
 "catalog.directory.archivePrompt" = "「%1$@」將從使用中列表隱藏。選取「顯示已封存」後即可還原。";
 "catalog.directory.created" = "已新增「%1$@」。";
@@ -2305,8 +2306,11 @@
 "catalog.history.concentration.assets" = "按個別資產";
 "catalog.history.concentration.basis" = "佔已估值正資產的比例 · %@";
 "catalog.history.concentration.missing" = "資料表列出 %@ 項缺少可用估值的資產。";
+"catalog.history.concentration.missing.one" = "資料表列出 %@ 項缺少可用估值的資產。";
 "catalog.history.concentration.provisional" = "%@ 項資產使用暫定估值。";
+"catalog.history.concentration.provisional.one" = "%@ 項資產使用暫定估值。";
 "catalog.history.concentration.zero" = "%@ 項資產估值為零。";
+"catalog.history.concentration.zero.one" = "%@ 項資產估值為零。";
 "catalog.history.concentration.negative" = "圖外負值資產合計 · %@";
 "catalog.history.concentration.noDetails" = "選定日期缺少資產明細。";
 "catalog.history.concentration.empty" = "沒有可繪製的正資產估值。";

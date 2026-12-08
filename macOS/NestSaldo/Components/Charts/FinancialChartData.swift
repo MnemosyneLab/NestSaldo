@@ -31,6 +31,12 @@ struct AmountAxis {
 enum ChartValueState: Equatable {
     case verified, provisional, knownSubtotal, partial, missing
 
+    static func valuation(hasAmount: Bool, missingCount: Int, provisionalCount: Int) -> Self {
+        if !hasAmount { return .missing }
+        if missingCount > 0 { return .partial }
+        return provisionalCount > 0 ? .provisional : .verified
+    }
+
     var label: AppText {
         switch self {
         case .verified: .complete
@@ -51,6 +57,8 @@ struct FinancialChartRow: Identifiable {
     var shareRatio: String? = nil
     var shareBps: Int? = nil
     var hasProvisionalValue = false
+
+    var exactDisplayValue: String? { percentage ?? amount?.exactDescription }
 
     func qualityText(_ strings: AppLocalization) -> String {
         let quality = strings.text(state.label)

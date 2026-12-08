@@ -110,7 +110,7 @@ struct AccountsScreen: View {
     }
 
     private var groupQuery: GroupQuery? {
-        guard navigation.groupByInstitution, loadedFilter == navigation.filter, !searchTerms.isEmpty,
+        guard navigation.groupByInstitution, loadedFilter == navigation.filter, !searchMatcher.terms.isEmpty,
               !visibleRows.isEmpty else { return nil }
         return GroupQuery(list: listQuery, visibleIDs: visibleRows.map(\.id))
     }
@@ -203,20 +203,17 @@ struct AccountsScreen: View {
                               replacesPageActions: true, splitCloseID: "account-detail-close", action: showAccountList)
     }
 
-    private var searchTerms: [Substring] { navigation.query.split(whereSeparator: \.isWhitespace) }
+    private var searchMatcher: SearchMatcher { SearchMatcher(navigation.query, locale: strings.locale) }
 
     private var visibleRows: [LedgerAccountRow] {
-        let terms = searchTerms
-        guard !terms.isEmpty else { return rows }
+        let matcher = searchMatcher
+        guard !matcher.terms.isEmpty else { return rows }
         return rows.filter { row in
             let owners = row.ownership.compactMap { ownerName($0.memberId) }
             let words = [row.account.name, row.institutionName, row.groupName,
                          strings.account("type." + row.account.accountType), row.account.defaultCurrency]
                 .compactMap { $0 } + owners
-            return terms.allSatisfy { term in
-                words.contains { $0.range(of: term, options: [.caseInsensitive, .diacriticInsensitive],
-                                          locale: strings.locale) != nil }
-            }
+            return matcher.matches(words)
         }
     }
 
@@ -400,7 +397,12 @@ struct AccountsScreen: View {
     }
 
     private var filterPane: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        FilterPopover(strings: strings, width: 290,
+                      cancel: { filtersOpen = false }, apply: {
+            navigation.filter = filterDraft
+            navigation.query = searchDraft
+            filtersOpen = false
+        }) {
             ResponsiveFormRows {
                 VStack(alignment: .leading, spacing: 9) {
                     LabeledContent(strings.account("search")) {
@@ -428,15 +430,7 @@ struct AccountsScreen: View {
                     }
                 }
             }
-            Divider()
-            PageFilterFormActions(strings: strings, cancel: { filtersOpen = false }) {
-                navigation.filter = filterDraft
-                navigation.query = searchDraft
-                filtersOpen = false
-            }
         }
-        .padding(14)
-        .frame(width: 290)
     }
 
     private func filterEntity(_ key: String, entries: [DirectoryEntry], selection: Binding<String?>) -> some View {

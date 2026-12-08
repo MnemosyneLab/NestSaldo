@@ -586,43 +586,14 @@ struct InvestmentEntryEditor: View {
 
     @ViewBuilder private func issueLabel(for field: Field?) -> some View {
         if let issue, issue.field == field {
-            Label(issue.message, systemImage: "exclamationmark.circle")
-                .font(.callout)
-                .foregroundStyle(.red)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("investment-entry-error")
-                .accessibilityFocused($issueFocused)
+            FormIssueBanner(message: issue.message, id: "investment-entry-error", focus: $issueFocused)
         }
     }
 
     private var footer: some View {
-        HStack {
-            Button(strings.catalog("catalog.cancel"), action: cancel)
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("investment-entry-cancel")
-                .disabled(work != nil || uncertain)
-            if plan != nil && !uncertain {
-                Button(strings.ledger("entry.edit"), action: back)
-                    .accessibilityIdentifier("investment-entry-back")
-                    .disabled(work != nil)
-            }
-            Spacer()
-            if work != nil { ProgressView().controlSize(.small) }
-            if plan == nil {
-                Button(strings.ledger("entry.preview"), action: preview)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("investment-entry-preview")
-                    .disabled(work != nil || operations.isEmpty || sourceAccounts.isEmpty)
-            } else {
-                Button(strings.ledger(uncertain ? "entry.retryConfirm" : "entry.confirm"), action: confirm)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .focused($confirmFocused)
-                    .accessibilityIdentifier("investment-entry-confirm")
-                    .disabled(work != nil)
-            }
-        }
+        ReviewFooter(strings: strings, id: "investment-entry", reviewing: plan != nil, busy: work != nil,
+                     uncertain: uncertain, canPreview: !operations.isEmpty && !sourceAccounts.isEmpty, confirmationFocus: $confirmFocused,
+                     cancel: cancel, edit: back, preview: preview, confirm: confirm)
     }
 
     private func review(_ preview: LedgerPreview) -> some View {

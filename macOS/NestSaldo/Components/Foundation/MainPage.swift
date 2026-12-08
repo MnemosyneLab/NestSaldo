@@ -162,6 +162,93 @@ struct PageFilterFormActions: View {
     }
 }
 
+struct FilterPopover<Content: View>: View {
+    let strings: AppLocalization
+    let width: CGFloat
+    var showsActions = true
+    let cancel: () -> Void
+    let apply: () -> Void
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ViewThatFits(in: .vertical) {
+                fields
+                ScrollView { fields }
+            }
+            if showsActions {
+                Divider()
+                PageFilterFormActions(strings: strings, cancel: cancel, apply: apply)
+            }
+        }
+        .padding(14)
+        .frame(width: width)
+    }
+
+    private var fields: some View {
+        VStack(alignment: .leading, spacing: 11, content: content)
+    }
+}
+
+struct ReviewFooter: View {
+    let strings: AppLocalization
+    let id: String
+    let reviewing: Bool
+    let busy: Bool
+    let uncertain: Bool
+    let canPreview: Bool
+    let confirmationFocus: FocusState<Bool>.Binding
+    let cancel: () -> Void
+    let edit: () -> Void
+    let preview: () -> Void
+    let confirm: () -> Void
+
+    var body: some View {
+        HStack {
+            Button(strings.catalog("catalog.cancel"), action: cancel)
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier(id + "-cancel")
+                .disabled(busy || uncertain)
+            if reviewing && !uncertain {
+                Button(strings.ledger("entry.edit"), action: edit)
+                    .accessibilityIdentifier(id + "-back")
+                    .disabled(busy)
+            }
+            Spacer()
+            if busy { ProgressView().controlSize(.small) }
+            if reviewing {
+                Button(strings.ledger(uncertain ? "entry.retryConfirm" : "entry.confirm"), action: confirm)
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .focused(confirmationFocus)
+                    .accessibilityIdentifier(id + "-confirm")
+                    .disabled(busy)
+            } else {
+                Button(strings.ledger("entry.preview"), action: preview)
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier(id + "-preview")
+                    .disabled(busy || !canPreview)
+            }
+        }
+    }
+}
+
+struct FormIssueBanner: View {
+    let message: String
+    let id: String
+    let focus: AccessibilityFocusState<Bool>.Binding
+
+    var body: some View {
+        Label(message, systemImage: "exclamationmark.circle")
+            .font(.callout)
+            .foregroundStyle(.red)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier(id)
+            .accessibilityFocused(focus)
+    }
+}
+
 enum PageActionGlassMetrics {
     static let minimumWidth: CGFloat = 32
     static let height: CGFloat = 28

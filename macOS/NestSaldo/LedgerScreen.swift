@@ -23,7 +23,7 @@ final class LedgerNavigation: ObservableObject {
                                          \.activityKinds, \.range)
         return NavigationVisit(.ledger(self.showDetail ? self.selection : nil, self.accountID, self.instrumentID, self.range, self.activityKinds)) { [weak self] in
             guard let self else { return }
-            restore.apply(to: self)
+            restore.apply(self)
             self.loadedActivityPage = loadedPage
             self.requestScroll(to: scrollID, filter: scrollFilter)
         }
@@ -333,21 +333,28 @@ struct LedgerScreen: View {
             filtersOpen = true
         }
         .popover(isPresented: $filtersOpen, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 12) {
+            FilterPopover(strings: strings, width: 275,
+                          showsActions: !filterDatesOpen && !filterKindsOpen,
+                          cancel: { filtersOpen = false }, apply: {
+                navigation.accountID = filterDraft.accountID
+                navigation.instrumentID = filterDraft.instrumentID
+                navigation.activityKinds = filterDraft.kinds
+                navigation.range = filterDraft.range
+                filtersOpen = false
+            }) {
                 if filterKindsOpen, let options {
                     kindChoices(options.activityKinds)
                 } else if let options {
                     ResponsiveFormRows {
                         VStack(alignment: .leading, spacing: 9) {
                             if !filterDatesOpen {
-                                let accounts = options.accounts.map {
-                                    EntitySearchOption(id: $0.account.id, title: $0.account.name,
-                                                       detail: $0.institutionName ?? strings.account("type." + $0.account.accountType))
-                                }
+                                let accounts = options.accounts.map { $0.searchOption(strings: strings) }
                                 LabeledContent(strings.ledger("account")) {
                                     EntitySearchPicker(title: strings.ledger("account"), options: accounts, selection: $filterDraft.accountID,
                                                        strings: strings, accessibilityID: "ledger-filter-account",
-                                                       emptySelectionTitle: strings.ledger("allAccounts"))
+                                                       emptySelectionTitle: strings.ledger("allAccounts"), optionArtwork: { option in
+                                        options.accounts.first { $0.id == option.id }.map(DirectoryIcons.accountArtwork)
+                                    })
                                 }
                                 if let instruments = options.instruments, !instruments.isEmpty {
                                     LabeledContent(strings.ledger("instrument")) {
@@ -372,19 +379,7 @@ struct LedgerScreen: View {
                         }
                     }
                 }
-                if !filterDatesOpen && !filterKindsOpen {
-                    Divider()
-                    PageFilterFormActions(strings: strings, cancel: { filtersOpen = false }) {
-                        navigation.accountID = filterDraft.accountID
-                        navigation.instrumentID = filterDraft.instrumentID
-                        navigation.activityKinds = filterDraft.kinds
-                        navigation.range = filterDraft.range
-                        filtersOpen = false
-                    }
-                }
             }
-            .padding(14)
-            .frame(width: 275)
         }
     }
 

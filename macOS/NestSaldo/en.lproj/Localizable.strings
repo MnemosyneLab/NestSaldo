@@ -349,6 +349,7 @@
 "catalog.directory.clearSearch" = "Clear search";
 "catalog.directory.searchHint" = "Try another name or clear the search.";
 "catalog.directory.details" = "View details";
+"catalog.viewDetails" = "View details";
 "catalog.directory.archiveTitle" = "Archive this entry?";
 "catalog.directory.archivePrompt" = "“%1$@” will be hidden from active lists. You can restore it by showing archived entries.";
 "catalog.directory.created" = "Added “%1$@”.";
@@ -2305,8 +2306,11 @@
 "catalog.history.concentration.assets" = "By individual asset";
 "catalog.history.concentration.basis" = "Share of valued positive assets · %@";
 "catalog.history.concentration.missing" = "%@ assets without a usable valuation are listed in the data table.";
+"catalog.history.concentration.missing.one" = "%@ asset without a usable valuation is listed in the data table.";
 "catalog.history.concentration.provisional" = "%@ asset valuations are provisional.";
+"catalog.history.concentration.provisional.one" = "%@ asset valuation is provisional.";
 "catalog.history.concentration.zero" = "%@ assets have zero value.";
+"catalog.history.concentration.zero.one" = "%@ asset has zero value.";
 "catalog.history.concentration.negative" = "Signed negative assets outside the chart · %@";
 "catalog.history.concentration.noDetails" = "Asset details are unavailable for the selected date.";
 "catalog.history.concentration.empty" = "No positive asset values to plot.";

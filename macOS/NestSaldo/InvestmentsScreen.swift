@@ -358,17 +358,23 @@ struct InvestmentsScreen: View {
             filtersOpen = true
         }
         .popover(isPresented: $filtersOpen, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 11) {
+            FilterPopover(strings: strings, width: 270,
+                          cancel: { filtersOpen = false }, apply: {
+                navigation.search = filterDraft.search
+                navigation.accountID = filterDraft.accountID
+                navigation.includeClosed = filterDraft.includeClosed
+                navigation.sort = filterDraft.sort
+                filtersOpen = false
+            }) {
                 ResponsiveFormRows {
                     VStack(alignment: .leading, spacing: 9) {
                         LabeledContent(strings.investment("search")) { search.labelsHidden() }
                         if let options {
                             LabeledContent(strings.ledger("account")) {
-                                EntitySearchPicker(title: strings.ledger("account"), options: options.accounts.filter { $0.account.holdings }.map {
-                                    EntitySearchOption(id: $0.account.id, title: $0.account.name,
-                                                       detail: $0.institutionName ?? strings.account("type." + $0.account.accountType))
-                                }, selection: $filterDraft.accountID, strings: strings, accessibilityID: "investments-account-filter",
-                                   emptySelectionTitle: strings.ledger("allAccounts"))
+                                EntitySearchPicker(title: strings.ledger("account"), options: options.accounts.filter { $0.account.holdings }.map { $0.searchOption(strings: strings) }, selection: $filterDraft.accountID, strings: strings, accessibilityID: "investments-account-filter",
+                                   emptySelectionTitle: strings.ledger("allAccounts"), optionArtwork: { option in
+                                        options.accounts.first { $0.id == option.id }.map(DirectoryIcons.accountArtwork)
+                                    })
                             }
                         }
                         Toggle(strings.investment("showClosed"), isOn: $filterDraft.includeClosed)
@@ -380,17 +386,7 @@ struct InvestmentsScreen: View {
                         }
                     }
                 }
-                Divider()
-                PageFilterFormActions(strings: strings, cancel: { filtersOpen = false }) {
-                    navigation.search = filterDraft.search
-                    navigation.accountID = filterDraft.accountID
-                    navigation.includeClosed = filterDraft.includeClosed
-                    navigation.sort = filterDraft.sort
-                    filtersOpen = false
-                }
             }
-            .padding(14)
-            .frame(width: 270)
         }
     }
 
@@ -423,12 +419,9 @@ struct InvestmentsScreen: View {
     }
 
     private var filtered: [InvestmentRow] {
-        let terms = navigation.search.split(whereSeparator: \.isWhitespace)
+        let matcher = SearchMatcher(navigation.search, locale: strings.locale)
         let rows = (page?.holdings ?? []).filter { row in
-            terms.allSatisfy { term in
-                ([row.name, row.shortName ?? "", row.symbol] + row.holdings.map(\.accountName))
-                    .contains { $0.range(of: term, options: [.caseInsensitive, .diacriticInsensitive], locale: strings.locale) != nil }
-            }
+            matcher.matches([row.name, row.shortName ?? "", row.symbol] + row.holdings.map(\.accountName))
         }
         return navigation.sort.ordered(rows)
     }
