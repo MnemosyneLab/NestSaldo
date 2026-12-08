@@ -53,19 +53,19 @@ final class WindowRouter: ObservableObject {
 
     private func capture(_ page: SidebarPage) -> NavigationVisit {
         switch page {
-        case .overview: overviewNavigation.captureVisit()
-        case .accounts: accountsNavigation.captureVisit()
-        case .transactions: ledgerNavigation.captureVisit()
-        case .investments: investmentNavigation.captureVisit()
-        case .assetHistory: historyNavigation.captureVisit()
-        case .assetChanges: assetChangesNavigation.captureVisit()
-        case .returns: returnNavigation.captureVisit()
-        case .maintenance: maintenanceNavigation.captureVisit()
-        case .directory: directoryNavigation.captureVisit()
-        case .reviews: checksNavigation.captureVisit()
+        case .overview: return overviewNavigation.captureVisit()
+        case .accounts: return accountsNavigation.captureVisit()
+        case .transactions: return ledgerNavigation.captureVisit()
+        case .investments: return investmentNavigation.captureVisit()
+        case .assetHistory: return historyNavigation.captureVisit()
+        case .assetChanges: return assetChangesNavigation.captureVisit()
+        case .returns: return returnNavigation.captureVisit()
+        case .maintenance: return maintenanceNavigation.captureVisit()
+        case .directory: return directoryNavigation.captureVisit()
+        case .reviews: return checksNavigation.captureVisit()
         case .settings:
             let section = settingsSection
-            NavigationVisit(.settings(section)) { [weak self] in self?.settingsSection = section }
+            return NavigationVisit(.settings(section)) { [weak self] in self?.settingsSection = section }
         }
     }
 }
