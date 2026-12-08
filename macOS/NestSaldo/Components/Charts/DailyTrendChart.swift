@@ -13,6 +13,7 @@ struct DailyTrendChart: View {
     var groupedDates = false
     var overviewConnections: [OverviewTrendConnection]? = nil
     var observationValue: ((Money) -> String)? = nil
+    var amountStyle: MoneyText.Style = .full
     @State private var hover: ChartHover?
     @Environment(\.themePalette) private var palette
 
@@ -161,13 +162,14 @@ struct DailyTrendChart: View {
 
     private func readoutValue(_ point: DailyChartPoint) -> String {
         if let observationValue, let amount = point.row.amount { return observationValue(amount) }
-        return point.row.hoverValue(strings)
+        return point.row.hoverValue(strings, style: amountStyle)
     }
 
     @ChartContentBuilder
     private func accessible(_ mark: some ChartContent, _ point: DailyChartPoint) -> some ChartContent {
+        let exact = amountStyle == .compact ? point.row.amount?.exactDescription : nil
         mark.accessibilityLabel(strings.text(.joinedDetails, strings.civilDate(point.id), strings.text(point.row.state.label)))
-            .accessibilityValue(readoutValue(point))
+            .accessibilityValue(exact ?? readoutValue(point))
     }
 }
 

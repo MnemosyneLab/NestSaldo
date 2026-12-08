@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 extension AppLocalization {
@@ -455,16 +456,17 @@ struct ReturnAnalysisScreen: View {
                         headlineMetric(strings.performance("returnRate"), strings.performanceRate(summary.returnRate),
                                        help: summary.returnRate, detail: rateDetail, id: "rate",
                                        tone: MoneyText.changeTone(for: summary.returnRate))
-                        headlineMetric(strings.performance("returnAmount"), strings.assetAmount(summary.returnAmount, signed: true),
-                                       help: exact(summary.returnAmount), detail: amountDetail, id: "amount",
+                        headlineMetric(strings.performance("returnAmount"), strings.assetAmount(summary.returnAmount, signed: true, style: .compact),
+                                       help: summary.returnAmount?.exactDescription, detail: amountDetail, id: "amount",
+                                       copyAmount: summary.returnAmount,
                                        font: .financialAmount(.title2), tone: MoneyText.changeTone(summary.returnAmount))
                     }
                     VStack(alignment: .leading, spacing: 9) {
                         compactMetric(strings.performance("returnRate"), strings.performanceRate(summary.returnRate),
                                       help: summary.returnRate, detail: rateDetail, id: "rate",
                                       tone: MoneyText.changeTone(for: summary.returnRate))
-                        compactMetric(strings.performance("returnAmount"), strings.assetAmount(summary.returnAmount, signed: true),
-                                      help: exact(summary.returnAmount), detail: amountDetail, id: "amount",
+                        compactMetric(strings.performance("returnAmount"), strings.assetAmount(summary.returnAmount, signed: true, style: .compact),
+                                      help: summary.returnAmount?.exactDescription, detail: amountDetail, id: "amount",
                                       tone: MoneyText.changeTone(summary.returnAmount))
                     }
                 }
@@ -492,7 +494,9 @@ struct ReturnAnalysisScreen: View {
                 DisclosureGroup(strings.performance("openingAndClosing")) {
                     VStack(alignment: .leading, spacing: 6) {
                         LabeledContent(strings.performance("beginning"), value: strings.assetAmount(summary.beginningInvestedValue))
+                            .accessibilityIdentifier("return-analysis-invested-beginning")
                         LabeledContent(strings.performance("ending"), value: strings.assetAmount(summary.endingInvestedValue))
+                            .accessibilityIdentifier("return-analysis-invested-ending")
                     }
                     .font(.callout).monospacedDigit()
                     .padding(.top, 5)
@@ -505,7 +509,7 @@ struct ReturnAnalysisScreen: View {
                             AlternatingRows(contributors) { contributor in
                                 let label = navigation.context?.catalog.instrumentName(contributor.key) ??
                                     (contributor.key == "cash" ? strings.asset("cash") : contributor.label)
-                                DetailFactRow(label: label) { strings.signedAssetAmount(contributor.amount) }
+                                DetailFactRow(label: label) { strings.signedChangeAmount(contributor.amount) }
                             }
                         }
                         .font(.callout).monospacedDigit()
@@ -543,13 +547,22 @@ struct ReturnAnalysisScreen: View {
         }
     }
 
-    private func headlineMetric(_ name: String, _ value: String, help: String?, detail: String?, id: String,
+    private func headlineMetric(_ name: String, _ value: String, help: String?, detail: String?, id: String, copyAmount: Money? = nil,
                                 font: Font = .title2.weight(.semibold).monospacedDigit(), tone: ProductTone? = nil) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(name).font(.callout).foregroundStyle(.secondary)
-            Text(value).font(font).financialValueTone(tone)
+            let amount = Text(value).font(font).financialValueTone(tone)
                 .help(help ?? detail ?? name)
-                .textSelection(.enabled)
+            if let copyAmount {
+                amount.contextMenu {
+                    Button(strings.catalog("catalog.charts.copyData")) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(copyAmount.exactDescription, forType: .string)
+                    }
+                }
+            } else {
+                amount.textSelection(.enabled)
+            }
             if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
         }
         .fixedSize(horizontal: true, vertical: false)
@@ -569,10 +582,6 @@ struct ReturnAnalysisScreen: View {
             }
         }
         .accessibilityIdentifier("return-analysis-" + id)
-    }
-
-    private func exact(_ money: Money?) -> String? {
-        money.map { $0.amount + " " + $0.currency }
     }
 
     private func empty(_ catalog: AssetChangesContext) -> some View {
@@ -693,8 +702,7 @@ struct ReturnDayInspector: View {
     @ViewBuilder
     private func evidence(_ day: ReturnAnalysisDay) -> some View {
         DetailFactRow(label: strings.performance("returnAmount")) {
-            strings.signedAssetAmount(day.returnAmount)
-                .help(day.returnAmount.map { $0.amount + " " + $0.currency } ?? strings.text(.unavailable))
+            strings.signedChangeAmount(day.returnAmount)
                 .accessibilityIdentifier("return-day-amount")
         }
         .padding(.horizontal, 5)
@@ -736,7 +744,7 @@ struct ReturnDayInspector: View {
             Text(strings.performance("components")).font(.headline).accessibilityAddTraits(.isHeader)
             AlternatingRows(components) { value in
                 let label = strings.performanceLabel("component", value.component, fallback: strings.performance("otherComponent"))
-                DetailFactRow(label: label) { strings.signedAssetAmount(value.amount).monospacedDigit() }
+                DetailFactRow(label: label) { strings.signedChangeAmount(value.amount).monospacedDigit() }
             }
         }
         if let contributors = day.contributors, !contributors.isEmpty {
@@ -744,7 +752,7 @@ struct ReturnDayInspector: View {
             AlternatingRows(contributors) { value in
                 let fallback = value.key == "cash" ? strings.asset("cash") : value.label
                 let label = catalog.instrumentName(value.key) ?? catalog.accountName(value.key) ?? fallback
-                DetailFactRow(label: label) { strings.signedAssetAmount(value.amount).monospacedDigit() }
+                DetailFactRow(label: label) { strings.signedChangeAmount(value.amount).monospacedDigit() }
             }
         }
         if let issues = day.issues, !issues.isEmpty {

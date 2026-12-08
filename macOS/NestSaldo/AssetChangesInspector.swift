@@ -49,9 +49,10 @@ struct AssetChangesInspector: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 13) {
                     LabeledContent(strings.asset("contribution")) {
-                        Text(strings.assetAmount(item.amount, signed: true))
+                        Text(strings.assetAmount(item.amount, signed: true, style: .compact))
                             .font(.financialAmount(.title3))
                             .financialValueTone(MoneyText.changeTone(item.amount))
+                            .exactAmountHelp(item.amount)
                     }
                     if let result {
                         details(result)
@@ -192,7 +193,7 @@ struct AssetChangesInspector: View {
                 Text(title).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                 if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
             }
-            strings.signedAssetAmount(amount)
+            strings.signedChangeAmount(amount)
                 .fixedSize(horizontal: true, vertical: false)
             if let action {
                 Image(systemName: action).font(.caption).foregroundStyle(.secondary)

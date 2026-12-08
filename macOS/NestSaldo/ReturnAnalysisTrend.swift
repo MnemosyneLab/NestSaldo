@@ -73,7 +73,8 @@ struct ReturnAnalysisTrend: View {
         let title = rate ? strings.performance("dailyRate") : strings.performance("display." + result.display)
         if let bounds = chartBounds, data.contains(where: { $0.row.coordinate != nil }) {
             DailyTrendChart(points: data, dates: bounds, valueTitle: title, accessibilityTitle: title,
-                            strings: strings, selection: $selectedDay, accessibilityID: "return-trend-chart", percentageAxis: rate)
+                            strings: strings, selection: $selectedDay, accessibilityID: "return-trend-chart",
+                            percentageAxis: rate, amountStyle: .compact)
             Text(rate ? strings.performance("dailyRateExplanation") :
                 strings.performance("trendMonetaryAxis", result.amount?.currency ?? data.first?.row.amount?.currency ?? ""))
                 .font(.caption).foregroundStyle(.secondary)
@@ -99,7 +100,7 @@ struct ReturnAnalysisTrend: View {
                     .init(strings.text(.chartDate), text: { strings.civilDate($0.date) }),
                     .init(title, numeric: true, cell: { point in
                         let amount = trendAmount(point)
-                        return .init(rate ? strings.performanceRate(point.rate) : strings.assetAmount(amount, signed: true),
+                        return .init(rate ? strings.performanceRate(point.rate) : strings.assetAmount(amount, signed: true, style: .compact),
                                      help: rate ? point.rate : amount?.exactDescription,
                                      tone: MoneyText.changeTone(for: rate ? point.rate : amount?.amount))
                     }),
@@ -109,7 +110,7 @@ struct ReturnAnalysisTrend: View {
                 .chartDataCopy(strings) {
                     days.map { point in
                         [strings.civilDate(point.date), strings.performanceRate(point.rate),
-                         strings.assetAmount(trendAmount(point), signed: true),
+                         trendAmount(point)?.exactDescription ?? strings.text(.notAvailableMark),
                          strings.text((point.valuationMissing == true ? ChartValueState.missing :
                             point.status == "ok" ? .verified : .partial).label)]
                     }
@@ -123,7 +124,7 @@ struct ReturnAnalysisTrend: View {
                     AlternatingRows(sources) { source in
                         LabeledContent(strings.performanceLabel("component", source.key, fallback: source.label)) {
                             HStack {
-                                strings.signedAssetAmount(source.amount)
+                                strings.signedChangeAmount(source.amount)
                                 if let share = source.share {
                                     Text(strings.performanceRate(share)).font(.caption).foregroundStyle(.secondary)
                                 }

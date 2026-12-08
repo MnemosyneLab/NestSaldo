@@ -83,6 +83,28 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testAnalysisCompactsChangesAndKeepsBalances() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        let closing = "CN¥\u{00A0}24,401,229,284.46"
+        let zero = "CN¥\u{00A0}0.00"
+
+        app.buttons["sidebar-assetChanges"].click()
+        label(app, "asset-changes-total-beginning", contains: zero)
+        label(app, "asset-changes-total-ending", contains: closing)
+        label(app, "asset-changes-total-change", contains: "+CN¥\u{00A0}24.40B")
+
+        app.buttons["asset-changes-to-returns"].click()
+        label(app, "return-analysis-amount", contains: "+CN¥\u{00A0}4.40B")
+        app.disclosureTriangles["return-analysis-invested-values"].click()
+        label(app, "return-analysis-invested-beginning", contains: zero)
+        label(app, "return-analysis-invested-ending", contains: closing)
+
+        app.buttons["sidebar-overview"].click()
+        label(app, "net-worth", contains: closing)
+    }
+
+    @MainActor
     private func assertTrendDays(_ app: XCUIApplication, match trend: Evidence.Trend,
                                  file: StaticString = #filePath, line: UInt = #line) {
         let chart = app.descendants(matching: .any).matching(identifier: "net-worth-chart").firstMatch

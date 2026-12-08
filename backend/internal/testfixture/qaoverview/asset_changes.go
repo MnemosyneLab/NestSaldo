@@ -28,7 +28,12 @@ type AssetChangesEvidence struct {
 // increase by book day. A prior flat day supplies a real zero change.
 // The balanced case moves the execution difference to an explicit FX conversion,
 // while the other case preserves the cash-transfer attribution gap.
-func populateAssetChanges(ctx context.Context, app *application.Service, now time.Time, balanced bool) (*AssetChangesEvidence, error) {
+func populateAssetChanges(ctx context.Context, app *application.Service, now time.Time, scenario string) (*AssetChangesEvidence, error) {
+	balanced := scenario != "asset-changes"
+	openingCash, shares, contribution, transferFee := "100", "2", "20", "1"
+	if scenario == "asset-changes-compact" {
+		openingCash, shares, contribution, transferFee = "10000000000", "200000000", "1230512.02", "1234.56"
+	}
 	today := now.UTC().Truncate(24 * time.Hour)
 	day := func(offset int) time.Time { return today.AddDate(0, 0, offset) }
 	opening := day(-7).Add(9 * time.Hour)
@@ -50,7 +55,7 @@ func populateAssetChanges(ctx context.Context, app *application.Service, now tim
 		})
 		return result.Account.ID, err
 	}
-	cash, err := addAccount("Synthetic CNY cash", "bank_account", "balance", "CNY", "100")
+	cash, err := addAccount("Synthetic CNY cash", "bank_account", "balance", "CNY", openingCash)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +94,7 @@ func populateAssetChanges(ctx context.Context, app *application.Service, now tim
 		}
 	}
 
-	quantity, err := domain.ParseQuantity("2")
+	quantity, err := domain.ParseQuantity(shares)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +108,7 @@ func populateAssetChanges(ctx context.Context, app *application.Service, now tim
 	}); err != nil {
 		return nil, err
 	}
-	deposit, err := domain.ParseMoney("20", "CNY")
+	deposit, err := domain.ParseMoney(contribution, "CNY")
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +130,7 @@ func populateAssetChanges(ctx context.Context, app *application.Service, now tim
 	if err != nil {
 		return nil, err
 	}
-	fee, err := domain.ParseMoney("1", "CNY")
+	fee, err := domain.ParseMoney(transferFee, "CNY")
 	if err != nil {
 		return nil, err
 	}

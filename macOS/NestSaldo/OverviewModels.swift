@@ -6,7 +6,9 @@ struct Money: Decodable, Equatable, Sendable {
 
     var exactDescription: String { amount + " " + currency }
 
-    func display(_ strings: AppLocalization) -> String { MoneyText.format(amount, currency: currency, strings: strings) }
+    func display(_ strings: AppLocalization, style: MoneyText.Style = .full, signed: Bool = false) -> String {
+        MoneyText.format(amount, currency: currency, strings: strings, style: style, signed: signed)
+    }
 
     func signedAccountValue(liability: Bool) -> Money {
         Money(amount: MoneyText.signedAccountValue(amount, liability: liability), currency: currency)

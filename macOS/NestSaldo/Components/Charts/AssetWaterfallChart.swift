@@ -5,6 +5,7 @@ struct AssetWaterfallChart: View {
     let strings: AppLocalization
     @Binding var selection: String?
     var selectable: (AssetWaterfallStep) -> Bool = { _ in true }
+    var changeAmountStyle: MoneyText.Style = .full
     @Environment(\.themePalette) private var palette
     @Namespace private var hoverSpace
     @State private var hover: ChartHover?
@@ -27,7 +28,7 @@ struct AssetWaterfallChart: View {
                         Button { selection = bar.id } label: { rowContent(bar, compact: compact) }
                             .buttonStyle(.plain)
                             .accessibilityLabel(bar.step.row.label)
-                            .accessibilityValue(exact(bar) + " · " + strings.text(bar.step.row.state.label))
+                            .accessibilityValue(accessibleAmount(bar) + " · " + strings.text(bar.step.row.state.label))
                             .accessibilityAddTraits(selection == bar.id ? .isSelected : [])
                     } else {
                         rowContent(bar, compact: compact).accessibilityElement(children: .combine)
@@ -51,10 +52,11 @@ struct AssetWaterfallChart: View {
                     .frame(width: compact ? nil : 124, alignment: .leading)
                 if compact { Spacer(minLength: 4) }
                 else { track(bar) }
-                Text(exact(bar))
+                Text(amount(bar))
                     .monospacedDigit()
                     .frame(width: compact ? nil : 120, alignment: .trailing)
                     .financialValueTone(bar.step.showsChange ? MoneyText.changeTone(bar.step.row.amount) : nil)
+                    .accessibilityLabel(accessibleAmount(bar))
             }
             if compact { track(bar) }
         }
@@ -78,7 +80,7 @@ struct AssetWaterfallChart: View {
             let closing = plot.bars.first { $0.step.kind == .closing }?.step.row.amount
             lines = [
                 strings.text(.labeledValue, strings.asset("beginning"), strings.assetAmount(opening)),
-                strings.text(.labeledValue, strings.asset("change"), strings.assetAmount(row.amount, signed: true)),
+                strings.text(.labeledValue, strings.asset("change"), strings.assetAmount(row.amount, signed: true, style: changeAmountStyle)),
                 strings.text(.labeledValue, strings.asset("ending"), strings.assetAmount(closing)),
                 strings.text(row.state.label)
             ]
@@ -124,9 +126,14 @@ struct AssetWaterfallChart: View {
         .accessibilityHidden(true)
     }
 
-    private func exact(_ bar: AssetWaterfallPlot.Bar) -> String {
+    private func amount(_ bar: AssetWaterfallPlot.Bar) -> String {
         guard let money = bar.step.row.amount else { return strings.text(.unavailable) }
-        return strings.assetAmount(money, signed: bar.step.showsChange)
+        return strings.assetAmount(money, signed: bar.step.showsChange, style: bar.step.showsChange ? changeAmountStyle : .full)
+    }
+
+    private func accessibleAmount(_ bar: AssetWaterfallPlot.Bar) -> String {
+        let exact = bar.step.showsChange && changeAmountStyle == .compact ? bar.step.row.amount?.exactDescription : nil
+        return exact ?? amount(bar)
     }
 
     private func symbol(_ bar: AssetWaterfallPlot.Bar) -> String {

@@ -88,6 +88,8 @@ struct AssetChangesTrendView: View {
     }
 
     @ViewBuilder private func contents(_ result: AssetChangesTrendResult, timeline: Timeline) -> some View {
+        let isLevel = Self.levelMetrics.contains(metric)
+        let amountStyle: MoneyText.Style = isLevel ? .full : .compact
         if let change = result.valueChange {
             levelSummary(change)
         } else if metric == "return_rate", let rate = percentage(result.rate) {
@@ -97,7 +99,7 @@ struct AssetChangesTrendView: View {
                     .financialValueTone(MoneyText.changeTone(for: result.rate))
             }
         } else if let total = result.summary {
-            LabeledContent(strings.asset("trendPeriodTotal")) { strings.signedAssetAmount(total) }
+            LabeledContent(strings.asset("trendPeriodTotal")) { strings.signedChangeAmount(total) }
         }
 
         AssetSecondaryCoverage(status: result.status, forced: result.valuationForced, strings: strings)
@@ -109,7 +111,7 @@ struct AssetChangesTrendView: View {
             DailyTrendChart(points: timeline.plot, dates: dateDomain, valueTitle: title,
                             accessibilityTitle: title, strings: strings,
                             selection: $selectedPeriod, accessibilityID: "asset-trend-chart",
-                            percentageAxis: metric == "return_rate", groupedDates: granularity != "day")
+                            percentageAxis: metric == "return_rate", groupedDates: granularity != "day", amountStyle: amountStyle)
         } else {
             Label(strings.asset("trendNoValues"), systemImage: "chart.xyaxis.line")
                 .foregroundStyle(.secondary)
@@ -140,9 +142,8 @@ struct AssetChangesTrendView: View {
                 LedgerDataTable(rows: timeline.entries, columns: [
                     .init(granularity == "day" ? strings.text(.chartDate) : strings.asset("period"), text: periodLabel),
                     .init(metricName(metric), numeric: true, cell: { entry in
-                        let value = entry.row.percentage.map { MoneyText.percentage($0, strings: strings) }
-                            ?? strings.assetAmount(entry.row.amount)
-                        let tone = Self.levelMetrics.contains(metric) ? nil
+                        let value = entry.row.hoverValue(strings, style: amountStyle)
+                        let tone = isLevel ? nil
                             : MoneyText.changeTone(for: entry.row.percentage ?? entry.row.amount?.amount)
                         return .init(value, help: entry.row.amount?.exactDescription, tone: tone)
                     }),
@@ -151,7 +152,8 @@ struct AssetChangesTrendView: View {
                    rowIdentifier: { "asset-trend-row-" + $0.id })
                 .chartDataCopy(strings) {
                     timeline.entries.map { entry in
-                        [entry.row.label, entry.row.hoverValue(strings), strings.text(entry.row.state.label)]
+                        let exact = isLevel ? nil : entry.row.amount?.exactDescription
+                        return [entry.row.label, exact ?? entry.row.hoverValue(strings), strings.text(entry.row.state.label)]
                     }
                 }
             }
@@ -171,7 +173,7 @@ struct AssetChangesTrendView: View {
             }
             GridRow {
                 Text(strings.asset("trendChange"))
-                strings.signedAssetAmount(change.change)
+                strings.signedChangeAmount(change.change)
             }
             if let rate = percentage(change.changeRate) {
                 GridRow {
@@ -374,7 +376,7 @@ struct AssetChangesCategoriesView: View {
     @ViewBuilder private func contents(_ result: AssetChangesCategories) -> some View {
         AssetSecondaryCoverage(status: result.status, forced: result.valuationForced, strings: strings)
         if let money = result.total {
-            LabeledContent(strings.asset("categoryTotal")) { strings.signedAssetAmount(money) }
+            LabeledContent(strings.asset("categoryTotal")) { strings.signedChangeAmount(money) }
                 .font(.headline)
                 .accessibilityIdentifier("asset-category-total")
         }
@@ -392,9 +394,8 @@ struct AssetChangesCategoriesView: View {
                                 .lineLimit(2)
                                 .help(name(row))
                             Spacer(minLength: 8)
-                            strings.signedAssetAmount(row.amount)
+                            strings.signedChangeAmount(row.amount)
                                 .multilineTextAlignment(.trailing)
-                                .help(row.amount.map { $0.amount + " " + $0.currency } ?? strings.text(.unavailable))
                             Image(systemName: "chevron.right")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)

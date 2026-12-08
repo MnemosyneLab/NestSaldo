@@ -136,7 +136,7 @@ struct ReturnAnalysisCalendar: View {
                                selected: request.yearView ? request.cursor : selectedDay,
                                weekStart: request.weekStart, ledgerToday: context.catalog.today,
                                openDayTitle: strings.performance("calendarOpenDay"), includesAdjacentDays: true,
-                               range: request.yearView ? nil : selectedRange, canOpen: { id in
+                               range: request.yearView ? nil : selectedRange, amountStyle: .compact, canOpen: { id in
                 if request.yearView {
                     return !page.navigation.firstMonth.isEmpty && id >= page.navigation.firstMonth && id <= page.navigation.lastMonth
                 }
@@ -217,9 +217,9 @@ struct ReturnAnalysisCalendar: View {
 
     private func dataValue(_ row: FinancialChartRow) -> LedgerDataCell {
         let estimate = row.state == .provisional
-        return .init((estimate ? "≈ " : "") + row.hoverValue(strings),
-                     help: estimate ? strings.catalog("catalog.calendar.estimatedRate") :
-                        row.amount?.exactDescription ?? row.percentage ?? strings.text(row.state.label),
+        let help = row.amount?.exactDescription ?? (estimate ? strings.catalog("catalog.calendar.estimatedRate") :
+            row.percentage ?? strings.text(row.state.label))
+        return .init((estimate ? "≈ " : "") + row.hoverValue(strings, style: .compact), help: help,
                      tone: MoneyText.changeTone(for: row.percentage ?? row.amount?.amount))
     }
 

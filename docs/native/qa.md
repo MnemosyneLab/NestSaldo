@@ -543,3 +543,41 @@ analysis. Treat materialized closed-day snapshots separately from source
 activity and quote facts when comparing the ledger before and after a read.
 The previous porting notes and acceptance examples remain available in the
 [pre-consolidation documentation](https://github.com/MnemosyneLab/NestSaldo/tree/3f0d0d565916ed628dcf6a08222213cf440256f85cbf2a4c30b8192fb887c06a/docs/native).
+
+### Compact analysis amounts
+
+On the Mac QA host, run the formatter checks and the two window sizes from the
+repository root. The fixture supplies the same synthetic transactions to both pages.
+
+```sh
+scripts/tests/test-native-catalog
+qa_run="$(scripts/qa/native-accounts-qa prepare compact-amounts asset-changes-compact)"
+scripts/tests/test-native-overview "$qa_run" "$PWD/.build/native-overview" analysis-amounts
+```
+
+For interactive checks with the same QA app and fixture:
+
+```sh
+scripts/qa/native-accounts-qa run \
+  "$PWD/.build/native-overview/Build/Products/Debug/NestSaldo QA.app" \
+  "$qa_run" asset-changes-compact asset-changes-compact-narrow
+```
+
+- **Asset Changes**. On the default range, the total change is `+CN¥ 24.40B`
+  and the ending value is `CN¥ 24,401,229,284.46`. In Drivers, check fees
+  (`−CN¥ 1.23K`), external flows (`+CN¥ 1.23M`), and price change (`+CN¥ 2.00B`).
+  Check the waterfall hover card and Data. Hover a value in Data or use Copy
+  Data to read the exact fee (`-1234.56 CNY`) or flow (`1230512.02 CNY`).
+  In Trend, compare Net worth with External flows. Check the selected period,
+  available category totals, and a driver detail.
+- **Return Analysis**. Follow View Investment Returns from Asset Changes to
+  carry over the range. Expect `+CN¥ 4.40B` for the return amount and
+  `CN¥ 24,401,229,284.46` under Opening and closing invested value. Hover the
+  return amount for `4400000007 CNY`. Check the cumulative and daily trend
+  hover cards, Calendar cells and Data, and the Contribution amounts and drill-downs.
+  Hover the amount column or use the chart's Copy Data to read full precision.
+  VoiceOver also reads exact monetary values on the trend marks and calendar cells.
+- In the narrow window, check that the prefix, sign and suffix remain readable
+  in headers, the calendar and tables. Repeat with Chinese or Japanese and
+  with a decimal comma. Verify the Overview net worth still shows the full
+  ending value and that rates and shares retain their existing displays.

@@ -118,6 +118,7 @@ struct ReturnCalendarGrid: View {
     var openDayTitle: String? = nil
     var includesAdjacentDays = false
     var range: WealthHistoryRange? = nil
+    var amountStyle: MoneyText.Style = .full
     let canOpen: (String) -> Bool
     let onSelect: (String) -> Void
 
@@ -240,7 +241,7 @@ struct ReturnCalendarGrid: View {
         let shown = if let rate = row?.percentage {
             (row?.state == .provisional ? "≈ " : "") + MoneyText.percentage(rate, strings: strings, signed: true)
         } else if let money = row?.amount {
-            (tone == .success ? "+" : "") + money.display(strings)
+            money.display(strings, style: amountStyle, signed: true)
         } else {
             strings.text(.notAvailableMark)
         }
@@ -259,7 +260,7 @@ struct ReturnCalendarGrid: View {
         let amount = value.row(id: id, metric: .amount)
         let rate = value.row(id: id, metric: .rate)
         return .init(id: id, title: title, lines: [
-            strings.text(.labeledValue, strings.catalog("catalog.calendar.amount"), amount.hoverValue(strings)),
+            strings.text(.labeledValue, strings.catalog("catalog.calendar.amount"), amount.hoverValue(strings, style: amountStyle)),
             strings.text(.labeledValue, strings.catalog("catalog.calendar.rate"), rate.hoverValue(strings)),
             value.isEstimatedRate ? strings.catalog("catalog.calendar.estimatedRate") : strings.text(amount.state.label)
         ])
@@ -271,7 +272,8 @@ struct ReturnCalendarGrid: View {
             let status = id == ledgerToday ? openDayTitle : nil
             return date + " · " + (status ?? strings.catalog("catalog.calendar.noObservation"))
         }
-        let currency = value.amount.map { $0.display(strings) } ?? strings.text(.unavailable)
+        let currency = value.amount.map { amountStyle == .compact ? $0.exactDescription : $0.display(strings) }
+            ?? strings.text(.unavailable)
         let rate = value.percentage.map { MoneyText.percentage($0, strings: strings) } ?? strings.text(.unavailable)
         let rateLabel = strings.catalog(value.isEstimatedRate ? "catalog.calendar.estimatedRate" : "catalog.calendar.rate")
         return [date, strings.text(.labeledValue, strings.catalog("catalog.calendar.amount"), currency),

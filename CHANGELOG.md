@@ -26,6 +26,7 @@ The first native macOS release is in preparation. See the
 
 ### Changed during native development
 
+- Return Analysis and Asset Changes show large changes and returns with K, M or B and retain exact amounts in detail and chart data.
 - NestSaldo Skill 3.0.27 makes batch reconciliation attestations discoverable
   and distinguishes confirmations, financial adjustments and historical fixes.
 - The MCP exposes selectable entity icons by kind, name and alias; the skill
