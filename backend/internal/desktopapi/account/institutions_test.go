@@ -37,7 +37,7 @@ func TestInstitutionGroupsMatchVisibleRowsAndExcludeArchivedValue(t *testing.T) 
 		return row.Account.ID
 	}
 	asset := create("Checking", "bank_account", "asset", "balance", "USD", "10.0003", &main.ID)
-	debt := create("Loan", "loan", "liability", "balance", "USD", "3.3334", &main.ID)
+	debt := create("Loan", "loan", "liability", "balance", "USD", "13.3334", &main.ID)
 	foreign := create("Foreign cash sleeves", "cash_on_hand", "asset", "holdings", "USD", "", &main.ID)
 	if _, err := app.AppendAccountCashValue(ctx, domain.AccountID(foreign), "1.0002", "USD", ""); err != nil {
 		t.Fatal(err)
@@ -59,8 +59,11 @@ func TestInstitutionGroupsMatchVisibleRowsAndExcludeArchivedValue(t *testing.T) 
 	mainGroup, missingGroup, unassigned := result.Groups[0], result.Groups[1], result.Groups[2]
 	if mainGroup.InstitutionID == nil || *mainGroup.InstitutionID != main.ID || mainGroup.InstitutionName != main.Name ||
 		mainGroup.ActiveCount != 3 || mainGroup.ArchivedCount != 1 || mainGroup.MissingCount != 1 || mainGroup.Total != nil ||
-		mainGroup.KnownSubtotal == nil || *mainGroup.KnownSubtotal != (wire.SignedMoneyView{Amount: "7.6671", Currency: "USD"}) {
+		mainGroup.KnownSubtotal == nil || *mainGroup.KnownSubtotal != (wire.SignedMoneyView{Amount: "-2.3329", Currency: "USD"}) {
 		t.Fatalf("group missed the signed or partial values, or counted an archived value: %+v", mainGroup)
+	}
+	if !slices.Equal(mainGroup.AccountIDs, []string{debt, asset, foreign, archived}) {
+		t.Fatalf("group accounts are not ordered by absolute known balance: %+v", mainGroup)
 	}
 	if missingGroup.InstitutionID == nil || *missingGroup.InstitutionID != unpriced.ID || missingGroup.MissingCount != 1 ||
 		missingGroup.Total != nil || missingGroup.KnownSubtotal != nil || !slices.Equal(missingGroup.AccountIDs, []string{missing}) {
@@ -72,11 +75,12 @@ func TestInstitutionGroupsMatchVisibleRowsAndExcludeArchivedValue(t *testing.T) 
 	filtered, err := service.GroupedRows(ctx, account.GroupedListRequest{VisibleIDs: []string{asset, debt, debt, zero},
 		Filter: account.AccountFilterRequest{InstitutionID: &main.ID}})
 	if err != nil || len(filtered.Rows) != 2 || len(filtered.Groups) != 1 || len(filtered.Groups[0].AccountIDs) != 2 ||
-		filtered.Groups[0].Total == nil || filtered.Groups[0].Total.Amount != "6.6669" {
+		filtered.Groups[0].Total == nil || filtered.Groups[0].Total.Amount != "-3.3331" ||
+		!slices.Equal(filtered.Groups[0].AccountIDs, []string{debt, asset}) {
 		t.Fatalf("combined institution and visible-ID filters produced a mismatched total: %+v, %v", filtered, err)
 	}
 	debtOnly, err := service.GroupedRows(ctx, account.GroupedListRequest{VisibleIDs: []string{debt}})
-	if err != nil || len(debtOnly.Groups) != 1 || debtOnly.Groups[0].Total == nil || debtOnly.Groups[0].Total.Amount != "-3.3334" {
+	if err != nil || len(debtOnly.Groups) != 1 || debtOnly.Groups[0].Total == nil || debtOnly.Groups[0].Total.Amount != "-13.3334" {
 		t.Fatalf("liability-only subtotal did not preserve the negative value: %+v, %v", debtOnly, err)
 	}
 	archivedOnly, err := service.GroupedRows(ctx, account.GroupedListRequest{VisibleIDs: []string{archived},
@@ -99,10 +103,10 @@ func TestInstitutionGroupRoundsAfterAddingExactConvertedValues(t *testing.T) {
 	ctx := t.Context()
 	app, members := onboardedApp(t)
 	service := account.NewService(app)
-	for _, name := range []string{"Tiny euro transfer A", "Tiny euro transfer B"} {
+	for _, item := range []struct{ name, amount string }{{"Tiny euro transfer A", "0.9"}, {"Tiny euro transfer B", "1"}} {
 		if _, err := service.CreateAccount(ctx, account.CreateAccountRequest{
-			Name: name, AccountType: "bank_account", BalanceSheetRole: "asset", TrackingMode: "balance",
-			DefaultCurrency: "EUR", InitialAmount: "1", OwnerIDs: []string{members[0].ID},
+			Name: item.name, AccountType: "bank_account", BalanceSheetRole: "asset", TrackingMode: "balance",
+			DefaultCurrency: "EUR", InitialAmount: item.amount, OwnerIDs: []string{members[0].ID},
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -125,5 +129,8 @@ func TestInstitutionGroupRoundsAfterAddingExactConvertedValues(t *testing.T) {
 	}
 	if result.Groups[0].Total.Amount != "0.0001" {
 		t.Fatalf("sum used rounded row amounts: %+v", result.Groups[0].Total)
+	}
+	if result.Groups[0].AccountIDs[0] != result.Rows[1].Account.ID {
+		t.Fatalf("group order used rounded amounts: %+v", result.Groups[0].AccountIDs)
 	}
 }

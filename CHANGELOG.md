@@ -30,6 +30,9 @@ The first native macOS release is in preparation. See the
   and balances after each change in one chronological list.
 - Account investment positions are sorted by market value in the household
   currency, with unavailable valuations at the end.
+- Accounts within each institution are sorted by absolute balance in the
+  household currency. Wealth History orders accounts and valuation breakdowns
+  by amount, using the right-hand date for comparisons.
 - Return Analysis and Asset Changes show large changes and returns with K, M or B and retain exact amounts in detail and chart data.
 - NestSaldo Skill 3.0.27 makes batch reconciliation attestations discoverable
   and distinguishes confirmations, financial adjustments and historical fixes.
