@@ -139,15 +139,19 @@ struct WealthConcentrationView: View {
 
     @ViewBuilder private func coverage(_ data: WealthHistoryConcentration) -> some View {
         let notes = [
-            data.missingCount > 0 ? strings.history("concentration.missing", strings.count(data.missingCount)) : nil,
-            data.provisionalCount > 0 ? strings.history("concentration.provisional", strings.count(data.provisionalCount)) : nil,
-            data.zeroCount > 0 ? strings.history("concentration.zero", strings.count(data.zeroCount)) : nil,
+            data.missingCount > 0 ? coverageMessage("missing", count: data.missingCount) : nil,
+            data.provisionalCount > 0 ? coverageMessage("provisional", count: data.provisionalCount) : nil,
+            data.zeroCount > 0 ? coverageMessage("zero", count: data.zeroCount) : nil,
             data.negative != "0" ? strings.history("concentration.negative",
                 MoneyText.format(data.negative, currency: day.currency, strings: strings)) : nil,
         ].compactMap { $0 }
         ForEach(notes, id: \.self) { note in
             Text(note).font(.caption).foregroundStyle(.secondary)
         }
+    }
+
+    private func coverageMessage(_ key: String, count: Int) -> String {
+        strings.history("concentration." + key + (count == 1 ? ".one" : ""), strings.count(count))
     }
 
     private func groupTitle(_ group: WealthHistoryConcentration.Group, leaves: [String: WealthHistoryConcentration.Leaf]) -> String {
@@ -163,9 +167,11 @@ struct WealthConcentrationView: View {
             else if group.missingCount == 0 && children.allSatisfy({ $0.amount == "0" }) { "0" }
             else { nil }
         let amount = exact.map { Money(amount: $0, currency: day.currency) }
-        let state: ChartValueState = amount == nil ? .missing : group.missingCount > 0 ? .partial : group.provisionalCount > 0 ? .provisional : .verified
+        let state = ChartValueState.valuation(hasAmount: amount != nil, missingCount: group.missingCount,
+                                              provisionalCount: group.provisionalCount)
         return .init(id: group.id, label: groupTitle(group, leaves: leaves), amount: amount, state: state,
-                     shareRatio: amount == nil || exact?.hasPrefix("-") == true || group.ratio.isEmpty ? nil : group.ratio)
+                     shareRatio: amount == nil || exact?.hasPrefix("-") == true || group.ratio.isEmpty ? nil : group.ratio,
+                     hasProvisionalValue: amount != nil && group.provisionalCount > 0)
     }
 
     private func leafTitle(_ leaf: WealthHistoryConcentration.Leaf) -> String {

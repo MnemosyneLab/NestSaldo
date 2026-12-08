@@ -7,6 +7,18 @@ struct ChartDataColumn {
     let values: [String: String]
 }
 
+struct ChartColumnDescriptor<Row> {
+    let tableColumn: LedgerDataColumn<Row>
+    let export: (Row) -> String
+
+    var title: String { tableColumn.title }
+
+    init(_ tableColumn: LedgerDataColumn<Row>, export: ((Row) -> String)? = nil) {
+        self.tableColumn = tableColumn
+        self.export = export ?? { tableColumn.cell($0).value }
+    }
+}
+
 struct ChartHeader<Controls: View>: View {
     let title: String
     var subtitle: String? = nil
@@ -108,26 +120,25 @@ struct FinancialChartDataTable: View {
         let item = itemHeading ?? strings.catalog("catalog.charts.item")
         let value = amountHeading ?? strings.catalog("catalog.charts.value")
         let quality = strings.catalog("catalog.charts.quality")
-        let columns: [LedgerDataColumn<FinancialChartRow>] = [
-            .init(item, text: { $0.label }),
+        let label = ChartColumnDescriptor<FinancialChartRow>(.init(item, text: { $0.label }))
+        let measure = ChartColumnDescriptor<FinancialChartRow>(
             .init(value, numeric: true, identifierPrefix: "chart-value-", cell: { row in
-                .init(row.hoverValue(strings, style: amountStyle(row)), help: row.amount?.exactDescription ?? row.percentage,
+                .init(row.hoverValue(strings, style: amountStyle(row)), help: row.exactDisplayValue,
                       tone: colorBySign(row) ? MoneyText.changeTone(for: row.percentage ?? row.amount?.amount) : nil)
-            })
-        ] + dataColumns.map { column in
-            .init(column.title, numeric: true, wideOnly: true, text: { column.values[$0.id] ?? strings.text(.notAvailableMark) })
-        } + [.init(quality, text: { strings.text($0.state.label) })]
+            }), export: { $0.exactDisplayValue ?? $0.hoverValue(strings) })
+        let columns = [label, measure] + dataColumns.map { column in
+            .init(.init(column.title, numeric: true, wideOnly: true, text: {
+                column.values[$0.id] ?? strings.text(.notAvailableMark)
+            }), export: { column.values[$0.id] ?? "" })
+        } + [.init(.init(quality, text: { $0.qualityText(strings) }))]
 
-        LedgerDataTable(rows: rows, columns: columns, selection: selection,
+        LedgerDataTable(rows: rows, columns: columns.map(\.tableColumn), selection: selection,
                         accessibilityID: "chart-data-table", rowIdentifier: { "chart-row-" + $0.id },
-                        columnDetailsTitle: strings.directory("details"))
+                        compactColumns: .init(title: label.tableColumn, value: measure.tableColumn,
+                                              detailsTitle: strings.catalog("catalog.viewDetails")))
             .chartDataCopy(strings, canCopy: canCopyData) {
                 let copied = ChartDataExport.selectedOrAll(rows, selectedID: selection.wrappedValue)
-                let headings = [item, value] + dataColumns.map(\.title) + [quality]
-                return [headings] + copied.map { row in
-                    [row.label, row.amount?.exactDescription ?? row.percentage ?? row.hoverValue(strings)]
-                        + dataColumns.map { $0.values[row.id] ?? "" } + [strings.text(row.state.label)]
-                }
+                return [columns.map(\.title)] + copied.map { row in columns.map { $0.export(row) } }
             }
     }
 }
@@ -150,7 +161,7 @@ extension FinancialChartRow {
     }
 
     func hoverDetail(_ strings: AppLocalization) -> ChartHoverDetail {
-        .init(id: id, title: label, lines: [hoverValue(strings), strings.text(state.label)])
+        .init(id: id, title: label, lines: [hoverValue(strings), qualityText(strings)])
     }
 }
 
@@ -199,6 +210,7 @@ extension View {
             }
         }
         .chartHoverCard(hover.wrappedValue)
+        .onDisappear { hover.wrappedValue = nil }
     }
 
     func chartItemHover(_ detail: ChartHoverDetail, in space: Namespace.ID,

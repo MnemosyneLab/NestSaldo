@@ -184,7 +184,7 @@ struct InvestmentPortfolioView: View {
             DailyTrendChart(points: plot, dates: domain, valueTitle: strings.investment("portfolio.value"),
                             accessibilityTitle: strings.investment("portfolio.trend"), strings: strings,
                             selection: $navigation.portfolioDay, accessibilityID: "investment-portfolio-trend-chart",
-                            overviewConnections: OverviewTrendConnection.make(daily: plot, shown: plot))
+                            connections: DailyChartConnection.make(daily: plot, shown: plot))
             TrendQualityLegend(points: plot, strings: strings)
         } else {
             Label(strings.investment("portfolio.noTrend"), systemImage: "chart.xyaxis.line").foregroundStyle(.secondary)

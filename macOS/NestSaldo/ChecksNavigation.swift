@@ -1,0 +1,140 @@
+import SwiftUI
+
+enum ChecksRead<Value> {
+    case idle, loading(Value?), ready(Value), failed(Value?)
+
+    var value: Value? {
+        switch self {
+        case .idle: nil
+        case .loading(let value), .failed(let value): value
+        case .ready(let value): value
+        }
+    }
+
+    var isReady: Bool { if case .ready = self { true } else { false } }
+}
+
+@MainActor
+final class ChecksNavigation: ObservableObject {
+    func captureVisit() -> NavigationVisit {
+        return NavigationVisit(.checks(self.route),
+            owner: self, snapshot: VisitSnapshot(self, \.route, \.sessionFilter, \.sessionPage, \.sessionScrollID,
+                                        \.reviewFilter, \.reviewSelection, \.reviewCursors, \.upcomingLimit,
+                                        \.upcomingScrollID))
+    }
+
+    @Published var route = ChecksRoute()
+    @Published var sessionFilter = SessionFilter.all
+    @Published var sessionPage = 0
+    @Published var sessionScrollID: String?
+    @Published var reconciliationSelection: [String: String] = [:]
+    @Published var upcomingScrollID: String?
+    @Published var reviewFilter = ChecksClient.AlertRequest.Filter()
+    @Published var reviewSelection: String?
+    @Published var reviewCursors: [String] = [""]
+    @Published var reviewRevision = 0
+    @Published private(set) var reviewing = false
+    @Published private(set) var reviewIssue: String?
+    @Published var upcomingLimit = 12
+    @Published var sessions = ChecksRead<[ReconciliationSession]>.idle
+    @Published var reviews = ChecksRead<ReviewAlertPage>.idle
+    @Published var upcoming = ChecksRead<UpcomingItems>.idle
+
+    private var paths: LedgerPaths?
+    private var reads: [ChecksSection: Task<Void, Never>] = [:]
+
+    var openCount: Int? {
+        sessions.value?.filter { $0.status == "in_progress" || $0.status == "paused" }.count
+    }
+
+    var sidebarCount: Int? {
+        guard let review = reviews.value?.summary.actionableRules, let attention = upcoming.value?.counts.attention
+        else { return nil }
+        return review + attention
+    }
+
+    var allClear: Bool {
+        sessions.isReady && reviews.isReady && upcoming.isReady && openCount == 0 &&
+            reviews.value?.summary.actionableRules == 0 && reviews.value?.projectionStatus == "complete" &&
+            upcoming.value?.counts.attention == 0 && upcoming.value?.completeness == "complete"
+    }
+
+    func count(_ section: ChecksSection) -> Int? {
+        switch section {
+        case .reconciliation: openCount
+        case .review: reviews.value?.summary.actionableRules
+        case .upcoming: upcoming.value?.counts.attention
+        }
+    }
+
+    func activate(_ paths: LedgerPaths?) {
+        guard self.paths != paths else { return }
+        reads.values.forEach { $0.cancel() }
+        reads = [:]
+        self.paths = paths
+        route = .init()
+        sessionFilter = .all
+        sessionPage = 0
+        sessionScrollID = nil
+        reconciliationSelection = [:]
+        upcomingScrollID = nil
+        reviewFilter = .init()
+        reviewSelection = nil
+        reviewCursors = [""]
+        reviewIssue = nil
+        upcomingLimit = 12
+        sessions = .idle
+        reviews = .idle
+        upcoming = .idle
+        refreshAll()
+    }
+
+    func refreshAll() {
+        for section in ChecksSection.allCases { refresh(section) }
+    }
+
+    func refresh(_ section: ChecksSection) {
+        guard let paths else { return }
+        reads[section]?.cancel()
+        switch section {
+        case .reconciliation: read(section, \.sessions) { try await ChecksClient.sessions(paths) }
+        case .review:
+            read(section, \.reviews) { try await ChecksClient.reviewAlerts(paths) }
+            reviewRevision += 1
+        case .upcoming: read(section, \.upcoming) { try await ChecksClient.upcoming(paths) }
+        }
+    }
+
+    func evaluateReviews(strings: AppLocalization) {
+        guard let paths, !reviewing else { return }
+        reviewing = true
+        reviewIssue = nil
+        Task {
+            defer { reviewing = false }
+            do {
+                let _: ReviewClient.Result = try await ReviewClient.send(paths, "reconcile", ChecksClient.Empty())
+                refresh(.review)
+            } catch {
+                reviewIssue = AccountService.error(error, strings: strings)
+            }
+        }
+    }
+
+    private func read<T>(
+        _ section: ChecksSection, _ field: ReferenceWritableKeyPath<ChecksNavigation, ChecksRead<T>>,
+        load: @escaping () async throws -> T
+    ) {
+        let old = self[keyPath: field].value
+        self[keyPath: field] = .loading(old)
+        reads[section] = Task { [weak self] in
+            do {
+                let value = try await load()
+                guard !Task.isCancelled else { return }
+                self?[keyPath: field] = .ready(value)
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?[keyPath: field] = .failed(old)
+            }
+        }
+    }
+}

@@ -267,3 +267,14 @@ enum AppText: String, CaseIterable {
     case assetOther, assetPension
     case notAvailableMark
 }
+
+
+extension AppLocalization {
+    enum ReviewAction: String {
+        case title, preview, edit, confirm, retryConfirm
+    }
+
+    func reviewAction(_ action: ReviewAction) -> String {
+        catalog("catalog.shared.review." + action.rawValue)
+    }
+}

@@ -10,6 +10,22 @@ struct DecimalDraftRules {
     let fractionDigits: Int
 
     func parse(_ draft: String, locale: Locale) -> Result<String, DecimalDraftError> {
+        DraftDecimalCodec(locale: locale, rules: self).parse(draft)
+    }
+
+    func roundsForDisplay(_ exact: String, fractionScale: Int) -> Bool {
+        guard let separator = exact.firstIndex(of: ".") else { return false }
+        return exact[exact.index(after: separator)...].dropFirst(fractionScale).contains { $0 != "0" }
+    }
+}
+
+// Draft text uses the input locale. Wire amounts use an ASCII decimal
+// point. Ledger display preferences apply only to rendered values.
+struct DraftDecimalCodec {
+    let locale: Locale
+    let rules: DecimalDraftRules
+
+    func parse(_ draft: String) -> Result<String, DecimalDraftError> {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
             .folding(options: .widthInsensitive, locale: locale)
         guard !text.isEmpty else { return .failure(.empty) }
@@ -23,20 +39,19 @@ struct DecimalDraftRules {
               parts.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) } }) else {
             return .failure(.invalid)
         }
-        guard allowsNegative || !negative else { return .failure(.negative) }
+        guard rules.allowsNegative || !negative else { return .failure(.negative) }
 
         let integral = String(parts[0].drop(while: { $0 == "0" }))
         let fraction = parts.count == 2 ? parts[1] : ""
-        guard integral.count <= integerDigits else { return .failure(.integerLimit) }
-        guard fraction.count <= fractionDigits else { return .failure(.fractionLimit) }
+        guard integral.count <= rules.integerDigits else { return .failure(.integerLimit) }
+        guard fraction.count <= rules.fractionDigits else { return .failure(.fractionLimit) }
 
         let sign = negative && (!integral.isEmpty || fraction.contains(where: { $0 != "0" })) ? "-" : ""
         return .success(sign + (integral.isEmpty ? "0" : integral) + (fraction.isEmpty ? "" : "." + fraction))
     }
 
-    func roundsForDisplay(_ exact: String, fractionScale: Int) -> Bool {
-        guard let separator = exact.firstIndex(of: ".") else { return false }
-        return exact[exact.index(after: separator)...].dropFirst(fractionScale).contains { $0 != "0" }
+    func draft(_ exact: String?) -> String {
+        (exact ?? "").replacingOccurrences(of: ".", with: locale.decimalSeparator ?? ".")
     }
 }
 
@@ -455,6 +470,47 @@ extension LedgerCalendar {
     }
 }
 
+struct SearchMatcher {
+    enum Mode { case allTerms, phrase, entityTerms, systemPhrase }
+
+    let terms: [Substring]
+    private let phrase: String
+    private let mode: Mode
+    private let options: String.CompareOptions
+    private let locale: Locale
+
+    init(_ query: String, locale: Locale, mode: Mode = .allTerms, ignoresWidth: Bool = false) {
+        self.locale = locale
+        self.mode = mode
+        phrase = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        terms = query.split(whereSeparator: \.isWhitespace)
+        options = ignoresWidth ? [.caseInsensitive, .diacriticInsensitive, .widthInsensitive] :
+            [.caseInsensitive, .diacriticInsensitive]
+    }
+
+    func matches(_ fields: [String]) -> Bool {
+        if terms.isEmpty { return true }
+        switch mode {
+        case .systemPhrase:
+            return fields.contains { $0.localizedStandardContains(phrase) }
+        case .phrase:
+            return fields.contains { $0.range(of: phrase, options: options, locale: locale) != nil }
+        case .allTerms, .entityTerms:
+            return terms.allSatisfy { term in
+                fields.contains { field in
+                    // A suffix such as "B" in "Bank B" is a whole word.
+                    if mode == .entityTerms, terms.count > 1, term.utf8.count == 1 {
+                        return field.split { !$0.isLetter && !$0.isNumber }.contains {
+                            $0.compare(term, options: options, locale: locale) == .orderedSame
+                        }
+                    }
+                    return field.range(of: term, options: options, locale: locale) != nil
+                }
+            }
+        }
+    }
+}
+
 struct EntitySearchOption: Identifiable, Equatable {
     let id: String
     let title: String
@@ -484,20 +540,7 @@ struct EntitySearchOption: Identifiable, Equatable {
     }
 
     static func matches(_ query: String, in options: [Self], locale: Locale) -> [Self] {
-        let terms = query.split(whereSeparator: \.isWhitespace)
-        guard !terms.isEmpty else { return options }
-        let searchOptions: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
-        return options.filter { option in
-            let text = option.title + " " + option.detail
-            return terms.allSatisfy { term in
-                // Treat an institution suffix such as "B" in "Bank B" as a whole word.
-                if terms.count > 1, term.utf8.count == 1 {
-                    return text.split { !$0.isLetter && !$0.isNumber }.contains {
-                        $0.compare(term, options: searchOptions, locale: locale) == .orderedSame
-                    }
-                }
-                return text.range(of: term, options: searchOptions, locale: locale) != nil
-            }
-        }
+        let matcher = SearchMatcher(query, locale: locale, mode: .entityTerms, ignoresWidth: true)
+        return options.filter { matcher.matches([$0.title, $0.detail]) }
     }
 }

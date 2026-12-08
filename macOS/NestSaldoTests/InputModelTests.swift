@@ -326,6 +326,65 @@ final class InputModelTests: XCTestCase {
 }
 
 extension InputModelTests {
+    func testWidthBoundaryAndScopedScrollBookmark() {
+        XCTAssertEqual(ListDetailPresentation(hasDetail: false, width: 480, splitWidth: 701), .list)
+        XCTAssertEqual(ListDetailPresentation(hasDetail: true, width: 700, splitWidth: 701), .overlay)
+        XCTAssertEqual(ListDetailPresentation(hasDetail: true, width: 701, splitWidth: 701), .split)
+        XCTAssertEqual(ListDetailPresentation(hasDetail: true, width: 1442, splitWidth: nil), .overlay)
+        let bookmark = ScrollBookmark(anchor: "row-225", scope: "checking")
+        XCTAssertEqual(bookmark.anchor(for: "checking"), "row-225")
+        XCTAssertNil(bookmark.anchor(for: "brokerage"))
+        XCTAssertNotEqual(ScrollCommand(anchor: "row-225"), ScrollCommand(anchor: "row-225"))
+    }
+
+    func testChartHitTestingKeepsGapsAndDeterministicTies() throws {
+        let start = try XCTUnwrap(ChartCivilDay.date("2026-03-07"))
+        let gap = try XCTUnwrap(ChartCivilDay.date("2026-03-08"))
+        let end = try XCTUnwrap(ChartCivilDay.date("2026-03-09"))
+        let index = ChartDateIndex([(end, "last"), (start, "first"), (start, "other same day")])
+        XCTAssertEqual(ChartCivilDay.roundedDay(gap), gap)
+        XCTAssertEqual(index.nearest(to: gap)?.value, "first")
+        XCTAssertEqual(index.nearest(to: start)?.value, "first")
+        XCTAssertEqual(index.nearest(to: end)?.value, "last")
+        XCTAssertNil(ChartDateIndex<String>([]).nearest(to: gap))
+    }
+
+    func testInvalidationMatchesOnlyItsLedgerAndReadScope() throws {
+        let first = try XCTUnwrap(LedgerPaths(environment: [
+            "NESTSALDO_DATABASE_PATH": "/synthetic/a.sqlite", "NESTSALDO_SETTINGS_PATH": "/synthetic/a.json"
+        ]))
+        let other = try XCTUnwrap(LedgerPaths(environment: [
+            "NESTSALDO_DATABASE_PATH": "/synthetic/b.sqlite", "NESTSALDO_SETTINGS_PATH": "/synthetic/b.json"
+        ]))
+        let event = LedgerInvalidation(paths: first, revision: 3, scope: .activity)
+        XCTAssertTrue(event.affects(first, scope: [.activity, .investments]))
+        XCTAssertFalse(event.affects(first, scope: .directory))
+        XCTAssertFalse(event.affects(other, scope: .activity))
+        XCTAssertFalse(event.affects(nil, scope: .activity))
+    }
+
+    func testDraftDecimalCodecSeparatesLocalizedDraftFromWirePrecision() throws {
+        let codec = DraftDecimalCodec(locale: Locale(identifier: "fr_FR"),
+                                      rules: DecimalDraftRules(allowsNegative: true, integerDigits: 18, fractionDigits: 12))
+        XCTAssertEqual(codec.draft("-0.000000000127"), "-0,000000000127")
+        XCTAssertEqual(try codec.parse("−０,０００００００００１２７").get(), "-0.000000000127")
+        XCTAssertEqual(codec.parse("0.000000000127"), .failure(.invalid))
+        XCTAssertEqual(codec.parse("12,34,56"), .failure(.invalid))
+    }
+
+    func testSearchKeepsPageMatchingPolicies() {
+        let en = Locale(identifier: "en_US")
+        XCTAssertTrue(SearchMatcher("cafe USD", locale: en).matches(["Café", "usd"]))
+        XCTAssertTrue(SearchMatcher("ＵＳＤ", locale: en, mode: .phrase, ignoresWidth: true).matches(["USD"]))
+        XCTAssertFalse(SearchMatcher("cafe USD", locale: en, mode: .phrase).matches(["Café", "usd"]))
+        XCTAssertFalse(SearchMatcher("Bank B", locale: en, mode: .entityTerms, ignoresWidth: true).matches(["Bank Boston"]))
+        XCTAssertTrue(SearchMatcher("Bank B", locale: en, mode: .entityTerms, ignoresWidth: true).matches(["Bank", "B"]))
+        let chinese = SearchMatcher("台湾", locale: Locale(identifier: "zh_Hans"), ignoresWidth: true)
+        XCTAssertFalse(chinese.matches(["臺灣"]))
+    }
+}
+
+extension InputModelTests {
     @MainActor
     func testMarketHistoryRestoresDistinctDestinationsAndRejectsEditsFromAnOldVisit() async {
         let dates = WealthHistoryRange(from: "2026-11-25", to: "2026-11-29")
@@ -346,6 +405,29 @@ extension InputModelTests {
         XCTAssertEqual(navigation.marketHistory, prices)
         navigation.openMarketHistory(visits.move(1, saving: prices))
         XCTAssertEqual(navigation.marketHistory, rates)
+    }
+
+    @MainActor
+    func testWindowRouterRestoresSamePageVisitsAndKeepsSeparateWindowState() {
+        let router = WindowRouter()
+        router.navigate(.accounts) { router.accountsNavigation.open("first") }
+        router.accountsNavigation.firstVisibleID = "anchor"
+        router.navigate(.accounts) { router.accountsNavigation.open("second", directly: true) }
+
+        XCTAssertEqual(router.destination(backward: true), .accounts("first", LedgerAccountFilter()))
+        router.move(backward: true)
+        XCTAssertEqual(router.selection, .accounts)
+        XCTAssertEqual(router.accountsNavigation.selectedID, "first")
+        XCTAssertEqual(router.accountsNavigation.firstVisibleID, "anchor")
+        router.move(backward: false)
+        XCTAssertEqual(router.accountsNavigation.selectedID, "second")
+        XCTAssertTrue(router.accountsNavigation.openedDirectly)
+
+        // NestSaldoApp keys the sidebar by LedgerPaths and creates a fresh router.
+        let replacement = WindowRouter()
+        XCTAssertEqual(replacement.selection, .overview)
+        XCTAssertNil(replacement.accountsNavigation.selectedID)
+        XCTAssertNil(replacement.destination(backward: true))
     }
 
     func testNavigationHistoryRetainsLatestStateAndRemovesForwardBranch() {
@@ -377,5 +459,84 @@ extension InputModelTests {
         history.update(account, then: investments, same: same)
         XCTAssertNil(history.next)
         XCTAssertEqual(history.entries, [overview, scrolledAccounts, account, investments])
+    }
+}
+
+extension InputModelTests {
+    @MainActor
+    func testMarketMonitorKeepsReceiptWhenAnOlderSameJobReadReturnsNoJob() async throws {
+        let paths = try maintenanceTestPaths()
+        let inProgress = try marketJob(sequence: 1, outcome: "running")
+        let receipt = try marketJob(sequence: 2, outcome: "cancelled")
+        var pending: CheckedContinuation<MarketJob?, Never>?
+        let monitor = MarketJobMonitor(read: { _ in await withCheckedContinuation { pending = $0 } })
+        var refreshes = 0
+
+        monitor.accept(inProgress, paths: paths) { refreshes += 1 }
+        await waitForMaintenance { pending != nil }
+        monitor.accept(receipt, paths: paths) { refreshes += 1 }
+        let response = try XCTUnwrap(pending)
+        response.resume(returning: nil)
+        await waitForMaintenance { !monitor.readingProgress }
+
+        XCTAssertEqual(monitor.job?.sequence, 2)
+        XCTAssertEqual(monitor.job?.outcome, "cancelled")
+        XCTAssertFalse(monitor.progressUnavailable)
+        XCTAssertEqual(refreshes, 1)
+    }
+
+    @MainActor
+    func testSnapshotRetryResumesAtFirstUnconfirmedChunk() async throws {
+        let paths = try maintenanceTestPaths()
+        let first = SnapshotChunk(startDate: "2026-01-01", endDate: "2026-01-01", dayCount: 1)
+        let second = SnapshotChunk(startDate: "2026-01-02", endDate: "2026-01-02", dayCount: 1)
+        let plan = SnapshotReview(planId: "same-ticket", startDate: first.startDate, endDate: second.endDate,
+                                  dayCount: 2, chunks: [first, second])
+        var chunks: [Int] = []
+        enum Transport: Error { case unavailable }
+        let controller = SnapshotRunController { _, ticket, index in
+            XCTAssertEqual(ticket, plan.planId)
+            chunks.append(index)
+            if chunks == [0, 1] { throw Transport.unavailable }
+            let chunk = plan.chunks[index]
+            return SnapshotProgressReceipt(startDate: chunk.startDate, endDate: chunk.endDate,
+                                           dayCount: 1, rebuiltCount: 1, completedDays: index + 1, done: index == 1)
+        }
+        var completed = 0
+
+        controller.start(paths, plan: plan) { completed += 1 }
+        await waitForMaintenance { completed == 1 }
+        XCTAssertEqual(controller.run?.outcome, "partial")
+        XCTAssertEqual(controller.run?.nextChunk, 1)
+        XCTAssertTrue(controller.canRetry)
+
+        controller.retry(paths) { completed += 1 }
+        await waitForMaintenance { completed == 2 }
+        XCTAssertEqual(chunks, [0, 1, 1])
+        XCTAssertEqual(controller.run?.outcome, "succeeded")
+        XCTAssertEqual(controller.run?.rebuilt, 2)
+        XCTAssertFalse(controller.canRetry)
+    }
+
+    private func maintenanceTestPaths() throws -> LedgerPaths {
+        try XCTUnwrap(LedgerPaths(environment: [
+            "NESTSALDO_DATABASE_PATH": "/synthetic/maintenance.sqlite",
+            "NESTSALDO_SETTINGS_PATH": "/synthetic/maintenance.json",
+        ]))
+    }
+
+    private func marketJob(sequence: Int, outcome: String) throws -> MarketJob {
+        try JSONDecoder().decode(MarketJob.self, from: Data("""
+            {"jobId":"market","phase":"done","outcome":"\(outcome)","sequence":\(sequence),
+             "scope":{"scope":"repair_all"},"estimatedRequests":1,"completedRequests":0,"targetCount":1,
+             "completedTargets":0,"snapshotDaysPlanned":0,"snapshotDaysRebuilt":0,"committedBatches":0}
+            """.utf8))
+    }
+
+    @MainActor
+    private func waitForMaintenance(_ complete: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+        let deadline = ContinuousClock.now + .seconds(3)
+        while !complete(), ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(complete(), "Maintenance operation did not finish", file: file, line: line)
     }
 }

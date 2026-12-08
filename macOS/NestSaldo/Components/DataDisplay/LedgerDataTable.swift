@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 struct LedgerDataCell {
@@ -34,6 +33,12 @@ struct LedgerDataColumn<Row> {
     }
 }
 
+struct LedgerCompactColumns<Row> {
+    let title: LedgerDataColumn<Row>
+    let value: LedgerDataColumn<Row>
+    let detailsTitle: String
+}
+
 /// Native tabular presentation shared by financial reports and chart readouts.
 struct LedgerDataTable<Row: Identifiable>: View {
     let rows: [Row]
@@ -42,32 +47,21 @@ struct LedgerDataTable<Row: Identifiable>: View {
     let accessibilityID: String
     var rowIdentifier: ((Row) -> String)? = nil
     var openRow: ((Row) -> Void)? = nil
-    var columnDetailsTitle: String? = nil
+    var compactColumns: LedgerCompactColumns<Row>? = nil
 
     @State private var selectedID: Row.ID?
     @State private var wide = false
-    @State private var detailID: Row.ID?
-    @FocusState private var focusedRow: Row.ID?
-    @State private var measurement: TableMeasurement?
-    // Keep the scroller observation alive even if AppKit recycles the first cell.
-    @State private var scrollConfiguration = PageTableScrollConfiguration()
-
-    private var tableHeight: CGFloat {
-        let estimated = CGFloat(rows.count * 24 + 43)
-        guard let measurement, measurement.rowCount == rows.count else { return estimated }
-        return max(estimated, measurement.height)
-    }
+    @StateObject private var nativeTable = AppKitTableHost()
 
     private var selectedRow: Binding<Row.ID?> { selection ?? $selectedID }
 
     var body: some View {
-        let usesCompactRows = !wide && columnDetailsTitle != nil && columns.count >= 2
-            && columns.contains(where: \.wideOnly)
         let minimumWidth = columns.reduce(CGFloat.zero) { $0 + ($1.wideOnly ? 100 : 74) }
         let wideThreshold: CGFloat = max(590, minimumWidth + 48)
         Group {
-            if usesCompactRows, let title = columnDetailsTitle {
-                compactRows(detailsTitle: title)
+            if !wide, let compactColumns, columns.contains(where: \.wideOnly) {
+                LedgerCompactRows(rows: rows, columns: columns, compact: compactColumns, selectedRow: selectedRow,
+                                  accessibilityID: accessibilityID, rowIdentifier: rowIdentifier)
             } else {
                 table
             }
@@ -75,9 +69,6 @@ struct LedgerDataTable<Row: Identifiable>: View {
         .onGeometryChange(for: Bool.self) { [wideThreshold] geometry in
             geometry.size.width >= wideThreshold
         } action: { wide = $0 }
-        .onChange(of: usesCompactRows) {
-            if !usesCompactRows { detailID = nil }
-        }
         .accessibilityIdentifier(accessibilityID)
     }
 
@@ -92,85 +83,9 @@ struct LedgerDataTable<Row: Identifiable>: View {
         }
         .tableStyle(.inset)
         .alternatingRowBackgrounds(.enabled)
-        .frame(height: tableHeight)
+        .frame(height: nativeTable.height(rowCount: rows.count))
         .scrollBounceBehavior(.basedOnSize, axes: .vertical)
         .scrollIndicators(.hidden, axes: .vertical)
-    }
-
-    private func compactRows(detailsTitle: String) -> some View {
-        LazyVStack(spacing: 2) {
-            ForEach(rows.enumerated(), id: \.element.id) { index, row in
-                let item = columns[0].cell(row)
-                let amount = columns[1].cell(row)
-                let isSelected = selectedRow.wrappedValue == row.id
-                HStack(alignment: .top, spacing: 8) {
-                    columnDetails(row, title: detailsTitle, item: item.value)
-                    Button {
-                        selectedRow.wrappedValue = row.id
-                        focusedRow = row.id
-                    } label: {
-                        DetailFactRow(label: item.value) {
-                            Text(amount.value)
-                                .monospacedDigit()
-                                .fixedSize(horizontal: false, vertical: true)
-                                .financialValueTone(amount.tone)
-                                .help(amount.help ?? amount.value)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .focusable(interactions: .edit)
-                    .focused($focusedRow, equals: row.id)
-                    .onKeyPress(.return, phases: .down) { press in
-                        guard press.modifiers.isEmpty else { return .ignored }
-                        selectedRow.wrappedValue = row.id
-                        detailID = row.id
-                        return .handled
-                    }
-                    .accessibilityLabel(item.value)
-                    .accessibilityValue(amount.value)
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
-                    .accessibilityIdentifier(rowIdentifier?(row) ?? "")
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .themedSelection(isSelected)
-                .alternatingDataRow(index)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .contain)
-    }
-
-    private func columnDetails(_ row: Row, title: String, item: String) -> some View {
-        let values = columns.map { (title: $0.title, cell: $0.cell(row)) }
-        return Button {
-            detailID = row.id
-        } label: {
-            Label(title, systemImage: "info.circle").labelStyle(.iconOnly)
-        }
-        .buttonStyle(.borderless)
-        .help(title)
-        .accessibilityLabel(title + " · " + item)
-        .accessibilityIdentifier(accessibilityID + "-details-" + String(describing: row.id))
-        .popover(isPresented: Binding(get: { detailID == row.id }, set: { shown in
-            if !shown && detailID == row.id { detailID = nil }
-        })) {
-            VStack(alignment: .leading, spacing: 9) {
-                ForEach(Array(values.enumerated()), id: \.offset) { _, value in
-                    LabeledContent(value.title) {
-                        Text(value.cell.value)
-                            .multilineTextAlignment(.trailing)
-                            .textSelection(.enabled)
-                            .financialValueTone(value.cell.tone)
-                            .help(value.cell.help ?? value.cell.value)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
-            .padding(14)
-            .frame(width: 300)
-        }
     }
 
     @ViewBuilder
@@ -186,9 +101,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
             .background {
                 // The cell is hosted inside this table's AppKit scroll view.
                 if leading, row.id == rows.first?.id {
-                    PageScrollingTable(rowCount: rows.count, configuration: scrollConfiguration) { measured in
-                        if measurement != measured { measurement = measured }
-                    }
+                    nativeTable.probe(rowCount: rows.count)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                 }
@@ -210,87 +123,5 @@ struct LedgerDataTable<Row: Identifiable>: View {
         } else {
             text
         }
-    }
-}
-
-private struct TableMeasurement: Equatable {
-    let rowCount: Int
-    let height: CGFloat
-}
-
-// Native tables manage their own scroll indicators. Configure the inner view
-// directly and provide enough height for the rows and any horizontal scroller.
-private struct PageScrollingTable: NSViewRepresentable {
-    let rowCount: Int
-    let configuration: PageTableScrollConfiguration
-    let measure: (TableMeasurement) -> Void
-
-    func makeNSView(context: Context) -> Marker { Marker() }
-
-    func updateNSView(_ view: Marker, context: Context) {
-        view.rowCount = rowCount
-        view.configuration = configuration
-        view.measure = measure
-        view.scheduleConfiguration()
-    }
-
-    final class Marker: NSView {
-        var rowCount = 0
-        var configuration: PageTableScrollConfiguration?
-        var measure: ((TableMeasurement) -> Void)?
-        private var configurationScheduled = false
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            scheduleConfiguration()
-        }
-
-        override func layout() {
-            super.layout()
-            scheduleConfiguration()
-        }
-
-        func scheduleConfiguration() {
-            guard !configurationScheduled else { return }
-            configurationScheduled = true
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.configurationScheduled = false
-                self.configureTable()
-            }
-        }
-
-        private func configureTable() {
-            var ancestor = superview
-            while let view = ancestor, !(view is NSTableView) { ancestor = view.superview }
-            guard let table = ancestor as? NSTableView, let scroll = table.enclosingScrollView else { return }
-            configuration?.attach(to: scroll)
-            if scroll.verticalScrollElasticity != .none { scroll.verticalScrollElasticity = .none }
-            guard rowCount > 0, table.numberOfRows == rowCount else { return }
-
-            // The native document includes bottom padding beyond the last row.
-            let rowsHeight = max(table.rect(ofRow: rowCount - 1).maxY, table.bounds.height)
-            let header = max(table.headerView?.frame.height ?? 0, scroll.contentInsets.top)
-            let scrollerSpace = scroll.bounds.height - scroll.contentView.frame.height
-            let height = ceil(rowsHeight + header + scrollerSpace + scroll.contentInsets.bottom)
-            measure?(.init(rowCount: rowCount, height: height))
-        }
-    }
-}
-
-@MainActor
-private final class PageTableScrollConfiguration {
-    private weak var scrollView: NSScrollView?
-    private var verticalScrollerObservation: NSKeyValueObservation?
-
-    func attach(to scroll: NSScrollView) {
-        guard scrollView !== scroll else { return }
-        scrollView = scroll
-        // SwiftUI enables the native scroller again when it updates the selection.
-        // Undo that change in the same update so AppKit never draws the gutter.
-        verticalScrollerObservation = scroll.observe(\.hasVerticalScroller, options: [.new]) { scroll, change in
-            if change.newValue == true { scroll.hasVerticalScroller = false }
-        }
-        if scroll.hasVerticalScroller { scroll.hasVerticalScroller = false }
     }
 }

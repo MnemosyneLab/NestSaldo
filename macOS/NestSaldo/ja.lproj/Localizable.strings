@@ -354,6 +354,7 @@
 "catalog.directory.clearSearch" = "検索をクリア";
 "catalog.directory.searchHint" = "別の名前を入力するか、検索をクリアしてください。";
 "catalog.directory.details" = "詳細を見る";
+"catalog.viewDetails" = "詳細を見る";
 "catalog.directory.archiveTitle" = "この項目をアーカイブしますか？";
 "catalog.directory.archivePrompt" = "「%1$@」を有効な項目の一覧から非表示にします。アーカイブ済み項目を表示すると復元できます。";
 "catalog.directory.created" = "「%1$@」を追加しました。";
@@ -864,6 +865,7 @@
 "catalog.account.product.reviewTerms" = "変更後の契約条件を確認してください。";
 "catalog.account.lastRecordedAt" = "最終記録 %@";
 "catalog.account.filters" = "絞り込み";
+"catalog.pageFilter.title" = "絞り込み";
 "catalog.account.showArchived" = "アーカイブ済みの口座を表示";
 "catalog.account.clearFilters" = "絞り込みを解除";
 "catalog.account.all" = "すべて";
@@ -1030,10 +1032,15 @@
 "catalog.ledger.entry.date" = "取引日";
 "catalog.ledger.entry.time" = "取引時刻";
 "catalog.ledger.entry.preview" = "プレビュー";
+"catalog.shared.review.preview" = "プレビュー";
 "catalog.ledger.entry.previewTitle" = "記録内容を確認";
+"catalog.shared.review.title" = "記録内容を確認";
 "catalog.ledger.entry.edit" = "詳細に戻る";
+"catalog.shared.review.edit" = "詳細に戻る";
 "catalog.ledger.entry.confirm" = "記録を確定";
+"catalog.shared.review.confirm" = "記録を確定";
 "catalog.ledger.entry.retryConfirm" = "確定を再試行";
+"catalog.shared.review.retryConfirm" = "確定を再試行";
 "catalog.ledger.entry.invalidAmount" = "有効な金額を入力してください。";
 "catalog.ledger.entry.requiredAccount" = "口座を選択してください。";
 "catalog.ledger.entry.noEligibleAccounts" = "この記録に使える口座がありません。";
@@ -2308,8 +2315,11 @@
 "catalog.history.concentration.assets" = "個別資産別";
 "catalog.history.concentration.basis" = "評価済みの正の資産に占める割合 · %@";
 "catalog.history.concentration.missing" = "評価額を利用できない資産 %@ 件はデータ表に表示しています。";
+"catalog.history.concentration.missing.one" = "評価額を利用できない資産 %@ 件はデータ表に表示しています。";
 "catalog.history.concentration.provisional" = "%@ 件の資産の評価額が暫定です。";
+"catalog.history.concentration.provisional.one" = "%@ 件の資産の評価額が暫定です。";
 "catalog.history.concentration.zero" = "%@ 件の資産の評価額がゼロです。";
+"catalog.history.concentration.zero.one" = "%@ 件の資産の評価額がゼロです。";
 "catalog.history.concentration.negative" = "図に含まれない負の資産の合計 · %@";
 "catalog.history.concentration.noDetails" = "選択した日の資産明細を利用できません。";
 "catalog.history.concentration.empty" = "表示できる正の資産評価額がありません。";

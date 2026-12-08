@@ -5,6 +5,7 @@ extension EnvironmentValues {
     @Entry var mainPageHeader: MainPageHeader? = nil
     @Entry var compactPageActions = false
     @Entry var isPageAction = false
+    @Entry var listDetailPresentation = ListDetailPresentation.list
 }
 
 struct MainPageHeader {
@@ -67,8 +68,8 @@ enum ListDetailLayout {
 /// Keep the list mounted while inspecting an item so closing the detail
 /// restores the same list, including its filters and scroll position.
 struct ListDetailView<Items: View, Detail: View>: View {
+    @Environment(\.listDetailPresentation) private var presentation
     let layout: ListDetailLayout
-    let back: PageBackAction?
     let accessibilityID: String
     @ViewBuilder let items: (CGFloat) -> Items
     @ViewBuilder let detail: (Bool) -> Detail
@@ -76,8 +77,8 @@ struct ListDetailView<Items: View, Detail: View>: View {
     var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
-            let split = back != nil && width >= layout.splitWidth
-            let overlay = back != nil && !split
+            let split = presentation == .split
+            let overlay = presentation == .overlay
             let listWidth = split ? layout.listWidth(in: width) : width
             ZStack {
                 HStack(spacing: 0) {
@@ -106,6 +107,15 @@ struct ListDetailView<Items: View, Detail: View>: View {
     }
 }
 
+struct ListDetailListControls<Content: View>: View {
+    @Environment(\.listDetailPresentation) private var presentation
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if presentation != .overlay { content() }
+    }
+}
+
 struct AppliedPageFilter: Identifiable {
     let id: String
     let label: String
@@ -126,7 +136,7 @@ struct PageFilterButton: View {
     let action: () -> Void
 
     var body: some View {
-        let title = count == 0 ? strings.catalog("catalog.account.filters")
+        let title = count == 0 ? strings.catalog("catalog.pageFilter.title")
             : strings.catalog("catalog.pageFilter.active", strings.count(count))
         Button(action: action) {
             HStack(spacing: 4) {
@@ -159,6 +169,39 @@ struct PageFilterFormActions: View {
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("page-filter-apply")
         }
+    }
+}
+
+struct FilterPopover<Content: View>: View {
+    let strings: AppLocalization
+    let width: CGFloat
+    var scrollsWhenNeeded = true
+    var showsActions = true
+    let cancel: () -> Void
+    let apply: () -> Void
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if scrollsWhenNeeded {
+                ViewThatFits(in: .vertical) {
+                    fields
+                    ScrollView { fields }
+                }
+            } else {
+                fields
+            }
+            if showsActions {
+                Divider()
+                PageFilterFormActions(strings: strings, cancel: cancel, apply: apply)
+            }
+        }
+        .padding(14)
+        .frame(width: width)
+    }
+
+    private var fields: some View {
+        VStack(alignment: .leading, spacing: 11, content: content)
     }
 }
 
@@ -263,7 +306,6 @@ extension View {
 
 private struct MainPage<Content: View, Actions: View>: View {
     @Environment(\.mainPageHeader) private var header
-    @State private var contentWidth: CGFloat = MainPageLayout.maximumWidth
     @State private var titleOrigin: CGFloat = 0
     @State private var actionWidth: CGFloat = 0
 
@@ -274,26 +316,21 @@ private struct MainPage<Content: View, Actions: View>: View {
     let filters: [AppliedPageFilter]
     let clearFilters: () -> Void
 
-    private var visibleBack: PageBackAction? {
-        guard let back, contentWidth < (back.belowWidth ?? .infinity) else { return nil }
-        return back
-    }
-
-    private var showsPageActions: Bool {
-        (Actions.self != EmptyView.self || (visibleBack == nil && back?.splitCloseID != nil))
-            && visibleBack?.replacesPageActions != true
-    }
-
-    // At minimum width, AppKit can repeatedly invalidate hosted toolbar items
-    // while trying to fit the title between navigation and page actions.
-    private var titleInContent: Bool {
-        (header?.windowWidth ?? .infinity) < 600
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        GeometryReader { geometry in
+            page(contentWidth: geometry.size.width)
+        }
+    }
+
+    private func page(contentWidth: CGFloat) -> some View {
+        let presentation = ListDetailPresentation(hasDetail: back != nil, width: contentWidth, splitWidth: back?.belowWidth)
+        let visibleBack = presentation == .overlay ? back : nil
+        let showsPageActions = (Actions.self != EmptyView.self || (presentation == .split && back?.splitCloseID != nil))
+            && visibleBack?.replacesPageActions != true
+        let titleInContent = WindowToolbarMetrics.titleInContent(windowWidth: header?.windowWidth ?? .infinity)
+        return VStack(alignment: .leading, spacing: 0) {
             if titleInContent, let header {
-                titleView(header)
+                titleView(header, back: visibleBack)
                     .padding(.horizontal, MainPageLayout.inset)
                     .padding(.vertical, 6)
             }
@@ -305,7 +342,7 @@ private struct MainPage<Content: View, Actions: View>: View {
             }
             content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
+        .environment(\.listDetailPresentation, presentation)
         .toolbar {
             if let header {
                 ToolbarItem(placement: .navigation) { header.sidebar }
@@ -315,14 +352,14 @@ private struct MainPage<Content: View, Actions: View>: View {
                 }
                 if !titleInContent {
                     ToolbarItem(placement: .navigation) {
-                        toolbarTitle(header)
+                        toolbarTitle(header, back: visibleBack, showsPageActions: showsPageActions)
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }
                 if showsPageActions {
                     ToolbarSpacer(.flexible, placement: .automatic)
                     ToolbarItem(placement: .automatic) {
-                        pageActions
+                        pageActions(contentWidth: contentWidth, presentation: presentation)
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }
@@ -330,25 +367,21 @@ private struct MainPage<Content: View, Actions: View>: View {
         }
     }
 
-    private func toolbarTitle(_ header: MainPageHeader) -> some View {
-        let gap: CGFloat = 7
-        let leading = titleOrigin > 0 ? max(gap, header.contentLeading - titleOrigin) : gap
-        // The toolbar can overflow whole items. Limit this item first so
-        // compact controls stay available and the heading can truncate.
-        let available = header.windowWidth - titleOrigin - leading - (showsPageActions ? actionWidth : 0)
-        let width = max(32, available - 16)
-        return titleView(header)
-            .frame(maxWidth: width, alignment: .leading)
-            .padding(.leading, leading)
+    private func toolbarTitle(_ header: MainPageHeader, back: PageBackAction?, showsPageActions: Bool) -> some View {
+        let metrics = WindowToolbarMetrics.title(windowWidth: header.windowWidth, contentLeading: header.contentLeading,
+                                                 titleOrigin: titleOrigin, actionWidth: showsPageActions ? actionWidth : 0)
+        return titleView(header, back: back)
+            .frame(maxWidth: metrics.width, alignment: .leading)
+            .padding(.leading, metrics.leading)
             .fixedSize(horizontal: true, vertical: false)
             .background {
-                ToolbarPositionReader { titleOrigin = $0 }
+                WindowToolbarBridge { titleOrigin = $0 }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
     }
 
-    private func titleView(_ header: MainPageHeader) -> some View {
+    private func titleView(_ header: MainPageHeader, back: PageBackAction?) -> some View {
         HStack(spacing: 9) {
             Text(header.title)
                 .font(.title3.weight(.semibold))
@@ -359,7 +392,7 @@ private struct MainPage<Content: View, Actions: View>: View {
                 .allowsWindowActivationEvents(true)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("page-title")
-            if let visibleBack {
+            if let visibleBack = back {
                 Button(action: visibleBack.action) {
                     Label(visibleBack.title, systemImage: "chevron.backward").labelStyle(.iconOnly)
                 }
@@ -374,11 +407,11 @@ private struct MainPage<Content: View, Actions: View>: View {
         }
     }
 
-    private var pageActions: some View {
+    private func pageActions(contentWidth: CGFloat, presentation: ListDetailPresentation) -> some View {
         GlassEffectContainer(spacing: 7) {
             HStack(spacing: 7) {
                 actions
-                if let back, visibleBack == nil, let id = back.splitCloseID {
+                if let back, presentation == .split, let id = back.splitCloseID {
                     Button(action: back.action) {
                         PageActionLabel(title: back.title, symbol: "xmark", iconOnly: true)
                     }
@@ -399,41 +432,6 @@ private struct MainPage<Content: View, Actions: View>: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-actions")
-    }
-}
-
-private struct ToolbarPositionReader: NSViewRepresentable {
-    let update: (CGFloat) -> Void
-
-    func makeNSView(context: Context) -> PositionView { PositionView() }
-
-    func updateNSView(_ view: PositionView, context: Context) {
-        view.update = update
-        view.report()
-    }
-
-    class PositionView: NSView {
-        var update: ((CGFloat) -> Void)?
-        private var previous: CGFloat?
-
-        override func layout() {
-            super.layout()
-            report()
-        }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            report()
-        }
-
-        func report() {
-            guard window != nil else { return }
-            let origin = convert(bounds.origin, to: nil).x.rounded()
-            guard origin > 0, origin != previous else { return }
-            previous = origin
-            // Layout can run while SwiftUI is updating the hosted toolbar item.
-            DispatchQueue.main.async { [weak self] in self?.update?(origin) }
-        }
     }
 }
 

@@ -327,9 +327,8 @@ struct ReturnAnalysisContribution: View {
     }
 
     private func searchMatches(_ row: ReturnAnalysisContributionRow) -> Bool {
-        let terms = selection.search.split(whereSeparator: \.isWhitespace)
         let label = contributionName(row.key, label: row.label, group: selection.groupBy, catalog: catalog, strings: strings)
-        return terms.allSatisfy { label.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive], locale: strings.locale) != nil }
+        return SearchMatcher(selection.search, locale: strings.locale).matches([label])
     }
 
     private func open(_ row: ReturnAnalysisContributionRow) {

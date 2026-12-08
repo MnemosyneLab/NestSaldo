@@ -354,6 +354,7 @@
 "catalog.directory.clearSearch" = "Clear search";
 "catalog.directory.searchHint" = "Try another name or clear the search.";
 "catalog.directory.details" = "View details";
+"catalog.viewDetails" = "View details";
 "catalog.directory.archiveTitle" = "Archive this entry?";
 "catalog.directory.archivePrompt" = "“%1$@” will be hidden from active lists. You can restore it by showing archived entries.";
 "catalog.directory.created" = "Added “%1$@”.";
@@ -864,6 +865,7 @@
 "catalog.account.product.reviewTerms" = "Confirm the new contract terms.";
 "catalog.account.lastRecordedAt" = "Last recorded %@";
 "catalog.account.filters" = "Filters";
+"catalog.pageFilter.title" = "Filters";
 "catalog.account.showArchived" = "Show archived accounts";
 "catalog.account.clearFilters" = "Clear Filters";
 "catalog.account.all" = "All";
@@ -1030,10 +1032,15 @@
 "catalog.ledger.entry.date" = "Effective date";
 "catalog.ledger.entry.time" = "Effective time";
 "catalog.ledger.entry.preview" = "Preview";
+"catalog.shared.review.preview" = "Preview";
 "catalog.ledger.entry.previewTitle" = "Review Activity";
+"catalog.shared.review.title" = "Review Activity";
 "catalog.ledger.entry.edit" = "Back to details";
+"catalog.shared.review.edit" = "Back to details";
 "catalog.ledger.entry.confirm" = "Confirm Activity";
+"catalog.shared.review.confirm" = "Confirm Activity";
 "catalog.ledger.entry.retryConfirm" = "Retry confirmation";
+"catalog.shared.review.retryConfirm" = "Retry confirmation";
 "catalog.ledger.entry.invalidAmount" = "Enter a valid amount.";
 "catalog.ledger.entry.requiredAccount" = "Choose an account.";
 "catalog.ledger.entry.noEligibleAccounts" = "No eligible accounts are available for this activity.";
@@ -2311,8 +2318,11 @@
 "catalog.history.concentration.assets" = "By individual asset";
 "catalog.history.concentration.basis" = "Share of valued positive assets · %@";
 "catalog.history.concentration.missing" = "%@ assets without a usable valuation are listed in the data table.";
+"catalog.history.concentration.missing.one" = "%@ asset without a usable valuation is listed in the data table.";
 "catalog.history.concentration.provisional" = "%@ asset valuations are provisional.";
+"catalog.history.concentration.provisional.one" = "%@ asset valuation is provisional.";
 "catalog.history.concentration.zero" = "%@ assets have zero value.";
+"catalog.history.concentration.zero.one" = "%@ asset has zero value.";
 "catalog.history.concentration.negative" = "Signed negative assets outside the chart · %@";
 "catalog.history.concentration.noDetails" = "Asset details are unavailable for the selected date.";
 "catalog.history.concentration.empty" = "No positive asset values to plot.";

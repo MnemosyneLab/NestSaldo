@@ -39,6 +39,12 @@ extension AppLocalization {
 
 @MainActor
 final class AssetChangesNavigation: ObservableObject {
+    func captureVisit() -> NavigationVisit {
+        return NavigationVisit(.analysis(.assetChanges, self.query),
+            owner: self, snapshot: VisitSnapshot(self, \.query, \.mode, \.categoryType, \.metric, \.granularity,
+                                        \.scrollID, \.selectedShortcut, \.preservesReturnsRange))
+    }
+
     enum Mode: String, CaseIterable {
         case drivers, trend, categories, structure
     }
@@ -215,9 +221,7 @@ struct AssetChangesScreen: View {
     }
 
     @State private var contextError: Error?
-    @State private var report: AssetChangesSummary?
-    @State private var reportError: Error?
-    @State private var loaded: AssetChangesQuery?
+    @State private var reportRead = KeyedRead<AssetChangesQuery, Int, AssetChangesSummary>()
     @State private var revision = 0
     @State private var reportRevision = 0
     @State private var loadingContext = false
@@ -227,18 +231,24 @@ struct AssetChangesScreen: View {
     @State private var afterSheet: (() -> Void)?
 
     private var visibleReport: AssetChangesSummary? {
-        loaded == navigation.readyQuery ? report : nil
+        navigation.readyQuery.flatMap { reportRead.retainedValue(for: $0) }
     }
+
+    private var reportError: (any Error)? {
+        navigation.readyQuery.flatMap { reportRead.error(for: $0, revision: reportRevision) }
+    }
+
+    private var reportRequest: Request { .init(query: navigation.readyQuery, revision: reportRevision) }
 
     var body: some View {
         Group {
             if let paths {
                 content(paths)
                     .task(id: revision) { await loadContext(paths) }
-                    .task(id: Request(query: navigation.readyQuery, revision: reportRevision)) {
-                        await loadReport(paths, navigation.readyQuery)
+                    .task(id: reportRequest) {
+                        await loadReport(paths, reportRequest)
                     }
-                    .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in revision += 1 }
+                    .onLedgerInvalidation(paths, scope: .reports) { revision += 1 }
                     .sheet(isPresented: $filtersOpen) {
                         if let context = navigation.context {
                             AssetChangesFilters(query: $navigation.filterQuery, context: context, strings: strings,
@@ -369,25 +379,12 @@ struct AssetChangesScreen: View {
         return values.compactMap { $0 }.joined(separator: " · ")
     }
 
-    @ViewBuilder
     private func rangePicker(_ context: AssetChangesContext) -> some View {
-        if let dates = context.calendar,
-           let first = dates.day(context.originDate), let last = dates.day(context.lastClosedDate), first <= last {
-            let range = Binding<LedgerDayRange?> {
-                context.localRange(navigation.query.range)
-            } set: { range in
-                navigation.setRange(range.map { .init(from: dates.label($0.start), to: dates.label($0.end)) } ?? context.defaultRange)
-            }
-            let shortcuts: [LedgerDateRangePicker.Shortcut] = (context.presets ?? []).compactMap { preset in
-                guard let range = context.localRange(preset.range) else { return nil }
-                return .init(id: preset.key, title: strings.assetLabel("preset", preset.key, fallback: strings.assetPeriod(preset.range)),
-                             range: range, width: preset.width)
-            }
-            LedgerDateRangePicker(title: strings.asset("period"), selection: range, dates: dates, referenceDay: last,
+        ClosedLedgerPeriodControl(context: context, range: navigation.query.range, presets: context.presets ?? [],
                                   strings: strings, accessibilityID: "asset-changes-range",
-                                  allowedDays: first...last, maximumDays: context.maxDays, shortcuts: shortcuts,
-                                  selectedShortcut: $navigation.selectedShortcut)
-        }
+                                  selectedShortcut: $navigation.selectedShortcut, presetTitle: { preset in
+            strings.assetLabel("preset", preset.key, fallback: strings.assetPeriod(preset.range))
+        }, apply: { navigation.setRange($0 ?? context.defaultRange) })
     }
 
     private func summary(_ report: AssetChangesSummary, query: AssetChangesQuery, context: AssetChangesContext) -> some View {
@@ -760,17 +757,16 @@ struct AssetChangesScreen: View {
         }
     }
 
-    private func loadReport(_ paths: LedgerPaths, _ query: AssetChangesQuery?) async {
-        reportError = nil
-        guard let query else { return }
+    private func loadReport(_ paths: LedgerPaths, _ request: Request) async {
+        guard let query = request.query, request == reportRequest, !Task.isCancelled else { return }
+        let ticket = reportRead.begin(query, revision: request.revision, retainingValue: true)
         do {
-            let newReport = try await AssetChangesClient.summary(paths, query)
-            try Task.checkCancellation()
-            guard navigation.readyQuery == query else { return }
-            report = newReport
-            loaded = query
+            let result = try await AssetChangesClient.summary(paths, query)
+            guard !Task.isCancelled, request == reportRequest else { return }
+            reportRead.finish(ticket, value: result)
         } catch {
-            if !Task.isCancelled, navigation.readyQuery == query { reportError = error }
+            guard !Task.isCancelled, request == reportRequest else { return }
+            reportRead.fail(ticket, error: error)
         }
     }
 }

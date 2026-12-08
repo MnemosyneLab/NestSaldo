@@ -64,7 +64,6 @@ struct InvestmentEntryEditor: View {
         case operation, account, instrument, holding, destination, direction, quantity, amount, currency, fee, cost, date, time, note
     }
 
-    private enum Work: Equatable { case preview, confirm }
 
     private struct Draft: Equatable {
         var operation: InvestmentEntryOperation
@@ -97,11 +96,13 @@ struct InvestmentEntryEditor: View {
     @FocusState private var costFocused: Bool
     @FocusState private var confirmFocused: Bool
     @AccessibilityFocusState private var issueFocused: Bool
+    @State private var lifecycle = LedgerPlanLifecycle<LedgerPlan>()
+    private var plan: LedgerPlan? { lifecycle.plan }
+    private var work: LedgerPlanLifecycle<LedgerPlan>.Work? { lifecycle.work }
+    private var uncertain: Bool { lifecycle.confirmationUncertain }
+
     @State private var draft: Draft
-    @State private var work: Work?
-    @State private var plan: LedgerPlan?
     @State private var issue: Issue?
-    @State private var uncertain = false
 
     init(paths: LedgerPaths, options: LedgerFormContext, accountID: String? = nil, instrumentID: String? = nil,
          holdingID: String? = nil, suggestedOperation: InvestmentEntryOperation? = nil,
@@ -291,34 +292,21 @@ struct InvestmentEntryEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            Text(plan != nil ? strings.ledger("entry.previewTitle") :
-                correction == nil ? strings.investment("entry.title") : strings.ledger("entry.fix"))
-                .font(.title2.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-            Divider()
-            ScrollViewReader { proxy in
-                ScrollView {
-                    Group {
-                        if let plan { review(plan.preview) } else { form }
-                    }
-                    .padding(.vertical, 3)
-                    .padding(.trailing, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(maxHeight: 445)
-                .disabled(work != nil)
-                .onChange(of: issue) { _, issue in
-                    if let field = issue?.field { proxy.scrollTo(field, anchor: .center) }
-                }
+        EditorSheet(title: plan != nil ? strings.reviewAction(.title) :
+                    correction == nil ? strings.investment("entry.title") : strings.ledger("entry.fix"),
+                    issueField: issue?.field, busy: work != nil, dismissLocked: work != nil || uncertain,
+                    preferredWidth: 505, scrollHeight: 445) {
+            Group {
+                if let plan { review(plan.preview) } else { form }
             }
+            .padding(.vertical, 3)
+            .padding(.trailing, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } banner: {
             issueLabel(for: nil)
-            Divider()
+        } footer: {
             footer
         }
-        .padding(20)
-        .frame(minWidth: 390, idealWidth: 505, maxWidth: 550)
-        .interactiveDismissDisabled(work != nil || uncertain)
         .defaultFocus($focus, correction == nil ? .operation : draft.operation.choosesInstrument ? .account : .holding)
         .onAppear { completeSelection() }
         .onChange(of: draft) { _, _ in if work == nil { issue = nil } }
@@ -585,43 +573,14 @@ struct InvestmentEntryEditor: View {
 
     @ViewBuilder private func issueLabel(for field: Field?) -> some View {
         if let issue, issue.field == field {
-            Label(issue.message, systemImage: "exclamationmark.circle")
-                .font(.callout)
-                .foregroundStyle(.red)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("investment-entry-error")
-                .accessibilityFocused($issueFocused)
+            FormIssueBanner(message: issue.message, id: "investment-entry-error", focus: $issueFocused)
         }
     }
 
     private var footer: some View {
-        HStack {
-            Button(strings.catalog("catalog.cancel"), action: cancel)
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("investment-entry-cancel")
-                .disabled(work != nil || uncertain)
-            if plan != nil && !uncertain {
-                Button(strings.ledger("entry.edit"), action: back)
-                    .accessibilityIdentifier("investment-entry-back")
-                    .disabled(work != nil)
-            }
-            Spacer()
-            if work != nil { ProgressView().controlSize(.small) }
-            if plan == nil {
-                Button(strings.ledger("entry.preview"), action: preview)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("investment-entry-preview")
-                    .disabled(work != nil || operations.isEmpty || sourceAccounts.isEmpty)
-            } else {
-                Button(strings.ledger(uncertain ? "entry.retryConfirm" : "entry.confirm"), action: confirm)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .focused($confirmFocused)
-                    .accessibilityIdentifier("investment-entry-confirm")
-                    .disabled(work != nil)
-            }
-        }
+        ReviewFooter(strings: strings, id: "investment-entry", reviewing: plan != nil, busy: work != nil,
+                     uncertain: uncertain, canPreview: !operations.isEmpty && !sourceAccounts.isEmpty, confirmationFocus: $confirmFocused,
+                     cancel: cancel, edit: back, preview: preview, confirm: confirm)
     }
 
     private func review(_ preview: LedgerPreview) -> some View {
@@ -881,40 +840,37 @@ struct InvestmentEntryEditor: View {
         issue = nil
         guard var command = makeCommand() else { return }
         command.reconciliationLink = reconciliation
-        work = .preview
+        guard lifecycle.beginPreview() else { return }
         Task { @MainActor in
-            defer { work = nil }
             do {
                 let operation = reconciliation != nil ? "record_reconciliation" : (correction == nil ? "record" : "fix")
-                plan = try await LedgerClient.preview(paths, operation: operation,
+                let review = try await LedgerClient.preview(paths, operation: operation,
                                                       activityID: correction?.original.id, command: command)
+                lifecycle.finishPreview(review)
+            } catch {
+                lifecycle.finishPreview(nil)
+                showPreviewError(error)
             }
-            catch { showPreviewError(error) }
         }
     }
 
     private func confirm() {
-        guard work == nil, let plan else { return }
-        work = .confirm
+        guard let plan = lifecycle.beginConfirmation() else { return }
         issue = nil
         Task { @MainActor in
-            defer { work = nil }
             do {
                 let receipt = try await LedgerClient.confirm(paths, planID: plan.planId)
-                self.plan = nil
+                lifecycle.finishConfirmation()
                 didSave(receipt.activity.id)
                 dismiss()
             } catch {
-                if !uncertain && code(error) == "stale_preview" {
-                    self.plan = nil
+                let stale = code(error) == "stale_preview"
+                let recovered = lifecycle.rejectConfirmation(definitively: stale || error is LedgerFieldFailure)
+                if recovered {
                     discard(plan)
-                    show(strings.ledger("entry.stale"))
-                } else if !uncertain && error is LedgerFieldFailure {
-                    self.plan = nil
-                    discard(plan)
-                    showPreviewError(error)
+                    if stale { show(strings.ledger("entry.stale")) }
+                    else { showPreviewError(error) }
                 } else {
-                    uncertain = true
                     show(strings.ledger("entry.confirmError"))
                 }
             }
@@ -1007,8 +963,7 @@ struct InvestmentEntryEditor: View {
     }
 
     private func back() {
-        guard work == nil, !uncertain, let plan else { return }
-        self.plan = nil
+        guard let plan = lifecycle.abandon() else { return }
         issue = nil
         discard(plan)
     }

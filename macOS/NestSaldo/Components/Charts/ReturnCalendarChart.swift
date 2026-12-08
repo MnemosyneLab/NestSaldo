@@ -139,9 +139,9 @@ struct ReturnCalendarGrid: View {
     }
 
     static func monthLabel(_ id: String, strings: AppLocalization, includeYear: Bool = true) -> String {
-        guard let date = NetWorthTrend.date(id + "-01") else { return id }
+        guard let date = ChartCivilDay.date(id + "-01") else { return id }
         var style = Date.FormatStyle().month(.wide).locale(strings.locale)
-        style.timeZone = NetWorthTrend.civilTimeZone
+        style.timeZone = ChartCivilDay.timeZone
         return date.formatted(includeYear ? style.year() : style)
     }
 
@@ -156,12 +156,12 @@ struct ReturnCalendarGrid: View {
     }
 
     private func monthGrid(_ monthID: String) -> some View {
-        var calendar = NetWorthTrend.civilCalendar
+        var calendar = ChartCivilDay.calendar
         calendar.locale = strings.locale
         let first = weekStart.map { $0 == "sunday" ? 1 : 2 } ?? calendar.firstWeekday
         let weekdays = calendar.shortStandaloneWeekdaySymbols
         let columns = Array(repeating: GridItem(.flexible(minimum: 0), spacing: 4), count: 7)
-        let civil = LedgerCalendar(timeZone: NetWorthTrend.civilTimeZone)
+        let civil = LedgerCalendar(timeZone: ChartCivilDay.timeZone)
         let month = civil.day(monthID + "-01")
         let days = month.flatMap { calendar.range(of: .day, in: .month, for: $0)?.count } ?? 0
         let leading = month.map { (calendar.component(.weekday, from: $0) - first + 7) % 7 } ?? 0

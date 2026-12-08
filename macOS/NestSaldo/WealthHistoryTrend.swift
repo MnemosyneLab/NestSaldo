@@ -82,7 +82,7 @@ struct WealthHistoryTrend<RangeControl: View>: View {
     }
 
     private var dateDomain: ClosedRange<Date>? {
-        guard let from = NetWorthTrend.date(series.from), let to = NetWorthTrend.date(series.to), from <= to else {
+        guard let from = ChartCivilDay.date(series.from), let to = ChartCivilDay.date(series.to), from <= to else {
             return nil
         }
         return from...(from == to ? to.addingTimeInterval(86_400) : to)
@@ -107,13 +107,13 @@ struct WealthHistoryTrend<RangeControl: View>: View {
         var segment = 0
         var previousVerifiedDate: Date?
         return days.compactMap { day in
-            guard let date = NetWorthTrend.date(day.id) else {
+            guard let date = ChartCivilDay.date(day.id) else {
                 previousVerifiedDate = nil
                 return nil
             }
             let row = day.chartRow
             let isVerified = row.state == .verified && row.coordinate != nil
-            let nextVerifiedDate = previousVerifiedDate.flatMap { NetWorthTrend.civilCalendar.date(byAdding: .day, value: 1, to: $0) }
+            let nextVerifiedDate = previousVerifiedDate.flatMap { ChartCivilDay.calendar.date(byAdding: .day, value: 1, to: $0) }
             if nextVerifiedDate != date || !metric.connects(day.point) { segment += 1 }
             previousVerifiedDate = isVerified ? date : nil
             return DailyChartPoint(date: date, row: row, segment: segment)

@@ -12,7 +12,6 @@ struct AssetStructureView: View {
 
     @State private var display = Display.amount
     @State private var selected: String?
-    @State private var hover: ChartHover?
     @State private var result: AssetStructureData?
     @State private var captured: Request?
     @State private var failure: Request?
@@ -49,7 +48,6 @@ struct AssetStructureView: View {
             }
         }
         .task(id: request) { await load(request) }
-        .onChange(of: display) { hover = nil }
         .accessibilityIdentifier("asset-structure")
     }
 
@@ -74,7 +72,9 @@ struct AssetStructureView: View {
             if stack.bands.isEmpty {
                 Text(copy("empty")).foregroundStyle(.secondary).padding(.vertical, 18)
             } else {
-                plot(data.points, stack: stack, currency: data.currency, active: active)
+                AssetStructurePlot(points: data.points, stack: stack, currency: data.currency, range: query.range,
+                                   activeID: active?.id, percentage: display == .percent, strings: strings,
+                                   selected: $selected, detail: { detail($0, currency: data.currency) })
                 legend(stack.categories)
                 if data.points.contains(where: { $0.quality == "provisional" }) {
                     Label(strings.asset("trendEstimateLegend"), systemImage: "diamond.fill")
@@ -84,94 +84,6 @@ struct AssetStructureView: View {
             if let active { sampleDetail(active, data: data) }
             if !data.points.isEmpty { samplesTable(data) }
         }
-    }
-
-    private func plot(_ points: [AssetStructureData.Point], stack: AssetStructureStack, currency: String,
-                      active: AssetStructureData.Point?) -> some View {
-        let start = NetWorthTrend.date(query.from)
-        let end = NetWorthTrend.date(query.to)
-        let dates = points.compactMap { point in NetWorthTrend.date(point.date).map { (point.period, $0) } }
-        let byID = Dictionary(uniqueKeysWithValues: dates)
-        let selectedDate = hover.flatMap { byID[$0.detail.id] } ?? active.flatMap { byID[$0.id] }
-        let tops = Dictionary(stack.bands.map { ($0.period, $0.upper) }, uniquingKeysWith: max)
-        let maximum = tops.values.max() ?? 0
-        let upper = display == .percent ? 102.0 : max(0.0001, maximum * 1.04)
-        let yTitle = display == .percent ? copy("percent") : currency
-        let xTitle = strings.text(.chartDate)
-        return Group {
-            if let start, let end {
-                let padding: TimeInterval = start == end ? 43_200 : 10_800
-                let domain = start.addingTimeInterval(-padding)...end.addingTimeInterval(padding)
-                Chart {
-                    ForEach(stack.bands) { band in
-                        if let date = byID[band.period] {
-                            let tint = palette.categorySeries(AllocationClassStyle.index(band.key))
-                            if stack.singleSampleRuns.contains(band.run) {
-                                BarMark(x: .value(xTitle, date), yStart: .value(yTitle, band.lower),
-                                        yEnd: .value(yTitle, band.upper), width: .fixed(9))
-                                    .foregroundStyle(tint.opacity(0.72))
-                            } else {
-                                AreaMark(x: .value(xTitle, date), yStart: .value(yTitle, band.lower),
-                                         yEnd: .value(yTitle, band.upper), series: .value(strings.text(.chartSegment), band.series))
-                                    .foregroundStyle(tint.opacity(0.72))
-                                    .interpolationMethod(.linear)
-                            }
-                        }
-                    }
-                    ForEach(points.filter { $0.quality == "provisional" }) { point in
-                        if let date = byID[point.id], let top = tops[point.id] {
-                            PointMark(x: .value(xTitle, date), y: .value(yTitle, top))
-                                .symbol(.diamond).symbolSize(35).foregroundStyle(palette.chartTone(.warning))
-                        }
-                    }
-                    if let selectedDate {
-                        RuleMark(x: .value(xTitle, selectedDate))
-                            .foregroundStyle(palette.selectionOutline)
-                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                    }
-                }
-                .chartXScale(domain: domain)
-                .chartYScale(domain: 0...upper)
-                .chartXAxis {
-                    AxisMarks(values: NetWorthTrend.axisDates(in: start...end, maximumCount: 4)) { mark in
-                        AxisGridLine().foregroundStyle(palette.chartGrid)
-                        AxisValueLabel {
-                            if let date = mark.as(Date.self) {
-                                Text(strings.civilDate(LedgerCalendar(timeZone: NetWorthTrend.civilTimeZone).label(date)))
-                                    .foregroundStyle(palette.chartText)
-                            }
-                        }
-                    }
-                }
-                .chartYAxis {
-                    AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { mark in
-                        AxisGridLine().foregroundStyle(palette.chartGrid)
-                        AxisValueLabel {
-                            if let value = mark.as(Double.self) {
-                                Text(MoneyText.axis(value, strings: strings, percentage: display == .percent))
-                                    .foregroundStyle(palette.chartText).monospacedDigit()
-                            }
-                        }
-                    }
-                }
-                .chartPlotInteractions(hover: $hover, detail: { proxy, location in
-                    sample(at: proxy.value(atX: location.x, as: Date.self), points: points, dates: dates)
-                        .map { detail($0, currency: currency) }
-                }) { proxy, location in
-                    selected = sample(at: proxy.value(atX: location.x, as: Date.self), points: points, dates: dates)?.id
-                }
-                .environment(\.timeZone, NetWorthTrend.civilTimeZone)
-                .frame(height: 245)
-                .accessibilityHidden(true)
-            }
-        }
-    }
-
-    private func sample(at date: Date?, points: [AssetStructureData.Point], dates: [(String, Date)]) -> AssetStructureData.Point? {
-        guard let date, let closest = dates.min(by: {
-            abs($0.1.timeIntervalSince(date)) < abs($1.1.timeIntervalSince(date))
-        }) else { return nil }
-        return points.first { $0.id == closest.0 }
     }
 
     private func legend(_ keys: [String]) -> some View {
@@ -249,7 +161,6 @@ struct AssetStructureView: View {
     private func copy(_ key: String) -> String { strings.asset("structure." + key) }
 
     private func load(_ request: Request) async {
-        hover = nil
         selected = nil
         do {
             let value = try await AssetChangesClient.structure(request.paths, request.query)
@@ -260,5 +171,117 @@ struct AssetStructureView: View {
         } catch {
             if !Task.isCancelled, self.request == request { failure = request }
         }
+    }
+}
+
+private struct AssetStructurePlot: View {
+    let points: [AssetStructureData.Point]
+    let stack: AssetStructureStack
+    let currency: String
+    let range: WealthHistoryRange
+    let activeID: String?
+    let percentage: Bool
+    let strings: AppLocalization
+    @Binding var selected: String?
+    let detail: (AssetStructureData.Point) -> ChartHoverDetail
+
+    @Environment(\.themePalette) private var palette
+    @State private var hover: ChartHover?
+    private let byID: [String: Date]
+    private let hitIndex: ChartDateIndex<AssetStructureData.Point>
+
+    init(points: [AssetStructureData.Point], stack: AssetStructureStack, currency: String, range: WealthHistoryRange,
+         activeID: String?, percentage: Bool, strings: AppLocalization, selected: Binding<String?>,
+         detail: @escaping (AssetStructureData.Point) -> ChartHoverDetail) {
+        self.points = points
+        self.stack = stack
+        self.currency = currency
+        self.range = range
+        self.activeID = activeID
+        self.percentage = percentage
+        self.strings = strings
+        self.detail = detail
+        _selected = selected
+        let dated = points.compactMap { point in ChartCivilDay.date(point.date).map { ($0, point) } }
+        byID = Dictionary(dated.map { ($0.1.id, $0.0) }, uniquingKeysWith: { first, _ in first })
+        hitIndex = ChartDateIndex(dated)
+    }
+
+    var body: some View {
+        let start = ChartCivilDay.date(range.from)
+        let end = ChartCivilDay.date(range.to)
+        let selectedDate = hover.flatMap { byID[$0.detail.id] } ?? activeID.flatMap { byID[$0] }
+        let tops = Dictionary(stack.bands.map { ($0.period, $0.upper) }, uniquingKeysWith: max)
+        let maximum = tops.values.max() ?? 0
+        let upper = percentage ? 102.0 : max(0.0001, maximum * 1.04)
+        let yTitle = percentage ? strings.asset("structure.percent") : currency
+        let xTitle = strings.text(.chartDate)
+        Group {
+            if let start, let end {
+                let padding: TimeInterval = start == end ? 43_200 : 10_800
+                let domain = start.addingTimeInterval(-padding)...end.addingTimeInterval(padding)
+                Chart {
+                    ForEach(stack.bands) { band in
+                        if let date = byID[band.period] {
+                            let tint = palette.categorySeries(AllocationClassStyle.index(band.key))
+                            if stack.singleSampleRuns.contains(band.run) {
+                                BarMark(x: .value(xTitle, date), yStart: .value(yTitle, band.lower),
+                                        yEnd: .value(yTitle, band.upper), width: .fixed(9))
+                                    .foregroundStyle(tint.opacity(0.72))
+                            } else {
+                                AreaMark(x: .value(xTitle, date), yStart: .value(yTitle, band.lower),
+                                         yEnd: .value(yTitle, band.upper), series: .value(strings.text(.chartSegment), band.series))
+                                    .foregroundStyle(tint.opacity(0.72))
+                                    .interpolationMethod(.linear)
+                            }
+                        }
+                    }
+                    ForEach(points.filter { $0.quality == "provisional" }) { point in
+                        if let date = byID[point.id], let top = tops[point.id] {
+                            PointMark(x: .value(xTitle, date), y: .value(yTitle, top))
+                                .symbol(.diamond).symbolSize(35).foregroundStyle(palette.chartTone(.warning))
+                        }
+                    }
+                    if let selectedDate {
+                        RuleMark(x: .value(xTitle, selectedDate))
+                            .foregroundStyle(palette.selectionOutline)
+                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    }
+                }
+                .chartXScale(domain: domain)
+                .chartYScale(domain: 0...upper)
+                .chartXAxis {
+                    AxisMarks(values: ChartCivilDay.axisDates(in: start...end, maximumCount: 4)) { mark in
+                        AxisGridLine().foregroundStyle(palette.chartGrid)
+                        AxisValueLabel {
+                            if let date = mark.as(Date.self) {
+                                Text(strings.civilDate(LedgerCalendar(timeZone: ChartCivilDay.timeZone).label(date)))
+                                    .foregroundStyle(palette.chartText)
+                            }
+                        }
+                    }
+                }
+                .chartYAxis {
+                    AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { mark in
+                        AxisGridLine().foregroundStyle(palette.chartGrid)
+                        AxisValueLabel {
+                            if let value = mark.as(Double.self) {
+                                Text(MoneyText.axis(value, strings: strings, percentage: percentage))
+                                    .foregroundStyle(palette.chartText).monospacedDigit()
+                            }
+                        }
+                    }
+                }
+                .chartPlotInteractions(hover: $hover, detail: { proxy, location in
+                    proxy.value(atX: location.x, as: Date.self).flatMap { hitIndex.nearest(to: $0)?.value }.map(detail)
+                }) { proxy, location in
+                    selected = proxy.value(atX: location.x, as: Date.self).flatMap { hitIndex.nearest(to: $0)?.value.id }
+                }
+                .environment(\.timeZone, ChartCivilDay.timeZone)
+                .frame(height: 245)
+                .accessibilityHidden(true)
+            }
+        }
+        .onChange(of: percentage) { hover = nil }
     }
 }

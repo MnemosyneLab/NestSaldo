@@ -1,6 +1,21 @@
 import Foundation
 import SwiftUI
 
+struct Money: Decodable, Equatable, Sendable {
+    let amount: String
+    let currency: String
+
+    var exactDescription: String { amount + " " + currency }
+
+    func display(_ strings: AppLocalization, style: MoneyText.Style = .full, signed: Bool = false) -> String {
+        MoneyText.format(amount, currency: currency, strings: strings, style: style, signed: signed)
+    }
+
+    func signedAccountValue(liability: Bool) -> Money {
+        Money(amount: MoneyText.signedAccountValue(amount, liability: liability), currency: currency)
+    }
+}
+
 extension Font {
     static func financialAmount(_ style: TextStyle) -> Font {
         .system(style, design: .serif, weight: .semibold).monospacedDigit()

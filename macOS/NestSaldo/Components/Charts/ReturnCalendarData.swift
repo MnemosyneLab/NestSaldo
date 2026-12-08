@@ -50,14 +50,14 @@ struct ReturnCalendarYear {
         let days: [String: ReturnCalendarValue]
 
         func dayIDs() -> [String] {
-            guard let first = NetWorthTrend.date(id + "-01"),
-                  let days = NetWorthTrend.civilCalendar.range(of: .day, in: .month, for: first) else { return [] }
+            guard let first = ChartCivilDay.date(id + "-01"),
+                  let days = ChartCivilDay.calendar.range(of: .day, in: .month, for: first) else { return [] }
             return days.map { id + String(format: "-%02d", $0) }
         }
 
         func leadingSpaces(firstWeekday: Int) -> Int {
-            guard let date = NetWorthTrend.date(id + "-01") else { return 0 }
-            return (NetWorthTrend.civilCalendar.component(.weekday, from: date) - firstWeekday + 7) % 7
+            guard let date = ChartCivilDay.date(id + "-01") else { return 0 }
+            return (ChartCivilDay.calendar.component(.weekday, from: date) - firstWeekday + 7) % 7
         }
     }
 
