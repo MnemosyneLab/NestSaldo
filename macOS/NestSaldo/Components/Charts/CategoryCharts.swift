@@ -158,13 +158,13 @@ struct CategoryDonutChart: View {
             if plot.slices.isEmpty {
                 ContentUnavailableView(strings.catalog("catalog.charts.noSlices"), systemImage: "chart.pie")
             } else if usesSideBySide {
-                let donutSize: CGFloat = 204
-                let maxLegend = max(180, containerWidth - donutSize - 24)
-                let legendWidth = min(maxLegend, min(340, max(240, containerWidth * 0.40)))
+                let donutSize = min(236, max(204, containerWidth * 0.27))
+                let maxLegend = max(180, containerWidth - donutSize - 32)
+                let legendWidth = min(maxLegend, min(320, max(236, containerWidth * 0.36)))
                 let remaining = max(0, containerWidth - donutSize - legendWidth)
-                let spacing = min(64, max(24, remaining * 0.22))
+                let spacing = min(136, max(32, remaining * 0.38))
                 HStack(alignment: .center, spacing: spacing) {
-                    sectors(plot.slices)
+                    sectors(plot.slices, size: donutSize)
                         .frame(width: donutSize, height: donutSize)
                     VStack(alignment: .leading, spacing: 6) {
                         sideBySideLegend(plot.slices)
@@ -191,7 +191,7 @@ struct CategoryDonutChart: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { containerWidth = $0 }
     }
 
-    private func sectors(_ slices: [Slice]) -> some View {
+    private func sectors(_ slices: [Slice], size: CGFloat = 204) -> some View {
         let total = slices.reduce(0) { $0 + $1.sectorSize }
         let focused = focusedSlice(in: slices)
         return Chart(Array(slices.enumerated()), id: \.element.id) { index, slice in
@@ -206,20 +206,20 @@ struct CategoryDonutChart: View {
                 .accessibilityValue(CategoryChartStyle.valueLabel(slice.row, strings: strings,
                                                                    showsProvisional: showsProvisionalQuality))
         }
-        .frame(height: 204)
+        .frame(height: size)
         .chartBackground { proxy in
             GeometryReader { geometry in
                 if let plot = proxy.plotFrame, let focused {
                     let bounds = geometry[plot]
-                    let innerWidth = min(116, max(72, min(bounds.width, bounds.height) * 0.50))
+                    let innerWidth = min(124, max(72, min(bounds.width, bounds.height) * 0.50))
                     VStack(spacing: 2) {
                         Text(focused.row.label)
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                        if let share = focused.row.shareRatio {
-                            Text(MoneyText.ratio(share, strings: strings))
-                                .font(.financialAmount(size: 20, weight: .semibold))
+                        if let share = focused.row.shareText(strings) {
+                            Text(share)
+                                .font(.financialAmount(size: size >= 224 ? 22 : 20, weight: .semibold))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
                         }
@@ -240,7 +240,7 @@ struct CategoryDonutChart: View {
         .chartPlotInteractions(hover: $hover, detail: { proxy, location in
             guard let slice = slice(at: location, proxy: proxy, in: slices, total: total) else { return nil }
             let row = slice.row
-            let share = row.shareRatio.map { MoneyText.ratio($0, strings: strings) }
+            let share = row.shareText(strings)
             return .init(id: row.id, title: row.label,
                          lines: [row.hoverValue(strings), share,
                                  row.qualityText(strings, showsProvisional: showsProvisionalQuality)].compactMap { $0 })
@@ -266,7 +266,7 @@ struct CategoryDonutChart: View {
                 selection = selection == slice.id ? nil : slice.id
             } label: {
                 VStack(alignment: .leading, spacing: 5) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    HStack(alignment: .center, spacing: 8) {
                         Circle()
                             .fill(palette.donutSeries(index))
                             .frame(width: 8, height: 8)
@@ -284,8 +284,8 @@ struct CategoryDonutChart: View {
                                 .monospacedDigit()
                         }
                         Spacer(minLength: 12)
-                        if let share = slice.row.shareRatio {
-                            Text(MoneyText.ratio(share, strings: strings))
+                        if let share = slice.row.shareText(strings) {
+                            Text(share)
                                 .font(.callout.weight(.semibold).monospacedDigit())
                                 .foregroundStyle(.primary)
                                 .fixedSize()
@@ -339,9 +339,9 @@ struct CategoryDonutChart: View {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(slice.row.label)
                                 .lineLimit(1)
-                            if let share = slice.row.shareRatio {
+                            if let share = slice.row.shareText(strings) {
                                 Spacer(minLength: 4)
-                                Text(MoneyText.ratio(share, strings: strings))
+                                Text(share)
                                     .font(.caption.monospacedDigit().weight(.medium))
                                     .foregroundStyle(.secondary)
                                     .fixedSize()
@@ -373,7 +373,7 @@ struct CategoryDonutChart: View {
     }
 
     private func legendDetail(_ row: FinancialChartRow) -> String {
-        let share = row.shareRatio.map { MoneyText.ratio($0, strings: strings) }
+        let share = row.shareText(strings)
         return [row.amount?.exactDescription, share, row.qualityText(strings, showsProvisional: showsProvisionalQuality)]
             .compactMap { $0 }.joined(separator: " · ")
     }

@@ -148,7 +148,7 @@ struct CompositionTable: View {
     private func accessibleValues(_ row: FinancialChartRow) -> String {
         let strings = data.strings
         let amount = row.amount?.display(strings) ?? strings.text(.unavailable)
-        let share = row.shareRatio == nil ? strings.text(.unavailable) : data.share(row)
+        let share = row.shareText(strings) ?? strings.text(.unavailable)
         return [strings.text(.labeledValue, data.headings[1], amount),
                 strings.text(.labeledValue, data.headings[2], share),
                 data.quality(row)].compactMap { $0 }.joined(separator: " · ")
