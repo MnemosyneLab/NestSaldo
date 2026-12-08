@@ -41,7 +41,7 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 		return Evidence{}, fmt.Errorf("an absolute path to a new QA directory is required")
 	}
 	switch scenario {
-	case "complete", "partial", "composition", "asset-chart-layout", "empty", "accounts-empty", "activity-page", "activity-funding", "ledger-liability", "reconciliation", "investment-trades",
+	case "complete", "partial", "composition", "asset-chart-layout", "empty", "accounts-empty", "activity-page", "activity-scroll", "activity-funding", "ledger-liability", "reconciliation", "investment-trades",
 		"maintenance-manual", "maintenance-blocked", "maintenance-snapshot", "maintenance-scroll", "wealth-boundary", "asset-changes", "asset-changes-balanced", "asset-changes-compact":
 	default:
 		return Evidence{}, fmt.Errorf("unknown native QA scenario %q", scenario)
@@ -94,7 +94,7 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 		}); err != nil {
 			return Evidence{}, err
 		}
-	case "complete", "partial", "composition", "asset-chart-layout", "activity-page", "activity-funding", "investment-trades",
+	case "complete", "partial", "composition", "asset-chart-layout", "activity-page", "activity-scroll", "activity-funding", "investment-trades",
 		"maintenance-manual", "maintenance-blocked", "maintenance-snapshot", "maintenance-scroll":
 		if err := populate(ctx, app, scenario, now); err != nil {
 			return Evidence{}, err
@@ -349,6 +349,25 @@ func populate(ctx context.Context, app *application.Service, scenario string, no
 			if _, err := app.RecordChange(ctx, domain.MoneyAddedInput{
 				HouseholdID: initial.Household.ID, AccountID: bankAccount, Amount: amount, Reason: domain.ReasonContribution,
 				EffectiveAt: at.Add(time.Duration(index) * time.Second), Note: &note,
+			}); err != nil {
+				return err
+			}
+		}
+	}
+	if scenario == "activity-scroll" {
+		amount, err := domain.ParseMoney("0.01", "CNY")
+		if err != nil {
+			return err
+		}
+		for index := range 150 {
+			at := day.AddDate(0, 0, -1-index/15).Add(14*time.Hour + time.Duration(index%15)*time.Minute)
+			note := fmt.Sprintf("Synthetic scroll deposit %03d", index+1)
+			if index%3 != 0 {
+				note += " with a transaction note that wraps when the activity list shares the window with a detail pane."
+			}
+			if _, err := app.RecordChange(ctx, domain.MoneyAddedInput{
+				HouseholdID: initial.Household.ID, AccountID: bankAccount, Amount: amount, Reason: domain.ReasonContribution,
+				EffectiveAt: at, Note: &note,
 			}); err != nil {
 				return err
 			}

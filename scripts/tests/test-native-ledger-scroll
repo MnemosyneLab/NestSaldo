@@ -1,0 +1,42 @@
+#!/bin/bash
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+process="$root/scripts/qa/native-overview-qa-process.swift"
+if [[ -z "${NESTSALDO_QA_RUN_OWNER:-}" ]]; then exec "$process" lock "$0" "$@"; fi
+fixture="${1:?usage: test-native-ledger-scroll ACTIVITY_SCROLL_FIXTURE [DERIVED_DATA_DIR]}"
+derived="${2:-$root/.build/native-overview}"
+app="$derived/Build/Products/Debug/NestSaldo QA.app"
+
+if [[ -d "$app" ]]; then "$process" idle "$app"; fi
+export GO_EXECUTABLE="${GO_EXECUTABLE:-$(command -v go)}"
+export GOCACHE="${GOCACHE:-$root/.build/go-cache}" GOMODCACHE="${GOMODCACHE:-$root/.build/go-mod}"
+xcodebuild -quiet -project "$root/macOS/NestSaldo.xcodeproj" -scheme "NestSaldo QA" \
+    -configuration Debug -destination "platform=macOS,arch=arm64" -derivedDataPath "$derived" build
+"$process" idle "$app"
+codesign --verify --strict "$app"
+swiftc "$root/scripts/qa/check-native-ledger-scroll.swift" -o "$derived/ledger-scroll-check"
+
+domain=com.mnemosynelab.nestsaldo.qa
+key=AppleShowScrollBars
+if previous=$(defaults read "$domain" "$key" 2>/dev/null); then
+    [[ "$(defaults read-type "$domain" "$key")" == "Type is string" ]]
+    restore=true
+else
+    restore=false
+fi
+finish() {
+    local status=$?
+    trap - EXIT INT TERM HUP
+    "$process" clean "$app" || status=1
+    if "$restore"; then defaults write "$domain" "$key" -string "$previous" || status=1
+    else defaults delete "$domain" "$key" || status=1; fi
+    exit "$status"
+}
+trap finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+defaults write "$domain" "$key" -string Always
+NESTSALDO_QA_LANGUAGE=zh-Hans "$root/scripts/qa/launch-native-overview-qa" "$app" "$fixture" light normal
+"$derived/ledger-scroll-check" "$app"

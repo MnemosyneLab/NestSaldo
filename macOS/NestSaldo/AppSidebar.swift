@@ -552,9 +552,15 @@ struct AppSidebar: View {
                                             \.filter, \.groupByInstitution, \.openedDirectly, \.detailScrollID, \.cashHistoryOpen))
         case .transactions:
             let state = ledgerNavigation
-            return NavigationVisit(.ledger(state.showDetail ? state.selection : nil, state.accountID, state.instrumentID, state.range, state.activityKinds),
-                restore: navigationSnapshot(state, \.selection, \.showDetail, \.accountID, \.instrumentID,
-                                            \.scrollID, \.activityKinds, \.range))
+            let scrollID = state.scrollID
+            let loadedPage = state.loadedActivityPage
+            let restore = navigationSnapshot(state, \.selection, \.showDetail, \.accountID, \.instrumentID,
+                                             \.activityKinds, \.range)
+            return NavigationVisit(.ledger(state.showDetail ? state.selection : nil, state.accountID, state.instrumentID, state.range, state.activityKinds)) {
+                restore()
+                state.loadedActivityPage = loadedPage
+                state.requestScroll(to: scrollID)
+            }
         case .investments:
             let state = investmentNavigation
             return NavigationVisit(.investment(state.selectedID, state.accountID, state.viewTab),

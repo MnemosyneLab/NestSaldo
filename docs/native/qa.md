@@ -68,6 +68,25 @@ window. It compares the actual accessibility frames of the four-column
 header, transaction row and detail pane. This case requires a graphical
 session with at least 1450 points of usable display width.
 
+To check that hovering over the sidebar leaves a scrolled Ledger Activity
+list in place, seed three pages of transactions with notes of varying length.
+Run this from a terminal with Accessibility permission in a graphical macOS
+session that fits the 1442 × 867 point test window.
+
+```sh
+export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+mkdir -p .local/ledger-scroll
+qa_run="$(mktemp -d "$PWD/.local/ledger-scroll/run.XXXXXX")"
+(cd backend && GOWORK=off go run -mod=readonly ./cmd/native-overview-qa-seed \
+  -dir "$qa_run/activity-scroll" -scenario activity-scroll) > "$qa_run/fixture.json"
+scripts/tests/test-native-ledger-scroll "$qa_run/activity-scroll"
+```
+
+The check loads older pages, scrolls to an earlier date, opens a transaction
+and moves the pointer over sidebar buttons without clicking or scrolling.
+It checks the first visible row, measured row position and scroll bar value
+after each move and verifies the columns stay inside the list pane.
+
 ## Isolated component tests
 
 The native UI runner selects one synthetic fixture per test in Debug QA builds.
