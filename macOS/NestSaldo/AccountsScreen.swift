@@ -589,7 +589,6 @@ struct AccountsScreen: View {
                     Text(note).textSelection(.enabled)
                 }
             }
-            .frame(maxWidth: MainPageLayout.factsWidth, alignment: .leading)
         }
         .id("account-info")
     }
@@ -640,7 +639,6 @@ struct AccountsScreen: View {
                         .accessibilityIdentifier("account-value-date")
                 }
             }
-            .frame(maxWidth: MainPageLayout.factsWidth, alignment: .leading)
         }
     }
 

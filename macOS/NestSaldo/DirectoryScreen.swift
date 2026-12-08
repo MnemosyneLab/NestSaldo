@@ -259,7 +259,6 @@ struct DirectoryScreen: View {
                         }
                             .disabled(mutating)
                     }
-                    .frame(maxWidth: MainPageLayout.factsWidth, alignment: .leading)
                 }
                 if navigation.kind == .institution {
                     DirectoryInstitutionAccounts(paths: paths, id: entry.id, strings: strings, openAccount: openAccount)

@@ -44,6 +44,8 @@ if [[ "$scope" != sidebar-drag && "$scope" != directory && "$scope" != settings 
         ledger_suite=NestSaldoTests/LedgerPageStateTests
         unit_tests=(
             "-only-testing:$ledger_suite/testResultingBalanceRowsSwitchTogetherAtTheWidestValueBoundary"
+            "-only-testing:$ledger_suite/testResultingRowsDescribeCashHoldingsLiabilityAndManualValue"
+            "-only-testing:$ledger_suite/testLedgerListShowsSeparateCurrencyLegsAndNonMoneyValues"
             "-only-testing:$ledger_suite/testRecordMenusShareTheFullLegalAccountMatrix"
             "-only-testing:$ledger_suite/testPostingActionsRequireEligiblePeersAndLockTheCorrectEndpoint"
             "-only-testing:$ledger_suite/testNaturalTransferUsesEffectRolesAndPreservesExactMoney"
@@ -247,5 +249,7 @@ if [[ "$scope" == all || "$scope" == date-time ]]; then
 fi
 
 if [[ "$scope" == all || "$scope" == ledger-entry ]]; then
+    ui_test testLedgerListShowsAlignedColumnsAndCompactAmounts activity-page light normal
+    ui_test testLedgerRecordDetailsFillOverlayAndSplitPane activity-page light normal
     ui_test testAccountAndLedgerRecordMenusOpenTheCorrectEditors investment-trades light normal
 fi

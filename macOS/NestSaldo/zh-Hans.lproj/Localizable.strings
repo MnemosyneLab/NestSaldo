@@ -939,6 +939,8 @@
 "catalog.ledger.kind" = "记录类型";
 "catalog.ledger.account" = "账户";
 "catalog.ledger.instrument" = "标的";
+"catalog.ledger.list.record" = "记录信息";
+"catalog.ledger.list.value" = "金额 / 数量";
 "catalog.ledger.amount" = "金额";
 "catalog.ledger.allKinds" = "所有记录类型";
 "catalog.ledger.selectedKinds" = "已选 %1$@ 种";
@@ -1237,6 +1239,9 @@
 "catalog.ledger.detail.record" = "记录详情";
 "catalog.ledger.detail.note" = "备注";
 "catalog.ledger.detail.unitCost" = "单位成本";
+"catalog.ledger.detail.holdingQuantity" = "持仓数量";
+"catalog.ledger.detail.debtBalance" = "负债余额";
+"catalog.ledger.detail.accountValue" = "账户价值";
 "catalog.maintenance.reviewTitle" = "检查行情更新计划";
 "catalog.maintenance.reviewRepairTitle" = "检查修复计划";
 "catalog.maintenance.reviewSnapshots" = "检查快照修复计划";
