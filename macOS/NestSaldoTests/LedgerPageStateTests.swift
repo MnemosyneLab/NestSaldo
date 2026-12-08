@@ -774,8 +774,9 @@ final class LedgerPageStateTests: XCTestCase {
             let (request, firstFilter) = state.begin(query, restoringCount: revision == 0 ? 240 : 0)
             let restored = try await LedgerClient.pageRestoring(firstFilter, anchor: navigation.anchor(for: filter), read: read)
             state.finish(request, page: restored)
-            XCTAssertEqual(try rows(state, query).activities[224].id, "225")
-            XCTAssertNil(try rows(state, query).next)
+            let restoredRows = try rows(state, query)
+            XCTAssertEqual(restoredRows.activities.dropFirst(224).first?.id, "225")
+            XCTAssertNil(restoredRows.next)
         }
         XCTAssertEqual(requests.map(\.afterId), [nil, "100", "200", nil, "100", "200"])
         XCTAssertTrue(requests.allSatisfy { $0.accountId == filter.accountId })

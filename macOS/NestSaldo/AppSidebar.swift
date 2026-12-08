@@ -873,7 +873,6 @@ private enum SidebarPage: String {
         case .assetChanges: .assetChanges
         case .directory: .directory
         case .maintenance: .maintenance
-        case .directory: .directory
         case .settings: .settings
         }
     }

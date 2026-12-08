@@ -61,6 +61,8 @@ struct LedgerDataTable<Row: Identifiable>: View {
         let usesRowDetails = !wide && columnDetailsTitle != nil && columns.contains(where: \.wideOnly)
         let visibleColumns = columns.indices.filter { !usesRowDetails || !columns[$0].wideOnly }
         let indices = usesRowDetails ? visibleColumns + [columns.endIndex] : visibleColumns
+        let minimumWidth = columns.reduce(CGFloat.zero) { $0 + ($1.wideOnly ? 100 : 74) }
+        let wideThreshold: CGFloat = max(590, minimumWidth + 48)
         Table(rows, selection: selection ?? $selectedID) {
             TableColumnForEach(indices, id: \.self) { index in
                 let column = index < columns.endIndex ? columns[index] : nil
@@ -86,9 +88,8 @@ struct LedgerDataTable<Row: Identifiable>: View {
         .frame(height: tableHeight)
         .scrollBounceBehavior(.basedOnSize, axes: .vertical)
         .scrollIndicators(.hidden, axes: .vertical)
-        .onGeometryChange(for: Bool.self) { geometry in
-            let minimumWidth = columns.reduce(CGFloat.zero) { $0 + ($1.wideOnly ? 100 : 74) }
-            return geometry.size.width >= max(590, minimumWidth + 48)
+        .onGeometryChange(for: Bool.self) { [wideThreshold] geometry in
+            geometry.size.width >= wideThreshold
         } action: { wide = $0 }
         .onChange(of: usesRowDetails) { if !usesRowDetails { detailID = nil } }
         .accessibilityIdentifier(accessibilityID)
