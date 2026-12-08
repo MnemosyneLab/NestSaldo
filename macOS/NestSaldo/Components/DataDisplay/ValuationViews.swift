@@ -15,7 +15,7 @@ struct MetricCard: View {
     var prominent = false
     let strings: AppLocalization
     var tone: ProductTone? = nil
-    var showsProvisionalQualifier = true
+    var showsProvisionalQualifier = false
 
     var body: some View {
         let display = value.amount?.display(strings)
@@ -92,8 +92,6 @@ struct ValuationQualityView: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(missingLabel)
                     .accessibilityIdentifier("missing-values")
-            } else if !verified {
-                Text(strings.text(.needsVerification)).font(.caption).foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

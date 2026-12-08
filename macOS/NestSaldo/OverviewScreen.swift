@@ -466,8 +466,7 @@ struct OverviewScreen: View {
 
     private func metric(_ title: AppText, _ value: Valuation, id: String, prominent: Bool = false) -> some View {
         MetricCard(title: strings.text(title), value: value, id: id, prominent: prominent, strings: strings,
-                   tone: title == .liabilities && value.amount != nil ? .loss : nil,
-                   showsProvisionalQualifier: false)
+                   tone: title == .liabilities && value.amount != nil ? .loss : nil)
     }
 
     private func completeness(_ overview: Overview) -> some View {
@@ -620,16 +619,21 @@ struct OverviewScreen: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .center, spacing: 12) {
-                            captions
-                            Spacer(minLength: 8)
-                            trendActions(result, selection: selection)
+                    let hasActions = result.dayGap(selection: selection.wrappedValue) != nil || result.periodGaps != nil
+                    if hasActions {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .center, spacing: 12) {
+                                captions
+                                Spacer(minLength: 8)
+                                trendActions(result, selection: selection)
+                            }
+                            VStack(alignment: .leading, spacing: 8) {
+                                captions
+                                trendActions(result, selection: selection)
+                            }
                         }
-                        VStack(alignment: .leading, spacing: 8) {
-                            captions
-                            trendActions(result, selection: selection)
-                        }
+                    } else {
+                        captions
                     }
                 } else {
                     trendActions(result, selection: selection)
@@ -640,13 +644,6 @@ struct OverviewScreen: View {
 
     private func trendActions(_ result: OverviewTrendResult, selection: Binding<String?>) -> some View {
         HStack {
-            Button {
-                guard navigation.isCurrentTrend(result, for: paths) else { return }
-                openWealthHistory(result.historyDay(selection: selection.wrappedValue), result.range)
-            } label: {
-                Label(strings.text(.wealthHistory), systemImage: "calendar")
-            }
-            .accessibilityIdentifier("overview-open-wealth-history")
             if result.dayGap(selection: selection.wrappedValue) != nil {
                 Button(copy("dayGap")) {
                     guard navigation.isCurrentTrend(result, for: paths),

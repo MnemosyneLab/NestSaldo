@@ -158,13 +158,14 @@ struct CategoryDonutChart: View {
             if plot.slices.isEmpty {
                 ContentUnavailableView(strings.catalog("catalog.charts.noSlices"), systemImage: "chart.pie")
             } else if usesSideBySide {
-                HStack(alignment: .center, spacing: 20) {
+                HStack(alignment: .center, spacing: 24) {
                     sectors(plot.slices)
-                        .frame(width: 210, height: 210)
-                    VStack(alignment: .leading, spacing: 4) {
-                        legend(plot.slices)
+                        .frame(width: 204, height: 204)
+                    VStack(alignment: .leading, spacing: 6) {
+                        sideBySideLegend(plot.slices)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: 300, alignment: .leading)
+                    Spacer(minLength: 0)
                 }
             } else {
                 sectors(plot.slices)
@@ -250,6 +251,69 @@ struct CategoryDonutChart: View {
             return matched
         }
         return slices.max(by: { $0.sectorSize < $1.sectorSize })
+    }
+
+    private func sideBySideLegend(_ slices: [Slice]) -> some View {
+        let total = slices.reduce(0) { $0 + $1.sectorSize }
+        return ForEach(Array(slices.enumerated()), id: \.element.id) { index, slice in
+            let ratio = total > 0 ? max(0, min(1, slice.sectorSize / total)) : 0
+            Button {
+                selection = selection == slice.id ? nil : slice.id
+            } label: {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Circle()
+                            .fill(palette.donutSeries(index))
+                            .frame(width: 8, height: 8)
+                            .accessibilityHidden(true)
+                        if let categoryArtwork {
+                            EntityIcon(artwork: categoryArtwork(slice.id), size: 18)
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(slice.row.label)
+                                .font(.callout.weight(.medium))
+                                .lineLimit(1)
+                            Text(slice.row.hoverValue(strings))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                        Spacer(minLength: 12)
+                        if let share = slice.row.shareRatio {
+                            Text(MoneyText.ratio(share, strings: strings))
+                                .font(.callout.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(.primary)
+                                .fixedSize()
+                        }
+                        if slice.row.state == .partial || (showsProvisionalQuality && slice.row.state == .provisional) {
+                            Image(systemName: slice.row.state == .partial ? "exclamationmark.circle" : "clock")
+                                .font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
+                        }
+                    }
+                    GeometryReader { geometry in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(.quaternary.opacity(0.6))
+                            Capsule()
+                                .fill(palette.donutSeries(index).opacity(0.85))
+                                .frame(width: geometry.size.width * ratio)
+                        }
+                    }
+                    .frame(height: 3.5)
+                    .accessibilityHidden(true)
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6.5)
+                .interactiveRow(cornerRadius: 8)
+                .themedSelection(selection == slice.id, cornerRadius: 8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(legendDetail(slice.row))
+            .accessibilityLabel(slice.row.label)
+            .accessibilityValue(legendDetail(slice.row))
+            .accessibilityAddTraits(selection == slice.id ? .isSelected : [])
+            .accessibilityIdentifier("catalog-chart-legend-\(slice.id)")
+        }
     }
 
     private func legend(_ slices: [Slice]) -> some View {
