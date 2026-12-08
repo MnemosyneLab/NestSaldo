@@ -1,6 +1,14 @@
 import Foundation
 import SwiftUI
 
+extension AccountCashObservation {
+    func title(_ strings: AppLocalization) -> String {
+        productContext?.action?.title(strings)
+            ?? activityKind.map { strings.ledgerLabel("kind", $0) }
+            ?? strings.account(observationKind == "event" ? "cashHistory" : "openingCash")
+    }
+}
+
 struct LedgerActivityNames {
     var accounts: [String: String] = [:]
     var accountDetails: [String: LedgerAccount] = [:]
@@ -64,6 +72,10 @@ struct LedgerActivityPresentation {
     }
 
     var title: String {
+        if let product = activity.productContext,
+           let action = activity.isReversal ? .productReversed : product.action {
+            return action.title(strings)
+        }
         if let card = activity.cardTransaction { return strings.ledgerLabel("reason", card.rawValue) }
         if activity.kind == "debt_draw", let id = effect("debt")?.accountId, names.creditCards.contains(id) {
             return strings.ledger("action.cash_advance")
@@ -363,24 +375,14 @@ struct LedgerActivityPresentation {
     }
 
     private var productSentence: String? {
-        guard let product = activity.productContext else { return nil }
+        guard let product = activity.productContext, let action = product.action, action != .productReversed else { return nil }
         let principal = effect("principal") ?? activity.effects.first(where: { $0.money != nil })
         let name = instrument(principal, id: product.instrumentId)
-        let value = activity.tradeDetail?.gross ?? principal?.money
-        switch product.purpose {
-        case "acquisition":
-            return copy(product.productKind == "term_deposit" ? "depositOpened" : "productSubscribed",
-                        name, account(principal), value.map(money) ?? strings.text(.unavailable))
-        case "existing_position":
-            return copy("productRecorded", name, account(principal ?? activity.effects.first))
-        case "redemption":
-            return copy(product.productKind == "term_deposit" ? "depositPrincipalReceived" : "productRedeemed",
-                        name, account(principal), value.map(money) ?? strings.text(.unavailable))
-        case "interest":
-            return copy("productInterestReceived", name, account(principal), value.map(money) ?? strings.text(.unavailable))
-        default:
-            return nil
+        if action == .productRecorded {
+            return copy(action.rawValue, name, account(principal ?? activity.effects.first))
         }
+        let value = activity.tradeDetail?.gross ?? principal?.money
+        return copy(action.rawValue, name, account(principal), value.map(money) ?? strings.text(.unavailable))
     }
 
     private func effect(_ role: String) -> LedgerEffect? { activity.effects.first { $0.role == role } }

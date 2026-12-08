@@ -2248,6 +2248,13 @@
 "catalog.ledger.sentence.reversalDebtDecreased" = "%@の負債が%@減少";
 "catalog.ledger.sentence.reversal" = "以前の取引を取り消し";
 "catalog.ledger.sentence.withFee" = "%@（手数料 %@）";
+"catalog.ledger.productAction.depositOpened" = "定期預金の開設";
+"catalog.ledger.productAction.depositPrincipalReceived" = "定期預金の元本受取";
+"catalog.ledger.productAction.productSubscribed" = "商品の購入";
+"catalog.ledger.productAction.productRedeemed" = "商品の解約";
+"catalog.ledger.productAction.productRecorded" = "保有商品の登録";
+"catalog.ledger.productAction.productInterestReceived" = "利息の受取";
+"catalog.ledger.productAction.productReversed" = "商品取引の取消";
 "catalog.ledger.sentence.productReversed" = "商品取引を取り消し";
 "catalog.ledger.sentence.depositOpened" = "%2$@から%3$@を預け入れ、定期預金%1$@を開設";
 "catalog.ledger.sentence.productSubscribed" = "%2$@から%3$@で%1$@を購入";

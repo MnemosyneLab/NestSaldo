@@ -2251,6 +2251,13 @@
 "catalog.ledger.sentence.reversalDebtDecreased" = "%@的负债减少%@";
 "catalog.ledger.sentence.reversal" = "撤销了一笔账务记录";
 "catalog.ledger.sentence.withFee" = "%@（手续费 %@）";
+"catalog.ledger.productAction.depositOpened" = "定存开立";
+"catalog.ledger.productAction.depositPrincipalReceived" = "定存本金到账";
+"catalog.ledger.productAction.productSubscribed" = "产品申购";
+"catalog.ledger.productAction.productRedeemed" = "产品赎回";
+"catalog.ledger.productAction.productRecorded" = "登记已有产品";
+"catalog.ledger.productAction.productInterestReceived" = "利息到账";
+"catalog.ledger.productAction.productReversed" = "产品冲正";
 "catalog.ledger.sentence.productReversed" = "撤销了一笔产品记录";
 "catalog.ledger.sentence.depositOpened" = "从%2$@存入%3$@，开立定期存款%1$@";
 "catalog.ledger.sentence.productSubscribed" = "从%2$@出资%3$@，申购%1$@";

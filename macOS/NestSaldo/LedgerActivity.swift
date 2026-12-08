@@ -19,6 +19,26 @@ struct LedgerActivity: Decodable, Identifiable, Sendable {
 
     struct Product: Decodable, Sendable {
         let purpose, instrumentId, productKind: String
+
+        enum Action: String {
+            case depositOpened, depositPrincipalReceived, productSubscribed, productRedeemed
+            case productRecorded, productInterestReceived, productReversed
+
+            func title(_ strings: AppLocalization) -> String {
+                strings.catalog("catalog.ledger.productAction." + rawValue)
+            }
+        }
+
+        var action: Action? {
+            switch purpose {
+            case "acquisition": productKind == "term_deposit" ? .depositOpened : .productSubscribed
+            case "redemption": productKind == "term_deposit" ? .depositPrincipalReceived : .productRedeemed
+            case "existing_position": .productRecorded
+            case "interest": .productInterestReceived
+            case "reversal": .productReversed
+            default: nil
+            }
+        }
     }
 
     let id, kind, reason, effectiveAt, effectiveLocalDate, createdAt: String

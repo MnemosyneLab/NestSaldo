@@ -894,8 +894,7 @@ private struct AccountCashHistoryList: View {
     }
 
     @ViewBuilder private func record(_ row: AccountCashObservation) -> some View {
-        let title = row.activityKind.map { strings.ledgerLabel("kind", $0) }
-            ?? strings.account(row.observationKind == "event" ? "cashHistory" : "openingCash")
+        let title = row.title(strings)
         let note = row.activityNote ?? ""
         let date = strings.accountDate(row.effectiveAt)
         let change = row.change.map { MoneyText.audit($0, strings: strings, signed: true) }

@@ -27,7 +27,8 @@ The first native macOS release is in preparation. See the
 ### Changed during native development
 
 - Account cash activity shows transaction types, signed cash changes, timestamps
-  and balances after each change in one chronological list.
+  and balances after each change in one chronological list. Cash activity and
+  Ledger Activity use the same labels for managed product actions.
 - Account investment positions are sorted by market value in the household
   currency, with unavailable valuations at the end.
 - Accounts within each institution are sorted by absolute balance in the

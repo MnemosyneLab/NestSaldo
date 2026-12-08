@@ -700,18 +700,19 @@ func FromHoldings(values []domain.Holding) []HoldingDTO {
 
 // AccountCashValueDTO mirrors domain.AccountCashValue.
 type AccountCashValueDTO struct {
-	ID               string           `json:"id"`
-	AccountID        string           `json:"accountId"`
-	Amount           MoneyView        `json:"amount"`
-	EffectiveAt      string           `json:"effectiveAt"`
-	CreatedAt        string           `json:"createdAt"`
-	ObservationKind  string           `json:"observationKind"`
-	ActivityID       *string          `json:"activityId,omitempty"`
-	ActivityEffectID *string          `json:"activityEffectId,omitempty"`
-	ActivityKind     *string          `json:"activityKind,omitempty"`
-	ActivityReason   *string          `json:"activityReason,omitempty"`
-	ActivityNote     *string          `json:"activityNote,omitempty"`
-	Change           *SignedMoneyView `json:"change,omitempty"`
+	ID               string                     `json:"id"`
+	AccountID        string                     `json:"accountId"`
+	Amount           MoneyView                  `json:"amount"`
+	EffectiveAt      string                     `json:"effectiveAt"`
+	CreatedAt        string                     `json:"createdAt"`
+	ObservationKind  string                     `json:"observationKind"`
+	ActivityID       *string                    `json:"activityId,omitempty"`
+	ActivityEffectID *string                    `json:"activityEffectId,omitempty"`
+	ActivityKind     *string                    `json:"activityKind,omitempty"`
+	ActivityReason   *string                    `json:"activityReason,omitempty"`
+	ActivityNote     *string                    `json:"activityNote,omitempty"`
+	ProductContext   *ProductActivityContextDTO `json:"productContext,omitempty"`
+	Change           *SignedMoneyView           `json:"change,omitempty"`
 }
 
 func FromAccountCashValue(value domain.AccountCashValue) AccountCashValueDTO {
@@ -719,6 +720,7 @@ func FromAccountCashValue(value domain.AccountCashValue) AccountCashValueDTO {
 		ID: value.ID.String(), AccountID: value.AccountID.String(), Amount: FromMoney(value.Amount),
 		EffectiveAt: FormatTime(value.EffectiveAt), CreatedAt: FormatTime(value.CreatedAt),
 		ObservationKind: value.ObservationKind, Change: FromSignedMoneyPtr(value.Change),
+		ProductContext: FromProductActivityContext(value.ProductContext),
 	}
 	if value.ActivityID != nil {
 		id := value.ActivityID.String()

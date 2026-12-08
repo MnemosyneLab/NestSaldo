@@ -2251,6 +2251,13 @@
 "catalog.ledger.sentence.reversalDebtDecreased" = "Debt in %@ decreased by %@";
 "catalog.ledger.sentence.reversal" = "Reversed an earlier entry";
 "catalog.ledger.sentence.withFee" = "%@ (fee %@)";
+"catalog.ledger.productAction.depositOpened" = "Term Deposit Opened";
+"catalog.ledger.productAction.depositPrincipalReceived" = "Deposit Principal Received";
+"catalog.ledger.productAction.productSubscribed" = "Product Subscribed";
+"catalog.ledger.productAction.productRedeemed" = "Product Redeemed";
+"catalog.ledger.productAction.productRecorded" = "Existing Product Recorded";
+"catalog.ledger.productAction.productInterestReceived" = "Interest Received";
+"catalog.ledger.productAction.productReversed" = "Product Entry Reversed";
 "catalog.ledger.sentence.productReversed" = "Reversed a product entry";
 "catalog.ledger.sentence.depositOpened" = "Opened term deposit %@ from %@ for %@";
 "catalog.ledger.sentence.productSubscribed" = "Subscribed to %@ from %@ for %@";
