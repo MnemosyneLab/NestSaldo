@@ -127,7 +127,7 @@ struct AccountsScreen: View {
     var body: some View {
         Group {
             if let paths {
-                ListDetailView(layout: .workspace, back: detailBack, accessibilityID: "account-detail") { _ in
+                ListDetailView(layout: .workspace, accessibilityID: "account-detail") { _ in
                     listPane
                 } detail: { _ in
                     detailPane

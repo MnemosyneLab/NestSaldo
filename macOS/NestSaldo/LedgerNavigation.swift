@@ -3,8 +3,7 @@ import SwiftUI
 @MainActor
 final class LedgerNavigation: ObservableObject {
     func captureVisit() -> NavigationVisit {
-        let scrollID = self.scrollID
-        let scrollFilter = self.scrollFilter
+        let bookmark = scrollBookmark
         let loadedPage = self.loadedActivityPage
         let restore = VisitSnapshot(self, \.selection, \.showDetail, \.accountID, \.instrumentID,
                                          \.activityKinds, \.range)
@@ -12,7 +11,7 @@ final class LedgerNavigation: ObservableObject {
             guard let self else { return }
             restore.apply(self)
             self.loadedActivityPage = loadedPage
-            self.requestScroll(to: scrollID, filter: scrollFilter)
+            self.requestScroll(to: bookmark.anchor, filter: bookmark.scope)
         }
     }
 
@@ -21,9 +20,8 @@ final class LedgerNavigation: ObservableObject {
     @Published var accountID: String?
     @Published var instrumentID: String?
     @Published var createRequest: CreateRequest?
-    @Published private(set) var scrollRequest = ScrollRequest(activityID: nil)
-    var scrollID: String?
-    var scrollFilter: LedgerFilter?
+    @Published private(set) var scrollRequest = ScrollCommand<String>(anchor: nil)
+    var scrollBookmark = ScrollBookmark<String, LedgerFilter>()
     var visibleActivityIDs: [String] = []
     var loadedActivityPage: (filter: LedgerFilter, count: Int)?
     @Published var activityKinds: Set<String> = []
@@ -35,10 +33,6 @@ final class LedgerNavigation: ObservableObject {
         let kind: String?
     }
 
-    struct ScrollRequest: Equatable {
-        let activityID: String?
-        private let token = UUID()
-    }
 
     func open(account id: String, posting kind: String? = nil) {
         accountID = id
@@ -86,15 +80,13 @@ final class LedgerNavigation: ObservableObject {
     }
 
     func requestScroll(to id: String?, filter: LedgerFilter? = nil) {
-        scrollID = id
-        scrollFilter = filter
+        scrollBookmark = .init(anchor: id, scope: filter)
         visibleActivityIDs = []
-        scrollRequest = ScrollRequest(activityID: id)
+        scrollRequest = ScrollCommand(anchor: id)
     }
 
     func anchor(for filter: LedgerFilter) -> String? {
-        guard scrollFilter == nil || scrollFilter == filter else { return nil }
-        return scrollID
+        scrollBookmark.anchor(for: filter)
     }
 
     func showAll() {

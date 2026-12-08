@@ -9,7 +9,6 @@ struct ChecksReview: View {
     let paths: LedgerPaths
     let strings: AppLocalization
     @ObservedObject var navigation: ChecksNavigation
-    let detailBack: PageBackAction?
     let openInstrument, openReturns: (String) -> Void
 
     @State private var filtered = ChecksRead<Page>.idle
@@ -67,7 +66,7 @@ struct ChecksReview: View {
                 Label(problem, systemImage: "info.circle").font(.callout).accessibilityIdentifier("review-feedback")
             }
 
-            ListDetailView(layout: .workspace, back: detailBack, accessibilityID: "review-detail") { _ in
+            ListDetailView(layout: .workspace, accessibilityID: "review-detail") { _ in
                 list
             } detail: { compact in
                 detail.padding(.leading, compact ? 0 : 12)

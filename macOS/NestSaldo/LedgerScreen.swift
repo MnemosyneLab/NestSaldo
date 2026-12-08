@@ -83,7 +83,7 @@ struct LedgerScreen: View {
     var body: some View {
         Group {
             if let paths {
-                ListDetailView(layout: Self.detailLayout, back: detailBack, accessibilityID: "ledger-detail") { width in
+                ListDetailView(layout: Self.detailLayout, accessibilityID: "ledger-detail") { width in
                     recordsSurface(paths, width: width)
                 } detail: { compact in
                     detailSurface(compact: compact)
@@ -91,7 +91,7 @@ struct LedgerScreen: View {
                 .task(id: query) { [query] in await load(paths, query: query) }
                 .task(id: detailQuery) { await loadDetail(paths, query: detailQuery) }
                 .onChange(of: navigation.scrollRequest) { _, request in
-                    guard let target = request.activityID else { return }
+                    guard let target = request.anchor else { return }
                     if case let .ready(rows) = pages.phase(for: query),
                        rows.activities.contains(where: { $0.id == target }) { return }
                     revision += 1
@@ -377,7 +377,7 @@ struct LedgerScreen: View {
                 activityRows(days, names: names, width: width, compact: compact)
                     .onAppear { restoreActivityPosition(reader, to: navigation.anchor(for: filter)) }
                     .onChange(of: navigation.scrollRequest) { _, request in
-                        restoreActivityPosition(reader, to: request.activityID ?? activities.first?.id)
+                        restoreActivityPosition(reader, to: request.anchor ?? activities.first?.id)
                     }
             }
         }
@@ -435,8 +435,7 @@ struct LedgerScreen: View {
             guard displayedFilter == filter else { return }
             navigation.visibleActivityIDs = ids
             if let id = ids.first {
-                navigation.scrollID = id
-                navigation.scrollFilter = displayedFilter
+                navigation.scrollBookmark = .init(anchor: id, scope: displayedFilter)
             }
         }
         .accessibilityIdentifier(compact ? "ledger-compact-list" : "ledger-table")
@@ -780,9 +779,8 @@ struct LedgerScreen: View {
     private func load(_ paths: LedgerPaths, query: LedgerPageState.Query) async {
         guard !Task.isCancelled, self.query == query else { return }
         let anchor = navigation.anchor(for: query.filter)
-        if navigation.scrollFilter != query.filter { navigation.visibleActivityIDs = [] }
-        navigation.scrollID = anchor
-        navigation.scrollFilter = query.filter
+        if navigation.scrollBookmark.scope != query.filter { navigation.visibleActivityIDs = [] }
+        navigation.scrollBookmark = .init(anchor: anchor, scope: query.filter)
         let count = navigation.loadedActivityPage.flatMap { $0.filter == query.filter ? $0.count : nil } ?? 0
         let (request, readFilter) = pages.begin(query, restoringCount: count)
         do {
@@ -797,8 +795,8 @@ struct LedgerScreen: View {
                 try await LedgerClient.page(paths, filter: $0)
             }
             guard !Task.isCancelled, self.query == query else { return }
-            if navigation.scrollID == anchor, !page.activities.contains(where: { $0.id == anchor }) {
-                navigation.scrollID = page.activities.first?.id
+            if navigation.scrollBookmark.anchor == anchor, !page.activities.contains(where: { $0.id == anchor }) {
+                navigation.scrollBookmark.anchor = page.activities.first?.id
             }
             pages.finish(request, page: page)
             navigation.loadedActivityPage = (query.filter, page.activities.count)

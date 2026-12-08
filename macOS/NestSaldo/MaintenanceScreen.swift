@@ -25,19 +25,19 @@ struct MaintenancePageScroll<Content: View>: View {
                 .padding(MainPageLayout.inset)
         }
         .scrollPosition($viewport)
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            max(0, geometry.contentOffset.y + geometry.contentInsets.top)
-        } action: { previous, value in
-            measuredOffset = value
-            // Initial layout and programmatic scrolls must not overwrite a visit.
-            if viewport.isPositionedByUser {
+        .onPixelScroll($viewport) { observation in
+            switch observation {
+            case .user(let value):
+                measuredOffset = value
                 correctedAfterLayout = false
                 offset = value
-            } else if !correctedAfterLayout, abs(previous - offset) < 0.5, abs(value - offset) >= 0.5 {
-                // The lazy stack can correct its estimated size after reaching
-                // the restored point. Reapply once using that updated layout.
-                correctedAfterLayout = true
-                viewport.scrollTo(y: offset)
+            case .layout(let previous, let value):
+                measuredOffset = value
+                if !correctedAfterLayout, abs(previous - offset) < 0.5, abs(value - offset) >= 0.5 {
+                    // A lazy stack can correct its estimated size after restoration.
+                    correctedAfterLayout = true
+                    viewport.scrollTo(y: offset)
+                }
             }
         }
         .onChange(of: offset) { _, value in

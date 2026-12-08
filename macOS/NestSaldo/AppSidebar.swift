@@ -38,7 +38,7 @@ struct AppSidebar: View {
 
     var body: some View {
         GeometryReader { window in
-            let narrow = window.size.width < 680
+            let narrow = window.size.width < WindowToolbarMetrics.sidebarOverlayWidth
             let mode: SidebarMode = narrow
                 ? (narrowExpanded ? .overlay : .rail)
                 : (sidebarCollapsed ? .rail : .docked)

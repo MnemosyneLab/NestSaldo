@@ -1,20 +1,5 @@
 import Foundation
 
-struct Money: Decodable, Equatable, Sendable {
-    let amount: String
-    let currency: String
-
-    var exactDescription: String { amount + " " + currency }
-
-    func display(_ strings: AppLocalization, style: MoneyText.Style = .full, signed: Bool = false) -> String {
-        MoneyText.format(amount, currency: currency, strings: strings, style: style, signed: signed)
-    }
-
-    func signedAccountValue(liability: Bool) -> Money {
-        Money(amount: MoneyText.signedAccountValue(amount, liability: liability), currency: currency)
-    }
-}
-
 struct Valuation: Decodable, Sendable {
     struct Quality: Decodable, Sendable {
         let availability: String
@@ -157,22 +142,6 @@ enum OverviewCompositionSide: String, CaseIterable {
     }
 }
 
-enum ChartDataExport {
-    static func tabSeparated(_ records: [[String]]) -> String {
-        records.map { record in
-            record.map { field in
-                guard field.utf8.contains(where: { $0 == 9 || $0 == 10 || $0 == 13 || $0 == 34 }) else { return field }
-                return "\"" + field.replacingOccurrences(of: "\"", with: "\"\"") + "\""
-            }.joined(separator: "\t")
-        }.joined(separator: "\n")
-    }
-
-    static func selectedOrAll<Row: Identifiable>(_ rows: [Row], selectedID: Row.ID?) -> [Row] {
-        guard let selectedID, let row = rows.first(where: { $0.id == selectedID }) else { return rows }
-        return [row]
-    }
-}
-
 struct OverviewCompositionTableData {
     let rows: [FinancialChartRow]
     let strings: AppLocalization
@@ -296,27 +265,6 @@ struct NetWorthTrend: Decodable, Sendable {
     let start, end, change, estimatedChange: Money?
     let historicalCoverage: HistoricalCoverage?
 
-    static let civilTimeZone = TimeZone(secondsFromGMT: 0)!
-    static let civilCalendar: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = civilTimeZone
-        return calendar
-    }()
-
-    static func date(_ label: String) -> Date? {
-        LedgerCalendar(timeZone: civilTimeZone).day(label)
-    }
-
-    static func axisDates(in domain: ClosedRange<Date>, maximumCount: Int) -> [Date] {
-        let dayCount = civilCalendar.dateComponents([.day], from: domain.lowerBound, to: domain.upperBound).day ?? 0
-        let intervalCount = min(dayCount, maximumCount - 1)
-        guard intervalCount > 0 else { return [domain.lowerBound] }
-        return (0...intervalCount).compactMap { interval in
-            let offset = dayCount * interval / intervalCount
-            return civilCalendar.date(byAdding: .day, value: offset, to: domain.lowerBound)
-        }
-    }
-
     var samples: [Sample] {
         chartPoints.compactMap { point in
             guard point.row.state == .verified, let value = point.row.coordinate else { return nil }
@@ -325,8 +273,8 @@ struct NetWorthTrend: Decodable, Sendable {
     }
 
     var dateDomain: ClosedRange<Date>? {
-        guard let first = points.first.flatMap({ Self.date($0.localDate) }),
-              let last = points.last.flatMap({ Self.date($0.localDate) }), first <= last else { return nil }
+        guard let first = points.first.flatMap({ ChartCivilDay.date($0.localDate) }),
+              let last = points.last.flatMap({ ChartCivilDay.date($0.localDate) }), first <= last else { return nil }
         return first...(first < last ? last : last.addingTimeInterval(86400))
     }
 }
@@ -344,4 +292,23 @@ struct OverviewOperatingSummary: Decodable, Sendable {
     }
 
     let upcoming: Upcoming
+}
+
+extension NetWorthTrend {
+    var chartPoints: [DailyChartPoint] {
+        DailyChartPoint.make(points.map { point in
+            let valuation = point.displayValuation.netWorth
+            if point.verifiedAmount != nil {
+                return .init(day: point.localDate, amount: point.netWorth, state: .verified)
+            }
+            if let total = valuation.total, point.status != "missing" {
+                return .init(day: point.localDate, amount: total, state: .provisional)
+            }
+            if let known = valuation.knownSubtotal, point.status != "missing" {
+                // A known subtotal does not describe the missing part of the net worth series.
+                return .init(day: point.localDate, amount: known, state: .knownSubtotal)
+            }
+            return .init(day: point.localDate, amount: nil, state: .missing)
+        })
+    }
 }

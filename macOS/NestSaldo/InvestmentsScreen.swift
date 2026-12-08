@@ -115,30 +115,28 @@ struct InvestmentsScreen: View {
     var body: some View {
         Group {
             if let paths {
-                GeometryReader { geometry in
-                    VStack(alignment: .leading, spacing: 0) {
-                        if detailBack == nil || geometry.size.width >= ListDetailLayout.workspace.splitWidth {
-                            GlassSegmentedPicker(title: strings.text(.investmentAssets), selection: viewTab,
-                                                 options: InvestmentNavigation.ViewTab.allCases,
-                                                 accessibilityID: "investment-views") { strings.investment($0.rawValue) }
-                                .padding(.horizontal, MainPageLayout.inset)
-                                .padding(.top, MainPageLayout.inset)
-                        }
-                        if navigation.viewTab == .portfolio {
-                            InvestmentPortfolioView(paths: paths, navigation: navigation, revision: revision,
-                                                    strings: strings, openAccount: openAccount)
-                                .padding(.horizontal, MainPageLayout.inset)
-                                .padding(.top, MainPageLayout.inset)
-                        } else {
-                            ListDetailView(layout: .workspace, back: detailBack, accessibilityID: "investment-detail") { width in
-                                if navigation.viewTab == .holdings {
-                                    investments(compact: width < MainPageLayout.compactWidth)
-                                } else {
-                                    instrumentCatalog
-                                }
-                            } detail: { _ in
-                                instrumentDetail
+                VStack(alignment: .leading, spacing: 0) {
+                    ListDetailListControls {
+                        GlassSegmentedPicker(title: strings.text(.investmentAssets), selection: viewTab,
+                                             options: InvestmentNavigation.ViewTab.allCases,
+                                             accessibilityID: "investment-views") { strings.investment($0.rawValue) }
+                            .padding(.horizontal, MainPageLayout.inset)
+                            .padding(.top, MainPageLayout.inset)
+                    }
+                    if navigation.viewTab == .portfolio {
+                        InvestmentPortfolioView(paths: paths, navigation: navigation, revision: revision,
+                                                strings: strings, openAccount: openAccount)
+                            .padding(.horizontal, MainPageLayout.inset)
+                            .padding(.top, MainPageLayout.inset)
+                    } else {
+                        ListDetailView(layout: .workspace, accessibilityID: "investment-detail") { width in
+                            if navigation.viewTab == .holdings {
+                                investments(compact: width < MainPageLayout.compactWidth)
+                            } else {
+                                instrumentCatalog
                             }
+                        } detail: { _ in
+                            instrumentDetail
                         }
                     }
                 }

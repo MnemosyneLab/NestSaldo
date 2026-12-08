@@ -120,13 +120,13 @@ struct FinancialChartDataTable: View {
         let item = itemHeading ?? strings.catalog("catalog.charts.item")
         let value = amountHeading ?? strings.catalog("catalog.charts.value")
         let quality = strings.catalog("catalog.charts.quality")
-        let columns: [ChartColumnDescriptor<FinancialChartRow>] = [
-            .init(.init(item, text: { $0.label })),
-            .init(.init(value, numeric: true, identifierPrefix: "chart-value-", cell: { row in
+        let label = ChartColumnDescriptor<FinancialChartRow>(.init(item, text: { $0.label }))
+        let measure = ChartColumnDescriptor<FinancialChartRow>(
+            .init(value, numeric: true, identifierPrefix: "chart-value-", cell: { row in
                 .init(row.hoverValue(strings, style: amountStyle(row)), help: row.exactDisplayValue,
                       tone: colorBySign(row) ? MoneyText.changeTone(for: row.percentage ?? row.amount?.amount) : nil)
             }), export: { $0.exactDisplayValue ?? $0.hoverValue(strings) })
-        ] + dataColumns.map { column in
+        let columns = [label, measure] + dataColumns.map { column in
             .init(.init(column.title, numeric: true, wideOnly: true, text: {
                 column.values[$0.id] ?? strings.text(.notAvailableMark)
             }), export: { column.values[$0.id] ?? "" })
@@ -134,7 +134,8 @@ struct FinancialChartDataTable: View {
 
         LedgerDataTable(rows: rows, columns: columns.map(\.tableColumn), selection: selection,
                         accessibilityID: "chart-data-table", rowIdentifier: { "chart-row-" + $0.id },
-                        columnDetailsTitle: strings.catalog("catalog.viewDetails"))
+                        compactColumns: .init(title: label.tableColumn, value: measure.tableColumn,
+                                              detailsTitle: strings.catalog("catalog.viewDetails")))
             .chartDataCopy(strings, canCopy: canCopyData) {
                 let copied = ChartDataExport.selectedOrAll(rows, selectedID: selection.wrappedValue)
                 return [columns.map(\.title)] + copied.map { row in columns.map { $0.export(row) } }
@@ -209,6 +210,7 @@ extension View {
             }
         }
         .chartHoverCard(hover.wrappedValue)
+        .onDisappear { hover.wrappedValue = nil }
     }
 
     func chartItemHover(_ detail: ChartHoverDetail, in space: Namespace.ID,

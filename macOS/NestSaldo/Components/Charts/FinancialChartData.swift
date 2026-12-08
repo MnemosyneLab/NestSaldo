@@ -129,11 +129,11 @@ struct DailyChartPoint: Identifiable {
         var segment = 0
         var previous: Date?
         return observations.compactMap { observation in
-            guard let date = NetWorthTrend.date(observation.day) else {
+            guard let date = ChartCivilDay.date(observation.day) else {
                 segment += 1
                 return nil
             }
-            if let previous, NetWorthTrend.civilCalendar.date(byAdding: .day, value: 1, to: previous) != date {
+            if let previous, ChartCivilDay.calendar.date(byAdding: .day, value: 1, to: previous) != date {
                 segment += 1
             }
             previous = date
@@ -146,19 +146,19 @@ struct DailyChartPoint: Identifiable {
     }
 
     static func nearestID(to date: Date, in points: [Self]) -> String? {
-        points.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }?.id
+        ChartDateIndex(points.map { ($0.date, $0.id) }).nearest(to: date)?.value
     }
 }
 
-// Overview samples from the complete daily series. Omitted days used only
-// for weekly/monthly presentation are still checked for actual gaps.
-struct OverviewTrendConnection: Identifiable {
+// Omitted days used for grouped presentation still participate in the
+// continuity check. Missing data breaks a run; provisional data can connect.
+struct DailyChartConnection: Identifiable {
     let start, end: DailyChartPoint
     var id: String { start.id + "/" + end.id }
     var provisional: Bool { start.row.state == .provisional || end.row.state == .provisional }
 
     static func make(daily: [DailyChartPoint], shown: [DailyChartPoint]) -> [Self] {
-        let calendar = NetWorthTrend.civilCalendar
+        let calendar = ChartCivilDay.calendar
         var runByID: [String: Int] = [:]
         var run = 0
         var previous: Date?
@@ -180,21 +180,18 @@ struct OverviewTrendConnection: Identifiable {
     }
 }
 
-extension NetWorthTrend {
-    var chartPoints: [DailyChartPoint] {
-        DailyChartPoint.make(points.map { point in
-            let valuation = point.displayValuation.netWorth
-            if point.verifiedAmount != nil {
-                return .init(day: point.localDate, amount: point.netWorth, state: .verified)
-            }
-            if let total = valuation.total, point.status != "missing" {
-                return .init(day: point.localDate, amount: total, state: .provisional)
-            }
-            if let known = valuation.knownSubtotal, point.status != "missing" {
-                // A known subtotal does not describe the missing part of the net worth series.
-                return .init(day: point.localDate, amount: known, state: .knownSubtotal)
-            }
-            return .init(day: point.localDate, amount: nil, state: .missing)
-        })
+enum ChartDataExport {
+    static func tabSeparated(_ records: [[String]]) -> String {
+        records.map { record in
+            record.map { field in
+                guard field.utf8.contains(where: { $0 == 9 || $0 == 10 || $0 == 13 || $0 == 34 }) else { return field }
+                return "\"" + field.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+            }.joined(separator: "\t")
+        }.joined(separator: "\n")
+    }
+
+    static func selectedOrAll<Row: Identifiable>(_ rows: [Row], selectedID: Row.ID?) -> [Row] {
+        guard let selectedID, let row = rows.first(where: { $0.id == selectedID }) else { return rows }
+        return [row]
     }
 }

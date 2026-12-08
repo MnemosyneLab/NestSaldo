@@ -860,6 +860,7 @@
 "catalog.account.product.reviewTerms" = "Confirm the new contract terms.";
 "catalog.account.lastRecordedAt" = "Last recorded %@";
 "catalog.account.filters" = "Filters";
+"catalog.pageFilter.title" = "Filters";
 "catalog.account.showArchived" = "Show archived accounts";
 "catalog.account.clearFilters" = "Clear Filters";
 "catalog.account.all" = "All";
@@ -1026,10 +1027,15 @@
 "catalog.ledger.entry.date" = "Effective date";
 "catalog.ledger.entry.time" = "Effective time";
 "catalog.ledger.entry.preview" = "Preview";
+"catalog.shared.review.preview" = "Preview";
 "catalog.ledger.entry.previewTitle" = "Review Activity";
+"catalog.shared.review.title" = "Review Activity";
 "catalog.ledger.entry.edit" = "Back to details";
+"catalog.shared.review.edit" = "Back to details";
 "catalog.ledger.entry.confirm" = "Confirm Activity";
+"catalog.shared.review.confirm" = "Confirm Activity";
 "catalog.ledger.entry.retryConfirm" = "Retry confirmation";
+"catalog.shared.review.retryConfirm" = "Retry confirmation";
 "catalog.ledger.entry.invalidAmount" = "Enter a valid amount.";
 "catalog.ledger.entry.requiredAccount" = "Choose an account.";
 "catalog.ledger.entry.noEligibleAccounts" = "No eligible accounts are available for this activity.";

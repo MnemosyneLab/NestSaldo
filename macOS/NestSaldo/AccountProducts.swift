@@ -450,7 +450,7 @@ struct AccountProductSheet: View {
     }
 
     @ViewBuilder private func reviewed(_ review: Review) -> some View {
-        Text(strings.ledger("entry.previewTitle")).font(.headline).accessibilityIdentifier("account-product-review")
+        Text(strings.reviewAction(.title)).font(.headline).accessibilityIdentifier("account-product-review")
         switch review {
         case .operation(_, let preview):
             Text(strings.civilDate(preview.localDate)).foregroundStyle(.secondary)
@@ -505,11 +505,11 @@ struct AccountProductSheet: View {
             Spacer()
             if busy { ProgressView().controlSize(.small) }
             if let review {
-                Button(strings.ledger(uncertain ? "entry.retryConfirm" : "entry.confirm")) { confirm(review) }
+                Button(strings.reviewAction(uncertain ? .retryConfirm : .confirm)) { confirm(review) }
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(busy)
                     .accessibilityIdentifier("account-product-confirm")
             } else if selectedID == nil || action != nil {
-                Button(strings.ledger("entry.preview"), action: preview)
+                Button(strings.reviewAction(.preview), action: preview)
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(busy)
                     .accessibilityIdentifier("account-product-preview")
             } else if let selectedID, detail == nil && !busy {

@@ -292,34 +292,21 @@ struct InvestmentEntryEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            Text(plan != nil ? strings.ledger("entry.previewTitle") :
-                correction == nil ? strings.investment("entry.title") : strings.ledger("entry.fix"))
-                .font(.title2.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-            Divider()
-            ScrollViewReader { proxy in
-                ScrollView {
-                    Group {
-                        if let plan { review(plan.preview) } else { form }
-                    }
-                    .padding(.vertical, 3)
-                    .padding(.trailing, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(maxHeight: 445)
-                .disabled(work != nil)
-                .onChange(of: issue) { _, issue in
-                    if let field = issue?.field { proxy.scrollTo(field, anchor: .center) }
-                }
+        EditorSheet(title: plan != nil ? strings.reviewAction(.title) :
+                    correction == nil ? strings.investment("entry.title") : strings.ledger("entry.fix"),
+                    issueField: issue?.field, busy: work != nil, dismissLocked: work != nil || uncertain,
+                    preferredWidth: 505, scrollHeight: 445) {
+            Group {
+                if let plan { review(plan.preview) } else { form }
             }
+            .padding(.vertical, 3)
+            .padding(.trailing, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } banner: {
             issueLabel(for: nil)
-            Divider()
+        } footer: {
             footer
         }
-        .padding(20)
-        .frame(minWidth: 390, idealWidth: 505, maxWidth: 550)
-        .interactiveDismissDisabled(work != nil || uncertain)
         .defaultFocus($focus, correction == nil ? .operation : draft.operation.choosesInstrument ? .account : .holding)
         .onAppear { completeSelection() }
         .onChange(of: draft) { _, _ in if work == nil { issue = nil } }

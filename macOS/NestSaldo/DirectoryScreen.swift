@@ -184,9 +184,9 @@ struct DirectoryScreen: View {
             }
             .disabled(mutating)
             if rows.isEmpty {
-                ProductStateView(title: strings.directory(filter.isEmpty ? "empty" : "noMatches"), symbol: "person.2",
-                                 detail: filter.isEmpty ? strings.directory("empty." + navigation.kind.rawValue) : strings.directory("searchHint")) {
-                    if !filter.isEmpty {
+                ProductStateView(title: strings.directory(matcher.terms.isEmpty ? "empty" : "noMatches"), symbol: "person.2",
+                                 detail: matcher.terms.isEmpty ? strings.directory("empty." + navigation.kind.rawValue) : strings.directory("searchHint")) {
+                    if !matcher.terms.isEmpty {
                         Button(strings.directory("clearSearch")) { navigation.queries[navigation.kind] = "" }
                     } else if !includeArchived.wrappedValue {
                         Button(strings.directory("showArchived")) { navigation.archiveFilters[navigation.kind] = true }

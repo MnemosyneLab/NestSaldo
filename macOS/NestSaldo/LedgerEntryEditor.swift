@@ -402,32 +402,15 @@ struct LedgerEntryEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            Text(plan == nil ? title : strings.ledger("entry.previewTitle"))
-                .font(.title2.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-            Divider()
-            ScrollViewReader { proxy in
-                ScrollView {
-                    if let plan {
-                        review(plan.preview)
-                    } else {
-                        form
-                    }
-                }
-                .frame(maxHeight: 440)
-                .disabled(work != nil)
-                .onChange(of: issue) { _, value in
-                    if let field = value?.field { proxy.scrollTo(field, anchor: .center) }
-                }
-            }
+        EditorSheet(title: plan == nil ? title : strings.reviewAction(.title),
+                    issueField: issue?.field, busy: work != nil, dismissLocked: work != nil || confirmationUncertain,
+                    preferredWidth: 500, scrollHeight: 440) {
+            if let plan { review(plan.preview) } else { form }
+        } banner: {
             issueLabel(for: nil)
-            Divider()
+        } footer: {
             footer
         }
-        .padding(20)
-        .frame(minWidth: 390, idealWidth: 500, maxWidth: 550)
-        .interactiveDismissDisabled(work != nil || confirmationUncertain)
         .onChange(of: draft) { _, _ in
             if work == nil { issue = nil }
         }

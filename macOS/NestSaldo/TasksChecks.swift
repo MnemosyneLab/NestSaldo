@@ -65,7 +65,7 @@ struct TasksChecksScreen: View {
                                          visit: visit, openLedger: openLedger)
                 case .review:
                     ChecksReview(paths: paths, strings: strings, navigation: navigation,
-                                 detailBack: detailBack, openInstrument: openInstrument, openReturns: openReturns)
+                                 openInstrument: openInstrument, openReturns: openReturns)
                 case .upcoming:
                     ChecksUpcoming(paths: paths, strings: strings, navigation: navigation,
                                    openMaintenance: openMaintenance)

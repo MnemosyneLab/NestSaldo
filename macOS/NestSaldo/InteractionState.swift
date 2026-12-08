@@ -133,3 +133,28 @@ struct NavigationHistory<Visit> {
         return entries[index]
     }
 }
+
+
+enum ListDetailPresentation: Equatable {
+    case list, split, overlay
+
+    init(hasDetail: Bool, width: CGFloat, splitWidth: CGFloat?) {
+        if !hasDetail { self = .list }
+        else if let splitWidth, width >= splitWidth { self = .split }
+        else { self = .overlay }
+    }
+}
+
+struct ScrollBookmark<Anchor: Equatable, Scope: Equatable> {
+    var anchor: Anchor?
+    var scope: Scope?
+
+    func anchor(for scope: Scope) -> Anchor? {
+        self.scope == nil || self.scope == scope ? anchor : nil
+    }
+}
+
+struct ScrollCommand<Anchor: Equatable>: Equatable {
+    let anchor: Anchor?
+    private let identity = UUID()
+}

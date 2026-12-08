@@ -27,7 +27,7 @@ private enum FinancialChartChecks {
         precondition(points[3].row.coordinate == nil && points[3].row.amount == known)
         precondition(points[4].row.coordinate == 0)
         precondition(DailyChartPoint.nearestID(to: points[2].date, in: points) == points[2].row.id)
-        precondition(NetWorthTrend.date("2026-11-31") == nil)
+        precondition(ChartCivilDay.date("2026-11-31") == nil)
 
         let strings = AppLocalization(.english)
         precondition(MoneyText.format("1.235", currency: "CNY", strings: strings) == "CN¥\u{00a0}1.24")
@@ -200,7 +200,7 @@ private enum FinancialChartChecks {
         let provisional = decoded.chartPoints[0]
         precondition(provisional.row.state == .provisional && provisional.row.coordinate == 200)
         points.insert(provisional, at: points.count - 1)
-        let daily = OverviewTrendConnection.make(daily: points, shown: points)
+        let daily = DailyChartConnection.make(daily: points, shown: points)
         precondition(daily.map(\.id) == [
             "2026-11-23/2026-11-24", "2026-11-24/2026-11-25", "2026-11-25/2026-11-26",
             "2026-12-02/2026-12-03", "2026-12-03/2026-12-04",
@@ -208,12 +208,12 @@ private enum FinancialChartChecks {
         precondition(daily.map(\.provisional) == [false, true, true, true, true])
 
         let weekly = points.filter { ["2026-11-23", "2026-11-26", "2026-11-30", "2026-12-02", "2026-12-04"].contains($0.id) }
-        precondition(OverviewTrendConnection.make(daily: points, shown: weekly).map(\.id) ==
+        precondition(DailyChartConnection.make(daily: points, shown: weekly).map(\.id) ==
                      ["2026-11-23/2026-11-26", "2026-12-02/2026-12-04"])
         let days = (1...31).map { String(format: "2026-10-%02d", $0) } + ["2026-11-01"]
         let monthBoundary = DailyChartPoint.make(days.map {
             .init(day: $0, amount: Money(amount: "0", currency: "CNY"), state: .verified)
         })
-        precondition(OverviewTrendConnection.make(daily: monthBoundary, shown: [monthBoundary[0], monthBoundary[31]]).count == 1)
+        precondition(DailyChartConnection.make(daily: monthBoundary, shown: [monthBoundary[0], monthBoundary[31]]).count == 1)
     }
 }

@@ -326,6 +326,43 @@ final class InputModelTests: XCTestCase {
 }
 
 extension InputModelTests {
+    func testWidthBoundaryAndScopedScrollBookmark() {
+        XCTAssertEqual(ListDetailPresentation(hasDetail: false, width: 480, splitWidth: 701), .list)
+        XCTAssertEqual(ListDetailPresentation(hasDetail: true, width: 700, splitWidth: 701), .overlay)
+        XCTAssertEqual(ListDetailPresentation(hasDetail: true, width: 701, splitWidth: 701), .split)
+        XCTAssertEqual(ListDetailPresentation(hasDetail: true, width: 1442, splitWidth: nil), .overlay)
+        let bookmark = ScrollBookmark(anchor: "row-225", scope: "checking")
+        XCTAssertEqual(bookmark.anchor(for: "checking"), "row-225")
+        XCTAssertNil(bookmark.anchor(for: "brokerage"))
+        XCTAssertNotEqual(ScrollCommand(anchor: "row-225"), ScrollCommand(anchor: "row-225"))
+    }
+
+    func testChartHitTestingKeepsGapsAndDeterministicTies() throws {
+        let start = try XCTUnwrap(ChartCivilDay.date("2026-03-07"))
+        let gap = try XCTUnwrap(ChartCivilDay.date("2026-03-08"))
+        let end = try XCTUnwrap(ChartCivilDay.date("2026-03-09"))
+        let index = ChartDateIndex([(end, "last"), (start, "first"), (start, "other same day")])
+        XCTAssertEqual(ChartCivilDay.roundedDay(gap), gap)
+        XCTAssertEqual(index.nearest(to: gap)?.value, "first")
+        XCTAssertEqual(index.nearest(to: start)?.value, "first")
+        XCTAssertEqual(index.nearest(to: end)?.value, "last")
+        XCTAssertNil(ChartDateIndex<String>([]).nearest(to: gap))
+    }
+
+    func testInvalidationMatchesOnlyItsLedgerAndReadScope() throws {
+        let first = try XCTUnwrap(LedgerPaths(environment: [
+            "NESTSALDO_DATABASE_PATH": "/synthetic/a.sqlite", "NESTSALDO_SETTINGS_PATH": "/synthetic/a.json"
+        ]))
+        let other = try XCTUnwrap(LedgerPaths(environment: [
+            "NESTSALDO_DATABASE_PATH": "/synthetic/b.sqlite", "NESTSALDO_SETTINGS_PATH": "/synthetic/b.json"
+        ]))
+        let event = LedgerInvalidation(paths: first, revision: 3, scope: .activity)
+        XCTAssertTrue(event.affects(first, scope: [.activity, .investments]))
+        XCTAssertFalse(event.affects(first, scope: .directory))
+        XCTAssertFalse(event.affects(other, scope: .activity))
+        XCTAssertFalse(event.affects(nil, scope: .activity))
+    }
+
     func testDraftDecimalCodecSeparatesLocalizedDraftFromWirePrecision() throws {
         let codec = DraftDecimalCodec(locale: Locale(identifier: "fr_FR"),
                                       rules: DecimalDraftRules(allowsNegative: true, integerDigits: 18, fractionDigits: 12))

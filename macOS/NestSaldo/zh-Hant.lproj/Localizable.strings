@@ -860,6 +860,7 @@
 "catalog.account.product.reviewTerms" = "確認更新後的合約條款。";
 "catalog.account.lastRecordedAt" = "上次記錄於 %@";
 "catalog.account.filters" = "篩選條件";
+"catalog.pageFilter.title" = "篩選條件";
 "catalog.account.showArchived" = "顯示已封存帳戶";
 "catalog.account.clearFilters" = "清除篩選";
 "catalog.account.all" = "全部";
@@ -1026,10 +1027,15 @@
 "catalog.ledger.entry.date" = "生效日期";
 "catalog.ledger.entry.time" = "生效時間";
 "catalog.ledger.entry.preview" = "預覽";
+"catalog.shared.review.preview" = "預覽";
 "catalog.ledger.entry.previewTitle" = "核對帳務紀錄";
+"catalog.shared.review.title" = "核對帳務紀錄";
 "catalog.ledger.entry.edit" = "返回詳情";
+"catalog.shared.review.edit" = "返回詳情";
 "catalog.ledger.entry.confirm" = "確認紀錄";
+"catalog.shared.review.confirm" = "確認紀錄";
 "catalog.ledger.entry.retryConfirm" = "重試確認";
+"catalog.shared.review.retryConfirm" = "重試確認";
 "catalog.ledger.entry.invalidAmount" = "請輸入有效金額。";
 "catalog.ledger.entry.requiredAccount" = "請選擇帳戶。";
 "catalog.ledger.entry.noEligibleAccounts" = "沒有可用於此紀錄的帳戶。";

@@ -240,11 +240,11 @@ struct ReturnAnalysisCalendar: View {
     }
 
     private func periodTitle(_ request: Request) -> String {
-        guard request.yearView, let date = NetWorthTrend.date(request.cursor + "-01") else {
+        guard request.yearView, let date = ChartCivilDay.date(request.cursor + "-01") else {
             return ReturnCalendarGrid.monthLabel(request.cursor, strings: strings)
         }
-        return date.formatted(Date.FormatStyle(locale: strings.locale, calendar: NetWorthTrend.civilCalendar,
-                                               timeZone: NetWorthTrend.civilTimeZone).year())
+        return date.formatted(Date.FormatStyle(locale: strings.locale, calendar: ChartCivilDay.calendar,
+                                               timeZone: ChartCivilDay.timeZone).year())
     }
 
     private func moveTarget(_ request: Request, navigation: ReturnAnalysisCalendarBounds, forward: Bool) -> String? {

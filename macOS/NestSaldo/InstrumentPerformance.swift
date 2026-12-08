@@ -63,7 +63,7 @@ struct InstrumentPerformancePanel: View {
             if let from = series.from, let to = series.to { Text(dates(from, to)).foregroundStyle(.secondary) }
         }
 
-        if let start = series.from.flatMap(NetWorthTrend.date), let end = series.to.flatMap(NetWorthTrend.date) {
+        if let start = series.from.flatMap(ChartCivilDay.date), let end = series.to.flatMap(ChartCivilDay.date) {
             let points = chartPoints(series.points)
             if !points.isEmpty {
                 Text(strings.investment("performance.coverage", strings.count(points.count)))
@@ -118,7 +118,7 @@ struct InstrumentPerformancePanel: View {
     private func chartPoints(_ observations: [InvestmentPerformancePoint]) -> [DailyChartPoint] {
         var segment = 0
         return observations.compactMap { point in
-            guard let date = NetWorthTrend.date(point.effectiveDate) else { return nil }
+            guard let date = ChartCivilDay.date(point.effectiveDate) else { return nil }
             if point.breakBefore { segment += 1 }
             let row = FinancialChartRow(id: point.effectiveDate, label: point.effectiveDate,
                                         amount: Money(amount: point.value, currency: point.currency))

@@ -5,6 +5,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[2]
 native = root / 'macOS/NestSaldo'
 swift = (native / 'DirectoryIcons.swift').read_text()
+picker = (native / 'DirectoryIconPicker.swift').read_text()
 symbol_block = swift.split('static let symbols = [', 1)[1].split('\n    ]', 1)[0]
 symbols = re.findall(r'"([\w-]+)":\s*"[^"]+"', symbol_block)
 instrument = (native / 'InstrumentManagement.swift').read_text().split('DirectoryIconPicker(available: [', 1)[1].split(']', 1)[0]
@@ -14,8 +15,18 @@ for lang in ['en', 'zh-Hans', 'zh-Hant', 'ja']:
     text = (native / f'{lang}.lproj/Localizable.strings').read_text()
     locales[lang] = dict(re.findall(r'^"catalog\.directory\.icon\.([^" ]+)"\s*=\s*"([^"]*)";', text, re.M))
 # Fail closed if the picker's entity/category boundaries change.
-for fragment in ['if case .directory(.member, _) = self', 'if case .directory(.institution, _) = self', 'if allowBanks { return [.symbols, .banks] }', '$0.kind == "symbol" && allowed.contains($0.key)', 'DirectoryIcons.symbols[$0] != nil || DirectoryIcons.hasCryptoArtwork($0)', '(1...24).map']:
-    assert fragment in swift, f"picker filtering changed: {fragment}"
+for fragment in [
+    'if case .directory(.member, _) = self',
+    'if case .directory(.institution, _) = self',
+    '(1...24).map',
+]:
+    assert fragment in swift, f"catalog filtering changed: {fragment}"
+for fragment in [
+    'if allowBanks { return [.symbols, .banks] }',
+    '$0.kind == "symbol" && allowed.contains($0.key)',
+    'DirectoryIcons.symbols[$0] != nil || DirectoryIcons.hasCryptoArtwork($0)',
+]:
+    assert fragment in picker, f"picker filtering changed: {fragment}"
 bridge = (root/'backend/cmd/nestsaldo-bridge/directory.go').read_text()
 assert 'if kind != directoryInstitution' in bridge and 'strings.HasPrefix(key, "bank-logo:")' in bridge
 account = (native/'AccountEditor.swift').read_text()

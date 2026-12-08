@@ -65,18 +65,18 @@ final class OverviewTests: XCTestCase {
         let trend = try JSONDecoder().decode(NetWorthTrend.self, from: Data(#"{"points":[\#(values.joined(separator: ","))]}"#.utf8))
         XCTAssertEqual(trend.samples.map(\.amount), [0, 5])
         XCTAssertEqual(trend.samples.map(\.segment), [0, 1])
-        XCTAssertEqual(try XCTUnwrap(trend.dateDomain).lowerBound, NetWorthTrend.date("2026-11-27"))
-        XCTAssertEqual(try XCTUnwrap(trend.dateDomain).upperBound, NetWorthTrend.date("2026-11-29"))
+        XCTAssertEqual(try XCTUnwrap(trend.dateDomain).lowerBound, ChartCivilDay.date("2026-11-27"))
+        XCTAssertEqual(try XCTUnwrap(trend.dateDomain).upperBound, ChartCivilDay.date("2026-11-29"))
     }
 
     func testTrendAxisDatesUseCivilDaysAndFitTheRequestedCount() throws {
-        let start = try XCTUnwrap(NetWorthTrend.date("2026-11-19"))
-        let end = try XCTUnwrap(NetWorthTrend.date("2026-12-01"))
-        let compact = NetWorthTrend.axisDates(in: start...end, maximumCount: 3)
-        XCTAssertEqual(compact, [start, try XCTUnwrap(NetWorthTrend.date("2026-11-25")), end])
+        let start = try XCTUnwrap(ChartCivilDay.date("2026-11-19"))
+        let end = try XCTUnwrap(ChartCivilDay.date("2026-12-01"))
+        let compact = ChartCivilDay.axisDates(in: start...end, maximumCount: 3)
+        XCTAssertEqual(compact, [start, try XCTUnwrap(ChartCivilDay.date("2026-11-25")), end])
 
-        let nextDay = try XCTUnwrap(NetWorthTrend.date("2026-11-20"))
-        XCTAssertEqual(NetWorthTrend.axisDates(in: start...nextDay, maximumCount: 5), [start, nextDay])
+        let nextDay = try XCTUnwrap(ChartCivilDay.date("2026-11-20"))
+        XCTAssertEqual(ChartCivilDay.axisDates(in: start...nextDay, maximumCount: 5), [start, nextDay])
     }
 
     @MainActor
