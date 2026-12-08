@@ -70,9 +70,11 @@ calendar page. The Start date and End date buttons at the top mark the active
 endpoint and switch calendars in a narrow window. Each calendar remembers
 its page. Hover or move with the arrow keys to preview a valid range, then
 click or press Return or Space to set that endpoint. Confirming Start moves to
-End. A valid edit keeps the other endpoint. A reversed or oversized calendar
-selection shows an error and leaves both dates in place. The date fields
-accept the app's date format and `YYYY-MM-DD`. The footer shows both draft
+End. When the current end is valid with the new start, it stays selected.
+Otherwise the new start anchors a fresh range and the End calendar opens
+on that day. Apply becomes available after a valid end is confirmed. A
+reversed or oversized end selection shows an error and preserves the start.
+The date fields accept the app's date format and `YYYY-MM-DD`. The footer shows both draft
 dates and the inclusive count in the caller's civil calendar. Apply commits
 the validated range.
 
@@ -226,8 +228,10 @@ an edit to 00. The combined fixture checks dial Escape, second 00, the two Apply
 steps and the Los Angeles spring DST gap. The Ledger Activity filter test
 uses the exposed 7- and 30-day presets and checks that calendar Apply updates
 the filter draft and that filter Apply changes the query. Return Analysis
-compares the preset end with the fixture's last closed day, rejects the
-following day, then verifies Cancel and Apply. The fixture also checks a
+compares the preset end with the fixture's last closed day and rejects the
+following day. It also replaces a disjoint range, checks Cancel and Escape
+while waiting for the new end, and applies the new range after keyboard
+confirmation. The fixture also checks a
 multi-year count, an edit to just one endpoint, and one draft across widths.
 
 It also starts with the standalone seconds field already editing, opens each

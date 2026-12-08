@@ -84,7 +84,7 @@ struct LedgerDateRangeDraft {
     }
 
     enum Issue: Error, Equatable {
-        case invalidStart, invalidEnd, outsideBounds, reversed, tooLong
+        case invalidStart, invalidEnd, awaitingEnd, outsideBounds, reversed, tooLong
     }
 
     var start: Endpoint
@@ -120,24 +120,39 @@ struct LedgerDateRangeDraft {
         guard bounds?.contains(day) != false else { return .failure(.outsideBounds) }
         var candidate = self
         candidate.select(day, at: endpoint, bounds: bounds)
-        switch candidate.validated(dates: dates, bounds: bounds, maximumDays: maximumDays) {
-        case .failure(.outsideBounds): return .failure(.outsideBounds)
-        case .failure(.reversed): return .failure(.reversed)
-        case .failure(.tooLong): return .failure(.tooLong)
-        // A calendar selection can repair one field while the other still
-        // contains incomplete text.
-        default: return .success(candidate)
+        if case .failure(let issue) = candidate.validated(dates: dates, bounds: bounds, maximumDays: maximumDays) {
+            switch issue {
+            case .outsideBounds, .reversed, .tooLong:
+                guard endpoint == .start else { return .failure(issue) }
+                // Start a fresh range when the previous end cannot be kept.
+                candidate.end = Endpoint(day: nil, browsingDay: day)
+            case .awaitingEnd:
+                candidate.end.browsingDay = day
+            case .invalidStart, .invalidEnd:
+                // A calendar selection can repair one field while the other contains incomplete text.
+                break
+            }
         }
+        return .success(candidate)
     }
 
     func validated(dates: LedgerCalendar, bounds: ClosedRange<Date>?,
                    maximumDays: Int? = nil) -> Result<LedgerDayRange, Issue> {
         guard let first = start.day else { return .failure(.invalidStart) }
-        guard let last = end.day else { return .failure(.invalidEnd) }
-        if let bounds, !bounds.contains(first) || !bounds.contains(last) { return .failure(.outsideBounds) }
+        guard bounds?.contains(first) != false else { return .failure(.outsideBounds) }
+        guard let last = end.day else { return .failure(end.text == nil ? .awaitingEnd : .invalidEnd) }
+        guard bounds?.contains(last) != false else { return .failure(.outsideBounds) }
         guard let range = dates.range(start: first, end: last) else { return .failure(.reversed) }
         if let maximumDays, dates.dayCount(in: range) > maximumDays { return .failure(.tooLong) }
         return .success(range)
+    }
+
+    func calendarHighlight(dates: LedgerCalendar, bounds: ClosedRange<Date>?) -> LedgerDayRange? {
+        switch validated(dates: dates, bounds: bounds) {
+        case .success(let range): range
+        case .failure(.awaitingEnd): start.day.map(dates.singleDay)
+        case .failure: nil
+        }
     }
 }
 

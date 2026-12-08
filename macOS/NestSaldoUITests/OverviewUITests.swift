@@ -1429,6 +1429,88 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testReturnAnalysisCanReplaceDisjointRange() throws {
+        let evidence = try reference("complete")
+        let closed = try XCTUnwrap(evidence.overview.historyLastClosedDate)
+        let iso = Date.ISO8601FormatStyle().year().month().day().dateSeparator(.dash)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let last = try iso.parse(closed)
+        func labelDaysBeforeClose(_ days: Int) throws -> String {
+            try XCTUnwrap(calendar.date(byAdding: .day, value: -days, to: last)).formatted(iso)
+        }
+        let oldStart = try labelDaysBeforeClose(10)
+        let oldEnd = try labelDaysBeforeClose(8)
+        let newStart = try labelDaysBeforeClose(6)
+
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.buttons["sidebar-returns"].click()
+        let prefix = "return-analysis-range"
+        let trigger = app.buttons[prefix]
+        XCTAssertTrue(trigger.waitForExistence(timeout: 10))
+        let apply = app.buttons[prefix + "-apply"]
+        let endInput = app.textFields[prefix + "-end-input"]
+        let startCalendar = app.descendants(matching: .any)[prefix + "-start-calendar"].firstMatch
+        let newStartCell = startCalendar.buttons["ledger-calendar-day-" + newStart]
+
+        trigger.click()
+        replaceRangeText(app.textFields[prefix + "-start-input"], with: oldStart)
+        replaceRangeText(endInput, with: oldEnd)
+        XCTAssertTrue(apply.isEnabled)
+        apply.click()
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
+        label(app, prefix, contains: oldStart)
+        label(app, prefix, contains: oldEnd)
+        let applied = try XCTUnwrap(trigger.value as? String)
+
+        func beginNewRange() {
+            trigger.click()
+            XCTAssertTrue(startCalendar.waitForExistence(timeout: 5))
+            if oldStart.prefix(7) != newStart.prefix(7) {
+                startCalendar.buttons["Next month"].click()
+            }
+            XCTAssertTrue(newStartCell.waitForExistence(timeout: 5))
+            newStartCell.hover()
+            label(app, prefix + "-summary", contains: oldEnd)
+            XCTAssertFalse(newStartCell.isSelected)
+            newStartCell.click()
+            XCTAssertTrue(newStartCell.isSelected)
+            XCTAssertTrue(app.buttons[prefix + "-endpoint-end"].isSelected)
+            XCTAssertEqual(endInput.value as? String ?? "", "")
+            label(app, prefix + "-error", contains: "Choose an end date.")
+            XCTAssertFalse(apply.isEnabled)
+            XCTAssertFalse(app.staticTexts[prefix + "-summary"].exists)
+        }
+
+        beginNewRange()
+        app.buttons[prefix + "-cancel"].click()
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(trigger.value as? String, applied)
+
+        beginNewRange()
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(trigger.value as? String, applied)
+
+        beginNewRange()
+        app.typeKey(.leftArrow, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        label(app, prefix + "-error", contains: "on or after the start date")
+        XCTAssertFalse(apply.isEnabled)
+        app.typeKey(.downArrow, modifierFlags: [])
+        XCTAssertFalse(apply.isEnabled, "Keyboard preview leaves the end unconfirmed.")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertEqual(endInput.value as? String, closed)
+        label(app, prefix + "-day-count", contains: "7 days")
+        XCTAssertEqual(trigger.value as? String, applied)
+        apply.click()
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
+        label(app, prefix, contains: newStart)
+        label(app, prefix, contains: closed)
+    }
+
+    @MainActor
     func testLedgerFilterDateDraftSurvivesResizeAndEscape() throws {
         try XCTSkipUnless(AXIsProcessTrusted(), "Grant the test runner Accessibility access to resize with the popover open.")
         let app = try runningApp()

@@ -105,7 +105,7 @@ private struct LedgerDateRangeEditor: View {
         guard let previewTarget,
               let candidate = try? draft.selecting(previewTarget.day, at: previewTarget.endpoint, dates: dates,
                                                    bounds: bounds, maximumDays: maximumDays).get() else { return nil }
-        return try? candidate.validated(dates: dates, bounds: bounds).get()
+        return candidate.calendarHighlight(dates: dates, bounds: bounds)
     }
 
     private var popoverWidth: CGFloat? {
@@ -118,6 +118,7 @@ private struct LedgerDateRangeEditor: View {
     var body: some View {
         let validation = draft.validated(dates: dates, bounds: bounds, maximumDays: maximumDays)
         let selectedRange = try? draft.validated(dates: dates, bounds: bounds).get()
+        let highlight = draft.calendarHighlight(dates: dates, bounds: bounds)
         let preview = previewRange
         let validationIssue: LedgerDateRangeDraft.Issue? = switch validation {
         case .failure(let issue): issue
@@ -132,11 +133,11 @@ private struct LedgerDateRangeEditor: View {
             }
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 12) {
-                    calendar(.start, selection: selectedRange, preview: preview)
-                    calendar(.end, selection: selectedRange, preview: preview)
+                    calendar(.start, selection: highlight, preview: preview)
+                    calendar(.end, selection: highlight, preview: preview)
                 }
                 .frame(width: LedgerDateRangePicker.wideCalendarsWidth)
-                calendar(activeEndpoint, selection: selectedRange, preview: preview)
+                calendar(activeEndpoint, selection: highlight, preview: preview)
                     .id(activeEndpoint)
             }
 
@@ -300,6 +301,7 @@ private struct LedgerDateRangeEditor: View {
         switch issue {
         case .invalidStart: strings.catalog("catalog.inputRangeInvalidDate", strings.catalog(LedgerRangeEndpoint.start.labelKey))
         case .invalidEnd: strings.catalog("catalog.inputRangeInvalidDate", strings.catalog(LedgerRangeEndpoint.end.labelKey))
+        case .awaitingEnd: strings.catalog("catalog.inputRangeChooseEnd")
         case .outsideBounds: strings.catalog("catalog.inputRangeOutsideBounds")
         case .reversed: strings.catalog("catalog.inputRangeReversed")
         case .tooLong: rangeHint ?? strings.catalog("catalog.inputRangeTooLong", strings.count(maximumDays ?? 0))

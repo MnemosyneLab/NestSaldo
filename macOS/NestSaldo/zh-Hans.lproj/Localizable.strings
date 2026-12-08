@@ -161,6 +161,7 @@
 "catalog.inputEndDate" = "结束日期";
 "catalog.inputRangeDateEntryHelp" = "请使用所选日期格式或 YYYY-MM-DD 输入日期。";
 "catalog.inputRangeInvalidDate" = "请为「%1$@」输入有效日期。";
+"catalog.inputRangeChooseEnd" = "请选择结束日期。";
 "catalog.inputRangeOutsideBounds" = "请选择允许范围内的日期。";
 "catalog.inputRangeReversed" = "结束日期不能早于起始日期。";
 "catalog.inputRangeTooLong" = "请选择不超过 %1$@ 天的范围。";
