@@ -1002,8 +1002,8 @@ private extension MarketTarget {
 
 enum MarketPresentation {
     static func instrumentName(_ instrument: MarketInstrument) -> String {
-        if let shortName = instrument.shortName, !shortName.isEmpty { return shortName }
-        return instrument.name
+        compactInstrumentName(shortName: instrument.shortName, name: instrument.name, symbol: instrument.symbol,
+                              providerSymbol: instrument.providerSymbol) ?? instrument.name
     }
 
     static func pairName(_ target: MarketTarget) -> String {

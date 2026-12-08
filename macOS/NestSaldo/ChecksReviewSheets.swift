@@ -408,7 +408,7 @@ struct ReviewManagementSheet: View {
     }
 
     private func instrumentName(_ id: String) -> String {
-        catalog?.instruments?.first(where: { $0.id == id })?.name ?? strings.review("unknownInvestment")
+        catalog?.instruments?.first(where: { $0.id == id })?.displayName ?? strings.review("unknownInvestment")
     }
     private func pager(_ next: String?) -> some View {
         ChecksPager(strings: strings, previous: cursors.count > 1, next: next != nil,

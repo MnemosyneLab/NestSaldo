@@ -26,6 +26,11 @@ The first native macOS release is in preparation. See the
 
 ### Changed during native development
 
+- Ledger Activity keeps its column headings and rows aligned when opening
+  transaction details beside the list, and keeps its scroll position while
+  the pointer moves over sidebar navigation.
+- Ledger Activity displays one instrument name for each reference, preferring
+  the short name, then the full name, then the symbol.
 - Account cash activity shows transaction types, signed cash changes, timestamps
   and balances after each change in one chronological list. Cash activity and
   Ledger Activity use the same labels for managed product actions.

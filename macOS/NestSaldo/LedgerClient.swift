@@ -108,8 +108,9 @@ struct LedgerPageState {
         firstRequest?.query == query ? phase : .loading
     }
 
-    mutating func begin(_ query: Query) -> (Request, LedgerFilter) {
+    mutating func begin(_ query: Query, restoringCount: Int = 0) -> (Request, LedgerFilter) {
         var filter = query.filter
+        filter.limit = max(filter.limit, min(restoringCount, 200))
         if firstRequest?.query.filter == query.filter {
             if case let .ready(rows) = phase { limit = max(limit, min(rows.activities.count, 200)) }
             filter.limit = max(filter.limit, limit)
@@ -156,8 +157,13 @@ struct LedgerPageState {
 struct LedgerFormContext: Decodable, Sendable {
     struct Instrument: Decodable, Identifiable, Sendable {
         let id, name: String
+        let fullName, shortName, symbol, providerSymbol: String?
         let quoteCurrency, type, quantityUnit, managedProductId: String?
         let archived: Bool?
+
+        var displayName: String? {
+            compactInstrumentName(shortName: shortName, name: fullName ?? name, symbol: symbol, providerSymbol: providerSymbol)
+        }
     }
 
     struct Holding: Decodable, Identifiable, Sendable {

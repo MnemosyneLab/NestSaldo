@@ -21,13 +21,17 @@ var nativeCommandKinds = []ChangeCommandKind{
 }
 
 type ledgerInstrument struct {
-	ID               string `json:"id"`
-	Name             string `json:"name"`
-	Type             string `json:"type"`
-	QuoteCurrency    string `json:"quoteCurrency"`
-	QuantityUnit     string `json:"quantityUnit"`
-	Archived         bool   `json:"archived"`
-	ManagedProductID string `json:"managedProductId,omitempty"`
+	ID               string  `json:"id"`
+	Name             string  `json:"name"`
+	FullName         string  `json:"fullName"`
+	ShortName        string  `json:"shortName,omitempty"`
+	Symbol           *string `json:"symbol,omitempty"`
+	ProviderSymbol   *string `json:"providerSymbol,omitempty"`
+	Type             string  `json:"type"`
+	QuoteCurrency    string  `json:"quoteCurrency"`
+	QuantityUnit     string  `json:"quantityUnit"`
+	Archived         bool    `json:"archived"`
+	ManagedProductID string  `json:"managedProductId,omitempty"`
 }
 
 type ledgerHolding struct {
@@ -111,7 +115,8 @@ func (s *Service) ledgerInstrumentOptions(ctx context.Context) ([]ledgerInstrume
 	labels := make([]ledgerInstrument, 0, len(instruments))
 	for _, item := range instruments {
 		labels = append(labels, ledgerInstrument{
-			ID: item.ID.String(), Name: item.SelectionLabel(), Type: string(item.Type), QuoteCurrency: item.QuoteCurrency.String(),
+			ID: item.ID.String(), Name: item.SelectionLabel(), FullName: item.Name, ShortName: item.ShortName,
+			Symbol: item.Symbol, ProviderSymbol: item.ProviderSymbol, Type: string(item.Type), QuoteCurrency: item.QuoteCurrency.String(),
 			QuantityUnit: item.QuantityUnit, Archived: item.ArchivedAt != nil, ManagedProductID: managed[item.ID.String()],
 		})
 	}

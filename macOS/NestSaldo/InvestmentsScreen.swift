@@ -552,12 +552,15 @@ struct InvestmentsScreen: View {
     }
 
     private func instrumentCell(_ row: InvestmentRow) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(row.name).font(.callout.weight(.medium)).lineLimit(1).help(row.name)
+        let name = row.displayName
+        let caption = [row.symbol == name ? "" : row.symbol, row.quoteCurrency]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(name).font(.callout.weight(.medium)).lineLimit(1).help(row.name)
             if row.archived || row.managedProductId != nil {
                 Text(strings.investment(row.archived ? "archived" : "managed")).font(.caption2).foregroundStyle(.secondary)
-            } else if !row.symbol.isEmpty || !row.quoteCurrency.isEmpty {
-                Text([row.symbol, row.quoteCurrency].filter { !$0.isEmpty }.joined(separator: " · "))
+            } else if !caption.isEmpty {
+                Text(caption)
                     .font(.caption2).foregroundStyle(.secondary)
             }
         }

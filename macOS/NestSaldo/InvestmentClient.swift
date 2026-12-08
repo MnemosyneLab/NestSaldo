@@ -38,6 +38,7 @@ struct InvestmentRow: Decodable, Identifiable, Sendable {
     let managedProductId: String?
 
     var id: String { instrumentId }
+    var displayName: String { compactInstrumentName(shortName: shortName, name: name, symbol: symbol) ?? name }
 }
 
 enum InvestmentSort: String, CaseIterable {

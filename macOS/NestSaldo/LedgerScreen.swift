@@ -20,7 +20,10 @@ final class LedgerNavigation: ObservableObject {
     @Published var accountID: String?
     @Published var instrumentID: String?
     @Published var createRequest: CreateRequest?
-    @Published var scrollID: String?
+    @Published private(set) var scrollRequest = ScrollRequest(activityID: nil)
+    var scrollID: String?
+    var visibleActivityIDs: [String] = []
+    var loadedActivityPage: (filter: LedgerFilter, count: Int)?
     @Published var activityKinds: Set<String> = []
     @Published var range: LedgerDayRange?
 
@@ -30,6 +33,11 @@ final class LedgerNavigation: ObservableObject {
         let kind: String?
     }
 
+    struct ScrollRequest: Equatable {
+        let activityID: String?
+        private let token = UUID()
+    }
+
     func open(account id: String, posting kind: String? = nil) {
         accountID = id
         instrumentID = nil
@@ -37,7 +45,7 @@ final class LedgerNavigation: ObservableObject {
         showDetail = false
         activityKinds = []
         range = nil
-        scrollID = nil
+        requestScroll(to: nil)
         createRequest = kind.map { CreateRequest(accountID: id, kind: $0) }
     }
 
@@ -49,7 +57,7 @@ final class LedgerNavigation: ObservableObject {
         selection = activityID
         showDetail = activityID != nil
         createRequest = nil
-        scrollID = activityID
+        requestScroll(to: activityID)
     }
 
     func openHistory(account: String?, instrument: String?, range: LedgerDayRange, activityID: String? = nil, kinds: [String] = []) {
@@ -60,7 +68,7 @@ final class LedgerNavigation: ObservableObject {
         selection = activityID
         showDetail = activityID != nil
         createRequest = nil
-        scrollID = activityID
+        requestScroll(to: activityID)
     }
 
     func filter(in ledgerTimeZone: TimeZone) -> LedgerFilter {
@@ -75,6 +83,12 @@ final class LedgerNavigation: ObservableObject {
         showDetail = true
     }
 
+    func requestScroll(to id: String?) {
+        scrollID = id
+        visibleActivityIDs = []
+        scrollRequest = ScrollRequest(activityID: id)
+    }
+
     func showAll() {
         accountID = nil
         instrumentID = nil
@@ -83,7 +97,7 @@ final class LedgerNavigation: ObservableObject {
         selection = nil
         showDetail = false
         createRequest = nil
-        scrollID = nil
+        requestScroll(to: nil)
     }
 }
 
@@ -139,7 +153,7 @@ struct LedgerScreen: View {
     @State private var filtersOpen = false
     @State private var filterKindsOpen = false
     @State private var filterDatesOpen = false
-    @State private var activityContentWidth: CGFloat?
+    @State private var activityScrollerInset: CGFloat = 0
     @FocusState private var focusedActivity: String?
 
     private static let regularRecordsWidth: CGFloat = 660
@@ -158,7 +172,7 @@ struct LedgerScreen: View {
         Group {
             if let paths {
                 ListDetailView(layout: Self.detailLayout, back: detailBack, accessibilityID: "ledger-detail") { width in
-                    recordsSurface(paths, compact: width < Self.regularRecordsWidth)
+                    recordsSurface(paths, width: width)
                 } detail: { compact in
                     detailSurface(compact: compact)
                 }
@@ -221,8 +235,9 @@ struct LedgerScreen: View {
                               replacesPageActions: true, splitCloseID: "ledger-detail-close", action: closeDetail)
     }
 
-    private func recordsSurface(_ paths: LedgerPaths, compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+    private func recordsSurface(_ paths: LedgerPaths, width: CGFloat) -> some View {
+        let contentWidth = max(0, width - 2 * MainPageLayout.inset)
+        return VStack(alignment: .leading, spacing: 12) {
             switch pages.phase(for: query) {
             case .loading:
                 ProgressView(strings.ledger("loading")).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -233,7 +248,7 @@ struct LedgerScreen: View {
                 if rows.activities.isEmpty {
                     recordsMessage(failed: false)
                 } else {
-                    activityTable(rows.activities, compact: compact)
+                    activityTable(rows.activities, width: contentWidth, compact: width < Self.regularRecordsWidth)
                     if rows.next != nil {
                         HStack {
                             if rows.appendFailed { Text(strings.ledger("failed")).foregroundStyle(.secondary) }
@@ -414,7 +429,7 @@ struct LedgerScreen: View {
             })
         }
         if let id = navigation.instrumentID {
-            let name = options?.instruments?.first(where: { $0.id == id })?.name ?? strings.text(.unavailable)
+            let name = options?.instruments?.first(where: { $0.id == id })?.displayName ?? strings.text(.unavailable)
             result.append(.init(id: "instrument", label: strings.ledger("instrument"), value: name) {
                 navigation.instrumentID = nil
             })
@@ -438,51 +453,76 @@ struct LedgerScreen: View {
         navigation.range = nil
     }
 
-    private func activityTable(_ activities: [LedgerActivity], compact: Bool) -> some View {
+    private func activityTable(_ activities: [LedgerActivity], width: CGFloat, compact: Bool) -> some View {
         let names = LedgerActivityNames(options)
         let days = LedgerActivity.days(activities)
         return VStack(alignment: .leading, spacing: 0) {
             if !compact {
-                activityColumns.frame(width: activityContentWidth)
+                activityColumns.frame(width: max(0, width - activityScrollerInset))
             }
-            ScrollView(.vertical) {
-                LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
-                    ForEach(days, id: \.date) { day in
-                        Section {
-                            ForEach(day.activities.enumerated(), id: \.element.id) { index, activity in
-                                activityRow(activity, names: names, compact: compact).alternatingDataRow(index).id(activity.id)
-                            }
-                        } header: {
-                            Label {
-                                Text(strings.civilDate(day.date))
-                            } icon: {
-                                Image(systemName: "calendar").foregroundStyle(palette.accent)
-                                    .accessibilityHidden(true)
-                            }
-                            .font(.headline)
-                            .monospacedDigit()
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, Self.listRowInset)
-                            .padding(.vertical, 10)
-                            .background {
-                                Color(nsColor: .controlBackgroundColor).overlay { Color.primary.opacity(0.045) }
-                            }
-                            .overlay(alignment: .bottom) { recordSeparator }
-                            .overlay(alignment: .top) { recordSeparator.opacity(0.55) }
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityIdentifier("ledger-day-" + day.date)
-                        } footer: {
-                            Color.clear.frame(height: 12).accessibilityHidden(true)
+            ScrollViewReader { reader in
+                activityRows(days, names: names, width: width, compact: compact)
+                    .onAppear { restoreActivityPosition(reader, to: navigation.scrollID) }
+                    .onChange(of: navigation.scrollRequest) { _, request in
+                        restoreActivityPosition(reader, to: request.activityID ?? activities.first?.id)
+                    }
+            }
+        }
+    }
+
+    private func restoreActivityPosition(_ reader: ScrollViewProxy, to id: String?) {
+        if let id {
+            // Leave room for the pinned date heading above the restored row.
+            reader.scrollTo(id, anchor: UnitPoint(x: 0.5, y: 0.2))
+        }
+    }
+
+    private func activityRows(_ days: [(date: String, activities: [LedgerActivity])], names: LedgerActivityNames, width: CGFloat, compact: Bool) -> some View {
+        ScrollView(.vertical) {
+            LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
+                ForEach(days, id: \.date) { day in
+                    Section {
+                        ForEach(day.activities.enumerated(), id: \.element.id) { index, activity in
+                            activityRow(activity, names: names, compact: compact).alternatingDataRow(index).id(activity.id)
                         }
+                    } header: {
+                        Label {
+                            Text(strings.civilDate(day.date))
+                        } icon: {
+                            Image(systemName: "calendar").foregroundStyle(palette.accent)
+                                .accessibilityHidden(true)
+                        }
+                        .font(.headline)
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, Self.listRowInset)
+                        .padding(.vertical, 10)
+                        .background {
+                            Color(nsColor: .controlBackgroundColor).overlay { Color.primary.opacity(0.045) }
+                        }
+                        .overlay(alignment: .bottom) { recordSeparator }
+                        .overlay(alignment: .top) { recordSeparator.opacity(0.55) }
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("ledger-day-" + day.date)
+                    } footer: {
+                        Color.clear.frame(height: 12).accessibilityHidden(true)
                     }
                 }
-                .scrollTargetLayout()
-                // A legacy scroller reserves space inside the scroll view.
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { activityContentWidth = $0 }
             }
-            .scrollPosition(id: $navigation.scrollID)
-            .accessibilityIdentifier(compact ? "ledger-compact-list" : "ledger-table")
+            .scrollTargetLayout()
+            .frame(maxWidth: .infinity)
+            // Only the legacy scroller inset comes from the laid-out content.
+            // The pane sets the width so the header cannot widen the scroll view.
+            .onGeometryChange(for: CGFloat.self) { max(0, width - $0.size.width) } action: { activityScrollerInset = $0 }
         }
+        // Save an anchor for return navigation without a live row-ID binding.
+        // That binding lets the pinned stack reanchor on unrelated view updates.
+        .onScrollTargetVisibilityChange(idType: String.self) { ids in
+            navigation.visibleActivityIDs = ids
+            if let id = ids.first { navigation.scrollID = id }
+        }
+        .accessibilityIdentifier(compact ? "ledger-compact-list" : "ledger-table")
+        .frame(width: width)
     }
 
     private var activityColumns: some View {
@@ -630,7 +670,7 @@ struct LedgerScreen: View {
 
     private func closeDetail() {
         navigation.showDetail = false
-        if let id = navigation.selection, case let .ready(rows) = pages.phase(for: query), rows.activities.contains(where: { $0.id == id }) {
+        if let id = navigation.selection, navigation.visibleActivityIDs.contains(id) {
             Task { @MainActor in
                 await Task.yield()
                 focusedActivity = id
@@ -770,7 +810,7 @@ struct LedgerScreen: View {
                 changeLinkRow(strings.ledger("account"), name: name, id: "ledger-account-" + id) { openAccount(id) }
             }
             if let id = effect.instrumentId ?? holder?.instrumentId,
-               let name = options?.instruments?.first(where: { $0.id == id })?.name {
+               let name = presentation.names.instruments[id] {
                 changeLinkRow(strings.ledger("instrument"), name: name, id: "ledger-instrument-" + id) { openInstrument(id) }
             }
         }
@@ -821,7 +861,8 @@ struct LedgerScreen: View {
 
     private func load(_ paths: LedgerPaths, query: LedgerPageState.Query) async {
         guard !Task.isCancelled, self.query == query else { return }
-        let (request, readFilter) = pages.begin(query)
+        let count = navigation.loadedActivityPage.flatMap { $0.filter == query.filter ? $0.count : nil } ?? 0
+        let (request, readFilter) = pages.begin(query, restoringCount: count)
         do {
             if optionsRevision != query.revision {
                 let context = try await LedgerClient.options(paths)
@@ -833,6 +874,7 @@ struct LedgerScreen: View {
             let page = try await LedgerClient.page(paths, filter: readFilter)
             guard !Task.isCancelled, self.query == query else { return }
             pages.finish(request, page: page)
+            navigation.loadedActivityPage = (query.filter, page.activities.count)
         } catch {
             if !Task.isCancelled, self.query == query { pages.finish(request, page: nil) }
         }
@@ -844,6 +886,9 @@ struct LedgerScreen: View {
             let page = try? await LedgerClient.page(paths, filter: readFilter)
             guard !Task.isCancelled, query == request.query else { return }
             pages.finishAppend(request, page: page)
+            if case let .ready(rows) = pages.phase(for: query) {
+                navigation.loadedActivityPage = (query.filter, rows.activities.count)
+            }
         }
     }
 
