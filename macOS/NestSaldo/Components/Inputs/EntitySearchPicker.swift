@@ -382,11 +382,12 @@ private struct EntityPickerSearchField: NSViewRepresentable {
             stopMonitoring()
             guard let window else { return }
             keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                MainActor.assumeIsolated {
+                let consume = MainActor.assumeIsolated {
                     guard let self, let window = self.window, window.isVisible,
-                          (event.window ?? NSApp.keyWindow) === window else { return event }
-                    return self.handleKey?(event) == true ? nil : event
+                          (event.window ?? NSApp.keyWindow) === window else { return false }
+                    return self.handleKey?(event) == true
                 }
+                return consume ? nil : event
             }
             DispatchQueue.main.async { [weak self, weak window] in
                 guard let self, let window, self.window === window else { return }
