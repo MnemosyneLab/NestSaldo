@@ -658,6 +658,7 @@
 "catalog.account.cashHistoryEmpty" = "現金明細はありません";
 "catalog.account.openingCash" = "開始時の現金残高";
 "catalog.account.cashChange" = "現金の増減";
+"catalog.account.cashBalanceAfter" = "変動後残高";
 "catalog.account.cashLike" = "現金同等商品";
 "catalog.account.tools.changed" = "記録が変更されました。再読み込みして確認してください。";
 "catalog.account.tools.error" = "処理を完了できませんでした。入力内容を確認するか、再試行してください。";

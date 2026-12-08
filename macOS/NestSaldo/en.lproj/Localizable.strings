@@ -658,6 +658,7 @@
 "catalog.account.cashHistoryEmpty" = "No cash activity yet";
 "catalog.account.openingCash" = "Opening cash";
 "catalog.account.cashChange" = "Cash change";
+"catalog.account.cashBalanceAfter" = "Balance after change";
 "catalog.account.cashLike" = "Cash-like products";
 "catalog.account.tools.changed" = "The record changed. Reload it and review again.";
 "catalog.account.tools.error" = "The request couldn’t be completed. Check the fields or try again.";

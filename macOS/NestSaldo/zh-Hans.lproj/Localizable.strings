@@ -658,6 +658,7 @@
 "catalog.account.cashHistoryEmpty" = "暂无现金流水";
 "catalog.account.openingCash" = "期初现金";
 "catalog.account.cashChange" = "现金变动";
+"catalog.account.cashBalanceAfter" = "变动后余额";
 "catalog.account.cashLike" = "类现金产品";
 "catalog.account.tools.changed" = "记录已变化，请重新读取并复核。";
 "catalog.account.tools.error" = "无法完成请求。请检查填写内容或重试。";

@@ -26,6 +26,8 @@ The first native macOS release is in preparation. See the
 
 ### Changed during native development
 
+- Account cash activity shows transaction types, signed cash changes, timestamps
+  and balances after each change in one chronological list.
 - Return Analysis and Asset Changes show large changes and returns with K, M or B and retain exact amounts in detail and chart data.
 - NestSaldo Skill 3.0.27 makes batch reconciliation attestations discoverable
   and distinguishes confirmations, financial adjustments and historical fixes.

@@ -79,9 +79,13 @@ enum LedgerActivityArtwork {
             default: artwork = "value_update"
             }
         } else {
-            artwork = artworkByKind[activity.kind] ?? "unknown"
+            return assetName(forKind: activity.kind)
         }
         return "LedgerAction-" + artwork
+    }
+
+    static func assetName(forKind kind: String) -> String {
+        "LedgerAction-" + (artworkByKind[kind] ?? "unknown")
     }
 }
 
