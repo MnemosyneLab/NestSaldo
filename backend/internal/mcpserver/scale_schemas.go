@@ -9,7 +9,7 @@ func scaleReadSchema[I any](name string) *jsonschema.Schema {
 	fields := map[string][]string{
 		"analyze_period": {}, "get_overview": {},
 		"scan_data_health": {}, "preview_data_repair": {}, "get_data_repair_job": {},
-		"list_members": {}, "list_institutions": {}, "list_groups": {}, "list_accounts": {}, "list_holdings": {},
+		"list_icon_choices": {}, "list_members": {}, "list_institutions": {}, "list_groups": {}, "list_accounts": {}, "list_holdings": {},
 		"get_historical_overview": {}, "get_account_valuations": {},
 		"get_products": {"startOn", "maturityOn", "displayName", "state"}, "list_instruments": {"displayName", "name", "type", "updatedAt", "id"}, "get_upcoming_actions": {"priority", "sortOn", "displayName"}, "list_agent_market_data": {"createdAt", "observationDate", "operation"}, "get_market_data": {"targetKey", "displayName"}, "compare_market_data_import": {}, "get_read_page": {}, "get_read_item": {}}
 	sortFields, ok := fields[name]
@@ -19,6 +19,9 @@ func scaleReadSchema[I any](name string) *jsonschema.Schema {
 	schema, err := jsonschema.For[I](nil)
 	if err != nil {
 		panic(err)
+	}
+	if name == "list_icon_choices" {
+		setSchemaEnum(schema.Properties["entityKind"], []string{"member", "institution", "group", "account", "instrument"})
 	}
 	if name == "get_read_page" {
 		delete(schema.Properties, "captureId")
