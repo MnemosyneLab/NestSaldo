@@ -56,7 +56,9 @@ struct ReviewRuleEditor: View {
             .disabled(busy)
             Divider()
             HStack {
-                Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(strings.catalog("catalog.cancel")) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("review-rule-cancel")
                 Spacer()
                 if catalog == nil || specification == nil {
                     Button(strings.text(.retry)) { version += 1 }
@@ -90,11 +92,12 @@ struct ReviewRuleEditor: View {
             FormPickerRow(title: strings.review("target"), selection: Binding(
                 get: { spec.wrappedValue.target.kind },
                 set: { spec.wrappedValue.target = .init(kind: $0, instrumentIds: $0 == "instruments" ? [] : nil) }
-            ), options: ["all_current", "instruments"]) {
+            ), options: ["all_current", "instruments"], accessibilityID: "review-rule-target") {
                 strings.review($0 == "all_current" ? "allCurrent" : "selectedInstruments")
             }
             if mode == "instruments" {
-                ReviewInstrumentChoices(selection: spec.target.instrumentIds, items: catalog.instruments ?? [], strings: strings)
+                reviewInstrumentPicker(selection: spec.target.instrumentIds, items: catalog.instruments ?? [],
+                                       strings: strings, id: "review-rule-target-instruments")
             }
             Text(strings.review("positiveHoldings")).font(.caption).foregroundStyle(.secondary)
             FormPickerRow(title: strings.review("timezone"), selection: spec.schedule.timezone,
@@ -274,25 +277,26 @@ private struct ReviewLeafEditor: View {
         VStack(alignment: .leading, spacing: 7) {
             FormPickerRow(title: strings.review("metric"), selection: Binding(
                 get: { leaf.metric }, set: { leaf = .make($0, currency: catalog.baseCurrency) }
-            ), options: ["amount", "cost", "price_change", "annualized", "type", "instrument"]) {
+            ), options: ["amount", "cost", "price_change", "annualized", "type", "instrument"],
+                          accessibilityID: "review-rule-predicate-metric") {
                 strings.review("metrics." + $0)
             }
             switch leaf.metric {
             case "type":
-                ForEach(catalog.instrumentTypes ?? [], id: \.self) { type in
-                    Toggle(isOn: membership(type, in: $leaf.types)) {
-                        HStack(spacing: 6) {
-                            EntityIcon(artwork: DirectoryIcons.instrumentTypeArtwork(type), size: 16)
-                            Text(strings.review("types." + type))
-                        }
-                    }
+                let title = strings.review("metrics.type")
+                LabeledContent(title) {
+                    EntitySearchPicker(title: title, options: (catalog.instrumentTypes ?? []).map {
+                        EntitySearchOption(id: $0, title: strings.review("types." + $0), detail: "")
+                    }, selection: selectionIDs($leaf.types), strings: strings, accessibilityID: "review-rule-predicate-types",
+                                       optionArtwork: { DirectoryIcons.instrumentTypeArtwork($0.id) })
                 }
             case "instrument":
                 FormPickerRow(title: strings.review("instrumentOperator"), selection: text($leaf.comparison, fallback: "in"),
                               options: ["in", "not_in"]) {
                     strings.review($0 == "in" ? "includesAny" : "excludesAll")
                 }
-                ReviewInstrumentChoices(selection: $leaf.instrumentIds, items: catalog.instruments ?? [], strings: strings)
+                reviewInstrumentPicker(selection: $leaf.instrumentIds, items: catalog.instruments ?? [],
+                                       strings: strings, id: "review-rule-predicate-instruments")
             default:
                 FormPickerRow(title: strings.review("operator"), selection: text($leaf.comparison, fallback: ">"),
                               options: [">", ">=", "<", "<="]) { $0 }
@@ -325,36 +329,27 @@ private struct ReviewLeafEditor: View {
     }
 }
 
-private struct ReviewInstrumentChoices: View {
-    @Binding var selection: [String]?
-    let items: [LedgerFormContext.Instrument]
-    let strings: AppLocalization
-
-    var body: some View {
-        let available = items.filter { $0.archived != true }
-        DisclosureGroup(strings.review("selectedCount", strings.count(selection?.count ?? 0))) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(available) { item in
-                        Toggle(item.name, isOn: membership(item.id, in: $selection))
-                    }
-                    ForEach((selection ?? []).filter { id in !available.contains { $0.id == id } }, id: \.self) { id in
-                        Toggle(strings.review("unavailableSelectedInstrument"), isOn: membership(id, in: $selection))
-                    }
-                }.frame(maxWidth: .infinity, alignment: .leading)
-            }.frame(maxHeight: 150)
-        }
+@MainActor
+private func reviewInstrumentPicker(selection: Binding<[String]?>, items: [LedgerFormContext.Instrument],
+                                    strings: AppLocalization, id: String) -> some View {
+    let title = strings.review("selectedInstruments")
+    let available = items.filter { $0.archived != true }
+    let unavailable = (selection.wrappedValue ?? []).filter { id in !available.contains { $0.id == id } }
+    let options = available.map {
+        EntitySearchOption(id: $0.id, title: $0.name, detail: $0.symbol ?? "")
+    } + unavailable.map { id in
+        EntitySearchOption(id: id, title: strings.review("unavailableSelectedInstrument"),
+                           detail: items.first { $0.id == id }?.name ?? "")
+    }
+    return LabeledContent(title) {
+        EntitySearchPicker(title: title, options: options, selection: selectionIDs(selection), strings: strings,
+                           accessibilityID: id, optionArtwork: { option in
+            items.first { $0.id == option.id }?.type.map(DirectoryIcons.instrumentTypeArtwork)
+        })
     }
 }
 
-private func membership(_ value: String, in collection: Binding<[String]?>) -> Binding<Bool> {
-    Binding(get: { collection.wrappedValue?.contains(value) == true }, set: { enabled in
-        var values = collection.wrappedValue ?? []
-        if enabled {
-            if !values.contains(value) { values.append(value) }
-        } else {
-            values.removeAll { $0 == value }
-        }
-        collection.wrappedValue = values
-    })
+private func selectionIDs(_ collection: Binding<[String]?>) -> Binding<Set<String>> {
+    Binding(get: { Set(collection.wrappedValue ?? []) },
+            set: { collection.wrappedValue = EntitySelectionDraft.orderedIDs($0, preserving: collection.wrappedValue ?? []) })
 }

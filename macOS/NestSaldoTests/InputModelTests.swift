@@ -317,6 +317,33 @@ final class InputModelTests: XCTestCase {
         XCTAssertTrue(EntitySearchOption.matches("CAD", in: items, locale: english).isEmpty)
     }
 
+    func testEntityMultiSelectionKeepsIDsAcrossSearchesAndLimitsOnlyNewSelections() {
+        let original: Set<String> = ["bank"]
+        let items = [
+            EntitySearchOption(id: "broker", title: "Savings", detail: "Broker A"),
+            EntitySearchOption(id: "bank", title: "Savings", detail: "Bank B"),
+            EntitySearchOption(id: "cash", title: "Wallet", detail: ""),
+        ]
+        var draft = EntitySelectionDraft(ids: original, maximum: 2)
+        let broker = EntitySearchOption.matches("Broker A", in: items, locale: english)
+        draft.toggle(broker[0].id)
+        XCTAssertTrue(EntitySearchOption.matches("Missing", in: items.reversed(), locale: english).isEmpty)
+        let cash = EntitySearchOption.matches("Wallet", in: items, locale: english)
+        XCTAssertFalse(draft.canToggle(cash[0].id))
+        draft.toggle(cash[0].id)
+        XCTAssertEqual(draft.ids, ["bank", "broker"])
+
+        draft.toggle("bank")
+        draft.toggle(cash[0].id)
+        XCTAssertEqual(draft.ids, ["cash", "broker"])
+        XCTAssertEqual(original, ["bank"], "An untouched parent selection can be reused when the draft is cancelled.")
+        XCTAssertEqual(EntitySelectionDraft.orderedIDs(draft.ids, preserving: ["broker", "bank"]), ["broker", "cash"])
+        XCTAssertEqual(EntitySelectionDraft.orderedIDs(draft.ids, preserving: ["cash", "cash"]), ["cash", "broker"])
+        draft.clear()
+        XCTAssertTrue(draft.ids.isEmpty)
+        XCTAssertTrue(draft.canToggle("bank"))
+    }
+
     private func checkError(_ result: Result<String, DecimalDraftError>, _ expected: DecimalDraftError,
                             file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertThrowsError(try result.get(), file: file, line: line) { error in

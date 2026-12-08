@@ -24,7 +24,8 @@ struct ClosedLedgerPeriodControl: View {
             }
             LedgerDateRangePicker(title: strings.asset("period"), selection: period, dates: dates, referenceDay: last,
                                   strings: strings, accessibilityID: accessibilityID, allowedDays: first...last,
-                                  maximumDays: context.maxDays, shortcuts: shortcuts, selectedShortcut: $selectedShortcut)
+                                  maximumDays: context.maxDays, shortcuts: shortcuts, includesCalendarShortcuts: true,
+                                  selectedShortcut: $selectedShortcut)
         }
     }
 }

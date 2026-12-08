@@ -354,7 +354,6 @@ struct ChecksReconciliationStart: View {
     let didStart: (ReconciliationSession) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var accounts: [ReconciliationAccountChoice]?
-    @State private var search = ""
     @State private var selection: Set<String> = []
     @State private var note = ""
     @State private var preview: ReconciliationPreview?
@@ -366,22 +365,9 @@ struct ChecksReconciliationStart: View {
         sessions.contains { $0.status != "completed" && !selection.isDisjoint(with: $0.accountIds ?? []) }
     }
 
-    private func matching(_ accounts: [ReconciliationAccountChoice]) -> [ReconciliationAccountChoice] {
-        let options = accounts.map {
-            EntitySearchOption(id: $0.id, title: $0.name, detail: $0.subtitle(strings))
-        }
-        let visible = Set(EntitySearchOption.matches(search, in: options, locale: strings.locale).map(\.id))
-        return accounts.filter { visible.contains($0.id) }
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(strings.reconciliation("start")).font(.title2.weight(.semibold))
-            if preview == nil, let accounts, !accounts.isEmpty {
-                InlineSearchField(placeholder: strings.checks("searchAccounts"), text: $search,
-                                  clearLabel: strings.catalog("catalog.clear"), accessibilityID: "tasks-start-search")
-                    .disabled(busy)
-            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if let preview {
@@ -406,28 +392,13 @@ struct ChecksReconciliationStart: View {
                         Text(strings.checks(accounts.isEmpty ? "noEligibleAccounts" : "pickAccounts"))
                             .foregroundStyle(.secondary)
                         if !accounts.isEmpty {
-                            let matches = matching(accounts)
-                            if matches.isEmpty {
-                                ContentUnavailableView.search(text: search)
-                            }
-                            ForEach(matches) { row in
-                                Toggle(isOn: Binding(get: { selection.contains(row.id) }, set: { selected in
-                                    if selected { selection.insert(row.id) } else { selection.remove(row.id) }
-                                })) {
-                                    HStack(spacing: 8) {
-                                        EntityIcon(artwork: row.artwork, size: 24)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(row.name)
-                                            Text(row.subtitle(strings)).font(.caption).foregroundStyle(.secondary)
-                                        }
-                                    }
-                                }
-                                .toggleStyle(.checkbox)
-                                .disabled(selection.count >= 100 && !selection.contains(row.id))
-                                .accessibilityLabel(row.name)
-                                .accessibilityHint(row.subtitle(strings))
-                                .accessibilityIdentifier("tasks-account-choice-" + row.id)
-                            }
+                            EntitySearchPicker(title: strings.text(.accounts), options: accounts.map {
+                                EntitySearchOption(id: $0.id, title: $0.name, detail: $0.subtitle(strings))
+                            }, selection: $selection, strings: strings, accessibilityID: "tasks-start-accounts",
+                                               searchPrompt: strings.checks("searchAccounts"), maximumSelections: 100,
+                                               optionArtwork: { option in
+                                accounts.first { $0.id == option.id }?.artwork
+                            })
                         }
                         TextField(strings.reconciliation("note"), text: $note)
                             .accessibilityIdentifier("tasks-start-note")
@@ -454,8 +425,8 @@ struct ChecksReconciliationStart: View {
                         .disabled(busy || uncertain)
                 }
                 Spacer()
-                if !selection.isEmpty {
-                    Text(strings.checks("selectedAccounts", strings.count(selection.count)))
+                if preview != nil {
+                    Text(strings.catalog("catalog.inputSelectedCount", strings.count(selection.count)))
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 if accounts == nil && !busy {

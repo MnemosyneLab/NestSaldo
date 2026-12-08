@@ -63,3 +63,32 @@ scripts/tests/test-native-overview "$qa_run" "$PWD/.build/native-overview" date-
 ```
 
 The date-time scope launches Ledger Activity to test Money In and the transaction date filter. Verify 12-hour and 24-hour settings on the same synthetic fixture. Use the dial, keyboard and seconds segment, then confirm the preview timestamp. Open Ledger Activity → Filters → Date. Set different start and end years and months, then choose dates and check the range highlight. Drag through 600 pt with the editor open, switch compact endpoints, widen again, and expect both calendars and typed dates to retain their state. Press Escape and verify the applied chip is unchanged. Apply the date draft, verify the outer filter is still pending, then apply the filter and verify the chip matches both dates.
+
+## Searchable picker audit
+
+Single-choice entity pickers commit on click or Return and close. Arrow keys
+move the highlighted result. Escape closes the picker and restores trigger
+focus on explicit dismissal. The multi-choice picker keeps its selected IDs
+while search results change. Apply commits the draft to its enclosing form,
+and Clear empties the draft. Cancel and Escape discard it.
+
+| Migrated entry | Business behavior |
+| --- | --- |
+| Ledger Activity → Filters → Activity type | An empty selection means all types. The picker Apply updates the filter draft, and only filter Apply changes the query. |
+| Accounts → Create or Edit → Owners | Ownership still requires at least one member. Custom percentages remain independent editable fields keyed by member ID. |
+| Tasks & Checks → Start Reconciliation → Accounts | The picker keeps the 100-account limit. Preview and confirmation still control session creation. |
+| Tasks & Checks → Investment Review → Rules → Selected investments | The rule target remains the existing list of investment IDs. |
+| Investment Review → Rules → Conditions → Investment or Type | Each condition retains its existing membership operator and ID list. Previously selected unavailable investments can be removed. |
+
+Table row selection in the Ledger catalog, account and reconciliation detail
+navigation, and chart inspection keep their native selection controls. Boolean
+settings, optional sections, and ownership percentage fields keep their
+individual controls. Fields with a single business value, such as a transaction
+account, instrument, currency, time zone or history filter, keep their
+single-choice bindings.
+
+On macOS run the `ledger-entry`, `review-filters` and `reconciliation` scopes of
+`scripts/tests/test-native-overview`, using the seed each scope expects. The
+`date-time` scope also runs the Money In account-picker click and keyboard
+regression. With VoiceOver, verify spoken selection counts, disabled reasons,
+keyboard highlight announcements, and the focus return after closing.
