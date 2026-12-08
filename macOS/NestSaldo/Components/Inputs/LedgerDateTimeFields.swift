@@ -111,18 +111,16 @@ struct LedgerDateField: View {
 }
 
 struct LedgerLocalTimeField: View {
-    enum Presentation {
-        case segments
-        case segmentsWithDial
-    }
-
     let title: String
     @Binding var time: LedgerLocalTime
     let precision: LedgerTimePrecision
     let strings: AppLocalization
     let accessibilityID: String
-    var presentation: Presentation = .segments
     var onCancel: (() -> Void)? = nil
+    // The combined editor hosts its dial in the same popover as its date draft.
+    var embeddedDialOpen: Binding<Bool>? = nil
+
+    @FocusState private var dialTriggerFocused: Bool
 
     var body: some View {
         LabeledContent(title) {
@@ -148,24 +146,34 @@ struct LedgerLocalTimeField: View {
                     .fixedSize()
                     .accessibilityIdentifier(accessibilityID + "-period")
                 }
-                if presentation == .segmentsWithDial {
-                    dialTrigger
-                }
+                dialTrigger
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(accessibilityID)
         }
     }
 
-    private var dialTrigger: some View {
+    @ViewBuilder private var dialTrigger: some View {
         let identifier = accessibilityID + "-dial"
         let label = strings.catalog("catalog.inputChooseTime")
-        return LedgerPickerTrigger(title: "", label: label, value: "", accessibilityID: identifier,
-                                   symbol: "clock", help: label, appearance: .form, presentation: .popover { popover in
-            AnyView(LedgerClockDialPopover(title: title, time: $time, strings: strings,
-                                           accessibilityID: identifier, close: popover.close))
-        })
-        .environment(\.fillsFormControlColumn, false)
+        if let embeddedDialOpen {
+            LedgerPickerTrigger(title: "", label: label, value: "", accessibilityID: identifier,
+                                symbol: "clock", appearance: .form,
+                                presentation: .action { embeddedDialOpen.wrappedValue = true })
+                .help(label)
+                .environment(\.fillsFormControlColumn, false)
+                .focused($dialTriggerFocused)
+                .onChange(of: embeddedDialOpen.wrappedValue) { wasOpen, isOpen in
+                    if wasOpen && !isOpen { dialTriggerFocused = true }
+                }
+        } else {
+            LedgerPickerTrigger(title: "", label: label, value: "", accessibilityID: identifier,
+                                symbol: "clock", help: label, appearance: .form, presentation: .popover { popover in
+                AnyView(LedgerClockDialEditor(title: title, time: $time, strings: strings,
+                                             accessibilityID: identifier, close: popover.close))
+            })
+            .environment(\.fillsFormControlColumn, false)
+        }
     }
 
     private var separator: some View {
@@ -373,6 +381,7 @@ struct LedgerDateTimeField: View {
         let allowsClear: Bool
         @State var draft: Draft
         let close: () -> Void
+        @State var dialOpen = false
 
         private var result: (instant: Date?, error: String?) {
             switch dates.resolve(day: draft.day, time: draft.time, preserving: draft.original) {
@@ -389,8 +398,26 @@ struct LedgerDateTimeField: View {
         }
 
         var body: some View {
+            ZStack(alignment: .topLeading) {
+                // Keep the calendar mounted so its browsing position survives the dial.
+                dateAndTime
+                    .opacity(dialOpen ? 0 : 1)
+                    .disabled(dialOpen)
+                    .accessibilityHidden(dialOpen)
+                if dialOpen {
+                    LedgerClockDialEditor(title: strings.catalog("catalog.inputTime"), time: $draft.time,
+                                          strings: strings, accessibilityID: accessibilityID + "-time-dial",
+                                          focusOnAppear: true, close: { dialOpen = false })
+                }
+            }
+            .onExitCommand {
+                if dialOpen { dialOpen = false } else { close() }
+            }
+        }
+
+        private var dateAndTime: some View {
             let result = self.result
-            VStack(alignment: .leading, spacing: 10) {
+            return VStack(alignment: .leading, spacing: 10) {
                 LedgerCalendarMonthPicker(
                     dates: dates, locale: strings.locale, referenceDay: draft.referenceDay,
                     initialDay: bounds.clamp(draft.day), allowedDays: bounds.closedRange,
@@ -400,7 +427,8 @@ struct LedgerDateTimeField: View {
                 ) { draft.day = $0 }
                 LedgerLocalTimeField(title: strings.catalog("catalog.inputTime"), time: $draft.time,
                                      precision: precision, strings: strings,
-                                     accessibilityID: accessibilityID + "-time", onCancel: close)
+                                     accessibilityID: accessibilityID + "-time", onCancel: close,
+                                     embeddedDialOpen: $dialOpen)
                 if let error = result.error {
                     Text(error)
                         .font(.caption)
@@ -435,7 +463,6 @@ struct LedgerDateTimeField: View {
             }
             .padding(12)
             .frame(width: 285)
-            .onExitCommand(perform: close)
         }
     }
 }

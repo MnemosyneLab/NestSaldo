@@ -19,9 +19,13 @@ distribution changes, consult the [first-release checklist](docs/release.md).
   and keep the action row outside scrollable content.
 - For a user-editable date, date range, wall time or combined instant, reuse
   `LedgerDateField`, `LedgerDateRangePicker`, `LedgerLocalTimeField` or
-  `LedgerDateTimeField`, respectively. Keep native picker controls, input parsing
-  and AppKit/SwiftUI interop inside those shared components. Read-only dates,
-  calendar charts, fixed presets, time zone preferences and use-now actions are
+  `LedgerDateTimeField`, respectively. The shared wall-time editor provides the
+  clock dial and exact keyboard segments, including inside the combined field.
+  Use the shared two-calendar editor for every custom inclusive interval,
+  including filters, trends and reports. Use single-day fields for independent
+  dates and snapshot comparison. Keep native picker controls, input parsing and
+  AppKit/SwiftUI interop inside the shared components. Read-only dates, calendar
+  browsing, fixed presets, time zone preferences and use-now actions are
   distinct from date and time inputs. See [native date and time fields](docs/native/native-date-time-pickers.md).
 - Use the backend's `internal/jsoncodec` for maintained Go JSON encoding and
   decoding.

@@ -90,14 +90,13 @@ struct LedgerPostingEditor: View {
     let options: LedgerFormContext
     let request: LedgerPostingRequest
     let strings: AppLocalization
-    var timePresentation: LedgerLocalTimeField.Presentation = .segments
     let didSave: (String) -> Void
 
     var body: some View {
         switch request.action {
         case .ledger(let kind):
             LedgerEntryEditor(paths: paths, options: options, accountID: request.accountID,
-                              accountAction: kind, strings: strings, timePresentation: timePresentation, didSave: didSave)
+                              accountAction: kind, strings: strings, didSave: didSave)
         case .investment(let operation):
             InvestmentEntryEditor(paths: paths, options: options, accountID: request.accountID,
                                   instrumentID: request.instrumentID, accountAction: operation,
@@ -116,7 +115,6 @@ struct LedgerEntryEditor: View {
     let didSave: (String) -> Void
     let reconciliation: ReconciliationAdjustment.Link?
     private let clock: () -> Date
-    private let timePresentation: LedgerLocalTimeField.Presentation
 
     enum TransferDirection: String, CaseIterable {
         case outgoing, incoming
@@ -268,7 +266,6 @@ struct LedgerEntryEditor: View {
     init(paths: LedgerPaths, options: LedgerFormContext, accountID: String? = nil, suggestedKind: String? = nil,
          intent: LedgerEntryIntent = .record, accountAction: Kind? = nil, strings: AppLocalization,
          reconciliation: ReconciliationAdjustment.Link? = nil,
-         timePresentation: LedgerLocalTimeField.Presentation = .segments,
          clock: @escaping () -> Date = Date.init, didSave: @escaping (String) -> Void) {
         self.paths = paths
         self.options = options
@@ -284,7 +281,6 @@ struct LedgerEntryEditor: View {
         self.didSave = didSave
         self.reconciliation = reconciliation
         self.clock = clock
-        self.timePresentation = timePresentation
 
         let suggested = suggestedKind.flatMap { Kind.from(command: $0, reason: nil, account: context) }
         let kind = explicitKind ?? sourceKind ?? suggested ?? .moneyIn
@@ -613,8 +609,7 @@ struct LedgerEntryEditor: View {
                                 draft.time = time
                                 draft.exactTime = nil
                             }
-                        ), precision: .second, strings: strings, accessibilityID: "ledger-entry-time",
-                           presentation: timePresentation)
+                        ), precision: .second, strings: strings, accessibilityID: "ledger-entry-time")
                         .focused($focused, equals: .time)
                     }
                     HStack {
