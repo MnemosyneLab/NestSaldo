@@ -26,6 +26,8 @@ The first native macOS release is in preparation. See the
 
 ### Changed during native development
 
+- All editable time fields offer the clock dial alongside exact keyboard
+  entry, including investment, reconciliation and product transaction forms.
 - Investment holdings show results for the active account and closed-position
   filter. Related reconciliation and investment activity use Ledger Activity's
   business labels and reconciliation shows signed account changes.
