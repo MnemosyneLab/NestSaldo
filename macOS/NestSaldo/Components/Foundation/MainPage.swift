@@ -175,6 +175,7 @@ struct PageFilterFormActions: View {
 struct FilterPopover<Content: View>: View {
     let strings: AppLocalization
     let width: CGFloat
+    var scrollsWhenNeeded = true
     var showsActions = true
     let cancel: () -> Void
     let apply: () -> Void
@@ -182,9 +183,13 @@ struct FilterPopover<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ViewThatFits(in: .vertical) {
+            if scrollsWhenNeeded {
+                ViewThatFits(in: .vertical) {
+                    fields
+                    ScrollView { fields }
+                }
+            } else {
                 fields
-                ScrollView { fields }
             }
             if showsActions {
                 Divider()

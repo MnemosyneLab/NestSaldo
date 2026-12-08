@@ -78,6 +78,7 @@ private struct DateTimePickerExamples: View {
     private static let referenceDay = Date(timeIntervalSince1970: 1_773_124_200)
     private static let initialDay = dates.singleDay(referenceDay).start
     private static let firstDay = dates.day("2026-02-15") ?? referenceDay
+    private static let rangeFirstDay = dates.day("2018-01-01") ?? firstDay
     private static let lastDay = dates.day("2026-11-15") ?? referenceDay
     private static let lastInstant = dates.calendar.date(bySettingHour: 23, minute: 59, second: 59, of: lastDay) ?? lastDay
     private static let initialRange = dates.day("2026-02-27").flatMap { start in
@@ -107,7 +108,7 @@ private struct DateTimePickerExamples: View {
                     LedgerDateRangePicker(title: strings.catalog("catalog.inputDateRange"), selection: $range,
                                           dates: Self.dates, referenceDay: Self.referenceDay, strings: strings,
                                           accessibilityID: "preview-date-range",
-                                          allowedDays: Self.firstDay...Self.lastDay)
+                                          allowedDays: Self.rangeFirstDay...Self.lastDay)
                 }
                 LedgerLocalTimeField(title: strings.catalog("catalog.inputTime"), time: $time, precision: .second,
                                      strings: strings, accessibilityID: "preview-time")

@@ -65,6 +65,67 @@ struct LedgerDayRange: Equatable {
     }
 }
 
+enum LedgerRangeEndpoint: String, CaseIterable {
+    case start, end
+
+    var labelKey: String {
+        switch self {
+        case .start: "catalog.inputStartDate"
+        case .end: "catalog.inputEndDate"
+        }
+    }
+}
+
+struct LedgerDateRangeDraft {
+    struct Endpoint {
+        var day: Date?
+        var text: String?
+        var browsingDay: Date
+    }
+
+    enum Issue: Error, Equatable {
+        case invalidStart, invalidEnd, outsideBounds, reversed, tooLong
+    }
+
+    var start: Endpoint
+    var end: Endpoint
+    var shortcut: String?
+
+    init(range: LedgerDayRange, shortcut: String?) {
+        start = Endpoint(day: range.start, browsingDay: range.start)
+        end = Endpoint(day: range.end, browsingDay: range.end)
+        self.shortcut = shortcut
+    }
+
+    subscript(endpoint: LedgerRangeEndpoint) -> Endpoint {
+        get { endpoint == .start ? start : end }
+        set {
+            switch endpoint {
+            case .start: start = newValue
+            case .end: end = newValue
+            }
+        }
+    }
+
+    mutating func select(_ day: Date?, text: String? = nil, at endpoint: LedgerRangeEndpoint,
+                         bounds: ClosedRange<Date>?) {
+        self[endpoint].day = day
+        self[endpoint].text = text
+        if let day, bounds?.contains(day) != false { self[endpoint].browsingDay = day }
+        shortcut = nil
+    }
+
+    func validated(dates: LedgerCalendar, bounds: ClosedRange<Date>?,
+                   maximumDays: Int? = nil) -> Result<LedgerDayRange, Issue> {
+        guard let first = start.day else { return .failure(.invalidStart) }
+        guard let last = end.day else { return .failure(.invalidEnd) }
+        if let bounds, !bounds.contains(first) || !bounds.contains(last) { return .failure(.outsideBounds) }
+        guard let range = dates.range(start: first, end: last) else { return .failure(.reversed) }
+        if let maximumDays, dates.dayCount(in: range) > maximumDays { return .failure(.tooLong) }
+        return .success(range)
+    }
+}
+
 enum LedgerPeriodWidth {
     case days(Int)
     case months(Int)
@@ -95,6 +156,33 @@ struct LedgerCalendar: Sendable {
     func label(_ day: Date) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: day)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    static func civilInputLabel(_ input: String, locale: Locale, pattern: String) -> String? {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: .widthInsensitive, locale: locale)
+        let civil = LedgerCalendar(timeZone: .gmt)
+        if civil.day(text) != nil { return text }
+        guard pattern != "yyyy-MM-dd" else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = civil.calendar
+        formatter.timeZone = .gmt
+        formatter.dateFormat = pattern
+        guard let day = formatter.date(from: text),
+              formatter.string(from: day).compare(text, options: [.caseInsensitive], locale: locale) == .orderedSame
+        else { return nil }
+        let label = civil.label(day)
+        return civil.day(label) == nil ? nil : label
+    }
+
+    func browsingDay(year: Int, month: Int, within bounds: ClosedRange<Date>, exactMonth: Bool = true) -> Date? {
+        guard (1...9999).contains(year), (1...12).contains(month),
+              let first = calendar.date(from: DateComponents(year: year, month: month, day: 1)) else { return nil }
+        let day = min(max(first, bounds.lowerBound), bounds.upperBound)
+        guard calendar.component(.year, from: day) == year,
+              !exactMonth || calendar.component(.month, from: day) == month else { return nil }
+        return day
     }
 
     func singleDay(_ date: Date) -> LedgerDayRange {
@@ -246,6 +334,53 @@ struct LedgerLocalTime: Equatable, Sendable {
 
     func replacingHourAndMinute(hour: Int, minute: Int) -> Self? {
         Self(hour: hour, minute: minute, second: second)
+    }
+}
+
+enum LedgerClockDialMode: String, Hashable {
+    case hour, minute
+
+    var part: LedgerClockPart { self == .hour ? .hour : .minute }
+}
+
+struct LedgerClockDialScale {
+    let mode: LedgerClockDialMode
+    let usesTwelveHourClock: Bool
+
+    var values: ClosedRange<Int> { mode.part.validRange(usesTwelveHourClock: usesTwelveHourClock) }
+    var labels: [Int] { mode == .minute ? Array(stride(from: 0, to: 60, by: 5)) : Array(values) }
+
+    private var positions: Int { mode == .minute ? 60 : 12 }
+    private var hasInnerRing: Bool { mode == .hour && !usesTwelveHourClock }
+    private let outerRadius: CGFloat = 0.413
+    private let innerRadius: CGFloat = 0.265
+
+    // Coordinates are fractions of the dial diameter, with zero at twelve o'clock.
+    func point(for value: Int) -> CGPoint {
+        let angle = CGFloat(value % positions) * 2 * .pi / CGFloat(positions)
+        let radius = hasInnerRing && (value == 0 || value > 12) ? innerRadius : outerRadius
+        return CGPoint(x: 0.5 + radius * sin(angle), y: 0.5 - radius * cos(angle))
+    }
+
+    func acceptsPointerStart(at point: CGPoint) -> Bool {
+        (0.16...0.5).contains(radius(at: point))
+    }
+
+    func value(at point: CGPoint) -> Int? {
+        let radius = radius(at: point)
+        guard radius >= 0.16 else { return nil }
+        let angle = atan2(point.x - 0.5, 0.5 - point.y)
+        let spoke = Int((angle * CGFloat(positions) / (2 * .pi)).rounded())
+        let wrapped = (spoke + positions) % positions
+        if mode == .minute { return wrapped }
+        if hasInnerRing && radius < (innerRadius + outerRadius) / 2 {
+            return wrapped == 0 ? 0 : wrapped + 12
+        }
+        return wrapped == 0 ? 12 : wrapped
+    }
+
+    private func radius(at point: CGPoint) -> CGFloat {
+        hypot(point.x - 0.5, point.y - 0.5)
     }
 }
 

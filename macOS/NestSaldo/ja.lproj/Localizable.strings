@@ -158,6 +158,11 @@
 "catalog.inputChooseDates" = "日付を選択";
 "catalog.inputStartDate" = "開始日";
 "catalog.inputEndDate" = "終了日";
+"catalog.inputRangeDateEntryHelp" = "選択した日付形式または YYYY-MM-DD で入力してください。";
+"catalog.inputRangeInvalidDate" = "「%1$@」に有効な日付を入力してください。";
+"catalog.inputRangeOutsideBounds" = "許可された範囲内の日付を選択してください。";
+"catalog.inputRangeReversed" = "終了日は開始日以降の日付を指定してください。";
+"catalog.inputRangeTooLong" = "%1$@ 日以内の期間を選択してください。";
 "catalog.inputQuickRanges" = "期間の候補";
 "catalog.inputLastDays" = "直近 %1$@ 日間";
 "catalog.inputApply" = "適用";
@@ -1912,6 +1917,7 @@
 "catalog.inputMissingLocalTime" = "選択した日付にはこの現地時刻が存在しません。";
 "catalog.inputRepeatedLocalTime" = "この現地時刻は2回発生します。別の時刻を選択してください。";
 "catalog.inputDateTimeBounds" = "指定された範囲内の日付と時刻を選択してください。";
+"catalog.inputChooseTime" = "時刻を選択";
 "catalog.inputClockHour" = "時";
 "catalog.inputClockMinute" = "分";
 "catalog.inputClockSecond" = "秒";

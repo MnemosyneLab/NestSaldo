@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct LedgerPickerTrigger: View {
@@ -5,7 +6,7 @@ struct LedgerPickerTrigger: View {
 
     enum Presentation {
         case action(() -> Void)
-        case calendar((LedgerCalendarPopoverSession) -> AnyView)
+        case popover((LedgerPickerPopoverSession) -> AnyView)
     }
 
     @Environment(\.isPageAction) private var isPageAction

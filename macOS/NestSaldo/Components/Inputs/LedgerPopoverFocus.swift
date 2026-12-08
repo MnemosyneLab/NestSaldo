@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// Native date-only popovers own their close lifecycle and restore the actual
+// Native picker popovers own their close lifecycle and restore the actual
 // responder of the source window when they close.
 struct NativeLedgerPickerButton: NSViewRepresentable {
     let title: String
@@ -98,7 +98,7 @@ struct NativeLedgerPickerButton: NSViewRepresentable {
         var environment = EnvironmentValues()
 
         private var popover: NSPopover?
-        private var session: LedgerCalendarPopoverSession?
+        private var session: LedgerPickerPopoverSession?
         private weak var trigger: Trigger?
         private var returnFocusOnClose = false
         private var presentationID = UUID()
@@ -107,7 +107,7 @@ struct NativeLedgerPickerButton: NSViewRepresentable {
 
         @objc func activate(_ button: Trigger) {
             guard button.isEnabled else { return }
-            let content: (LedgerCalendarPopoverSession) -> AnyView
+            let content: (LedgerPickerPopoverSession) -> AnyView
             switch owner.presentation {
             case let .action(action):
                 // SwiftUI restores the source responder when its panel closes.
@@ -117,8 +117,8 @@ struct NativeLedgerPickerButton: NSViewRepresentable {
                 }
                 action()
                 return
-            case let .calendar(calendar):
-                content = calendar
+            case let .popover(panel):
+                content = panel
             }
             if let popover, popover.isShown {
                 session?.close()
@@ -126,7 +126,7 @@ struct NativeLedgerPickerButton: NSViewRepresentable {
             }
             guard let source = button.window else { return }
             let popover = NSPopover()
-            let session = LedgerCalendarPopoverSession(sourceWindow: source)
+            let session = LedgerPickerPopoverSession(sourceWindow: source)
             session.close = { [weak self, weak popover] in
                 guard let self, let popover, self.popover === popover else { return }
                 self.returnFocusOnClose = true
@@ -194,7 +194,7 @@ struct NativeLedgerPickerButton: NSViewRepresentable {
 }
 
 @MainActor
-final class LedgerCalendarPopoverSession {
+final class LedgerPickerPopoverSession {
     weak var sourceWindow: NSWindow?
     weak var calendar: LedgerCalendarPopoverKeyboard.CalendarButton?
     var close: () -> Void = {}
@@ -210,11 +210,12 @@ private func calendarKeyModifiers(_ event: NSEvent) -> NSEvent.ModifierFlags {
 // One native keyboard and AX control for the currently active date. The SwiftUI
 // day cells keep their original drawing and click/VoiceOver actions.
 struct LedgerCalendarPopoverKeyboard: NSViewRepresentable {
-    let session: LedgerCalendarPopoverSession
+    let session: LedgerPickerPopoverSession
     let dateLabel: String
     let focusChanged: (Bool) -> Void
     let move: (Int) -> Void
     let select: () -> Void
+    var isEditingText: () -> Bool = { false }
 
     func makeNSView(context: Context) -> CalendarButton {
         CalendarButton(owner: self)
@@ -341,7 +342,8 @@ struct LedgerCalendarPopoverKeyboard: NSViewRepresentable {
                 owner.session.close()
                 return false
             }
-            let targetsBackground = eventWindow !== window || (window === source && window.firstResponder is NSTextView)
+            let targetsBackground = eventWindow !== window ||
+                (window === source && window.firstResponder is NSTextView && !owner.isEditingText())
             if targetsBackground { takeFocus() }
             // An event addressed to the source window will not reach the
             // calendar's keyDown after focus moves. Handle it once here.
@@ -351,7 +353,8 @@ struct LedgerCalendarPopoverKeyboard: NSViewRepresentable {
                 DispatchQueue.main.async { [weak self, weak window] in
                     guard let self, let window, self.window === window, self.monitor != nil else { return }
                     let source = self.owner.session.sourceWindow
-                    if source?.isKeyWindow == true && (source !== window || window.firstResponder is NSTextView) {
+                    if source?.isKeyWindow == true &&
+                        (source !== window || (window.firstResponder is NSTextView && !self.owner.isEditingText())) {
                         self.takeFocus()
                     }
                 }

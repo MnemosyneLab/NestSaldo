@@ -44,6 +44,7 @@ struct LedgerScreen: View {
 
     @State private var options: LedgerFormContext?
     @State private var optionsRevision: Int?
+    @Environment(\.mainPageHeader) private var pageHeader
     @Environment(\.timeZone) private var ledgerTimeZone
     @Environment(\.themePalette) private var palette
     @State private var pages = LedgerPageState()
@@ -112,7 +113,8 @@ struct LedgerScreen: View {
                 }
                 .sheet(item: $posting) { request in
                     if let options {
-                        LedgerPostingEditor(paths: paths, options: options, request: request, strings: strings) { id in
+                        LedgerPostingEditor(paths: paths, options: options, request: request, strings: strings,
+                                            timePresentation: request.action == .ledger(.moneyIn) ? .segmentsWithDial : .segments) { id in
                             posting = nil
                             afterWrite(id)
                         }
@@ -215,6 +217,13 @@ struct LedgerScreen: View {
         .accessibilityIdentifier("ledger-new")
     }
 
+    private var filterWidth: CGFloat {
+        guard filterDatesOpen, let pageHeader,
+              pageHeader.windowWidth >= LedgerDateRangePicker.wideWindowMinimumWidth
+        else { return 275 }
+        return LedgerDateRangePicker.wideCalendarsWidth + 32
+    }
+
     private var filters: some View {
         PageFilterButton(strings: strings, count: appliedFilters.count, id: "ledger-filters") {
             filterDraft = FilterDraft(accountID: navigation.accountID, instrumentID: navigation.instrumentID,
@@ -224,7 +233,8 @@ struct LedgerScreen: View {
             filtersOpen = true
         }
         .popover(isPresented: $filtersOpen, arrowEdge: .bottom) {
-            FilterPopover(strings: strings, width: 275,
+            FilterPopover(strings: strings, width: filterWidth,
+                          scrollsWhenNeeded: !filterDatesOpen,
                           showsActions: !filterDatesOpen && !filterKindsOpen,
                           cancel: { filtersOpen = false }, apply: {
                 navigation.accountID = filterDraft.accountID
