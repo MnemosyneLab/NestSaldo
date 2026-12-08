@@ -417,7 +417,7 @@ struct LedgerDateTimeField: View {
 
         private var dateAndTime: some View {
             let result = self.result
-            VStack(alignment: .leading, spacing: 10) {
+            return VStack(alignment: .leading, spacing: 10) {
                 LedgerCalendarMonthPicker(
                     dates: dates, locale: strings.locale, referenceDay: draft.referenceDay,
                     initialDay: bounds.clamp(draft.day), allowedDays: bounds.closedRange,
