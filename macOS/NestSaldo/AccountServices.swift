@@ -59,6 +59,7 @@ struct ReconciliationAccountChoice: Decodable, Sendable, Identifiable {
     let id, name, accountType, currency, trackingMode, displayIconKey: String
     let institutionId, institutionName, institutionIconType: String?
     let usesTypeIcon: Bool
+    let archived, liability: Bool?
 
     struct Request: Encodable, Sendable { let includeArchived: Bool }
 }
@@ -71,6 +72,7 @@ struct ReconciliationSummary: Decodable, Sendable {
 struct ReconciliationCounts: Decodable, Sendable {
     let pending, confirmed, skipped, unresolved: Int
     var incomplete: Bool { pending > 0 || skipped > 0 || unresolved > 0 }
+    var total: Int { pending + confirmed + skipped + unresolved }
 }
 
 struct ReconciliationSession: Decodable, Sendable, Identifiable {
@@ -82,17 +84,53 @@ struct ReconciliationSession: Decodable, Sendable, Identifiable {
     let revision: Int
     let partial: Bool
     let counts: ReconciliationCounts
+    let ledgerDate: String?
+    let quickProductItemIds: [String]?
 
     struct CheckedAccount: Decodable, Sendable {
         let accountId: String
         let name: String
         let currency, mode: String?
-        let priorSuccessfulAt: String?
+        let priorSuccessfulAt, outcome: String?
         let financialRevision: Int
         let recheckRequired: Bool
         let inventoryCoverageGap, financialRevisionChanged: Bool?
         let counts: ReconciliationCounts
         let items: [ReconciliationItem]?
+
+        enum Progress: String {
+            case done, notStarted, working, attention, recheck
+        }
+
+        var progress: Progress {
+            if recheckRequired { return .recheck }
+            if inventoryCoverageGap == true || counts.skipped > 0 || counts.unresolved > 0 { return .attention }
+            if !counts.incomplete && counts.confirmed > 0 { return outcome == "confirmed" ? .done : .attention }
+            if counts.confirmed > 0 || items?.contains(where: { $0.checkedAt != nil }) == true { return .working }
+            return .notStarted
+        }
+    }
+
+    var accountWork: [CheckedAccount] { accounts ?? [] }
+    var affectedAccounts: [CheckedAccount] { accountWork.filter { $0.progress != .done } }
+    var readyToFinish: Bool { !accountWork.isEmpty && affectedAccounts.isEmpty && !counts.incomplete }
+
+    func selectedAccount(saved: String?, preferred: String?) -> String? {
+        saved.flatMap { account($0)?.accountId } ?? preferred.flatMap { account($0)?.accountId }
+            ?? affectedAccounts.first?.accountId ?? accountWork.first?.accountId
+    }
+
+    func nextUnfinished(after id: String) -> String? {
+        guard let index = accountWork.firstIndex(where: { $0.accountId == id }) else { return nil }
+        return accountWork.dropFirst(index + 1).first { $0.progress != .done }?.accountId
+            ?? accountWork.prefix(index).first { $0.progress != .done }?.accountId
+    }
+
+    func canQuickConfirm(_ item: ReconciliationItem, on date: String) -> Bool {
+        if item.kind == "product" {
+            return ledgerDate == date && quickProductItemIds?.contains(item.id) == true
+        }
+        return item.canQuickConfirm
     }
 
     func account(_ id: String) -> CheckedAccount? { accounts?.first { $0.accountId == id } }

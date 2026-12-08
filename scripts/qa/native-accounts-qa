@@ -13,9 +13,10 @@ usage: native-accounts-qa prepare [LABEL [EXTRA_FIXTURE ...]]
        native-accounts-qa readback RUN_DIR CASE LABEL
 
 Cases: empty, complete, reopen, partial, zh-Hans, zh-Hant, ja.
-Extra fixtures: activity-page, activity-funding, investment-trades, asset-chart-layout,
+Extra fixtures: reconciliation, reconciliation-partial, activity-page, activity-funding, investment-trades, asset-chart-layout,
 maintenance-manual, maintenance-blocked, maintenance-snapshot, maintenance-scroll, wealth-boundary, asset-changes, asset-changes-balanced, asset-changes-compact.
 Use reopen for a second launch of the same complete ledger.
+Use reconciliation-reopen for the same reconciliation ledger in a narrow Chinese window.
 For theme QA, prepare with theme-legacy-light, theme-legacy-dark and theme-legacy-system.
 Run theme-system-light or theme-system-dark to inject an inherited appearance for
 the saved System choice. Run theme-contrast-light or theme-contrast-dark for increased contrast.
@@ -38,6 +39,9 @@ case_config() {
         complete) ;;
         reopen) seed=complete ;;
         partial) scenario=partial; appearance=dark; window=narrow ;;
+        reconciliation) scenario=reconciliation ;;
+        reconciliation-partial) scenario=reconciliation; appearance=dark; window=narrow ;;
+        reconciliation-reopen) seed=reconciliation; scenario=reconciliation; locale=zh-CN; appearance=dark; window=narrow ;;
         activity-page) scenario=activity-page; appearance=dark ;;
         activity-funding) scenario=activity-funding ;;
         activity-funding-narrow) seed=activity-funding; scenario=activity-funding; window=narrow ;;
@@ -184,6 +188,20 @@ with closing(sqlite3.connect(database.as_uri() + read_only, uri=True)) as db, db
             FROM account_state_observations ORDER BY account_id, effective_at, created_at, id
             """),
     }
+    if result["scenario"] == "reconciliation":
+        result["products"] = rows("""
+            SELECT id, account_id, name, principal, currency, state, revision, maturity_on, closed_operation_id
+            FROM product_contracts ORDER BY name
+            """)
+        result["reconciliation_sessions"] = rows("""
+            SELECT id, status, revision, completed_at, partial, closing_note
+            FROM reconciliation_sessions ORDER BY started_at, id
+            """)
+        for table in ("reconciliation_accounts", "reconciliation_items"):
+            order = "session_id, account_id" + (", id" if table.endswith("_items") else "")
+            result[table] = rows(f"SELECT * FROM {table} ORDER BY {order}")
+            for row in result[table]:
+                row["evidence"] = json.loads(row["evidence"])
     assert len(result["history"]) == 1
     print(json.dumps(result, ensure_ascii=False, indent=2))
 PY
@@ -208,7 +226,7 @@ case "${1:-}" in
     prepare)
         for extra in "${@:3}"; do
             case "$extra" in
-                activity-page|activity-funding|investment-trades|asset-chart-layout|maintenance-manual|maintenance-blocked|maintenance-snapshot|maintenance-scroll|wealth-boundary|asset-changes|asset-changes-balanced|asset-changes-compact)
+                reconciliation|reconciliation-partial|activity-page|activity-funding|investment-trades|asset-chart-layout|maintenance-manual|maintenance-blocked|maintenance-snapshot|maintenance-scroll|wealth-boundary|asset-changes|asset-changes-balanced|asset-changes-compact)
                     cases+=("$extra") ;;
                 theme-legacy-light|theme-legacy-dark|theme-legacy-system)
                     cases+=("$extra") ;;

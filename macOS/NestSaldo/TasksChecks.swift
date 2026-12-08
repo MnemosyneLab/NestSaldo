@@ -128,6 +128,7 @@ final class ChecksNavigation: ObservableObject {
     @Published var sessionFilter = SessionFilter.all
     @Published var sessionPage = 0
     @Published var sessionScrollID: String?
+    @Published var reconciliationSelection: [String: String] = [:]
     @Published var upcomingScrollID: String?
     @Published var reviewFilter = ChecksClient.AlertRequest.Filter()
     @Published var reviewSelection: String?
@@ -176,6 +177,7 @@ final class ChecksNavigation: ObservableObject {
         sessionFilter = .all
         sessionPage = 0
         sessionScrollID = nil
+        reconciliationSelection = [:]
         upcomingScrollID = nil
         reviewFilter = .init()
         reviewSelection = nil

@@ -154,6 +154,7 @@ struct EntitySearchPicker: View {
     var emptySelectionTitle: String? = nil
     var allowsClearing = true
     var optionArtwork: ((EntitySearchOption) -> EntityIcon.Artwork?)? = nil
+    var optionStatus: ((EntitySearchOption) -> (label: String, symbol: String)?)? = nil
 
     @Environment(\.fillsFormControlColumn) private var fillsColumn
     @State private var presented = false
@@ -183,6 +184,9 @@ struct EntitySearchPicker: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(fillsColumn ? 1 : nil)
                     }
+                    if let selected, let status = optionStatus?(selected) {
+                        Label(status.label, systemImage: status.symbol).font(.caption)
+                    }
                 }
                 if fillsColumn { Spacer(minLength: 0) }
                 Image(systemName: "chevron.up.chevron.down")
@@ -192,7 +196,10 @@ struct EntitySearchPicker: View {
         }
         .accessibilityIdentifier(accessibilityID)
         .accessibilityLabel(title)
-        .accessibilityValue(selected.map { $0.detail.isEmpty ? $0.title : "\($0.title), \($0.detail)" } ?? strings.catalog("catalog.inputNone"))
+        .accessibilityValue(selected.map { option in
+            [option.title, option.detail, optionStatus?(option)?.label ?? ""]
+                .filter { !$0.isEmpty }.joined(separator: ", ")
+        } ?? strings.catalog("catalog.inputNone"))
         .popover(isPresented: $presented, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
                 EntityPickerSearchField(query: $query, prompt: searchPrompt ?? strings.catalog("catalog.inputSearchEntity"),
@@ -260,7 +267,7 @@ struct EntitySearchPicker: View {
 
     private func resultButton(_ option: EntitySearchOption) -> some View {
         let isHighlighted = option.id == highlightedID
-        let spokenDetail = [option.detail, option.disabledReason ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+        let spokenDetail = [option.detail, optionStatus?(option)?.label ?? "", option.disabledReason ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
         return Button { highlightedID = option.id } label: {
             resultLabel(option, highlighted: isHighlighted)
         }
@@ -287,6 +294,9 @@ struct EntitySearchPicker: View {
                 Text(option.title)
                 if !option.detail.isEmpty {
                     Text(option.detail).font(.caption).foregroundStyle(.secondary)
+                }
+                if let status = optionStatus?(option) {
+                    Label(status.label, systemImage: status.symbol).font(.caption)
                 }
                 if let reason = option.disabledReason {
                     Text(reason).font(.caption).foregroundStyle(.secondary)

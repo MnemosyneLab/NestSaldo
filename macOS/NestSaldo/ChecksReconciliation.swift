@@ -130,89 +130,40 @@ private struct ChecksSessionDetail: View {
     @ObservedObject var navigation: ChecksNavigation
     let openLedger: (String, String) -> Void
 
-    @State private var read = ChecksRead<ReconciliationSession>.idle
     @State private var links: [ReconciliationLinkRecord] = []
     @State private var changes: [ReconciliationChange] = []
     @State private var historyFailed = false
-    @State private var selectedAccount: String?
-    @State private var editAccount: LedgerAccountRecord?
-    @State private var accountChoices: [String: ReconciliationAccountChoice] = [:]
     @State private var context: AccountFormContext?
+    @State private var optionsFailed = false
     @State private var revision = 0
-    @State private var working = false
-    @State private var issue: String?
 
     var body: some View {
-        ChecksReadPanel(read: read, strings: strings, retry: { revision += 1 }) { session in
-            sessionSummary(session)
-            let accounts = session.accounts ?? []
-            if let account = accounts.first(where: { $0.accountId == selectedAccount }) ?? accounts.first {
-                SectionPanel {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(strings.text(.accounts)).font(.headline).accessibilityAddTraits(.isHeader)
-                            Spacer(minLength: 6)
-                            if accounts.count > 1 {
-                                EntitySearchPicker(title: strings.text(.accounts),
-                                                   options: accounts.map(accountOption), selection: $selectedAccount,
-                                                   strings: strings, accessibilityID: "tasks-session-account",
-                                                   searchPrompt: strings.checks("searchAccounts"), allowsClearing: false,
-                                                   optionArtwork: { choice in accountArtwork(choice.id) })
-                                    .frame(maxWidth: 280, alignment: .trailing)
-                            }
-                        }
-                        accountSummary(account, showsName: accounts.count == 1)
-                        Button(strings.checks(session.status == "completed" ? "inspect" : "continue"),
-                               systemImage: "checklist") { openEditor(account.accountId) }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(working || !read.isReady)
-                            .accessibilityIdentifier("tasks-session-continue")
-                        if let issue { Label(issue, systemImage: "exclamationmark.circle") }
-                    }
-                }
-                relatedChanges(account)
-            }
-            if historyFailed {
-                Label(strings.checks("historyUnavailable"), systemImage: "exclamationmark.circle")
-                Button(strings.text(.retry)) { revision += 1 }
-            }
-        }
-        .task(id: revision) { await load() }
-        .sheet(item: $editAccount) { record in
+        Group {
             if let context {
-                AccountReconciliationSheet(paths: paths, record: record, options: context,
-                                           strings: strings, initialSessionID: id) {
+                ReconciliationWorkbench(paths: paths, options: context, strings: strings,
+                                        initialSessionID: id, preferredAccount: preferredAccount,
+                                        selections: $navigation.reconciliationSelection,
+                                        relatedChanges: { account in AnyView(history(account)) }) {
                     navigation.refresh(.reconciliation)
                     revision += 1
                 }
+            } else if optionsFailed {
+                VStack(alignment: .leading) {
+                    Label(strings.checks("loadFailed"), systemImage: "exclamationmark.circle")
+                    Button(strings.text(.retry)) { revision += 1 }
+                }
+            } else {
+                ProgressView(strings.text(.ledgerLoading)).controlSize(.small)
             }
         }
+        .task(id: revision) { await loadHistory() }
     }
 
-    private func sessionSummary(_ session: ReconciliationSession) -> some View {
-        SectionPanel {
-            VStack(alignment: .leading, spacing: 9) {
-                HStack {
-                    Text(strings.reconciliation("title")).font(.title3.weight(.semibold))
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    StatusBadge(label: strings.reconciliation("status." + session.status),
-                                symbol: session.status == "completed" ? "checkmark.circle" : "clock",
-                                tone: session.status == "completed" ? .success : .neutral)
-                }
-                DetailFactRow(label: strings.checks("started")) { Text(strings.accountDate(session.startedAt)).monospacedDigit() }
-                if let date = session.completedAt.nonempty {
-                    DetailFactRow(label: strings.checks("completed")) { Text(strings.accountDate(date)).monospacedDigit() }
-                }
-                if let context {
-                    DetailFactRow(label: strings.checks("timezone")) { Text(context.timezone) }
-                }
-                if session.partial {
-                    StatusBadge(label: strings.reconciliation("partial"), symbol: "minus.circle", tone: .warning)
-                }
-                if !session.note.isEmpty { Text(session.note).textSelection(.enabled) }
-                if let note = session.closingNote.nonempty { Text(note).textSelection(.enabled) }
-            }
+    @ViewBuilder private func history(_ account: ReconciliationSession.CheckedAccount) -> some View {
+        relatedChanges(account)
+        if historyFailed {
+            Label(strings.checks("historyUnavailable"), systemImage: "exclamationmark.circle")
+            Button(strings.text(.retry)) { revision += 1 }
         }
     }
 
@@ -339,94 +290,34 @@ private struct ChecksSessionDetail: View {
             : item.label
     }
 
-    private func accountOption(_ account: ReconciliationSession.CheckedAccount) -> EntitySearchOption {
-        let choice = accountChoices[account.accountId]
-        let type = choice.map { strings.account("type." + $0.accountType) }
-            ?? account.mode.map { strings.account("tracking." + $0) }
-        let detail = [choice?.institutionName, type, account.currency].compactMap { $0 }.joined(separator: " · ")
-        return EntitySearchOption(id: account.accountId, title: account.name, detail: detail)
-    }
-
-    private func accountArtwork(_ id: String) -> EntityIcon.Artwork {
-        accountChoices[id]?.artwork ?? DirectoryIcons.accountArtwork("", type: "", usesTypeIcon: false)
-    }
-
-    private func accountSummary(_ account: ReconciliationSession.CheckedAccount, showsName: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if showsName {
-                HStack(spacing: 8) {
-                    EntityIcon(artwork: accountArtwork(account.accountId), size: 22)
-                    Text(account.name).font(.headline)
-                }
-            }
-            LabeledContent(strings.reconciliation("lastSuccess"),
-                           value: account.priorSuccessfulAt.nonempty.map(strings.accountDate) ?? strings.reconciliation("never"))
-            Text(strings.reconciliation("counts", strings.count(account.counts.confirmed), strings.count(account.counts.pending),
-                                        strings.count(account.counts.skipped), strings.count(account.counts.unresolved)))
-                .font(.callout).foregroundStyle(.secondary)
-            if account.inventoryCoverageGap == true {
-                Label(strings.reconciliation("coverage"), systemImage: "exclamationmark.triangle")
-            }
-            AlternatingRows(account.items ?? []) { item in
-                DetailFactRow(label: itemTitle(item)) {
-                    Text(strings.reconciliation(item.recheckRequired && item.outcome == "pending"
-                                                ? "recheck" : "outcome." + item.outcome))
-                }
+    private func loadHistory() async {
+        if context == nil {
+            do {
+                let value = try await AccountClient.options(paths)
+                guard !Task.isCancelled else { return }
+                context = value
+                optionsFailed = false
+            } catch {
+                if !Task.isCancelled { optionsFailed = true }
+                return
             }
         }
-    }
-
-    private func load() async {
-        let previous = read.value
-        read = .loading(previous)
         do {
-            let session: ReconciliationSession = try await AccountService.call(paths, .reconciliation, "detail", AccountService.ID(id: id))
+            async let links: [ReconciliationLinkRecord] = AccountService.call(
+                paths, .reconciliation, "links", AccountService.ID(id: id))
+            async let changes: [ReconciliationChange] = AccountService.call(
+                paths, .reconciliation, "changes", ChangeRequest(id: id, accountId: ""))
+            let result = try await (links, changes)
             guard !Task.isCancelled else { return }
-            read = .ready(session)
-            if selectedAccount == nil || session.account(selectedAccount ?? "") == nil {
-                selectedAccount = preferredAccount.flatMap { session.account($0)?.accountId } ?? session.accounts?.first?.accountId
-            }
-        } catch {
-            if !Task.isCancelled { read = .failed(previous) }
-            return
-        }
-
-        async let choices: [ReconciliationAccountChoice]? = try? AccountService.call(
-            paths, .reconciliation, "account_choices", ReconciliationAccountChoice.Request(includeArchived: true))
-        do {
-            async let options = AccountClient.options(paths)
-            async let links: [ReconciliationLinkRecord] = AccountService.call(paths, .reconciliation, "links", AccountService.ID(id: id))
-            async let changes: [ReconciliationChange] = AccountService.call(paths, .reconciliation, "changes",
-                                                                              ChangeRequest(id: id, accountId: ""))
-            let result = try await (options, links, changes)
-            guard !Task.isCancelled else { return }
-            (context, self.links, self.changes) = (result.0, result.1, result.2)
+            (self.links, self.changes) = result
             historyFailed = false
         } catch {
             if !Task.isCancelled { historyFailed = true }
-        }
-        if let choices = await choices, !Task.isCancelled {
-            accountChoices = Dictionary(uniqueKeysWithValues: choices.map { ($0.id, $0) })
         }
     }
 
     private struct ChangeRequest: Encodable, Sendable { let id, accountId: String }
 
-    private func openEditor(_ id: String) {
-        guard !working else { return }
-        working = true
-        issue = nil
-        Task {
-            defer { working = false }
-            do {
-                async let account = AccountClient.detail(paths, id: id)
-                if context == nil { context = try await AccountClient.options(paths) }
-                editAccount = try await account.record
-            } catch {
-                issue = AccountService.error(error, strings: strings)
-            }
-        }
-    }
 }
 
 struct ChecksReconciliationStart: View {

@@ -20,6 +20,12 @@ type Store[T any] struct {
 }
 
 func (s *Store[T]) Put(value T) string {
+	id := uuid.NewString()
+	s.PutWithID(id, value)
+	return id
+}
+
+func (s *Store[T]) PutWithID(id string, value T) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.plans == nil {
@@ -41,9 +47,7 @@ func (s *Store[T]) Put(value T) string {
 		}
 		delete(s.plans, oldest)
 	}
-	id := uuid.NewString()
 	s.plans[id] = entry[T]{value, time.Now()}
-	return id
 }
 func (s *Store[T]) Get(id string) (T, error) {
 	s.mu.Lock()

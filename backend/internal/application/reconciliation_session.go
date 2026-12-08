@@ -121,25 +121,17 @@ func (s *Service) getReconciliationSession(ctx context.Context, id string) (doma
 	if err != nil {
 		return session, err
 	}
-	coverage, err := s.reconciliationInventoryCoverage(ctx, session)
-	if err != nil {
-		return session, err
-	}
 	for i := range session.Accounts {
 		a := &session.Accounts[i]
-		a.UncoveredArchivedHoldings = coverage.uncovered[a.AccountID]
-		a.ArchivedHoldingIDs = coverage.archived[a.AccountID]
-		a.InventoryCoverageGap = len(a.UncoveredArchivedHoldings) > 0
 		a.FinancialRevisionChanged = a.FinancialRevision != revisions[a.AccountID]
-	}
-	if session.Status == "completed" {
-		for i := range session.Accounts {
-			a := &session.Accounts[i]
+		if session.Status == "completed" {
 			a.RecheckRequired = a.FinancialRevisionChanged
 		}
-		// Completed items, outcomes and counts are frozen. Current coverage and
-		// bookkeeping context are separate account-level read projections.
-		return session, nil
+	}
+	if session.Status == "completed" {
+		// Completed items and counts remain frozen. Coverage describes current inventory.
+		err := s.projectReconciliationCoverage(ctx, &session)
+		return session, err
 	}
 	ids := []string{}
 	for _, a := range session.Accounts {
@@ -171,8 +163,25 @@ func (s *Service) getReconciliationSession(ctx context.Context, id string) (doma
 		}
 		refreshReconciliationItems(a, *fresh, touched)
 	}
+	if err := s.projectReconciliationCoverage(ctx, &session); err != nil {
+		return session, err
+	}
 	countReconciliation(&session)
 	return session, nil
+}
+
+func (s *Service) projectReconciliationCoverage(ctx context.Context, session *domain.ReconciliationSession) error {
+	coverage, err := s.reconciliationInventoryCoverage(ctx, *session)
+	if err != nil {
+		return err
+	}
+	for i := range session.Accounts {
+		a := &session.Accounts[i]
+		a.UncoveredArchivedHoldings = coverage.uncovered[a.AccountID]
+		a.ArchivedHoldingIDs = coverage.archived[a.AccountID]
+		a.InventoryCoverageGap = len(a.UncoveredArchivedHoldings) > 0
+	}
+	return nil
 }
 
 // Compare current inventory with recorded identities only. A gap does not
@@ -241,11 +250,6 @@ func countReconciliation(s *domain.ReconciliationSession) {
 				a.Counts.Pending++
 			}
 		}
-		if a.Counts.Pending+a.Counts.Skipped+a.Counts.Unresolved == 0 && len(a.Items) > 0 {
-			a.Outcome = "confirmed"
-		} else {
-			a.Outcome = "partial"
-		}
 		if s.Status != "completed" {
 			a.RecheckRequired = false
 			for _, item := range a.Items {
@@ -254,12 +258,22 @@ func countReconciliation(s *domain.ReconciliationSession) {
 				}
 			}
 		}
+		if reconciliationAccountComplete(*a) {
+			a.Outcome = "confirmed"
+		} else {
+			a.Outcome = "partial"
+		}
 		s.Counts.Pending += a.Counts.Pending
 		s.Counts.Confirmed += a.Counts.Confirmed
 		s.Counts.Skipped += a.Counts.Skipped
 		s.Counts.Unresolved += a.Counts.Unresolved
 	}
 }
+func reconciliationAccountComplete(a domain.ReconciliationAccount) bool {
+	return a.Counts.Pending+a.Counts.Skipped+a.Counts.Unresolved == 0 && a.Counts.Confirmed > 0 &&
+		!a.RecheckRequired && !a.InventoryCoverageGap
+}
+
 func (s *Service) captureReconciliation(ctx context.Context, ids []string, revisions map[string]int64) (map[string]*domain.ReconciliationAccount, error) {
 	snapshot, err := s.repository.ReadPortfolioSnapshot(ctx, domain.AccountFilter{IncludeArchived: true})
 	if err != nil {
@@ -370,6 +384,7 @@ func (s *Service) previewReconciliationSession(ctx context.Context, in Reconcili
 func (s *Service) prepareReconciliationSession(ctx context.Context, plan ReconciliationSessionPlan) (domain.ReconciliationSession, map[string]int64, error) {
 	in := plan.Action
 	var session domain.ReconciliationSession
+	var incompleteAtFinish map[string]bool
 	if in.Action == "attest_batch" {
 		if err := validateAttestationBatch(plan.Attestations); err != nil {
 			return session, nil, err
@@ -520,7 +535,13 @@ func (s *Service) prepareReconciliationSession(ctx context.Context, plan Reconci
 			}
 		case "finish":
 			countReconciliation(&session)
-			partial := session.Counts.Pending+session.Counts.Skipped+session.Counts.Unresolved > 0
+			incompleteAtFinish = map[string]bool{}
+			for _, account := range session.Accounts {
+				if !reconciliationAccountComplete(account) {
+					incompleteAtFinish[account.AccountID] = true
+				}
+			}
+			partial := len(incompleteAtFinish) > 0
 			if partial && (!in.AllowPartial || strings.TrimSpace(in.Note) == "") {
 				return session, nil, reconciliationError("allowPartial", "partial finish requires explicit intent and a closing explanation")
 			}
@@ -529,7 +550,7 @@ func (s *Service) prepareReconciliationSession(ctx context.Context, plan Reconci
 			session.Partial = partial
 			session.ClosingNote = in.Note
 			for i := range session.Accounts {
-				if session.Accounts[i].Outcome == "confirmed" {
+				if !incompleteAtFinish[session.Accounts[i].AccountID] {
 					session.Accounts[i].LastSuccessfulAt = plan.At
 				}
 			}
@@ -546,8 +567,12 @@ func (s *Service) prepareReconciliationSession(ctx context.Context, plan Reconci
 	}
 	countReconciliation(&session)
 	selected := map[string]int64{}
-	for _, a := range session.Accounts {
-		selected[a.AccountID] = revisions[a.AccountID]
+	for i := range session.Accounts {
+		account := &session.Accounts[i]
+		selected[account.AccountID] = revisions[account.AccountID]
+		if incompleteAtFinish[account.AccountID] {
+			account.Outcome = "partial"
+		}
 	}
 	return session, selected, nil
 }
@@ -586,8 +611,19 @@ func (s *Service) applyReconciliationCheck(ctx context.Context, in Reconciliatio
 		if in.Source.AsOfDate > dates.current {
 			return reconciliationError("asOfDate", "the as-of date is after the current ledger date; review again")
 		}
-		if in.Action == "check_today" && in.Source.AsOfDate != dates.current {
-			return reconciliationStale("asOfDate")
+		if in.Action == "check_today" {
+			if in.Source.AsOfDate != dates.current {
+				return reconciliationStale("asOfDate")
+			}
+			if item.Kind == "product" {
+				products, err := s.quickReconciliationProducts(ctx, dates.current)
+				if err != nil {
+					return err
+				}
+				if !matchesQuickReconciliationProduct(*item, products[item.ProductID]) {
+					return reconciliationError("itemId", "review this product through its details")
+				}
+			}
 		}
 		if in.ReferenceComparable && strings.TrimSpace(in.ReferenceValue) != "" && (item.Kind == "balance" || item.Kind == "cash" || item.Kind == "holding") {
 			if in.Source.AsOfDate != dates.reviewed {
@@ -647,7 +683,7 @@ func validateQuickReconciliationCheck(in ReconciliationAction, item domain.Recon
 		return reconciliationError("source", "quick confirmation accepts only the reviewed ledger date")
 	}
 	if item.Outcome != "pending" || item.ArchivedNonzero ||
-		(item.Kind != "scope" && item.Kind != "balance" && item.Kind != "cash" && item.Kind != "holding") {
+		(item.Kind != "scope" && item.Kind != "balance" && item.Kind != "cash" && item.Kind != "holding" && item.Kind != "product") {
 		return reconciliationError("itemId", "review this check through its details")
 	}
 	return nil

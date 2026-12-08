@@ -185,46 +185,75 @@ verified launch and teardown. The bridge log covers the Swift/C/Go contract.
 
 ## Native reconciliation QA
 
-Build the **NestSaldo QA** scheme from the PR head and use the isolated Accounts
-runner above. Use `complete`, `zh-Hans`, `zh-Hant` and `ja` for the locale
-check. Use a synthetic bank, brokerage and credit card. In Accounts, give the
-brokerage a custom semantic icon and leave another account on its automatic
-icon. A synthetic statement can be a set of invented values written down
-before the run.
+Build the **NestSaldo QA** scheme from the PR head with the shared process lock.
+The Accounts runner can seed two independent reconciliation ledgers and reopen
+the first one in a narrow, dark Simplified Chinese window.
 
-1. Open **Tasks & Checks → Account Reconciliation → Start**. Verify an empty
-   selection, no amounts in account choices, and the same icons as Accounts.
-   Search by account name, institution or currency, select the bank, then search
-   for the brokerage and select it. Check that clearing search retains both
-   selections. Preview and confirm the scope. Use Tab, arrow keys and Return in
-   the session account picker. Check the artwork on the trigger, its results,
-   and the opened checklist.
-2. On a bank balance, cross-check the exact value and the pinned ledger civil
-   date and timezone, then activate **Confirm as correct**. Verify the same row
-   reads Confirmed without a second prompt, Account scope stays pending, and
-   keyboard focus advances to the next eligible row. Check the stored date
-   under Earlier checks. Reopen the session and verify the result. Compare
-   activity counts before and after. Repeat for brokerage cash and a holding,
-   checking that quantity and unit cost keep their original precision.
-3. Use **Details** to confirm an individual check with date only, then use
-   a different pending point to exercise optional statement reference and
-   ledger-local time. Try a current-day unequal statement value without a
-   note, and unresolved/skipped without an explanation. Verify each is blocked.
-   Add a discrepancy explanation and check the exact before/reference/delta in
-   the preview. Verify a partial finish requires both its toggle and a closing
-   explanation, with session-wide counts shown in the review.
-4. For the synthetic credit card, compare the signed balance on Accounts with
-   the positive **Ledger amount owed** in reconciliation. A matching positive
-   statement amount should have zero delta. A negative statement amount for an
-   overpayment must remain an explicit discrepancy. Try a negative adjustment
-   target, then preview a zero target and check that the delta is a decrease
-   in amount owed. Cancel the preview once and verify no new activity.
-5. From **Difference**, inspect **Record a missing transaction** and **Direct
-   adjustment**. The direct preview shows current value, target, and delta.
-   Confirm one synthetic adjustment, verify exactly one new activity for a
-   single balance target, and check that the corrected point still requires
-   review. Pause and resume, then check the refreshed point and confirm that
-   earlier attempts retain their previous values and dates.
+```sh
+qa_run="$(scripts/qa/native-accounts-qa prepare workbench reconciliation reconciliation-partial)"
+scripts/qa/native-accounts-qa run \
+  "$PWD/.build/native-accounts/Build/Products/Debug/NestSaldo QA.app" \
+  "$qa_run" reconciliation reconciliation-reopen reconciliation-partial
+```
+
+The fixture uses `Asia/Tokyo` as its ledger timezone. **QA Deposits** contains
+CNY 30,000 cash and two open term deposits with recorded principals of CNY
+60,000 and 10,000. **QA Everyday Card** owes CNY 250 and **QA Reserve** has
+CNY 150. Files in `"$qa_run/results"` include the baseline activities,
+products and account balances. Take additional readbacks from a second terminal.
+
+```sh
+scripts/qa/native-accounts-qa readback "$qa_run" reconciliation deposits-checked
+scripts/qa/native-accounts-qa readback "$qa_run" reconciliation-reopen full-finish
+scripts/qa/native-accounts-qa readback "$qa_run" reconciliation-partial partial-finish
+```
+
+1. Open **Tasks & Checks → Account Reconciliation → Start**, search for the
+   synthetic accounts and select all three. Check that clearing search retains
+   selections, no amounts appear in the start picker, and the icons match
+   Accounts. Preview, confirm, and verify the workbench starts at the first
+   unfinished account. Widen the window until the account rail appears. Resize
+   back to use the selector. On both, verify account icons, names, status labels,
+   and confirmed totals. Use Tab, arrow keys, Return and VoiceOver to select
+   accounts and navigate to the checklist and Finish.
+2. On **QA Deposits**, check both term deposits using **Confirm as correct**.
+   Verify the date and `Asia/Tokyo` are visible, the check needs no evidence form,
+   and Earlier checks records the correct date and exact principal once per
+   deposit. Confirm cash and the account scope separately. The completed account
+   stays selected and offers **Next unfinished account**. Visit a different
+   account, switch back, and check that the completed account remains available.
+   Compare activity IDs, product states/revisions, and cash to the baseline.
+   Close the app at the end of the first case.
+3. On **reconciliation-reopen**, open the same session from the list. Verify the
+   saved counts, attempts and completed badge. Confirm the remaining checks.
+   Cross-check the card's positive **Ledger amount owed** against the signed
+   balance in Accounts. Verify Finish stays reachable when scrolled, becomes
+   prominent once every account is checked, and opens an operation-specific
+   **Confirm Finish** review. Back out once and re-read the in-progress session.
+   Then finish, open Reconciliation History, and use **Close** on an account
+   detail sheet viewed from Accounts. Check the full finish readback.
+4. On **reconciliation-partial**, leave a bank item pending, mark a card check
+   unresolved and a reserve item skipped. Check that those states need notes and
+   never earn a completed badge. Open the scoped workbench from Accounts and
+   verify Finish previews all three accounts. Return from the preview to a
+   listed item. Check that publishing a partial result requires explicitly
+   selecting the partial option and entering an explanation. After confirming,
+   verify history updates and compare the stored counts and explanation.
+5. On an isolated rerun, use Details to confirm by date only, then check optional
+   reference and ledger-local time on another item. An unequal current-day
+   statement value needs an explanation. For the card, review a negative
+   overpayment reference and verify that a negative adjustment target is refused.
+   Preview a zero target, inspect its delta and cancel. Confirm one synthetic
+   direct adjustment and verify it adds exactly one activity and leaves the
+   corrected item open for review. Pause and resume and inspect earlier attempts
+   after the recheck. For history recheck state, make a bookkeeping change after
+   a full finish and reopen that session. Its frozen checks remain readable and
+   the affected account indicates that another check is needed.
+
+The existing runner locales `complete`, `zh-Hans`, `zh-Hant` and `ja` can
+also be used for label and layout checks. Use
+`-only-testing:NestSaldoTests/InputModelTests` with the **NestSaldo QA** scheme
+to run the reconciliation selection and quick-product model tests.
 
 For loopback MCP, use a separate synthetic runner ledger in read-write mode.
 Follow the [batch attestation recipe](../../skills/nestsaldo/references/reconciliation-and-corrections.md#attest-several-reviewed-points).
