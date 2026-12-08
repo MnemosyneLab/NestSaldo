@@ -653,8 +653,9 @@ final class LedgerPageStateTests: XCTestCase {
         let digitalAsset = "Synthetic Digital Asset"
         XCTAssertNotEqual(try pixels(digitalAsset, share: "12.16%", width: 71, height: 137),
                           try pixels(digitalAsset, share: nil, width: 71, height: 137))
-        XCTAssertNotEqual(try pixels(digitalAsset, share: "12.16%", width: 141, height: 53),
-                          try pixels(digitalAsset, share: nil, width: 141, height: 53))
+        // Use a wide, short tile with room for both rendered lines across system font metrics.
+        XCTAssertNotEqual(try pixels(digitalAsset, share: "12.16%", width: 175, height: 58),
+                          try pixels(digitalAsset, share: nil, width: 175, height: 58))
         XCTAssertEqual(try pixels("Gold", share: "5.53%", width: 48, height: 22),
                        try pixels("Gold", share: nil, width: 48, height: 22))
         XCTAssertNotEqual(try pixels(title, share: "42.01%", width: 220, height: 130),
