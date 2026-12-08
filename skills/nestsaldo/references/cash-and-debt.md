@@ -7,9 +7,10 @@
 Completed facts only: exact amounts/currencies and copied IDs. Salary: money_added/income; spending: money_removed/expense (kind/reason). Own-account moves: cash_transfer; balance fixes: reconciliation. Debt: debt_draw/debt_payment; principal is not spending. FX source affects valuation only; fx_conversion needs actual amounts/fees. Valuation is not spendable cash; definitions are not ownership. position_import needs original quantity/cost; trades need executions. Inspect preview, then commit_plan. Local: YYYY-MM-DD/HH:MM. Preserve seconds: RFC3339 effectiveAt, confirmed offset, no local fields. Never truncate or guess.
 <!-- shared-recipes:end -->
 
-Use `get_catalog.moneyInReasons` / `moneyOutReasons` and existing account cash.
-All examples below are arguments for `preview_batch`; inspect effects and use
-`commit_plan` as described in [positions-and-trades.md](positions-and-trades.md).
+Use `get_catalog.moneyInReasons` and `moneyOutReasons` for ordinary cash.
+For liabilities, use `liabilityIncreaseReasons` and `liabilityDecreaseReasons`.
+Inspect each preview and use `commit_plan` as described in
+[Positions and trades](positions-and-trades.md).
 
 | Intent | Record |
 | --- | --- |
@@ -79,20 +80,54 @@ Example repayment:
 {"commands":[{"kind":"debt_payment","debtAccountId":"${debtAccountId}","cashAccountId":"${accountId}","principal":"100","principalCurrency":"USD","interestOrFee":"10","interestOrFeeCurrency":"USD","effectiveAt":"${effectiveAt}"}]}
 ```
 
-Credit-card purchase recording is not an arbitrary cash expense from a liability
-account. The current generic debt draw requires a cash counterpart; do not
-invent one to represent a card purchase. Where the transaction has no supported
-MCP shape, guide the user to the App or reconcile the evidenced current debt,
-explaining that reconciliation will not reproduce itemized spending history.
-
-Keep debt balances in the App's positive owed-principal convention. Inspect the
-preview to ensure cash and debt move in the intended directions. For historical
-records, later repayments/balances must still be valid; the App validates replay.
-
 For an active reconciliation session, choose a direct target adjustment or a
 missing real income/expense/transfer using the user's intent. Attach the current
 reconciliationLink to the existing preview; inspect committed links, reread and
 explicitly check again. See [session workflow](reconciliation-and-corrections.md#account-by-account-sessions-discover-support-first).
+
+### Record a completed credit-card purchase or refund
+
+Use `preview_batch` with the existing credit-card `accountId`, exact positive
+`amount`, `currency` and actual effective time. A purchase uses `money_added`
+with `reason:"card_purchase"`. It increases debt owed and classifies the
+purchase as spending (`external_outflow`). A refund uses `money_removed` with
+`reason:"card_refund"`. It reduces debt owed and offsets spending
+(`external_inflow`). Both affect the card only. Omit `reconciliationLink`.
+
+<!-- example: card-purchase -->
+```json
+{"commands":[{"kind":"money_added","accountId":"${accountId}","amount":"125.4321","currency":"USD","reason":"card_purchase","effectiveAt":"${effectiveAt}"}]}
+```
+
+<!-- example: card-refund -->
+```json
+{"commands":[{"kind":"money_removed","accountId":"${accountId}","amount":"5.0001","currency":"USD","reason":"card_refund","effectiveAt":"${effectiveAt}"}]}
+```
+
+### Fix a previously recorded credit-card purchase
+
+Read the original with `get_activity` and verify the card, original time and
+the intended purchase. Use `preview_correction` with `action:"fix"` and the
+original `activityId`. The replacement uses `money_added`, `card_purchase`
+and a positive amount. Omit timestamps and `reconciliationLink`. The App
+preserves the original effective time and validates replay of later records.
+Use this correction instead of posting a second purchase.
+
+<!-- example: card-purchase-fix -->
+```json
+{"action":"fix","activityId":"${activityId}","replacement":{"kind":"money_added","accountId":"${accountId}","amount":"125.4321","currency":"USD","reason":"card_purchase"}}
+```
+
+An old `reason:"reconciliation"` can still be eligible. A real session
+link blocks the correction. If the preview returns
+`reconciliation_linked_activity`, stop and report that the original belongs to
+a reconciliation session. Do not post a substitute transaction, undo the
+reconciliation or try to remove the link.
+
+For an eligible preview, verify the original effective time, the amount owed
+and the `external_outflow` effect. Follow the normal approval and
+`commit_plan` flow, then read back the correction links and current card
+balance. The preview balance is for the historical point.
 
 ## Exact tool arguments
 

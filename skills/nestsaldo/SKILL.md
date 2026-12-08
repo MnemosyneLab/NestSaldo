@@ -21,13 +21,14 @@ Read only the reference for the request.
 | Choose an icon for an entity | `list_icon_choices` | [Accounts and instruments](references/accounts-and-instruments.md#choosing-icons) |
 | Add or edit accounts, members, institutions, groups, instruments | `list_*` first, then create/update | [Accounts and instruments](references/accounts-and-instruments.md) |
 | Record buys, sells, dividends, existing holdings, transfers, statement batches | `preview_batch` | [Positions and trades](references/positions-and-trades.md) |
-| Income, spending, interest, transfers, currency exchange, borrowing | `preview_batch` | [Cash and debt](references/cash-and-debt.md) |
+| Income, spending, card purchases/refunds, transfers, FX, borrowing | `preview_batch` | [Cash and debt](references/cash-and-debt.md) |
 | Read managed deposits and history | `get_products`, `list_product_operations` | [Products](references/products.md) |
 | Record a completed managed-product fact | `preview_product_operation` | [Product lifecycle](references/product-lifecycle.md) |
 | Edit managed terms or a locked-product value | `preview_product_terms`, `preview_product_valuation` | [Terms](references/product-terms.md), [value](references/product-valuation.md) |
 | Confirm several explicitly reviewed reconciliation points | `preview_reconciliation_attestations` | [Reconciliation and corrections](references/reconciliation-and-corrections.md#attest-several-reviewed-points) |
 | Adjust a balance, quantity or cost to an evidenced target | `preview_reconciliation` | [Reconciliation and corrections](references/reconciliation-and-corrections.md#current-targets) |
 | Fix a historical record or undo one now | `preview_correction` | [Reconciliation and corrections](references/reconciliation-and-corrections.md#historical-fix-and-current-undo) |
+| Fix a previously recorded credit-card purchase | `get_activity` → `preview_correction` | [Historical card purchase](references/cash-and-debt.md#fix-a-previously-recorded-credit-card-purchase) |
 | Prices, fund NAV, FX | `get_market_data`, `import_market_data` | [Market data](references/market-data.md) |
 | Missing or stale data | `scan_data_health` | [Data health](references/data-health.md) |
 | Large lists, cursors, metadata batches | `get_read_page` | [Paging and batches](references/paging-and-batches.md) |

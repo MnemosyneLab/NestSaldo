@@ -35,6 +35,8 @@ The first native macOS release is in preparation. See the
   household currency. Wealth History orders accounts and valuation breakdowns
   by amount, using the right-hand date for comparisons.
 - Return Analysis and Asset Changes show large changes and returns with K, M or B and retain exact amounts in detail and chart data.
+- NestSaldo Skill 3.0.28 and the MCP tool descriptions explain credit-card
+  purchases, refunds and the protection for reconciliation-linked corrections.
 - NestSaldo Skill 3.0.27 makes batch reconciliation attestations discoverable
   and distinguishes confirmations, financial adjustments and historical fixes.
 - The MCP exposes selectable entity icons by kind, name and alias; the skill

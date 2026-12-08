@@ -198,6 +198,72 @@ func TestMCPUndoFreezesPreviewTimeAndPreservesOriginal(t *testing.T) {
 	}
 }
 
+func TestMCPCardPurchaseFixDistinguishesReasonFromSessionLink(t *testing.T) {
+	for _, name := range []string{"unlinked", "session-linked"} {
+		t.Run(name, func(t *testing.T) {
+			fx := newLedgerFixture(t)
+			c := ledgerSession(t, fx)
+			const originalTime = "2026-09-20T12:30:45Z"
+			old := map[string]any{"kind": "money_added", "accountId": fx.debt, "amount": "125.4321",
+				"currency": "USD", "reason": "reconciliation", "effectiveAt": originalTime}
+			if name == "session-linked" {
+				session := sessionAction(t, c, map[string]any{"action": "start", "accountIds": []string{fx.debt}})
+				point := call(t, c, "get_reconciliation_item", map[string]any{
+					"sessionId": session["id"], "accountId": fx.debt, "itemId": "balance",
+				}, false)["data"].(map[string]any)
+				old["reconciliationLink"] = map[string]any{
+					"sessionId": session["id"], "accountId": fx.debt, "itemId": "balance",
+					"expectedRevision": point["sessionRevision"], "financialRevision": point["item"].(map[string]any)["financialRevision"],
+				}
+			}
+			seed := ledgerPreview(t, c, old)
+			id := ledgerActivityID(t, ledgerCommit(t, c, uuid.NewString(), seed["planId"].(string)))
+			original := call(t, c, "get_activity", map[string]any{"id": id}, false)["data"].(map[string]any)
+			if original["reason"] != "reconciliation" {
+				t.Fatalf("expected a legacy reconciliation reason: %+v", original)
+			}
+			input := skillExample(t, "cash-and-debt", "card-purchase-fix", map[string]string{
+				"activityId": id, "accountId": fx.debt,
+			})
+			before := ledgerActivityCount(t, fx.app)
+			if name == "session-linked" {
+				for _, request := range []map[string]any{input, {"action": "undo", "activityId": id}} {
+					if code := ledgerErrorCode(t, c, "preview_correction", request); code != "reconciliation_linked_activity" {
+						t.Fatalf("linked original returned %q for %v", code, request["action"])
+					}
+				}
+				if ledgerActivityCount(t, fx.app) != before || ledgerCash(t, c, fx.debt) != "125.4321" {
+					t.Fatal("rejected correction changed the ledger")
+				}
+				return
+			}
+
+			plan := correctionPreview(t, c, input)
+			preview := plan["preview"].(map[string]any)
+			activity := preview["activity"].(map[string]any)
+			effects := preview["effects"].([]any)
+			if activity["effectiveAt"] != original["effectiveAt"] || activity["reason"] != "card_purchase" || len(effects) != 1 {
+				t.Fatalf("wrong historical purchase preview: %+v", preview)
+			}
+			effect := effects[0].(map[string]any)
+			if effect["target"] != "account_value" || effect["accountId"] != fx.debt ||
+				effect["direction"] != "added" || effect["classification"] != "external_outflow" ||
+				effect["money"].(map[string]any)["amount"] != "125.4321" {
+				t.Fatalf("purchase must increase debt and classify as spending: %+v", effect)
+			}
+			if ledgerActivityCount(t, fx.app) != before {
+				t.Fatal("preview wrote an activity")
+			}
+			committed := correctionCommit(t, c, uuid.NewString(), plan["planId"].(string))
+			fixed := call(t, c, "get_activity", map[string]any{"id": ledgerActivityID(t, committed)}, false)["data"].(map[string]any)
+			if fixed["reason"] != "card_purchase" || fixed["effectiveAt"] != original["effectiveAt"] || fixed["correctionGroupId"] == nil ||
+				ledgerActivityCount(t, fx.app) != before+2 || ledgerCash(t, c, fx.debt) != "125.4321" {
+				t.Fatalf("commit must link a reversal and replacement without increasing debt again: %+v", fixed)
+			}
+		})
+	}
+}
+
 func TestMCPCorrectionRejectsInvalidAndStalePlans(t *testing.T) {
 	t.Parallel()
 	fx := newLedgerFixture(t)

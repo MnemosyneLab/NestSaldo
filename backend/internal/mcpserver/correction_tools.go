@@ -17,7 +17,7 @@ import (
 type CorrectionInput struct {
 	Action      string                        `json:"action" jsonschema:"fix replaces an original historical activity and replays later records; undo posts an inverse at preview time"`
 	ActivityID  string                        `json:"activityId"`
-	Replacement *history.ChangeCommandRequest `json:"replacement,omitempty" jsonschema:"Required only for fix; a full supported ledger command without timestamps or mutationId. The original effective time is preserved. Trades require an existing holdingId; position_import is unsupported."`
+	Replacement *history.ChangeCommandRequest `json:"replacement,omitempty" jsonschema:"Required for fix. Supply a complete command without timestamps or mutationId. A card purchase uses money_added with reason card_purchase and a positive amount. Trades require an existing holdingId. position_import is unsupported."`
 }
 
 type correctionPlan struct {
@@ -39,7 +39,7 @@ type CorrectionPlanPreview struct {
 }
 
 func (s *Service) correctionTools(server *toolSet) {
-	readTool(server, "preview_correction", "Preview fixing or undoing an existing activity; read get_activity first. fix replaces the record at its original timestamp with a full replacement command (no timestamps) and replays later records; preview.resulting describes the state just after that historical point, so read current valuations after commit. undo posts a reversal at preview time and keeps history (omit replacement). Already reversed or corrected records, managed products, unsupported replacements and invalid dependent balances or positions are rejected. Commit with commit_plan.", s.previewCorrection)
+	readTool(server, "preview_correction", "Read get_activity first. fix replaces activityId at its original effective time and replays later records. To fix an eligible old credit-card purchase, use replacement={kind:money_added, reason:card_purchase, accountId, amount, currency} with a positive amount. It increases debt owed and records spending. Omit timestamps. reason=reconciliation alone does not block a fix. If reconciliation_linked_activity, stop and report without a substitute write. undo reverses at preview time and takes no replacement. Already corrected or reversed records, managed products and invalid replay are rejected. Inspect the preview, commit_plan, then read current balances.", s.previewCorrection)
 }
 
 func (s *Service) previewCorrection(ctx context.Context, in CorrectionInput) (any, error) {

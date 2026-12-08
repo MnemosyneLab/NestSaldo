@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -77,6 +78,30 @@ func skillCommit(t *testing.T, c *mcp.ClientSession, name, planID string) map[st
 		t.Fatalf("skill commit failed: %+v", receipt)
 	}
 	return singletonLedgerResult(receipt["result"].(map[string]any))
+}
+
+func TestSkillCardPurchaseAndRefundMatchPublishedCatalog(t *testing.T) {
+	fx := newLedgerFixture(t)
+	c := ledgerSession(t, fx)
+	catalog := call(t, c, "get_catalog", map[string]any{}, false)["data"].(map[string]any)
+	for _, row := range []struct {
+		example, catalogKey, reason, time, classification, owed string
+	}{
+		{"card-purchase", "liabilityIncreaseReasons", "card_purchase", "2026-09-20T12:00:00Z", "external_outflow", "125.4321"},
+		{"card-refund", "liabilityDecreaseReasons", "card_refund", "2026-09-21T12:00:00Z", "external_inflow", "120.432"},
+	} {
+		if !slices.Contains(catalog[row.catalogKey].([]any), any(row.reason)) {
+			t.Fatalf("get_catalog omitted %s from %s", row.reason, row.catalogKey)
+		}
+		input := skillExample(t, "cash-and-debt", row.example, map[string]string{"accountId": fx.debt, "effectiveAt": row.time})
+		plan := ledgerPreviewInput(t, c, input)
+		committed := skillCommit(t, c, "commit_plan", plan["planId"].(string))
+		effects := committed["effects"].([]any)
+		if len(effects) != 1 || effects[0].(map[string]any)["classification"] != row.classification ||
+			ledgerCash(t, c, fx.debt) != row.owed || ledgerCash(t, c, fx.checking) != "0" {
+			t.Fatalf("%s did not preserve card-only accounting: %+v", row.example, committed)
+		}
+	}
 }
 
 func TestSkillAccountTradeImportAndReconciliationExamples(t *testing.T) {

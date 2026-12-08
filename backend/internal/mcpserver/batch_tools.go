@@ -43,7 +43,7 @@ type BatchChangeResult struct {
 }
 
 func (s *Service) batchTools(server *toolSet) {
-	readTool(server, "preview_batch", "Preview 1-100 completed records atomically; no posting. Exact decimal strings/currencies. position_import: original unit cost, no cash leg; position_transfer: carry cost, no profit. Time-ordered; ties retain order, omitted times share one instant. Earlier entries can fund later ones. After a new/imported/transferred position, trades use settlementAccountId/instrumentId without holdingId. No directory creation/placeholder IDs. Invalid commands reject all. Use commit_plan.", s.previewBatch)
+	readTool(server, "preview_batch", "Preview 1-100 completed records atomically. Use exact decimal strings, currencies and existing IDs. Time-order commands. Ties retain order and omitted times share an instant. Earlier entries can fund later ones. position_import uses original unit cost without cash. position_transfer carries cost. For a new position, subsequent trades use settlementAccountId and instrumentId without holdingId. Credit-card purchases use money_added/card_purchase and refunds use money_removed/card_refund, both with positive amounts and without reconciliationLink. To fix an existing purchase use preview_correction. Use commit_plan.", s.previewBatch)
 }
 
 func batchInputError(index int, err error) error {

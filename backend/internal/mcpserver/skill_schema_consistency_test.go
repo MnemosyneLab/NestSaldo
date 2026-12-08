@@ -18,9 +18,12 @@ import (
 var skillSchemaExamples = map[string]map[string][]string{
 	"accounts-and-instruments": {"get_account_valuations": {"account-summary", "account-holdings"}, "get_read_item": {"account-evidence"}, "create_account": {"create-brokerage"}, "create_instrument": {"create-fund"}, "update_institution": {"institution-icon"}, "update_account": {"account-clear-note"}},
 	"positions-and-trades":     {"preview_batch": {"import-position", "buy", "sell"}, "commit_plan": {"commit"}},
-	"cash-and-debt":            {"preview_batch": {"income", "expense", "fx-conversion", "debt-payment"}},
-	"market-data":              {"import_market_data": {"fund-nav", "fx-reference", "withdraw-quote"}, "set_fx_source": {"fx-source"}},
-	"data-health":              {"get_data_repair_job": {"repair-progress", "repair-evidence"}},
+	"cash-and-debt": {
+		"preview_batch":      {"income", "expense", "fx-conversion", "debt-payment", "card-purchase", "card-refund"},
+		"preview_correction": {"card-purchase-fix"},
+	},
+	"market-data": {"import_market_data": {"fund-nav", "fx-reference", "withdraw-quote"}, "set_fx_source": {"fx-source"}},
+	"data-health": {"get_data_repair_job": {"repair-progress", "repair-evidence"}},
 	"products": {
 		"get_products": {"product-list", "product-detail"}, "get_upcoming_actions": {"upcoming-actions"}, "list_product_operations": {"product-history"},
 	},
