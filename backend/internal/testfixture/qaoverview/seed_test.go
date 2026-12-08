@@ -42,8 +42,8 @@ func TestActivityScrollFixtureHasAnAnchorBeyondTwoFullPages(t *testing.T) {
 		}
 		query.AfterEffectiveAt, query.AfterCreatedAt, query.AfterID = page.Next.EffectiveAt, page.Next.CreatedAt, page.Next.ID
 	}
-	if len(records) != 240 || records[224].Note == nil || !strings.HasPrefix(*records[224].Note, "Synthetic scroll deposit 016") {
-		t.Fatalf("expected 240 activities with deposit 016 at record 225, got %d records", len(records))
+	if len(records) != 240 || records[224].Note == nil || !strings.HasPrefix(*records[224].Note, "Synthetic scroll deposit 211") {
+		t.Fatalf("expected 240 activities with deposit 211 at record 225, got %d records", len(records))
 	}
 }
 

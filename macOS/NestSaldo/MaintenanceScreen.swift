@@ -220,11 +220,23 @@ final class MaintenanceNavigation: ObservableObject {
                     self.readingProgress = false
                 }
             }
-            await MarketProgressPolling.run(read: { try await MaintenanceClient.job(paths) }) { result in
+            var previousJobID: String?
+            await MarketProgressPolling.run(read: {
+                previousJobID = self?.job?.jobId
+                return try await MaintenanceClient.job(paths)
+            }) { result in
                 guard let self, self.marketWatchID == watchID else { return false }
                 switch result {
                 case let .success(latest):
-                    if let latest { self.updateJob(latest, paths: paths) }
+                    // A start or stop receipt can arrive while a status read is in flight.
+                    guard self.job?.jobId == previousJobID else { return self.job?.running == true }
+                    if let latest {
+                        self.updateJob(latest, paths: paths)
+                    } else {
+                        if self.job?.running == true { self.refresh(paths) }
+                        self.job = nil
+                        self.cancelFailed = false
+                    }
                     self.progressUnavailable = false
                     return self.job?.running == true
                 case .failure:
@@ -416,7 +428,9 @@ struct MaintenanceScreen: View {
             if navigation.job != nil || navigation.snapshot != nil {
                 progress(paths)
             }
-            if navigation.job == nil && navigation.progressUnavailable { progressReadError(paths) }
+            if navigation.progressUnavailable && (navigation.job == nil || navigation.showSnapshotProgress) {
+                progressReadError(paths)
+            }
             if let notice {
                 statusRow(notice, tone: .warning, symbol: "info.circle")
                     .accessibilityIdentifier("maintenance-notice")

@@ -86,8 +86,8 @@ The check loads older pages, scrolls to an earlier date, opens a transaction
 and moves the pointer over sidebar buttons without clicking or scrolling.
 It checks the first visible row, measured row position and scroll bar value
 after each move and verifies the columns stay inside the list pane. For deep
-restoration, load through the fifth page and scroll to the entry with note
-`Synthetic scroll deposit 016` (225th among the 240 scroll deposits).
+restoration, load through the fourth page and scroll to the entry with note
+`Synthetic scroll deposit 211` (225th among the 240 scroll deposits).
 Switch to Accounts and return, then refresh via a synthetic ledger mutation
 while the window is open. Check that the deep row remains visible. Apply a
 different account filter and verify that its first rows load without seeking
@@ -588,8 +588,11 @@ scripts/qa/native-accounts-qa run \
   Concentration by individual asset. The largest tile is CNY 720 and the
   smallest is CNY 0.25. Compare wide light and narrow dark windows. Check
   wrapping for the long CJK and Latin names, percentages on tiles with room,
-  name-only short tiles, and hover and data-table access to tiny tiles. Drill
-  down and select the prior day to check the date and positive-asset subtotal.
+  name-only short tiles, and hover and data-table access to tiny tiles. At
+  400–600 points of content width, open a data row’s details using the keyboard
+  and VoiceOver and verify the share is read with its label. In a chart with an
+  original-currency column, check the same interaction for the original value.
+  Drill down and select the prior day to check the date and positive-asset subtotal.
 - **Asset Changes**. On the asset-changes ledger, choose a range with several
   closes and set Trend to Monthly. Open Asset Structure and confirm the
   period summary matches the other views when they use the same base-currency
