@@ -115,6 +115,21 @@ struct LedgerDateRangeDraft {
         shortcut = nil
     }
 
+    func selecting(_ day: Date, at endpoint: LedgerRangeEndpoint, dates: LedgerCalendar,
+                   bounds: ClosedRange<Date>?, maximumDays: Int?) -> Result<Self, Issue> {
+        guard bounds?.contains(day) != false else { return .failure(.outsideBounds) }
+        var candidate = self
+        candidate.select(day, at: endpoint, bounds: bounds)
+        switch candidate.validated(dates: dates, bounds: bounds, maximumDays: maximumDays) {
+        case .failure(.outsideBounds): return .failure(.outsideBounds)
+        case .failure(.reversed): return .failure(.reversed)
+        case .failure(.tooLong): return .failure(.tooLong)
+        // A calendar selection can repair one field while the other still
+        // contains incomplete text.
+        default: return .success(candidate)
+        }
+    }
+
     func validated(dates: LedgerCalendar, bounds: ClosedRange<Date>?,
                    maximumDays: Int? = nil) -> Result<LedgerDayRange, Issue> {
         guard let first = start.day else { return .failure(.invalidStart) }
@@ -123,6 +138,34 @@ struct LedgerDateRangeDraft {
         guard let range = dates.range(start: first, end: last) else { return .failure(.reversed) }
         if let maximumDays, dates.dayCount(in: range) > maximumDays { return .failure(.tooLong) }
         return .success(range)
+    }
+}
+
+enum LedgerCalendarQuickRange: String, CaseIterable {
+    case lastSeven = "1w"
+    case lastThirty = "30d"
+    case thisMonth = "this-month"
+    case lastMonth = "last-month"
+    case yearToDate = "ytd"
+
+    func range(in dates: LedgerCalendar, through reference: Date) -> LedgerDayRange? {
+        let calendar = dates.calendar
+        let day = calendar.startOfDay(for: reference)
+        switch self {
+        case .lastSeven: return dates.ending(on: day, days: 7)
+        case .lastThirty: return dates.ending(on: day, days: 30)
+        case .thisMonth:
+            guard let month = calendar.dateInterval(of: .month, for: day) else { return nil }
+            return dates.range(start: month.start, end: day)
+        case .lastMonth:
+            guard let month = calendar.dateInterval(of: .month, for: day),
+                  let last = calendar.date(byAdding: .day, value: -1, to: month.start),
+                  let previous = calendar.dateInterval(of: .month, for: last) else { return nil }
+            return dates.range(start: previous.start, end: last)
+        case .yearToDate:
+            guard let year = calendar.dateInterval(of: .year, for: day) else { return nil }
+            return dates.range(start: year.start, end: day)
+        }
     }
 }
 
@@ -201,6 +244,15 @@ struct LedgerCalendar: Sendable {
         guard days > 0,
               let start = calendar.date(byAdding: .day, value: 1 - days, to: date) else { return nil }
         return range(start: start, end: date)
+    }
+
+    func availableRange(_ range: LedgerDayRange, within bounds: ClosedRange<Date>?,
+                        maximumDays: Int? = nil) -> LedgerDayRange? {
+        let start = bounds.map { max(range.start, $0.lowerBound) } ?? range.start
+        let end = bounds.map { min(range.end, $0.upperBound) } ?? range.end
+        guard let available = self.range(start: start, end: end),
+              maximumDays.map({ dayCount(in: available) <= $0 }) ?? true else { return nil }
+        return available
     }
 
     func adjacent(to range: LedgerDayRange, forward: Bool, width: LedgerPeriodWidth? = nil) -> LedgerDayRange? {

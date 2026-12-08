@@ -28,6 +28,7 @@ final class OverviewUITests: XCTestCase {
             let netWorth: String
             let complete: Bool
             let valuationReadDate: String
+            let historyLastClosedDate: String?
             let priceReferenceDates: Dates
             let fxReferenceDates: Dates
             let assetComposition: Composition
@@ -1069,9 +1070,15 @@ final class OverviewUITests: XCTestCase {
         XCTAssertTrue(end.buttons["ledger-calendar-day-2026-03-01"].exists)
         label(app, prefix + "-start", contains: "2026-02-27")
         label(app, prefix + "-end", contains: "2026-03-01")
+        december31.hover()
+        label(app, prefix + "-summary", contains: "2026-02-27")
+        XCTAssertFalse(december31.isSelected)
         december31.click()
+        XCTAssertTrue(app.buttons[prefix + "-endpoint-end"].isSelected)
         XCTAssertTrue(december31.isSelected)
         XCTAssertTrue(end.buttons["ledger-calendar-day-2026-03-01"].isSelected)
+        label(app, prefix + "-summary", contains: "2020-12-31")
+        label(app, prefix + "-day-count", contains: "1,887 days")
         apply.click()
         XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
         label(app, prefix, contains: "2020-12-31")
@@ -1107,8 +1114,9 @@ final class OverviewUITests: XCTestCase {
         replaceRangeText(app.textFields[prefix + "-start-input"], with: "2024-02-30")
         XCTAssertTrue(error.waitForExistence(timeout: 5))
         XCTAssertFalse(apply.isEnabled)
-        app.descendants(matching: .any)[prefix + "-shortcuts"].firstMatch.click()
-        app.menuItems["Last 7 days"].firstMatch.click()
+        let week = app.buttons[prefix + "-preset-1w"]
+        week.click()
+        XCTAssertTrue(week.isSelected)
         XCTAssertTrue(apply.isEnabled)
         label(app, prefix + "-start", contains: "2026-03-03")
         label(app, prefix + "-end", contains: "2026-03-09")
@@ -1166,34 +1174,78 @@ final class OverviewUITests: XCTestCase {
         XCTAssertTrue(filters.waitForExistence(timeout: 8))
         let prefix = "ledger-filter-dates"
         let dates = app.buttons[prefix]
-        let shortcuts = app.descendants(matching: .any)[prefix + "-shortcuts"].firstMatch
         let appliedDates = app.descendants(matching: .any)["page-filter-chip-dates"].firstMatch
 
-        func pickPreset(_ title: String) throws -> String {
+        func pickPreset(_ id: String, count: String) throws -> String {
             XCTAssertTrue(dates.waitForExistence(timeout: 5))
             dates.click()
-            XCTAssertTrue(shortcuts.waitForExistence(timeout: 5))
-            shortcuts.click()
-            let preset = app.menuItems[title].firstMatch
+            let preset = app.buttons[prefix + "-preset-" + id]
             XCTAssertTrue(preset.waitForExistence(timeout: 5))
             preset.click()
+            XCTAssertTrue(preset.isSelected)
+            label(app, prefix + "-day-count", contains: count)
             let start = try XCTUnwrap(app.textFields[prefix + "-start-input"].value as? String)
             app.buttons[prefix + "-apply"].click()
             return start
         }
 
         filters.click()
-        let start = try pickPreset("Last 7 days")
+        let start = try pickPreset("1w", count: "7 days")
         XCTAssertFalse(appliedDates.exists)
         app.buttons["page-filter-apply"].click()
         label(app, "page-filter-chip-dates", contains: start)
 
         filters.click()
-        let longerStart = try pickPreset("Last 30 days")
+        let longerStart = try pickPreset("30d", count: "30 days")
         XCTAssertNotEqual(longerStart, start)
         app.buttons["page-filter-cancel"].click()
         label(app, "page-filter-chip-dates", contains: start)
         XCTAssertFalse(appliedDates.label.contains(longerStart))
+    }
+
+    @MainActor
+    func testReturnAnalysisQuickRangeStopsAtLastClosedDay() throws {
+        let evidence = try reference("complete")
+        let closed = try XCTUnwrap(evidence.overview.historyLastClosedDate)
+        let iso = Date.ISO8601FormatStyle().year().month().day().dateSeparator(.dash)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let following = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: iso.parse(closed))).formatted(iso)
+
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.buttons["sidebar-returns"].click()
+        let prefix = "return-analysis-range"
+        let trigger = app.buttons[prefix]
+        XCTAssertTrue(trigger.waitForExistence(timeout: 10))
+        let original = trigger.value as? String
+        trigger.click()
+        let week = app.buttons[prefix + "-preset-1w"]
+        XCTAssertTrue(week.waitForExistence(timeout: 5))
+        week.click()
+        XCTAssertTrue(week.isSelected)
+        let end = app.textFields[prefix + "-end-input"]
+        let start = try XCTUnwrap(app.textFields[prefix + "-start-input"].value as? String)
+        XCTAssertEqual(end.value as? String, closed)
+        label(app, prefix + "-day-count", contains: "7 days")
+        XCTAssertEqual(trigger.value as? String, original, "The preset only edits the draft.")
+
+        let apply = app.buttons[prefix + "-apply"]
+        replaceRangeText(end, with: following)
+        label(app, prefix + "-error", contains: "allowed limits")
+        XCTAssertFalse(apply.isEnabled)
+        XCTAssertEqual(app.textFields[prefix + "-start-input"].value as? String, start)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(trigger.value as? String, original)
+
+        trigger.click()
+        XCTAssertTrue(week.waitForExistence(timeout: 5))
+        week.click()
+        apply.click()
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
+        label(app, prefix, contains: start)
+        label(app, prefix, contains: closed)
     }
 
     @MainActor
@@ -1321,6 +1373,12 @@ final class OverviewUITests: XCTestCase {
         app.typeKey(.return, modifierFlags: [])
         label(app, "preview-date-range-start", contains: "2026-02-20")
         label(app, "preview-date-range-end", contains: "2026-03-01")
+        XCTAssertTrue(app.buttons["preview-date-range-endpoint-end"].isSelected)
+        app.typeKey(.downArrow, modifierFlags: [])
+        label(app, "preview-date-range-end", contains: "2026-03-01")
+        app.typeKey(.return, modifierFlags: [])
+        label(app, "preview-date-range-start", contains: "2026-02-20")
+        label(app, "preview-date-range-end", contains: "2026-03-08")
 
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(februaryTwentySeven.waitForNonExistence(timeout: 5))

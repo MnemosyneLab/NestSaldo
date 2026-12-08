@@ -165,6 +165,11 @@
 "catalog.inputRangeTooLong" = "请选择不超过 %1$@ 天的范围。";
 "catalog.inputQuickRanges" = "快捷范围";
 "catalog.inputLastDays" = "最近 %1$@ 天";
+"catalog.inputThisMonth" = "本月";
+"catalog.inputLastMonth" = "上月";
+"catalog.inputYearToDate" = "今年至今";
+"catalog.inputRangeDay" = "%1$@ 天";
+"catalog.inputRangeDays" = "%1$@ 天";
 "catalog.inputApply" = "应用";
 "catalog.inputPreviousPeriod" = "上一个周期";
 "catalog.inputNextPeriod" = "下一个周期";

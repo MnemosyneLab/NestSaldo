@@ -30,6 +30,8 @@ The first native macOS release is in preparation. See the
   entry, including investment, reconciliation and product transaction forms.
   The dial advances from hours to minutes to optional seconds and keeps the
   existing seconds until they are edited.
+- Date range editors show common presets above the calendars, preview edits to
+  either endpoint and show the inclusive number of days before Apply.
 - Investment holdings show results for the active account and closed-position
   filter. Related reconciliation and investment activity use Ledger Activity's
   business labels and reconciliation shows signed account changes.

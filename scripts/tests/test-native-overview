@@ -258,6 +258,7 @@ if [[ "$scope" == all || "$scope" == date-time ]]; then
     ui_test testInvestmentEntryClockDialPreservesDayAndSeconds complete light normal
     ui_test testClockDialConfirmsMinutesAndKeepsSecondsOptional complete light normal
     ui_test testCombinedClockDialPreservesCivilDayAndValidatesBeforeCommit complete light normal
+    ui_test testReturnAnalysisQuickRangeStopsAtLastClosedDay complete light normal
     ui_test testLedgerFilterQuickRangeCommitsOnlyOnOuterApply complete light normal
     ui_test testLedgerFilterDateDraftSurvivesResizeAndEscape complete light normal
     ui_test testDateTimePopoversPresentContentOnFirstOpen complete light normal

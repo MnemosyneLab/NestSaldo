@@ -165,6 +165,11 @@
 "catalog.inputRangeTooLong" = "Choose a range of %1$@ days or fewer.";
 "catalog.inputQuickRanges" = "Quick ranges";
 "catalog.inputLastDays" = "Last %1$@ days";
+"catalog.inputThisMonth" = "This month";
+"catalog.inputLastMonth" = "Last month";
+"catalog.inputYearToDate" = "Year to date";
+"catalog.inputRangeDay" = "%1$@ day";
+"catalog.inputRangeDays" = "%1$@ days";
 "catalog.inputApply" = "Apply";
 "catalog.inputPreviousPeriod" = "Previous period";
 "catalog.inputNextPeriod" = "Next period";

@@ -56,16 +56,25 @@ civil-day rule uses the first valid instant on a day with skipped midnight and
 rejects an entirely skipped day.
 
 Existing range callers keep their declared presets, period-width shifts, allowed
-days and inclusive limit. The built-in shortcuts remain the last 7 and 30 days
-relative to the call site's reference day.
+days and inclusive limit. Quick presets appear above the calendars, with
+additional presets in the overflow menu when space is limited. The standard
+choices are the last 7 and 30 days, this month, last month and year to date.
+Where a caller supplies its own preset catalog, the picker uses that catalog.
+Closed-day analysis also offers the standard choices through its last closed
+ledger day. History and analysis bounds and inclusive limits apply before a
+shortcut is shown. Choosing a shortcut updates the draft and its highlight.
 
 The range editor has separate month and year controls for each endpoint. Use
 Return to jump to the entered year. Month and year navigation changes the
-calendar page. Selecting a day edits that endpoint. Both calendars highlight
-the portion of the range visible in their month. On a narrow window, switch between Start date and End date. Each calendar
-remembers its page. The date fields accept the app's date format and
-`YYYY-MM-DD`. Apply validates the two dates, the allowed bounds and the
-inclusive day limit.
+calendar page. The Start date and End date buttons at the top mark the active
+endpoint and switch calendars in a narrow window. Each calendar remembers
+its page. Hover or move with the arrow keys to preview a valid range, then
+click or press Return or Space to set that endpoint. Confirming Start moves to
+End. A valid edit keeps the other endpoint. A reversed or oversized calendar
+selection shows an error and leaves both dates in place. The date fields
+accept the app's date format and `YYYY-MM-DD`. The footer shows both draft
+dates and the inclusive count in the caller's civil calendar. Apply commits
+the validated range.
 
 Chart range triggers use their intrinsic width. Overview, Wealth History,
 Investment Portfolio and Market History place them at the trailing edge of the
@@ -172,8 +181,8 @@ values. Close the replay before switching controls.
 | Single date, Escape | From March 9, return to the active calendar day after the Tab round trip, then press Up. The active day becomes March 2. Escape preserves the committed March 9. |
 | Single date, mouse selection | Reopen and click March 10. The popover closes and the selection becomes March 10. |
 | Single date, keyboard selection | Reopen on March 10. Up moves to March 3 and Return commits March 3 and closes the popover. |
-| Range, Escape | Open February 27–March 1. Up moves from February 27 to February 20. Return puts February 20 in both draft endpoints. Escape preserves February 27–March 1. |
-| Range, Apply | Reopen, select February 20 and 21, then click Apply. The popover closes and the committed range becomes February 20–21. |
+| Range, Escape | Open February 27–March 1. Up previews February 20 as the start. Return sets it and puts focus on the March 1 end. Escape preserves February 27–March 1. |
+| Range, Apply | Reopen, select February 20, then select February 21 for the end. Verify the two-day summary and click Apply. The committed range becomes February 20–21. |
 
 As a comparison, open the combined field on March 7 at `02:30:45`. Up crosses
 into February 28, while Escape preserves the committed date and time. Space
@@ -215,8 +224,11 @@ direct heading selection, minute confirmation by pointer and Return, staying
 on minutes while using arrows, applying with seconds untouched and cancelling
 an edit to 00. The combined fixture checks dial Escape, second 00, the two Apply
 steps and the Los Angeles spring DST gap. The Ledger Activity filter test
-selects both quick ranges and checks that calendar Apply updates the filter
-draft and that filter Apply changes the query.
+uses the exposed 7- and 30-day presets and checks that calendar Apply updates
+the filter draft and that filter Apply changes the query. Return Analysis
+compares the preset end with the fixture's last closed day, rejects the
+following day, then verifies Cancel and Apply. The fixture also checks a
+multi-year count, an edit to just one endpoint, and one draft across widths.
 
 It also starts with the standalone seconds field already editing, opens each
 date picker, and drives Tab, Shift-Tab, Up and Return from the keyboard.

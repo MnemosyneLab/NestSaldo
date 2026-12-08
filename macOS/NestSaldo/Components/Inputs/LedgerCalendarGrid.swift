@@ -12,6 +12,11 @@ struct LedgerCalendarRangeNavigation {
     let focus: FocusState<LedgerRangeEditorFocus?>.Binding
     let strings: AppLocalization
     let identifier: String
+    let preview: LedgerDayRange?
+    let nativeFocus: Bool?
+    let requestedFocus: UUID?
+    let onPreview: (Date, Bool) -> Void
+    let onKeyboardPreview: (Date) -> Void
 }
 
 /// One month of selectable days in the caller's Gregorian ledger calendar.
@@ -112,17 +117,29 @@ struct LedgerCalendarMonthPicker: View {
                 focusedDay = requestedFocus
                 self.requestedFocus = nil
             }
+            .task(id: rangeNavigation?.requestedFocus) {
+                guard let rangeNavigation, rangeNavigation.nativeFocus == nil,
+                      rangeNavigation.requestedFocus != nil else { return }
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                focusedDay = activeDay
+            }
         }
     }
 
     @ViewBuilder
     private func dayButton(_ day: Date, spokenDate: String, cursor: Date) -> some View {
-        let isEndpoint = selection.map { day == $0.start || day == $0.end } ?? false
+        let preview = rangeNavigation?.preview
+        let displayRange = preview ?? selection
+        let isEndpoint = displayRange.map { day == $0.start || day == $0.end } ?? false
+        let isHighlighted = displayRange.map { ($0.start...$0.end).contains(day) } ?? false
         let isInRange = selection.map { ($0.start...$0.end).contains(day) } ?? false
         let isReferenceDay = dates.calendar.isDate(day, inSameDayAs: referenceDay)
         let enabled = isEnabled && (bounds?.contains(day) ?? true)
         let outline = RoundedRectangle(cornerRadius: 5)
-        let focused = popover == nil ? focusedDay == day : nativeFocused && cursor == day
+        let nativeFocus = rangeNavigation?.nativeFocus ?? popover.map { _ in nativeFocused }
+        let focused = nativeFocus.map { $0 && cursor == day } ?? (focusedDay == day)
+        let filledEndpoint = preview == nil && isEndpoint && enabled
         let button = Button {
             if let popover {
                 browse(day)
@@ -132,13 +149,19 @@ struct LedgerCalendarMonthPicker: View {
         } label: {
             Text(dates.calendar.component(.day, from: day), format: .number.locale(locale))
                 .font(.callout.monospacedDigit().weight(isEndpoint || isReferenceDay ? .semibold : .regular))
-                .foregroundStyle(dayTextColor(endpoint: isEndpoint, enabled: enabled))
+                .foregroundStyle(dayTextColor(endpoint: filledEndpoint, enabled: enabled))
                 .frame(maxWidth: .infinity, minHeight: 26)
-                .background(isEndpoint && enabled ? palette.primaryFill : isInRange ? palette.selectionFill : .clear,
+                .background(filledEndpoint ? palette.primaryFill : isHighlighted
+                    ? palette.selectionFill.opacity(preview == nil ? 1 : 0.58) : .clear,
                             in: outline)
                 .overlay {
                     if (isReferenceDay && !isEndpoint && enabled) || focused {
                         outline.strokeBorder(palette.selectionOutline, lineWidth: focused ? 2 : 1)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                    if preview != nil && isEndpoint && !focused {
+                        outline.strokeBorder(palette.selectionOutline, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
@@ -150,7 +173,10 @@ struct LedgerCalendarMonthPicker: View {
         .accessibilityLabel(spokenDate)
         .accessibilityIdentifier("ledger-calendar-day-" + dates.label(day))
         .accessibilityAddTraits(isInRange ? .isSelected : [])
-        if popover != nil {
+        .onHover { inside in
+            if enabled { rangeNavigation?.onPreview(day, inside) }
+        }
+        if nativeFocus != nil {
             button.focusable(false)
         } else {
             button
@@ -206,6 +232,7 @@ struct LedgerCalendarMonthPicker: View {
         let target = clampedDay(moved)
         guard target != day else { return }
         browse(target)
+        rangeNavigation?.onKeyboardPreview(target)
         if popover == nil { requestedFocus = target }
     }
 

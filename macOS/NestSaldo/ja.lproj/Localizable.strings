@@ -165,6 +165,11 @@
 "catalog.inputRangeTooLong" = "%1$@ 日以内の期間を選択してください。";
 "catalog.inputQuickRanges" = "期間の候補";
 "catalog.inputLastDays" = "直近 %1$@ 日間";
+"catalog.inputThisMonth" = "今月";
+"catalog.inputLastMonth" = "先月";
+"catalog.inputYearToDate" = "年初来";
+"catalog.inputRangeDay" = "%1$@ 日間";
+"catalog.inputRangeDays" = "%1$@ 日間";
 "catalog.inputApply" = "適用";
 "catalog.inputPreviousPeriod" = "前の期間";
 "catalog.inputNextPeriod" = "次の期間";

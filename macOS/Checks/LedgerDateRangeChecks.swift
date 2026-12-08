@@ -50,7 +50,47 @@ enum LedgerDateRangeChecks {
         let preset = try draft.validated(dates: calendar, bounds: bounds, maximumDays: 7).get()
         precondition(calendar.label(preset.start) == "2026-03-03" && draft.shortcut == "last-7")
         precondition(calendar.calendar.dateComponents([.hour], from: preset.start, to: preset.end).hour == 143)
+
+        let hover = try draft.selecting(day("2026-03-08"), at: .end, dates: calendar,
+                                        bounds: bounds, maximumDays: 7).get()
+        precondition(draft.end.day == day("2026-03-09") && draft.shortcut == "last-7")
+        precondition(hover.start.day == draft.start.day && hover.end.day == day("2026-03-08") && hover.shortcut == nil)
+        if case .failure(.reversed) = draft.selecting(day("2026-03-02"), at: .end, dates: calendar,
+                                                      bounds: bounds, maximumDays: 7) {} else {
+            preconditionFailure("Reversed calendar selection must leave the draft untouched.")
+        }
+        if case .failure(.outsideBounds) = draft.selecting(day("2026-10-16"), at: .end, dates: calendar,
+                                                           bounds: bounds, maximumDays: nil) {} else {
+            preconditionFailure("Calendar selection must respect the caller's bounds.")
+        }
+        if case .failure(.tooLong) = draft.selecting(day("2026-03-10"), at: .end, dates: calendar,
+                                                     bounds: bounds, maximumDays: 7) {} else {
+            preconditionFailure("The inclusive day limit must apply to calendar selection.")
+        }
+        let editedStart = try draft.selecting(day("2026-03-04"), at: .start, dates: calendar,
+                                               bounds: bounds, maximumDays: 7).get()
+        precondition(editedStart.end.day == draft.end.day && draft.start.day == day("2026-03-03"))
+        precondition(calendar.dayCount(in: multiYear) > 2_000)
+        precondition(calendar.dayCount(in: original) == 2)
+        precondition(calendar.dayCount(in: preset) == 7)
+        let fall = calendar.range(start: day("2026-10-31"), end: day("2026-11-02"))!
+        precondition(calendar.dayCount(in: fall) == 3)
+        let previousMonth = LedgerCalendarQuickRange.lastMonth.range(in: calendar, through: day("2024-03-05"))!
+        precondition(previousMonth.start == day("2024-02-01") && previousMonth.end == day("2024-02-29"))
+        precondition(calendar.dayCount(in: previousMonth) == 29)
+        let previousYear = LedgerCalendarQuickRange.lastMonth.range(in: calendar, through: day("2025-01-04"))!
+        precondition(previousYear.start == day("2024-12-01") && previousYear.end == day("2024-12-31"))
+        let closed = day("2024-03-08")
+        let closedBounds = day("2024-02-26")...closed
+        let year = LedgerCalendarQuickRange.yearToDate.range(in: calendar, through: closed)!
+        precondition(calendar.availableRange(year, within: closedBounds, maximumDays: 12)?.start == closedBounds.lowerBound)
+        precondition(calendar.availableRange(year, within: closedBounds, maximumDays: 11) == nil)
+        let month = LedgerCalendarQuickRange.thisMonth.range(in: calendar, through: closed)!
+        precondition(month.start == day("2024-03-01") && month.end == closed)
+        let thirty = LedgerCalendarQuickRange.lastThirty.range(in: calendar, through: closed)!
+        precondition(calendar.dayCount(in: thirty) == 30 && thirty.end == closed)
+
         precondition(original.start == day("2024-12-31") && original.end == day("2025-01-01"))
-        print("Independent range browsing, dates, bounds, reversal, presets and DST day limits passed.")
+        print("Independent browsing, endpoint previews and rejection, closed-day presets and inclusive day counts passed.")
     }
 }
