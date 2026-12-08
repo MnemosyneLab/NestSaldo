@@ -29,6 +29,7 @@ class PackageSkillTests(unittest.TestCase):
         (self.skill / "references").mkdir()
         (self.skill / "agents/openai.yaml").write_text("interface: {}\n")
         (self.skill / "references/usage.md").write_text("Tracked reference.\n")
+        (self.skill / "references/avatar.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00\xff")
         (self.root / ".mcp.json").write_text("{}\n")
         self.env = os.environ.copy()
         tools = self.root / "tools"
@@ -70,6 +71,7 @@ class PackageSkillTests(unittest.TestCase):
                     "nestsaldo/SKILL.md": content.encode(),
                     "nestsaldo/agents/openai.yaml": b"interface: {}\n",
                     "nestsaldo/references/usage.md": b"Tracked reference.\n",
+                    "nestsaldo/references/avatar.png": b"\x89PNG\r\n\x1a\n\x00\xff",
                 },
             )
         self.assertFalse((self.root / ".build").exists())

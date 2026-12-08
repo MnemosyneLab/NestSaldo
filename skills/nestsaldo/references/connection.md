@@ -52,7 +52,7 @@ certify old frozen comparisons.
 | Consistent financial summary and gaps | `get_financial_context`, `get_read_page`, `get_financial_context_item` |
 | Coherent comparison and attribution link | `compare_financial_attribution`, `get_read_page` |
 | Two-state differences, not returns | `compare_financial_context`, `get_read_page` |
-| Definitions | `list_members`, `list_institutions`, `list_groups`, `list_accounts`, `list_instruments`, `list_holdings` |
+| Definitions | `list_icon_choices`, `list_members`, `list_institutions`, `list_groups`, `list_accounts`, `list_instruments`, `list_holdings` |
 | Definition maintenance | `create_member`, `update_member`; `create_institution`, `update_institution`; `create_group`, `update_group`; `create_account`, `update_account`, `archive_account`; `create_instrument`, `update_instrument`, `archive_instrument`. Member, institution and group archive is `archived` on the matching `update_*` tool |
 | Current state | `get_overview`, `get_account_valuations` |
 | Managed contracts, history and upcoming checks | `get_products`, `list_product_operations`, `get_upcoming_actions` |

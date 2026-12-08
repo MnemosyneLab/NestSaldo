@@ -196,3 +196,9 @@ captureId, row id and matching section (`instruments` for instruments).
 Read full metadata before an update; omission from a compact row
 does not mean an empty field, and it does not clear one. Instrument list metadataVersion remains available
 for atomic metadata updates. See [directory batches](directory-batches.md).
+
+## Choosing icons
+
+Call `list_icon_choices` with `entityKind` (`member`, `institution`, `group`, `account` or `instrument`) and optional `query` to find keys by name or alias. Follow `get_read_page` until complete. Ask the user to explicitly choose or authorize an option; do not infer a brand from an entity name. Use its `iconKey` with the existing create or update tool, then read the complete entity using `get_read_item` to verify the stored key. Compact lists omit icons. Omitting `iconKey` on an update preserves the existing icon.
+
+Member choices include 24 numbered avatars; [view the avatar sheet](member-avatars.png), where 01–24 map to `member-avatar-01` through `member-avatar-24`. If the client cannot open the image, say so and let the user choose using the App. The App automatically draws type-based icons when appropriate; do not write artwork asset names as keys to reproduce those defaults.

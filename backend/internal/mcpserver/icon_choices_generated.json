@@ -1,0 +1,6762 @@
+[
+  {
+    "iconKey": "account",
+    "label": "Account",
+    "category": "generic",
+    "aliases": [
+      "账户",
+      "帳戶",
+      "口座"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "armchair",
+    "label": "Retirement life",
+    "category": "generic",
+    "aliases": [
+      "退休生活",
+      "退休生活",
+      "退職後の生活"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "badge-dollar",
+    "label": "Dollar",
+    "category": "generic",
+    "aliases": [
+      "美元标记",
+      "美元標記",
+      "ドル"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "badge-euro",
+    "label": "Euro badge",
+    "category": "generic",
+    "aliases": [
+      "欧元标记",
+      "歐元標記",
+      "ユーロバッジ"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "badge-franc",
+    "label": "Swiss franc",
+    "category": "generic",
+    "aliases": [
+      "瑞士法郎",
+      "瑞士法郎",
+      "スイスフラン"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "badge-percent",
+    "label": "Rate",
+    "category": "generic",
+    "aliases": [
+      "比例",
+      "比例",
+      "レート"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "badge-pound",
+    "label": "Pound badge",
+    "category": "generic",
+    "aliases": [
+      "英镑标记",
+      "英鎊標記",
+      "ポンドバッジ"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "badge-ruble",
+    "label": "Russian ruble",
+    "category": "generic",
+    "aliases": [
+      "俄罗斯卢布",
+      "俄羅斯盧布",
+      "ロシアルーブル"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "badge-rupee",
+    "label": "Indian rupee",
+    "category": "generic",
+    "aliases": [
+      "印度卢比",
+      "印度盧比",
+      "インドルピー"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "badge-yen",
+    "label": "Yen badge",
+    "category": "generic",
+    "aliases": [
+      "日元标记",
+      "日圓標記",
+      "円バッジ"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank",
+    "label": "Bank",
+    "category": "generic",
+    "aliases": [
+      "银行",
+      "銀行",
+      "銀行"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-branch",
+    "label": "Bank branch",
+    "category": "generic",
+    "aliases": [
+      "银行网点",
+      "銀行網點",
+      "銀行支店"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:abchina-rect",
+    "label": "中国农业银行",
+    "category": "bank",
+    "aliases": [
+      "中国农业银行 (abchina-rect)",
+      "abchina-rect",
+      "中国农业银行",
+      "中国农业银行 (abchina)",
+      "abchina",
+      "bank-logo:abchina"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:abnamro-rect",
+    "label": "荷兰银行",
+    "category": "bank",
+    "aliases": [
+      "荷兰银行 (abnamro-rect)",
+      "abnamro-rect",
+      "荷兰银行",
+      "荷兰银行 (abnamro)",
+      "abnamro",
+      "bank-logo:abnamro"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:anz-rect",
+    "label": "澳新银行",
+    "category": "bank",
+    "aliases": [
+      "澳新银行 (anz-rect)",
+      "anz-rect",
+      "澳新银行",
+      "澳新银行 (anz)",
+      "anz",
+      "bank-logo:anz"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bangkokbank-rect",
+    "label": "盘谷银行",
+    "category": "bank",
+    "aliases": [
+      "盘谷银行 (bangkokbank-rect)",
+      "bangkokbank-rect",
+      "盘谷银行",
+      "盘谷银行 (bangkokbank)",
+      "bangkokbank",
+      "bank-logo:bangkokbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bankcomm-rect",
+    "label": "交通银行",
+    "category": "bank",
+    "aliases": [
+      "交通银行 (bankcomm-rect)",
+      "bankcomm-rect",
+      "交通银行",
+      "交通银行 (bankcomm)",
+      "bankcomm",
+      "bank-logo:bankcomm"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bankcz-rect",
+    "label": "沧州银行",
+    "category": "bank",
+    "aliases": [
+      "沧州银行 (bankcz-rect)",
+      "bankcz-rect",
+      "沧州银行",
+      "沧州银行 (bankcz)",
+      "bankcz",
+      "bank-logo:bankcz"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bankgy-rect",
+    "label": "贵阳银行",
+    "category": "bank",
+    "aliases": [
+      "贵阳银行 (bankgy-rect)",
+      "bankgy-rect",
+      "贵阳银行",
+      "贵阳银行 (bankgy)",
+      "bankgy",
+      "bank-logo:bankgy"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bankofamerica-rect",
+    "label": "美国银行",
+    "category": "bank",
+    "aliases": [
+      "美国银行 (bankofamerica-rect)",
+      "bankofamerica-rect",
+      "美国银行",
+      "美国银行 (bankofamerica)",
+      "bankofamerica",
+      "bank-logo:bankofamerica"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bankofas-rect",
+    "label": "鞍山银行",
+    "category": "bank",
+    "aliases": [
+      "鞍山银行 (bankofas-rect)",
+      "bankofas-rect",
+      "鞍山银行",
+      "鞍山银行 (bankofas)",
+      "bankofas",
+      "bank-logo:bankofas"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bankofbbg-rect",
+    "label": "广西北部湾银行",
+    "category": "bank",
+    "aliases": [
+      "广西北部湾银行 (bankofbbg-rect)",
+      "bankofbbg-rect",
+      "广西北部湾银行",
+      "广西北部湾银行 (bankofbbg)",
+      "bankofbbg",
+      "bank-logo:bankofbbg"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bankofbeijing-rect",
+    "label": "北京银行",
+    "category": "bank",
+    "aliases": [
+      "北京银行 (bankofbeijing-rect)",
+      "bankofbeijing-rect",
+      "北京银行",
+      "北京银行 (bankofbeijing)",
+      "bankofbeijing",
+      "bank-logo:bankofbeijing"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bankofdl-rect",
+    "label": "大连银行",
+    "category": "bank",
+    "aliases": [
+      "大连银行 (bankofdl-rect)",
+      "bankofdl-rect",
+      "大连银行",
+      "大连银行 (bankofdl)",
+      "bankofdl",
+      "bank-logo:bankofdl"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bankoffs-rect",
+    "label": "抚顺银行",
+    "category": "bank",
+    "aliases": [
+      "抚顺银行 (bankoffs-rect)",
+      "bankoffs-rect",
+      "抚顺银行",
+      "抚顺银行 (bankoffs)",
+      "bankoffs",
+      "bank-logo:bankoffs"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bankofhld-rect",
+    "label": "葫芦岛银行",
+    "category": "bank",
+    "aliases": [
+      "葫芦岛银行 (bankofhld-rect)",
+      "bankofhld-rect",
+      "葫芦岛银行",
+      "葫芦岛银行 (bankofhld)",
+      "bankofhld",
+      "bank-logo:bankofhld"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bankofnx-rect",
+    "label": "宁夏银行",
+    "category": "bank",
+    "aliases": [
+      "宁夏银行 (bankofnx-rect)",
+      "bankofnx-rect",
+      "宁夏银行",
+      "宁夏银行 (bankofnx)",
+      "bankofnx",
+      "bank-logo:bankofnx"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bankofpj-rect",
+    "label": "盘锦银行",
+    "category": "bank",
+    "aliases": [
+      "盘锦银行 (bankofpj-rect)",
+      "bankofpj-rect",
+      "盘锦银行",
+      "盘锦银行 (bankofpj)",
+      "bankofpj",
+      "bank-logo:bankofpj"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bankofrizhao-rect",
+    "label": "日照银行",
+    "category": "bank",
+    "aliases": [
+      "日照银行 (bankofrizhao-rect)",
+      "bankofrizhao-rect",
+      "日照银行",
+      "日照银行 (bankofrizhao)",
+      "bankofrizhao",
+      "bank-logo:bankofrizhao"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bankoftianjin-rect",
+    "label": "天津农商",
+    "category": "bank",
+    "aliases": [
+      "天津农商 (bankoftianjin-rect)",
+      "bankoftianjin-rect",
+      "天津农商",
+      "天津农商 (bankoftianjin)",
+      "bankoftianjin",
+      "bank-logo:bankoftianjin"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bankoftieling-rect",
+    "label": "铁岭银行",
+    "category": "bank",
+    "aliases": [
+      "铁岭银行 (bankoftieling-rect)",
+      "bankoftieling-rect",
+      "铁岭银行",
+      "铁岭银行 (bankoftieling)",
+      "bankoftieling",
+      "bank-logo:bankoftieling"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bankofyk-rect",
+    "label": "营口银行",
+    "category": "bank",
+    "aliases": [
+      "营口银行 (bankofyk-rect)",
+      "bankofyk-rect",
+      "营口银行",
+      "营口银行 (bankofyk)",
+      "bankofyk",
+      "bank-logo:bankofyk"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bankqh-rect",
+    "label": "青海银行",
+    "category": "bank",
+    "aliases": [
+      "青海银行 (bankqh-rect)",
+      "bankqh-rect",
+      "青海银行",
+      "青海银行 (bankqh)",
+      "bankqh",
+      "bank-logo:bankqh"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bankwf-rect",
+    "label": "潍坊银行",
+    "category": "bank",
+    "aliases": [
+      "潍坊银行 (bankwf-rect)",
+      "bankwf-rect",
+      "潍坊银行",
+      "潍坊银行 (bankwf)",
+      "bankwf",
+      "bank-logo:bankwf"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bankyellowriver-rect",
+    "label": "黄河农商",
+    "category": "bank",
+    "aliases": [
+      "黄河农商 (bankyellowriver-rect)",
+      "bankyellowriver-rect",
+      "黄河农商",
+      "黄河农商 (bankyellowriver)",
+      "bankyellowriver",
+      "bank-logo:bankyellowriver"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:barclays-rect",
+    "label": "巴克莱银行",
+    "category": "bank",
+    "aliases": [
+      "巴克莱银行 (barclays-rect)",
+      "barclays-rect",
+      "巴克莱银行",
+      "巴克莱银行 (barclays)",
+      "barclays",
+      "bank-logo:barclays"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bcm-rect",
+    "label": "澳门商业银行",
+    "category": "bank",
+    "aliases": [
+      "澳门商业银行 (bcm-rect)",
+      "bcm-rect",
+      "澳门商业银行",
+      "澳门商业银行 (bcm)",
+      "bcm",
+      "bank-logo:bcm"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bd-bank-rect",
+    "label": "保定银行",
+    "category": "bank",
+    "aliases": [
+      "保定银行 (bd-bank-rect)",
+      "bd-bank-rect",
+      "保定银行",
+      "保定银行 (bd-bank)",
+      "bd-bank",
+      "bank-logo:bd-bank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bgzchina-rect",
+    "label": "贵州银行",
+    "category": "bank",
+    "aliases": [
+      "贵州银行 (bgzchina-rect)",
+      "bgzchina-rect",
+      "贵州银行",
+      "贵州银行 (bgzchina)",
+      "bgzchina",
+      "bank-logo:bgzchina"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bjrcb-rect",
+    "label": "北京农商银行",
+    "category": "bank",
+    "aliases": [
+      "北京农商银行 (bjrcb-rect)",
+      "bjrcb-rect",
+      "北京农商银行",
+      "北京农商银行 (bjrcb)",
+      "bjrcb",
+      "bank-logo:bjrcb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bmo-rect",
+    "label": "蒙特利尔银行",
+    "category": "bank",
+    "aliases": [
+      "蒙特利尔银行 (bmo-rect)",
+      "bmo-rect",
+      "蒙特利尔银行",
+      "蒙特利尔银行 (bmo)",
+      "bmo",
+      "bank-logo:bmo"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:boc-rect",
+    "label": "中国银行",
+    "category": "bank",
+    "aliases": [
+      "中国银行 (boc-rect)",
+      "boc-rect",
+      "中国银行",
+      "中国银行 (boc)",
+      "boc",
+      "bank-logo:boc"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bocd-rect",
+    "label": "成都银行",
+    "category": "bank",
+    "aliases": [
+      "成都银行 (bocd-rect)",
+      "bocd-rect",
+      "成都银行",
+      "成都银行 (bocd)",
+      "bocd",
+      "bank-logo:bocd"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bochk",
+    "label": "中银香港（BOCHK）",
+    "category": "bank",
+    "aliases": [
+      "中银香港",
+      "中銀香港",
+      "中国银行香港",
+      "中國銀行香港",
+      "中国银行（香港）",
+      "中國銀行（香港）",
+      "BOCHK",
+      "Bank of China Hong Kong",
+      "Bank of China (Hong Kong)"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bohuihe-rect",
+    "label": "汇和银行",
+    "category": "bank",
+    "aliases": [
+      "汇和银行 (bohuihe-rect)",
+      "bohuihe-rect",
+      "汇和银行",
+      "汇和银行 (bohuihe)",
+      "bohuihe",
+      "bank-logo:bohuihe"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bolz-rect",
+    "label": "柳州银行",
+    "category": "bank",
+    "aliases": [
+      "柳州银行 (bolz-rect)",
+      "bolz-rect",
+      "柳州银行",
+      "柳州银行 (bolz)",
+      "bolz",
+      "bank-logo:bolz"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:bosc-rect",
+    "label": "上海银行",
+    "category": "bank",
+    "aliases": [
+      "上海银行 (bosc-rect)",
+      "bosc-rect",
+      "上海银行",
+      "上海银行 (bosc)",
+      "bosc",
+      "bank-logo:bosc"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:boy-rect",
+    "label": "横滨银行",
+    "category": "bank",
+    "aliases": [
+      "横滨银行 (boy-rect)",
+      "boy-rect",
+      "横滨银行",
+      "横滨银行 (boy)",
+      "boy",
+      "bank-logo:boy"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:cathaybk-rect",
+    "label": "国泰世华银行",
+    "category": "bank",
+    "aliases": [
+      "国泰世华银行 (cathaybk-rect)",
+      "cathaybk-rect",
+      "国泰世华银行",
+      "国泰世华银行 (cathaybk)",
+      "cathaybk",
+      "bank-logo:cathaybk"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:cbhb-rect",
+    "label": "渤海银行",
+    "category": "bank",
+    "aliases": [
+      "渤海银行 (cbhb-rect)",
+      "cbhb-rect",
+      "渤海银行",
+      "渤海银行 (cbhb)",
+      "cbhb",
+      "bank-logo:cbhb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:ccabchina-rect",
+    "label": "大同银行",
+    "category": "bank",
+    "aliases": [
+      "大同银行 (ccabchina-rect)",
+      "ccabchina-rect",
+      "大同银行",
+      "大同银行 (ccabchina)",
+      "ccabchina",
+      "bank-logo:ccabchina"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:ccb-rect",
+    "label": "中国建设银行",
+    "category": "bank",
+    "aliases": [
+      "中国建设银行 (ccb-rect)",
+      "ccb-rect",
+      "中国建设银行",
+      "中国建设银行 (ccb)",
+      "ccb",
+      "bank-logo:ccb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:ccqtgb-rect",
+    "label": "重庆三峡银行",
+    "category": "bank",
+    "aliases": [
+      "重庆三峡银行 (ccqtgb-rect)",
+      "ccqtgb-rect",
+      "重庆三峡银行",
+      "重庆三峡银行 (ccqtgb)",
+      "ccqtgb",
+      "bank-logo:ccqtgb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:cdb-rect",
+    "label": "国家开发银行",
+    "category": "bank",
+    "aliases": [
+      "国家开发银行 (cdb-rect)",
+      "cdb-rect",
+      "国家开发银行",
+      "国家开发银行 (cdb)",
+      "cdb",
+      "bank-logo:cdb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:cgbchina-rect",
+    "label": "广发银行",
+    "category": "bank",
+    "aliases": [
+      "广发银行 (cgbchina-rect)",
+      "cgbchina-rect",
+      "广发银行",
+      "广发银行 (cgbchina)",
+      "cgbchina",
+      "bank-logo:cgbchina"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:chengdebank-rect",
+    "label": "承德银行",
+    "category": "bank",
+    "aliases": [
+      "承德银行 (chengdebank-rect)",
+      "chengdebank-rect",
+      "承德银行",
+      "承德银行 (chengdebank)",
+      "chengdebank",
+      "bank-logo:chengdebank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:china-cba-rect",
+    "label": "中国银行业协会",
+    "category": "bank",
+    "aliases": [
+      "中国银行业协会 (china-cba-rect)",
+      "china-cba-rect",
+      "中国银行业协会",
+      "中国银行业协会 (china-cba)",
+      "china-cba",
+      "bank-logo:china-cba"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:chinadb-rect",
+    "label": "德意志银行",
+    "category": "bank",
+    "aliases": [
+      "德意志银行 (chinadb-rect)",
+      "chinadb-rect",
+      "德意志银行",
+      "德意志银行 (chinadb)",
+      "chinadb",
+      "bank-logo:chinadb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:cib-rect",
+    "label": "兴业银行",
+    "category": "bank",
+    "aliases": [
+      "兴业银行 (cib-rect)",
+      "cib-rect",
+      "兴业银行",
+      "兴业银行 (cib)",
+      "cib",
+      "bank-logo:cib"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:citicbank-rect",
+    "label": "中信银行",
+    "category": "bank",
+    "aliases": [
+      "中信银行 (citicbank-rect)",
+      "citicbank-rect",
+      "中信银行",
+      "中信银行 (citicbank)",
+      "citicbank",
+      "bank-logo:citicbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:cjccb-rect",
+    "label": "江苏长江商业银行",
+    "category": "bank",
+    "aliases": [
+      "江苏长江商业银行 (cjccb-rect)",
+      "cjccb-rect",
+      "江苏长江商业银行",
+      "江苏长江商业银行 (cjccb)",
+      "cjccb",
+      "bank-logo:cjccb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:cmbc-rect",
+    "label": "中国民生银行",
+    "category": "bank",
+    "aliases": [
+      "中国民生银行 (cmbc-rect)",
+      "cmbc-rect",
+      "中国民生银行",
+      "中国民生银行 (cmbc)",
+      "cmbc",
+      "bank-logo:cmbc"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:cmbchina-rect",
+    "label": "招商银行",
+    "category": "bank",
+    "aliases": [
+      "招商银行 (cmbchina-rect)",
+      "cmbchina-rect",
+      "招商银行",
+      "招商银行 (cmbchina)",
+      "cmbchina",
+      "bank-logo:cmbchina"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:cmbcn-rect",
+    "label": "华商银行",
+    "category": "bank",
+    "aliases": [
+      "华商银行 (cmbcn-rect)",
+      "cmbcn-rect",
+      "华商银行",
+      "华商银行 (cmbcn)",
+      "cmbcn",
+      "bank-logo:cmbcn"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:cqcbank-rect",
+    "label": "重庆银行",
+    "category": "bank",
+    "aliases": [
+      "重庆银行 (cqcbank-rect)",
+      "cqcbank-rect",
+      "重庆银行",
+      "重庆银行 (cqcbank)",
+      "cqcbank",
+      "bank-logo:cqcbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:cqrcb-rect",
+    "label": "重庆农商",
+    "category": "bank",
+    "aliases": [
+      "重庆农商 (cqrcb-rect)",
+      "cqrcb-rect",
+      "重庆农商",
+      "重庆农商 (cqrcb)",
+      "cqrcb",
+      "bank-logo:cqrcb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:crbank-rect",
+    "label": "华润银行",
+    "category": "bank",
+    "aliases": [
+      "华润银行 (crbank-rect)",
+      "crbank-rect",
+      "华润银行",
+      "华润银行 (crbank)",
+      "crbank",
+      "bank-logo:crbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:csrc-rect",
+    "label": "证监会",
+    "category": "bank",
+    "aliases": [
+      "证监会 (csrc-rect)",
+      "csrc-rect",
+      "证监会",
+      "证监会 (csrc)",
+      "csrc",
+      "bank-logo:csrc"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:csrcbank-rect",
+    "label": "常熟农商",
+    "category": "bank",
+    "aliases": [
+      "常熟农商 (csrcbank-rect)",
+      "csrcbank-rect",
+      "常熟农商",
+      "常熟农商 (csrcbank)",
+      "csrcbank",
+      "bank-logo:csrcbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:csxbank-rect",
+    "label": "三湘银行",
+    "category": "bank",
+    "aliases": [
+      "三湘银行 (csxbank-rect)",
+      "csxbank-rect",
+      "三湘银行",
+      "三湘银行 (csxbank)",
+      "csxbank",
+      "bank-logo:csxbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:cycb-rect",
+    "label": "朝阳银行",
+    "category": "bank",
+    "aliases": [
+      "朝阳银行 (cycb-rect)",
+      "cycb-rect",
+      "朝阳银行",
+      "朝阳银行 (cycb)",
+      "cycb",
+      "bank-logo:cycb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:czbank-rect",
+    "label": "浙商银行",
+    "category": "bank",
+    "aliases": [
+      "浙商银行 (czbank-rect)",
+      "czbank-rect",
+      "浙商银行",
+      "浙商银行 (czbank)",
+      "czbank",
+      "bank-logo:czbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:czcb-rect",
+    "label": "浙江稠州商业银行",
+    "category": "bank",
+    "aliases": [
+      "浙江稠州商业银行 (czcb-rect)",
+      "czcb-rect",
+      "浙江稠州商业银行",
+      "浙江稠州商业银行 (czcb)",
+      "czcb",
+      "bank-logo:czcb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:dahsing-rect",
+    "label": "大新银行",
+    "category": "bank",
+    "aliases": [
+      "大新银行 (dahsing-rect)",
+      "dahsing-rect",
+      "大新银行",
+      "大新银行 (dahsing)",
+      "dahsing",
+      "bank-logo:dahsing"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:dandongbank-rect",
+    "label": "丹东银行",
+    "category": "bank",
+    "aliases": [
+      "丹东银行 (dandongbank-rect)",
+      "dandongbank-rect",
+      "丹东银行",
+      "丹东银行 (dandongbank)",
+      "dandongbank",
+      "bank-logo:dandongbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:dbs-rect",
+    "label": "星展银行",
+    "category": "bank",
+    "aliases": [
+      "星展银行 (dbs-rect)",
+      "dbs-rect",
+      "星展银行",
+      "星展银行 (dbs)",
+      "dbs",
+      "bank-logo:dbs"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:dongguanbank-rect",
+    "label": "东莞银行",
+    "category": "bank",
+    "aliases": [
+      "东莞银行 (dongguanbank-rect)",
+      "dongguanbank-rect",
+      "东莞银行",
+      "东莞银行 (dongguanbank)",
+      "dongguanbank",
+      "bank-logo:dongguanbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:drcbank-rect",
+    "label": "东莞农商",
+    "category": "bank",
+    "aliases": [
+      "东莞农商 (drcbank-rect)",
+      "drcbank-rect",
+      "东莞农商",
+      "东莞农商 (drcbank)",
+      "drcbank",
+      "bank-logo:drcbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:dyccb-rect",
+    "label": "东营银行",
+    "category": "bank",
+    "aliases": [
+      "东营银行 (dyccb-rect)",
+      "dyccb-rect",
+      "东营银行",
+      "东营银行 (dyccb)",
+      "dyccb",
+      "bank-logo:dyccb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:dzbchina-rect",
+    "label": "德州银行",
+    "category": "bank",
+    "aliases": [
+      "德州银行 (dzbchina-rect)",
+      "dzbchina-rect",
+      "德州银行",
+      "德州银行 (dzbchina)",
+      "dzbchina",
+      "bank-logo:dzbchina"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:dzccb-rect",
+    "label": "达州银行",
+    "category": "bank",
+    "aliases": [
+      "达州银行 (dzccb-rect)",
+      "dzccb-rect",
+      "达州银行",
+      "达州银行 (dzccb)",
+      "dzccb",
+      "bank-logo:dzccb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:eastwestbank-rect",
+    "label": "华美银行",
+    "category": "bank",
+    "aliases": [
+      "华美银行 (eastwestbank-rect)",
+      "eastwestbank-rect",
+      "华美银行",
+      "华美银行 (eastwestbank)",
+      "eastwestbank",
+      "bank-logo:eastwestbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:eximbank-rect",
+    "label": "中国进出口银行",
+    "category": "bank",
+    "aliases": [
+      "中国进出口银行 (eximbank-rect)",
+      "eximbank-rect",
+      "中国进出口银行",
+      "中国进出口银行 (eximbank)",
+      "eximbank",
+      "bank-logo:eximbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:firstbank-rect",
+    "label": "第一银行",
+    "category": "bank",
+    "aliases": [
+      "第一银行 (firstbank-rect)",
+      "firstbank-rect",
+      "第一银行",
+      "第一银行 (firstbank)",
+      "firstbank",
+      "bank-logo:firstbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:fjhxbank-rect",
+    "label": "福建海峡银行",
+    "category": "bank",
+    "aliases": [
+      "福建海峡银行 (fjhxbank-rect)",
+      "fjhxbank-rect",
+      "福建海峡银行",
+      "福建海峡银行 (fjhxbank)",
+      "fjhxbank",
+      "bank-logo:fjhxbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:foshanbank-rect",
+    "label": "佛山农商",
+    "category": "bank",
+    "aliases": [
+      "佛山农商 (foshanbank-rect)",
+      "foshanbank-rect",
+      "佛山农商",
+      "佛山农商 (foshanbank)",
+      "foshanbank",
+      "bank-logo:foshanbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:fubonchina-rect",
+    "label": "富邦华一银行",
+    "category": "bank",
+    "aliases": [
+      "富邦华一银行 (fubonchina-rect)",
+      "fubonchina-rect",
+      "富邦华一银行",
+      "富邦华一银行 (fubonchina)",
+      "fubonchina",
+      "bank-logo:fubonchina"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:fudian-rect",
+    "label": "富滇银行",
+    "category": "bank",
+    "aliases": [
+      "富滇银行 (fudian-rect)",
+      "fudian-rect",
+      "富滇银行",
+      "富滇银行 (fudian)",
+      "fudian",
+      "bank-logo:fudian"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:fuxinbank-rect",
+    "label": "阜新银行",
+    "category": "bank",
+    "aliases": [
+      "阜新银行 (fuxinbank-rect)",
+      "fuxinbank-rect",
+      "阜新银行",
+      "阜新银行 (fuxinbank)",
+      "fuxinbank",
+      "bank-logo:fuxinbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:gdnybank-rect",
+    "label": "广东南粤银行",
+    "category": "bank",
+    "aliases": [
+      "广东南粤银行 (gdnybank-rect)",
+      "gdnybank-rect",
+      "广东南粤银行",
+      "广东南粤银行 (gdnybank)",
+      "gdnybank",
+      "bank-logo:gdnybank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:ghbank-rect",
+    "label": "广东华兴银行",
+    "category": "bank",
+    "aliases": [
+      "广东华兴银行 (ghbank-rect)",
+      "ghbank-rect",
+      "广东华兴银行",
+      "广东华兴银行 (ghbank)",
+      "ghbank",
+      "bank-logo:ghbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:grcbank-rect",
+    "label": "广东农商",
+    "category": "bank",
+    "aliases": [
+      "广东农商 (grcbank-rect)",
+      "grcbank-rect",
+      "广东农商",
+      "广东农商 (grcbank)",
+      "grcbank",
+      "bank-logo:grcbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:gsbankchina-rect",
+    "label": "甘肃银行",
+    "category": "bank",
+    "aliases": [
+      "甘肃银行 (gsbankchina-rect)",
+      "gsbankchina-rect",
+      "甘肃银行",
+      "甘肃银行 (gsbankchina)",
+      "gsbankchina",
+      "bank-logo:gsbankchina"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:guilinbank-rect",
+    "label": "桂林银行",
+    "category": "bank",
+    "aliases": [
+      "桂林银行 (guilinbank-rect)",
+      "guilinbank-rect",
+      "桂林银行",
+      "桂林银行 (guilinbank)",
+      "guilinbank",
+      "bank-logo:guilinbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:gx966888-rect",
+    "label": "广西农村信用社",
+    "category": "bank",
+    "aliases": [
+      "广西农村信用社 (gx966888-rect)",
+      "gx966888-rect",
+      "广西农村信用社",
+      "广西农村信用社 (gx966888)",
+      "gx966888",
+      "bank-logo:gx966888"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:gzcb-rect",
+    "label": "广州银行",
+    "category": "bank",
+    "aliases": [
+      "广州银行 (gzcb-rect)",
+      "gzcb-rect",
+      "广州银行",
+      "广州银行 (gzcb)",
+      "gzcb",
+      "bank-logo:gzcb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:gzccb-rect",
+    "label": "赣州银行",
+    "category": "bank",
+    "aliases": [
+      "赣州银行 (gzccb-rect)",
+      "gzccb-rect",
+      "赣州银行",
+      "赣州银行 (gzccb)",
+      "gzccb",
+      "bank-logo:gzccb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:hanabank-rect",
+    "label": "韩亚银行",
+    "category": "bank",
+    "aliases": [
+      "韩亚银行 (hanabank-rect)",
+      "hanabank-rect",
+      "韩亚银行",
+      "韩亚银行 (hanabank)",
+      "hanabank",
+      "bank-logo:hanabank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:hangseng-rect",
+    "label": "恒生银行",
+    "category": "bank",
+    "aliases": [
+      "恒生银行 (hangseng-rect)",
+      "hangseng-rect",
+      "恒生银行",
+      "恒生银行 (hangseng)",
+      "hangseng",
+      "bank-logo:hangseng"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:hdcb-rect",
+    "label": "邯郸银行",
+    "category": "bank",
+    "aliases": [
+      "邯郸银行 (hdcb-rect)",
+      "hdcb-rect",
+      "邯郸银行",
+      "邯郸银行 (hdcb)",
+      "hdcb",
+      "bank-logo:hdcb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:hebbank-rect",
+    "label": "河北银行",
+    "category": "bank",
+    "aliases": [
+      "河北银行 (hebbank-rect)",
+      "hebbank-rect",
+      "河北银行",
+      "河北银行 (hebbank)",
+      "hebbank",
+      "bank-logo:hebbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:hfbank-rect",
+    "label": "恒丰银行",
+    "category": "bank",
+    "aliases": [
+      "恒丰银行 (hfbank-rect)",
+      "hfbank-rect",
+      "恒丰银行",
+      "恒丰银行 (hfbank)",
+      "hfbank",
+      "bank-logo:hfbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:hfrcbc-rect",
+    "label": "合肥科技农商",
+    "category": "bank",
+    "aliases": [
+      "合肥科技农商 (hfrcbc-rect)",
+      "hfrcbc-rect",
+      "合肥科技农商",
+      "合肥科技农商 (hfrcbc)",
+      "hfrcbc",
+      "bank-logo:hfrcbc"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:hkbchina-rect",
+    "label": "汉口银行",
+    "category": "bank",
+    "aliases": [
+      "汉口银行 (hkbchina-rect)",
+      "hkbchina-rect",
+      "汉口银行",
+      "汉口银行 (hkbchina)",
+      "hkbchina",
+      "bank-logo:hkbchina"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:hkbea-rect",
+    "label": "东亚银行",
+    "category": "bank",
+    "aliases": [
+      "东亚银行 (hkbea-rect)",
+      "hkbea-rect",
+      "东亚银行",
+      "东亚银行 (hkbea)",
+      "hkbea",
+      "bank-logo:hkbea"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:hnnxs-rect",
+    "label": "湖南省农村信用社",
+    "category": "bank",
+    "aliases": [
+      "湖南省农村信用社 (hnnxs-rect)",
+      "hnnxs-rect",
+      "湖南省农村信用社",
+      "湖南省农村信用社 (hnnxs)",
+      "hnnxs",
+      "bank-logo:hnnxs"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:hrbb-rect",
+    "label": "哈尔滨银行",
+    "category": "bank",
+    "aliases": [
+      "哈尔滨银行 (hrbb-rect)",
+      "hrbb-rect",
+      "哈尔滨银行",
+      "哈尔滨银行 (hrbb)",
+      "hrbb",
+      "bank-logo:hrbb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:hrxjbank-rect",
+    "label": "华融湘江银行",
+    "category": "bank",
+    "aliases": [
+      "华融湘江银行 (hrxjbank-rect)",
+      "hrxjbank-rect",
+      "华融湘江银行",
+      "华融湘江银行 (hrxjbank)",
+      "hrxjbank",
+      "bank-logo:hrxjbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:hsbc-rect",
+    "label": "汇丰银行",
+    "category": "bank",
+    "aliases": [
+      "汇丰银行 (hsbc-rect)",
+      "hsbc-rect",
+      "汇丰银行",
+      "汇丰银行 (hsbc)",
+      "hsbc",
+      "bank-logo:hsbc"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:hubeibank-rect",
+    "label": "湖北银行",
+    "category": "bank",
+    "aliases": [
+      "湖北银行 (hubeibank-rect)",
+      "hubeibank-rect",
+      "湖北银行",
+      "湖北银行 (hubeibank)",
+      "hubeibank",
+      "bank-logo:hubeibank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:hxb-rect",
+    "label": "华夏银行",
+    "category": "bank",
+    "aliases": [
+      "华夏银行 (hxb-rect)",
+      "hxb-rect",
+      "华夏银行",
+      "华夏银行 (hxb)",
+      "hxb",
+      "bank-logo:hxb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:hzccb-rect",
+    "label": "湖州银行",
+    "category": "bank",
+    "aliases": [
+      "湖州银行 (hzccb-rect)",
+      "hzccb-rect",
+      "湖州银行",
+      "湖州银行 (hzccb)",
+      "hzccb",
+      "bank-logo:hzccb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:hznsyh-rect",
+    "label": "惠州农商",
+    "category": "bank",
+    "aliases": [
+      "惠州农商 (hznsyh-rect)",
+      "hznsyh-rect",
+      "惠州农商",
+      "惠州农商 (hznsyh)",
+      "hznsyh",
+      "bank-logo:hznsyh"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:ibk-rect",
+    "label": "韩国企业银行",
+    "category": "bank",
+    "aliases": [
+      "韩国企业银行 (ibk-rect)",
+      "ibk-rect",
+      "韩国企业银行",
+      "韩国企业银行 (ibk)",
+      "ibk",
+      "bank-logo:ibk"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:icbc-rect",
+    "label": "中国工商银行",
+    "category": "bank",
+    "aliases": [
+      "中国工商银行 (icbc-rect)",
+      "icbc-rect",
+      "中国工商银行",
+      "中国工商银行 (icbc)",
+      "icbc",
+      "bank-logo:icbc"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:jhccb-rect",
+    "label": "金华银行",
+    "category": "bank",
+    "aliases": [
+      "金华银行 (jhccb-rect)",
+      "jhccb-rect",
+      "金华银行",
+      "金华银行 (jhccb)",
+      "jhccb",
+      "bank-logo:jhccb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:jhrcbank-rect",
+    "label": "建湖农商",
+    "category": "bank",
+    "aliases": [
+      "建湖农商 (jhrcbank-rect)",
+      "jhrcbank-rect",
+      "建湖农商",
+      "建湖农商 (jhrcbank)",
+      "jhrcbank",
+      "bank-logo:jhrcbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:jinzhoubank-rect",
+    "label": "锦州银行",
+    "category": "bank",
+    "aliases": [
+      "锦州银行 (jinzhoubank-rect)",
+      "jinzhoubank-rect",
+      "锦州银行",
+      "锦州银行 (jinzhoubank)",
+      "jinzhoubank",
+      "bank-logo:jinzhoubank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:jjccb-rect",
+    "label": "九江银行",
+    "category": "bank",
+    "aliases": [
+      "九江银行 (jjccb-rect)",
+      "jjccb-rect",
+      "九江银行",
+      "九江银行 (jjccb)",
+      "jjccb",
+      "bank-logo:jjccb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:jlbank-rect",
+    "label": "吉林银行",
+    "category": "bank",
+    "aliases": [
+      "吉林银行 (jlbank-rect)",
+      "jlbank-rect",
+      "吉林银行",
+      "吉林银行 (jlbank)",
+      "jlbank",
+      "bank-logo:jlbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:jn-bank-rect",
+    "label": "济宁银行",
+    "category": "bank",
+    "aliases": [
+      "济宁银行 (jn-bank-rect)",
+      "jn-bank-rect",
+      "济宁银行",
+      "济宁银行 (jn-bank)",
+      "jn-bank",
+      "bank-logo:jn-bank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:jnbank-rect",
+    "label": "合肥科技农商",
+    "category": "bank",
+    "aliases": [
+      "合肥科技农商 (jnbank-rect)",
+      "jnbank-rect",
+      "合肥科技农商",
+      "合肥科技农商 (jnbank)",
+      "jnbank",
+      "bank-logo:jnbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:jpmorganchina-rect",
+    "label": "摩根大通银行",
+    "category": "bank",
+    "aliases": [
+      "摩根大通银行 (jpmorganchina-rect)",
+      "jpmorganchina-rect",
+      "摩根大通银行",
+      "摩根大通银行 (jpmorganchina)",
+      "jpmorganchina",
+      "bank-logo:jpmorganchina"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:jrnsh-rect",
+    "label": "江苏句容农商",
+    "category": "bank",
+    "aliases": [
+      "江苏句容农商 (jrnsh-rect)",
+      "jrnsh-rect",
+      "江苏句容农商",
+      "江苏句容农商 (jrnsh)",
+      "jrnsh",
+      "bank-logo:jrnsh"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:jsbchina-rect",
+    "label": "江苏银行",
+    "category": "bank",
+    "aliases": [
+      "江苏银行 (jsbchina-rect)",
+      "jsbchina-rect",
+      "江苏银行",
+      "江苏银行 (jsbchina)",
+      "jsbchina",
+      "bank-logo:jsbchina"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:jshbank-rect",
+    "label": "晋商银行",
+    "category": "bank",
+    "aliases": [
+      "晋商银行 (jshbank-rect)",
+      "jshbank-rect",
+      "晋商银行",
+      "晋商银行 (jshbank)",
+      "jshbank",
+      "bank-logo:jshbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:jsyxrcb-rect",
+    "label": "江苏宜兴农商",
+    "category": "bank",
+    "aliases": [
+      "江苏宜兴农商 (jsyxrcb-rect)",
+      "jsyxrcb-rect",
+      "江苏宜兴农商",
+      "江苏宜兴农商 (jsyxrcb)",
+      "jsyxrcb",
+      "bank-logo:jsyxrcb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:jtnsh-rect",
+    "label": "九台农商",
+    "category": "bank",
+    "aliases": [
+      "九台农商 (jtnsh-rect)",
+      "jtnsh-rect",
+      "九台农商",
+      "九台农商 (jtnsh)",
+      "jtnsh",
+      "bank-logo:jtnsh"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:jx-bank-rect",
+    "label": "江西银行",
+    "category": "bank",
+    "aliases": [
+      "江西银行 (jx-bank-rect)",
+      "jx-bank-rect",
+      "江西银行",
+      "江西银行 (jx-bank)",
+      "jx-bank",
+      "bank-logo:jx-bank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:jybank-rect",
+    "label": "江阴农商",
+    "category": "bank",
+    "aliases": [
+      "江阴农商 (jybank-rect)",
+      "jybank-rect",
+      "江阴农商",
+      "江阴农商 (jybank)",
+      "jybank",
+      "bank-logo:jybank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:kbstarchina-rect",
+    "label": "韩国国民银行",
+    "category": "bank",
+    "aliases": [
+      "韩国国民银行 (kbstarchina-rect)",
+      "kbstarchina-rect",
+      "韩国国民银行",
+      "韩国国民银行 (kbstarchina)",
+      "kbstarchina",
+      "bank-logo:kbstarchina"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:klb-rect",
+    "label": "昆仑银行",
+    "category": "bank",
+    "aliases": [
+      "昆仑银行 (klb-rect)",
+      "klb-rect",
+      "昆仑银行",
+      "昆仑银行 (klb)",
+      "klb",
+      "bank-logo:klb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:ksrcb-rect",
+    "label": "昆山农商",
+    "category": "bank",
+    "aliases": [
+      "昆山农商 (ksrcb-rect)",
+      "ksrcb-rect",
+      "昆山农商",
+      "昆山农商 (ksrcb)",
+      "ksrcb",
+      "bank-logo:ksrcb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:lccb-rect",
+    "label": "廊坊银行",
+    "category": "bank",
+    "aliases": [
+      "廊坊银行 (lccb-rect)",
+      "lccb-rect",
+      "廊坊银行",
+      "廊坊银行 (lccb)",
+      "lccb",
+      "bank-logo:lccb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:lj-bank-rect",
+    "label": "龙江银行",
+    "category": "bank",
+    "aliases": [
+      "龙江银行 (lj-bank-rect)",
+      "lj-bank-rect",
+      "龙江银行",
+      "龙江银行 (lj-bank)",
+      "lj-bank",
+      "bank-logo:lj-bank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:lqrcb-rect",
+    "label": "路桥农村合作银行",
+    "category": "bank",
+    "aliases": [
+      "路桥农村合作银行 (lqrcb-rect)",
+      "lqrcb-rect",
+      "路桥农村合作银行",
+      "路桥农村合作银行 (lqrcb)",
+      "lqrcb",
+      "bank-logo:lqrcb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:lsbankchina-rect",
+    "label": "莱商银行",
+    "category": "bank",
+    "aliases": [
+      "莱商银行 (lsbankchina-rect)",
+      "lsbankchina-rect",
+      "莱商银行",
+      "莱商银行 (lsbankchina)",
+      "lsbankchina",
+      "bank-logo:lsbankchina"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:lsbchina-rect",
+    "label": "临商银行",
+    "category": "bank",
+    "aliases": [
+      "临商银行 (lsbchina-rect)",
+      "lsbchina-rect",
+      "临商银行",
+      "临商银行 (lsbchina)",
+      "lsbchina",
+      "bank-logo:lsbchina"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:lsccb-rect",
+    "label": "乐山市商业银行",
+    "category": "bank",
+    "aliases": [
+      "乐山市商业银行 (lsccb-rect)",
+      "lsccb-rect",
+      "乐山市商业银行",
+      "乐山市商业银行 (lsccb)",
+      "lsccb",
+      "bank-logo:lsccb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:luoyang-szgold-rect",
+    "label": "洛阳银行",
+    "category": "bank",
+    "aliases": [
+      "洛阳银行 (luoyang-szgold-rect)",
+      "luoyang-szgold-rect",
+      "洛阳银行",
+      "洛阳银行 (luoyang-szgold)",
+      "luoyang-szgold",
+      "bank-logo:luoyang-szgold"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:lygdfrcb-rect",
+    "label": "连云港东方农商",
+    "category": "bank",
+    "aliases": [
+      "连云港东方农商 (lygdfrcb-rect)",
+      "lygdfrcb-rect",
+      "连云港东方农商",
+      "连云港东方农商 (lygdfrcb)",
+      "lygdfrcb",
+      "bank-logo:lygdfrcb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:lzbank-rect",
+    "label": "兰州银行",
+    "category": "bank",
+    "aliases": [
+      "兰州银行 (lzbank-rect)",
+      "lzbank-rect",
+      "兰州银行",
+      "兰州银行 (lzbank)",
+      "lzbank",
+      "bank-logo:lzbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:lzccb-rect",
+    "label": "泸州银行",
+    "category": "bank",
+    "aliases": [
+      "泸州银行 (lzccb-rect)",
+      "lzccb-rect",
+      "泸州银行",
+      "泸州银行 (lzccb)",
+      "lzccb",
+      "bank-logo:lzccb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:masrcb-rect",
+    "label": "马鞍山农商",
+    "category": "bank",
+    "aliases": [
+      "马鞍山农商 (masrcb-rect)",
+      "masrcb-rect",
+      "马鞍山农商",
+      "马鞍山农商 (masrcb)",
+      "masrcb",
+      "bank-logo:masrcb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:maybank-rect",
+    "label": "马来亚银行",
+    "category": "bank",
+    "aliases": [
+      "马来亚银行 (maybank-rect)",
+      "maybank-rect",
+      "马来亚银行",
+      "马来亚银行 (maybank)",
+      "maybank",
+      "bank-logo:maybank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:megabank-rect",
+    "label": "兆丰国际商业银行",
+    "category": "bank",
+    "aliases": [
+      "兆丰国际商业银行 (megabank-rect)",
+      "megabank-rect",
+      "兆丰国际商业银行",
+      "兆丰国际商业银行 (megabank)",
+      "megabank",
+      "bank-logo:megabank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:mufg-rect",
+    "label": "东京三菱银行",
+    "category": "bank",
+    "aliases": [
+      "东京三菱银行 (mufg-rect)",
+      "mufg-rect",
+      "东京三菱银行",
+      "东京三菱银行 (mufg)",
+      "mufg",
+      "bank-logo:mufg"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:mycc-rect",
+    "label": "绵阳商业银行",
+    "category": "bank",
+    "aliases": [
+      "绵阳商业银行 (mycc-rect)",
+      "mycc-rect",
+      "绵阳商业银行",
+      "绵阳商业银行 (mycc)",
+      "mycc",
+      "bank-logo:mycc"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:nanhaibank-rect",
+    "label": "南海农商",
+    "category": "bank",
+    "aliases": [
+      "南海农商 (nanhaibank-rect)",
+      "nanhaibank-rect",
+      "南海农商",
+      "南海农商 (nanhaibank)",
+      "nanhaibank",
+      "bank-logo:nanhaibank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:nbcb-rect",
+    "label": "宁波银行",
+    "category": "bank",
+    "aliases": [
+      "宁波银行 (nbcb-rect)",
+      "nbcb-rect",
+      "宁波银行",
+      "宁波银行 (nbcb)",
+      "nbcb",
+      "bank-logo:nbcb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:ncbank-rect",
+    "label": "宁波通商银行",
+    "category": "bank",
+    "aliases": [
+      "宁波通商银行 (ncbank-rect)",
+      "ncbank-rect",
+      "宁波通商银行",
+      "宁波通商银行 (ncbank)",
+      "ncbank",
+      "bank-logo:ncbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:ncbchina-rect",
+    "label": "南洋商业银行",
+    "category": "bank",
+    "aliases": [
+      "南洋商业银行 (ncbchina-rect)",
+      "ncbchina-rect",
+      "南洋商业银行",
+      "南洋商业银行 (ncbchina)",
+      "ncbchina",
+      "bank-logo:ncbchina"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:njcb-rect",
+    "label": "南京银行",
+    "category": "bank",
+    "aliases": [
+      "南京银行 (njcb-rect)",
+      "njcb-rect",
+      "南京银行",
+      "南京银行 (njcb)",
+      "njcb",
+      "bank-logo:njcb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:norincogroup-rect",
+    "label": "中国银行业协会",
+    "category": "bank",
+    "aliases": [
+      "中国银行业协会 (norincogroup-rect)",
+      "norincogroup-rect",
+      "中国银行业协会",
+      "中国银行业协会 (norincogroup)",
+      "norincogroup",
+      "bank-logo:norincogroup"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:ocbc-rect",
+    "label": "华侨永亨银行",
+    "category": "bank",
+    "aliases": [
+      "华侨永亨银行 (ocbc-rect)",
+      "ocbc-rect",
+      "华侨永亨银行",
+      "华侨永亨银行 (ocbc)",
+      "ocbc",
+      "bank-logo:ocbc"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:ordosbank-rect",
+    "label": "鄂尔多斯银行",
+    "category": "bank",
+    "aliases": [
+      "鄂尔多斯银行 (ordosbank-rect)",
+      "ordosbank-rect",
+      "鄂尔多斯银行",
+      "鄂尔多斯银行 (ordosbank)",
+      "ordosbank",
+      "bank-logo:ordosbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-020df119adfa152d",
+    "label": "韩国友利银行",
+    "category": "bank",
+    "aliases": [
+      "韩国友利银行logo",
+      "韩国友利银行",
+      "bank-logo:other-cc341f9626292040"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-08352da8a5fadc89",
+    "label": "深证商业银行",
+    "category": "bank",
+    "aliases": [
+      "深证商业银行",
+      "深证市商业银行",
+      "bank-logo:other-c091f709ee03374a"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-0ac0e42d7f6649e2",
+    "label": "台湾土地银行",
+    "category": "bank",
+    "aliases": [
+      "台湾土地银行logo",
+      "台湾土地银行",
+      "bank-logo:other-d46fd317282edad8"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-0c6d9a3ae9625e6d",
+    "label": "大庆市商业银行",
+    "category": "bank",
+    "aliases": [
+      "大庆市商业银行logo",
+      "大庆市商业银行",
+      "bank-logo:other-475bbbc14690517d"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-0cef20abb7e8ecef",
+    "label": "湖州市商业银行",
+    "category": "bank",
+    "aliases": [
+      "湖州市商业银行logo",
+      "湖州市商业银行",
+      "bank-logo:other-906e3fe0bd8436c1"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-1181f2133027aac3",
+    "label": "三井住友银行",
+    "category": "bank",
+    "aliases": [
+      "三井住友银行logo",
+      "三井住友银行",
+      "bank-logo:other-2ecb69d553dd4b68"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-13a045ede7f5559c",
+    "label": "中信嘉华银行",
+    "category": "bank",
+    "aliases": [
+      "中信嘉华银行logo_",
+      "中信嘉华银行",
+      "bank-logo:other-1fe9a1904939f9cb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-15f5a812266d1265",
+    "label": "陆丰农村信用社",
+    "category": "bank",
+    "aliases": [
+      "陆丰农村信用社logo",
+      "陆丰农村信用社",
+      "bank-logo:other-e43d4e4c4c5d8e87"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-21e8f0b16849d484",
+    "label": "新会农商",
+    "category": "bank",
+    "aliases": [
+      "新会农商logo",
+      "新会农商",
+      "bank-logo:other-23d1fd864217e30b"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-23a4941d8f9585a1",
+    "label": "长城华西",
+    "category": "bank",
+    "aliases": [
+      "长城华西logo",
+      "长城华西银行",
+      "bank-logo:other-cd0d4ed6c753fb99"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-27fed81bcb64cd0a",
+    "label": "台湾中小企业银行",
+    "category": "bank",
+    "aliases": [
+      "台湾中小企业银行logo",
+      "台湾中小企业银行",
+      "bank-logo:other-d7968d8cb4f944f6"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-2ab547f4285d2862",
+    "label": "三菱UFJ银行（日联）",
+    "category": "bank",
+    "aliases": [
+      "三菱UFJ银行（日联）logo",
+      "三菱UFJ银行（日联）",
+      "bank-logo:other-f87e37b1d2250ee9"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-2d87a58a2fa44a38",
+    "label": "周口银行",
+    "category": "bank",
+    "aliases": [
+      "周口银行logo",
+      "周口银行",
+      "bank-logo:other-7bad70c12201bdff"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-34b7daf8bfd9cb9b",
+    "label": "晋城银行",
+    "category": "bank",
+    "aliases": [
+      "晋城银行logo",
+      "晋城银行",
+      "bank-logo:other-5536ed3d1cdc614f"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-37a8b3b01d87639e",
+    "label": "长春农商",
+    "category": "bank",
+    "aliases": [
+      "长春农商logo",
+      "长春农商",
+      "bank-logo:other-6e3c4cec2f7e4cac"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-3837c4f2fc76f381",
+    "label": "栾川农商",
+    "category": "bank",
+    "aliases": [
+      "栾川农商logo",
+      "栾川农商",
+      "bank-logo:other-9b042ece3a6be876"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-416b2b4739659b35",
+    "label": "开封市商业银行",
+    "category": "bank",
+    "aliases": [
+      "开封市商业银行logo",
+      "开封市商业银行",
+      "bank-logo:other-448e0e7b1c6185d6"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-4b1e8e299e459788",
+    "label": "湖滨农商",
+    "category": "bank",
+    "aliases": [
+      "湖滨农商logo",
+      "湖滨农商",
+      "bank-logo:other-ef974897c94204e3"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-5158af3341c50b24",
+    "label": "西藏银行",
+    "category": "bank",
+    "aliases": [
+      "西藏银行logo",
+      "西藏银行",
+      "bank-logo:other-c30b45cbcd18458f"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-515a2a602e0bd251",
+    "label": "波士顿银行",
+    "category": "bank",
+    "aliases": [
+      "波士顿银行logo",
+      "波士顿银行",
+      "bank-logo:other-ef0255e8beee9896"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-539d91d0e4426d5f",
+    "label": "宜宾商业银行",
+    "category": "bank",
+    "aliases": [
+      "宜宾商业银行logo",
+      "宜宾商业银行",
+      "bank-logo:other-ddeaf46c13ae1522"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-5bb869758e5a31cd",
+    "label": "鹤壁银行",
+    "category": "bank",
+    "aliases": [
+      "鹤壁银行logo",
+      "鹤壁银行",
+      "bank-logo:other-fea240b5e11eb29d"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-5d375b5b88ed6369",
+    "label": "菲律宾首都银行",
+    "category": "bank",
+    "aliases": [
+      "菲律宾首都银行logo",
+      "菲律宾首都银行",
+      "bank-logo:other-ad95aeb69cf14d91"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-5f0412205a7f1b70",
+    "label": "深圳农商",
+    "category": "bank",
+    "aliases": [
+      "!深圳农商logo",
+      "!深圳农商",
+      "bank-logo:other-7a46771e41d8570b"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-61b8491164c6cd49",
+    "label": "南通农商银行",
+    "category": "bank",
+    "aliases": [
+      "南通农商银行logo",
+      "南通农商银行",
+      "bank-logo:other-a207f2394b837d03"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-669a5984f4c20412",
+    "label": "苏格兰皇家银行",
+    "category": "bank",
+    "aliases": [
+      "苏格兰皇家银行logo",
+      "苏格兰皇家银行",
+      "bank-logo:other-a1ffa1f1a9e376d0"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-6c99c7b386642cbb",
+    "label": "南阳银行",
+    "category": "bank",
+    "aliases": [
+      "南阳银行logo",
+      "南阳银行",
+      "bank-logo:other-60719aaebaf31b76"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-760288c1828bffaf",
+    "label": "泰州农村商业银行",
+    "category": "bank",
+    "aliases": [
+      "泰州农村商业银行logo",
+      "泰州农村商业银行",
+      "bank-logo:other-a4cdc7fd85763da5"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-76710c7beac6304f",
+    "label": "池州九华农商",
+    "category": "bank",
+    "aliases": [
+      "池州九华农商logo",
+      "池州九华农商",
+      "bank-logo:other-44f70b88ae6e563c"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-7c8bce6fcc7f7270",
+    "label": "吴江农商",
+    "category": "bank",
+    "aliases": [
+      "吴江农商logo",
+      "吴江农商",
+      "bank-logo:other-7e9b3de5fe696ec3"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-7d2f709417035968",
+    "label": "江门融合农商",
+    "category": "bank",
+    "aliases": [
+      "江门融合农商logo",
+      "江门融合农商",
+      "bank-logo:other-5385b2b8b27088d5"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-7f7626241aaa1bfc",
+    "label": "德累斯顿银行",
+    "category": "bank",
+    "aliases": [
+      "德累斯顿银行logo",
+      "德累斯顿银行",
+      "bank-logo:other-049cd958886aaa7c"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-80b38100b1dd3691",
+    "label": "香港交易所",
+    "category": "bank",
+    "aliases": [
+      "香港交易所logo",
+      "香港交易所",
+      "bank-logo:other-9f6b8637f648f6cd"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-8468c903bc70d184",
+    "label": "平顶山银行",
+    "category": "bank",
+    "aliases": [
+      "平顶山银行logo",
+      "平顶山银行",
+      "bank-logo:other-a28f893846abb365"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-867410548c07b7ac",
+    "label": "三和银行",
+    "category": "bank",
+    "aliases": [
+      "三和银行logo",
+      "三和银行",
+      "bank-logo:other-fc6e4aa0bd23ec11"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-86d85e03ebef1213",
+    "label": "中国银行业监督",
+    "category": "bank",
+    "aliases": [
+      "中国银行业监督logo",
+      "中国银行业监督",
+      "bank-logo:other-0756c79e692c5bcf"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-87633f387ac57da1",
+    "label": "湖南华容农商",
+    "category": "bank",
+    "aliases": [
+      "湖南华容农商logo",
+      "湖南华容农商",
+      "bank-logo:other-ceac1cec72010f33"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-890fed918138ff49",
+    "label": "哈密市商业银行",
+    "category": "bank",
+    "aliases": [
+      "哈密市商业银行logo",
+      "哈密市商业银行",
+      "bank-logo:other-25ab3d0288a522c0"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-91fd9d6822a02eee",
+    "label": "安阳银行",
+    "category": "bank",
+    "aliases": [
+      "安阳银行logo",
+      "安阳银行",
+      "bank-logo:other-58e933f7fc174d45"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-933f9c440c95d28c",
+    "label": "攀枝花市商业银行",
+    "category": "bank",
+    "aliases": [
+      "攀枝花市商业银行logo",
+      "攀枝花市商业银行",
+      "bank-logo:other-5c43ad341e1518cf"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-938665c2ba4697aa",
+    "label": "台湾银行",
+    "category": "bank",
+    "aliases": [
+      "台湾银行logo",
+      "台湾银行",
+      "bank-logo:other-70e8262dd9482192"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-98f3b258afee03e7",
+    "label": "凉山商业银行",
+    "category": "bank",
+    "aliases": [
+      "!凉山商业银行logo",
+      "!凉山商业银行",
+      "bank-logo:other-bcc409771cf5fd6f"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-9cf376b284b20b40",
+    "label": "阳泉市商业银行",
+    "category": "bank",
+    "aliases": [
+      "阳泉市商业银行logo",
+      "阳泉市商业银行",
+      "bank-logo:other-e50efc51365dac00"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-a2e7b75c8d603aac",
+    "label": "焦作市商业银行",
+    "category": "bank",
+    "aliases": [
+      "焦作市商业银行logo",
+      "焦作市商业银行",
+      "bank-logo:other-be8ba160eab42223"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-a5ed56847f0bdcde",
+    "label": "景德镇商业银行",
+    "category": "bank",
+    "aliases": [
+      "景德镇商业银行logo",
+      "景德镇商业银行",
+      "bank-logo:other-7799b271750c4c7e"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-ad83b66d020188da",
+    "label": "新乡银行",
+    "category": "bank",
+    "aliases": [
+      "新乡银行logo",
+      "新乡银行",
+      "bank-logo:other-bda36ee6769eb5b3"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-afca31c13b7fafef",
+    "label": "威海商业银行",
+    "category": "bank",
+    "aliases": [
+      "威海商业银行logo",
+      "威海商业银行",
+      "bank-logo:other-012575bcc4b2ba39"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-b01595b5024c55f8",
+    "label": "太仓农商",
+    "category": "bank",
+    "aliases": [
+      "太仓农商logo",
+      "太仓农商",
+      "bank-logo:other-d6ade8fae3cfd7db"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-b838b7dd9683f83d",
+    "label": "洪都农商",
+    "category": "bank",
+    "aliases": [
+      "洪都农商logo",
+      "洪都农商",
+      "bank-logo:other-2aa69a449dea1251"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-bca051ab93f4e29b",
+    "label": "广东揭阳农商",
+    "category": "bank",
+    "aliases": [
+      "广东揭阳农商logo",
+      "广东揭阳农商",
+      "bank-logo:other-99c0e6ec0ef5acf5"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-bd813517abaa418c",
+    "label": "云南红塔银行",
+    "category": "bank",
+    "aliases": [
+      "云南红塔银行logo",
+      "云南红塔银行",
+      "bank-logo:other-622133a6fc163ebc"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-c3a8b3ce751dbfdc",
+    "label": "江苏如皋农商",
+    "category": "bank",
+    "aliases": [
+      "江苏如皋农商logo",
+      "江苏如皋农商",
+      "bank-logo:other-145422c53964058c"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-c3dc7f89a78a1dac",
+    "label": "邢台银行",
+    "category": "bank",
+    "aliases": [
+      "邢台银行logo",
+      "邢台银行",
+      "bank-logo:other-eafb626369764bdf"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-c44a48c744ef200f",
+    "label": "江苏兴化农商",
+    "category": "bank",
+    "aliases": [
+      "江苏兴化农商logo",
+      "江苏兴化农商",
+      "bank-logo:other-ef54057e124253ca"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-c65de1f8e235fd1f",
+    "label": "雅安市商业银行",
+    "category": "bank",
+    "aliases": [
+      "雅安市商业银行logo",
+      "雅安市商业银行",
+      "bank-logo:other-9e463ceab90032d7"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-c8870d8bb7cdec29",
+    "label": "长治银行",
+    "category": "bank",
+    "aliases": [
+      "长治银行logo",
+      "长治银行",
+      "bank-logo:other-41cbba6cd061659f"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-cc1d803646df94ab",
+    "label": "台州农村合作银行",
+    "category": "bank",
+    "aliases": [
+      "台州农村合作银行logo",
+      "台州农村合作银行",
+      "bank-logo:other-1e274032def917e1"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-cefb6d251be9480d",
+    "label": "韩国外换银行",
+    "category": "bank",
+    "aliases": [
+      "韩国外换银行logo",
+      "韩国外换银行",
+      "bank-logo:other-76102eb6a3cd4132"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-d4ec6206a468f957",
+    "label": "台湾玉山银行",
+    "category": "bank",
+    "aliases": [
+      "台湾玉山银行logo",
+      "台湾玉山银行",
+      "bank-logo:other-7670117de3982717"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-d65f868df65b20f4",
+    "label": "浦发硅谷银行",
+    "category": "bank",
+    "aliases": [
+      "浦发硅谷银行logo",
+      "浦发硅谷银行",
+      "bank-logo:other-a43ec54f7721deb9"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-d8445693cc9b7577",
+    "label": "江苏扬州农商",
+    "category": "bank",
+    "aliases": [
+      "江苏扬州农商logo",
+      "江苏扬州农商",
+      "bank-logo:other-9eef0c44aedd06c2"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-da93aa6ae8e1ace6",
+    "label": "沧州融信农商",
+    "category": "bank",
+    "aliases": [
+      "沧州融信农商logo",
+      "沧州融信农商",
+      "bank-logo:other-9b1c382f70c72eb1"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-e30ea0526a9252c8",
+    "label": "信阳银行",
+    "category": "bank",
+    "aliases": [
+      "信阳银行logo",
+      "信阳银行",
+      "bank-logo:other-69b8aea022223b00"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-e7f6ed7cfef3ca54",
+    "label": "安顺市商业银行",
+    "category": "bank",
+    "aliases": [
+      "安顺市商业银行logo",
+      "安顺市商业银行",
+      "bank-logo:other-792930b28c8668db"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-ea362d7036bf4b2f",
+    "label": "大同银行",
+    "category": "bank",
+    "aliases": [
+      "大同银行logo",
+      "大同银行",
+      "bank-logo:other-f08b036148d5897c"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-efd3d593683d92e8",
+    "label": "路程农村合作银行",
+    "category": "bank",
+    "aliases": [
+      "路程农村合作银行logo",
+      "路程农村合作银行",
+      "bank-logo:other-047ec9d93df66e13"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-f4612c33fd2f4488",
+    "label": "张家口银行",
+    "category": "bank",
+    "aliases": [
+      "张家口银行logo",
+      "张家口银行",
+      "bank-logo:other-5d7834248b84a6ea"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-f7ab7ea6077ba321",
+    "label": "法国汇理银行",
+    "category": "bank",
+    "aliases": [
+      "法国汇理银行logo",
+      "法国汇理银行",
+      "bank-logo:other-b252782666bbde14"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-f8896d150db6c158",
+    "label": "新韩银行",
+    "category": "bank",
+    "aliases": [
+      "新韩银行logo",
+      "新韩银行",
+      "bank-logo:other-a37b09969c4def76"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-f9c3f9c6dc14e3ed",
+    "label": "高明农商",
+    "category": "bank",
+    "aliases": [
+      "高明农商logo",
+      "高明农商",
+      "bank-logo:other-903d9dad9fc42d4f"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-faef2482143ad5ed",
+    "label": "许昌魏都农商",
+    "category": "bank",
+    "aliases": [
+      "许昌魏都农商logo",
+      "许昌魏都农商",
+      "bank-logo:other-cff8cf30ba6ee85c"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-fb8c9ea4369becae",
+    "label": "紫金农商",
+    "category": "bank",
+    "aliases": [
+      "紫金农商logo",
+      "紫金农商",
+      "bank-logo:other-6f3476556e8722ea"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-fda7ed62f8bb1de4",
+    "label": "辽阳银行",
+    "category": "bank",
+    "aliases": [
+      "辽阳银行logo",
+      "辽阳银行",
+      "bank-logo:other-5250766b78408e75"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-fdffe1d299521aec",
+    "label": "中华开发工业银行",
+    "category": "bank",
+    "aliases": [
+      "中华开发工业银行logo",
+      "中华开发工业银行",
+      "bank-logo:other-43dbd30f00479fa6"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:other-ff6a52aafc9061c7",
+    "label": "许昌银行",
+    "category": "bank",
+    "aliases": [
+      "许昌银行logo",
+      "许昌银行",
+      "bank-logo:other-ddbfa37dde630c4c"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:pbc-rect",
+    "label": "中国人民银行",
+    "category": "bank",
+    "aliases": [
+      "中国人民银行 (pbc-rect)",
+      "pbc-rect",
+      "中国人民银行",
+      "中国人民银行 (pbc)",
+      "pbc",
+      "bank-logo:pbc"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:psbc-rect",
+    "label": "中国邮政储蓄银行",
+    "category": "bank",
+    "aliases": [
+      "中国邮政储蓄银行 (psbc-rect)",
+      "psbc-rect",
+      "中国邮政储蓄银行",
+      "中国邮政储蓄银行 (psbc)",
+      "psbc",
+      "邮储",
+      "郵儲",
+      "邮储银行",
+      "郵儲銀行",
+      "中國郵政儲蓄銀行",
+      "Postal Savings Bank of China",
+      "bank-logo:psbc"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:qdccb-rect",
+    "label": "青岛银行",
+    "category": "bank",
+    "aliases": [
+      "青岛银行 (qdccb-rect)",
+      "qdccb-rect",
+      "青岛银行",
+      "青岛银行 (qdccb)",
+      "qdccb",
+      "bank-logo:qdccb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:qhdbank-rect",
+    "label": "秦皇岛银行",
+    "category": "bank",
+    "aliases": [
+      "秦皇岛银行 (qhdbank-rect)",
+      "qhdbank-rect",
+      "秦皇岛银行",
+      "秦皇岛银行 (qhdbank)",
+      "qhdbank",
+      "bank-logo:qhdbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:qjccb-rect",
+    "label": "曲靖市商业银行",
+    "category": "bank",
+    "aliases": [
+      "曲靖市商业银行 (qjccb-rect)",
+      "qjccb-rect",
+      "曲靖市商业银行",
+      "曲靖市商业银行 (qjccb)",
+      "qjccb",
+      "bank-logo:qjccb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:qlbchina-rect",
+    "label": "齐鲁银行",
+    "category": "bank",
+    "aliases": [
+      "齐鲁银行 (qlbchina-rect)",
+      "qlbchina-rect",
+      "齐鲁银行",
+      "齐鲁银行 (qlbchina)",
+      "qlbchina",
+      "bank-logo:qlbchina"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:qsbank-rect",
+    "label": "齐商银行",
+    "category": "bank",
+    "aliases": [
+      "齐商银行 (qsbank-rect)",
+      "qsbank-rect",
+      "齐商银行",
+      "齐商银行 (qsbank)",
+      "qsbank",
+      "bank-logo:qsbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:qzccbank-rect",
+    "label": "泉州银行",
+    "category": "bank",
+    "aliases": [
+      "泉州银行 (qzccbank-rect)",
+      "qzccbank-rect",
+      "泉州银行",
+      "泉州银行 (qzccbank)",
+      "qzccbank",
+      "bank-logo:qzccbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:scnhh-rect",
+    "label": "安徽舒城农村商业银行",
+    "category": "bank",
+    "aliases": [
+      "安徽舒城农村商业银行 (scnhh-rect)",
+      "scnhh-rect",
+      "安徽舒城农村商业银行",
+      "安徽舒城农村商业银行 (scnhh)",
+      "scnhh",
+      "bank-logo:scnhh"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:scotiabank-rect",
+    "label": "加拿大丰业银行",
+    "category": "bank",
+    "aliases": [
+      "加拿大丰业银行 (scotiabank-rect)",
+      "scotiabank-rect",
+      "加拿大丰业银行",
+      "加拿大丰业银行 (scotiabank)",
+      "scotiabank",
+      "bank-logo:scotiabank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:sdebank-rect",
+    "label": "顺德农商",
+    "category": "bank",
+    "aliases": [
+      "顺德农商 (sdebank-rect)",
+      "sdebank-rect",
+      "顺德农商",
+      "顺德农商 (sdebank)",
+      "sdebank",
+      "bank-logo:sdebank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:sdnxs-rect",
+    "label": "山东省农村信用社",
+    "category": "bank",
+    "aliases": [
+      "山东省农村信用社 (sdnxs-rect)",
+      "sdnxs-rect",
+      "山东省农村信用社",
+      "山东省农村信用社 (sdnxs)",
+      "sdnxs",
+      "bank-logo:sdnxs"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:sgb-rect",
+    "label": "中德住房储蓄银行",
+    "category": "bank",
+    "aliases": [
+      "中德住房储蓄银行 (sgb-rect)",
+      "sgb-rect",
+      "中德住房储蓄银行",
+      "中德住房储蓄银行 (sgb)",
+      "sgb",
+      "bank-logo:sgb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:shengjingbank-rect",
+    "label": "盛京银行",
+    "category": "bank",
+    "aliases": [
+      "盛京银行 (shengjingbank-rect)",
+      "shengjingbank-rect",
+      "盛京银行",
+      "盛京银行 (shengjingbank)",
+      "shengjingbank",
+      "bank-logo:shengjingbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:sinopac-rect",
+    "label": "永丰银行",
+    "category": "bank",
+    "aliases": [
+      "永丰银行 (sinopac-rect)",
+      "sinopac-rect",
+      "永丰银行",
+      "永丰银行 (sinopac)",
+      "sinopac",
+      "bank-logo:sinopac"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:snccb-rect",
+    "label": "遂宁银行",
+    "category": "bank",
+    "aliases": [
+      "遂宁银行 (snccb-rect)",
+      "snccb-rect",
+      "遂宁银行",
+      "遂宁银行 (snccb)",
+      "snccb",
+      "bank-logo:snccb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:societegenerale-rect",
+    "label": "法兴银行",
+    "category": "bank",
+    "aliases": [
+      "法兴银行 (societegenerale-rect)",
+      "societegenerale-rect",
+      "法兴银行",
+      "法兴银行 (societegenerale)",
+      "societegenerale",
+      "bank-logo:societegenerale"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:spdb-rect",
+    "label": "浦发银行",
+    "category": "bank",
+    "aliases": [
+      "浦发银行 (spdb-rect)",
+      "spdb-rect",
+      "浦发银行",
+      "浦发银行 (spdb)",
+      "spdb",
+      "bank-logo:spdb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:srbank-rect",
+    "label": "上饶银行",
+    "category": "bank",
+    "aliases": [
+      "上饶银行 (srbank-rect)",
+      "srbank-rect",
+      "上饶银行",
+      "上饶银行 (srbank)",
+      "srbank",
+      "bank-logo:srbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:srcb-rect",
+    "label": "上海农商",
+    "category": "bank",
+    "aliases": [
+      "上海农商 (srcb-rect)",
+      "srcb-rect",
+      "上海农商",
+      "上海农商 (srcb)",
+      "srcb",
+      "bank-logo:srcb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:standard-chartered",
+    "label": "渣打银行（Standard Chartered）",
+    "category": "bank",
+    "aliases": [
+      "渣打",
+      "渣打銀行",
+      "Standard Chartered",
+      "StanChart",
+      "sc",
+      "sc-rect",
+      "bank-logo:sc-rect",
+      "bank-logo:sc"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:suzhoubank-rect",
+    "label": "苏州银行",
+    "category": "bank",
+    "aliases": [
+      "苏州银行 (suzhoubank-rect)",
+      "suzhoubank-rect",
+      "苏州银行",
+      "苏州银行 (suzhoubank)",
+      "suzhoubank",
+      "bank-logo:suzhoubank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:sxccb-rect",
+    "label": "绍兴银行",
+    "category": "bank",
+    "aliases": [
+      "绍兴银行 (sxccb-rect)",
+      "sxccb-rect",
+      "绍兴银行",
+      "绍兴银行 (sxccb)",
+      "sxccb",
+      "bank-logo:sxccb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:syrcb-rect",
+    "label": "江苏射阳农商银行",
+    "category": "bank",
+    "aliases": [
+      "江苏射阳农商银行 (syrcb-rect)",
+      "syrcb-rect",
+      "江苏射阳农商银行",
+      "江苏射阳农商银行 (syrcb)",
+      "syrcb",
+      "bank-logo:syrcb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:szsccb-rect",
+    "label": "石嘴山银行",
+    "category": "bank",
+    "aliases": [
+      "石嘴山银行 (szsccb-rect)",
+      "szsccb-rect",
+      "石嘴山银行",
+      "石嘴山银行 (szsccb)",
+      "szsccb",
+      "bank-logo:szsccb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:taccb-rect",
+    "label": "泰安银行",
+    "category": "bank",
+    "aliases": [
+      "泰安银行 (taccb-rect)",
+      "taccb-rect",
+      "泰安银行",
+      "泰安银行 (taccb)",
+      "taccb",
+      "bank-logo:taccb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:tcb-bank-rect",
+    "label": "合作金库银行",
+    "category": "bank",
+    "aliases": [
+      "合作金库银行 (tcb-bank-rect)",
+      "tcb-bank-rect",
+      "合作金库银行",
+      "合作金库银行 (tcb-bank)",
+      "tcb-bank",
+      "bank-logo:tcb-bank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:tf-rect",
+    "label": "四川天府银行",
+    "category": "bank",
+    "aliases": [
+      "四川天府银行 (tf-rect)",
+      "tf-rect",
+      "四川天府银行",
+      "四川天府银行 (tf)",
+      "tf",
+      "bank-logo:tf"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:trcbank-rect",
+    "label": "天津农商",
+    "category": "bank",
+    "aliases": [
+      "天津农商 (trcbank-rect)",
+      "trcbank-rect",
+      "天津农商",
+      "天津农商 (trcbank)",
+      "trcbank",
+      "bank-logo:trcbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:ts-bank-rect",
+    "label": "唐山银行",
+    "category": "bank",
+    "aliases": [
+      "唐山银行 (ts-bank-rect)",
+      "ts-bank-rect",
+      "唐山银行",
+      "唐山银行 (ts-bank)",
+      "ts-bank",
+      "bank-logo:ts-bank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:ubs-rect",
+    "label": "瑞士银行",
+    "category": "bank",
+    "aliases": [
+      "瑞士银行 (ubs-rect)",
+      "ubs-rect",
+      "瑞士银行",
+      "瑞士银行 (ubs)",
+      "ubs",
+      "bank-logo:ubs"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:uccb-rect",
+    "label": "乌鲁木齐商业银行",
+    "category": "bank",
+    "aliases": [
+      "乌鲁木齐商业银行 (uccb-rect)",
+      "uccb-rect",
+      "乌鲁木齐商业银行",
+      "乌鲁木齐商业银行 (uccb)",
+      "uccb",
+      "bank-logo:uccb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:uobchina-rect",
+    "label": "大华银行",
+    "category": "bank",
+    "aliases": [
+      "大华银行 (uobchina-rect)",
+      "uobchina-rect",
+      "大华银行",
+      "大华银行 (uobchina)",
+      "uobchina",
+      "bank-logo:uobchina"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:urcb-rect",
+    "label": "杭州联合银行",
+    "category": "bank",
+    "aliases": [
+      "杭州联合银行 (urcb-rect)",
+      "urcb-rect",
+      "杭州联合银行",
+      "杭州联合银行 (urcb)",
+      "urcb",
+      "bank-logo:urcb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:whrcbank-rect",
+    "label": "武汉农商",
+    "category": "bank",
+    "aliases": [
+      "武汉农商 (whrcbank-rect)",
+      "whrcbank-rect",
+      "武汉农商",
+      "武汉农商 (whrcbank)",
+      "whrcbank",
+      "bank-logo:whrcbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:wrcb-rect",
+    "label": "无锡农商",
+    "category": "bank",
+    "aliases": [
+      "无锡农商 (wrcb-rect)",
+      "wrcb-rect",
+      "无锡农商",
+      "无锡农商 (wrcb)",
+      "wrcb",
+      "bank-logo:wrcb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:wuhaicb-rect",
+    "label": "乌海银行",
+    "category": "bank",
+    "aliases": [
+      "乌海银行 (wuhaicb-rect)",
+      "wuhaicb-rect",
+      "乌海银行",
+      "乌海银行 (wuhaicb)",
+      "wuhaicb",
+      "bank-logo:wuhaicb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:wzcb-rect",
+    "label": "温州银行",
+    "category": "bank",
+    "aliases": [
+      "温州银行 (wzcb-rect)",
+      "wzcb-rect",
+      "温州银行",
+      "温州银行 (wzcb)",
+      "wzcb",
+      "bank-logo:wzcb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:xacbank-rect",
+    "label": "西安银行",
+    "category": "bank",
+    "aliases": [
+      "西安银行 (xacbank-rect)",
+      "xacbank-rect",
+      "西安银行",
+      "西安银行 (xacbank)",
+      "xacbank",
+      "bank-logo:xacbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:xjkccb-rect",
+    "label": "库尔勒市商业银行",
+    "category": "bank",
+    "aliases": [
+      "库尔勒市商业银行 (xjkccb-rect)",
+      "xjkccb-rect",
+      "库尔勒市商业银行",
+      "库尔勒市商业银行 (xjkccb)",
+      "xjkccb",
+      "bank-logo:xjkccb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:xmbankonline-rect",
+    "label": "浙江农村信用社联合社",
+    "category": "bank",
+    "aliases": [
+      "浙江农村信用社联合社 (xmbankonline-rect)",
+      "xmbankonline-rect",
+      "浙江农村信用社联合社",
+      "浙江农村信用社联合社 (xmbankonline)",
+      "xmbankonline",
+      "bank-logo:xmbankonline"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:xynsh-rect",
+    "label": "新沂农商",
+    "category": "bank",
+    "aliases": [
+      "新沂农商 (xynsh-rect)",
+      "xynsh-rect",
+      "新沂农商",
+      "新沂农商 (xynsh)",
+      "xynsh",
+      "bank-logo:xynsh"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:yantaibank-rect",
+    "label": "烟台银行",
+    "category": "bank",
+    "aliases": [
+      "烟台银行 (yantaibank-rect)",
+      "yantaibank-rect",
+      "烟台银行",
+      "烟台银行 (yantaibank)",
+      "yantaibank",
+      "bank-logo:yantaibank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:z-bank-rect",
+    "label": "武汉众邦银行",
+    "category": "bank",
+    "aliases": [
+      "武汉众邦银行 (z-bank-rect)",
+      "z-bank-rect",
+      "武汉众邦银行",
+      "武汉众邦银行 (z-bank)",
+      "z-bank",
+      "bank-logo:z-bank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:zaozhuangbank-rect",
+    "label": "枣庄银行",
+    "category": "bank",
+    "aliases": [
+      "枣庄银行 (zaozhuangbank-rect)",
+      "zaozhuangbank-rect",
+      "枣庄银行",
+      "枣庄银行 (zaozhuangbank)",
+      "zaozhuangbank",
+      "bank-logo:zaozhuangbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:zgbank-rect",
+    "label": "自贡银行",
+    "category": "bank",
+    "aliases": [
+      "自贡银行 (zgbank-rect)",
+      "zgbank-rect",
+      "自贡银行",
+      "自贡银行 (zgbank)",
+      "zgbank",
+      "bank-logo:zgbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:zhnsb-rect",
+    "label": "珠海农商银行",
+    "category": "bank",
+    "aliases": [
+      "珠海农商银行 (zhnsb-rect)",
+      "zhnsb-rect",
+      "珠海农商银行",
+      "珠海农商银行 (zhnsb)",
+      "zhnsb",
+      "bank-logo:zhnsb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:zj96596-rect",
+    "label": "浙江农村信用社联合社",
+    "category": "bank",
+    "aliases": [
+      "浙江农村信用社联合社 (zj96596-rect)",
+      "zj96596-rect",
+      "浙江农村信用社联合社",
+      "浙江农村信用社联合社 (zj96596)",
+      "zj96596",
+      "bank-logo:zj96596"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:zjtlcb-rect",
+    "label": "泰隆银行",
+    "category": "bank",
+    "aliases": [
+      "泰隆银行 (zjtlcb-rect)",
+      "zjtlcb-rect",
+      "泰隆银行",
+      "泰隆银行 (zjtlcb)",
+      "zjtlcb",
+      "bank-logo:zjtlcb"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:zsebank-rect",
+    "label": "中山农商",
+    "category": "bank",
+    "aliases": [
+      "中山农商 (zsebank-rect)",
+      "zsebank-rect",
+      "中山农商",
+      "中山农商 (zsebank)",
+      "zsebank",
+      "bank-logo:zsebank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:zxbk-rect",
+    "label": "正信银行",
+    "category": "bank",
+    "aliases": [
+      "正信银行 (zxbk-rect)",
+      "zxbk-rect",
+      "正信银行",
+      "正信银行 (zxbk)",
+      "zxbk",
+      "bank-logo:zxbk"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:zybank-rect",
+    "label": "中原银行",
+    "category": "bank",
+    "aliases": [
+      "中原银行 (zybank-rect)",
+      "zybank-rect",
+      "中原银行",
+      "中原银行 (zybank)",
+      "zybank",
+      "bank-logo:zybank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bank-logo:zzbank-rect",
+    "label": "郑州银行",
+    "category": "bank",
+    "aliases": [
+      "郑州银行 (zzbank-rect)",
+      "zzbank-rect",
+      "郑州银行",
+      "郑州银行 (zzbank)",
+      "zzbank",
+      "bank-logo:zzbank"
+    ],
+    "kinds": [
+      "institution",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "banknote-down",
+    "label": "Money out",
+    "category": "generic",
+    "aliases": [
+      "支出",
+      "支出",
+      "出金"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "banknote-up",
+    "label": "Money in",
+    "category": "generic",
+    "aliases": [
+      "收入",
+      "收入",
+      "入金"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bitcoin",
+    "label": "Bitcoin",
+    "category": "generic",
+    "aliases": [
+      "比特币",
+      "比特幣",
+      "ビットコイン"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "bond",
+    "label": "Bond",
+    "category": "generic",
+    "aliases": [
+      "债券",
+      "債券",
+      "債券"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account",
+      "instrument"
+    ]
+  },
+  {
+    "iconKey": "brokerage",
+    "label": "Brokerage",
+    "category": "generic",
+    "aliases": [
+      "券商",
+      "券商",
+      "証券会社"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "brokerage-cash",
+    "label": "Broker cash",
+    "category": "generic",
+    "aliases": [
+      "券商现金",
+      "券商現金",
+      "証券口座の現金"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "building",
+    "label": "Building",
+    "category": "generic",
+    "aliases": [
+      "建筑",
+      "建築",
+      "建物"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "calendar",
+    "label": "Calendar",
+    "category": "generic",
+    "aliases": [
+      "日历",
+      "日曆",
+      "カレンダー"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "calendar-clock",
+    "label": "Schedule",
+    "category": "generic",
+    "aliases": [
+      "日程",
+      "日程",
+      "スケジュール"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "camera",
+    "label": "Camera",
+    "category": "generic",
+    "aliases": [
+      "相机",
+      "相機",
+      "カメラ"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "car",
+    "label": "Vehicle",
+    "category": "generic",
+    "aliases": [
+      "车辆",
+      "車輛",
+      "車両"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "card",
+    "label": "Card",
+    "category": "generic",
+    "aliases": [
+      "卡片",
+      "卡片",
+      "カード"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "cash",
+    "label": "Cash",
+    "category": "generic",
+    "aliases": [
+      "现金",
+      "現金",
+      "現金"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "chart",
+    "label": "Financial chart",
+    "category": "generic",
+    "aliases": [
+      "财务图表",
+      "財務圖表",
+      "財務チャート"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "circle-check",
+    "label": "Verified",
+    "category": "generic",
+    "aliases": [
+      "已确认",
+      "已確認",
+      "確認済み"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "circle-dollar",
+    "label": "Dollar coin",
+    "category": "generic",
+    "aliases": [
+      "美元硬币",
+      "美元硬幣",
+      "ドル硬貨"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "circle-percent",
+    "label": "Percentage",
+    "category": "generic",
+    "aliases": [
+      "百分率",
+      "百分率",
+      "割合"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "coins",
+    "label": "Coins",
+    "category": "generic",
+    "aliases": [
+      "硬币",
+      "硬幣",
+      "コイン"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account",
+      "instrument"
+    ]
+  },
+  {
+    "iconKey": "collectible",
+    "label": "Collectibles",
+    "category": "generic",
+    "aliases": [
+      "收藏品",
+      "收藏品",
+      "収集品"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account",
+      "instrument"
+    ]
+  },
+  {
+    "iconKey": "commercial-property",
+    "label": "Commercial property",
+    "category": "generic",
+    "aliases": [
+      "商业地产",
+      "商業地產",
+      "商業用不動産"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "computer",
+    "label": "Computer",
+    "category": "generic",
+    "aliases": [
+      "电脑",
+      "電腦",
+      "コンピューター"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "credit-card",
+    "label": "Credit card",
+    "category": "generic",
+    "aliases": [
+      "信用卡",
+      "信用卡",
+      "クレジットカード"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "crypto-logo:btc",
+    "label": "Bitcoin (BTC logo)",
+    "category": "generic",
+    "aliases": [
+      "比特币（BTC 标志）",
+      "比特幣（BTC 標誌）",
+      "ビットコイン（BTCロゴ）"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account",
+      "instrument"
+    ]
+  },
+  {
+    "iconKey": "crypto-logo:eth",
+    "label": "Ethereum (ETH logo)",
+    "category": "generic",
+    "aliases": [
+      "以太坊（ETH 标志）",
+      "以太坊（ETH 標誌）",
+      "イーサリアム（ETHロゴ）"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account",
+      "instrument"
+    ]
+  },
+  {
+    "iconKey": "crypto-logo:sol",
+    "label": "Solana (SOL logo)",
+    "category": "generic",
+    "aliases": [
+      "Solana（SOL 标志）",
+      "Solana（SOL 標誌）",
+      "ソラナ（SOLロゴ）"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account",
+      "instrument"
+    ]
+  },
+  {
+    "iconKey": "crypto-logo:usdc",
+    "label": "USD Coin (USDC logo)",
+    "category": "generic",
+    "aliases": [
+      "USD Coin（USDC 标志）",
+      "USD Coin（USDC 標誌）",
+      "USDコイン（USDCロゴ）"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account",
+      "instrument"
+    ]
+  },
+  {
+    "iconKey": "currency",
+    "label": "Currency",
+    "category": "generic",
+    "aliases": [
+      "货币",
+      "貨幣",
+      "通貨"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "digital-asset",
+    "label": "Digital assets",
+    "category": "generic",
+    "aliases": [
+      "数字资产",
+      "數位資產",
+      "デジタル資産"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "document",
+    "label": "Document",
+    "category": "generic",
+    "aliases": [
+      "文档",
+      "文件",
+      "書類"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "dollar",
+    "label": "US dollar",
+    "category": "generic",
+    "aliases": [
+      "美元",
+      "美元",
+      "米ドル"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "download",
+    "label": "Download",
+    "category": "generic",
+    "aliases": [
+      "下载",
+      "下載",
+      "ダウンロード"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "euro",
+    "label": "Euro",
+    "category": "generic",
+    "aliases": [
+      "欧元",
+      "歐元",
+      "ユーロ"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "file",
+    "label": "File",
+    "category": "generic",
+    "aliases": [
+      "文件",
+      "檔案",
+      "ファイル"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "folder",
+    "label": "Folder",
+    "category": "generic",
+    "aliases": [
+      "文件夹",
+      "資料夾",
+      "フォルダー"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "fund",
+    "label": "Fund / ETF",
+    "category": "generic",
+    "aliases": [
+      "基金 / ETF",
+      "基金 / ETF",
+      "投資信託・ETF"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account",
+      "instrument"
+    ]
+  },
+  {
+    "iconKey": "gem",
+    "label": "Collectible",
+    "category": "generic",
+    "aliases": [
+      "收藏品",
+      "收藏品",
+      "収集品"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account",
+      "instrument"
+    ]
+  },
+  {
+    "iconKey": "goal",
+    "label": "Financial goal",
+    "category": "generic",
+    "aliases": [
+      "财务目标",
+      "財務目標",
+      "資産形成の目標"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "grid",
+    "label": "Grid",
+    "category": "generic",
+    "aliases": [
+      "网格",
+      "網格",
+      "グリッド"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "history",
+    "label": "History",
+    "category": "generic",
+    "aliases": [
+      "历史",
+      "歷史",
+      "履歴"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "home",
+    "label": "Home",
+    "category": "generic",
+    "aliases": [
+      "家庭",
+      "家庭",
+      "ホーム"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "info",
+    "label": "Information",
+    "category": "generic",
+    "aliases": [
+      "信息",
+      "資訊",
+      "参考情報"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:alipay",
+    "label": "Alipay",
+    "category": "institution_brand",
+    "aliases": [
+      "支付宝",
+      "支付寶",
+      "支付寶",
+      "蚂蚁",
+      "螞蟻",
+      "Alipay Wallet"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:campus-card",
+    "label": "Campus Card",
+    "category": "institution_brand",
+    "aliases": [
+      "校园卡",
+      "校園卡",
+      "校園卡",
+      "学生卡",
+      "學生卡",
+      "校园一卡通",
+      "Campus ID",
+      "Student Card"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:commercial-insurance",
+    "label": "Commercial Insurance",
+    "category": "institution_brand",
+    "aliases": [
+      "商业保险",
+      "商業保險",
+      "商業保險",
+      "商保",
+      "保险公司",
+      "保險公司",
+      "Private Insurance",
+      "Insurer"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:cpf",
+    "label": "CPF Board",
+    "category": "institution_brand",
+    "aliases": [
+      "新加坡中央公积金局",
+      "新加坡中央公積金局",
+      "中央公積金局",
+      "中央公积金",
+      "公积金",
+      "公積金",
+      "Central Provident Fund",
+      "Singapore CPF",
+      "CPFB"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:crypto-exchange",
+    "label": "Crypto Exchange",
+    "category": "institution_brand",
+    "aliases": [
+      "加密货币交易所",
+      "加密貨幣交易所",
+      "加密貨幣交易所",
+      "数字资产交易所",
+      "數字資產交易所",
+      "Digital Asset Exchange"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:douyin",
+    "label": "Douyin Wallet",
+    "category": "institution_brand",
+    "aliases": [
+      "抖音钱包",
+      "抖音錢包",
+      "抖音錢包",
+      "抖音支付",
+      "Douyin Pay"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:ecny",
+    "label": "Digital Yuan (e-CNY)",
+    "category": "institution_brand",
+    "aliases": [
+      "数字人民币",
+      "數字人民幣",
+      "數字人民幣",
+      "数币",
+      "數幣",
+      "Digital Renminbi",
+      "eCNY",
+      "CBDC"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:employer-benefits",
+    "label": "Employer Benefits",
+    "category": "institution_brand",
+    "aliases": [
+      "雇主福利",
+      "僱主福利",
+      "僱主福利",
+      "员工福利",
+      "員工福利",
+      "Employee Benefits",
+      "Work Benefits"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:ez-link",
+    "label": "EZ-Link",
+    "category": "institution_brand",
+    "aliases": [
+      "EZ-Link",
+      "",
+      "EZLink",
+      "易通卡",
+      "Singapore Transit Card"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:gift-card",
+    "label": "Gift Card",
+    "category": "institution_brand",
+    "aliases": [
+      "礼品卡",
+      "禮品卡",
+      "禮品卡",
+      "礼卡",
+      "禮卡",
+      "Gift Voucher",
+      "Store Credit"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:grab",
+    "label": "GrabPay",
+    "category": "institution_brand",
+    "aliases": [
+      "GrabPay",
+      "",
+      "Grab Wallet",
+      "Grab"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:hardware-wallet",
+    "label": "Hardware Wallet",
+    "category": "institution_brand",
+    "aliases": [
+      "硬件钱包",
+      "硬體錢包",
+      "硬體錢包",
+      "硬件錢包",
+      "冷钱包",
+      "冷錢包",
+      "Cold Wallet",
+      "Cold Storage"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:housing-provident-fund",
+    "label": "Housing Provident Fund",
+    "category": "institution_brand",
+    "aliases": [
+      "住房公积金",
+      "住房公積金",
+      "住房公積金",
+      "公积金",
+      "公積金",
+      "公积金中心",
+      "公積金中心",
+      "住房公积金管理中心",
+      "HPF"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:jd",
+    "label": "JD Wallet",
+    "category": "institution_brand",
+    "aliases": [
+      "京东钱包",
+      "京東錢包",
+      "京東錢包",
+      "京东支付",
+      "京東支付",
+      "京东金融",
+      "JD Pay",
+      "JD.com"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:medical-insurance",
+    "label": "Medical Insurance",
+    "category": "institution_brand",
+    "aliases": [
+      "医保",
+      "醫保",
+      "醫保",
+      "医疗保险",
+      "醫療保險",
+      "医保局",
+      "医保账户",
+      "Health Insurance",
+      "Healthcare"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:meituan",
+    "label": "Meituan Wallet",
+    "category": "institution_brand",
+    "aliases": [
+      "美团钱包",
+      "美團錢包",
+      "美團錢包",
+      "美团支付",
+      "美團支付",
+      "Meituan Pay"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:monee",
+    "label": "Monee",
+    "category": "institution_brand",
+    "aliases": [
+      "Monee",
+      "",
+      "SeaMoney",
+      "Sea Group",
+      "Sea Limited"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:moomoo",
+    "label": "Moomoo",
+    "category": "institution_brand",
+    "aliases": [
+      "富途 moomoo",
+      "",
+      "富途",
+      "富途证券",
+      "富途證券",
+      "富途牛牛",
+      "moomoo SG",
+      "Moomoo Financial Singapore"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:nets",
+    "label": "NETS Stored Value",
+    "category": "institution_brand",
+    "aliases": [
+      "NETS 储值卡",
+      "NETS 儲值卡",
+      "NETS儲值卡",
+      "NETS FlashPay",
+      "NETS CashCard",
+      "NETS Prepaid"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:occupational-annuity",
+    "label": "Occupational Annuity",
+    "category": "institution_brand",
+    "aliases": [
+      "职业年金",
+      "職業年金",
+      "職業年金",
+      "企业年金",
+      "企業年金",
+      "Workplace Pension"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:okx",
+    "label": "OKX",
+    "category": "institution_brand",
+    "aliases": [
+      "OKX 欧易",
+      "OKX 歐易",
+      "欧易",
+      "歐易",
+      "OKEx",
+      "OKX SG"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:paylah",
+    "label": "DBS PayLah!",
+    "category": "institution_brand",
+    "aliases": [
+      "DBS PayLah!",
+      "",
+      "PayLah",
+      "星展",
+      "星展银行",
+      "星展銀行"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:personal-pension",
+    "label": "Personal Pension",
+    "category": "institution_brand",
+    "aliases": [
+      "个人养老金",
+      "個人養老金",
+      "個人養老金",
+      "养老",
+      "養老",
+      "个人退休金",
+      "Retirement Account",
+      "Individual Pension"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:pinduoduo",
+    "label": "Pinduoduo Wallet",
+    "category": "institution_brand",
+    "aliases": [
+      "多多钱包",
+      "多多錢包",
+      "多多錢包",
+      "拼多多",
+      "Duo Duo Wallet",
+      "PDD"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:qq",
+    "label": "QQ Wallet",
+    "category": "institution_brand",
+    "aliases": [
+      "QQ 钱包",
+      "QQ 錢包",
+      "QQ錢包",
+      "腾讯",
+      "騰訊",
+      "Tenpay"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:quickpass",
+    "label": "UnionPay QuickPass",
+    "category": "institution_brand",
+    "aliases": [
+      "云闪付",
+      "雲閃付",
+      "雲閃付",
+      "银联",
+      "銀聯",
+      "中国银联",
+      "中國銀聯",
+      "UnionPay",
+      "QuickPass",
+      "云闪付 App"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:revolut",
+    "label": "Revolut",
+    "category": "institution_brand",
+    "aliases": [
+      "Revolut",
+      "",
+      "Revolut Bank",
+      "汇款",
+      "匯款"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:self-custody",
+    "label": "Self-Custody Wallet",
+    "category": "institution_brand",
+    "aliases": [
+      "自托管钱包",
+      "自託管錢包",
+      "自托管",
+      "自託管",
+      "自托管錢包",
+      "非托管钱包",
+      "非託管錢包",
+      "Noncustodial",
+      "Non-Custodial",
+      "Web3 Wallet"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:sg-srs",
+    "label": "Singapore SRS",
+    "category": "institution_brand",
+    "aliases": [
+      "新加坡补充退休计划（SRS）",
+      "新加坡補充退休計劃（SRS）",
+      "补充退休计划",
+      "補充退休計劃",
+      "Supplementary Retirement Scheme",
+      "SRS"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:shopee",
+    "label": "ShopeePay",
+    "category": "institution_brand",
+    "aliases": [
+      "ShopeePay",
+      "",
+      "Shopee",
+      "虾皮支付",
+      "蝦皮支付",
+      "Shopee Wallet"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:simplygo",
+    "label": "SimplyGo",
+    "category": "institution_brand",
+    "aliases": [
+      "SimplyGo",
+      "",
+      "新加坡交通卡",
+      "Singapore Transit Card",
+      "Simply Go"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:social-security",
+    "label": "Social Security",
+    "category": "institution_brand",
+    "aliases": [
+      "社保",
+      "",
+      "社會保障",
+      "社会保险",
+      "社會保險",
+      "社保局",
+      "社保卡",
+      "Social Insurance"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:tax-authority",
+    "label": "Tax Authority",
+    "category": "institution_brand",
+    "aliases": [
+      "税务机关",
+      "稅務機關",
+      "稅務機關",
+      "税务局",
+      "稅務局",
+      "税务",
+      "稅務",
+      "Tax Office",
+      "Revenue Authority",
+      "IRAS"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:tiger",
+    "label": "Tiger Brokers",
+    "category": "institution_brand",
+    "aliases": [
+      "老虎证券",
+      "老虎證券",
+      "老虎",
+      "老虎證券",
+      "Tiger Trade",
+      "Tiger Brokers Singapore"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:transit-card",
+    "label": "Transit Card",
+    "category": "institution_brand",
+    "aliases": [
+      "交通卡",
+      "",
+      "公交卡",
+      "地铁卡",
+      "地鐵卡",
+      "公共交通卡",
+      "Bus Card",
+      "Metro Card"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:wechat-pay",
+    "label": "WeChat Pay",
+    "category": "institution_brand",
+    "aliases": [
+      "微信支付",
+      "",
+      "微信",
+      "微信钱包",
+      "微信錢包",
+      "财付通",
+      "財付通",
+      "Weixin Pay",
+      "Tenpay"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:wise",
+    "label": "Wise",
+    "category": "institution_brand",
+    "aliases": [
+      "Wise",
+      "",
+      "TransferWise",
+      "汇款",
+      "匯款"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:youtrip",
+    "label": "YouTrip",
+    "category": "institution_brand",
+    "aliases": [
+      "YouTrip",
+      "",
+      "YouTrip Wallet",
+      "You Technologies"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "institution-logo:za",
+    "label": "ZA Bank",
+    "category": "institution_brand",
+    "aliases": [
+      "众安银行",
+      "眾安銀行",
+      "眾安銀行",
+      "众安",
+      "ZA"
+    ],
+    "kinds": [
+      "institution"
+    ]
+  },
+  {
+    "iconKey": "insurance",
+    "label": "Insurance",
+    "category": "generic",
+    "aliases": [
+      "保险",
+      "保險",
+      "保険"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "investment",
+    "label": "Investment",
+    "category": "generic",
+    "aliases": [
+      "投资",
+      "投資",
+      "投資"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account",
+      "instrument"
+    ]
+  },
+  {
+    "iconKey": "land",
+    "label": "Land",
+    "category": "generic",
+    "aliases": [
+      "土地",
+      "土地",
+      "土地"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "landmark",
+    "label": "Government building",
+    "category": "generic",
+    "aliases": [
+      "政府建筑",
+      "政府建築",
+      "庁舎"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "lending",
+    "label": "Lending",
+    "category": "generic",
+    "aliases": [
+      "借贷",
+      "借貸",
+      "貸付"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "liability",
+    "label": "Liability",
+    "category": "generic",
+    "aliases": [
+      "负债",
+      "負債",
+      "負債"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "list",
+    "label": "List",
+    "category": "generic",
+    "aliases": [
+      "列表",
+      "清單",
+      "リスト"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "mail",
+    "label": "Mail",
+    "category": "generic",
+    "aliases": [
+      "邮件",
+      "郵件",
+      "メール"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "market",
+    "label": "Market",
+    "category": "generic",
+    "aliases": [
+      "市场",
+      "市場",
+      "市場"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account",
+      "instrument"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-01",
+    "label": "Avatar 01",
+    "category": "avatar",
+    "aliases": [
+      "头像 01",
+      "頭像 01"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-02",
+    "label": "Avatar 02",
+    "category": "avatar",
+    "aliases": [
+      "头像 02",
+      "頭像 02"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-03",
+    "label": "Avatar 03",
+    "category": "avatar",
+    "aliases": [
+      "头像 03",
+      "頭像 03"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-04",
+    "label": "Avatar 04",
+    "category": "avatar",
+    "aliases": [
+      "头像 04",
+      "頭像 04"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-05",
+    "label": "Avatar 05",
+    "category": "avatar",
+    "aliases": [
+      "头像 05",
+      "頭像 05"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-06",
+    "label": "Avatar 06",
+    "category": "avatar",
+    "aliases": [
+      "头像 06",
+      "頭像 06"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-07",
+    "label": "Avatar 07",
+    "category": "avatar",
+    "aliases": [
+      "头像 07",
+      "頭像 07"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-08",
+    "label": "Avatar 08",
+    "category": "avatar",
+    "aliases": [
+      "头像 08",
+      "頭像 08"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-09",
+    "label": "Avatar 09",
+    "category": "avatar",
+    "aliases": [
+      "头像 09",
+      "頭像 09"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-10",
+    "label": "Avatar 10",
+    "category": "avatar",
+    "aliases": [
+      "头像 10",
+      "頭像 10"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-11",
+    "label": "Avatar 11",
+    "category": "avatar",
+    "aliases": [
+      "头像 11",
+      "頭像 11"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-12",
+    "label": "Avatar 12",
+    "category": "avatar",
+    "aliases": [
+      "头像 12",
+      "頭像 12"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-13",
+    "label": "Avatar 13",
+    "category": "avatar",
+    "aliases": [
+      "头像 13",
+      "頭像 13"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-14",
+    "label": "Avatar 14",
+    "category": "avatar",
+    "aliases": [
+      "头像 14",
+      "頭像 14"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-15",
+    "label": "Avatar 15",
+    "category": "avatar",
+    "aliases": [
+      "头像 15",
+      "頭像 15"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-16",
+    "label": "Avatar 16",
+    "category": "avatar",
+    "aliases": [
+      "头像 16",
+      "頭像 16"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-17",
+    "label": "Avatar 17",
+    "category": "avatar",
+    "aliases": [
+      "头像 17",
+      "頭像 17"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-18",
+    "label": "Avatar 18",
+    "category": "avatar",
+    "aliases": [
+      "头像 18",
+      "頭像 18"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-19",
+    "label": "Avatar 19",
+    "category": "avatar",
+    "aliases": [
+      "头像 19",
+      "頭像 19"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-20",
+    "label": "Avatar 20",
+    "category": "avatar",
+    "aliases": [
+      "头像 20",
+      "頭像 20"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-21",
+    "label": "Avatar 21",
+    "category": "avatar",
+    "aliases": [
+      "头像 21",
+      "頭像 21"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-22",
+    "label": "Avatar 22",
+    "category": "avatar",
+    "aliases": [
+      "头像 22",
+      "頭像 22"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-23",
+    "label": "Avatar 23",
+    "category": "avatar",
+    "aliases": [
+      "头像 23",
+      "頭像 23"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "member-avatar-24",
+    "label": "Avatar 24",
+    "category": "avatar",
+    "aliases": [
+      "头像 24",
+      "頭像 24"
+    ],
+    "kinds": [
+      "member"
+    ]
+  },
+  {
+    "iconKey": "money",
+    "label": "Money",
+    "category": "generic",
+    "aliases": [
+      "金钱",
+      "金錢",
+      "お金"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "pension",
+    "label": "Pension",
+    "category": "generic",
+    "aliases": [
+      "养老金",
+      "退休金",
+      "年金"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "percent",
+    "label": "Percent",
+    "category": "generic",
+    "aliases": [
+      "百分比",
+      "百分比",
+      "パーセント"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "pie-chart",
+    "label": "Portfolio allocation",
+    "category": "generic",
+    "aliases": [
+      "资产配置",
+      "資產配置",
+      "ポートフォリオの配分"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "property",
+    "label": "Property",
+    "category": "generic",
+    "aliases": [
+      "房产",
+      "房產",
+      "財産"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account",
+      "instrument"
+    ]
+  },
+  {
+    "iconKey": "receipt",
+    "label": "Receipt",
+    "category": "generic",
+    "aliases": [
+      "收据",
+      "收據",
+      "領収書"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "receivable",
+    "label": "Receivable",
+    "category": "generic",
+    "aliases": [
+      "应收款",
+      "應收款",
+      "未収金"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "retirement",
+    "label": "Retirement",
+    "category": "generic",
+    "aliases": [
+      "退休",
+      "退休",
+      "退職"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "savings",
+    "label": "Savings",
+    "category": "generic",
+    "aliases": [
+      "储蓄",
+      "儲蓄",
+      "貯蓄"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "search",
+    "label": "Search icons",
+    "category": "generic",
+    "aliases": [
+      "搜索图标",
+      "搜尋圖示",
+      "アイコンを検索"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "settings",
+    "label": "Settings",
+    "category": "generic",
+    "aliases": [
+      "设置",
+      "設定",
+      "設定"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "shield",
+    "label": "Protection",
+    "category": "generic",
+    "aliases": [
+      "保障",
+      "保障",
+      "保護"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "shield-plus",
+    "label": "Extended protection",
+    "category": "generic",
+    "aliases": [
+      "增强保障",
+      "加強保障",
+      "拡張保護"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "stock",
+    "label": "Stocks",
+    "category": "generic",
+    "aliases": [
+      "股票",
+      "股票",
+      "株式"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account",
+      "instrument"
+    ]
+  },
+  {
+    "iconKey": "storage",
+    "label": "Database",
+    "category": "generic",
+    "aliases": [
+      "数据库",
+      "資料庫",
+      "データベース"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "term-deposit",
+    "label": "Term deposit",
+    "category": "generic",
+    "aliases": [
+      "定期存款",
+      "定期存款",
+      "定期預金"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "trending-up",
+    "label": "Growth",
+    "category": "generic",
+    "aliases": [
+      "增长趋势",
+      "增長趨勢",
+      "成長"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "upload",
+    "label": "Upload",
+    "category": "generic",
+    "aliases": [
+      "上传",
+      "上傳",
+      "アップロード"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "user",
+    "label": "Member",
+    "category": "generic",
+    "aliases": [
+      "成员",
+      "成員",
+      "メンバー"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "vault",
+    "label": "Vault",
+    "category": "generic",
+    "aliases": [
+      "金库",
+      "金庫",
+      "保管庫"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "visibility",
+    "label": "Visibility",
+    "category": "generic",
+    "aliases": [
+      "可见性",
+      "可見性",
+      "表示"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "wallet",
+    "label": "Wallet",
+    "category": "generic",
+    "aliases": [
+      "钱包",
+      "錢包",
+      "財布"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "wallet-cards",
+    "label": "Wallet cards",
+    "category": "generic",
+    "aliases": [
+      "钱包卡片",
+      "錢包卡片",
+      "ウォレットカード"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "warning",
+    "label": "Warning",
+    "category": "generic",
+    "aliases": [
+      "警告",
+      "警告",
+      "警告"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  },
+  {
+    "iconKey": "yen",
+    "label": "Japanese yen",
+    "category": "generic",
+    "aliases": [
+      "日元",
+      "日圓",
+      "日本円"
+    ],
+    "kinds": [
+      "member",
+      "institution",
+      "group",
+      "account"
+    ]
+  }
+]

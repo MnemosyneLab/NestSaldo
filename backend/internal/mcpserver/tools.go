@@ -200,6 +200,9 @@ func (s *Service) buildToolSet(mode string, external bool) *toolSet {
 		}
 		return map[string]any{"instanceId": instanceID, "mode": mode, "now": time.Now().UTC().Format(time.RFC3339), "household": household.Household, "directories": []string{"list_members", "list_institutions", "list_groups", "list_accounts"}, "historyOrigin": origin, "capabilities": agentcapability.Features(server.Definitions())}, nil
 	})
+	readTool(server, "list_icon_choices", "List selectable icon keys for one entity kind. Search key, label or aliases; page with get_read_page. Choose only with user authorization and read back full entity details.", func(ctx context.Context, in IconChoicesInput) (any, error) {
+		return s.listIconChoices(ctx, generation, in)
+	})
 	readTool(server, "get_catalog", "Read business vocabulary when creating entities or selecting unknown enum values. Reuse within the same App contract; not a prerequisite for reads.", func(context.Context, Empty) (any, error) { return catalog.NewService().Catalog(), nil })
 	readTool(server, "get_operation", "Read a durable receipt by operation UUID. unknown requires checking actual data; receipts describe past execution, not current state.", func(_ context.Context, in IDInput) (any, error) { return s.GetOperation(in.ID) })
 	readTool(server, "list_members", "List or search household members. The bounded read contract provides stable frozen pages (default 25/max 100); get_read_item with section=members and id retains complete metadata/notes.", func(ctx context.Context, in ListInput) (any, error) {
