@@ -648,6 +648,9 @@ struct WealthHistoryScreen: View {
                         let shares = item.shareChangePp.map { strings.history("percentagePoints", $0) }
                         categoryButton(name: name, key: item.key, role: item.role, detail: strings.history("twoValues", before, after),
                                        secondary: [change, shares].compactMap { $0 }.joined(separator: " · "))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .interactiveRow(cornerRadius: 6)
                             .alternatingDataRow(index)
                     }
                 } else {
@@ -657,7 +660,7 @@ struct WealthHistoryScreen: View {
                         Text(strings.history("compositionPartial")).foregroundStyle(.secondary).font(.callout)
                     }
                     if allocations.isEmpty { noComposition }
-                    AlternatingRows(allocations) { allocation in
+                    AlternatingRows(allocations, interactive: true) { allocation in
                         categoryButton(name: categoryName(allocation.key), key: allocation.key, role: "asset",
                                        detail: formatted(allocation.amount, currency: day.currency),
                                        secondary: MoneyText.percentage(allocation.share, strings: strings))
@@ -754,7 +757,8 @@ struct WealthHistoryScreen: View {
                             } else {
                                 HStack(spacing: 7) {
                                     FullWidthDisclosureHeader(isExpanded: expanded,
-                                                              accessibilityID: "history-expand-" + account.accountId) {
+                                                              accessibilityID: "history-expand-" + account.accountId,
+                                                              showsHover: false) {
                                         accountRowLabel(account, result: result, child: false)
                                     }
                                     Button {
@@ -772,9 +776,11 @@ struct WealthHistoryScreen: View {
                                 }
                             }
                         }
+                        .padding(.horizontal, 4)
+                        .interactiveRow(cornerRadius: 6)
                         .alternatingDataRow(index)
                         if !members.isEmpty, expanded.wrappedValue {
-                            AlternatingRows(members) { row in
+                            AlternatingRows(members, interactive: true) { row in
                                 accountRow(row, result: result, child: true).padding(.leading, 35)
                             }
                         }
@@ -792,7 +798,7 @@ struct WealthHistoryScreen: View {
         } label: {
             HStack(spacing: 7) {
                 accountRowLabel(row, result: result, child: child)
-                    .padding(.leading, child ? 0 : FullWidthDisclosureStyle.labelInset)
+                    .padding(.leading, child ? 0 : FullWidthDisclosureStyle.labelInset + 6)
                 Image(systemName: "info.circle").font(.callout).foregroundStyle(.secondary)
                     .frame(width: 26)
                     .accessibilityHidden(true)

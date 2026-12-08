@@ -865,7 +865,7 @@ struct InvestmentsScreen: View {
                 } else if let activity {
                     if activity.isEmpty { Text(strings.investment("noActivity")).foregroundStyle(.secondary) }
                     VStack(spacing: 2) {
-                        AlternatingRows(activity) { item in
+                        AlternatingRows(activity, interactive: true) { item in
                             Button { openLedger(instrumentID, item.id) } label: {
                                 let presentation = LedgerActivityPresentation(activity: item, names: LedgerActivityNames(options), strings: strings)
                                 HStack(spacing: 8) {
@@ -878,7 +878,6 @@ struct InvestmentsScreen: View {
                                         }
                                     }
                                 }
-                                .interactiveRow(cornerRadius: 7)
                                 .contentShape(.rect)
                             }
                             .buttonStyle(.plain)

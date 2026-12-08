@@ -318,18 +318,61 @@ extension View {
     func themedSelection(_ selected: Bool, cornerRadius: CGFloat = 6) -> some View {
         modifier(ThemedSelection(selected: selected, cornerRadius: cornerRadius))
     }
+
+    func interactiveRow(cornerRadius: CGFloat = 8, enabled: Bool = true) -> some View {
+        modifier(InteractiveRowHover(cornerRadius: cornerRadius, enabled: enabled))
+    }
+}
+
+private struct InteractiveRowHover: ViewModifier {
+    let cornerRadius: CGFloat
+    let enabled: Bool
+    @State private var hovering = false
+    @Environment(\.themePalette) private var palette
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            content
+                .background {
+                    shape.fill(hovering && isEnabled ? palette.rowHover : .clear)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                .contentShape(shape)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovering)
+                .onHover { hovering = $0 }
+        } else {
+            content
+        }
+    }
 }
 
 /// Keep custom data lists in step with the alternating rows of a native macOS table.
 struct AlternatingRows<Data: RandomAccessCollection, Row: View>: View where Data.Element: Identifiable {
     let data: Data
     let isSelected: (Data.Element) -> Bool
+    let isInteractive: (Data.Element) -> Bool
     let row: (Data.Element) -> Row
 
     init(_ data: Data, isSelected: @escaping (Data.Element) -> Bool = { _ in false },
+         interactive: Bool = false,
          @ViewBuilder row: @escaping (Data.Element) -> Row) {
         self.data = data
         self.isSelected = isSelected
+        self.isInteractive = { _ in interactive }
+        self.row = row
+    }
+
+    init(_ data: Data, isSelected: @escaping (Data.Element) -> Bool = { _ in false },
+         isInteractive: @escaping (Data.Element) -> Bool,
+         @ViewBuilder row: @escaping (Data.Element) -> Row) {
+        self.data = data
+        self.isSelected = isSelected
+        self.isInteractive = isInteractive
         self.row = row
     }
 
@@ -339,7 +382,8 @@ struct AlternatingRows<Data: RandomAccessCollection, Row: View>: View where Data
                 .padding(.horizontal, 5)
                 .padding(.vertical, 2)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .themedSelection(isSelected(element))
+                .themedSelection(isSelected(element), cornerRadius: 6)
+                .interactiveRow(cornerRadius: 6, enabled: isInteractive(element))
                 .alternatingDataRow(index)
         }
     }

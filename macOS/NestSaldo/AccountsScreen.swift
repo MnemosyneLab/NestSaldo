@@ -780,7 +780,7 @@ struct AccountsScreen: View {
                 VStack(alignment: .leading, spacing: 9) {
                     Text(strings.account("positions")).font(.headline)
                     VStack(spacing: 2) {
-                        AlternatingRows(positions) { row in
+                        AlternatingRows(positions, interactive: true) { row in
                             Button {
                                 openInstrument(row.instrumentId)
                             } label: {
@@ -796,7 +796,6 @@ struct AccountsScreen: View {
                                         .help(row.amounts.currentValue?.exactDescription ?? strings.text(.unavailable))
                                     Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                                 }
-                                .interactiveRow(cornerRadius: 7)
                                 .contentShape(.rect)
                             }
                             .buttonStyle(.plain)

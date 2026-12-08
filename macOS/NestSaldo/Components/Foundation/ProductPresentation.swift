@@ -39,6 +39,7 @@ extension View {
 struct FullWidthDisclosureHeader<Label: View>: View {
     @Binding var isExpanded: Bool
     var accessibilityID = ""
+    var showsHover = true
     @ViewBuilder let label: () -> Label
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -60,7 +61,7 @@ struct FullWidthDisclosureHeader<Label: View>: View {
             }
             .padding(.horizontal, 6)
             .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-            .interactiveRow(cornerRadius: 7)
+            .interactiveRow(cornerRadius: 7, enabled: showsHover)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -219,32 +220,6 @@ struct StatusBadge: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
-    }
-}
-
-private struct InteractiveRowHover: ViewModifier {
-    let cornerRadius: CGFloat
-    @State private var hovering = false
-    @Environment(\.themePalette) private var palette
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        content
-            .background {
-                shape.fill(hovering && isEnabled ? palette.rowHover : .clear)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovering)
-            .onHover { hovering = $0 }
-    }
-}
-
-extension View {
-    func interactiveRow(cornerRadius: CGFloat = 8) -> some View {
-        modifier(InteractiveRowHover(cornerRadius: cornerRadius))
     }
 }
 

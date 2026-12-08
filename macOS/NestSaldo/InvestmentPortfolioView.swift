@@ -132,7 +132,7 @@ struct InvestmentPortfolioView: View {
                     Text(strings.investment("portfolio.noAccounts")).foregroundStyle(.secondary)
                 } else {
                     VStack(spacing: 2) {
-                        AlternatingRows(accounts) { row in
+                        AlternatingRows(accounts, interactive: true) { row in
                             Button { openAccount(row.id) } label: {
                                 HStack(alignment: .top, spacing: 9) {
                                     EntityIcon(artwork: DirectoryIcons.accountArtwork(row.displayIconKey, type: row.account.accountType,
@@ -155,7 +155,7 @@ struct InvestmentPortfolioView: View {
                                     }
                                     Image(systemName: "chevron.right").foregroundStyle(.secondary)
                                 }
-                                .padding(.vertical, 4).interactiveRow(cornerRadius: 8).contentShape(Rectangle())
+                                .padding(.vertical, 4).contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("investment-portfolio-account-" + row.id)

@@ -801,7 +801,7 @@ struct OverviewScreen: View {
                     Text(strings.text(.compositionEmpty)).foregroundStyle(.secondary)
                 }
                 VStack(spacing: 2) {
-                    AlternatingRows(items) { item in
+                    AlternatingRows(items, isInteractive: { dimension.filter($0.key) != nil }) { item in
                         let label = breakdownLabel(item, dimension: dimension)
                         let artwork = dimension.artwork(for: item)
                         let color = palette.donutSeries(seriesIndices[item.id, default: 0])
@@ -813,7 +813,7 @@ struct OverviewScreen: View {
                                                bar: bar, hasLink: filter != nil)
                         if let filter {
                             Button { openAccounts(filter) } label: {
-                                row.interactiveRow(cornerRadius: 8)
+                                row
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("overview-breakdown-\(item.id)")
@@ -910,7 +910,7 @@ struct OverviewScreen: View {
                             .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                             .accessibilityAddTraits(.isHeader)
                         VStack(spacing: 2) {
-                            AlternatingRows(day.activities) { item in
+                            AlternatingRows(day.activities, interactive: true) { item in
                                 let presentation = LedgerActivityPresentation(activity: item, names: names, strings: strings)
                                 Button {
                                     openLedger(item.id, item.effectiveLocalDate, overview.valuationTimezone)
@@ -931,7 +931,6 @@ struct OverviewScreen: View {
                                         }
                                     }
                                     .padding(.vertical, 4)
-                                    .interactiveRow(cornerRadius: 7)
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)

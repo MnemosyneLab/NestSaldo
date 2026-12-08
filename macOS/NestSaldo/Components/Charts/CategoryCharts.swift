@@ -158,15 +158,20 @@ struct CategoryDonutChart: View {
             if plot.slices.isEmpty {
                 ContentUnavailableView(strings.catalog("catalog.charts.noSlices"), systemImage: "chart.pie")
             } else if usesSideBySide {
-                HStack(alignment: .center, spacing: 24) {
+                let donutSize: CGFloat = 204
+                let maxLegend = max(180, containerWidth - donutSize - 24)
+                let legendWidth = min(maxLegend, min(340, max(240, containerWidth * 0.40)))
+                let remaining = max(0, containerWidth - donutSize - legendWidth)
+                let spacing = min(64, max(24, remaining * 0.22))
+                HStack(alignment: .center, spacing: spacing) {
                     sectors(plot.slices)
-                        .frame(width: 204, height: 204)
+                        .frame(width: donutSize, height: donutSize)
                     VStack(alignment: .leading, spacing: 6) {
                         sideBySideLegend(plot.slices)
                     }
-                    .frame(maxWidth: 300, alignment: .leading)
-                    Spacer(minLength: 0)
+                    .frame(width: legendWidth, alignment: .leading)
                 }
+                .frame(maxWidth: .infinity, alignment: .center)
             } else {
                 sectors(plot.slices)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 168), spacing: 16, alignment: .topLeading)],

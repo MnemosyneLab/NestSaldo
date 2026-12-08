@@ -113,7 +113,7 @@ struct InstrumentCatalogView<Actions: View>: View {
                                     Text(group.title).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
                                 }
                                 VStack(spacing: 2) {
-                                    AlternatingRows(group.items, isSelected: { $0.id == selectedID }) { item in
+                                    AlternatingRows(group.items, isSelected: { $0.id == selectedID }, interactive: true) { item in
                                         HStack(spacing: 8) {
                                             Button { open(item.id) } label: {
                                                 HStack(spacing: 10) {
@@ -141,9 +141,8 @@ struct InstrumentCatalogView<Actions: View>: View {
                                             .accessibilityIdentifier("instrument-catalog-row")
                                             actions(item)
                                         }
-                                        .padding(.horizontal, 6)
+                                        .padding(.horizontal, 2)
                                         .padding(.vertical, 6)
-                                        .interactiveRow(cornerRadius: 7)
                                     }
                                 }
                             }

@@ -27,6 +27,8 @@ struct ReconciliationWorkbench: View {
     }
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.themePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var summary: ReconciliationSummary?
     @State private var session: ReconciliationSession?
     @State private var accountChoices: [String: ReconciliationAccountChoice] = [:]
@@ -50,6 +52,7 @@ struct ReconciliationWorkbench: View {
     @State private var ledgerOptions: LedgerFormContext?
     @State private var accountPickerOpen = false
     @State private var reveal: ChecklistDestination?
+    @State private var expandedAttempts: Set<String> = []
     @FocusState private var focus: WorkspaceFocus?
     @AccessibilityFocusState(for: .voiceOver) private var spokenFocus: WorkspaceFocus?
 
@@ -386,23 +389,26 @@ struct ReconciliationWorkbench: View {
     }
 
     private func sessionRows(_ sessions: [ReconciliationSession]) -> some View {
-        AlternatingRows(sessions) { value in
-            Button {
-                show(value.id)
-            } label: {
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text(strings.reconciliation(value.displayStatusKey))
-                        Text(strings.accountDate(value.completedAt ?? value.startedAt))
-                            .font(.caption).foregroundStyle(.secondary)
+        VStack(spacing: 2) {
+            AlternatingRows(sessions, interactive: true) { value in
+                Button {
+                    show(value.id)
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(strings.reconciliation(value.displayStatusKey))
+                            Text(strings.accountDate(value.completedAt ?? value.startedAt))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(.secondary)
                     }
-                    Spacer()
-                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("account-reconciliation-session-" + value.id)
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("account-reconciliation-session-" + value.id)
-            Divider()
         }
     }
 
@@ -451,8 +457,10 @@ struct ReconciliationWorkbench: View {
                             VStack(alignment: .leading, spacing: 9) {
                                 Text(strings.reconciliation("group." + group.rawValue))
                                     .font(.headline).accessibilityAddTraits(.isHeader)
-                                AlternatingRows(items) { item in
-                                    itemRow(item, ledgerDate: ledgerDate).id(item.id)
+                                VStack(spacing: 3) {
+                                    AlternatingRows(items) { item in
+                                        itemRow(item, ledgerDate: ledgerDate).id(item.id)
+                                    }
                                 }
                             }
                         }
@@ -510,37 +518,15 @@ struct ReconciliationWorkbench: View {
     }
 
     private func itemRow(_ item: ReconciliationItem, ledgerDate: String?) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Divider()
-            HStack {
-                Text(itemLabel(item)).font(.subheadline.weight(.semibold))
-                Spacer()
-                Text(strings.reconciliation(item.recheckRequired ? "checkAgain" : "outcome." + item.outcome))
-                    .font(.caption).foregroundStyle(.secondary)
+        let attempts = item.attempts ?? []
+        return VStack(alignment: .leading, spacing: 5) {
+            itemPrimaryLine(item)
+            itemMetaLine(item, hasAttempts: !attempts.isEmpty)
+            if !item.note.isEmpty {
+                Text(item.note).font(.caption).foregroundStyle(.secondary)
             }
-            if item.kind == "scope" {
-                Text(strings.reconciliation("scopeHelp")).font(.caption).foregroundStyle(.secondary)
-            } else if item.kind != "removed" {
-                LabeledContent(strings.reconciliation(ledgerValueKey(item)),
-                               value: display(item.value, item: item))
-                    .monospacedDigit()
-            }
-            if let cost = item.cost, let currency = item.currency {
-                LabeledContent(strings.reconciliation("unitCost"), value: MoneyText.audit(Money(amount: cost, currency: currency), strings: strings))
-                    .monospacedDigit()
-            }
-            if !item.note.isEmpty { Text(item.note).font(.callout) }
-            if !item.source.asOfDate.isEmpty {
-                Text([strings.civilDate(item.source.asOfDate), item.source.asOfTime ?? "",
-                      item.source.timezone ?? "", item.source.reference].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            if let reference = item.referenceValue, !reference.isEmpty {
-                LabeledContent(strings.reconciliation(referenceValueKey(item)), value: display(reference, item: item))
-            }
-            if item.archivedNonzero == true {
-                Label(strings.reconciliation("coverage"), systemImage: "archivebox")
-                    .font(.caption).foregroundStyle(.secondary)
+            if !attempts.isEmpty, expandedAttempts.contains(item.id) {
+                itemAttemptsList(attempts, item: item)
             }
             if active {
                 HStack {
@@ -556,21 +542,171 @@ struct ReconciliationWorkbench: View {
                         .accessibilityIdentifier("account-reconciliation-check-" + item.id)
                     differenceMenu(item)
                 }
-            }
-            if let attempts = item.attempts, !attempts.isEmpty {
-                DisclosureGroup(strings.reconciliation("attempts")) {
-                    ForEach(Array(attempts.enumerated().reversed()), id: \.offset) { _, attempt in
-                        let evidence = [strings.accountDate(attempt.checkedAt), strings.reconciliation("outcome." + attempt.outcome),
-                                        attempt.source.asOfDate.isEmpty ? "" : strings.civilDate(attempt.source.asOfDate),
-                                        attempt.source.asOfTime ?? "", attempt.source.timezone ?? "", attempt.source.reference,
-                                        item.kind == "scope" ? "" : attempt.value.map { display($0, item: item) } ?? "",
-                                        attempt.note]
-                        Text(evidence.filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption)
-                    }
-                }
-                .disclosureIdentifier("account-reconciliation-attempts-" + item.id)
+                .controlSize(.small)
             }
         }
+        .padding(.horizontal, 5)
+        .padding(.vertical, 5)
+    }
+
+    private func itemPrimaryLine(_ item: ReconciliationItem) -> some View {
+        let hasPrimaryValue = item.kind != "scope" && item.kind != "removed"
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(itemLabel(item))
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 10)
+                if hasPrimaryValue {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(strings.reconciliation(ledgerValueKey(item)))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(display(item.value, item: item))
+                            .font(.callout.weight(.medium))
+                            .monospacedDigit()
+                    }
+                }
+                itemOutcomeBadge(item)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(itemLabel(item))
+                        .font(.subheadline.weight(.semibold))
+                    Spacer(minLength: 8)
+                    itemOutcomeBadge(item)
+                }
+                if hasPrimaryValue {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(strings.reconciliation(ledgerValueKey(item)))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(display(item.value, item: item))
+                            .font(.callout.weight(.medium))
+                            .monospacedDigit()
+                    }
+                }
+            }
+        }
+    }
+
+    private func itemOutcomeBadge(_ item: ReconciliationItem) -> some View {
+        let label = strings.reconciliation(item.recheckRequired ? "checkAgain" : "outcome." + item.outcome)
+        let tone: ProductTone = if item.recheckRequired {
+            .warning
+        } else {
+            switch item.outcome {
+            case "confirmed": .success
+            case "unresolved": .loss
+            default: .neutral
+            }
+        }
+        let symbol = if item.recheckRequired {
+            "arrow.clockwise.circle"
+        } else {
+            switch item.outcome {
+            case "confirmed": "checkmark.circle.fill"
+            case "unresolved": "exclamationmark.circle.fill"
+            case "skipped": "minus.circle"
+            default: "circle"
+            }
+        }
+        return HStack(spacing: 4) {
+            Image(systemName: symbol)
+                .font(.caption2)
+                .accessibilityHidden(true)
+            Text(label)
+                .font(.caption.weight(.medium))
+        }
+        .foregroundStyle(palette.textTone(tone))
+        .fixedSize()
+    }
+
+    @ViewBuilder
+    private func itemMetaLine(_ item: ReconciliationItem, hasAttempts: Bool) -> some View {
+        let metaParts = itemMetaParts(item)
+        if !metaParts.isEmpty || item.archivedNonzero == true || hasAttempts {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if !metaParts.isEmpty {
+                        Text(metaParts.joined(separator: " · "))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                    if item.archivedNonzero == true {
+                        Label(strings.reconciliation("coverage"), systemImage: "archivebox")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 8)
+                if hasAttempts {
+                    let isExpanded = expandedAttempts.contains(item.id)
+                    Button {
+                        if isExpanded {
+                            expandedAttempts.remove(item.id)
+                        } else {
+                            expandedAttempts.insert(item.id)
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.forward")
+                                .font(.caption2.weight(.semibold))
+                                .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                                .animation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0), value: isExpanded)
+                                .accessibilityHidden(true)
+                            Text(strings.reconciliation("attempts"))
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isExpanded ? .isSelected : [])
+                    .accessibilityIdentifier("account-reconciliation-attempts-" + item.id)
+                }
+            }
+        }
+    }
+
+    private func itemMetaParts(_ item: ReconciliationItem) -> [String] {
+        var parts: [String] = []
+        if item.kind == "scope" {
+            parts.append(strings.reconciliation("scopeHelp"))
+        }
+        if let cost = item.cost, let currency = item.currency {
+            parts.append("\(strings.reconciliation("unitCost")) \(MoneyText.audit(Money(amount: cost, currency: currency), strings: strings))")
+        }
+        if let reference = item.referenceValue, !reference.isEmpty {
+            parts.append("\(strings.reconciliation(referenceValueKey(item))) \(display(reference, item: item))")
+        }
+        if !item.source.asOfDate.isEmpty {
+            let source = [strings.civilDate(item.source.asOfDate), item.source.asOfTime ?? "",
+                          item.source.timezone ?? "", item.source.reference]
+                .filter { !$0.isEmpty }
+                .joined(separator: " · ")
+            if !source.isEmpty { parts.append(source) }
+        }
+        return parts
+    }
+
+    private func itemAttemptsList(_ attempts: [ReconciliationItem.Attempt], item: ReconciliationItem) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(Array(attempts.enumerated().reversed()), id: \.offset) { _, attempt in
+                let evidence = [strings.accountDate(attempt.checkedAt), strings.reconciliation("outcome." + attempt.outcome),
+                                attempt.source.asOfDate.isEmpty ? "" : strings.civilDate(attempt.source.asOfDate),
+                                attempt.source.asOfTime ?? "", attempt.source.timezone ?? "", attempt.source.reference,
+                                item.kind == "scope" ? "" : attempt.value.map { display($0, item: item) } ?? "",
+                                attempt.note]
+                Text(evidence.filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+        }
+        .padding(.leading, 8)
+        .padding(.top, 2)
     }
 
     private func differenceMenu(_ item: ReconciliationItem) -> some View {
