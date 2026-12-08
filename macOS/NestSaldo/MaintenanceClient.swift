@@ -322,6 +322,35 @@ enum MaintenanceClient {
     }
 }
 
+enum MarketProgressPolling {
+    @MainActor
+    static func run<Value>(
+        read: () async throws -> Value,
+        pause: (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        update: (Result<Value, any Error>) -> Bool
+    ) async {
+        let backoff: [Duration] = [.milliseconds(450), .milliseconds(900), .milliseconds(1800)]
+        var failures = 0
+        while !Task.isCancelled {
+            let delay: Duration
+            do {
+                let value = try await read()
+                try Task.checkCancellation()
+                failures = 0
+                guard update(.success(value)) else { return }
+                delay = .milliseconds(450)
+            } catch {
+                guard !Task.isCancelled, !(error is CancellationError) else { return }
+                guard update(.failure(error)), failures < backoff.count else { return }
+                delay = backoff[failures]
+                failures += 1
+            }
+            do { try await pause(delay) }
+            catch { return }
+        }
+    }
+}
+
 struct SnapshotChunk: Codable, Sendable {
     let startDate, endDate: String
     let dayCount: Int

@@ -197,14 +197,14 @@ struct WealthHistoryOverview: Decodable, Sendable {
 
 enum WealthHistoryClient {
     static func context(_ paths: LedgerPaths) async throws -> WealthHistoryContext {
-        try await BridgeClient.withManagement(paths: paths) { handle in
+        try await BridgeClient.withManagementRead(paths: paths) { handle in
             try BridgeClient.read { nestsaldo_wealth_history_context(handle, $0) }
         }
     }
 
     static func overview(_ paths: LedgerPaths, _ request: WealthHistoryRequest) async throws -> WealthHistoryOverview {
         if request.date == "current" {
-            return try await BridgeClient.withManagement(paths: paths) { handle in
+            return try await BridgeClient.withManagementRead(paths: paths) { handle in
                 try BridgeClient.read { nestsaldo_wealth_history_current(handle, $0) }
             }
         }
@@ -218,7 +218,7 @@ enum WealthHistoryClient {
     private static func read<T: Decodable & Sendable>(_ paths: LedgerPaths, _ request: some Encodable,
         _ operation: @escaping @Sendable (UInt64, nestsaldo_text, UnsafeMutablePointer<nestsaldo_buffer>?) -> Int32) async throws -> T {
         let payload = try String(decoding: JSONEncoder().encode(request), as: UTF8.self)
-        return try await BridgeClient.withManagement(paths: paths) { handle in
+        return try await BridgeClient.withManagementRead(paths: paths) { handle in
             try BridgeClient.withText(payload) { input in
                 try BridgeClient.read { operation(handle, input, $0) }
             }

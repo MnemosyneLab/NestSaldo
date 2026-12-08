@@ -183,7 +183,7 @@ enum ReturnAnalysisClient {
     }
 
     static func context(_ paths: LedgerPaths) async throws -> ReturnAnalysisContext {
-        try await BridgeClient.withManagement(paths: paths) { handle in
+        try await BridgeClient.withManagementRead(paths: paths) { handle in
             try BridgeClient.read { nestsaldo_return_analysis_context(handle, $0) }
         }
     }
@@ -222,7 +222,7 @@ enum ReturnAnalysisClient {
     private static func read<Response: Decodable & Sendable>(_ paths: LedgerPaths, _ request: some Encodable,
         _ operation: @escaping @Sendable (UInt64, nestsaldo_text, UnsafeMutablePointer<nestsaldo_buffer>?) -> Int32) async throws -> Response {
         let payload = try String(decoding: JSONEncoder().encode(request), as: UTF8.self)
-        return try await BridgeClient.withManagement(paths: paths) { handle in
+        return try await BridgeClient.withManagementRead(paths: paths) { handle in
             try BridgeClient.withText(payload) { input in
                 try BridgeClient.read { operation(handle, input, $0) }
             }

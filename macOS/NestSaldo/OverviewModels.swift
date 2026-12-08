@@ -157,6 +157,22 @@ enum OverviewCompositionSide: String, CaseIterable {
     }
 }
 
+enum ChartDataExport {
+    static func tabSeparated(_ records: [[String]]) -> String {
+        records.map { record in
+            record.map { field in
+                guard field.utf8.contains(where: { $0 == 9 || $0 == 10 || $0 == 13 || $0 == 34 }) else { return field }
+                return "\"" + field.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+            }.joined(separator: "\t")
+        }.joined(separator: "\n")
+    }
+
+    static func selectedOrAll<Row: Identifiable>(_ rows: [Row], selectedID: Row.ID?) -> [Row] {
+        guard let selectedID, let row = rows.first(where: { $0.id == selectedID }) else { return rows }
+        return [row]
+    }
+}
+
 struct OverviewCompositionTableData {
     let rows: [FinancialChartRow]
     let strings: AppLocalization
@@ -181,7 +197,7 @@ struct OverviewCompositionTableData {
         let records = rows.map { row in
             [row.label, row.amount?.exactDescription ?? strings.text(.unavailable), share(row), quality(row) ?? ""]
         }
-        return ([header] + records).map { $0.joined(separator: "\t") }.joined(separator: "\n")
+        return ChartDataExport.tabSeparated([header] + records)
     }
 }
 

@@ -143,8 +143,7 @@ struct LedgerActivityPresentation {
             guard let primary, effect("debt") == nil, ["added", "removed"].contains(primary.direction) else {
                 return [LedgerDataCell(money(amount))]
             }
-            let liability = primary.target == "account_value" && names.liabilities.contains(primary.accountId ?? "")
-            return [signedListAmount(amount, decreasing: (primary.direction == "removed") != liability)]
+            return [signedListAmount(amount, decreasing: decreasesValue(primary))]
         }
         if let quantity = transfer?.source.quantity ?? transfer?.destination.quantity {
             return [LedgerDataCell(listQuantity(quantity))]
@@ -161,6 +160,18 @@ struct LedgerActivityPresentation {
     var listFee: String? {
         guard listEffect?.role != "fee", let fee = activity.tradeDetail?.fee ?? effect("fee")?.money else { return nil }
         return strings.ledgerLabel("role", "fee") + " " + money(fee)
+    }
+
+    func accountChangeAmount(_ accountID: String) -> String? {
+        let monetary = activity.effects.filter { $0.money != nil && $0.accountId == accountID }
+        guard monetary.count == 1, let effect = monetary.first, let amount = effect.money else { return nil }
+        guard ["added", "removed"].contains(effect.direction) else { return money(amount) }
+        return signedListAmount(amount, decreasing: decreasesValue(effect)).value
+    }
+
+    private func decreasesValue(_ effect: LedgerEffect) -> Bool {
+        let liability = effect.target == "account_value" && names.liabilities.contains(effect.accountId ?? "")
+        return (effect.direction == "removed") != liability
     }
 
     private func signedListAmount(_ amount: Money, decreasing: Bool, showsTone: Bool = true) -> LedgerDataCell {

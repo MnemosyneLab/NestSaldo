@@ -69,7 +69,7 @@ header, transaction row and detail pane. This case requires a graphical
 session with at least 1450 points of usable display width.
 
 To check that hovering over the sidebar leaves a scrolled Ledger Activity
-list in place, seed three pages of transactions with notes of varying length.
+list in place, seed 240 transactions with notes of varying length.
 Run this from a terminal with Accessibility permission in a graphical macOS
 session that fits the 1442 × 867 point test window.
 
@@ -85,7 +85,13 @@ scripts/tests/test-native-ledger-scroll "$qa_run/activity-scroll"
 The check loads older pages, scrolls to an earlier date, opens a transaction
 and moves the pointer over sidebar buttons without clicking or scrolling.
 It checks the first visible row, measured row position and scroll bar value
-after each move and verifies the columns stay inside the list pane.
+after each move and verifies the columns stay inside the list pane. For deep
+restoration, load through the fourth page and scroll to the entry with note
+`Synthetic scroll deposit 211` (225th among the 240 scroll deposits).
+Switch to Accounts and return, then refresh via a synthetic ledger mutation
+while the window is open. Check that the deep row remains visible. Apply a
+different account filter and verify that its first rows load without seeking
+the prior account's anchor.
 
 ## Isolated component tests
 
@@ -582,8 +588,23 @@ scripts/qa/native-accounts-qa run \
   Concentration by individual asset. The largest tile is CNY 720 and the
   smallest is CNY 0.25. Compare wide light and narrow dark windows. Check
   wrapping for the long CJK and Latin names, percentages on tiles with room,
-  name-only short tiles, and hover and data-table access to tiny tiles. Drill
-  down and select the prior day to check the date and positive-asset subtotal.
+  name-only short tiles, and hover and data-table access to tiny tiles. At
+  400–600 points of content width, open a data row’s details using the keyboard
+  and VoiceOver and verify the share is read with its label. In a chart with an
+  original-currency column, check the same interaction for the original value.
+  Drill down and select the prior day to check the date and positive-asset subtotal.
+- **480 pt Wealth History window**. With `asset-chart-layout-narrow`, resize
+  the outer window to 480 pt, keep the sidebar collapsed, and open Wealth
+  History → Asset concentration → By asset class → Data Table. Click a row
+  name such as Cash or Stocks to select it. Confirm the name, full amount and adjacent
+  details button are all visible before and after selection. Repeat on the
+  other row without panning horizontally. Press Return with the selected row
+  focused. The detail opens and shows the Share label and percentage for that
+  row. Check that VoiceOver names the adjacent button "View details · Cash"
+  or "View details · Stocks" (or the localized equivalent). Press Escape,
+  then choose Copy Data and paste into a scratch document. The header and
+  selected row include Share and Quality. Widen the window until the native
+  table returns and check its headings, row order, and selected-row export.
 - **Asset Changes**. On the asset-changes ledger, choose a range with several
   closes and set Trend to Monthly. Open Asset Structure and confirm the
   period summary matches the other views when they use the same base-currency

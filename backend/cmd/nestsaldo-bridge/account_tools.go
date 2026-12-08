@@ -7,12 +7,16 @@ import "C"
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apierror"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/liquidity"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/reconciliation"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/wire"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 )
 
 type accountToolsKey struct {
@@ -61,6 +65,82 @@ func accountToolByID[R any](ctx context.Context, payload C.nestsaldo_text, actio
 	})
 }
 
+type reconciliationHistory struct {
+	Links             []domain.ReconciliationLinkedChange    `json:"links"`
+	Changes           []domain.ReconciliationFinancialChange `json:"changes"`
+	Activities        map[string]wire.ActivityDTO            `json:"activities"`
+	ProductActivities map[string]string                      `json:"productActivities"`
+}
+
+type reconciliationProductResult struct {
+	Receipt struct {
+		ActivityIDs []string `json:"activityIds"`
+	} `json:"receipt"`
+}
+
+func readReconciliationHistory(ctx context.Context, s *managementSession, id string) (reconciliationHistory, error) {
+	links, err := s.reconciliation.Links(ctx, id)
+	if err != nil {
+		return reconciliationHistory{}, err
+	}
+	changes, err := s.reconciliation.Changes(ctx, id, "")
+	if err != nil {
+		return reconciliationHistory{}, err
+	}
+
+	ids := make(map[string]struct{})
+	products := make(map[string]string)
+	addProduct := func(id string, result reconciliationProductResult) {
+		if activityIDs := result.Receipt.ActivityIDs; len(activityIDs) == 1 && activityIDs[0] != "" {
+			products[id] = activityIDs[0]
+			ids[activityIDs[0]] = struct{}{}
+		}
+	}
+	for _, link := range links {
+		switch link.Family {
+		case "activity":
+			ids[link.OperationID] = struct{}{}
+		case "product_operation":
+			var evidence struct {
+				Committed struct {
+					Result reconciliationProductResult `json:"result"`
+				} `json:"committed"`
+			}
+			if jsoncodec.Unmarshal(link.Evidence, &evidence) == nil {
+				addProduct(link.OperationID, evidence.Committed.Result)
+			}
+		}
+	}
+	for _, change := range changes {
+		var evidence struct {
+			ActivityID string                      `json:"activityId"`
+			Result     reconciliationProductResult `json:"result"`
+		}
+		if jsoncodec.Unmarshal(change.Evidence, &evidence) != nil {
+			continue
+		}
+		if evidence.ActivityID != "" {
+			ids[evidence.ActivityID] = struct{}{}
+		}
+		if change.Family == "product_operation" {
+			addProduct(change.FactID, evidence.Result)
+		}
+	}
+	activities := make(map[string]wire.ActivityDTO, len(ids))
+	for id := range ids {
+		activity, err := s.ledger.Activity(ctx, id)
+		if err != nil {
+			var problem *apierror.WireError
+			if errors.As(err, &problem) && problem.Code == string(domain.ErrNotFound) {
+				continue
+			}
+			return reconciliationHistory{}, err
+		}
+		activities[id] = activity
+	}
+	return reconciliationHistory{Links: links, Changes: changes, Activities: activities, ProductActivities: products}, nil
+}
+
 //export nestsaldo_account_reconciliation
 func nestsaldo_account_reconciliation(handle C.uint64_t, operation, payload C.nestsaldo_text, out *C.nestsaldo_buffer) C.int32_t {
 	return respond(out, func() (any, error) {
@@ -84,6 +164,10 @@ func nestsaldo_account_reconciliation(handle C.uint64_t, operation, payload C.ne
 				return accountToolByID(ctx, payload, service.Get)
 			case "workbench":
 				return accountToolByID(ctx, payload, service.Workbench)
+			case "history":
+				return accountToolByID(ctx, payload, func(ctx context.Context, id string) (reconciliationHistory, error) {
+					return readReconciliationHistory(ctx, s, id)
+				})
 			case "links":
 				return accountToolByID(ctx, payload, service.Links)
 			case "changes":

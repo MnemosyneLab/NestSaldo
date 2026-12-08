@@ -170,7 +170,7 @@ struct AccountUpdateRequest: Encodable, Sendable {
 enum AccountClient {
     static func list(_ paths: LedgerPaths, filter: LedgerAccountFilter) async throws -> [LedgerAccountRow] {
         let payload = try json(filter)
-        return try await BridgeClient.withManagement(paths: paths) { session in
+        return try await BridgeClient.withManagementRead(paths: paths) { session in
             try BridgeClient.withText(payload) { input in
                 try BridgeClient.read { nestsaldo_accounts_list(session, input, $0) }
             }
@@ -184,7 +184,7 @@ enum AccountClient {
 
     static func grouped(_ paths: LedgerPaths, filter: LedgerAccountFilter, visibleIDs: [String]? = nil) async throws -> LedgerAccountList {
         let payload = try json(GroupedRequest(filter: filter, visibleIds: visibleIDs))
-        return try await BridgeClient.withManagement(paths: paths) { session in
+        return try await BridgeClient.withManagementRead(paths: paths) { session in
             try BridgeClient.withText(payload) { input in
                 try BridgeClient.read { nestsaldo_accounts_grouped(session, input, $0) }
             }
@@ -192,19 +192,19 @@ enum AccountClient {
     }
 
     static func detail(_ paths: LedgerPaths, id: String) async throws -> LedgerAccountDetail {
-        try await BridgeClient.withManagement(paths: paths) { session in
+        try await BridgeClient.withManagementRead(paths: paths) { session in
             try BridgeClient.withText(id) { key in try BridgeClient.read { nestsaldo_account_detail(session, key, $0) } }
         }
     }
 
     static func cashHistory(_ paths: LedgerPaths, id: String) async throws -> [AccountCashObservation] {
-        try await BridgeClient.withManagement(paths: paths) { session in
+        try await BridgeClient.withManagementRead(paths: paths) { session in
             try BridgeClient.withText(id) { key in try BridgeClient.read { nestsaldo_account_cash_history(session, key, $0) } }
         }
     }
 
     static func options(_ paths: LedgerPaths) async throws -> AccountFormContext {
-        try await BridgeClient.withManagement(paths: paths) { session in
+        try await BridgeClient.withManagementRead(paths: paths) { session in
             try BridgeClient.read { nestsaldo_account_options(session, $0) }
         }
     }

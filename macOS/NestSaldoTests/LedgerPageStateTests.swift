@@ -306,6 +306,8 @@ final class LedgerPageStateTests: XCTestCase {
             XCTAssertEqual(presentation.effectAmount(record.effects[0])?.exact, purchase ? "-20 USD" : "+10 USD")
             XCTAssertEqual(presentation.effectAmount(record.effects[0])?.value, purchase ? "−US$\u{00A0}20.00" : "+US$\u{00A0}10.00")
             XCTAssertEqual(presentation.listValues.first?.tone, purchase ? .loss : .success)
+            XCTAssertEqual(presentation.accountChangeAmount("card"), presentation.listValues.first?.value)
+            XCTAssertEqual(record.effects[0].money?.amount, amount)
             XCTAssertEqual(record.resulting?.first.flatMap(presentation.resultingBalance)?.amount, "-" + balance)
             XCTAssertEqual(record.kind, kind)
             for (language, title) in [
@@ -439,6 +441,8 @@ final class LedgerPageStateTests: XCTestCase {
         XCTAssertEqual(record.effects.compactMap { english.effectAmount($0)?.exact },
                        ["0.0101 USD", "125.4321 USD", "125.4321 USD"])
         XCTAssertEqual(record.resulting?.compactMap { english.resultingBalance($0)?.amount }, ["300", "-200.5679"])
+        XCTAssertEqual(english.accountChangeAmount("loan"), "+US$\u{00A0}125.4321")
+        XCTAssertNil(english.accountChangeAmount("cash"))
         let chinese = LedgerActivityPresentation(activity: record, names: names, strings: .init(.traditionalChinese))
         XCTAssertEqual(chinese.sentence, "從Checking扣款US$\u{00A0}125.4321，償還至QA Loan（利息或手續費 US$\u{00A0}0.0101）")
     }
@@ -459,6 +463,25 @@ final class LedgerPageStateTests: XCTestCase {
         let english = LedgerActivityPresentation(activity: record, names: names, strings: .init(.english))
         XCTAssertEqual(english.sentence,
                        "Reversed an earlier entry · Refunded US$\u{00A0}0.0123 in fees to Checking · Took US$\u{00A0}14.0987 out of Savings · Added US$\u{00A0}14.0987 to Checking")
+    }
+
+    func testRelatedProductActivityAndReversalUseLedgerLabelsAndCashDirections() throws {
+        let strings = AppLocalization(.english)
+        for (kind, purpose, direction, expectedTitle, sign) in [
+            ("buy", "acquisition", "removed", "Term Deposit Opened", "−"),
+            ("reversal", "reversal", "added", "Product Entry Reversed", "+"),
+        ] {
+            let record = try activity("product", date: "2026-12-05", kind: kind, effects: """
+                [{"id":"cash","role":"principal","direction":"\(direction)","target":"account_cash","classification":"internal_transfer",
+                  "accountId":"deposit","money":{"amount":"7000.1234","currency":"USD"}}]
+                """, product: """
+                {"purpose":"\(purpose)","instrumentId":"term-deposit","productKind":"term_deposit"}
+                """)
+            let presentation = LedgerActivityPresentation(activity: record, names: .init(), strings: strings)
+            XCTAssertEqual(presentation.title, expectedTitle)
+            XCTAssertEqual(presentation.accountChangeAmount("deposit"), sign + "US$\u{00A0}7,000.1234")
+            XCTAssertEqual(record.effects.first?.money?.exactDescription, "7000.1234 USD")
+        }
     }
 
     func testQuantityAdjustmentDetailKeepsTheStoredTransferKind() throws {
@@ -624,14 +647,40 @@ final class LedgerPageStateTests: XCTestCase {
     }
 
     private func activity(_ id: String, date: String, kind: String, reason: String = "",
-                          reverses: String? = nil, effects: String, resulting: String = "null") throws -> LedgerActivity {
+                          reverses: String? = nil, effects: String, resulting: String = "null", product: String = "null") throws -> LedgerActivity {
         let json = """
             {"id":"\(id)","kind":"\(kind)","reason":"\(reason)","effectiveLocalDate":"\(date)",
              "effectiveAt":"2026-12-03T16:30:00Z","createdAt":"2026-12-03T17:00:00Z",
              "reversesActivityId":\(reverses.map { "\"\($0)\"" } ?? "null"),
-             "repeatEligible":false,"repeatIneligibleReason":"","effects":\(effects),"resulting":\(resulting)}
+             "repeatEligible":false,"repeatIneligibleReason":"","effects":\(effects),"resulting":\(resulting),"productContext":\(product)}
             """
         return try JSONDecoder().decode(LedgerActivity.self, from: Data(json.utf8))
+    }
+
+    func testInvestmentHoldingsHideOtherQueriesDuringFailureAndRetry() {
+        var state = InvestmentHoldingsRead<String>()
+        let a = InvestmentHoldingsQuery(accountID: "a", includeClosed: false, revision: 0)
+        let b = InvestmentHoldingsQuery(accountID: "b", includeClosed: false, revision: 0)
+        let closed = InvestmentHoldingsQuery(accountID: "b", includeClosed: true, revision: 0)
+        let first = state.begin(a)
+        state.finish(first, value: "A")
+        XCTAssertEqual(state.value(for: a), "A")
+        XCTAssertNil(state.value(for: b))
+        let second = state.begin(b)
+        state.finish(second, value: nil)
+        state.finish(first, value: "late A")
+        XCTAssertTrue(state.failed(for: b))
+        XCTAssertNil(state.value(for: b))
+        let third = state.begin(closed)
+        XCTAssertFalse(state.failed(for: closed))
+        let retry = state.begin(b)
+        state.finish(third, value: "late closed B")
+        state.finish(second, value: nil)
+        XCTAssertNil(state.value(for: b))
+        XCTAssertFalse(state.failed(for: b))
+        state.finish(retry, value: "B")
+        XCTAssertEqual(state.value(for: b), "B")
+        XCTAssertNil(state.value(for: closed))
     }
 
     func testFilterChangeHidesOldRowsAndCursorThroughFailureAndRetry() throws {
@@ -706,6 +755,42 @@ final class LedgerPageStateTests: XCTestCase {
     }
 
     @MainActor
+    func testDeepAnchorRestoresOnReturnAndRefreshAndFallsBackWhenUnavailable() async throws {
+        let filter = LedgerFilter(accountId: "synthetic")
+        let records = (1...240).map { String($0) }
+        var requests: [LedgerFilter] = []
+        let read: (LedgerFilter) async throws -> LedgerPage = { request in
+            requests.append(request)
+            let offset = request.afterId.flatMap(Int.init) ?? 0
+            let end = min(records.count, offset + request.limit)
+            return self.page(Array(records[offset..<end]), next: end < records.count ? String(end) : nil)
+        }
+        let navigation = LedgerNavigation()
+        navigation.requestScroll(to: "225", filter: filter)
+        // Returning builds a new page state. A refresh uses that same state.
+        var state = LedgerPageState()
+        for revision in 0...1 {
+            let query = LedgerPageState.Query(filter: filter, revision: revision)
+            let (request, firstFilter) = state.begin(query, restoringCount: revision == 0 ? 240 : 0)
+            let restored = try await LedgerClient.pageRestoring(firstFilter, anchor: navigation.anchor(for: filter), read: read)
+            state.finish(request, page: restored)
+            let restoredRows = try rows(state, query)
+            XCTAssertEqual(restoredRows.activities.dropFirst(224).first?.id, "225")
+            XCTAssertNil(restoredRows.next)
+        }
+        XCTAssertEqual(requests.map(\.afterId), [nil, "100", "200", nil, "100", "200"])
+        XCTAssertTrue(requests.allSatisfy { $0.accountId == filter.accountId })
+        let fallback = try await LedgerClient.pageRestoring(filter, anchor: "missing", read: read)
+        XCTAssertEqual(fallback.activities.count, 60)
+        XCTAssertEqual(fallback.next?.id, "60")
+        requests.removeAll()
+        let changedFilter = LedgerFilter(accountId: "other")
+        XCTAssertNil(navigation.anchor(for: changedFilter))
+        _ = try await LedgerClient.pageRestoring(changedFilter, anchor: navigation.anchor(for: changedFilter), read: read)
+        XCTAssertEqual(requests, [changedFilter])
+    }
+
+    @MainActor
     func testHistoryHandoffKeepsAllActivityKindsWithAccountInstrumentAndCivilDates() async throws {
         let zone = try XCTUnwrap(TimeZone(identifier: "Asia/Singapore"))
         let calendar = LedgerCalendar(timeZone: zone)
@@ -721,6 +806,125 @@ final class LedgerPageStateTests: XCTestCase {
         XCTAssertEqual(navigation.filter(in: zone).kinds, ["sell"])
         navigation.showAll()
         XCTAssertEqual(navigation.filter(in: zone), LedgerFilter())
+    }
+
+    func testChartExportQuotesBoundaryCharactersAndKeepsTheSelectedRecord() {
+        struct Row: Identifiable {
+            let id: String
+            let cells: [String]
+        }
+        let rows = [
+            Row(id: "first", cells: ["普通", "1234.5678 CNY", ""]),
+            Row(id: "second", cells: ["A\tB\nC\r\n\"D\"", "", "-0.0001 USD"]),
+        ]
+        let heading = ["Name", "Value", "Original"]
+        let all = ChartDataExport.selectedOrAll(rows, selectedID: nil)
+        XCTAssertEqual(ChartDataExport.tabSeparated([heading] + all.map(\.cells)),
+                       "Name\tValue\tOriginal\n普通\t1234.5678 CNY\t\n\"A\tB\nC\r\n\"\"D\"\"\"\t\t-0.0001 USD")
+        let selected = ChartDataExport.selectedOrAll(rows, selectedID: "second")
+        XCTAssertEqual(selected.map(\.id), ["second"])
+        XCTAssertEqual(ChartDataExport.tabSeparated([heading] + selected.map(\.cells)),
+                       "Name\tValue\tOriginal\n\"A\tB\nC\r\n\"\"D\"\"\"\t\t-0.0001 USD")
+        XCTAssertEqual(ChartDataExport.selectedOrAll(rows, selectedID: "stale").map(\.id), ["first", "second"])
+    }
+
+    @MainActor
+    func testProgressPollingRecoversAndResetsItsBackoff() async {
+        enum Failure: Error { case transient }
+        var reads = 0
+        var sleeps: [Duration] = []
+        var statuses: [String] = []
+        await MarketProgressPolling.run(read: {
+            reads += 1
+            if [1, 2, 4].contains(reads) { throw Failure.transient }
+            return reads == 3 ? "running" : "cancelled"
+        }, pause: { sleeps.append($0) }) { result in
+            switch result {
+            case .failure: statuses.append("read error")
+            case let .success(status): statuses.append(status)
+            }
+            return statuses.last != "cancelled"
+        }
+        XCTAssertEqual(statuses, ["read error", "read error", "running", "read error", "cancelled"])
+        XCTAssertEqual(sleeps, [.milliseconds(450), .milliseconds(900), .milliseconds(450), .milliseconds(450)])
+    }
+
+    @MainActor
+    func testPersistentProgressErrorsStopAndManualRetryCanReadTheJob() async {
+        enum Failure: Error { case unavailable }
+        var attempts = 0
+        var delays: [Duration] = []
+        await MarketProgressPolling.run(read: { () throws -> Bool in throw Failure.unavailable },
+                                        pause: { delays.append($0) }) { _ in
+            attempts += 1
+            return true
+        }
+        XCTAssertEqual(attempts, 4)
+        XCTAssertEqual(delays, [.milliseconds(450), .milliseconds(900), .milliseconds(1800)])
+        await MarketProgressPolling.run(read: { "failed" }, pause: { _ in XCTFail("Completed job kept polling") }) { result in
+            XCTAssertEqual(try? result.get(), "failed")
+            return false
+        }
+    }
+
+    @MainActor
+    func testCancelledProgressPollDoesNotReportAReadError() async {
+        let poll = Task {
+            await MarketProgressPolling.run(read: {
+                try await Task.sleep(for: .seconds(10))
+                return false
+            }) { _ in
+                XCTFail("Cancellation produced a progress update")
+                return false
+            }
+        }
+        await Task.yield()
+        poll.cancel()
+        await poll.value
+    }
+
+    func testCancelledQueuedReadsLeaveTheStartedReadAndWritesInOrder() async throws {
+        let queue = DispatchQueue(label: "synthetic-ledger")
+        let started = AsyncStream<Void>.makeStream()
+        let release = DispatchSemaphore(value: 0)
+        let firstRead = Task {
+            try await QueuedLedgerRead.perform(on: queue) {
+                started.continuation.yield(())
+                started.continuation.finish()
+                release.wait()
+                return "already started"
+            }
+        }
+        for await _ in started.stream { break }
+        firstRead.cancel()
+        let queued = (0..<240).map { _ in
+            Task {
+                try await QueuedLedgerRead.perform(on: queue) {
+                    XCTFail("A cancelled read entered the ledger")
+                }
+            }
+        }
+        let writes = AsyncStream<Int>.makeStream()
+        queue.async { writes.continuation.yield(1) }
+        queue.async {
+            writes.continuation.yield(2)
+            writes.continuation.finish()
+        }
+        for read in queued { read.cancel() }
+        release.signal()
+        let value = try await firstRead.value
+        XCTAssertEqual(value, "already started")
+        var order: [Int] = []
+        for await result in writes.stream { order.append(result) }
+        XCTAssertEqual(order, [1, 2])
+        for read in queued {
+            do {
+                try await read.value
+                XCTFail("Expected CancellationError")
+            } catch {
+                XCTAssertTrue(error is CancellationError)
+            }
+        }
     }
 
     private func query(_ kind: String, revision: Int = 0) -> LedgerPageState.Query {

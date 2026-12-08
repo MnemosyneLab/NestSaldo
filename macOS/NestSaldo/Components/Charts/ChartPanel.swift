@@ -119,10 +119,10 @@ struct FinancialChartDataTable: View {
         } + [.init(quality, text: { strings.text($0.state.label) })]
 
         LedgerDataTable(rows: rows, columns: columns, selection: selection,
-                        accessibilityID: "chart-data-table", rowIdentifier: { "chart-row-" + $0.id })
+                        accessibilityID: "chart-data-table", rowIdentifier: { "chart-row-" + $0.id },
+                        columnDetailsTitle: strings.directory("details"))
             .chartDataCopy(strings, canCopy: canCopyData) {
-                let selectedRows = rows.filter { $0.id == selection.wrappedValue }
-                let copied = selectedRows.isEmpty ? rows : selectedRows
+                let copied = ChartDataExport.selectedOrAll(rows, selectedID: selection.wrappedValue)
                 let headings = [item, value] + dataColumns.map(\.title) + [quality]
                 return [headings] + copied.map { row in
                     [row.label, row.amount?.exactDescription ?? row.percentage ?? row.hoverValue(strings)]
@@ -161,7 +161,7 @@ extension View {
             self
             Button(strings.catalog("catalog.charts.copyData")) {
                 guard canCopy() else { return }
-                let text = rows().map { $0.joined(separator: "\t") }.joined(separator: "\n")
+                let text = ChartDataExport.tabSeparated(rows())
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)
             }

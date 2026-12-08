@@ -26,6 +26,14 @@ The first native macOS release is in preparation. See the
 
 ### Changed during native development
 
+- Investment holdings show results for the active account and closed-position
+  filter. Related reconciliation and investment activity use Ledger Activity's
+  business labels and reconciliation shows signed account changes.
+- Ledger Activity restores positions beyond the first two pages. Directory
+  details and unsaved Settings edits survive navigation within the window.
+- Narrow chart tables offer row details for extra fields. Chart copy preserves
+  embedded tabs, line breaks, and quotes. Maintenance reconnects to progress
+  after transient read failures, and cancelled queued reads yield to writes.
 - Ledger Activity keeps its column headings and rows aligned when opening
   transaction details beside the list, and keeps its scroll position while
   the pointer moves over sidebar navigation.

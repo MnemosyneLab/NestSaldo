@@ -1200,6 +1200,8 @@
 "catalog.maintenance.updateLatest" = "更新行情";
 "catalog.maintenance.forceLatest" = "强制更新最新行情";
 "catalog.maintenance.repairHistory" = "修复历史行情";
+"catalog.maintenance.progressReadFailed" = "无法读取任务进度。";
+"catalog.maintenance.cancelFailed" = "无法请求停止任务。";
 "catalog.maintenance.progressUnavailable" = "重新读取进度";
 "catalog.maintenance.checkedAt" = "上次成功扫描 %@";
 "catalog.maintenance.coverageThrough" = "最新已确认行情日 %@";

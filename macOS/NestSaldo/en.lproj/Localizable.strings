@@ -1200,6 +1200,8 @@
 "catalog.maintenance.updateLatest" = "Update Quotes";
 "catalog.maintenance.forceLatest" = "Force Update Latest Quotes";
 "catalog.maintenance.repairHistory" = "Repair Quote History";
+"catalog.maintenance.progressReadFailed" = "Could not read job progress.";
+"catalog.maintenance.cancelFailed" = "Could not request that the job stop.";
 "catalog.maintenance.progressUnavailable" = "Reconnect to Progress";
 "catalog.maintenance.checkedAt" = "Last successful scan %@";
 "catalog.maintenance.coverageThrough" = "Latest finalized market day %@";

@@ -42,9 +42,12 @@ struct LedgerDataTable<Row: Identifiable>: View {
     let accessibilityID: String
     var rowIdentifier: ((Row) -> String)? = nil
     var openRow: ((Row) -> Void)? = nil
+    var columnDetailsTitle: String? = nil
 
     @State private var selectedID: Row.ID?
     @State private var wide = false
+    @State private var detailID: Row.ID?
+    @FocusState private var focusedRow: Row.ID?
     @State private var measurement: TableMeasurement?
     // Keep the scroller observation alive even if AppKit recycles the first cell.
     @State private var scrollConfiguration = PageTableScrollConfiguration()
@@ -55,10 +58,32 @@ struct LedgerDataTable<Row: Identifiable>: View {
         return max(estimated, measurement.height)
     }
 
+    private var selectedRow: Binding<Row.ID?> { selection ?? $selectedID }
+
     var body: some View {
-        let visibleColumns = columns.enumerated().filter { wide || !$0.element.wideOnly }
-        Table(rows, selection: selection ?? $selectedID) {
-            TableColumnForEach(visibleColumns, id: \.offset) { index, column in
+        let usesCompactRows = !wide && columnDetailsTitle != nil && columns.count >= 2
+            && columns.contains(where: \.wideOnly)
+        let minimumWidth = columns.reduce(CGFloat.zero) { $0 + ($1.wideOnly ? 100 : 74) }
+        let wideThreshold: CGFloat = max(590, minimumWidth + 48)
+        Group {
+            if usesCompactRows, let title = columnDetailsTitle {
+                compactRows(detailsTitle: title)
+            } else {
+                table
+            }
+        }
+        .onGeometryChange(for: Bool.self) { [wideThreshold] geometry in
+            geometry.size.width >= wideThreshold
+        } action: { wide = $0 }
+        .onChange(of: usesCompactRows) {
+            if !usesCompactRows { detailID = nil }
+        }
+        .accessibilityIdentifier(accessibilityID)
+    }
+
+    private var table: some View {
+        Table(rows, selection: selectedRow) {
+            TableColumnForEach(columns.enumerated(), id: \.offset) { index, column in
                 TableColumn(column.title) { row in
                     cell(row, column: column, leading: index == 0)
                 }
@@ -70,8 +95,82 @@ struct LedgerDataTable<Row: Identifiable>: View {
         .frame(height: tableHeight)
         .scrollBounceBehavior(.basedOnSize, axes: .vertical)
         .scrollIndicators(.hidden, axes: .vertical)
-        .onGeometryChange(for: Bool.self) { $0.size.width >= 590 } action: { wide = $0 }
-        .accessibilityIdentifier(accessibilityID)
+    }
+
+    private func compactRows(detailsTitle: String) -> some View {
+        LazyVStack(spacing: 2) {
+            ForEach(rows.enumerated(), id: \.element.id) { index, row in
+                let item = columns[0].cell(row)
+                let amount = columns[1].cell(row)
+                let isSelected = selectedRow.wrappedValue == row.id
+                HStack(alignment: .top, spacing: 8) {
+                    columnDetails(row, title: detailsTitle, item: item.value)
+                    Button {
+                        selectedRow.wrappedValue = row.id
+                        focusedRow = row.id
+                    } label: {
+                        DetailFactRow(label: item.value) {
+                            Text(amount.value)
+                                .monospacedDigit()
+                                .fixedSize(horizontal: false, vertical: true)
+                                .financialValueTone(amount.tone)
+                                .help(amount.help ?? amount.value)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .focusable(interactions: .edit)
+                    .focused($focusedRow, equals: row.id)
+                    .onKeyPress(.return, phases: .down) { press in
+                        guard press.modifiers.isEmpty else { return .ignored }
+                        selectedRow.wrappedValue = row.id
+                        detailID = row.id
+                        return .handled
+                    }
+                    .accessibilityLabel(item.value)
+                    .accessibilityValue(amount.value)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    .accessibilityIdentifier(rowIdentifier?(row) ?? "")
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .themedSelection(isSelected)
+                .alternatingDataRow(index)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func columnDetails(_ row: Row, title: String, item: String) -> some View {
+        let values = columns.map { (title: $0.title, cell: $0.cell(row)) }
+        return Button {
+            detailID = row.id
+        } label: {
+            Label(title, systemImage: "info.circle").labelStyle(.iconOnly)
+        }
+        .buttonStyle(.borderless)
+        .help(title)
+        .accessibilityLabel(title + " · " + item)
+        .accessibilityIdentifier(accessibilityID + "-details-" + String(describing: row.id))
+        .popover(isPresented: Binding(get: { detailID == row.id }, set: { shown in
+            if !shown && detailID == row.id { detailID = nil }
+        })) {
+            VStack(alignment: .leading, spacing: 9) {
+                ForEach(Array(values.enumerated()), id: \.offset) { _, value in
+                    LabeledContent(value.title) {
+                        Text(value.cell.value)
+                            .multilineTextAlignment(.trailing)
+                            .textSelection(.enabled)
+                            .financialValueTone(value.cell.tone)
+                            .help(value.cell.help ?? value.cell.value)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(14)
+            .frame(width: 300)
+        }
     }
 
     @ViewBuilder
