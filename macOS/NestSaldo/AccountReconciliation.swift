@@ -25,31 +25,43 @@ struct AccountReconciliationPanel: View {
 
     var body: some View {
         SectionPanel {
-            VStack(alignment: .leading, spacing: 9) {
-                Text(strings.reconciliation("title")).font(.headline)
+            VStack(alignment: .leading, spacing: 10) {
+                Text(strings.reconciliation("title"))
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
                 if let summary {
-                    let completed = summary.last?.completedAt.map(strings.accountDate)
-                        ?? strings.reconciliation("never")
-                    LabeledContent(strings.reconciliation("lastSuccess"), value: completed)
-                    if let current = summary.sessions.first(where: { $0.status != "completed" }), !account.archived {
-                        Text(strings.reconciliation("status." + current.status)).font(.callout)
-                    }
-                    if summary.last?.account(account.id)?.recheckRequired == true {
-                        StatusBadge(label: strings.reconciliation("recheck"), symbol: "clock.badge.exclamationmark", tone: .warning)
-                    }
-                    if summary.last?.account(account.id)?.inventoryCoverageGap == true {
-                        StatusBadge(label: strings.reconciliation("coverage"), symbol: "exclamationmark.circle", tone: .warning)
-                    }
-                    if !account.archived || !summary.sessions.isEmpty {
-                        Button(strings.reconciliation(account.archived ? "history" : "open"), systemImage: "checklist") { showing = true }
-                            .accessibilityIdentifier("account-reconciliation-open")
-                    }
-                    if !summary.sessions.isEmpty {
-                        Button(strings.checks("openWorkspace"), systemImage: "arrow.up.right") {
-                            openWorkspace(account.id, summary.sessions.first(where: { $0.status != "completed" })?.id)
+                    VStack(alignment: .leading, spacing: 6) {
+                        let completed = summary.last?.completedAt.map(strings.accountDate)
+                            ?? strings.reconciliation("never")
+                        LabeledContent(strings.reconciliation("lastSuccess"), value: completed)
+                            .font(.callout)
+                        if let current = summary.sessions.first(where: { $0.status != "completed" }), !account.archived {
+                            Text(strings.reconciliation("status." + current.status))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
-                        .buttonStyle(.link)
-                        .accessibilityIdentifier("account-reconciliation-workspace")
+                        if summary.last?.account(account.id)?.recheckRequired == true {
+                            StatusBadge(label: strings.reconciliation("recheck"), symbol: "clock.badge.exclamationmark", tone: .warning)
+                                .font(.caption.weight(.medium))
+                        }
+                        if summary.last?.account(account.id)?.inventoryCoverageGap == true {
+                            StatusBadge(label: strings.reconciliation("coverage"), symbol: "exclamationmark.circle", tone: .warning)
+                                .font(.caption.weight(.medium))
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    HStack(spacing: 10) {
+                        if !account.archived || !summary.sessions.isEmpty {
+                            Button(strings.reconciliation(account.archived ? "history" : "open"), systemImage: "checklist") { showing = true }
+                                .accessibilityIdentifier("account-reconciliation-open")
+                        }
+                        if !summary.sessions.isEmpty {
+                            Button(strings.checks("openWorkspace"), systemImage: "arrow.up.right") {
+                                openWorkspace(account.id, summary.sessions.first(where: { $0.status != "completed" })?.id)
+                            }
+                            .buttonStyle(.link)
+                            .accessibilityIdentifier("account-reconciliation-workspace")
+                        }
                     }
                 } else if failed {
                     Button(strings.text(.retry), systemImage: "arrow.clockwise") { refresh += 1 }
@@ -58,6 +70,7 @@ struct AccountReconciliationPanel: View {
                     ProgressView().controlSize(.small)
                 }
             }
+            .frame(maxHeight: .infinity, alignment: .topLeading)
         }
         .accessibilityIdentifier("account-reconciliation")
         .task(id: [account.id, String(revision), String(refresh)]) { await load() }

@@ -143,17 +143,29 @@ struct CategoryDonutChart: View {
     let strings: AppLocalization
     @Binding var selection: String?
     var showsProvisionalQuality = true
+    var sideBySideAtWidth: CGFloat? = nil
     var categoryArtwork: ((String) -> EntityIcon.Artwork)? = nil
     @Environment(\.themePalette) private var palette
     @State private var hover: ChartHover?
+    @State private var containerWidth: CGFloat = 0
 
     private typealias Slice = CategoryDonutPlot.Slice
 
     var body: some View {
         let plot = CategoryDonutPlot(rows: rows, side: side)
+        let usesSideBySide = sideBySideAtWidth.map { containerWidth >= $0 } ?? false
         VStack(alignment: .leading, spacing: 10) {
             if plot.slices.isEmpty {
                 ContentUnavailableView(strings.catalog("catalog.charts.noSlices"), systemImage: "chart.pie")
+            } else if usesSideBySide {
+                HStack(alignment: .center, spacing: 20) {
+                    sectors(plot.slices)
+                        .frame(width: 210, height: 210)
+                    VStack(alignment: .leading, spacing: 4) {
+                        legend(plot.slices)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             } else {
                 sectors(plot.slices)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 168), spacing: 16, alignment: .topLeading)],
@@ -170,6 +182,7 @@ struct CategoryDonutChart: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { containerWidth = $0 }
     }
 
     private func sectors(_ slices: [Slice]) -> some View {

@@ -13,12 +13,12 @@ struct OverviewComposition: View {
         let rows = side.categories(overview).map { $0.row(side: side, currency: overview.currency, strings: strings) }
         SectionPanel {
             VStack(alignment: .leading, spacing: 11) {
-                Text(strings.catalog("catalog.overview.compositionTitle"))
-                    .font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                GlassSegmentedPicker(title: strings.catalog("catalog.overview.compositionTitle"), selection: $side,
-                                     options: OverviewCompositionSide.allCases,
-                                     accessibilityID: "overview-composition-side") {
-                    strings.text($0.title)
+                ChartHeader(title: strings.catalog("catalog.overview.compositionTitle")) {
+                    GlassSegmentedPicker(title: strings.catalog("catalog.overview.compositionTitle"), selection: $side,
+                                         options: OverviewCompositionSide.allCases,
+                                         accessibilityID: "overview-composition-side") {
+                        strings.text($0.title)
+                    }
                 }
                 if let qualifier = value.qualifier, qualifier != .provisional {
                     Label(strings.text(qualifier), systemImage: "info.circle")

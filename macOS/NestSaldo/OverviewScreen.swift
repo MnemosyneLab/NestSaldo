@@ -287,6 +287,7 @@ private struct OverviewDashboardScroll<Content: View>: View {
 
 struct OverviewScreen: View {
     @Environment(\.themePalette) private var palette
+    @State private var dashboardWidth: CGFloat = MainPageLayout.maximumWidth
     let paths: LedgerPaths?
     let strings: AppLocalization
     @ObservedObject var navigation: OverviewNavigation
@@ -353,26 +354,40 @@ struct OverviewScreen: View {
 
     private func dashboard(_ overview: Overview) -> some View {
         let status = navigation.trendStatus(for: paths)
+        let hasLowerRight = navigation.operating != nil || navigation.operatingFailed || !(overview.recentActivities ?? []).isEmpty
         return OverviewDashboardScroll(offset: $navigation.scrollOffset) {
             // Keep the seven dashboard sections measured as a disclosure changes height.
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 summary(overview, trend: status.result?.trend)
                 trend(overview, status: status)
                 composition(overview)
                 allocation(overview)
-                breakdown(overview)
-                operatingSummary
-                recent(overview)
+                if dashboardWidth >= 920 && hasLowerRight {
+                    HStack(alignment: .top, spacing: 16) {
+                        breakdown(overview)
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                        VStack(alignment: .leading, spacing: 16) {
+                            operatingSummary
+                            recent(overview)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    }
+                } else {
+                    breakdown(overview)
+                    operatingSummary
+                    recent(overview)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(MainPageLayout.inset)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { dashboardWidth = $0 }
         }
         .task { if let paths { navigation.loadOperating(paths) } }
     }
 
     private func summary(_ overview: Overview, trend: NetWorthTrend?) -> some View {
         let valuation = overview.displayValuation
-        return SectionPanel {
+        return SectionPanel(style: .prominent) {
             VStack(alignment: .leading, spacing: 14) {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .financialAmountCenter, spacing: 28) {
@@ -385,25 +400,48 @@ struct OverviewScreen: View {
                         periodChange(trend)
                     }
                 }
-                if let date = overview.oldestCarriedMarketDate {
-                    Text(copy("carriedFrom", strings.civilDate(date)))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 12) {
-                        metric(.assets, valuation.assets, id: "assets").frame(minWidth: 110)
-                        metric(.liabilities, valuation.liabilities, id: "liabilities").frame(minWidth: 110)
-                        completeness(overview).frame(minWidth: 140)
-                    }
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(alignment: .top, spacing: 12) {
+                    HStack(alignment: .top, spacing: 10) {
+                        SectionPanel(style: .inset) {
                             metric(.assets, valuation.assets, id: "assets")
-                            metric(.liabilities, valuation.liabilities, id: "liabilities")
+                                .frame(maxHeight: .infinity, alignment: .topLeading)
                         }
-                        completeness(overview)
+                        .frame(minWidth: 110)
+                        SectionPanel(style: .inset) {
+                            metric(.liabilities, valuation.liabilities, id: "liabilities")
+                                .frame(maxHeight: .infinity, alignment: .topLeading)
+                        }
+                        .frame(minWidth: 110)
+                        SectionPanel(style: .inset) {
+                            completeness(overview)
+                                .frame(maxHeight: .infinity, alignment: .topLeading)
+                        }
+                        .frame(minWidth: 140)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .top, spacing: 10) {
+                            SectionPanel(style: .inset) {
+                                metric(.assets, valuation.assets, id: "assets")
+                                    .frame(maxHeight: .infinity, alignment: .topLeading)
+                            }
+                            SectionPanel(style: .inset) {
+                                metric(.liabilities, valuation.liabilities, id: "liabilities")
+                                    .frame(maxHeight: .infinity, alignment: .topLeading)
+                            }
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        SectionPanel(style: .inset) {
+                            completeness(overview)
+                        }
                     }
                 }
-                Divider()
+                if let date = overview.oldestCarriedMarketDate {
+                    Label(copy("carriedFrom", strings.civilDate(date)), systemImage: "clock.arrow.circlepath")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Divider().opacity(0.6)
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 14) { dates(overview) }
                     VStack(alignment: .leading, spacing: 6) { dates(overview) }
@@ -419,7 +457,7 @@ struct OverviewScreen: View {
                     }
                 }
                 if !overview.missingInputs.isEmpty {
-                    Divider()
+                    Divider().opacity(0.6)
                     attention(overview)
                 }
             }
@@ -443,11 +481,15 @@ struct OverviewScreen: View {
         return VStack(alignment: .leading, spacing: 4) {
             Text(copy(trend?.change == nil && value != nil ? "estimatedChange" : "periodChange"))
                 .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-            Text(value?.display(strings) ?? strings.text(.notAvailableMark))
-                .font(.financialAmount(.title2))
-                .financialValueTone(MoneyText.changeTone(value))
-                .alignmentGuide(.financialAmountCenter) { $0[VerticalAlignment.center] }
-                .accessibilityIdentifier("overview-period-change")
+            FinancialAmountText(
+                formatted: value?.display(strings) ?? strings.text(.notAvailableMark),
+                decimalSeparator: strings.decimalSeparator,
+                size: 22,
+                weight: .semibold,
+                tone: MoneyText.changeTone(value)
+            )
+            .alignmentGuide(.financialAmountCenter) { $0[VerticalAlignment.center] }
+            .accessibilityIdentifier("overview-period-change")
             if let trend, let from = trend.startDate, let to = trend.endDate {
                 Text(dateLabel(from, to)).font(.caption).foregroundStyle(.secondary)
                     .accessibilityIdentifier("overview-period-dates")
@@ -529,9 +571,19 @@ struct OverviewScreen: View {
                           suppliedSelection: $navigation.selectedDay, suppliedDisclosure: $navigation.trendTable,
                           itemHeading: strings.text(.chartDate), amountHeading: strings.text(.netWorth),
                           dataColumns: trendColumns(rows, pointRecords),
-                          headerControls: AnyView(rangePicker(overview)),
+                          headerControls: AnyView(
+                              ViewThatFits(in: .horizontal) {
+                                  HStack(spacing: 8) {
+                                      trendShortcuts(overview)
+                                      rangePicker(overview)
+                                  }
+                                  VStack(alignment: .trailing, spacing: 8) {
+                                      rangePicker(overview)
+                                      trendShortcuts(overview)
+                                  }
+                              }
+                          ),
                           canCopyData: { result.map { navigation.isCurrentTrend($0, for: paths) } ?? false }) { selection in
-            trendShortcuts(overview)
             switch status {
             case .loading:
                 ProgressView(strings.text(.ledgerLoading))
@@ -559,15 +611,29 @@ struct OverviewScreen: View {
                     let hasGaps = points.contains { $0.row.coordinate == nil } || zip(points, points.dropFirst()).contains {
                         ChartCivilDay.calendar.date(byAdding: .day, value: 1, to: $0.date) != $1.date
                     }
-                    Text(hasGaps ? copy("trendUnavailableGaps") : copy("valuesInCurrency", overview.currency))
-                        .font(.caption).foregroundStyle(.secondary)
-                        .accessibilityIdentifier("trend-caption")
-                    if points.contains(where: { $0.row.state == .provisional && $0.row.coordinate != nil }) {
-                        Label(copy("trendProvisionalLinks"), systemImage: "diamond.fill")
+                    let captions = VStack(alignment: .leading, spacing: 4) {
+                        Text(hasGaps ? copy("trendUnavailableGaps") : copy("valuesInCurrency", overview.currency))
                             .font(.caption).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("trend-caption")
+                        if points.contains(where: { $0.row.state == .provisional && $0.row.coordinate != nil }) {
+                            Label(copy("trendProvisionalLinks"), systemImage: "diamond.fill")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .center, spacing: 12) {
+                            captions
+                            Spacer(minLength: 8)
+                            trendActions(result, selection: selection)
+                        }
+                        VStack(alignment: .leading, spacing: 8) {
+                            captions
+                            trendActions(result, selection: selection)
+                        }
+                    }
+                } else {
+                    trendActions(result, selection: selection)
                 }
-                trendActions(result, selection: selection)
             }
         }
     }
@@ -721,13 +787,13 @@ struct OverviewScreen: View {
     private func breakdown(_ overview: Overview) -> some View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 11) {
-                Text(copy("breakdowns")).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                GlassSegmentedPicker(title: copy("breakdowns"), selection: $navigation.breakdown,
-                                     options: OverviewBreakdownDimension.allCases,
-                                     accessibilityID: "overview-breakdown-dimension") {
-                    copy("by." + $0.rawValue)
+                ChartHeader(title: copy("breakdowns"), subtitle: copy("assetsByHint")) {
+                    GlassSegmentedPicker(title: copy("breakdowns"), selection: $navigation.breakdown,
+                                         options: OverviewBreakdownDimension.allCases,
+                                         accessibilityID: "overview-breakdown-dimension") {
+                        copy("by." + $0.rawValue)
+                    }
                 }
-                Text(copy("assetsByHint")).font(.caption).foregroundStyle(.secondary)
                 let dimension = navigation.breakdown
                 let items = dimension.items(overview)
                 let seriesIndices = Dictionary(uniqueKeysWithValues: items.enumerated().map { ($0.element.id, $0.offset) })
@@ -737,22 +803,26 @@ struct OverviewScreen: View {
                 if items.isEmpty {
                     Text(strings.text(.compositionEmpty)).foregroundStyle(.secondary)
                 }
-                AlternatingRows(items) { item in
-                    let label = breakdownLabel(item, dimension: dimension)
-                    let artwork = dimension.artwork(for: item)
-                    let color = palette.donutSeries(seriesIndices[item.id, default: 0])
-                    let coordinate = breakdownCoordinate(item)
-                    let bar = lower < upper ? coordinate.map { (zero: -lower / (upper - lower),
-                                                                 end: ($0 - lower) / (upper - lower)) } : nil
-                    let filter = dimension.filter(item.key)
-                    let row = breakdownRow(label, item, overview.currency, artwork: artwork, color: color,
-                                           bar: bar, hasLink: filter != nil)
-                    if let filter {
-                        Button { openAccounts(filter) } label: { row }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("overview-breakdown-\(item.id)")
-                    } else {
-                        row
+                VStack(spacing: 2) {
+                    AlternatingRows(items) { item in
+                        let label = breakdownLabel(item, dimension: dimension)
+                        let artwork = dimension.artwork(for: item)
+                        let color = palette.donutSeries(seriesIndices[item.id, default: 0])
+                        let coordinate = breakdownCoordinate(item)
+                        let bar = lower < upper ? coordinate.map { (zero: -lower / (upper - lower),
+                                                                     end: ($0 - lower) / (upper - lower)) } : nil
+                        let filter = dimension.filter(item.key)
+                        let row = breakdownRow(label, item, overview.currency, artwork: artwork, color: color,
+                                               bar: bar, hasLink: filter != nil)
+                        if let filter {
+                            Button { openAccounts(filter) } label: {
+                                row.interactiveRow(cornerRadius: 8)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("overview-breakdown-\(item.id)")
+                        } else {
+                            row
+                        }
                     }
                 }
             }
@@ -812,7 +882,7 @@ struct OverviewScreen: View {
                         }
                     }
                 }
-                .frame(height: 5)
+                .frame(height: 6)
                 .accessibilityHidden(true)
             }
         }
@@ -831,6 +901,7 @@ struct OverviewScreen: View {
                     Text(copy("recent")).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
                     Spacer()
                     Button(strings.text(.ledgerActivity)) { openLedger(nil, nil, nil) }
+                        .controlSize(.small)
                         .accessibilityIdentifier("overview-open-ledger")
                 }
                 if activities.isEmpty {
@@ -841,31 +912,34 @@ struct OverviewScreen: View {
                         Text(strings.civilDate(day.date))
                             .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                             .accessibilityAddTraits(.isHeader)
-                        AlternatingRows(day.activities) { item in
-                            let presentation = LedgerActivityPresentation(activity: item, names: names, strings: strings)
-                            Button {
-                                openLedger(item.id, item.effectiveLocalDate, overview.valuationTimezone)
-                            } label: {
-                                HStack(spacing: 10) {
-                                    LedgerActivityIcon(artwork: presentation.artwork)
-                                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(presentation.sentence).fixedSize(horizontal: false, vertical: true)
-                                            if let reason = presentation.reason {
-                                                Text(reason).font(.caption).foregroundStyle(.secondary)
+                        VStack(spacing: 2) {
+                            AlternatingRows(day.activities) { item in
+                                let presentation = LedgerActivityPresentation(activity: item, names: names, strings: strings)
+                                Button {
+                                    openLedger(item.id, item.effectiveLocalDate, overview.valuationTimezone)
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        LedgerActivityIcon(artwork: presentation.artwork)
+                                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                            VStack(alignment: .leading, spacing: 3) {
+                                                Text(presentation.sentence).fixedSize(horizontal: false, vertical: true)
+                                                if let reason = presentation.reason {
+                                                    Text(reason).font(.caption).foregroundStyle(.secondary)
+                                                }
                                             }
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            Text(timeStrings.accountTime(item.effectiveAt))
+                                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                                            Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.secondary)
                                         }
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        Text(timeStrings.accountTime(item.effectiveAt))
-                                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
-                                        Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.secondary)
                                     }
+                                    .padding(.vertical, 4)
+                                    .interactiveRow(cornerRadius: 7)
+                                    .contentShape(Rectangle())
                                 }
-                                .padding(.vertical, 4)
-                                .contentShape(Rectangle())
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("overview-recent-activity-" + item.id)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("overview-recent-activity-" + item.id)
                         }
                     }
                 }
@@ -896,28 +970,30 @@ struct OverviewScreen: View {
     private var operatingSummary: some View {
         if let value = navigation.operating {
             SectionPanel {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(copy("operatingSummary")).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                    Text(dateLabel(value.upcoming.windowStartOn, value.upcoming.windowEndOn))
-                        .font(.caption).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(copy("operatingSummary")).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 8)
+                        Text(dateLabel(value.upcoming.windowStartOn, value.upcoming.windowEndOn))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     let upcoming = value.upcoming
                     let links = [
                         (copy("attentionCount", strings.count(upcoming.attention)), UpcomingFilter.attention),
                         (copy("checks", strings.count(upcoming.dataChecks)), .checks),
                         (copy("scheduledCount", strings.count(upcoming.scheduled)), .scheduled),
                     ]
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 14) { upcomingLinks(links) }.fixedSize()
-                        VStack(alignment: .leading, spacing: 6) { upcomingLinks(links) }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 155), spacing: 8)], spacing: 8) {
+                        upcomingLinks(links)
                     }
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("overview-upcoming-counts")
                     if upcoming.completeness != "complete" {
-                        Label(strings.text(.partial), systemImage: "exclamationmark.circle").font(.caption)
+                        StatusBadge(label: strings.text(.partial), symbol: "exclamationmark.circle", tone: .warning)
+                            .font(.caption)
                     }
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 14) { reviewLinks }.fixedSize()
-                        VStack(alignment: .leading, spacing: 6) { reviewLinks }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 155), spacing: 8)], spacing: 8) {
+                        reviewLinks
                     }
                     .accessibilityElement(children: .contain)
                 }
@@ -931,21 +1007,54 @@ struct OverviewScreen: View {
         }
     }
 
+    private func operatingChip(_ title: String) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        return HStack(spacing: 6) {
+            Text(title)
+                .font(.callout.weight(.medium))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.forward")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.insetSurface, in: shape)
+        .overlay {
+            shape.strokeBorder(palette.panelBorder, lineWidth: palette.increasedContrast ? 1 : 0.5)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        .interactiveRow(cornerRadius: 9)
+        .contentShape(shape)
+    }
+
     private func upcomingLinks(_ links: [(String, UpcomingFilter)]) -> some View {
         ForEach(links, id: \.1) { title, filter in
-            Button(title) { openChecks(.init(section: .upcoming, upcomingFilter: filter)) }
-                .buttonStyle(.link)
-                .accessibilityIdentifier("overview-checks-upcoming-" + filter.rawValue)
+            Button {
+                openChecks(.init(section: .upcoming, upcomingFilter: filter))
+            } label: {
+                operatingChip(title)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("overview-checks-upcoming-" + filter.rawValue)
         }
     }
 
     @ViewBuilder private var reviewLinks: some View {
         ForEach([ChecksSection.reconciliation, .review], id: \.self) { section in
             let title = strings.checks(section.rawValue)
-            Button(checks.count(section).map { strings.checks("withCount", title, strings.count($0)) } ?? title) {
+            let label = checks.count(section).map { strings.checks("withCount", title, strings.count($0)) } ?? title
+            Button {
                 openChecks(.init(section: section))
+            } label: {
+                operatingChip(label)
             }
-            .buttonStyle(.link)
+            .buttonStyle(.plain)
             .accessibilityIdentifier("overview-checks-" + section.rawValue)
         }
     }
