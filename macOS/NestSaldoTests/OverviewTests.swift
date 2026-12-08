@@ -25,6 +25,37 @@ final class OverviewTests: XCTestCase {
         XCTAssertEqual(MoneyText.format("1x", currency: "USD"), "—")
     }
 
+    func testFinancialDisplayPartsSplitsPrefixIntegerAndFraction() {
+        XCTAssertEqual(
+            MoneyText.displayParts(of: "CN¥\u{00A0}2,641,267.87", decimalSeparator: "."),
+            MoneyText.DisplayParts(prefix: "CN¥\u{00A0}", integer: "2,641,267", fraction: ".87")
+        )
+        XCTAssertEqual(
+            MoneyText.displayParts(of: "−CN¥\u{00A0}42,868.94", decimalSeparator: "."),
+            MoneyText.DisplayParts(prefix: "−CN¥\u{00A0}", integer: "42,868", fraction: ".94")
+        )
+        XCTAssertEqual(
+            MoneyText.displayParts(of: "CN¥\u{00A0}1 234,22", decimalSeparator: ","),
+            MoneyText.DisplayParts(prefix: "CN¥\u{00A0}", integer: "1 234", fraction: ",22")
+        )
+        XCTAssertEqual(
+            MoneyText.displayParts(of: "JP¥\u{00A0}102", decimalSeparator: "."),
+            MoneyText.DisplayParts(prefix: "JP¥\u{00A0}", integer: "102", fraction: "")
+        )
+        XCTAssertEqual(
+            MoneyText.displayParts(of: "CN¥\u{00A0}1.23M", decimalSeparator: "."),
+            MoneyText.DisplayParts(prefix: "CN¥\u{00A0}", integer: "1.23M", fraction: "")
+        )
+        XCTAssertEqual(
+            MoneyText.displayParts(of: "US$\u{00A0}1.0e−12", decimalSeparator: "."),
+            MoneyText.DisplayParts(prefix: "US$\u{00A0}", integer: "1.0e−12", fraction: "")
+        )
+        XCTAssertEqual(
+            MoneyText.displayParts(of: "—", decimalSeparator: "."),
+            MoneyText.DisplayParts(prefix: "", integer: "—", fraction: "")
+        )
+    }
+
     func testSharedFinancialFormattingKeepsUnitsAndScaleSeparate() {
         let format = AppLocalization(.english).withFormat(decimal: ",", grouping: "space", date: "iso", time: "24h")
         XCTAssertEqual(MoneyText.format("1234.225", currency: "CNY", strings: format), "CN¥\u{00A0}1 234,22")

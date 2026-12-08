@@ -57,7 +57,7 @@ struct ChartPanel<Plot: View>: View {
 
     var body: some View {
         SectionPanel {
-            VStack(alignment: .leading, spacing: 13) {
+            VStack(alignment: .leading, spacing: 12) {
                 if let headerControls {
                     ChartHeader(title: title, subtitle: subtitle) { headerControls }
                 } else {
@@ -65,12 +65,13 @@ struct ChartPanel<Plot: View>: View {
                         Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
                         Spacer(minLength: 8)
                         if let subtitle {
-                            Text(subtitle).font(.caption).foregroundStyle(palette.chartText)
+                            Text(subtitle).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }
                 plot(selection)
                 if !rows.isEmpty {
+                    Divider().opacity(0.6)
                     DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: suppliedDisclosure ?? $showsData) {
                         FinancialChartDataTable(rows: rows, strings: strings, suppliedSelection: selection,
                                                 itemHeading: itemHeading, amountHeading: amountHeading,
@@ -220,6 +221,8 @@ extension View {
 private struct ChartHoverCard: ViewModifier {
     let hover: ChartHover?
     @State private var cardSize = CGSize.zero
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.themePalette) private var palette
 
 #if DEBUG
     private var evidencePath: String? {
@@ -256,19 +259,28 @@ private struct ChartHoverCard: ViewModifier {
                         max(4, above)
                     }
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(verbatim: hover.detail.title).font(.callout.weight(.semibold))
-                        ForEach(Array(hover.detail.lines.enumerated()), id: \.offset) { _, line in
-                            Text(verbatim: line).font(.caption).monospacedDigit()
+                        Text(verbatim: hover.detail.title)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        ForEach(Array(hover.detail.lines.enumerated()), id: \.offset) { index, line in
+                            Text(verbatim: line)
+                                .font(index == 0 ? .callout.weight(.medium) : .caption)
+                                .foregroundStyle(index == 0 ? .primary : .secondary)
+                                .monospacedDigit()
                         }
                     }
                     .lineLimit(2)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 8)
                     .frame(width: width, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
-                    .background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: 8))
-                    .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary) }
-                    .shadow(color: .black.opacity(0.18), radius: 5, y: 2)
+                    .background(reduceTransparency ? AnyShapeStyle(Color(nsColor: .controlBackgroundColor)) : AnyShapeStyle(.regularMaterial),
+                                in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(palette.panelBorder, lineWidth: palette.increasedContrast ? 1 : 0.75)
+                    }
+                    .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { cardSize = $0 }
                     .offset(x: x, y: y)
                 }

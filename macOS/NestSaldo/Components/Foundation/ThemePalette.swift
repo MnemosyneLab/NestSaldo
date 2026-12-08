@@ -126,9 +126,45 @@ struct ThemePalette {
     }
 
     var panelSurface: Color {
-        if theme == .system, !dark, !increasedContrast { return Self.color(0xFAFCFB) }
+        if theme == .system, !dark, !increasedContrast { return Self.color(0xFFFFFF) }
         return dark ? Color(nsColor: .controlBackgroundColor).mix(with: .white, by: 0.035)
             : Color(nsColor: .textBackgroundColor)
+    }
+
+    var panelBorder: Color {
+        increasedContrast ? Color(nsColor: .separatorColor).opacity(0.9) : Color.primary.opacity(dark ? 0.09 : 0.065)
+    }
+
+    var panelShadow: Color {
+        dark || increasedContrast ? .clear : Color.black.opacity(0.045)
+    }
+
+    var insetSurface: Color {
+        Color.primary.opacity(dark ? 0.055 : 0.032)
+    }
+
+    var rowHover: Color {
+        Color.primary.opacity(dark ? 0.065 : 0.042)
+    }
+
+    var chartGridSubtle: Color {
+        increasedContrast ? chartGrid : chartGrid.opacity(dark ? 0.55 : 0.45)
+    }
+
+    func pillBackground(_ tone: ProductTone) -> Color {
+        if tone == .neutral { return insetSurface }
+        return textTone(tone).opacity(dark ? 0.18 : 0.11)
+    }
+
+    func pillBorder(_ tone: ProductTone) -> Color {
+        if tone == .neutral {
+            return Color.primary.opacity(increasedContrast ? 0.45 : (dark ? 0.14 : 0.09))
+        }
+        return textTone(tone).opacity(increasedContrast ? 0.65 : (dark ? 0.28 : 0.20))
+    }
+
+    var accentPillBackground: Color {
+        accent.opacity(dark ? 0.20 : 0.12)
     }
 
     func textTone(_ tone: ProductTone) -> Color {

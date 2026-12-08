@@ -41,21 +41,26 @@ struct FullWidthDisclosureHeader<Label: View>: View {
     var accessibilityID = ""
     @ViewBuilder let label: () -> Label
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button {
             isExpanded.toggle()
         } label: {
             HStack(spacing: FullWidthDisclosureStyle.indicatorSpacing) {
-                Image(systemName: isExpanded ? "chevron.down" : "chevron.forward")
+                Image(systemName: "chevron.forward")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: FullWidthDisclosureStyle.indicatorWidth)
+                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0), value: isExpanded)
                     .accessibilityHidden(true)
                 label()
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(.horizontal, 6)
             .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+            .interactiveRow(cornerRadius: 7)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -102,7 +107,7 @@ struct PageHeader<Actions: View>: View {
     }
 
     private var heading: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 if let artwork {
                     EntityIcon(artwork: artwork)
@@ -136,38 +141,110 @@ struct DetailFactRow<Value: View>: View {
     }
 }
 
+enum SectionPanelStyle {
+    case standard, prominent, inset
+}
+
 struct SectionPanel<Content: View>: View {
+    var style: SectionPanelStyle = .standard
     @Environment(\.themePalette) private var palette
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        let panel = RoundedRectangle(cornerRadius: 15)
+        let radius: CGFloat = switch style {
+        case .standard: 14
+        case .prominent: 16
+        case .inset: 10
+        }
+        let padding: CGFloat = switch style {
+        case .standard: 16
+        case .prominent: 18
+        case .inset: 12
+        }
+        let shadowRadius: CGFloat = switch style {
+        case .standard: 6
+        case .prominent: 10
+        case .inset: 0
+        }
+        let shadowY: CGFloat = switch style {
+        case .standard: 2
+        case .prominent: 3
+        case .inset: 0
+        }
+        let fill = style == .inset ? palette.insetSurface : palette.panelSurface
+        let panel = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content()
-            .padding(19)
+            .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(palette.panelSurface, in: panel)
+            .background(fill, in: panel)
+            .shadow(color: style == .inset ? .clear : palette.panelShadow, radius: shadowRadius, x: 0, y: shadowY)
             .accessibilityElement(children: .contain)
             .overlay {
-                if palette.increasedContrast {
-                    panel.strokeBorder(.secondary)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
+                panel.strokeBorder(palette.increasedContrast ? Color.secondary : palette.panelBorder,
+                                   lineWidth: palette.increasedContrast ? 1 : 0.5)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
     }
 }
 
 struct StatusBadge: View {
+    enum Style { case pill, inline }
+
     let label: String
     let symbol: String
     let tone: ProductTone
+    var style: Style = .pill
     @Environment(\.themePalette) private var palette
 
     var body: some View {
-        Label(label, systemImage: symbol)
+        let content = Label(label, systemImage: symbol)
             .foregroundStyle(palette.textTone(tone))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(label)
+        Group {
+            switch style {
+            case .pill:
+                let badge = RoundedRectangle(cornerRadius: 7, style: .continuous)
+                content
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3.5)
+                    .background(palette.pillBackground(tone), in: badge)
+                    .overlay {
+                        badge.strokeBorder(palette.pillBorder(tone), lineWidth: palette.increasedContrast ? 1 : 0.5)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+            case .inline:
+                content
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+    }
+}
+
+private struct InteractiveRowHover: ViewModifier {
+    let cornerRadius: CGFloat
+    @State private var hovering = false
+    @Environment(\.themePalette) private var palette
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .background {
+                shape.fill(hovering && isEnabled ? palette.rowHover : .clear)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovering)
+            .onHover { hovering = $0 }
+    }
+}
+
+extension View {
+    func interactiveRow(cornerRadius: CGFloat = 8) -> some View {
+        modifier(InteractiveRowHover(cornerRadius: cornerRadius))
     }
 }
 
