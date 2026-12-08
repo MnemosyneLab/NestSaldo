@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import XCTest
 
 final class OverviewUITests: XCTestCase {
@@ -1012,6 +1013,78 @@ final class OverviewUITests: XCTestCase {
         XCTAssertTrue(endYear.waitForNonExistence(timeout: 5))
         label(app, prefix, contains: "2026-02-27")
         label(app, prefix, contains: "2026-03-01")
+    }
+
+    @MainActor
+    func testLedgerFilterDateDraftSurvivesResizeAndEscape() throws {
+        try XCTSkipUnless(AXIsProcessTrusted(), "Grant the test runner Accessibility access to resize with the popover open.")
+        let app = try runningApp()
+        defer { app.terminate() }
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: "com.mnemosynelab.nestsaldo.qa")
+        XCTAssertEqual(running.count, 1, "Run the isolated QA app only.")
+        let process = try XCTUnwrap(running.first)
+        let target = AXUIElementCreateApplication(process.processIdentifier)
+        var rawWindows: CFTypeRef?
+        XCTAssertEqual(AXUIElementCopyAttributeValue(target, kAXWindowsAttribute as CFString, &rawWindows), .success)
+        let window = try XCTUnwrap((rawWindows as? [AXUIElement])?.first)
+        let prefix = "ledger-filter-dates"
+        let filters = app.descendants(matching: .any)["ledger-filters"].firstMatch
+        let dates = app.buttons[prefix]
+        let startYear = app.textFields[prefix + "-start-year"]
+        let endYear = app.textFields[prefix + "-end-year"]
+        let rangeApply = app.buttons[prefix + "-apply"]
+        let filterApply = app.buttons["page-filter-apply"]
+        let appliedDates = app.descendants(matching: .any)["page-filter-chip-dates"].firstMatch
+
+        func resize(_ width: CGFloat) throws {
+            var size = CGSize(width: width, height: 790)
+            let value = try XCTUnwrap(AXValueCreate(.cgSize, &size))
+            XCTAssertEqual(AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, value), .success)
+        }
+
+        try resize(1050)
+        app.buttons["sidebar-transactions"].click()
+        XCTAssertTrue(filters.waitForExistence(timeout: 8))
+        filters.click()
+        XCTAssertTrue(dates.waitForExistence(timeout: 8))
+        dates.click()
+        XCTAssertTrue(endYear.waitForExistence(timeout: 5))
+        replaceRangeText(app.textFields[prefix + "-start-input"], with: "2026-03-07")
+        replaceRangeText(app.textFields[prefix + "-end-input"], with: "2026-03-09")
+        replaceRangeText(startYear, with: "2024")
+        startYear.typeKey(.return, modifierFlags: [])
+        replaceRangeText(endYear, with: "2025")
+        endYear.typeKey(.return, modifierFlags: [])
+
+        try resize(540)
+        let browseEnd = app.descendants(matching: .any)[prefix + "-endpoint-end"].firstMatch
+        XCTAssertTrue(browseEnd.waitForExistence(timeout: 5))
+        browseEnd.click()
+        XCTAssertTrue(endYear.waitForExistence(timeout: 5))
+        XCTAssertEqual(endYear.value as? String, "2025")
+        try resize(1050)
+        XCTAssertTrue(startYear.waitForExistence(timeout: 5))
+        XCTAssertEqual(startYear.value as? String, "2024")
+        XCTAssertEqual(endYear.value as? String, "2025")
+        XCTAssertEqual(app.textFields[prefix + "-start-input"].value as? String, "2026-03-07")
+        XCTAssertEqual(app.textFields[prefix + "-end-input"].value as? String, "2026-03-09")
+
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(rangeApply.waitForNonExistence(timeout: 5))
+        if !dates.exists { filters.click() }
+        XCTAssertTrue(dates.waitForExistence(timeout: 5))
+        XCTAssertFalse(appliedDates.exists)
+        dates.click()
+        replaceRangeText(app.textFields[prefix + "-start-input"], with: "2026-03-07")
+        replaceRangeText(app.textFields[prefix + "-end-input"], with: "2026-03-09")
+        XCTAssertTrue(rangeApply.isEnabled)
+        rangeApply.click()
+        XCTAssertTrue(filterApply.waitForExistence(timeout: 5))
+        XCTAssertFalse(appliedDates.exists, "Range Apply changes only the filter draft.")
+        filterApply.click()
+        XCTAssertTrue(appliedDates.waitForExistence(timeout: 5))
+        XCTAssertTrue(appliedDates.label.contains("2026-03-07"))
+        XCTAssertTrue(appliedDates.label.contains("2026-03-09"))
     }
 
     @MainActor

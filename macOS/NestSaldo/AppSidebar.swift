@@ -304,6 +304,7 @@ struct AppSidebar: View {
                                  openMaintenance: openAssetChangesMaintenance)
         case .maintenance:
             MaintenanceScreen(paths: paths, strings: strings, navigation: maintenanceNavigation,
+                              operations: router.maintenanceOperations,
                               openMarketSettings: openMarketSettings, openAccount: openAccount,
                               openMarketHistory: openHistoryMaintenance,
                               recordAccountValue: { openLedger($0, posting: "value_update") },

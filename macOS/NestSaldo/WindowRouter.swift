@@ -16,6 +16,7 @@ final class WindowRouter: ObservableObject {
     let assetChangesNavigation = AssetChangesNavigation()
     let returnNavigation = ReturnAnalysisNavigation()
     let maintenanceNavigation = MaintenanceNavigation()
+    let maintenanceOperations = MaintenanceOperations()
     let directoryNavigation = DirectoryNavigation()
     let checksNavigation = ChecksNavigation()
 

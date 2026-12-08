@@ -255,6 +255,7 @@ chart_tests ja ja dark normal
 
 if [[ "$scope" == all || "$scope" == date-time ]]; then
     ui_test testLedgerClockDialWritesDateAndSeconds complete light normal
+    ui_test testLedgerFilterDateDraftSurvivesResizeAndEscape complete light normal
     ui_test testDateTimePopoversPresentContentOnFirstOpen complete light normal
     ui_test testDateRangeCalendarsBrowseAndEditIndependently complete light normal
     ui_test testDateRangeCalendarsRememberPagesInNarrowWindow complete dark narrow

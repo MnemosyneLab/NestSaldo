@@ -103,6 +103,13 @@ jobs:
           swiftc macOS/NestSaldo/AssetTreemapLayout.swift macOS/NestSaldo/AssetStructureData.swift \
             macOS/Checks/AssetStructureChecks.swift -o "$RUNNER_TEMP/asset-structure-checks"
           "$RUNNER_TEMP/asset-structure-checks"
+      - name: Check ledger clock and range input models
+        run: |
+          for check in LedgerClockDialChecks LedgerDateRangeChecks; do
+            swiftc macOS/NestSaldo/Components/Inputs/InputModels.swift "macOS/Checks/$check.swift" \
+              -o "$RUNNER_TEMP/$check"
+            "$RUNNER_TEMP/$check"
+          done
       - name: Build the QA app and Go bridge
         run: |
           # The Xcode build phase prepends system paths. Give it the pinned Go binary.
