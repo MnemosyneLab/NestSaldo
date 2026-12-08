@@ -49,7 +49,9 @@ scope also compares accessible amounts, coverage and dates with Go, and
 exercises empty and retry states and navigation at both sidebar widths. It
 checks the vertical alignment of the two net-worth amounts and opens Data
 Health using the button beside Data completeness after visiting another
-maintenance tab.
+maintenance tab. The sidebar cases check that the vertical scrollbar stays
+hidden when toggling the sidebar and that short windows can still scroll to
+Settings.
 XCTest uses a logged-in graphical macOS session. The launcher supplies
 isolated file paths and writes enabled case captures to `"$qa_run/screenshots"`.
 

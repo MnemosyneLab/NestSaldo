@@ -514,10 +514,12 @@ final class OverviewUITests: XCTestCase {
         let window = app.windows.firstMatch
         let toggle = app.buttons["sidebar-toggle"]
         let overview = app.buttons["sidebar-overview"]
+        let navigation = app.scrollViews["sidebar-navigation"]
         let initialWidth = window.frame.width
         XCTAssertLessThan(initialWidth, 560)
         toggle.click()
         XCTAssertGreaterThan(overview.frame.width, 160)
+        XCTAssertEqual(navigation.scrollBars.count, 0)
 
         let rightEdge = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
             .withOffset(CGVector(dx: -2, dy: 0))
@@ -525,8 +527,10 @@ final class OverviewUITests: XCTestCase {
         rightEdge.click(forDuration: 0.1, thenDragTo: wider)
         XCTAssertGreaterThan(window.frame.width, 680)
 
-        let narrower = rightEdge.withOffset(CGVector(dx: initialWidth - window.frame.width, dy: 0))
-        rightEdge.click(forDuration: 0.1, thenDragTo: narrower)
+        let widenedRightEdge = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.65))
+            .withOffset(CGVector(dx: -2, dy: 0))
+        let narrower = widenedRightEdge.withOffset(CGVector(dx: initialWidth - window.frame.width, dy: 0))
+        widenedRightEdge.click(forDuration: 0.1, thenDragTo: narrower)
         XCTAssertLessThan(window.frame.width, 560)
         XCTAssertEqual(toggle.label, "Expand Sidebar")
         XCTAssertLessThanOrEqual(overview.frame.width, 64)
@@ -538,19 +542,21 @@ final class OverviewUITests: XCTestCase {
         let shorter = topEdge.withOffset(CGVector(dx: 0, dy: window.frame.height - 490))
         topEdge.click(forDuration: 0.1, thenDragTo: shorter)
         XCTAssertLessThan(window.frame.height, 540)
+        XCTAssertEqual(navigation.scrollBars.count, 0)
 
         toggle.click()
-        let navigation = app.descendants(matching: .any).matching(identifier: "sidebar-navigation").firstMatch
         let settings = app.buttons["sidebar-settings"]
         let appearance = app.buttons["sidebar-appearance"]
         XCTAssertTrue(appearance.isHittable)
         let appearanceY = appearance.frame.midY
         XCTAssertTrue(navigation.exists)
+        XCTAssertEqual(navigation.scrollBars.count, 0)
         XCTAssertFalse(settings.isHittable)
 
         navigation.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .scroll(byDeltaX: 0, deltaY: -600)
         XCTAssertTrue(settings.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(navigation.scrollBars.count, 0)
         XCTAssertTrue(appearance.isHittable)
         XCTAssertEqual(appearance.frame.midY, appearanceY, accuracy: 1)
         settings.click()
@@ -645,6 +651,7 @@ final class OverviewUITests: XCTestCase {
         label(app, "net-worth", contains: "CN¥\u{00A0}115.00")
 
         let toggle = app.buttons["sidebar-toggle"]
+        let navigation = app.scrollViews["sidebar-navigation"]
         let overview = app.buttons["sidebar-overview"]
         let accounts = app.buttons["sidebar-accounts"]
         let settings = app.buttons["sidebar-settings"]
@@ -661,6 +668,7 @@ final class OverviewUITests: XCTestCase {
         XCTAssertEqual(toggle.label, "Expand Sidebar")
         XCTAssertGreaterThan(overview.frame.width, 0)
         XCTAssertLessThan(overview.frame.width, 64)
+        XCTAssertEqual(navigation.scrollBars.count, 0)
         XCTAssertLessThan(overviewAmount.frame.minX, expandedAmountPosition)
         XCTAssertEqual(accounts.label, "Accounts")
         XCTAssertTrue(settings.isHittable)
@@ -685,6 +693,7 @@ final class OverviewUITests: XCTestCase {
         toggle.click()
         XCTAssertEqual(toggle.label, "Collapse Sidebar")
         XCTAssertEqual(overview.frame.width, expandedWidth, accuracy: 1)
+        XCTAssertEqual(navigation.scrollBars.count, 0)
     }
 
     @MainActor

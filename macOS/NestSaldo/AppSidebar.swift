@@ -196,6 +196,7 @@ struct AppSidebar: View {
                     }
                     .coordinateSpace(.named(navigationSpace))
                 }
+                .scrollIndicators(.never, axes: .vertical)
                 .scrollBounceBehavior(.basedOnSize)
                 .onScrollGeometryChange(for: CGRect.self) { $0.visibleRect } action: { _, rect in
                     visibleNavigation = rect
