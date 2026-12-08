@@ -10,7 +10,6 @@ app="$derived/Build/Products/Debug/NestSaldo QA.app"
 
 if [[ -d "$app" ]]; then "$process" idle "$app"; fi
 export GO_EXECUTABLE="${GO_EXECUTABLE:-$(command -v go)}"
-export GOCACHE="${GOCACHE:-$root/.build/go-cache}" GOMODCACHE="${GOMODCACHE:-$root/.build/go-mod}"
 xcodebuild -quiet -project "$root/macOS/NestSaldo.xcodeproj" -scheme "NestSaldo QA" \
     -configuration Debug -destination "platform=macOS,arch=arm64" -derivedDataPath "$derived" build
 "$process" idle "$app"
