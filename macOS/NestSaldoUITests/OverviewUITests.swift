@@ -1084,6 +1084,58 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testLedgerListKeepsItsColumnsWhenOpeningSplitDetail() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.activate()
+        let window = app.windows.firstMatch
+        let targetWidth: CGFloat = 1442
+        let screen = try XCTUnwrap(NSScreen.main, "This test requires a graphical macOS session.")
+        try XCTSkipIf(screen.visibleFrame.width < targetWidth + 8, "The split regression requires a 1442-point window.")
+
+        // Grow from both edges to keep the resize gestures inside the display.
+        let left = window.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .withOffset(CGVector(dx: 1, dy: 0))
+        let leftGrowth = window.frame.minX - screen.visibleFrame.minX - 4
+        if leftGrowth > 0 && window.frame.width < targetWidth {
+            left.click(forDuration: 0.15, thenDragTo: left.withOffset(
+                CGVector(dx: -min(leftGrowth, targetWidth - window.frame.width), dy: 0)
+            ))
+        }
+        let right = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: -1, dy: 0))
+        if abs(window.frame.width - targetWidth) > 2 {
+            right.click(forDuration: 0.15, thenDragTo: right.withOffset(CGVector(dx: targetWidth - window.frame.width, dy: 0)))
+        }
+        XCTAssertEqual(window.frame.width, targetWidth, accuracy: 4)
+
+        app.buttons["sidebar-transactions"].click()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ledger-row-")).firstMatch
+        XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        let leading = row.frame.minX
+        let trailing = row.frame.maxX
+        let columns = app.descendants(matching: .any)["ledger-list-columns"].firstMatch
+        let pane = app.descendants(matching: .any)["ledger-detail-pane"].firstMatch
+        let detail = pane.descendants(matching: .any)["ledger-record-details"].firstMatch
+        let close = app.buttons["ledger-detail-close"]
+
+        for _ in 0..<2 {
+            row.click()
+            XCTAssertTrue(detail.waitForExistence(timeout: 8))
+            XCTAssertEqual(pane.frame.width, 432, accuracy: 2)
+            XCTAssertEqual(row.frame.minX, leading, accuracy: 2)
+            XCTAssertEqual(row.frame.maxX, trailing - pane.frame.width - 1, accuracy: 2)
+            XCTAssertLessThan(row.frame.maxX, pane.frame.minX)
+            XCTAssertEqual(columns.frame.minX, row.frame.minX + 13, accuracy: 2)
+            XCTAssertEqual(columns.frame.maxX, row.frame.maxX - 13, accuracy: 2)
+
+            close.click()
+            XCTAssertTrue(pane.waitForNonExistence(timeout: 8))
+            XCTAssertEqual(row.frame.maxX, trailing, accuracy: 2)
+        }
+    }
+
+    @MainActor
     func testLedgerRecordDetailsFillOverlayAndSplitPane() throws {
         let app = try runningApp()
         defer { app.terminate() }

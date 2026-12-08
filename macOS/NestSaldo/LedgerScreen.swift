@@ -139,7 +139,7 @@ struct LedgerScreen: View {
     @State private var filtersOpen = false
     @State private var filterKindsOpen = false
     @State private var filterDatesOpen = false
-    @State private var activityContentWidth: CGFloat?
+    @State private var activityScrollerInset: CGFloat = 0
     @FocusState private var focusedActivity: String?
 
     private static let regularRecordsWidth: CGFloat = 660
@@ -158,7 +158,7 @@ struct LedgerScreen: View {
         Group {
             if let paths {
                 ListDetailView(layout: Self.detailLayout, back: detailBack, accessibilityID: "ledger-detail") { width in
-                    recordsSurface(paths, compact: width < Self.regularRecordsWidth)
+                    recordsSurface(paths, width: width)
                 } detail: { compact in
                     detailSurface(compact: compact)
                 }
@@ -221,8 +221,9 @@ struct LedgerScreen: View {
                               replacesPageActions: true, splitCloseID: "ledger-detail-close", action: closeDetail)
     }
 
-    private func recordsSurface(_ paths: LedgerPaths, compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+    private func recordsSurface(_ paths: LedgerPaths, width: CGFloat) -> some View {
+        let contentWidth = max(0, width - 2 * MainPageLayout.inset)
+        return VStack(alignment: .leading, spacing: 12) {
             switch pages.phase(for: query) {
             case .loading:
                 ProgressView(strings.ledger("loading")).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -233,7 +234,7 @@ struct LedgerScreen: View {
                 if rows.activities.isEmpty {
                     recordsMessage(failed: false)
                 } else {
-                    activityTable(rows.activities, compact: compact)
+                    activityTable(rows.activities, width: contentWidth, compact: width < Self.regularRecordsWidth)
                     if rows.next != nil {
                         HStack {
                             if rows.appendFailed { Text(strings.ledger("failed")).foregroundStyle(.secondary) }
@@ -438,12 +439,12 @@ struct LedgerScreen: View {
         navigation.range = nil
     }
 
-    private func activityTable(_ activities: [LedgerActivity], compact: Bool) -> some View {
+    private func activityTable(_ activities: [LedgerActivity], width: CGFloat, compact: Bool) -> some View {
         let names = LedgerActivityNames(options)
         let days = LedgerActivity.days(activities)
         return VStack(alignment: .leading, spacing: 0) {
             if !compact {
-                activityColumns.frame(width: activityContentWidth)
+                activityColumns.frame(width: max(0, width - activityScrollerInset))
             }
             ScrollView(.vertical) {
                 LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
@@ -477,11 +478,14 @@ struct LedgerScreen: View {
                     }
                 }
                 .scrollTargetLayout()
-                // A legacy scroller reserves space inside the scroll view.
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { activityContentWidth = $0 }
+                .frame(maxWidth: .infinity)
+                // Only the legacy scroller inset comes from the laid-out content.
+                // The pane sets the width so the header cannot widen the scroll view.
+                .onGeometryChange(for: CGFloat.self) { max(0, width - $0.size.width) } action: { activityScrollerInset = $0 }
             }
             .scrollPosition(id: $navigation.scrollID)
             .accessibilityIdentifier(compact ? "ledger-compact-list" : "ledger-table")
+            .frame(width: width)
         }
     }
 

@@ -63,6 +63,11 @@ choose two types, click Done, then Apply and check both names on the filter
 chip. Reopen the picker and choose All activity types. Cancel the filter
 edit and check that the chip remains. Repeat and Apply to clear the chip.
 
+The `ledger-entry` scope also opens and reopens a transaction in a 1442-point
+window. It compares the actual accessibility frames of the four-column
+header, transaction row and detail pane. This case requires a graphical
+session with at least 1450 points of usable display width.
+
 ## Isolated component tests
 
 The native UI runner selects one synthetic fixture per test in Debug QA builds.
