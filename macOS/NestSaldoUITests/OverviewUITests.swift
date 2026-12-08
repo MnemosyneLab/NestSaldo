@@ -922,6 +922,55 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testCombinedClockDialPreservesCivilDayAndValidatesBeforeCommit() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        toggleFixture(app)
+
+        let field = app.buttons["preview-date-time"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        let original = try XCTUnwrap(field.value as? String)
+        let dial = "preview-date-time-time-dial"
+        let trigger = app.buttons[dial]
+        let face = app.descendants(matching: .any)[dial + "-face"].firstMatch
+        let apply = app.buttons["preview-date-time-apply"]
+        field.click()
+        XCTAssertTrue(trigger.waitForExistence(timeout: 5))
+        trigger.click()
+        XCTAssertTrue(face.waitForExistence(timeout: 5))
+        clockPoint(on: face, spoke: 3, count: 12).click()
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(face.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(apply.exists, "Escape from the dial keeps the combined editor open.")
+        expectTimeValue(app, "preview-date-time-time-hour", "02")
+
+        trigger.click()
+        XCTAssertTrue(face.waitForExistence(timeout: 5))
+        clockPoint(on: face, spoke: 3, count: 12).click()
+        app.buttons[dial + "-apply"].click()
+        XCTAssertTrue(face.waitForNonExistence(timeout: 5))
+        expectTimeValue(app, "preview-date-time-time-hour", "15")
+        expectTimeValue(app, "preview-date-time-time-second", "45")
+        XCTAssertEqual(field.value as? String, original, "The dial applies to the combined draft.")
+        apply.click()
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
+        label(app, "preview-date-time", contains: "2026-03-07 15:30:45")
+
+        field.click()
+        app.buttons["ledger-calendar-day-2026-03-08"].click()
+        trigger.click()
+        XCTAssertTrue(face.waitForExistence(timeout: 5))
+        clockPoint(on: face, spoke: 2, count: 12, radius: 0.265).click()
+        app.buttons[dial + "-apply"].click()
+        XCTAssertTrue(face.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["preview-date-time-error"].exists)
+        XCTAssertFalse(apply.isEnabled, "02:30:45 is in the Los Angeles spring-forward gap.")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
+        label(app, "preview-date-time", contains: "2026-03-07 15:30:45")
+    }
+
+    @MainActor
     func testDateRangeCalendarsBrowseAndEditIndependently() throws {
         let app = try runningApp()
         defer { app.terminate() }
@@ -1035,6 +1084,45 @@ final class OverviewUITests: XCTestCase {
         XCTAssertTrue(endYear.waitForNonExistence(timeout: 5))
         label(app, prefix, contains: "2026-02-27")
         label(app, prefix, contains: "2026-03-01")
+    }
+
+    @MainActor
+    func testLedgerFilterQuickRangeCommitsOnlyOnOuterApply() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.buttons["sidebar-transactions"].click()
+        let filters = app.descendants(matching: .any)["ledger-filters"].firstMatch
+        XCTAssertTrue(filters.waitForExistence(timeout: 8))
+        let prefix = "ledger-filter-dates"
+        let dates = app.buttons[prefix]
+        let shortcuts = app.descendants(matching: .any)[prefix + "-shortcuts"].firstMatch
+        let appliedDates = app.descendants(matching: .any)["page-filter-chip-dates"].firstMatch
+
+        func pickPreset(_ title: String) throws -> String {
+            XCTAssertTrue(dates.waitForExistence(timeout: 5))
+            dates.click()
+            XCTAssertTrue(shortcuts.waitForExistence(timeout: 5))
+            shortcuts.click()
+            let preset = app.menuItems[title].firstMatch
+            XCTAssertTrue(preset.waitForExistence(timeout: 5))
+            preset.click()
+            let start = try XCTUnwrap(app.textFields[prefix + "-start-input"].value as? String)
+            app.buttons[prefix + "-apply"].click()
+            return start
+        }
+
+        filters.click()
+        let start = try pickPreset("Last 7 days")
+        XCTAssertFalse(appliedDates.exists)
+        app.buttons["page-filter-apply"].click()
+        label(app, "page-filter-chip-dates", contains: start)
+
+        filters.click()
+        let longerStart = try pickPreset("Last 30 days")
+        XCTAssertNotEqual(longerStart, start)
+        app.buttons["page-filter-cancel"].click()
+        label(app, "page-filter-chip-dates", contains: start)
+        XCTAssertFalse(appliedDates.label.contains(longerStart))
     }
 
     @MainActor
@@ -1415,6 +1503,46 @@ final class OverviewUITests: XCTestCase {
         label(app, "ledger-entry-date", contains: expectedTimestamp)
         XCTAssertFalse(trigger.exists)
         app.buttons["ledger-entry-cancel"].click()
+    }
+
+    @MainActor
+    func testInvestmentEntryClockDialPreservesDayAndSeconds() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.buttons["sidebar-transactions"].click()
+        let record = app.descendants(matching: .any)["ledger-new"].firstMatch
+        XCTAssertTrue(record.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        record.click()
+        let buy = app.menuItems["Buy"].firstMatch
+        XCTAssertTrue(buy.waitForExistence(timeout: 5))
+        buy.click()
+
+        let date = app.buttons["investment-entry-date"]
+        XCTAssertTrue(date.waitForExistence(timeout: 5))
+        let day = try XCTUnwrap(date.value as? String)
+        let prefix = "investment-entry-time"
+        let second = app.textFields[prefix + "-second"]
+        let seconds = try XCTUnwrap(second.value as? String)
+        let trigger = app.buttons[prefix + "-dial"]
+        if !trigger.isHittable {
+            let form = app.scrollViews.containing(.any, identifier: prefix + "-second").firstMatch
+            XCTAssertTrue(form.exists)
+            form.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.7))
+                .scroll(byDeltaX: 0, deltaY: -425)
+        }
+        trigger.click()
+        let face = app.descendants(matching: .any)[prefix + "-dial-face"].firstMatch
+        XCTAssertTrue(face.waitForExistence(timeout: 5))
+        clockPoint(on: face, spoke: 11, count: 12, radius: 0.265).click()
+        clockPoint(on: face, spoke: 59, count: 60).click()
+        app.buttons[prefix + "-dial-apply"].click()
+        XCTAssertTrue(face.waitForNonExistence(timeout: 5))
+        expectTimeValue(app, prefix + "-hour", "23")
+        expectTimeValue(app, prefix + "-minute", "59")
+        expectTimeValue(app, prefix + "-second", seconds)
+        XCTAssertEqual(date.value as? String, day)
+        app.buttons["investment-entry-cancel"].click()
+        XCTAssertTrue(date.waitForNonExistence(timeout: 5))
     }
 
     @MainActor

@@ -1,25 +1,27 @@
 import AppKit
 import SwiftUI
 
-struct LedgerClockDialPopover: View {
+struct LedgerClockDialEditor: View {
     let title: String
     @Binding var time: LedgerLocalTime
     let strings: AppLocalization
     let accessibilityID: String
     private let original: LedgerLocalTime
+    let focusOnAppear: Bool
     let close: () -> Void
 
     @State private var draft: LedgerLocalTime
     @State private var mode: LedgerClockDialMode = .hour
 
     init(title: String, time: Binding<LedgerLocalTime>, strings: AppLocalization,
-         accessibilityID: String, close: @escaping () -> Void) {
+         accessibilityID: String, focusOnAppear: Bool = false, close: @escaping () -> Void) {
         self.title = title
         self._time = time
         self.strings = strings
         self.accessibilityID = accessibilityID
         self.original = time.wrappedValue
         self._draft = State(initialValue: time.wrappedValue)
+        self.focusOnAppear = focusOnAppear
         self.close = close
     }
 
@@ -50,7 +52,7 @@ struct LedgerClockDialPopover: View {
             GlassSegmentedPicker(title: title, selection: $mode, options: [.hour, .minute],
                                  accessibilityID: accessibilityID + "-mode", label: modeLabel)
             LedgerClockDial(time: $draft, mode: $mode, strings: strings, label: modeLabel(mode),
-                            accessibilityID: accessibilityID + "-face")
+                            accessibilityID: accessibilityID + "-face", focusOnAppear: focusOnAppear)
                 .frame(width: 230, height: 230)
                 .frame(maxWidth: .infinity)
             Divider()
@@ -86,6 +88,7 @@ private struct LedgerClockDial: View {
     let strings: AppLocalization
     let label: String
     let accessibilityID: String
+    let focusOnAppear: Bool
 
     @Environment(\.themePalette) private var palette
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -121,6 +124,7 @@ private struct LedgerClockDial: View {
         }
         .focusable(interactions: .edit)
         .focused($focused)
+        .onAppear { if focusOnAppear { focused = true } }
         .focusEffectDisabled()
         .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow], phases: [.down, .repeat]) { key in
             let modifiers: EventModifiers = [.command, .option, .control, .shift]

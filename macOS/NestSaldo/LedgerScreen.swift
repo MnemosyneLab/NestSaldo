@@ -113,8 +113,7 @@ struct LedgerScreen: View {
                 }
                 .sheet(item: $posting) { request in
                     if let options {
-                        LedgerPostingEditor(paths: paths, options: options, request: request, strings: strings,
-                                            timePresentation: request.action == .ledger(.moneyIn) ? .segmentsWithDial : .segments) { id in
+                        LedgerPostingEditor(paths: paths, options: options, request: request, strings: strings) { id in
                             posting = nil
                             afterWrite(id)
                         }
