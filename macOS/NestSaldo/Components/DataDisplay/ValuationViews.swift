@@ -15,25 +15,31 @@ struct MetricCard: View {
     var prominent = false
     let strings: AppLocalization
     var tone: ProductTone? = nil
+    var showsProvisionalQualifier = false
 
     var body: some View {
         let display = value.amount?.display(strings)
-        VStack(alignment: .leading, spacing: prominent ? 5 : 4) {
+        VStack(alignment: .leading, spacing: prominent ? 6 : 4) {
             Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-            Text(display ?? strings.text(.notAvailableMark))
-                .font(.financialAmount(size: prominent ? 46 : 24, weight: prominent ? .semibold : .medium))
-                .financialValueTone(tone)
-                .lineLimit(1)
-                .minimumScaleFactor(0.55)
-                .alignmentGuide(.financialAmountCenter) { $0[VerticalAlignment.center] }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(strings.text(.labeledValue, title, display ?? strings.text(.unavailable)))
-                .accessibilityIdentifier(id)
-            if let qualifier = value.qualifier {
+            FinancialAmountText(
+                formatted: display ?? strings.text(.notAvailableMark),
+                decimalSeparator: strings.decimalSeparator,
+                size: prominent ? 42 : 23,
+                weight: prominent ? .semibold : .medium,
+                tone: tone
+            )
+            .lineLimit(1)
+            .minimumScaleFactor(0.55)
+            .alignmentGuide(.financialAmountCenter) { $0[VerticalAlignment.center] }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(strings.text(.labeledValue, title, display ?? strings.text(.unavailable)))
+            .accessibilityIdentifier(id)
+            if let qualifier = value.qualifier, showsProvisionalQualifier || qualifier != .provisional {
                 let label = strings.text(qualifier)
-                Text(label)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                StatusBadge(label: label,
+                            symbol: qualifier == .provisional ? "clock" : "info.circle",
+                            tone: qualifier == .provisional ? .warning : .neutral)
+                    .font(.caption.weight(.medium))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(label)
                     .accessibilityIdentifier(id + "-qualifier")
@@ -53,7 +59,7 @@ struct ValuationQualityView: View {
         let missing = quality.unpricedCount
         let verified = complete && quality.coverage == "verified"
         let status = strings.text(verified ? .complete : (missing > 0 || !complete ? .partial : .provisional))
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
                 Text(strings.text(.completeness))
                     .font(.subheadline.weight(.medium))
@@ -72,17 +78,13 @@ struct ValuationQualityView: View {
                 .help(destination)
                 .accessibilityIdentifier("overview-data-health")
             }
-            if verified {
-                StatusBadge(label: status, symbol: "checkmark.circle.fill", tone: .success)
-                    .font(.system(size: 20, weight: .medium))
-                    .accessibilityIdentifier("data-completeness")
-            } else {
-                Label(status, systemImage: "exclamationmark.circle")
-                    .font(.system(size: 20, weight: .medium))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(status)
-                    .accessibilityIdentifier("data-completeness")
-            }
+            StatusBadge(label: status,
+                        symbol: verified ? "checkmark.circle.fill" : "exclamationmark.circle.fill",
+                        tone: verified ? .success : .warning)
+                .font(.callout.weight(.semibold))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(status)
+                .accessibilityIdentifier("data-completeness")
             if missing > 0 {
                 let missingLabel = missing == 1 ? strings.text(.missingValue) : strings.text(.missingValues, strings.count(missing))
                 Text(missingLabel)
@@ -90,8 +92,6 @@ struct ValuationQualityView: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(missingLabel)
                     .accessibilityIdentifier("missing-values")
-            } else if !verified {
-                Text(strings.text(.needsVerification)).font(.caption).foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -105,7 +105,7 @@ struct ReferenceDateLabel: View {
     let strings: AppLocalization
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 5) {
             Text(label).foregroundStyle(.secondary)
             Text(value).monospacedDigit()
                 .accessibilityElement(children: .ignore)

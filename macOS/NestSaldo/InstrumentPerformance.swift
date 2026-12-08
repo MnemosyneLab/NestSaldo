@@ -24,10 +24,11 @@ struct InstrumentPerformancePanel: View {
     var body: some View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 11) {
-                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
-                GlassSegmentedPicker(title: strings.investment("quoteRange"), selection: $period,
-                                     options: InstrumentPerformancePeriod.allCases, accessibilityID: "investment-performance-period") {
-                    strings.investment("performance.period." + $0.rawValue)
+                ChartHeader(title: title) {
+                    GlassSegmentedPicker(title: strings.investment("quoteRange"), selection: $period,
+                                         options: InstrumentPerformancePeriod.allCases, accessibilityID: "investment-performance-period") {
+                        strings.investment("performance.period." + $0.rawValue)
+                    }
                 }
                 if let series {
                     seriesContents(series)
@@ -53,7 +54,8 @@ struct InstrumentPerformancePanel: View {
     @ViewBuilder private func seriesContents(_ series: InstrumentPerformanceSeries) -> some View {
         if let item = series.item {
             let value = MoneyText.percentage(item.periodPercent, strings: strings, signed: true)
-            Text(value).font(.title.monospacedDigit().weight(.semibold))
+            Text(value).font(.financialAmount(size: 28, weight: .semibold))
+                .financialValueTone(MoneyText.changeTone(for: item.periodPercent))
                 .help(item.periodPercent + "%")
                 .accessibilityIdentifier("investment-performance-return")
             Text(dates(item.baselineOn, item.latestOn)).foregroundStyle(.secondary).monospacedDigit()
@@ -97,7 +99,9 @@ struct InstrumentPerformancePanel: View {
                 ForEach(reports.items, id: \.windowDays) { item in
                     if let interval = InstrumentPerformancePeriod.allCases.first(where: { $0.days == item.windowDays }) {
                         DetailFactRow(label: strings.investment("performance.period." + interval.rawValue)) {
-                            Text(MoneyText.percentage(item.periodPercent, strings: strings, signed: true)).monospacedDigit()
+                            Text(MoneyText.percentage(item.periodPercent, strings: strings, signed: true))
+                                .monospacedDigit()
+                                .financialValueTone(MoneyText.changeTone(for: item.periodPercent))
                                 .help(dates(item.baselineOn, item.latestOn))
                         }
                     }

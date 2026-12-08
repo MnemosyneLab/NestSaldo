@@ -65,6 +65,8 @@ struct AccountsScreen: View {
         let record: LedgerAccountRecord?
     }
 
+    @Environment(\.themePalette) private var palette
+    @State private var detailWidth: CGFloat = 760
     @State private var posting: LedgerPostingRequest?
     @State private var postingOptions: LedgerFormContext?
     @State private var postingOptionsFailed = false
@@ -218,10 +220,23 @@ struct AccountsScreen: View {
     }
 
     private var listPane: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Toggle(strings.account("groupByInstitution"), isOn: $navigation.groupByInstitution)
-                .toggleStyle(.checkbox)
-                .accessibilityIdentifier("accounts-group-by-institution")
+        VStack(alignment: .leading, spacing: 10) {
+            InlineSearchField(placeholder: strings.account("search"), text: $navigation.query,
+                              clearLabel: strings.catalog("catalog.clear"), accessibilityID: "accounts-inline-search")
+
+            HStack(alignment: .center, spacing: 8) {
+                Toggle(strings.account("groupByInstitution"), isOn: $navigation.groupByInstitution)
+                    .toggleStyle(.checkbox)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("accounts-group-by-institution")
+                Spacer(minLength: 4)
+                if displayedList != nil {
+                    Text(strings.count(visibleRows.count))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             if listFailed || (groupQuery != nil && groupingFailed) {
                 ProductStateView(title: strings.account("listError"), symbol: "exclamationmark.triangle",
                                  detail: strings.account("retryDetail"), titleID: "accounts-error") {
@@ -237,19 +252,18 @@ struct AccountsScreen: View {
                 ) {}
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 3) {
+                    LazyVStack(spacing: 2) {
                         if navigation.groupByInstitution, let displayedList {
                             let byID = Dictionary(uniqueKeysWithValues: displayedList.rows.map { ($0.id, $0) })
                             ForEach(displayedList.groups) { group in
                                 groupHeading(group)
-                                    .padding(.top, 7)
-                                ForEach(group.accountIds.compactMap { byID[$0] }.enumerated(), id: \.element.id) { index, row in
-                                    accountRow(row).alternatingDataRow(index).id(row.id)
+                                ForEach(group.accountIds.compactMap { byID[$0] }) { row in
+                                    accountRow(row).id(row.id)
                                 }
                             }
                         } else {
-                            ForEach(visibleRows.enumerated(), id: \.element.id) { index, row in
-                                accountRow(row).alternatingDataRow(index).id(row.id)
+                            ForEach(visibleRows) { row in
+                                accountRow(row).id(row.id)
                             }
                         }
                     }
@@ -267,18 +281,24 @@ struct AccountsScreen: View {
     }
 
     private func groupHeading(_ group: LedgerAccountGroup) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
             let name = group.institutionName ?? strings.account("noInstitution")
             if let options, let artwork = DirectoryIcons.institutionOptionArtwork(group.institutionId, in: options.institutions) {
-                EntityIcon(artwork: artwork, size: 18)
+                EntityIcon(artwork: artwork, size: 16)
             }
-            Text(name).font(.caption.weight(.semibold)).lineLimit(1).help(name)
+            Text(name)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .help(name)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
             if group.activeCount > 0 {
-                VStack(alignment: .trailing, spacing: 2) {
+                VStack(alignment: .trailing, spacing: 1) {
                     Text((group.total ?? group.knownSubtotal)?.display(strings) ?? strings.text(.unavailable))
-                        .font(.caption.weight(.semibold)).monospacedDigit()
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
                     if group.missingCount > 0 {
                         Text(strings.account("coverage", strings.count(group.activeCount - group.missingCount),
                                              strings.count(group.activeCount)))
@@ -289,8 +309,9 @@ struct AccountsScreen: View {
                 Text(strings.account("archived")).font(.caption2).foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 9).padding(.vertical, 6)
-        .background(.quaternary.opacity(0.35), in: .rect(cornerRadius: 7))
+        .padding(.horizontal, 6)
+        .padding(.top, 10)
+        .padding(.bottom, 3)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("account-institution-" + group.id)
     }
@@ -305,13 +326,14 @@ struct AccountsScreen: View {
         } label: {
             HStack(spacing: 8) {
                 EntityIcon(artwork: artwork)
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
                     accountName(row).frame(maxWidth: .infinity, alignment: .leading)
                     accountAmount(row)
                 }
             }
-            .padding(.horizontal, 9).padding(.vertical, 7)
+            .padding(.horizontal, 8).padding(.vertical, 6.5)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .interactiveRow(cornerRadius: 8)
             .themedSelection(selected, cornerRadius: 8)
             .contentShape(.rect)
         }
@@ -321,7 +343,7 @@ struct AccountsScreen: View {
     }
 
     private func accountName(_ row: LedgerAccountRow) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(row.account.name).font(.callout.weight(.medium))
                 .lineLimit(2).truncationMode(.middle).help(row.account.name)
                 .accessibilityLabel(row.account.name)
@@ -332,7 +354,7 @@ struct AccountsScreen: View {
     }
 
     private func accountAmount(_ row: LedgerAccountRow) -> some View {
-        VStack(alignment: .trailing, spacing: 3) {
+        VStack(alignment: .trailing, spacing: 2) {
             if row.account.archived {
                 Text(strings.account("archived")).font(.caption).foregroundStyle(.secondary)
             } else {
@@ -340,10 +362,11 @@ struct AccountsScreen: View {
                 let native = row.displayValue?.value?.signedAccountValue(liability: liability)
                 let base = row.baseValue?.signedAccountValue(liability: liability)
                 let headline = native ?? base
-                Text(headline?.display(strings) ?? strings.text(.notAvailableMark)).monospacedDigit()
+                Text(headline?.display(strings) ?? strings.text(.notAvailableMark))
+                    .font(.callout.weight(.medium).monospacedDigit())
                     .financialValueTone(liability ? MoneyText.changeTone(headline) : nil)
                 if let base, let native, base.currency != native.currency {
-                    Text(base.display(strings)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                    Text(base.display(strings)).font(.caption2).monospacedDigit().foregroundStyle(.secondary)
                 }
                 if !row.complete {
                     Text(strings.text(headline == nil ? .unavailable : .partial))
@@ -464,6 +487,7 @@ struct AccountsScreen: View {
                     .padding(MainPageLayout.inset)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .scrollTargetLayout()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { detailWidth = $0 }
                 }
                 .scrollPosition(id: $navigation.detailScrollID)
                 .accessibilityIdentifier("account-detail")
@@ -492,36 +516,39 @@ struct AccountsScreen: View {
         PageHeader(title: account.name, subtitle: [detail.record.institutionName,
                     strings.account("type." + account.accountType)].compactMap { $0 }.joined(separator: " · "),
                    artwork: DirectoryIcons.accountArtwork(detail.record)) {
-            Menu {
-                Button(strings.text(.returnAnalysis)) { openAnalysis(account.id, true) }
-                    .accessibilityIdentifier("account-returns")
-                Button(strings.text(.assetChanges)) { openAnalysis(account.id, false) }
-                    .accessibilityIdentifier("account-asset-changes")
-                Button(strings.text(.ledgerActivity)) { openLedger(account.id, nil) }
-                    .accessibilityIdentifier("account-ledger")
-                if account.holdings && account.accountType != "cash_on_hand" {
-                    Button(strings.text(.investmentAssets)) { openInvestments(account.id) }
-                        .accessibilityIdentifier("account-investments")
+            HStack(spacing: 8) {
+                postingMenu(account)
+                Menu {
+                    Button(strings.text(.returnAnalysis)) { openAnalysis(account.id, true) }
+                        .accessibilityIdentifier("account-returns")
+                    Button(strings.text(.assetChanges)) { openAnalysis(account.id, false) }
+                        .accessibilityIdentifier("account-asset-changes")
+                    Button(strings.text(.ledgerActivity)) { openLedger(account.id, nil) }
+                        .accessibilityIdentifier("account-ledger")
+                    if account.holdings && account.accountType != "cash_on_hand" {
+                        Button(strings.text(.investmentAssets)) { openInvestments(account.id) }
+                            .accessibilityIdentifier("account-investments")
+                    }
+                    if !account.archived {
+                        Divider()
+                        Button(strings.account("edit")) { editor = Editor(record: detail.record) }
+                            .disabled(options == nil)
+                            .accessibilityIdentifier("account-edit")
+                    }
+                    Button(strings.account(account.archived ? "restore" : "archive"),
+                           role: account.archived ? nil : .destructive) {
+                        archiveIssue = nil
+                        archiveTarget = account
+                    }
+                    .accessibilityIdentifier("account-archive")
+                } label: {
+                    Label(strings.account("actions"), systemImage: "ellipsis.circle")
                 }
-                if !account.archived {
-                    Divider()
-                    Button(strings.account("edit")) { editor = Editor(record: detail.record) }
-                        .disabled(options == nil)
-                        .accessibilityIdentifier("account-edit")
-                }
-                Button(strings.account(account.archived ? "restore" : "archive"),
-                       role: account.archived ? nil : .destructive) {
-                    archiveIssue = nil
-                    archiveTarget = account
-                }
-                .accessibilityIdentifier("account-archive")
-            } label: {
-                Label(strings.account("actions"), systemImage: "ellipsis.circle")
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .disabled(archiving)
+                .accessibilityIdentifier("account-actions")
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .disabled(archiving)
-            .accessibilityIdentifier("account-actions")
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("account-detail-header")
@@ -534,12 +561,24 @@ struct AccountsScreen: View {
         if account.archived {
             StatusBadge(label: strings.account("archived"), symbol: "archivebox", tone: .neutral)
         }
-        valuePanel(detail).id("account-value")
-        postingMenu(account)
-        if let paths, let options {
-            AccountReconciliationPanel(paths: paths, record: detail.record, options: options, revision: revision,
-                                       strings: strings, didChange: refreshAccount, openWorkspace: openReconciliation)
-                .id("account-reconciliation-" + account.id)
+        if detailWidth >= 640, let paths, let options {
+            HStack(alignment: .top, spacing: 14) {
+                valuePanel(detail)
+                    .id("account-value")
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                AccountReconciliationPanel(paths: paths, record: detail.record, options: options, revision: revision,
+                                           strings: strings, didChange: refreshAccount, openWorkspace: openReconciliation)
+                    .id("account-reconciliation-" + account.id)
+                    .frame(minWidth: 240, maxWidth: 310, alignment: .topLeading)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        } else {
+            valuePanel(detail).id("account-value")
+            if let paths, let options {
+                AccountReconciliationPanel(paths: paths, record: detail.record, options: options, revision: revision,
+                                           strings: strings, didChange: refreshAccount, openWorkspace: openReconciliation)
+                    .id("account-reconciliation-" + account.id)
+            }
         }
         if let composition = detail.valuation?.composition, composition.status != "unsupported" {
             AccountCompositionPanel(composition: composition, chart: detail.compositionChart,
@@ -548,11 +587,26 @@ struct AccountsScreen: View {
         }
         if !detail.cashBalances.isEmpty {
             SectionPanel {
-                VStack(alignment: .leading, spacing: 9) {
+                VStack(alignment: .leading, spacing: 10) {
                     Text(strings.account("cashBalances")).font(.headline)
-                    ForEach(detail.cashBalances, id: \.amount.currency) { balance in
-                        amountRow(balance.amount.currency, amount: balance.amount)
-                        Text(strings.accountDate(balance.effectiveAt)).font(.caption).foregroundStyle(.secondary)
+                    VStack(spacing: 6) {
+                        ForEach(detail.cashBalances, id: \.amount.currency) { balance in
+                            HStack(spacing: 10) {
+                                CurrencyBadge(code: balance.amount.currency, size: 22)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(verbatim: balance.amount.currency)
+                                        .font(.callout.weight(.medium))
+                                    Text(strings.accountDate(balance.effectiveAt))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 8)
+                                Text(balance.amount.display(strings))
+                                    .font(.callout.weight(.medium).monospacedDigit())
+                                    .exactAmountHelp(balance.amount)
+                            }
+                            .padding(.vertical, 3)
+                        }
                     }
                 }
             }
@@ -594,7 +648,7 @@ struct AccountsScreen: View {
     }
 
     private func valuePanel(_ detail: LedgerAccountDetail) -> some View {
-        SectionPanel {
+        SectionPanel(style: .prominent) {
             VStack(alignment: .leading, spacing: 10) {
                 let valuation = detail.valuation
                 let last = detail.record.latestValue
@@ -603,31 +657,58 @@ struct AccountsScreen: View {
                 let mainAmount = (valuation == nil ? last?.amount : native)?.signedAccountValue(liability: account.liability)
                 let header = account.archived ? "recordedValue"
                     : account.trackingMode == "balance" ? "value" : "marketValue"
-                Text(strings.account(header)).font(.headline)
-                Text(mainAmount?.display(strings) ?? strings.text(.unavailable))
-                    .font(.financialAmount(.title))
-                    .financialValueTone(account.liability ? MoneyText.changeTone(mainAmount) : nil)
-                    .accessibilityIdentifier("account-native-value")
-                    .help(mainAmount?.exactDescription ?? strings.text(.unavailable))
-                if let valuation {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(strings.account(header))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
                     if let day = detail.valuationDate {
                         Text(strings.account("valuationDate", strings.civilDate(day)))
                             .font(.caption).foregroundStyle(.secondary)
                             .accessibilityIdentifier("account-valuation-date")
                     }
+                }
+                FinancialAmountText(
+                    formatted: mainAmount?.display(strings) ?? strings.text(.unavailable),
+                    decimalSeparator: strings.decimalSeparator,
+                    size: 32,
+                    weight: .semibold,
+                    tone: account.liability ? MoneyText.changeTone(mainAmount) : nil
+                )
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(mainAmount?.display(strings) ?? strings.text(.unavailable))
+                .accessibilityIdentifier("account-native-value")
+                .help(mainAmount?.exactDescription ?? strings.text(.unavailable))
+
+                if let valuation {
                     if !valuation.complete || valuation.displayValue?.complete == false {
                         StatusBadge(label: strings.text(mainAmount == nil && valuation.baseValue == nil ? .unavailable : .partial),
                                     symbol: "exclamationmark.circle", tone: .warning)
+                            .font(.caption.weight(.medium))
                             .accessibilityIdentifier("account-valuation-status")
-                    }
-                    if let base = valuation.baseValue, base.currency != native?.currency || valuation.displayValue?.complete != valuation.complete {
-                        amountRow(strings.account("convertedValue"), amount: base.signedAccountValue(liability: account.liability),
-                                  partial: !valuation.complete, id: "account-converted-value")
                     }
                     ForEach(Array(valuation.missingInputs.enumerated()), id: \.offset) { _, input in
                         StatusBadge(label: input.description(strings), symbol: "exclamationmark.circle", tone: .warning)
                             .font(.caption)
                     }
+                }
+
+                let hasConverted = valuation.flatMap { val -> Bool in
+                    guard let base = val.baseValue else { return false }
+                    return base.currency != native?.currency || val.displayValue?.complete != val.complete
+                } ?? false
+                let hasRecorded = last != nil && (mainAmount != nil && mainAmount != last?.amount.signedAccountValue(liability: account.liability))
+
+                if hasConverted || last != nil {
+                    Divider().opacity(0.6)
+                }
+
+                if let valuation, let base = valuation.baseValue,
+                   base.currency != native?.currency || valuation.displayValue?.complete != valuation.complete {
+                    amountRow(strings.account("convertedValue"), amount: base.signedAccountValue(liability: account.liability),
+                              partial: !valuation.complete, id: "account-converted-value")
                 }
                 if let last {
                     let lastBalance = last.amount.signedAccountValue(liability: account.liability)
@@ -638,7 +719,9 @@ struct AccountsScreen: View {
                         .font(.caption).foregroundStyle(.secondary)
                         .accessibilityIdentifier("account-value-date")
                 }
+                Spacer(minLength: 0)
             }
+            .frame(maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
@@ -672,6 +755,8 @@ struct AccountsScreen: View {
                     } label: {
                         Label(strings.ledger("entry.record"), systemImage: "plus")
                     }
+                    .menuStyle(.borderedButton)
+                    .tint(palette.controlTint)
                     .fixedSize()
                     .accessibilityIdentifier("account-record-activity")
                 }
@@ -694,25 +779,28 @@ struct AccountsScreen: View {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 9) {
                     Text(strings.account("positions")).font(.headline)
-                    AlternatingRows(positions) { row in
-                        Button {
-                            openInstrument(row.instrumentId)
-                        } label: {
-                            HStack(alignment: .firstTextBaseline) {
-                                VStack(alignment: .leading) {
-                                    Text(row.displayName).help(row.name)
-                                    Text(MoneyText.quantity(row.amounts.quantity, strings: strings))
-                                        .font(.caption).foregroundStyle(.secondary)
+                    VStack(spacing: 2) {
+                        AlternatingRows(positions, interactive: true) { row in
+                            Button {
+                                openInstrument(row.instrumentId)
+                            } label: {
+                                HStack(alignment: .firstTextBaseline) {
+                                    VStack(alignment: .leading) {
+                                        Text(row.displayName).help(row.name)
+                                        Text(MoneyText.quantity(row.amounts.quantity, strings: strings))
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Text(row.amounts.currentValue?.display(strings) ?? strings.text(.unavailable))
+                                        .monospacedDigit()
+                                        .help(row.amounts.currentValue?.exactDescription ?? strings.text(.unavailable))
+                                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                                 }
-                                Spacer()
-                                Text(row.amounts.currentValue?.display(strings) ?? strings.text(.unavailable))
-                                    .monospacedDigit()
-                                    .help(row.amounts.currentValue?.exactDescription ?? strings.text(.unavailable))
-                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                                .contentShape(.rect)
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("account-position-" + row.instrumentId)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("account-position-" + row.instrumentId)
                     }
                 }
             }

@@ -126,9 +126,45 @@ struct ThemePalette {
     }
 
     var panelSurface: Color {
-        if theme == .system, !dark, !increasedContrast { return Self.color(0xFAFCFB) }
+        if theme == .system, !dark, !increasedContrast { return Self.color(0xFFFFFF) }
         return dark ? Color(nsColor: .controlBackgroundColor).mix(with: .white, by: 0.035)
             : Color(nsColor: .textBackgroundColor)
+    }
+
+    var panelBorder: Color {
+        increasedContrast ? Color(nsColor: .separatorColor).opacity(0.9) : Color.primary.opacity(dark ? 0.09 : 0.065)
+    }
+
+    var panelShadow: Color {
+        dark || increasedContrast ? .clear : Color.black.opacity(0.045)
+    }
+
+    var insetSurface: Color {
+        Color.primary.opacity(dark ? 0.055 : 0.032)
+    }
+
+    var rowHover: Color {
+        Color.primary.opacity(dark ? 0.065 : 0.042)
+    }
+
+    var chartGridSubtle: Color {
+        increasedContrast ? chartGrid : chartGrid.opacity(dark ? 0.55 : 0.45)
+    }
+
+    func pillBackground(_ tone: ProductTone) -> Color {
+        if tone == .neutral { return insetSurface }
+        return textTone(tone).opacity(dark ? 0.18 : 0.11)
+    }
+
+    func pillBorder(_ tone: ProductTone) -> Color {
+        if tone == .neutral {
+            return Color.primary.opacity(increasedContrast ? 0.45 : (dark ? 0.14 : 0.09))
+        }
+        return textTone(tone).opacity(increasedContrast ? 0.65 : (dark ? 0.28 : 0.20))
+    }
+
+    var accentPillBackground: Color {
+        accent.opacity(dark ? 0.20 : 0.12)
     }
 
     func textTone(_ tone: ProductTone) -> Color {
@@ -282,18 +318,61 @@ extension View {
     func themedSelection(_ selected: Bool, cornerRadius: CGFloat = 6) -> some View {
         modifier(ThemedSelection(selected: selected, cornerRadius: cornerRadius))
     }
+
+    func interactiveRow(cornerRadius: CGFloat = 8, enabled: Bool = true) -> some View {
+        modifier(InteractiveRowHover(cornerRadius: cornerRadius, enabled: enabled))
+    }
+}
+
+private struct InteractiveRowHover: ViewModifier {
+    let cornerRadius: CGFloat
+    let enabled: Bool
+    @State private var hovering = false
+    @Environment(\.themePalette) private var palette
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            content
+                .background {
+                    shape.fill(hovering && isEnabled ? palette.rowHover : .clear)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                .contentShape(shape)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovering)
+                .onHover { hovering = $0 }
+        } else {
+            content
+        }
+    }
 }
 
 /// Keep custom data lists in step with the alternating rows of a native macOS table.
 struct AlternatingRows<Data: RandomAccessCollection, Row: View>: View where Data.Element: Identifiable {
     let data: Data
     let isSelected: (Data.Element) -> Bool
+    let isInteractive: (Data.Element) -> Bool
     let row: (Data.Element) -> Row
 
     init(_ data: Data, isSelected: @escaping (Data.Element) -> Bool = { _ in false },
+         interactive: Bool = false,
          @ViewBuilder row: @escaping (Data.Element) -> Row) {
         self.data = data
         self.isSelected = isSelected
+        self.isInteractive = { _ in interactive }
+        self.row = row
+    }
+
+    init(_ data: Data, isSelected: @escaping (Data.Element) -> Bool = { _ in false },
+         isInteractive: @escaping (Data.Element) -> Bool,
+         @ViewBuilder row: @escaping (Data.Element) -> Row) {
+        self.data = data
+        self.isSelected = isSelected
+        self.isInteractive = isInteractive
         self.row = row
     }
 
@@ -303,7 +382,8 @@ struct AlternatingRows<Data: RandomAccessCollection, Row: View>: View where Data
                 .padding(.horizontal, 5)
                 .padding(.vertical, 2)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .themedSelection(isSelected(element))
+                .themedSelection(isSelected(element), cornerRadius: 6)
+                .interactiveRow(cornerRadius: 6, enabled: isInteractive(element))
                 .alternatingDataRow(index)
         }
     }

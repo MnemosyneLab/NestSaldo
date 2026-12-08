@@ -441,11 +441,11 @@ struct WealthHistoryScreen: View {
     @ViewBuilder
     private var summary: some View {
         if let result = visibleOverview {
-            SectionPanel {
+            SectionPanel(style: .prominent) {
                 VStack(alignment: .leading, spacing: 12) {
                     daySummary(result.left, snapshot: result.leftSnapshot, result: result)
                     if let comparison = result.right {
-                        Divider()
+                        Divider().opacity(0.6)
                         daySummary(comparison, snapshot: result.rightSnapshot, result: result)
                         if let change = result.change {
                             changes(change, estimated: result.estimatedChange, left: result.left, right: comparison)
@@ -479,7 +479,7 @@ struct WealthHistoryScreen: View {
                 }
             }
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 22) {
+                HStack(alignment: .top, spacing: 10) {
                     summaryMetrics(day, large: true)
                 }
                 VStack(alignment: .leading, spacing: 8) {
@@ -510,13 +510,22 @@ struct WealthHistoryScreen: View {
             let amount = historyAmount(metric.amount(in: day.totals), valuation: value, currency: day.currency)
             let tone: ProductTone? = metric == .liabilities && value.amount != nil ? .loss : nil
             if large {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(strings.history(metric.titleKey)).font(.callout).foregroundStyle(.secondary)
-                    Text(amount).font(.financialAmount(metric == .netWorth ? .title2 : .title3))
-                        .financialValueTone(tone)
+                SectionPanel(style: .inset) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(strings.history(metric.titleKey))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        FinancialAmountText(
+                            formatted: amount,
+                            decimalSeparator: strings.decimalSeparator,
+                            size: metric == .netWorth ? 28 : 22,
+                            weight: .semibold,
+                            tone: tone
+                        )
                         .fixedSize(horizontal: true, vertical: false)
-                    if let qualifier = qualifier(value, metric: metric) {
-                        Text(qualifier).font(.caption).foregroundStyle(.secondary)
+                        if let qualifier = qualifier(value, metric: metric) {
+                            Text(qualifier).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -605,9 +614,11 @@ struct WealthHistoryScreen: View {
                 VStack(alignment: .leading, spacing: 7) {
                     LabeledContent(strings.history("explained"), value: formatted(value.supported, currency: currency))
                     LabeledContent(strings.history("unexplained"), value: formatted(value.residual, currency: currency))
-                    AlternatingRows(value.contributions) { item in
-                        LabeledContent(strings.historyLabel("contribution", item.key, fallback: "otherContribution"),
-                                       value: formatted(item.amount, currency: currency))
+                    VStack(spacing: 2) {
+                        AlternatingRows(value.contributions) { item in
+                            LabeledContent(strings.historyLabel("contribution", item.key, fallback: "otherContribution"),
+                                           value: formatted(item.amount, currency: currency))
+                        }
                     }
                     if !value.reasons.isEmpty {
                         Text(strings.history(value.status == "partial" ? "explanationPartial" : "explanationUnavailable"))
@@ -648,6 +659,9 @@ struct WealthHistoryScreen: View {
                         let shares = item.shareChangePp.map { strings.history("percentagePoints", $0) }
                         categoryButton(name: name, key: item.key, role: item.role, detail: strings.history("twoValues", before, after),
                                        secondary: [change, shares].compactMap { $0 }.joined(separator: " · "))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .interactiveRow(cornerRadius: 6)
                             .alternatingDataRow(index)
                     }
                 } else {
@@ -657,7 +671,7 @@ struct WealthHistoryScreen: View {
                         Text(strings.history("compositionPartial")).foregroundStyle(.secondary).font(.callout)
                     }
                     if allocations.isEmpty { noComposition }
-                    AlternatingRows(allocations) { allocation in
+                    AlternatingRows(allocations, interactive: true) { allocation in
                         categoryButton(name: categoryName(allocation.key), key: allocation.key, role: "asset",
                                        detail: formatted(allocation.amount, currency: day.currency),
                                        secondary: MoneyText.percentage(allocation.share, strings: strings))
@@ -735,7 +749,7 @@ struct WealthHistoryScreen: View {
                 if accounts.isEmpty {
                     Text(strings.history("noAccounts")).foregroundStyle(.secondary).font(.callout)
                 }
-                LazyVStack(alignment: .leading, spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(accounts.enumerated(), id: \.element.id) { index, account in
                         let members = (children[account.id] ?? []).filter { child in
                             (navigation.category?.matches(child) ?? true) &&
@@ -748,14 +762,14 @@ struct WealthHistoryScreen: View {
                                 else { navigation.expanded.remove(account.id) }
                             }
                         )
-                        Divider()
                         Group {
                             if members.isEmpty {
                                 accountRow(account, result: result, child: false)
                             } else {
                                 HStack(spacing: 7) {
                                     FullWidthDisclosureHeader(isExpanded: expanded,
-                                                              accessibilityID: "history-expand-" + account.accountId) {
+                                                              accessibilityID: "history-expand-" + account.accountId,
+                                                              showsHover: false) {
                                         accountRowLabel(account, result: result, child: false)
                                     }
                                     Button {
@@ -773,10 +787,11 @@ struct WealthHistoryScreen: View {
                                 }
                             }
                         }
+                        .padding(.horizontal, 4)
+                        .interactiveRow(cornerRadius: 6)
                         .alternatingDataRow(index)
                         if !members.isEmpty, expanded.wrappedValue {
-                            AlternatingRows(members) { row in
-                                Divider().padding(.leading, 35)
+                            AlternatingRows(members, interactive: true) { row in
                                 accountRow(row, result: result, child: true).padding(.leading, 35)
                             }
                         }
@@ -794,7 +809,7 @@ struct WealthHistoryScreen: View {
         } label: {
             HStack(spacing: 7) {
                 accountRowLabel(row, result: result, child: child)
-                    .padding(.leading, child ? 0 : FullWidthDisclosureStyle.labelInset)
+                    .padding(.leading, child ? 0 : FullWidthDisclosureStyle.labelInset + 6)
                 Image(systemName: "info.circle").font(.callout).foregroundStyle(.secondary)
                     .frame(width: 26)
                     .accessibilityHidden(true)

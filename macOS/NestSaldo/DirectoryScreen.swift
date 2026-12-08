@@ -246,9 +246,8 @@ struct DirectoryScreen: View {
     }
 
     private var search: some View {
-        TextField(strings.directory("search"), text: query)
-            .textFieldStyle(.roundedBorder)
-            .accessibilityIdentifier("directory-search")
+        InlineSearchField(placeholder: strings.directory("search"), text: query,
+                          clearLabel: strings.catalog("catalog.clear"), accessibilityID: "directory-search")
     }
     private var archiveFilter: some View {
         Toggle(strings.directory("showArchived"), isOn: includeArchived)
@@ -392,25 +391,28 @@ private struct DirectoryInstitutionAccounts: View {
                     if accounts.isEmpty {
                         Text(strings.directory("noAccounts")).foregroundStyle(.secondary)
                     } else {
-                        AlternatingRows(accounts) { account in
-                            Button {
-                                openAccount(account.id)
-                            } label: {
-                                HStack {
-                                    Text(account.name)
-                                    if account.archived {
-                                        Text(strings.directory("archived")).foregroundStyle(.secondary).font(.caption)
+                        VStack(spacing: 2) {
+                            AlternatingRows(accounts, interactive: true) { account in
+                                Button {
+                                    openAccount(account.id)
+                                } label: {
+                                    HStack {
+                                        Text(account.name)
+                                        if account.archived {
+                                            Text(strings.directory("archived")).foregroundStyle(.secondary).font(.caption)
+                                        }
+                                        Spacer()
+                                        Image(systemName: "chevron.forward")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .accessibilityHidden(true)
                                     }
-                                    Spacer()
-                                    Image(systemName: "chevron.forward")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .accessibilityHidden(true)
+                                    .padding(.vertical, 3)
+                                    .contentShape(.rect)
                                 }
-                                .contentShape(.rect)
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("directory-account-" + account.id)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("directory-account-" + account.id)
                         }
                     }
                 } else if failed {

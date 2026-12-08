@@ -392,7 +392,7 @@ struct AssetChangesScreen: View {
         let basis = report.openingBasis == "starting_point" ? strings.asset("startingPoint") :
             report.openingDate.map(strings.civilDate) ?? strings.asset("openingBefore", strings.civilDate(query.from))
         let ending = report.to ?? query.to
-        return SectionPanel {
+        return SectionPanel(style: .prominent) {
             VStack(alignment: .leading, spacing: 11) {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -406,7 +406,7 @@ struct AssetChangesScreen: View {
                     }
                 }
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 24) {
+                    HStack(alignment: .top, spacing: 10) {
                         metric(strings.asset("beginning"), change.beginningValue, subtitle: basis, id: "beginning")
                         metric(strings.asset("ending"), change.endingValue, subtitle: strings.civilDate(ending), id: "ending")
                         metric(strings.asset("change"), change.change, showsChange: true, prominent: true, id: "change")
@@ -440,6 +440,7 @@ struct AssetChangesScreen: View {
                     HStack { summaryActions(report, query: query, ending: ending) }
                     VStack(alignment: .leading, spacing: 7) { summaryActions(report, query: query, ending: ending) }
                 }
+                .controlSize(.small)
             }
         }
         .id("asset-changes-summary")
@@ -486,15 +487,22 @@ struct AssetChangesScreen: View {
 
     private func metric(_ label: String, _ amount: Money?, subtitle: String? = nil, showsChange: Bool = false,
                         prominent: Bool = false, id: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(label).foregroundStyle(.secondary).font(.callout)
-            Text(strings.assetAmount(amount, signed: showsChange, style: showsChange ? .compact : .full))
-                .font(.financialAmount(prominent ? .title2 : .title3))
-                .financialValueTone(showsChange ? MoneyText.changeTone(amount) : nil)
+        SectionPanel(style: .inset) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(label)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                FinancialAmountText(
+                    formatted: strings.assetAmount(amount, signed: showsChange, style: showsChange ? .compact : .full),
+                    decimalSeparator: strings.decimalSeparator,
+                    size: prominent ? 28 : 22,
+                    weight: .semibold,
+                    tone: showsChange ? MoneyText.changeTone(amount) : nil
+                )
                 .exactAmountHelp(showsChange ? amount : nil)
-            if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+                if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+            }
         }
-        .fixedSize(horizontal: true, vertical: false)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("asset-changes-total-" + id)
@@ -580,6 +588,7 @@ struct AssetChangesScreen: View {
                         openDriver(row, query: query)
                     }, selectable: { $0.kind == .change }, changeAmountStyle: .compact)
                     .accessibilityIdentifier("asset-changes-waterfall")
+                    Divider().opacity(0.6)
                     DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsWaterfallData) {
                         let changes = Set(steps.filter(\.showsChange).map(\.id))
                         FinancialChartDataTable(rows: steps.map(\.row), strings: strings,
@@ -591,7 +600,7 @@ struct AssetChangesScreen: View {
                     contributionRows(groups, rows: rows, query: query)
                 }
                 if let attributed = report.attributedTotal {
-                    Divider()
+                    Divider().opacity(0.6)
                     driverTotal(strings.asset("attributedTotal"), amount: attributed, id: "asset-changes-attributed-total")
                 }
                 if let gap = report.attributionGap, MoneyText.direction(of: gap.amount) != 0 {
@@ -630,13 +639,22 @@ struct AssetChangesScreen: View {
     @ViewBuilder
     private func contributionRows(_ groups: [AssetChangeGroup], rows: [AssetChangeDriver], query: AssetChangesQuery) -> some View {
         if groups.isEmpty {
-            AlternatingRows(rows) { driverRow($0, query: query) }
+            VStack(spacing: 2) {
+                AlternatingRows(rows, isSelected: { navigation.selectedDriver == $0.id }, interactive: true) {
+                    driverRow($0, query: query)
+                }
+            }
         } else {
-            ForEach(groups) { group in
-                VStack(alignment: .leading, spacing: 5) {
-                    Divider()
-                    driverTotal(groupName(group), amount: group.amount, id: "asset-change-group-" + group.id)
-                    AlternatingRows(group.rows ?? []) { driverRow($0, query: query) }
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(groups) { group in
+                    VStack(alignment: .leading, spacing: 6) {
+                        driverTotal(groupName(group), amount: group.amount, id: "asset-change-group-" + group.id)
+                        VStack(spacing: 2) {
+                            AlternatingRows(group.rows ?? [], isSelected: { navigation.selectedDriver == $0.id }, interactive: true) {
+                                driverRow($0, query: query)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -663,9 +681,8 @@ struct AssetChangesScreen: View {
                     .accessibilityHidden(true)
             }
             .padding(.vertical, 5)
-            .padding(.horizontal, 7)
+            .padding(.horizontal, 3)
             .contentShape(Rectangle())
-            .themedSelection(chosen, cornerRadius: 5)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(chosen ? .isSelected : [])

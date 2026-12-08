@@ -403,7 +403,7 @@ struct LedgerScreen: View {
     private func activityRows(_ days: [(date: String, activities: [LedgerActivity])], names: LedgerActivityNames, width: CGFloat, compact: Bool) -> some View {
         let displayedFilter = filter
         return ScrollView(.vertical) {
-            LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
+            LazyVStack(spacing: 2, pinnedViews: .sectionHeaders) {
                 ForEach(days, id: \.date) { day in
                     Section {
                         ForEach(day.activities.enumerated(), id: \.element.id) { index, activity in
@@ -416,16 +416,18 @@ struct LedgerScreen: View {
                             Image(systemName: "calendar").foregroundStyle(palette.accent)
                                 .accessibilityHidden(true)
                         }
-                        .font(.headline)
+                        .font(.subheadline.weight(.semibold))
                         .monospacedDigit()
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, Self.listRowInset)
-                        .padding(.vertical, 10)
-                        .background {
-                            Color(nsColor: .controlBackgroundColor).overlay { Color.primary.opacity(0.045) }
+                        .padding(.vertical, 7)
+                        .background { palette.pageSurface }
+                        .overlay(alignment: .bottom) {
+                            Rectangle()
+                                .fill(palette.panelBorder)
+                                .frame(height: 0.5)
+                                .accessibilityHidden(true)
                         }
-                        .overlay(alignment: .bottom) { recordSeparator }
-                        .overlay(alignment: .top) { recordSeparator.opacity(0.55) }
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("ledger-day-" + day.date)
                     } footer: {
@@ -508,9 +510,9 @@ struct LedgerScreen: View {
                 }
             }
             .padding(.horizontal, Self.listRowInset)
-            .padding(.vertical, 10)
+            .padding(.vertical, 9)
+            .interactiveRow(cornerRadius: 6)
             .themedSelection(selected)
-            .overlay(alignment: .bottom) { recordSeparator.opacity(0.4).padding(.horizontal, Self.listRowInset) }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -553,18 +555,13 @@ struct LedgerScreen: View {
         Text(time).font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
     }
 
-    private var recordSeparator: some View {
-        Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1)
-            .accessibilityHidden(true)
-    }
-
     private func detailSurface(compact: Bool) -> some View {
         VStack(spacing: 0) {
             // A deep link can finish loading detail before the account directory.
             // Wait for it so liability balances never briefly show as amounts owed.
             if let selection = selectedDetail, optionsRevision == revision {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) { activityDetail(selection) }
+                    VStack(alignment: .leading, spacing: 14) { activityDetail(selection) }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(compact ? MainPageLayout.inset : 16)
                 }
@@ -611,7 +608,7 @@ struct LedgerScreen: View {
         let presentation = LedgerActivityPresentation(activity: activity, names: LedgerActivityNames(options), strings: strings)
         let dates = strings.withTimeZone(ledgerTimeZone)
         PageHeader(title: presentation.title,
-                   artwork: activity.cardTransaction == nil ? nil : .catalogArtwork(presentation.artwork)) {
+                   artwork: .catalogArtwork(presentation.artwork)) {
             if selection.undoEligible || selection.fixDraft != nil || selection.repeatDraft != nil {
                 Menu {
                     if let draft = selection.fixDraft, selection.fixEligible {
@@ -671,7 +668,7 @@ struct LedgerScreen: View {
                     exactRow(strings.ledger("entry.rate"), value, raw: rate)
                 }
                 if let note = activity.note, !note.isEmpty {
-                    Divider()
+                    Divider().opacity(0.6)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(strings.ledger("detail.note")).font(.caption).foregroundStyle(.secondary)
                         Text(note).textSelection(.enabled)
@@ -685,7 +682,7 @@ struct LedgerScreen: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(strings.ledger("effects")).font(.headline).accessibilityAddTraits(.isHeader)
                     ForEach(activity.effects) { effect in
-                        if effect.id != activity.effects.first?.id { Divider() }
+                        if effect.id != activity.effects.first?.id { Divider().opacity(0.6) }
                         effectRow(effect, presentation: presentation)
                     }
                 }

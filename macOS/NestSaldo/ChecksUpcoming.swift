@@ -78,9 +78,10 @@ struct ChecksUpcoming: View {
                 VStack(alignment: .leading, spacing: 8) {
                     groupHeading(group, count: count(group, report: report))
                     if rows.isEmpty { Text(strings.checks("upcomingEmptyFilter")).foregroundStyle(.secondary) }
-                    AlternatingRows(rows.prefix(navigation.upcomingLimit)) { item in
-                        actionRow(item, observedOn: report.localDate)
-                        if item.id != rows.prefix(navigation.upcomingLimit).last?.id { Divider() }
+                    VStack(spacing: 2) {
+                        AlternatingRows(rows.prefix(navigation.upcomingLimit)) { item in
+                            actionRow(item, observedOn: report.localDate)
+                        }
                     }
                     if rows.count > navigation.upcomingLimit { more }
                 }
@@ -94,22 +95,28 @@ struct ChecksUpcoming: View {
                 VStack(alignment: .leading, spacing: 8) {
                     groupHeading(.checks, count: report.counts.dataChecks)
                     if report.dataChecks.isEmpty { Text(strings.checks("upcomingEmptyFilter")).foregroundStyle(.secondary) }
-                    AlternatingRows(report.dataChecks.prefix(navigation.upcomingLimit)) { check in
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(check.displayName).font(.headline)
-                            if let day = check.anchorOn { Text(strings.civilDate(day)).font(.caption) }
-                            ForEach(check.reasonCodes, id: \.self) { code in Text(reason(code)).font(.callout) }
-                            if let id = check.productId {
-                                Button(strings.checks("viewTerms"), systemImage: "doc.text") {
-                                    openProduct(id, expected: nil)
-                                }.disabled(opening)
-                            }
-                            if check.category == "data_issue" || ([check.target] + check.targets).contains(where: { $0.kind == "data_health" }) {
-                                Button(strings.checks("reviewData"), systemImage: "arrow.up.right") { openMaintenance(check.anchorOn) }
-                                    .accessibilityIdentifier("upcoming-data-" + check.id)
-                            }
-                        }.padding(.vertical, 4)
-                        if check.id != report.dataChecks.prefix(navigation.upcomingLimit).last?.id { Divider() }
+                    VStack(spacing: 2) {
+                        AlternatingRows(report.dataChecks.prefix(navigation.upcomingLimit)) { check in
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(check.displayName).font(.subheadline.weight(.semibold))
+                                if let day = check.anchorOn { Text(strings.civilDate(day)).font(.caption) }
+                                ForEach(check.reasonCodes, id: \.self) { code in Text(reason(code)).font(.callout) }
+                                if check.productId != nil || check.category == "data_issue" || ([check.target] + check.targets).contains(where: { $0.kind == "data_health" }) {
+                                    HStack(spacing: 8) {
+                                        if let id = check.productId {
+                                            Button(strings.checks("viewTerms"), systemImage: "doc.text") {
+                                                openProduct(id, expected: nil)
+                                            }.disabled(opening)
+                                        }
+                                        if check.category == "data_issue" || ([check.target] + check.targets).contains(where: { $0.kind == "data_health" }) {
+                                            Button(strings.checks("reviewData"), systemImage: "arrow.up.right") { openMaintenance(check.anchorOn) }
+                                                .accessibilityIdentifier("upcoming-data-" + check.id)
+                                        }
+                                    }
+                                    .controlSize(.small)
+                                }
+                            }.padding(.vertical, 4)
+                        }
                     }
                     if report.dataChecks.count > navigation.upcomingLimit { more }
                 }
@@ -119,12 +126,15 @@ struct ChecksUpcoming: View {
 
     private func actionRow(_ item: UpcomingItems.Item, observedOn: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(item.displayName).font(.headline).fixedSize(horizontal: false, vertical: true)
-            if let name = item.accountName { Text(name).font(.caption).foregroundStyle(.secondary) }
             let overdue = (item.daysFromToday ?? 0) < 0
             let phase = overdue && ["receipt_due", "blocked"].contains(item.phase) ? item.phase + "_overdue" : item.phase
-            StatusBadge(label: phaseTitle(phase), symbol: overdue ? "clock.badge.exclamationmark" : "calendar",
-                        tone: overdue ? .loss : item.group == "attention" ? .warning : .neutral)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(item.displayName).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                StatusBadge(label: phaseTitle(phase), symbol: overdue ? "clock.badge.exclamationmark" : "calendar",
+                            tone: overdue ? .loss : item.group == "attention" ? .warning : .neutral)
+            }
+            if let name = item.accountName { Text(name).font(.caption).foregroundStyle(.secondary) }
             if let day = item.maturityOn { dated("maturityDate", day) }
             if let day = item.eligibilityOn { dated("eligibilityDate", day) }
             if let day = item.estimatedReceiptOn {
@@ -146,21 +156,24 @@ struct ChecksUpcoming: View {
             if item.assumptions.contains("weekdays_no_holidays") {
                 Text(strings.checks("weekdays")).font(.caption).foregroundStyle(.secondary)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                if let id = item.productId {
-                    Button(strings.checks(item.phase == "receipt_due" ? "verifyReceipt" : "viewTerms"),
-                           systemImage: item.phase == "receipt_due" ? "checkmark.circle" : "doc.text") {
-                        openProduct(id, expected: item)
+            if item.productId != nil || ([item.primaryTarget] + item.targets).contains(where: { $0.kind == "data_health" }) || !item.reasonCodes.isEmpty {
+                HStack(spacing: 10) {
+                    if let id = item.productId {
+                        Button(strings.checks(item.phase == "receipt_due" ? "verifyReceipt" : "viewTerms"),
+                               systemImage: item.phase == "receipt_due" ? "checkmark.circle" : "doc.text") {
+                            openProduct(id, expected: item)
+                        }
+                        .buttonStyle(.bordered).disabled(opening || !navigation.upcoming.isReady)
+                        .accessibilityIdentifier("upcoming-product-" + id)
                     }
-                    .buttonStyle(.bordered).disabled(opening || !navigation.upcoming.isReady)
-                    .accessibilityIdentifier("upcoming-product-" + id)
-                }
-                if ([item.primaryTarget] + item.targets).contains(where: { $0.kind == "data_health" }) || !item.reasonCodes.isEmpty {
-                    Button(strings.checks("reviewData"), systemImage: "arrow.up.right") {
-                        openMaintenance(item.reasonCodes.contains("missing_fx") ? observedOn : nil)
-                    }
+                    if ([item.primaryTarget] + item.targets).contains(where: { $0.kind == "data_health" }) || !item.reasonCodes.isEmpty {
+                        Button(strings.checks("reviewData"), systemImage: "arrow.up.right") {
+                            openMaintenance(item.reasonCodes.contains("missing_fx") ? observedOn : nil)
+                        }
                         .buttonStyle(.link)
+                    }
                 }
+                .controlSize(.small)
             }
         }.padding(.vertical, 4)
     }

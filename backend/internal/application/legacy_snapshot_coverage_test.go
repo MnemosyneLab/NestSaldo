@@ -416,3 +416,45 @@ func TestLegacySnapshotCoverageSourcePreferenceRevision(t *testing.T) {
 	legacyCoverageRead(t, s, "analysis", "2026-08-01", "2026-08-02")
 	legacyCoverageRead(t, s, "net_worth_trend", "2026-08-01", "2026-08-02")
 }
+
+func TestReadOnlyTrendKeepsCurrentGenerationTailAcrossWiderRange(t *testing.T) {
+	t.Parallel()
+	s, _, _, cash, instrument := legacyCoverageFixture(t)
+	if err := s.ensureClosedDaySnapshots(t.Context(), "2026-08-01", "2026-08-11"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AppendManualInstrumentQuote(t.Context(), instrument.ID, "7", "2026-08-02", false); err != nil {
+		t.Fatal(err)
+	}
+	// Rebuild only the later tail while leaving dirty_from at 2026-08-02.
+	if err := s.ensureClosedDaySnapshots(t.Context(), "2026-08-10", "2026-08-11"); err != nil {
+		t.Fatal(err)
+	}
+	state, err := s.DailySnapshotState(t.Context(), cash.Account.HouseholdID)
+	if err != nil || state.DirtyFrom == nil || *state.DirtyFrom != "2026-08-02" {
+		t.Fatalf("expected dirty prefix at 2026-08-02, got state=%+v err=%v", state, err)
+	}
+
+	trend, err := s.NetWorthTrend(WithReadOnlyTrend(t.Context()), domain.TrendRange("2026-08-01:2026-08-11"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	byDate := make(map[string]domain.NetWorthTrendPoint, len(trend.Points))
+	for _, point := range trend.Points {
+		byDate[point.LocalDate] = point
+	}
+	if byDate["2026-08-01"].Status != domain.TrendPointComplete {
+		t.Fatalf("2026-08-01 status = %q, want complete", byDate["2026-08-01"].Status)
+	}
+	for day := 2; day <= 9; day++ {
+		key := fmt.Sprintf("2026-08-%02d", day)
+		if byDate[key].Status != domain.TrendPointMissing {
+			t.Fatalf("%s status = %q, want missing", key, byDate[key].Status)
+		}
+	}
+	for _, key := range []string{"2026-08-10", "2026-08-11"} {
+		if byDate[key].Status != domain.TrendPointComplete {
+			t.Fatalf("%s status = %q, want complete (current-generation tail must stay usable)", key, byDate[key].Status)
+		}
+	}
+}

@@ -152,9 +152,7 @@ struct OverviewCompositionTableData {
     }
 
     func share(_ row: FinancialChartRow) -> String {
-        if let ratio = row.shareRatio { return MoneyText.ratio(ratio, strings: strings) }
-        if let basisPoints = row.shareBps { return MoneyText.basisPoints(basisPoints, strings: strings) }
-        return strings.text(.notAvailableMark)
+        row.shareText(strings) ?? strings.text(.notAvailableMark)
     }
 
     func quality(_ row: FinancialChartRow) -> String? {

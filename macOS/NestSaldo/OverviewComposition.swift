@@ -13,12 +13,12 @@ struct OverviewComposition: View {
         let rows = side.categories(overview).map { $0.row(side: side, currency: overview.currency, strings: strings) }
         SectionPanel {
             VStack(alignment: .leading, spacing: 11) {
-                Text(strings.catalog("catalog.overview.compositionTitle"))
-                    .font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                GlassSegmentedPicker(title: strings.catalog("catalog.overview.compositionTitle"), selection: $side,
-                                     options: OverviewCompositionSide.allCases,
-                                     accessibilityID: "overview-composition-side") {
-                    strings.text($0.title)
+                ChartHeader(title: strings.catalog("catalog.overview.compositionTitle")) {
+                    GlassSegmentedPicker(title: strings.catalog("catalog.overview.compositionTitle"), selection: $side,
+                                         options: OverviewCompositionSide.allCases,
+                                         accessibilityID: "overview-composition-side") {
+                        strings.text($0.title)
+                    }
                 }
                 if let qualifier = value.qualifier, qualifier != .provisional {
                     Label(strings.text(qualifier), systemImage: "info.circle")
@@ -85,9 +85,6 @@ struct CompositionTable: View {
                     }
                     .padding(.vertical, 6)
                     .anchorPreference(key: RowBounds.self, value: .bounds) { [row.id: [$0]] }
-                    if row.id != data.rows.last?.id {
-                        Divider().opacity(0.6).gridCellUnsizedAxes(.horizontal)
-                    }
                 }
             }
             .backgroundPreferenceValue(RowBounds.self) { anchors in
@@ -151,7 +148,7 @@ struct CompositionTable: View {
     private func accessibleValues(_ row: FinancialChartRow) -> String {
         let strings = data.strings
         let amount = row.amount?.display(strings) ?? strings.text(.unavailable)
-        let share = row.shareRatio == nil ? strings.text(.unavailable) : data.share(row)
+        let share = row.shareText(strings) ?? strings.text(.unavailable)
         return [strings.text(.labeledValue, data.headings[1], amount),
                 strings.text(.labeledValue, data.headings[2], share),
                 data.quality(row)].compactMap { $0 }.joined(separator: " · ")

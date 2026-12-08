@@ -39,23 +39,29 @@ extension View {
 struct FullWidthDisclosureHeader<Label: View>: View {
     @Binding var isExpanded: Bool
     var accessibilityID = ""
+    var showsHover = true
     @ViewBuilder let label: () -> Label
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button {
             isExpanded.toggle()
         } label: {
             HStack(spacing: FullWidthDisclosureStyle.indicatorSpacing) {
-                Image(systemName: isExpanded ? "chevron.down" : "chevron.forward")
+                Image(systemName: "chevron.forward")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: FullWidthDisclosureStyle.indicatorWidth)
+                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0), value: isExpanded)
                     .accessibilityHidden(true)
                 label()
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(.horizontal, 6)
             .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+            .interactiveRow(cornerRadius: 7, enabled: showsHover)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -102,7 +108,7 @@ struct PageHeader<Actions: View>: View {
     }
 
     private var heading: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 if let artwork {
                     EntityIcon(artwork: artwork)
@@ -136,38 +142,84 @@ struct DetailFactRow<Value: View>: View {
     }
 }
 
+enum SectionPanelStyle {
+    case standard, prominent, inset
+}
+
 struct SectionPanel<Content: View>: View {
+    var style: SectionPanelStyle = .standard
     @Environment(\.themePalette) private var palette
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        let panel = RoundedRectangle(cornerRadius: 15)
+        let radius: CGFloat = switch style {
+        case .standard: 14
+        case .prominent: 16
+        case .inset: 10
+        }
+        let padding: CGFloat = switch style {
+        case .standard: 16
+        case .prominent: 18
+        case .inset: 12
+        }
+        let shadowRadius: CGFloat = switch style {
+        case .standard: 6
+        case .prominent: 10
+        case .inset: 0
+        }
+        let shadowY: CGFloat = switch style {
+        case .standard: 2
+        case .prominent: 3
+        case .inset: 0
+        }
+        let fill = style == .inset ? palette.insetSurface : palette.panelSurface
+        let panel = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content()
-            .padding(19)
+            .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(palette.panelSurface, in: panel)
+            .background(fill, in: panel)
+            .shadow(color: style == .inset ? .clear : palette.panelShadow, radius: shadowRadius, x: 0, y: shadowY)
             .accessibilityElement(children: .contain)
             .overlay {
-                if palette.increasedContrast {
-                    panel.strokeBorder(.secondary)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
+                panel.strokeBorder(palette.increasedContrast ? Color.secondary : palette.panelBorder,
+                                   lineWidth: palette.increasedContrast ? 1 : 0.5)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
     }
 }
 
 struct StatusBadge: View {
+    enum Style { case pill, inline }
+
     let label: String
     let symbol: String
     let tone: ProductTone
+    var style: Style = .pill
     @Environment(\.themePalette) private var palette
 
     var body: some View {
-        Label(label, systemImage: symbol)
+        let content = Label(label, systemImage: symbol)
             .foregroundStyle(palette.textTone(tone))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(label)
+        Group {
+            switch style {
+            case .pill:
+                let badge = RoundedRectangle(cornerRadius: 7, style: .continuous)
+                content
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3.5)
+                    .background(palette.pillBackground(tone), in: badge)
+                    .overlay {
+                        badge.strokeBorder(palette.pillBorder(tone), lineWidth: palette.increasedContrast ? 1 : 0.5)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+            case .inline:
+                content
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
     }
 }
 
@@ -282,5 +334,44 @@ struct EntityIcon: View {
         let image = renderer.nsImage
         image?.isTemplate = false
         return image
+    }
+}
+
+struct InlineSearchField: View {
+    let placeholder: String
+    @Binding var text: String
+    var clearLabel: String
+    var accessibilityID: String
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField(placeholder, text: $text)
+                .textFieldStyle(.plain)
+                .accessibilityIdentifier(accessibilityID)
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(clearLabel)
+                .accessibilityIdentifier(accessibilityID + "-clear")
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6.5)
+        .background(palette.insetSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(palette.panelBorder, lineWidth: palette.increasedContrast ? 1 : 0.5)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 }

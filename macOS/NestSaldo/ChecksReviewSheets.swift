@@ -187,7 +187,7 @@ struct ReviewEvidenceSheet: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            Divider()
+            Divider().opacity(0.6)
             HStack {
                 if historical { Toggle(strings.review("historyEvents"), isOn: $showEvents) }
                 Spacer()
@@ -269,7 +269,7 @@ struct ReviewManagementSheet: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            Divider()
+            Divider().opacity(0.6)
             HStack {
                 Spacer()
                 Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
@@ -304,15 +304,16 @@ struct ReviewManagementSheet: View {
                 .buttonStyle(.borderedProminent).accessibilityIdentifier("review-new-rule")
             ChecksReadPanel(read: rules, strings: strings, retry: { version += 1 }) { rows in
                 if rows.isEmpty { Text(strings.review("noRules")) }
-                AlternatingRows(rows) { rule in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(rule.name).font(.headline)
-                        let state = rule.archivedAt != nil ? "archived" : (rule.enabled ? "enabled" : "paused")
-                        Text([strings.review("priority." + rule.severity), strings.review(state),
-                              rule.spec.schedule.timezone].joined(separator: " · ")).font(.caption)
-                        if rule.archivedAt == nil { ruleActions(rule) }
-                    }.padding(.vertical, 5)
-                    Divider()
+                VStack(spacing: 2) {
+                    AlternatingRows(rows) { rule in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(rule.name).font(.headline)
+                            let state = rule.archivedAt != nil ? "archived" : (rule.enabled ? "enabled" : "paused")
+                            Text([strings.review("priority." + rule.severity), strings.review(state),
+                                  rule.spec.schedule.timezone].joined(separator: " · ")).font(.caption)
+                            if rule.archivedAt == nil { ruleActions(rule) }
+                        }.padding(.vertical, 5)
+                    }
                 }
                 pager(rows.count == 25 ? rows.last?.id : nil)
             }
@@ -335,22 +336,27 @@ struct ReviewManagementSheet: View {
                                 operation: "archive")
             }
         }
+        .controlSize(.small)
         .disabled(!rules.isReady)
     }
 
     private var ignoredList: some View {
         ChecksReadPanel(read: suppressed, strings: strings, retry: { version += 1 }) { rows in
             if rows.isEmpty { Text(strings.review("noSuppressions")) }
-            AlternatingRows(rows) { item in
-                let name = instrumentName(item.instrumentID)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(name).font(.headline)
-                    Text(item.mode == "permanent" ? strings.review("ignorePermanent")
-                         : strings.review("suppressedUntil", strings.civilDate(item.untilOn)))
-                    Button(strings.review("resume")) {
-                        confirm = .init(request: .init(suppressionId: item.id, expectedRevision: item.revision),
-                                        title: strings.review("resume"), message: name, operation: "clear")
-                    }.disabled(!suppressed.isReady)
+            VStack(spacing: 2) {
+                AlternatingRows(rows) { item in
+                    let name = instrumentName(item.instrumentID)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(name).font(.headline)
+                        Text(item.mode == "permanent" ? strings.review("ignorePermanent")
+                             : strings.review("suppressedUntil", strings.civilDate(item.untilOn)))
+                        Button(strings.review("resume")) {
+                            confirm = .init(request: .init(suppressionId: item.id, expectedRevision: item.revision),
+                                            title: strings.review("resume"), message: name, operation: "clear")
+                        }
+                        .controlSize(.small)
+                        .disabled(!suppressed.isReady)
+                    }
                 }
             }
             pager(rows.count == 25 ? rows.last?.id : nil)
@@ -385,19 +391,24 @@ struct ReviewManagementSheet: View {
                         (historyStatus == "all" || historyStatus == $0.status)
                     }
                     if rows.isEmpty { Text(strings.review("historyEmptyPage")) }
-                    AlternatingRows(rows) { item in
-                        Button {
-                            seen = item
-                        } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(item.instrumentName).fontWeight(.semibold)
-                                Text(strings.civilDate(item.triggeredOn) + " · " + strings.review("status." + item.status))
-                                    .font(.caption).foregroundStyle(.secondary)
-                                if let reason = item.resolvedReason, !reason.isEmpty {
-                                    Text(strings.review("historyReason." + reason)).font(.caption)
+                    VStack(spacing: 2) {
+                        AlternatingRows(rows, interactive: true) { item in
+                            Button {
+                                seen = item
+                            } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(item.instrumentName).fontWeight(.semibold)
+                                    Text(strings.civilDate(item.triggeredOn) + " · " + strings.review("status." + item.status))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                    if let reason = item.resolvedReason, !reason.isEmpty {
+                                        Text(strings.review("historyReason." + reason)).font(.caption)
+                                    }
                                 }
-                            }
-                        }.buttonStyle(.plain)
+                                .padding(.vertical, 4)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                        }
                     }
                     pager(page.nextCursor)
                 }

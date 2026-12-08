@@ -91,11 +91,10 @@ func (s *Service) ensureSnapshotCoverage(ctx context.Context, householdID domain
 	return nil
 }
 
-// A dirty range can include later rows already rebuilt for the current inputs
-// when the request cannot consume an earlier pending prefix.
+// A dirty range can include rows already rebuilt for the current input generation.
 func usableDailySnapshot(snapshot domain.DailyValuationSnapshot, state domain.DailySnapshotState, date, left string, generationAware bool) bool {
 	dirty := state.DirtyFrom != nil && date >= *state.DirtyFrom && (state.DirtyTo == nil || date <= *state.DirtyTo)
-	if dirty && generationAware && state.InputGeneration > 0 && *state.DirtyFrom < left && snapshot.InputGeneration == state.InputGeneration {
+	if dirty && generationAware && state.InputGeneration > 0 && snapshot.InputGeneration == state.InputGeneration {
 		dirty = false
 	}
 	return !dirty && !snapshotNeedsRebuild(snapshot) && snapshot.ResolverPolicyVersion == domain.MarketDataResolverPolicy

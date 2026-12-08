@@ -50,6 +50,35 @@ extension View {
 enum MoneyText {
     enum Style { case full, compact }
 
+    struct DisplayParts: Equatable {
+        let prefix: String
+        let integer: String
+        let fraction: String
+    }
+
+    static func displayParts(of formatted: String, decimalSeparator: String) -> DisplayParts {
+        guard let space = formatted.firstIndex(of: "\u{00A0}") else {
+            return DisplayParts(prefix: "", integer: formatted, fraction: "")
+        }
+        let split = formatted.index(after: space)
+        let prefix = String(formatted[..<split])
+        let rest = formatted[split...]
+        if !decimalSeparator.isEmpty,
+           let last = rest.last, last.isASCII, last.isNumber,
+           !rest.contains("e"),
+           let separatorRange = rest.range(of: decimalSeparator, options: .backwards) {
+            let tail = rest[separatorRange.upperBound...]
+            if !tail.isEmpty, tail.allSatisfy({ $0.isASCII && $0.isNumber }) {
+                return DisplayParts(
+                    prefix: prefix,
+                    integer: String(rest[..<separatorRange.lowerBound]),
+                    fraction: String(rest[separatorRange.lowerBound...])
+                )
+            }
+        }
+        return DisplayParts(prefix: prefix, integer: String(rest), fraction: "")
+    }
+
     private static let compactUnits = [(shift: 3, suffix: "K"), (shift: 6, suffix: "M"), (shift: 9, suffix: "B")]
     // Position currency marks consistently even when the configured grouping
     // separator is a space. Currency marks and the value stay together.
@@ -275,9 +304,59 @@ enum MoneyText {
 }
 
 
+struct FinancialAmountText: View {
+    let formatted: String
+    let decimalSeparator: String
+    var size: CGFloat
+    var weight: Font.Weight = .semibold
+    var tone: ProductTone? = nil
+    var emphasizeHierarchy: Bool = true
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        let color = tone.map(palette.textTone) ?? Color.primary
+        let parts = MoneyText.displayParts(of: formatted, decimalSeparator: decimalSeparator)
+        let prefixSize = (size * (size >= 36 ? 0.62 : 0.80)).rounded()
+        let fractionSize = (size * (size >= 36 ? 0.72 : 0.86)).rounded()
+        let prefixOpacity = palette.increasedContrast ? 0.92 : 0.66
+        let fractionOpacity = palette.increasedContrast ? 0.92 : 0.62
+
+        composedText(parts: parts, color: color, prefixSize: prefixSize,
+                     fractionSize: fractionSize, prefixOpacity: prefixOpacity,
+                     fractionOpacity: fractionOpacity)
+            .tracking(size >= 36 ? -0.5 : -0.15)
+    }
+
+    private func composedText(parts: MoneyText.DisplayParts, color: Color, prefixSize: CGFloat,
+                              fractionSize: CGFloat, prefixOpacity: Double, fractionOpacity: Double) -> Text {
+        let prefixText = Text(verbatim: parts.prefix)
+            .font(.financialAmount(size: prefixSize, weight: .medium))
+            .foregroundStyle(color.opacity(prefixOpacity))
+        let integerText = Text(verbatim: parts.integer)
+            .font(.financialAmount(size: size, weight: weight))
+            .foregroundStyle(color)
+        let fractionText = Text(verbatim: parts.fraction)
+            .font(.financialAmount(size: emphasizeHierarchy ? fractionSize : size,
+                                   weight: emphasizeHierarchy ? .regular : weight))
+            .foregroundStyle(emphasizeHierarchy ? color.opacity(fractionOpacity) : color)
+
+        switch (!parts.prefix.isEmpty, !parts.fraction.isEmpty) {
+        case (true, true):
+            return Text("\(prefixText)\(integerText)\(fractionText)")
+        case (true, false):
+            return Text("\(prefixText)\(integerText)")
+        case (false, true):
+            return Text("\(integerText)\(fractionText)")
+        case (false, false):
+            return integerText
+        }
+    }
+}
+
 struct ChangeText: View {
     let value: Money
     let strings: AppLocalization
+    var pill: Bool = false
     @Environment(\.themePalette) private var palette
 
     var body: some View {
@@ -285,12 +364,29 @@ struct ChangeText: View {
         let tone: ProductTone = direction > 0 ? .success : direction < 0 ? .loss : .neutral
         let symbol = direction > 0 ? "arrow.up.right" : direction < 0 ? "arrow.down.right" : "minus"
         let description = strings.catalog(direction > 0 ? "catalog.change.up" : direction < 0 ? "catalog.change.down" : "catalog.change.flat")
-        Label {
+        let label = Label {
             Text(value.display(strings)).monospacedDigit()
         } icon: {
             Image(systemName: symbol)
         }
         .foregroundStyle(palette.textTone(tone))
+
+        Group {
+            if pill {
+                let badge = RoundedRectangle(cornerRadius: 7, style: .continuous)
+                label
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3.5)
+                    .background(palette.pillBackground(tone), in: badge)
+                    .overlay {
+                        badge.strokeBorder(palette.pillBorder(tone), lineWidth: palette.increasedContrast ? 1 : 0.5)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+            } else {
+                label
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(strings.text(.labeledValue, description, value.display(strings)))
     }

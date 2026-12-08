@@ -109,13 +109,17 @@ struct ChecksReview: View {
                 if (report.items ?? []).isEmpty {
                     Text(strings.review(query.filter == .init() ? "noAlerts" : "noFilterResults")).foregroundStyle(.secondary)
                 }
-                AlternatingRows(report.items ?? []) { item in
-                    row(item.id, title: item.displayName, type: item.instrumentType, status: item.status)
+                VStack(spacing: 2) {
+                    AlternatingRows(report.items ?? [], isSelected: { navigation.reviewSelection == $0.id }, interactive: true) { item in
+                        row(item.id, title: item.displayName, type: item.instrumentType, status: item.status)
+                    }
                 }
             case .coverage(let report):
                 if (report.items ?? []).isEmpty { Text(strings.review("noCoverage")).foregroundStyle(.secondary) }
-                AlternatingRows(report.items ?? []) { item in
-                    row(item.id, title: item.displayName, type: item.instrumentType, status: item.status)
+                VStack(spacing: 2) {
+                    AlternatingRows(report.items ?? [], isSelected: { navigation.reviewSelection == $0.id }, interactive: true) { item in
+                        row(item.id, title: item.displayName, type: item.instrumentType, status: item.status)
+                    }
                 }
             }
             if navigation.reviewCursors.count > 1 || page.next != nil {
@@ -141,9 +145,11 @@ struct ChecksReview: View {
                 Spacer(minLength: 8)
                 Text(strings.review("status." + status)).font(.caption).foregroundStyle(.secondary)
             }
-            .padding(8).contentShape(.rect)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 6)
+            .contentShape(.rect)
         }
-        .buttonStyle(.plain).themedSelection(selected)
+        .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("review-instrument-" + id)
     }
@@ -206,15 +212,18 @@ struct ChecksReview: View {
                         ForEach(rule.coverage ?? [], id: \.self) { reason in
                             Text(strings.reviewReason(reason)).font(.caption).foregroundStyle(.secondary)
                         }
-                        Button(strings.review("dailyEvidence")) { evidence = rule }
-                            .disclosureIdentifier("review-evidence-" + rule.id)
-                        if rule.actionable {
-                            Button(strings.review("acknowledge")) {
-                                confirmation = .acknowledge(rule, .init(episodeId: rule.episodeId, expectedRevision: rule.episodeRevision))
+                        HStack(spacing: 8) {
+                            Button(strings.review("dailyEvidence")) { evidence = rule }
+                                .disclosureIdentifier("review-evidence-" + rule.id)
+                            if rule.actionable {
+                                Button(strings.review("acknowledge")) {
+                                    confirmation = .acknowledge(rule, .init(episodeId: rule.episodeId, expectedRevision: rule.episodeRevision))
+                                }
+                                    .buttonStyle(.borderedProminent).disabled(!read.isReady || navigation.reviewing)
+                                    .accessibilityIdentifier("review-acknowledge-" + rule.id)
                             }
-                                .buttonStyle(.borderedProminent).disabled(!read.isReady || navigation.reviewing)
-                                .accessibilityIdentifier("review-acknowledge-" + rule.id)
                         }
+                        .controlSize(.small)
                     }
                 }
             }

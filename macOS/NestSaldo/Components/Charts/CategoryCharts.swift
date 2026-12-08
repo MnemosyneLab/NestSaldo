@@ -99,8 +99,8 @@ struct CategoryBarChart: View {
         let amount = PlottableValue.value(strings.catalog(
             row.percentage == nil ? "catalog.charts.amount" : "catalog.charts.percent"), value)
         switch (orientation, value == 0) {
-        case (.horizontal, false): BarMark(x: amount, y: category)
-        case (.vertical, false): BarMark(x: category, y: amount)
+        case (.horizontal, false): BarMark(x: amount, y: category).cornerRadius(4)
+        case (.vertical, false): BarMark(x: category, y: amount).cornerRadius(4)
         case (.horizontal, true): PointMark(x: amount, y: category).symbolSize(32)
         case (.vertical, true): PointMark(x: category, y: amount).symbolSize(32)
         }
@@ -109,12 +109,14 @@ struct CategoryBarChart: View {
     private var numberAxis: some AxisContent {
         let percent = rows.contains { $0.percentage != nil }
         return AxisMarks(values: .automatic(desiredCount: 4)) { value in
-            AxisGridLine().foregroundStyle(palette.chartGrid)
-            AxisTick().foregroundStyle(palette.chartGrid)
+            AxisGridLine().foregroundStyle(palette.chartGridSubtle)
+            AxisTick().foregroundStyle(palette.chartGridSubtle)
             AxisValueLabel {
                 if let number = value.as(Double.self) {
                     Text(MoneyText.axis(number, strings: strings, percentage: percent))
-                        .monospacedDigit().foregroundStyle(palette.chartText)
+                        .font(.caption2)
+                        .monospacedDigit()
+                        .foregroundStyle(palette.increasedContrast ? palette.chartText : Color.secondary)
                 }
             }
         }
@@ -141,17 +143,35 @@ struct CategoryDonutChart: View {
     let strings: AppLocalization
     @Binding var selection: String?
     var showsProvisionalQuality = true
+    var sideBySideAtWidth: CGFloat? = nil
     var categoryArtwork: ((String) -> EntityIcon.Artwork)? = nil
     @Environment(\.themePalette) private var palette
     @State private var hover: ChartHover?
+    @State private var containerWidth: CGFloat = 0
 
     private typealias Slice = CategoryDonutPlot.Slice
 
     var body: some View {
         let plot = CategoryDonutPlot(rows: rows, side: side)
+        let usesSideBySide = sideBySideAtWidth.map { containerWidth >= $0 } ?? false
         VStack(alignment: .leading, spacing: 10) {
             if plot.slices.isEmpty {
                 ContentUnavailableView(strings.catalog("catalog.charts.noSlices"), systemImage: "chart.pie")
+            } else if usesSideBySide {
+                let donutSize = min(236, max(204, containerWidth * 0.27))
+                let maxLegend = max(180, containerWidth - donutSize - 32)
+                let legendWidth = min(maxLegend, min(320, max(236, containerWidth * 0.36)))
+                let remaining = max(0, containerWidth - donutSize - legendWidth)
+                let spacing = min(136, max(32, remaining * 0.38))
+                HStack(alignment: .center, spacing: spacing) {
+                    sectors(plot.slices, size: donutSize)
+                        .frame(width: donutSize, height: donutSize)
+                    VStack(alignment: .leading, spacing: 6) {
+                        sideBySideLegend(plot.slices)
+                    }
+                    .frame(width: legendWidth, alignment: .leading)
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
             } else {
                 sectors(plot.slices)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 168), spacing: 16, alignment: .topLeading)],
@@ -168,14 +188,16 @@ struct CategoryDonutChart: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { containerWidth = $0 }
     }
 
-    private func sectors(_ slices: [Slice]) -> some View {
+    private func sectors(_ slices: [Slice], size: CGFloat = 204) -> some View {
         let total = slices.reduce(0) { $0 + $1.sectorSize }
+        let focused = focusedSlice(in: slices)
         return Chart(Array(slices.enumerated()), id: \.element.id) { index, slice in
             let inset = sectorInset(slice, total: total, count: slices.count)
             SectorMark(angle: .value(strings.text(.composition), slice.sectorSize),
-                       innerRadius: .ratio(0.60), angularInset: inset)
+                       innerRadius: .ratio(0.64), angularInset: inset)
                 .cornerRadius(min(4, inset * 4))
                 .foregroundStyle(CategoryChartStyle.tint(slice.row, color: palette.donutSeries(index),
                                                          selection: hover?.detail.id ?? selection,
@@ -184,11 +206,41 @@ struct CategoryDonutChart: View {
                 .accessibilityValue(CategoryChartStyle.valueLabel(slice.row, strings: strings,
                                                                    showsProvisional: showsProvisionalQuality))
         }
-        .frame(height: 200)
+        .frame(height: size)
+        .chartBackground { proxy in
+            GeometryReader { geometry in
+                if let plot = proxy.plotFrame, let focused {
+                    let bounds = geometry[plot]
+                    let innerWidth = min(124, max(72, min(bounds.width, bounds.height) * 0.50))
+                    VStack(spacing: 2) {
+                        Text(focused.row.label)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        if let share = focused.row.shareText(strings) {
+                            Text(share)
+                                .font(.financialAmount(size: size >= 224 ? 22 : 20, weight: .semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
+                        if hover != nil || selection != nil {
+                            Text(focused.row.hoverValue(strings, style: .compact))
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: innerWidth)
+                    .position(x: bounds.midX, y: bounds.midY)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
+        }
         .chartPlotInteractions(hover: $hover, detail: { proxy, location in
             guard let slice = slice(at: location, proxy: proxy, in: slices, total: total) else { return nil }
             let row = slice.row
-            let share = row.shareRatio.map { MoneyText.ratio($0, strings: strings) }
+            let share = row.shareText(strings)
             return .init(id: row.id, title: row.label,
                          lines: [row.hoverValue(strings), share,
                                  row.qualityText(strings, showsProvisional: showsProvisionalQuality)].compactMap { $0 })
@@ -198,34 +250,117 @@ struct CategoryDonutChart: View {
         .accessibilityIdentifier("catalog-category-donut-chart")
     }
 
+    private func focusedSlice(in slices: [Slice]) -> Slice? {
+        if let activeID = hover?.detail.id ?? selection,
+           let matched = slices.first(where: { $0.id == activeID }) {
+            return matched
+        }
+        return slices.max(by: { $0.sectorSize < $1.sectorSize })
+    }
+
+    private func sideBySideLegend(_ slices: [Slice]) -> some View {
+        let total = slices.reduce(0) { $0 + $1.sectorSize }
+        return ForEach(Array(slices.enumerated()), id: \.element.id) { index, slice in
+            let ratio = total > 0 ? max(0, min(1, slice.sectorSize / total)) : 0
+            Button {
+                selection = selection == slice.id ? nil : slice.id
+            } label: {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .center, spacing: 8) {
+                        Circle()
+                            .fill(palette.donutSeries(index))
+                            .frame(width: 8, height: 8)
+                            .accessibilityHidden(true)
+                        if let categoryArtwork {
+                            EntityIcon(artwork: categoryArtwork(slice.id), size: 18)
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(slice.row.label)
+                                .font(.callout.weight(.medium))
+                                .lineLimit(1)
+                            Text(slice.row.hoverValue(strings))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                        Spacer(minLength: 12)
+                        if let share = slice.row.shareText(strings) {
+                            Text(share)
+                                .font(.callout.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(.primary)
+                                .fixedSize()
+                        }
+                        if slice.row.state == .partial || (showsProvisionalQuality && slice.row.state == .provisional) {
+                            Image(systemName: slice.row.state == .partial ? "exclamationmark.circle" : "clock")
+                                .font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
+                        }
+                    }
+                    GeometryReader { geometry in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(.quaternary.opacity(0.6))
+                            Capsule()
+                                .fill(palette.donutSeries(index).opacity(0.85))
+                                .frame(width: geometry.size.width * ratio)
+                        }
+                    }
+                    .frame(height: 3.5)
+                    .accessibilityHidden(true)
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6.5)
+                .interactiveRow(cornerRadius: 8)
+                .themedSelection(selection == slice.id, cornerRadius: 8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(legendDetail(slice.row))
+            .accessibilityLabel(slice.row.label)
+            .accessibilityValue(legendDetail(slice.row))
+            .accessibilityAddTraits(selection == slice.id ? .isSelected : [])
+            .accessibilityIdentifier("catalog-chart-legend-\(slice.id)")
+        }
+    }
+
     private func legend(_ slices: [Slice]) -> some View {
         ForEach(Array(slices.enumerated()), id: \.element.id) { index, slice in
             Button {
                 selection = selection == slice.id ? nil : slice.id
             } label: {
-                HStack(alignment: .top, spacing: 6) {
+                HStack(alignment: .top, spacing: 7) {
                     Circle()
                         .fill(palette.donutSeries(index))
                         .frame(width: 8, height: 8)
-                        .padding(.top, 4)
+                        .padding(.top, 5)
                         .accessibilityHidden(true)
                     if let categoryArtwork {
                         EntityIcon(artwork: categoryArtwork(slice.id), size: 18)
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(slice.row.label)
-                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(slice.row.label)
+                                .lineLimit(1)
+                            if let share = slice.row.shareText(strings) {
+                                Spacer(minLength: 4)
+                                Text(share)
+                                    .font(.caption.monospacedDigit().weight(.medium))
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize()
+                            }
+                        }
                         Text(slice.row.hoverValue(strings))
                             .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     if slice.row.state == .partial || (showsProvisionalQuality && slice.row.state == .provisional) {
                         Image(systemName: slice.row.state == .partial ? "exclamationmark.circle" : "clock")
                             .font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
                     }
                 }
-                .padding(3)
-                .themedSelection(selection == slice.id)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .interactiveRow(cornerRadius: 8)
+                .themedSelection(selection == slice.id, cornerRadius: 8)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -238,7 +373,7 @@ struct CategoryDonutChart: View {
     }
 
     private func legendDetail(_ row: FinancialChartRow) -> String {
-        let share = row.shareRatio.map { MoneyText.ratio($0, strings: strings) }
+        let share = row.shareText(strings)
         return [row.amount?.exactDescription, share, row.qualityText(strings, showsProvisional: showsProvisionalQuality)]
             .compactMap { $0 }.joined(separator: " · ")
     }
@@ -252,7 +387,7 @@ struct CategoryDonutChart: View {
         let size = proxy.plotSize
         let radius = min(size.width, size.height) / 2
         let distance = hypot(location.x - size.width / 2, location.y - size.height / 2)
-        guard distance > radius * 0.6, distance < radius,
+        guard distance > radius * 0.64, distance < radius,
               let angle = proxy.value(atAngle: proxy.angle(at: location), as: Double.self), angle >= 0 else { return nil }
         var end = 0.0
         for slice in slices {

@@ -51,18 +51,46 @@ struct DailyTrendChart: View {
             let format = distinctYears ? monthDay.year(.twoDigits) : monthDay
             let ticks = ChartCivilDay.axisDates(in: dates, maximumCount: compact ? 3 : 5)
             let amountAxis = percentageAxis ? nil : AmountAxis(values: points.compactMap { $0.row.coordinate })
+            let areaBaseline = amountAxis?.ticks.first ?? points.compactMap(\.row.coordinate).min() ?? 0
+            let showRoutineDots = points.filter { $0.row.coordinate != nil }.count <= 2
+            let areaGradient = LinearGradient(
+                colors: [
+                    palette.series.opacity(palette.scheme == .dark ? 0.22 : 0.14),
+                    palette.series.opacity(0.0),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
             let hoveringDate = hover.flatMap { ChartCivilDay.date($0.detail.id) }
             let highlightedDate = hoveringDate ?? points.first(where: { $0.id == selection })?.date
 
             Chart {
-                ForEach(connections ?? []) { edge in
-                    connectedLine(edge, color: edge.provisional ? palette.chartTone(.warning) : palette.series)
+                if let connections {
+                    ForEach(connections) { edge in
+                        if !edge.provisional {
+                            connectedArea(edge, baseline: areaBaseline, gradient: areaGradient)
+                        }
+                        connectedLine(edge, color: edge.provisional ? palette.chartTone(.warning) : palette.series)
+                    }
+                } else {
+                    ForEach(Array(points.enumerated()), id: \.offset) { _, point in
+                        if point.row.state == .verified, let value = point.row.coordinate {
+                            AreaMark(x: .value(strings.text(.chartDate), point.date),
+                                     yStart: .value(valueTitle, areaBaseline),
+                                     yEnd: .value(valueTitle, value),
+                                     series: .value(strings.text(.chartSegment), "area-\(point.segment)"))
+                                .foregroundStyle(areaGradient)
+                                .accessibilityHidden(true)
+                        }
+                    }
                 }
                 ForEach(Array(points.enumerated()), id: \.offset) { _, point in
                     if let value = point.row.coordinate {
                         if point.row.state == .verified, connections != nil {
                             let mark = PointMark(x: .value(strings.text(.chartDate), point.date), y: .value(valueTitle, value))
-                                .symbol(.circle).symbolSize(20).foregroundStyle(palette.series)
+                                .symbol(.circle)
+                                .symbolSize(showRoutineDots ? 24 : 12)
+                                .foregroundStyle(showRoutineDots ? palette.series : palette.series.opacity(0.001))
                             accessible(mark, point)
                         } else if point.row.state == .verified {
                             let mark = LineMark(x: .value(strings.text(.chartDate), point.date), y: .value(valueTitle, value),
@@ -70,12 +98,12 @@ struct DailyTrendChart: View {
                                 .lineStyle(StrokeStyle(lineWidth: 2.25, lineCap: .round))
                                 .foregroundStyle(palette.series)
                                 .symbol(.circle)
-                                .symbolSize(20)
+                                .symbolSize(showRoutineDots ? 20 : 0)
                             accessible(mark, point)
                         } else {
                             let mark = PointMark(x: .value(strings.text(.chartDate), point.date), y: .value(valueTitle, value))
                                 .symbol(.diamond)
-                                .symbolSize(60)
+                                .symbolSize(56)
                                 .foregroundStyle(palette.chartTone(.warning))
                                 .accessibilityLabel(strings.text(.provisional))
                             accessible(mark, point)
@@ -87,14 +115,23 @@ struct DailyTrendChart: View {
                         .foregroundStyle(palette.selectionOutline)
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                         .accessibilityHidden(true)
-                }
-                if let hoveringDate {
-                    ForEach(Array((byDay[hoveringDate] ?? []).enumerated()), id: \.offset) { _, point in
+                    ForEach(Array((byDay[highlightedDate] ?? []).enumerated()), id: \.offset) { _, point in
                         if let value = point.row.coordinate {
-                            PointMark(x: .value(strings.text(.chartDate), hoveringDate), y: .value(valueTitle, value))
-                                .foregroundStyle(point.row.state == .verified ? palette.series : palette.chartTone(.warning))
+                            let tint = point.row.state == .verified ? palette.series : palette.chartTone(.warning)
+                            PointMark(x: .value(strings.text(.chartDate), highlightedDate), y: .value(valueTitle, value))
+                                .foregroundStyle(tint.opacity(0.22))
                                 .symbol(.circle)
-                                .symbolSize(72)
+                                .symbolSize(130)
+                                .accessibilityHidden(true)
+                            PointMark(x: .value(strings.text(.chartDate), highlightedDate), y: .value(valueTitle, value))
+                                .foregroundStyle(palette.panelSurface)
+                                .symbol(.circle)
+                                .symbolSize(74)
+                                .accessibilityHidden(true)
+                            PointMark(x: .value(strings.text(.chartDate), highlightedDate), y: .value(valueTitle, value))
+                                .foregroundStyle(tint)
+                                .symbol(.circle)
+                                .symbolSize(38)
                                 .accessibilityHidden(true)
                         }
                     }
@@ -128,30 +165,35 @@ struct DailyTrendChart: View {
                     case ticks.count - 1: .topTrailing
                     default: .top
                     }
-                    AxisGridLine().foregroundStyle(palette.chartGrid)
+                    AxisGridLine().foregroundStyle(palette.chartGridSubtle)
                     AxisValueLabel(format: format, centered: false, anchor: anchor,
                                    collisionResolution: .greedy(minimumSpacing: 8))
-                        .foregroundStyle(palette.chartText)
+                        .font(.caption2)
+                        .foregroundStyle(palette.increasedContrast ? palette.chartText : Color.secondary)
                 }
             }
             .chartYAxis {
                 if let amountAxis {
                     AxisMarks(position: .leading, values: amountAxis.ticks) { mark in
-                        AxisGridLine().foregroundStyle(palette.chartGrid)
+                        AxisGridLine().foregroundStyle(palette.chartGridSubtle)
                         AxisValueLabel {
                             if let value = mark.as(Double.self) {
                                 Text(MoneyText.axis(value, axis: amountAxis, strings: strings))
-                                    .foregroundStyle(palette.chartText).monospacedDigit()
+                                    .font(.caption2)
+                                    .foregroundStyle(palette.increasedContrast ? palette.chartText : Color.secondary)
+                                    .monospacedDigit()
                             }
                         }
                     }
                 } else {
                     AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { mark in
-                        AxisGridLine().foregroundStyle(palette.chartGrid)
+                        AxisGridLine().foregroundStyle(palette.chartGridSubtle)
                         AxisValueLabel {
                             if let value = mark.as(Double.self) {
                                 Text(MoneyText.axis(value, strings: strings, percentage: percentageAxis))
-                                    .foregroundStyle(palette.chartText).monospacedDigit()
+                                    .font(.caption2)
+                                    .foregroundStyle(palette.increasedContrast ? palette.chartText : Color.secondary)
+                                    .monospacedDigit()
                             }
                         }
                     }
@@ -163,6 +205,24 @@ struct DailyTrendChart: View {
         .frame(height: 205)
         .onChange(of: dates) { hover = nil }
         .onChange(of: valueTitle) { hover = nil }
+    }
+
+    @ChartContentBuilder
+    private func connectedArea(_ edge: DailyChartConnection, baseline: Double, gradient: LinearGradient) -> some ChartContent {
+        if let start = edge.start.row.coordinate, let end = edge.end.row.coordinate {
+            Plot {
+                AreaMark(x: .value(strings.text(.chartDate), edge.start.date),
+                         yStart: .value(valueTitle, baseline),
+                         yEnd: .value(valueTitle, start),
+                         series: .value(strings.text(.chartSegment), "area-" + edge.id))
+                AreaMark(x: .value(strings.text(.chartDate), edge.end.date),
+                         yStart: .value(valueTitle, baseline),
+                         yEnd: .value(valueTitle, end),
+                         series: .value(strings.text(.chartSegment), "area-" + edge.id))
+            }
+            .foregroundStyle(gradient)
+            .accessibilityHidden(true)
+        }
     }
 
     @ChartContentBuilder

@@ -60,6 +60,12 @@ struct FinancialChartRow: Identifiable {
 
     var exactDisplayValue: String? { percentage ?? amount?.exactDescription }
 
+    func shareText(_ strings: AppLocalization) -> String? {
+        if let ratio = shareRatio { return MoneyText.ratio(ratio, strings: strings) }
+        if let basisPoints = shareBps { return MoneyText.basisPoints(basisPoints, strings: strings) }
+        return nil
+    }
+
     func qualityText(_ strings: AppLocalization) -> String {
         let quality = strings.text(state.label)
         if state == .partial && hasProvisionalValue {

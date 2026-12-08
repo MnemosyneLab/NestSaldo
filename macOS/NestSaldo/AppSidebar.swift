@@ -588,7 +588,11 @@ struct AppSidebar: View {
                             if count > 0 {
                                 Spacer(minLength: 2)
                                 Text(count > 99 ? "99+" : strings.count(count))
-                                    .font(.caption.monospacedDigit()).foregroundStyle(palette.accent)
+                                    .font(.caption2.weight(.semibold).monospacedDigit())
+                                    .foregroundStyle(palette.accent)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 1.5)
+                                    .background(palette.accentPillBackground, in: .capsule)
                             }
                         }
                     } icon: {

@@ -101,6 +101,7 @@ struct ChecksReconciliation: View {
             }
             .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .interactiveRow(cornerRadius: 7)
             .themedSelection(selected)
             .contentShape(.rect)
         }
@@ -184,11 +185,13 @@ private struct ChecksSessionDetail: View {
                     if !linked.isEmpty {
                         Text(strings.checks("evidenceLinks")).font(.subheadline.weight(.semibold))
                             .accessibilityAddTraits(.isHeader)
-                        AlternatingRows(linked.sorted {
-                            ($0.evidence?.committed?.effectiveAt ?? "", $0.id) >
-                            ($1.evidence?.committed?.effectiveAt ?? "", $1.id)
-                        }) { link in
-                            linkedRow(link, account: account)
+                        VStack(spacing: 2) {
+                            AlternatingRows(linked.sorted {
+                                ($0.evidence?.committed?.effectiveAt ?? "", $0.id) >
+                                ($1.evidence?.committed?.effectiveAt ?? "", $1.id)
+                            }, interactive: true) { link in
+                                linkedRow(link, account: account)
+                            }
                         }
                     }
                     changeRows(other.filter { !$0.afterCompletion }, heading: strings.checks("duringSession"))
@@ -375,9 +378,9 @@ struct ChecksReconciliationStart: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(strings.reconciliation("start")).font(.title2.weight(.semibold))
             if preview == nil, let accounts, !accounts.isEmpty {
-                TextField(strings.checks("searchAccounts"), text: $search)
+                InlineSearchField(placeholder: strings.checks("searchAccounts"), text: $search,
+                                  clearLabel: strings.catalog("catalog.clear"), accessibilityID: "tasks-start-search")
                     .disabled(busy)
-                    .accessibilityIdentifier("tasks-start-search")
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {

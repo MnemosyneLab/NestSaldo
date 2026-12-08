@@ -153,6 +153,15 @@ private enum FinancialChartChecks {
         precondition(lines[2].contains("0 CNY") && lines[2].contains("0.00%"))
         precondition(!lines[3].contains("0 CNY") && lines[3].contains(strings.text(.unavailable)))
 
+        let ratioRow = FinancialChartRow(id: "ratio", label: "Ratio", amount: nil, shareRatio: "0.65")
+        let bpsRow = FinancialChartRow(id: "bps", label: "Bps", amount: nil, shareBps: 6500)
+        let bothRow = FinancialChartRow(id: "both", label: "Both", amount: nil, shareRatio: "0.65", shareBps: 1200)
+        let emptyShareRow = FinancialChartRow(id: "none", label: "None", amount: nil)
+        precondition(ratioRow.shareText(strings) == "65.00%")
+        precondition(bpsRow.shareText(strings) == "65.00%")
+        precondition(bothRow.shareText(strings) == "65.00%")
+        precondition(emptyShareRow.shareText(strings) == nil)
+
         func assetRow(_ label: String, _ amount: String, ratio: String) -> FinancialChartRow {
             .init(id: label, label: label, amount: Money(amount: amount, currency: "CNY"), shareRatio: ratio)
         }
