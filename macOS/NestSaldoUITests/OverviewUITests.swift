@@ -65,6 +65,20 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    private func qaAccessibilityApplication() throws -> AXUIElement {
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: "com.mnemosynelab.nestsaldo.qa")
+        XCTAssertEqual(running.count, 1, "Run the isolated QA app only.")
+        let process = try XCTUnwrap(running.first)
+        return AXUIElementCreateApplication(process.processIdentifier)
+    }
+
+    private func accessibilityValue<Value>(_ element: AXUIElement, _ attribute: String) -> Value? {
+        var raw: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &raw) == .success else { return nil }
+        return raw as? Value
+    }
+
+    @MainActor
     private func label(_ app: XCUIApplication, _ id: String, contains text: String,
                        file: StaticString = #filePath, line: UInt = #line) {
         let element = app.descendants(matching: .any).matching(identifier: id).firstMatch
@@ -279,6 +293,7 @@ final class OverviewUITests: XCTestCase {
 
     @MainActor
     func testReconciliationWorkbenchLayoutEscapeAndKeyboardProgress() throws {
+        try XCTSkipUnless(AXIsProcessTrusted(), "Grant the test runner Accessibility access to observe native keyboard focus.")
         let app = try runningApp()
         defer { app.terminate() }
         let window = app.windows.firstMatch
@@ -341,11 +356,18 @@ final class OverviewUITests: XCTestCase {
         XCTAssertTrue(cash.waitForExistence(timeout: 5))
         cash.click()
 
+        let target = try qaAccessibilityApplication()
         func verifyFocus(_ candidates: XCUIElementQuery, _ message: String) {
-            let focused = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                candidates.allElementsBoundByIndex.contains { $0.hasFocus }
-            }, object: nil)
-            XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: 5), .completed, message)
+            let deadline = Date().addingTimeInterval(5)
+            repeat {
+                if let focused: AXUIElement = accessibilityValue(target, kAXFocusedUIElementAttribute),
+                   let identifier: String = accessibilityValue(focused, kAXIdentifierAttribute),
+                   candidates.allElementsBoundByIndex.contains(where: { $0.identifier == identifier }) {
+                    return
+                }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            } while Date() < deadline
+            XCTFail(message)
         }
 
         let productChecks = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@",
@@ -1020,13 +1042,9 @@ final class OverviewUITests: XCTestCase {
         try XCTSkipUnless(AXIsProcessTrusted(), "Grant the test runner Accessibility access to resize with the popover open.")
         let app = try runningApp()
         defer { app.terminate() }
-        let running = NSRunningApplication.runningApplications(withBundleIdentifier: "com.mnemosynelab.nestsaldo.qa")
-        XCTAssertEqual(running.count, 1, "Run the isolated QA app only.")
-        let process = try XCTUnwrap(running.first)
-        let target = AXUIElementCreateApplication(process.processIdentifier)
-        var rawWindows: CFTypeRef?
-        XCTAssertEqual(AXUIElementCopyAttributeValue(target, kAXWindowsAttribute as CFString, &rawWindows), .success)
-        let window = try XCTUnwrap((rawWindows as? [AXUIElement])?.first)
+        let target = try qaAccessibilityApplication()
+        let windows: [AXUIElement]? = accessibilityValue(target, kAXWindowsAttribute)
+        let window = try XCTUnwrap(windows?.first)
         let prefix = "ledger-filter-dates"
         let filters = app.descendants(matching: .any)["ledger-filters"].firstMatch
         let dates = app.buttons[prefix]
