@@ -53,8 +53,7 @@ relative to the call site's reference day.
 The range editor has separate month and year controls for each endpoint. Use
 Return to jump to the entered year. Month and year navigation changes the
 calendar page. Selecting a day edits that endpoint. Both calendars highlight
-the portion of the range visible in their month. On a narrow window or inside
-a compact filter, switch between Start date and End date. Each calendar
+the portion of the range visible in their month. On a narrow window, switch between Start date and End date. Each calendar
 remembers its page. The date fields accept the app's date format and
 `YYYY-MM-DD`. Apply validates the two dates, the allowed bounds and the
 inclusive day limit.
@@ -62,8 +61,7 @@ inclusive day limit.
 Chart range triggers use their intrinsic width. Overview, Wealth History,
 Investment Portfolio and Market History place them at the trailing edge of the
 chart header. When the title and trigger need more room, the trigger stays
-trailing-aligned on a second line. Calendar editors hosted inside a filter keep
-the space they need for their month grid.
+trailing-aligned on a second line. The Ledger Activity filter expands when editing dates in a wide window.
 
 Glass date and time entries use `LedgerPickerTrigger`. It sizes the native
 button to the capsule, centers the icon and title together, and uses the

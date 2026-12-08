@@ -697,6 +697,9 @@ struct LedgerCalendarPopoverKeyboard: NSViewRepresentable {
 }
 
 struct LedgerDateRangePicker: View {
+    static let wideWindowMinimumWidth: CGFloat = 600
+    static let wideCalendarsWidth: CGFloat = 520
+
     struct Shortcut: Identifiable {
         let id, title: String
         let range: LedgerDayRange
@@ -788,7 +791,8 @@ private struct LedgerDateRangeEditor: View {
     private var popoverWidth: CGFloat? {
         guard let popover else { return nil }
         let width = sourceWidth ?? popover.sourceWindow?.frame.width ?? 0
-        return width >= 600 ? 552 : 300
+        return width >= LedgerDateRangePicker.wideWindowMinimumWidth
+            ? LedgerDateRangePicker.wideCalendarsWidth + 32 : 300
     }
 
     var body: some View {
@@ -800,7 +804,7 @@ private struct LedgerDateRangeEditor: View {
                     panel(.start, selection: selection, keyboard: popover)
                     panel(.end, selection: selection)
                 }
-                .frame(width: 520)
+                .frame(width: LedgerDateRangePicker.wideCalendarsWidth)
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .top, spacing: 8) {

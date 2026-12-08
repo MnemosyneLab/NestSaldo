@@ -139,6 +139,7 @@ struct LedgerScreen: View {
 
     @State private var options: LedgerFormContext?
     @State private var optionsRevision: Int?
+    @Environment(\.mainPageHeader) private var pageHeader
     @Environment(\.timeZone) private var ledgerTimeZone
     @Environment(\.themePalette) private var palette
     @State private var pages = LedgerPageState()
@@ -311,6 +312,13 @@ struct LedgerScreen: View {
         .accessibilityIdentifier("ledger-new")
     }
 
+    private var filterWidth: CGFloat {
+        guard filterDatesOpen, let pageHeader,
+              pageHeader.windowWidth >= LedgerDateRangePicker.wideWindowMinimumWidth
+        else { return 275 }
+        return LedgerDateRangePicker.wideCalendarsWidth + 32
+    }
+
     private var filters: some View {
         PageFilterButton(strings: strings, count: appliedFilters.count, id: "ledger-filters") {
             filterDraft = FilterDraft(accountID: navigation.accountID, instrumentID: navigation.instrumentID,
@@ -371,7 +379,7 @@ struct LedgerScreen: View {
                 }
             }
             .padding(14)
-            .frame(width: 275)
+            .frame(width: filterWidth)
         }
     }
 
