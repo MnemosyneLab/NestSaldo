@@ -158,6 +158,11 @@
 "catalog.inputChooseDates" = "Choose dates";
 "catalog.inputStartDate" = "Start date";
 "catalog.inputEndDate" = "End date";
+"catalog.inputRangeDateEntryHelp" = "Enter a date in your selected format or as YYYY-MM-DD.";
+"catalog.inputRangeInvalidDate" = "Enter a valid date for %1$@.";
+"catalog.inputRangeOutsideBounds" = "Choose dates within the allowed limits.";
+"catalog.inputRangeReversed" = "End date must be on or after the start date.";
+"catalog.inputRangeTooLong" = "Choose a range of %1$@ days or fewer.";
 "catalog.inputQuickRanges" = "Quick ranges";
 "catalog.inputLastDays" = "Last %1$@ days";
 "catalog.inputApply" = "Apply";

@@ -8,7 +8,7 @@ time format, locale, theme and accent of the app.
 | Field | Binding | Calendar and commits |
 | --- | --- | --- |
 | `LedgerDateField` | `Date` or `Date?` carrying a civil day | Pass `dates`, `clock` and `strings`. Required dates take a closed bound. Optional dates can have one-sided bounds and `allowsClear`. Use the popover in forms. Use `.inlineCalendar` in an existing panel that owns its date draft and confirmation. |
-| `LedgerDateRangePicker` | `LedgerDayRange?` | Pass `dates` and an explicit `referenceDay` from the ledger context. Two selections in a single calendar form a continuous inclusive range. The same day can be both endpoints, and a reverse selection orders the endpoints. Apply commits the range and any selected preset. Cancel, Escape and outside dismissal discard the draft. Clear commits an empty range when enabled. |
+| `LedgerDateRangePicker` | `LedgerDayRange?` | Pass `dates` and an explicit `referenceDay` from the ledger context. Choose the start and end independently to form an inclusive range. The same day can be both endpoints. Apply is disabled while the end precedes the start. Apply commits the range and any selected preset. Cancel, Escape and outside dismissal discard the draft. Clear commits an empty range when enabled. |
 | `LedgerLocalTimeField` | `LedgerLocalTime` | Pass `strings` and explicitly choose `.minute` or `.second`. Minutes-only editing preserves the stored second. The native segmented editor follows the app's 12-hour or 24-hour format. |
 | `LedgerDateTimeField` | `Date` or `Date?` as an absolute instant | Pass the ledger calendar, `clock`, `strings`, precision and any instant bounds. Its popover edits day and wall time together. Apply requires one valid instant inside the bounds. For optional instants, enable Clear when the user can return to the default. Existing matching instants can be retained, including a known side of a daylight-saving overlap. An edited ambiguous or missing time requires a different wall time. |
 
@@ -49,6 +49,15 @@ rejects an entirely skipped day.
 Existing range callers keep their declared presets, period-width shifts, allowed
 days and inclusive limit. The built-in shortcuts remain the last 7 and 30 days
 relative to the call site's reference day.
+
+The range editor has separate month and year controls for each endpoint. Use
+Return to jump to the entered year. Month and year navigation changes the
+calendar page. Selecting a day edits that endpoint. Both calendars highlight
+the portion of the range visible in their month. On a narrow window or inside
+a compact filter, switch between Start date and End date. Each calendar
+remembers its page. The date fields accept the app's date format and
+`YYYY-MM-DD`. Apply validates the two dates, the allowed bounds and the
+inclusive day limit.
 
 Chart range triggers use their intrinsic width. Overview, Wealth History,
 Investment Portfolio and Market History place them at the trailing edge of the

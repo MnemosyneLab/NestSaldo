@@ -899,6 +899,130 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testDateRangeCalendarsBrowseAndEditIndependently() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        toggleFixture(app)
+        let prefix = "preview-date-range"
+        let trigger = app.buttons[prefix]
+        XCTAssertTrue(trigger.waitForExistence(timeout: 5))
+        let start = app.descendants(matching: .any)[prefix + "-start-calendar"].firstMatch
+        let end = app.descendants(matching: .any)[prefix + "-end-calendar"].firstMatch
+        let apply = app.buttons[prefix + "-apply"]
+        let error = app.staticTexts[prefix + "-error"]
+
+        trigger.click()
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertTrue(end.waitForExistence(timeout: 5))
+        XCTAssertLessThan(start.frame.maxX, end.frame.minX)
+        let startYear = app.textFields[prefix + "-start-year"]
+        replaceRangeText(startYear, with: "2020")
+        startYear.typeKey(.return, modifierFlags: [])
+        let startMonth = app.popUpButtons[prefix + "-start-month"]
+        startMonth.click()
+        app.menuItems["December"].firstMatch.click()
+        let december31 = start.buttons["ledger-calendar-day-2020-12-31"]
+        XCTAssertTrue(december31.waitForExistence(timeout: 5))
+        XCTAssertTrue(end.buttons["ledger-calendar-day-2026-03-01"].exists)
+        label(app, prefix + "-start", contains: "2026-02-27")
+        label(app, prefix + "-end", contains: "2026-03-01")
+        december31.click()
+        XCTAssertTrue(december31.isSelected)
+        XCTAssertTrue(end.buttons["ledger-calendar-day-2026-03-01"].isSelected)
+        apply.click()
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
+        label(app, prefix, contains: "2020-12-31")
+        label(app, prefix, contains: "2026-03-01")
+
+        trigger.click()
+        let endYear = app.textFields[prefix + "-end-year"]
+        replaceRangeText(endYear, with: "2021")
+        endYear.typeKey(.return, modifierFlags: [])
+        app.popUpButtons[prefix + "-end-month"].click()
+        app.menuItems["January"].firstMatch.click()
+        let january1 = end.buttons["ledger-calendar-day-2021-01-01"]
+        XCTAssertTrue(january1.waitForExistence(timeout: 5))
+        january1.click()
+        XCTAssertTrue(december31.isSelected && january1.isSelected)
+        label(app, prefix + "-end", contains: "2021-01-01")
+
+        let endInput = app.textFields[prefix + "-end-input"]
+        replaceRangeText(endInput, with: "2020-12-30")
+        XCTAssertTrue(error.waitForExistence(timeout: 5))
+        XCTAssertEqual(error.label, "End date must be on or after the start date.")
+        XCTAssertFalse(apply.isEnabled)
+        label(app, prefix + "-start", contains: "2020-12-31")
+        XCTAssertEqual(endInput.value as? String, "2020-12-30")
+        end.buttons["ledger-calendar-day-2020-12-31"].click()
+        XCTAssertTrue(apply.isEnabled)
+        XCTAssertEqual(endInput.value as? String, "2020-12-31")
+
+        app.buttons[prefix + "-cancel"].click()
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
+        label(app, prefix, contains: "2026-03-01")
+        trigger.click()
+        replaceRangeText(app.textFields[prefix + "-start-input"], with: "2024-02-30")
+        XCTAssertTrue(error.waitForExistence(timeout: 5))
+        XCTAssertFalse(apply.isEnabled)
+        app.descendants(matching: .any)[prefix + "-shortcuts"].firstMatch.click()
+        app.menuItems["Last 7 days"].firstMatch.click()
+        XCTAssertTrue(apply.isEnabled)
+        label(app, prefix + "-start", contains: "2026-03-03")
+        label(app, prefix + "-end", contains: "2026-03-09")
+        apply.click()
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
+        label(app, prefix, contains: "2026-03-03")
+        label(app, prefix, contains: "2026-03-09")
+    }
+
+    @MainActor
+    func testDateRangeCalendarsRememberPagesInNarrowWindow() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        toggleFixture(app)
+        let prefix = "preview-date-range"
+        let trigger = app.buttons[prefix]
+        XCTAssertTrue(trigger.waitForExistence(timeout: 5))
+        trigger.click()
+
+        let startYear = app.textFields[prefix + "-start-year"]
+        let endYear = app.textFields[prefix + "-end-year"]
+        let browseEnd = app.descendants(matching: .any)[prefix + "-endpoint-end"].firstMatch
+        let browseStart = app.descendants(matching: .any)[prefix + "-endpoint-start"].firstMatch
+        XCTAssertTrue(startYear.waitForExistence(timeout: 5))
+        XCTAssertFalse(endYear.exists)
+        replaceRangeText(startYear, with: "2019")
+        startYear.typeKey(.return, modifierFlags: [])
+        XCTAssertEqual(startYear.value as? String, "2019")
+        browseEnd.click()
+        XCTAssertTrue(endYear.waitForExistence(timeout: 5))
+        XCTAssertFalse(startYear.exists)
+        replaceRangeText(endYear, with: "2024")
+        endYear.typeKey(.return, modifierFlags: [])
+        XCTAssertEqual(endYear.value as? String, "2024")
+        browseStart.click()
+        XCTAssertTrue(startYear.waitForExistence(timeout: 5))
+        XCTAssertEqual(startYear.value as? String, "2019")
+        browseEnd.click()
+        XCTAssertTrue(endYear.waitForExistence(timeout: 5))
+        XCTAssertEqual(endYear.value as? String, "2024")
+        label(app, prefix + "-start", contains: "2026-02-27")
+        label(app, prefix + "-end", contains: "2026-03-01")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(endYear.waitForNonExistence(timeout: 5))
+        label(app, prefix, contains: "2026-02-27")
+        label(app, prefix, contains: "2026-03-01")
+    }
+
+    @MainActor
+    private func replaceRangeText(_ field: XCUIElement, with value: String) {
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.click()
+        field.typeKey("a", modifierFlags: .command)
+        field.typeText(value)
+    }
+
+    @MainActor
     func testDatePopoverKeyboardFocusCannotReachBackgroundClock() throws {
         let app = try runningApp()
         defer { app.terminate() }
@@ -946,7 +1070,7 @@ final class OverviewUITests: XCTestCase {
         app.typeKey(.upArrow, modifierFlags: [])
         app.typeKey(.return, modifierFlags: [])
         label(app, "preview-date-range-start", contains: "2026-02-20")
-        label(app, "preview-date-range-end", contains: "2026-02-20")
+        label(app, "preview-date-range-end", contains: "2026-03-01")
 
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(februaryTwentySeven.waitForNonExistence(timeout: 5))
