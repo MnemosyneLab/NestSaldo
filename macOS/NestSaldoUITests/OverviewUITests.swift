@@ -515,10 +515,14 @@ final class OverviewUITests: XCTestCase {
         let toggle = app.buttons["sidebar-toggle"]
         let overview = app.buttons["sidebar-overview"]
         let navigation = app.scrollViews["sidebar-navigation"]
+        let title = app.descendants(matching: .any)["page-title"].firstMatch
+        XCTAssertTrue(title.exists)
+        let titleX = title.frame.minX
         let initialWidth = window.frame.width
         XCTAssertLessThan(initialWidth, 560)
         toggle.click()
         XCTAssertGreaterThan(overview.frame.width, 160)
+        XCTAssertEqual(title.frame.minX, titleX, accuracy: 1)
         XCTAssertEqual(navigation.scrollBars.count, 0)
 
         let rightEdge = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
@@ -653,16 +657,19 @@ final class OverviewUITests: XCTestCase {
         let toggle = app.buttons["sidebar-toggle"]
         let navigation = app.scrollViews["sidebar-navigation"]
         let overview = app.buttons["sidebar-overview"]
+        let title = app.descendants(matching: .any)["page-title"].firstMatch
         let accounts = app.buttons["sidebar-accounts"]
         let settings = app.buttons["sidebar-settings"]
         let appearance = app.buttons["sidebar-appearance"]
         let language = app.descendants(matching: .any).matching(identifier: "sidebar-language").firstMatch
         if toggle.label == "Expand Sidebar" { toggle.click() }
         XCTAssertEqual(toggle.label, "Collapse Sidebar")
-        let expandedWidth = overview.frame.width
+        XCTAssertTrue(title.exists)
+        let expandedTitleX = title.frame.minX
+        let expandedFrame = overview.frame
         let overviewAmount = app.descendants(matching: .any).matching(identifier: "net-worth").firstMatch
         let expandedAmountPosition = overviewAmount.frame.minX
-        XCTAssertGreaterThan(expandedWidth, 160)
+        XCTAssertGreaterThan(expandedFrame.width, 160)
 
         toggle.click()
         XCTAssertEqual(toggle.label, "Expand Sidebar")
@@ -670,6 +677,7 @@ final class OverviewUITests: XCTestCase {
         XCTAssertLessThan(overview.frame.width, 64)
         XCTAssertEqual(navigation.scrollBars.count, 0)
         XCTAssertLessThan(overviewAmount.frame.minX, expandedAmountPosition)
+        XCTAssertLessThan(title.frame.minX, expandedTitleX)
         XCTAssertEqual(accounts.label, "Accounts")
         XCTAssertTrue(settings.isHittable)
         XCTAssertTrue(appearance.isHittable)
@@ -692,7 +700,8 @@ final class OverviewUITests: XCTestCase {
 
         toggle.click()
         XCTAssertEqual(toggle.label, "Collapse Sidebar")
-        XCTAssertEqual(overview.frame.width, expandedWidth, accuracy: 1)
+        XCTAssertTrue(overview.wait(for: \.frame, toEqual: expandedFrame, timeout: 4))
+        XCTAssertEqual(title.frame.minX, expandedTitleX, accuracy: 1)
         XCTAssertEqual(navigation.scrollBars.count, 0)
     }
 

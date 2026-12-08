@@ -61,6 +61,8 @@ The first native macOS release is in preparation. See the
   holding quantities in the wider detail pane.
 - The main sidebar hides its vertical scrollbar and remains scrollable when
   the window is too short to show every navigation item.
+- The sidebar opens and closes with a slower transition, keeping the
+  navigation icons aligned as the labels fade.
 - Local macOS packaging reuses Xcode build caches by default and supports a
   fresh build with `--fresh`.
 - Data Maintenance uses a single switcher for Data Health, Instrument Quotes

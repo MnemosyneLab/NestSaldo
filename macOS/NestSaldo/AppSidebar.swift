@@ -43,43 +43,11 @@ struct AppSidebar: View {
                 ? (narrowExpanded ? .overlay : .rail)
                 : (sidebarCollapsed ? .rail : .docked)
 
-            HStack(spacing: 0) {
-                Color.clear.frame(width: mode.reservedWidth)
-                    .animation(sidebarAnimation, value: mode.reservedWidth)
-                contentSurface(mode: mode, narrow: narrow, windowWidth: window.size.width)
+            SidebarPresentation(reservedWidth: mode.reservedWidth, sidebarWidth: mode.sidebarWidth) { reservedWidth, sidebarWidth in
+                workspace(mode: mode, narrow: narrow, windowWidth: window.size.width,
+                          reservedWidth: reservedWidth, sidebarWidth: sidebarWidth)
             }
-            .background {
-                if !reduceTransparency {
-                    SidebarWindowMaterial()
-                        .ignoresSafeArea(.container, edges: .top)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-            }
-            .overlay(alignment: .trailing) {
-                if mode == .overlay {
-                    // A click here only closes the sidebar. The dashboard keeps
-                    // its layout and cannot receive the same click.
-                    Color.clear
-                        .frame(width: window.size.width - mode.sidebarWidth)
-                        .contentShape(Rectangle())
-                        .onTapGesture(perform: dismissOverlay)
-                        .accessibilityHidden(true)
-                        .transition(.identity)
-                }
-            }
-            .overlay(alignment: .leading) {
-                sidebar(collapsed: mode == .rail)
-                    .disabled(windowPreferences.interactionBusy)
-                    .frame(width: mode.sidebarWidth)
-                    .animation(sidebarAnimation, value: mode.sidebarWidth)
-                    .clipped()
-                    .background {
-                        if mode == .overlay {
-                            overlayMaterial
-                        }
-                    }
-            }
+            .animation(sidebarAnimation, value: mode)
             .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
             .onChange(of: narrow) { dismissOverlay() }
         }
@@ -99,16 +67,61 @@ struct AppSidebar: View {
     }
 
     private var sidebarAnimation: Animation? {
-        reduceMotion ? nil : .smooth(duration: 0.24)
+        reduceMotion ? nil : .smooth(duration: 0.40)
+    }
+
+    private func workspace(mode: SidebarMode, narrow: Bool, windowWidth: CGFloat,
+                           reservedWidth: CGFloat, sidebarWidth: CGFloat) -> some View {
+        let expansion = SidebarMode.expansion(at: sidebarWidth)
+        let dockedExpansion = SidebarMode.expansion(at: reservedWidth)
+        let overlayExpansion = max(0, expansion - dockedExpansion)
+        return HStack(spacing: 0) {
+            Color.clear.frame(width: reservedWidth)
+            contentSurface(mode: mode, narrow: narrow, windowWidth: windowWidth,
+                           reservedWidth: reservedWidth, dockedExpansion: dockedExpansion)
+        }
+        .animation(nil, value: reservedWidth)
+        .background {
+            if !reduceTransparency {
+                SidebarWindowMaterial()
+                    .ignoresSafeArea(.container, edges: .top)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .overlay(alignment: .trailing) {
+            if mode == .overlay {
+                // Consume the click without forwarding it to the page.
+                Color.clear
+                    .frame(width: max(0, windowWidth - sidebarWidth))
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: dismissOverlay)
+                    .accessibilityHidden(true)
+                    .transition(.identity)
+            }
+        }
+        .overlay(alignment: .leading) {
+            sidebar(collapsed: mode == .rail, expansion: expansion)
+                .disabled(windowPreferences.interactionBusy)
+                .frame(width: sidebarWidth)
+                .clipped()
+                .background {
+                    if overlayExpansion > 0 {
+                        overlayMaterial.opacity(Double(overlayExpansion))
+                    }
+                }
+                .animation(nil, value: sidebarWidth)
+        }
     }
 
     private var windowBackground: Color {
         reduceTransparency ? Color(nsColor: .underPageBackgroundColor) : .clear
     }
 
-    private func contentSurface(mode: SidebarMode, narrow: Bool, windowWidth: CGFloat) -> some View {
+    private func contentSurface(mode: SidebarMode, narrow: Bool, windowWidth: CGFloat,
+                                reservedWidth: CGFloat, dockedExpansion: CGFloat) -> some View {
         let radius: CGFloat = 12
-        let gutter = max(0, windowWidth - mode.reservedWidth - MainPageLayout.maximumWidth) / 2
+        let gutter = max(0, windowWidth - reservedWidth - MainPageLayout.maximumWidth) / 2
         let sidebar = WindowNavigationButton(title: strings.text(mode == .rail ? .expandSidebar : .collapseSidebar),
                                              symbol: "sidebar.left", id: "sidebar-toggle",
                                              shortcut: mode == .overlay ? KeyboardShortcut(.escape, modifiers: []) : nil) {
@@ -119,7 +132,7 @@ struct AppSidebar: View {
             }
         }
         let header = MainPageHeader(title: strings.text(selection.title),
-                                    contentLeading: mode.reservedWidth + gutter + MainPageLayout.inset,
+                                    contentLeading: reservedWidth + gutter + MainPageLayout.inset,
                                     windowWidth: windowWidth, sidebar: sidebar,
                                     back: historyButton(backward: true), forward: historyButton(backward: false))
         return detail
@@ -134,14 +147,15 @@ struct AppSidebar: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .clipShape(.rect(bottomLeadingRadius: radius))
             .background {
-                // Keep the content surface following the native toolbar; the
-                // sidebar keeps its own material when docked.
-                UnevenRoundedRectangle(
-                    topLeadingRadius: mode == .docked ? radius : 0,
-                    bottomLeadingRadius: radius
-                )
-                .fill(palette.pageSurface)
-                .ignoresSafeArea(.container, edges: mode == .docked ? .top : [])
+                UnevenRoundedRectangle(bottomLeadingRadius: radius)
+                    .fill(palette.pageSurface)
+                    .background {
+                        // Blend the docked page surface into the native toolbar.
+                        UnevenRoundedRectangle(topLeadingRadius: radius, bottomLeadingRadius: radius)
+                            .fill(palette.pageSurface)
+                            .ignoresSafeArea(.container, edges: .top)
+                            .opacity(Double(dockedExpansion))
+                    }
                 .allowsHitTesting(false)
             }
     }
@@ -166,19 +180,23 @@ struct AppSidebar: View {
         narrowExpanded = false
     }
 
-    private func sidebar(collapsed: Bool) -> some View {
-        VStack(spacing: 0) {
+    private func sidebar(collapsed: Bool, expansion: CGFloat) -> some View {
+        // Leave room for the title before it fades in. Shortening the sidebar
+        // follows the same curve in reverse.
+        let labelOpacity = Double(min(1, max(0, (expansion - 0.35) / 0.60)))
+        let badgeOpacity = Double(max(0, 1 - expansion / 0.35))
+        return VStack(spacing: 0) {
             GeometryReader { viewport in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        brand(collapsed: collapsed)
-                        rows([.overview, .accounts, .investments], collapsed: collapsed)
-                        group(.activity, pages: [.reviews, .transactions], collapsed: collapsed)
-                        group(.insights, pages: [.assetHistory, .returns, .assetChanges], collapsed: collapsed)
+                        brand(expansion: expansion, labelOpacity: labelOpacity)
+                        rows([.overview, .accounts, .investments], labelOpacity: labelOpacity, badgeOpacity: badgeOpacity)
+                        group(.activity, pages: [.reviews, .transactions], labelOpacity: labelOpacity, badgeOpacity: badgeOpacity)
+                        group(.insights, pages: [.assetHistory, .returns, .assetChanges], labelOpacity: labelOpacity, badgeOpacity: badgeOpacity)
 
                         Spacer(minLength: 6)
 
-                        group(.manage, pages: [.directory, .maintenance, .settings], collapsed: collapsed)
+                        group(.manage, pages: [.directory, .maintenance, .settings], labelOpacity: labelOpacity, badgeOpacity: badgeOpacity)
                     }
                     .padding(.horizontal, 12)
                     .padding(.top, 12)
@@ -208,6 +226,7 @@ struct AppSidebar: View {
 
             preferences(collapsed: collapsed)
                 .disabled(windowPreferences.savingShortcut)
+                .animation(sidebarAnimation, value: collapsed)
         }
     }
 
@@ -582,29 +601,30 @@ struct AppSidebar: View {
         }
     }
 
-    private func brand(collapsed: Bool) -> some View {
-        HStack(spacing: 6) {
-            Image(.brandMark)
-                .resizable()
-                .scaledToFit()
-                .frame(width: collapsed ? 34 : 40, height: 34)
-            if !collapsed {
+    private func brand(expansion: CGFloat, labelOpacity: Double) -> some View {
+        Image(.brandMark)
+            .resizable()
+            .scaledToFit()
+            .frame(width: 34 + 6 * expansion, height: 34)
+            .overlay(alignment: .leading) {
                 Text(strings.text(.appName))
                     .font(.system(size: 20, weight: .semibold, design: .rounded))
                     .tracking(0.35)
                     .foregroundStyle(palette.brandWordmark)
                     .lineLimit(1)
+                    .fixedSize()
+                    .offset(x: 40 + 6 * expansion)
+                    .opacity(labelOpacity)
             }
-        }
-        .padding(.horizontal, collapsed ? 0 : 8)
-        .frame(maxWidth: .infinity, alignment: collapsed ? .center : .leading)
-        .padding(.vertical, 4)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(strings.text(.appName))
-        .accessibilityIdentifier("sidebar-brand")
+            .padding(.leading, 1 + 7 * expansion)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 4)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(strings.text(.appName))
+            .accessibilityIdentifier("sidebar-brand")
     }
 
-    private func group(_ title: AppText, pages: [SidebarPage], collapsed: Bool) -> some View {
+    private func group(_ title: AppText, pages: [SidebarPage], labelOpacity: Double, badgeOpacity: Double) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(strings.text(title))
                 .font(.caption.weight(.semibold))
@@ -612,14 +632,14 @@ struct AppSidebar: View {
                 .lineLimit(1)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 9)
-                .opacity(collapsed ? 0 : 1)
-                .accessibilityHidden(collapsed)
+                .opacity(labelOpacity)
+                .accessibilityHidden(labelOpacity == 0)
                 .accessibilityAddTraits(.isHeader)
-            rows(pages, collapsed: collapsed)
+            rows(pages, labelOpacity: labelOpacity, badgeOpacity: badgeOpacity)
         }
     }
 
-    private func rows(_ pages: [SidebarPage], collapsed: Bool) -> some View {
+    private func rows(_ pages: [SidebarPage], labelOpacity: Double, badgeOpacity: Double) -> some View {
         VStack(spacing: 2) {
             ForEach(pages, id: \.self) { page in
                 let title = strings.text(page.title)
@@ -642,7 +662,7 @@ struct AppSidebar: View {
                         Image(systemName: page.symbol)
                             .foregroundStyle(selected ? palette.accent : Color(nsColor: .secondaryLabelColor))
                             .overlay(alignment: .topTrailing) {
-                                if collapsed, count > 0 {
+                                if count > 0 {
                                     Text(count > 99 ? "99+" : strings.count(count))
                                         .font(.caption2.monospacedDigit().weight(.semibold))
                                         .foregroundStyle(.primary)
@@ -650,14 +670,15 @@ struct AppSidebar: View {
                                         .background(.regularMaterial, in: .capsule)
                                         .fixedSize()
                                         .offset(x: 12, y: -6)
+                                        .opacity(badgeOpacity)
                                         .accessibilityHidden(true)
                                 }
                             }
                     }
-                        .labelStyle(SidebarLabelStyle(collapsed: collapsed))
+                        .labelStyle(SidebarLabelStyle(opacity: labelOpacity))
                         .font(.callout.weight(selected ? .semibold : .regular))
-                        .padding(.horizontal, collapsed ? 0 : 9)
-                        .frame(maxWidth: .infinity, minHeight: 31, alignment: collapsed ? .center : .leading)
+                        .padding(.horizontal, 9)
+                        .frame(maxWidth: .infinity, minHeight: 31, alignment: .leading)
                         .contentShape(rowShape)
                         .overlay {
                             if showControlBorders {
@@ -748,6 +769,30 @@ private enum SidebarMode {
     var sidebarWidth: CGFloat {
         self == .rail ? Self.railWidth : Self.expandedWidth
     }
+
+    static func expansion(at width: CGFloat) -> CGFloat {
+        min(1, max(0, (width - railWidth) / (expandedWidth - railWidth)))
+    }
+}
+
+private struct SidebarPresentation<Content: View>: View, Animatable {
+    nonisolated var reservedWidth: CGFloat
+    nonisolated var sidebarWidth: CGFloat
+    @ViewBuilder let content: (CGFloat, CGFloat) -> Content
+
+    // Sample both widths in the same layout pass so the docked page and
+    // the sidebar share one edge throughout the animation.
+    nonisolated var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(reservedWidth, sidebarWidth) }
+        set {
+            reservedWidth = newValue.first
+            sidebarWidth = newValue.second
+        }
+    }
+
+    var body: some View {
+        content(reservedWidth, sidebarWidth)
+    }
 }
 
 private struct SidebarRowFeedback: ButtonStyle {
@@ -779,17 +824,20 @@ private struct SidebarRowFeedback: ButtonStyle {
 }
 
 private struct SidebarLabelStyle: LabelStyle {
-    let collapsed: Bool
+    let opacity: Double
 
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 8) {
-            configuration.icon.frame(width: 18)
-            if !collapsed {
+        // The icon column has the same origin in both modes. Keep the title
+        // from affecting the row's size as the sidebar reveals it.
+        configuration.icon.frame(width: 18)
+            .overlay(alignment: .leading) {
                 configuration.title
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
+                    .offset(x: 26)
+                    .opacity(opacity)
+                    .accessibilityHidden(opacity == 0)
             }
-        }
     }
 }
 

@@ -51,7 +51,8 @@ checks the vertical alignment of the two net-worth amounts and opens Data
 Health using the button beside Data completeness after visiting another
 maintenance tab. The sidebar cases check that the vertical scrollbar stays
 hidden when toggling the sidebar and that short windows can still scroll to
-Settings.
+Settings. They also check that the toolbar title follows the sidebar in a
+regular window and stays in place when a narrow window opens the overlay.
 XCTest uses a logged-in graphical macOS session. The launcher supplies
 isolated file paths and writes enabled case captures to `"$qa_run/screenshots"`.
 
