@@ -415,7 +415,7 @@ struct LedgerScreen: View {
             })
         }
         if let id = navigation.instrumentID {
-            let name = options?.instruments?.first(where: { $0.id == id })?.name ?? strings.text(.unavailable)
+            let name = options?.instruments?.first(where: { $0.id == id })?.displayName ?? strings.text(.unavailable)
             result.append(.init(id: "instrument", label: strings.ledger("instrument"), value: name) {
                 navigation.instrumentID = nil
             })
@@ -774,7 +774,7 @@ struct LedgerScreen: View {
                 changeLinkRow(strings.ledger("account"), name: name, id: "ledger-account-" + id) { openAccount(id) }
             }
             if let id = effect.instrumentId ?? holder?.instrumentId,
-               let name = options?.instruments?.first(where: { $0.id == id })?.name {
+               let name = presentation.names.instruments[id] {
                 changeLinkRow(strings.ledger("instrument"), name: name, id: "ledger-instrument-" + id) { openInstrument(id) }
             }
         }

@@ -875,7 +875,9 @@ struct OverviewScreen: View {
         let holdings = overview.holdingLabels ?? []
         var names = LedgerActivityNames()
         names.accounts = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.name) })
-        names.instruments = Dictionary(uniqueKeysWithValues: instruments.map { ($0.id, $0.name) })
+        names.instruments = Dictionary(uniqueKeysWithValues: instruments.compactMap { item in
+            compactInstrumentName(shortName: item.shortName, name: item.name, symbol: item.symbol).map { (item.id, $0) }
+        })
         for holding in holdings {
             guard let id = holding.id else { continue }
             names.holdingAccounts[id] = holding.accountId

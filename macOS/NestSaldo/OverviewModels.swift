@@ -219,6 +219,11 @@ struct Overview: Decodable, Sendable {
         let balanceSheetRole, accountType: String?
     }
 
+    struct InstrumentName: Decodable, Sendable {
+        let id, name: String
+        let shortName, symbol: String?
+    }
+
     struct Holding: Decodable, Sendable {
         let id, instrumentId: String?
         let accountId: String
@@ -239,7 +244,8 @@ struct Overview: Decodable, Sendable {
     let assetCategories, debtCategories: [OverviewCategory]?
     let assetsByType, liabilitiesByType, byInstitution, byAccountType, byMember, byGroup: [OverviewBreakdown]
     let recentActivities: [LedgerActivity]?
-    let accountLabels, instrumentLabels: [Name]?
+    let accountLabels: [Name]?
+    let instrumentLabels: [InstrumentName]?
     let holdingLabels: [Holding]?
 }
 

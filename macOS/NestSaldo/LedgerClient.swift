@@ -156,8 +156,13 @@ struct LedgerPageState {
 struct LedgerFormContext: Decodable, Sendable {
     struct Instrument: Decodable, Identifiable, Sendable {
         let id, name: String
+        let fullName, shortName, symbol, providerSymbol: String?
         let quoteCurrency, type, quantityUnit, managedProductId: String?
         let archived: Bool?
+
+        var displayName: String? {
+            compactInstrumentName(shortName: shortName, name: fullName ?? name, symbol: symbol, providerSymbol: providerSymbol)
+        }
     }
 
     struct Holding: Decodable, Identifiable, Sendable {

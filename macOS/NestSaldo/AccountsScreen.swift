@@ -700,7 +700,7 @@ struct AccountsScreen: View {
                         } label: {
                             HStack(alignment: .firstTextBaseline) {
                                 VStack(alignment: .leading) {
-                                    Text(row.name)
+                                    Text(row.displayName).help(row.name)
                                     Text(MoneyText.quantity(row.amounts.quantity, strings: strings))
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
@@ -1079,7 +1079,7 @@ private struct AccountCompositionPanel: View {
     private func row(_ item: AccountCompositionItem) -> FinancialChartRow {
         let label: String
         if grouping == .detail {
-            label = item.typeKey == "cash" ? strings.history("currencyCash", item.label) : (item.identityLabel ?? item.label)
+            label = item.typeKey == "cash" ? strings.history("currencyCash", item.label) : item.label
         } else {
             label = switch item.typeKey {
             case "cash": strings.account("cashBalances")

@@ -290,7 +290,8 @@ func TestNativeLedgerCashTargetAndFXUseExactNativeAmounts(t *testing.T) {
 	ctx := t.Context()
 	fx := newFixture(t)
 	opts, err := fx.service.LedgerOptions(ctx)
-	if err != nil || len(opts.Accounts) != 5 || len(opts.Instruments) != 1 || opts.Instruments[0].Name != "NVIDIA · USD" ||
+	if err != nil || len(opts.Accounts) != 5 || len(opts.Instruments) != 1 ||
+		opts.Instruments[0].Name != "NVIDIA · USD" || opts.Instruments[0].FullName != "NVIDIA" ||
 		!slices.Contains(opts.CommandKinds, "cash_balance") || slices.Contains(opts.LiabilityIncreaseReasons, "card_purchase") {
 		t.Fatalf("unexpected Ledger form choices: %+v, %v", opts, err)
 	}

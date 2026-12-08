@@ -39,6 +39,7 @@ enum LedgerActivityBridgeChecks {
         switch CommandLine.arguments[1] {
         case "mutate":
             try checkArtwork()
+            try checkInstrumentNames()
             try await mutate(paths)
         case "reopen": try await reopen(paths)
         case "accounts-empty":
@@ -49,6 +50,23 @@ enum LedgerActivityBridgeChecks {
             print("Initialized ledger with no accounts: empty activity and form options.")
         default: throw ActivityCheckFailure(description: "Unknown Activity check.")
         }
+    }
+
+    private static func checkInstrumentNames() throws {
+        let json = """
+            [
+              {"id":"1","name":"Alias · ETF · Example Fund · USD","shortName":" Alias ","fullName":"Example Fund","symbol":"ETF"},
+              {"id":"2","name":"ETF · Example Fund · USD","shortName":" ","fullName":"Example Fund","symbol":"ETF"},
+              {"id":"3","name":"ETF · USD","fullName":"","symbol":"ETF","providerSymbol":"ETF.EX"},
+              {"id":"4","name":"ETF.EX · USD","fullName":"","providerSymbol":"ETF.EX"},
+              {"id":"5","name":"Legacy Fund"}
+            ]
+            """
+        let instruments = try JSONDecoder().decode([LedgerFormContext.Instrument].self, from: Data(json.utf8))
+        try require(instruments.map(\.displayName) == ["Alias", "Example Fund", "ETF", "ETF.EX", "Legacy Fund"],
+                    "instrument display name did not follow the fallback order")
+        try require(instruments.first?.name == "Alias · ETF · Example Fund · USD", "instrument picker identity changed")
+        print("Ledger instrument names: short name, full name, symbol, provider symbol and legacy fallback.")
     }
 
     private static func checkArtwork() throws {

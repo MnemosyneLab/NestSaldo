@@ -24,7 +24,9 @@ struct LedgerActivityNames {
         guard let options else { return }
         accounts = Dictionary(uniqueKeysWithValues: options.accounts.map { ($0.id, $0.account.name) })
         accountDetails = Dictionary(uniqueKeysWithValues: options.accounts.map { ($0.id, $0.account) })
-        instruments = Dictionary(uniqueKeysWithValues: (options.instruments ?? []).map { ($0.id, $0.name) })
+        instruments = Dictionary(uniqueKeysWithValues: (options.instruments ?? []).compactMap { item in
+            item.displayName.map { (item.id, $0) }
+        })
         holdingAccounts = Dictionary(uniqueKeysWithValues: (options.holdings ?? []).map { ($0.id, $0.accountId) })
         holdingInstruments = Dictionary(uniqueKeysWithValues: (options.holdings ?? []).map { ($0.id, $0.instrumentId) })
         liabilities = Set(options.accounts.filter { $0.account.liability }.map { $0.account.id })
