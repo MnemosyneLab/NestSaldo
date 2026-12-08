@@ -1,6 +1,19 @@
 import AppKit
 import SwiftUI
 
+enum LedgerRangeEditorFocus: Hashable {
+    case day(LedgerRangeEndpoint)
+    case year(LedgerRangeEndpoint)
+}
+
+struct LedgerCalendarRangeNavigation {
+    let endpoint: LedgerRangeEndpoint
+    let browsingDay: Binding<Date>
+    let focus: FocusState<LedgerRangeEditorFocus?>.Binding
+    let strings: AppLocalization
+    let identifier: String
+}
+
 /// One month of selectable days in the caller's Gregorian ledger calendar.
 struct LedgerCalendarMonthPicker: View {
     let dates: LedgerCalendar
@@ -12,9 +25,11 @@ struct LedgerCalendarMonthPicker: View {
     let previousMonthLabel: String
     let nextMonthLabel: String
     let onSelect: (Date) -> Void
-    var popover: LedgerCalendarPopoverSession? = nil
+    var popover: LedgerPickerPopoverSession? = nil
+    var rangeNavigation: LedgerCalendarRangeNavigation? = nil
 
     @State private var visibleDay: Date?
+    @State private var yearText: String?
     @State private var nativeFocused = false
     @State private var requestedFocus: Date?
     @FocusState private var focusedDay: Date?
@@ -23,7 +38,14 @@ struct LedgerCalendarMonthPicker: View {
 
     private let columns = Array(repeating: GridItem(.flexible(minimum: 22), spacing: 2), count: 7)
     private var bounds: ClosedRange<Date>? { dates.dayBounds(allowedDays) }
-    private var activeDay: Date { clampedDay(visibleDay ?? initialDay) }
+    private var navigationBounds: ClosedRange<Date>? {
+        if let bounds { return bounds }
+        guard rangeNavigation != nil, let first = dates.day("0001-01-01"), let last = dates.day("9999-12-31")
+        else { return nil }
+        return first...last
+    }
+
+    private var activeDay: Date { clampedDay(rangeNavigation?.browsingDay.wrappedValue ?? visibleDay ?? initialDay) }
 
     var body: some View {
         let firstFocus = clampedDay(initialDay)
@@ -33,11 +55,15 @@ struct LedgerCalendarMonthPicker: View {
             VStack(spacing: 6) {
                 HStack(spacing: 4) {
                     monthButton(month: month, offset: -1, title: previousMonthLabel)
-                    Text(formatter(template: "yMMMM").string(from: month.start))
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("ledger-calendar-month")
+                    if let rangeNavigation, let navigationBounds {
+                        pageControls(rangeNavigation, month: month, bounds: navigationBounds)
+                    } else {
+                        Text(formatter(template: "yMMMM").string(from: month.start))
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("ledger-calendar-month")
+                    }
                     monthButton(month: month, offset: 1, title: nextMonthLabel)
                 }
                 LazyVGrid(columns: columns, spacing: 2) {
@@ -74,7 +100,8 @@ struct LedgerCalendarMonthPicker: View {
                         session: popover, dateLabel: dayFormatter.string(from: cursor),
                         focusChanged: { nativeFocused = $0 },
                         move: { moveFocus(from: activeDay, by: $0) },
-                        select: { onSelect(activeDay) }
+                        select: { onSelect(activeDay) },
+                        isEditingText: { rangeNavigation?.focus.wrappedValue != nil }
                     )
                 }
             }
@@ -98,7 +125,7 @@ struct LedgerCalendarMonthPicker: View {
         let focused = popover == nil ? focusedDay == day : nativeFocused && cursor == day
         let button = Button {
             if let popover {
-                visibleDay = day
+                browse(day)
                 popover.calendar?.takeFocus()
             }
             onSelect(day)
@@ -157,7 +184,7 @@ struct LedgerCalendarMonthPicker: View {
     private func monthButton(month: LedgerCalendarMonth, offset: Int, title: String) -> some View {
         let target = adjacentMonth(to: month, offset: offset)
         return Button {
-            if let target { visibleDay = target }
+            if let target { browse(target) }
         } label: {
             Label(title, systemImage: offset < 0 ? "chevron.left" : "chevron.right")
                 .labelStyle(.iconOnly)
@@ -178,14 +205,69 @@ struct LedgerCalendarMonthPicker: View {
         guard let moved = dates.calendar.date(byAdding: .day, value: offset, to: day) else { return }
         let target = clampedDay(moved)
         guard target != day else { return }
-        visibleDay = target
+        browse(target)
         if popover == nil { requestedFocus = target }
     }
 
     private func clampedDay(_ day: Date) -> Date {
         let normalized = dates.calendar.startOfDay(for: day)
-        guard let bounds else { return normalized }
-        return min(max(normalized, bounds.lowerBound), bounds.upperBound)
+        guard let navigationBounds else { return normalized }
+        return min(max(normalized, navigationBounds.lowerBound), navigationBounds.upperBound)
+    }
+
+    private func browse(_ day: Date) {
+        if let rangeNavigation {
+            rangeNavigation.browsingDay.wrappedValue = day
+        } else {
+            visibleDay = day
+        }
+    }
+
+    private func pageControls(_ navigation: LedgerCalendarRangeNavigation, month: LedgerCalendarMonth,
+                              bounds: ClosedRange<Date>) -> some View {
+        var calendar = dates.calendar
+        calendar.locale = locale
+        let year = calendar.component(.year, from: month.start)
+        let monthNumber = calendar.component(.month, from: month.start)
+        let yearLabel = navigation.strings.catalog("catalog.calendar.year")
+        let monthLabel = navigation.strings.catalog("catalog.calendar.month")
+        let names = calendar.standaloneMonthSymbols
+        return HStack(spacing: 4) {
+            Picker(monthLabel, selection: Binding(get: { monthNumber }, set: { value in
+                if let day = dates.browsingDay(year: year, month: value, within: bounds) { browse(day) }
+            })) {
+                ForEach(1...12, id: \.self) { value in
+                    Text(names[value - 1])
+                        .tag(value)
+                        .disabled(dates.browsingDay(year: year, month: value, within: bounds) == nil)
+                        .accessibilityIdentifier(navigation.identifier + "-month-" + String(value))
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier(navigation.identifier + "-month")
+
+            TextField(yearLabel, text: Binding(get: { yearText ?? String(year) }, set: { yearText = $0 }))
+                .textFieldStyle(.roundedBorder)
+                .monospacedDigit()
+                .frame(width: 49)
+                .help(yearLabel)
+                .accessibilityIdentifier(navigation.identifier + "-year")
+                .focused(navigation.focus, equals: .year(navigation.endpoint))
+                .onSubmit {
+                    let input = yearText?.trimmingCharacters(in: .whitespacesAndNewlines)
+                        .folding(options: .widthInsensitive, locale: locale) ?? ""
+                    if let targetYear = Int(input),
+                       let day = dates.browsingDay(year: targetYear, month: monthNumber, within: bounds, exactMonth: false) {
+                        browse(day)
+                    }
+                    yearText = nil
+                }
+                .onChange(of: year) { _, _ in yearText = nil }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("ledger-calendar-month")
     }
 
     private func formatter(template: String) -> DateFormatter {
@@ -203,7 +285,7 @@ struct LedgerPickerTrigger: View {
 
     enum Presentation {
         case action(() -> Void)
-        case calendar((LedgerCalendarPopoverSession) -> AnyView)
+        case popover((LedgerPickerPopoverSession) -> AnyView)
     }
 
     @Environment(\.isPageAction) private var isPageAction
@@ -251,7 +333,7 @@ struct LedgerPickerTrigger: View {
     }
 }
 
-// Native date-only popovers own their close lifecycle and restore the actual
+// Native picker popovers own their close lifecycle and restore the actual
 // responder of the source window when they close.
 private struct NativeLedgerPickerButton: NSViewRepresentable {
     let title: String
@@ -348,7 +430,7 @@ private struct NativeLedgerPickerButton: NSViewRepresentable {
         var environment = EnvironmentValues()
 
         private var popover: NSPopover?
-        private var session: LedgerCalendarPopoverSession?
+        private var session: LedgerPickerPopoverSession?
         private weak var trigger: Trigger?
         private var returnFocusOnClose = false
         private var presentationID = UUID()
@@ -357,7 +439,7 @@ private struct NativeLedgerPickerButton: NSViewRepresentable {
 
         @objc func activate(_ button: Trigger) {
             guard button.isEnabled else { return }
-            let content: (LedgerCalendarPopoverSession) -> AnyView
+            let content: (LedgerPickerPopoverSession) -> AnyView
             switch owner.presentation {
             case let .action(action):
                 // SwiftUI restores the source responder when its panel closes.
@@ -367,8 +449,8 @@ private struct NativeLedgerPickerButton: NSViewRepresentable {
                 }
                 action()
                 return
-            case let .calendar(calendar):
-                content = calendar
+            case let .popover(panel):
+                content = panel
             }
             if let popover, popover.isShown {
                 session?.close()
@@ -376,7 +458,7 @@ private struct NativeLedgerPickerButton: NSViewRepresentable {
             }
             guard let source = button.window else { return }
             let popover = NSPopover()
-            let session = LedgerCalendarPopoverSession(sourceWindow: source)
+            let session = LedgerPickerPopoverSession(sourceWindow: source)
             session.close = { [weak self, weak popover] in
                 guard let self, let popover, self.popover === popover else { return }
                 self.returnFocusOnClose = true
@@ -444,7 +526,7 @@ private struct NativeLedgerPickerButton: NSViewRepresentable {
 }
 
 @MainActor
-final class LedgerCalendarPopoverSession {
+final class LedgerPickerPopoverSession {
     weak var sourceWindow: NSWindow?
     weak var calendar: LedgerCalendarPopoverKeyboard.CalendarButton?
     var close: () -> Void = {}
@@ -460,11 +542,12 @@ private func calendarKeyModifiers(_ event: NSEvent) -> NSEvent.ModifierFlags {
 // One native keyboard and AX control for the currently active date. The SwiftUI
 // day cells keep their original drawing and click/VoiceOver actions.
 struct LedgerCalendarPopoverKeyboard: NSViewRepresentable {
-    let session: LedgerCalendarPopoverSession
+    let session: LedgerPickerPopoverSession
     let dateLabel: String
     let focusChanged: (Bool) -> Void
     let move: (Int) -> Void
     let select: () -> Void
+    var isEditingText: () -> Bool = { false }
 
     func makeNSView(context: Context) -> CalendarButton {
         CalendarButton(owner: self)
@@ -591,7 +674,8 @@ struct LedgerCalendarPopoverKeyboard: NSViewRepresentable {
                 owner.session.close()
                 return false
             }
-            let targetsBackground = eventWindow !== window || (window === source && window.firstResponder is NSTextView)
+            let targetsBackground = eventWindow !== window ||
+                (window === source && window.firstResponder is NSTextView && !owner.isEditingText())
             if targetsBackground { takeFocus() }
             // An event addressed to the source window will not reach the
             // calendar's keyDown after focus moves. Handle it once here.
@@ -601,7 +685,8 @@ struct LedgerCalendarPopoverKeyboard: NSViewRepresentable {
                 DispatchQueue.main.async { [weak self, weak window] in
                     guard let self, let window, self.window === window, self.monitor != nil else { return }
                     let source = self.owner.session.sourceWindow
-                    if source?.isKeyWindow == true && (source !== window || window.firstResponder is NSTextView) {
+                    if source?.isKeyWindow == true &&
+                        (source !== window || (window.firstResponder is NSTextView && !self.owner.isEditingText())) {
                         self.takeFocus()
                     }
                 }
@@ -612,6 +697,9 @@ struct LedgerCalendarPopoverKeyboard: NSViewRepresentable {
 }
 
 struct LedgerDateRangePicker: View {
+    static let wideWindowMinimumWidth: CGFloat = 600
+    static let wideCalendarsWidth: CGFloat = 520
+
     struct Shortcut: Identifiable {
         let id, title: String
         let range: LedgerDayRange
@@ -646,13 +734,13 @@ struct LedgerDateRangePicker: View {
             }
         } else {
             LedgerPickerTrigger(title: display, label: title, value: value, accessibilityID: accessibilityID,
-                                appearance: glass ? .glass : .automatic, presentation: .calendar { popover in
+                                appearance: glass ? .glass : .automatic, presentation: .popover { popover in
                 AnyView(editor(popover: popover, close: popover.close))
             })
         }
     }
 
-    private func editor(popover: LedgerCalendarPopoverSession? = nil, close: @escaping () -> Void) -> some View {
+    private func editor(popover: LedgerPickerPopoverSession? = nil, close: @escaping () -> Void) -> some View {
         let opening = LedgerDateRangeOpening(range: selection, shortcut: selectedShortcut?.wrappedValue, referenceDay: referenceDay)
         return LedgerDateRangeEditor(opening: opening, selection: $selection, dates: dates, strings: strings,
                                      accessibilityID: accessibilityID, allowedDays: allowedDays, rangeHint: rangeHint,
@@ -685,52 +773,67 @@ private struct LedgerDateRangeEditor: View {
     let shortcuts: [LedgerDateRangePicker.Shortcut]?
     let selectedShortcut: Binding<String?>?
     let allowsClearing: Bool
-    let popover: LedgerCalendarPopoverSession?
+    let popover: LedgerPickerPopoverSession?
     let close: () -> Void
 
-    private struct Edit {
-        let range: LedgerDayRange
-        let shortcut: String?
-    }
-
-    @State private var edit: Edit?
-    @State private var anchor: Date?
-    @State private var initialCalendarDay: Date?
-    @State private var calendarRevision = 0
+    @State private var edit: LedgerDateRangeDraft?
+    @State private var visibleEndpoint: LedgerRangeEndpoint = .start
+    @State private var sourceWidth: CGFloat?
+    @FocusState private var focusedField: LedgerRangeEditorFocus?
 
     private var bounds: ClosedRange<Date>? { dates.dayBounds(allowedDays) }
 
-    private var openedRange: LedgerDayRange {
-        opening.range.flatMap(intersection) ?? dates.singleDay(draftReferenceDay)
+    private var draft: LedgerDateRangeDraft {
+        edit ?? LedgerDateRangeDraft(range: opening.range.flatMap(intersection) ?? dates.singleDay(draftReferenceDay),
+                                     shortcut: opening.shortcut)
     }
 
-    private var draft: LedgerDayRange {
-        guard let edit else { return openedRange }
-        return intersection(of: edit.range) ?? dates.singleDay(draftReferenceDay)
-    }
-
-    private var editShortcut: String? {
-        if let edit { return edit.shortcut }
-        return opening.shortcut
+    private var popoverWidth: CGFloat? {
+        guard let popover else { return nil }
+        let width = sourceWidth ?? popover.sourceWindow?.frame.width ?? 0
+        return width >= LedgerDateRangePicker.wideWindowMinimumWidth
+            ? LedgerDateRangePicker.wideCalendarsWidth + 32 : 300
     }
 
     var body: some View {
+        let validation = draft.validated(dates: dates, bounds: bounds, maximumDays: maximumDays)
+        let selection = try? draft.validated(dates: dates, bounds: bounds).get()
         VStack(alignment: .leading, spacing: 10) {
-            LedgerCalendarMonthPicker(dates: dates, locale: strings.locale, referenceDay: opening.referenceDay,
-                                      initialDay: initialCalendarDay ?? openedRange.start, allowedDays: bounds,
-                                      selection: draft,
-                                      previousMonthLabel: strings.catalog("catalog.inputPreviousMonth"),
-                                      nextMonthLabel: strings.catalog("catalog.inputNextMonth"),
-                                      onSelect: pick, popover: popover)
-                .id(calendarRevision)
-            draftDates
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 12) {
+                    panel(.start, selection: selection, keyboard: popover)
+                    panel(.end, selection: selection)
+                }
+                .frame(width: LedgerDateRangePicker.wideCalendarsWidth)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top, spacing: 8) {
+                        endpointField(.start)
+                        endpointField(.end)
+                    }
+                    GlassSegmentedPicker(title: strings.catalog("catalog.inputDateRange"),
+                                         selection: $visibleEndpoint, options: LedgerRangeEndpoint.allCases,
+                                         accessibilityID: accessibilityID + "-endpoint") {
+                        strings.catalog($0.labelKey)
+                    }
+                    calendar(visibleEndpoint, selection: selection, keyboard: popover)
+                        .id(visibleEndpoint)
+                }
+            }
+
             HStack(spacing: 6) {
                 shiftButton(forward: false)
                 shiftButton(forward: true)
-                Spacer()
+                Spacer(minLength: 0)
                 presetMenu
             }
-            if let rangeHint {
+            if case .failure(let issue) = validation {
+                Text(issueMessage(issue))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier(accessibilityID + "-error")
+            } else if let rangeHint {
                 Text(rangeHint).font(.caption).foregroundStyle(.secondary)
             }
             Divider()
@@ -738,27 +841,33 @@ private struct LedgerDateRangeEditor: View {
                 if allowsClearing {
                     Button(strings.catalog("catalog.inputClear")) {
                         selectedShortcut?.wrappedValue = nil
-                        selection = nil
+                        self.selection = nil
                         close()
                     }
                     .accessibilityIdentifier(accessibilityID + "-clear")
                 }
                 Spacer(minLength: 0)
                 Button(strings.catalog("catalog.cancel"), role: .cancel, action: close)
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier(accessibilityID + "-cancel")
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier(accessibilityID + "-cancel")
                 Button(strings.catalog("catalog.inputApply")) {
-                    selection = draft
-                    selectedShortcut?.wrappedValue = editShortcut
-                    close()
+                    if case .success(let range) = validation {
+                        self.selection = range
+                        selectedShortcut?.wrappedValue = draft.shortcut
+                        close()
+                    }
                 }
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier(accessibilityID + "-apply")
-                .disabled(exceedsLimit)
+                .disabled((try? validation.get()) == nil)
             }
         }
         .padding(popover == nil ? 0 : 12)
-        .frame(width: popover == nil ? nil : 300)
+        .frame(width: popoverWidth)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResizeNotification)) { notification in
+            guard let source = popover?.sourceWindow, (notification.object as? NSWindow) === source else { return }
+            sourceWidth = source.frame.width
+        }
         .environment(\.calendar, dates.calendar)
         .environment(\.timeZone, dates.calendar.timeZone)
         .environment(\.locale, strings.locale)
@@ -766,30 +875,75 @@ private struct LedgerDateRangeEditor: View {
         .onExitCommand(perform: close)
     }
 
-    private var draftDates: some View {
-        HStack(alignment: .top, spacing: 8) {
-            endpoint(strings.catalog("catalog.inputStartDate"), date: draft.start,
-                     identifier: accessibilityID + "-start", next: anchor == nil)
-            endpoint(strings.catalog("catalog.inputEndDate"), date: draft.end,
-                     identifier: accessibilityID + "-end", next: anchor != nil)
+    private func panel(_ endpoint: LedgerRangeEndpoint, selection: LedgerDayRange?,
+                       keyboard: LedgerPickerPopoverSession? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            endpointField(endpoint)
+            calendar(endpoint, selection: selection, keyboard: keyboard)
         }
+        .frame(maxWidth: .infinity)
     }
 
-    private func endpoint(_ title: String, date: Date, identifier: String, next: Bool) -> some View {
-        let formatted = strings.civilDate(dates.label(date))
+    private func calendar(_ endpoint: LedgerRangeEndpoint, selection: LedgerDayRange?,
+                          keyboard: LedgerPickerPopoverSession?) -> some View {
+        let identifier = accessibilityID + "-" + endpoint.rawValue
+        let current = draft[endpoint]
+        let browse = Binding(get: { draft[endpoint].browsingDay }, set: { day in
+            var updated = draft
+            updated[endpoint].browsingDay = day
+            edit = updated
+        })
+        return LedgerCalendarMonthPicker(dates: dates, locale: strings.locale, referenceDay: opening.referenceDay,
+                                         initialDay: current.browsingDay, allowedDays: bounds, selection: selection,
+                                         previousMonthLabel: strings.catalog("catalog.inputPreviousMonth"),
+                                         nextMonthLabel: strings.catalog("catalog.inputNextMonth"),
+                                         onSelect: { select($0, at: endpoint) }, popover: keyboard,
+                                         rangeNavigation: LedgerCalendarRangeNavigation(endpoint: endpoint,
+                                                                                       browsingDay: browse,
+                                                                                       focus: $focusedField,
+                                                                                       strings: strings,
+                                                                                       identifier: identifier))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(strings.catalog(endpoint.labelKey))
+            .accessibilityIdentifier(identifier + "-calendar")
+    }
+
+    private func endpointField(_ endpoint: LedgerRangeEndpoint) -> some View {
+        let title = strings.catalog(endpoint.labelKey)
+        let identifier = accessibilityID + "-" + endpoint.rawValue
+        let text = Binding(get: {
+            let current = draft[endpoint]
+            return current.text ?? current.day.map { strings.civilDate(dates.label($0)) } ?? ""
+        }, set: { input in
+            select(strings.civilDateInputLabel(input).flatMap(dates.day), text: input, at: endpoint)
+        })
         return VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(.caption.weight(next ? .semibold : .regular))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
-            Text(formatted)
-                .font(.callout.monospacedDigit())
-                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(true)
+            TextField(title, text: text)
+                .textFieldStyle(.roundedBorder)
+                .monospacedDigit()
+                .help(strings.catalog("catalog.inputRangeDateEntryHelp"))
+                .accessibilityIdentifier(identifier + "-input")
+                .focused($focusedField, equals: .day(endpoint))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
-        .accessibilityValue(formatted)
+        .accessibilityValue(text.wrappedValue)
         .accessibilityIdentifier(identifier)
+    }
+
+    private func issueMessage(_ issue: LedgerDateRangeDraft.Issue) -> String {
+        switch issue {
+        case .invalidStart: strings.catalog("catalog.inputRangeInvalidDate", strings.catalog(LedgerRangeEndpoint.start.labelKey))
+        case .invalidEnd: strings.catalog("catalog.inputRangeInvalidDate", strings.catalog(LedgerRangeEndpoint.end.labelKey))
+        case .outsideBounds: strings.catalog("catalog.inputRangeOutsideBounds")
+        case .reversed: strings.catalog("catalog.inputRangeReversed")
+        case .tooLong: rangeHint ?? strings.catalog("catalog.inputRangeTooLong", strings.count(maximumDays ?? 0))
+        }
     }
 
     private var presetMenu: some View {
@@ -812,6 +966,7 @@ private struct LedgerDateRangeEditor: View {
                 }
             }
         }
+        .accessibilityIdentifier(accessibilityID + "-shortcuts")
     }
 
     private var draftReferenceDay: Date {
@@ -820,33 +975,21 @@ private struct LedgerDateRangeEditor: View {
         return min(max(day, bounds.lowerBound), bounds.upperBound)
     }
 
-    private var exceedsLimit: Bool {
-        guard let maximumDays else { return false }
-        return dates.dayCount(in: draft) > maximumDays
-    }
-
-    private func pick(_ day: Date) {
-        if let anchor {
-            edit = Edit(range: dates.orderedRange(anchor, day), shortcut: nil)
-            self.anchor = nil
-        } else {
-            edit = Edit(range: dates.singleDay(day), shortcut: nil)
-            anchor = day
-        }
+    private func select(_ day: Date?, text: String? = nil, at endpoint: LedgerRangeEndpoint) {
+        var updated = draft
+        updated.select(day, text: text, at: endpoint, bounds: bounds)
+        edit = updated
     }
 
     private func show(_ range: LedgerDayRange, shortcut: String?) {
-        edit = Edit(range: range, shortcut: shortcut)
-        anchor = nil
-        initialCalendarDay = range.start
-        calendarRevision += 1
+        edit = LedgerDateRangeDraft(range: range, shortcut: shortcut)
     }
 
     private func shiftButton(forward: Bool) -> some View {
         let title = strings.catalog(forward ? "catalog.inputNextPeriod" : "catalog.inputPreviousPeriod")
         let next = shiftedRange(forward: forward)
         return Button {
-            if let next { show(next, shortcut: editShortcut) }
+            if let next { show(next, shortcut: draft.shortcut) }
         } label: {
             Label(title, systemImage: forward ? "chevron.right" : "chevron.left")
                 .labelStyle(.iconOnly)
@@ -857,8 +1000,9 @@ private struct LedgerDateRangeEditor: View {
     }
 
     private func shiftedRange(forward: Bool) -> LedgerDayRange? {
-        let width = shortcuts?.first(where: { $0.id == editShortcut })?.width
-        return dates.adjacent(to: draft, forward: forward, width: width).flatMap(intersection)
+        guard let range = try? draft.validated(dates: dates, bounds: bounds).get() else { return nil }
+        let width = shortcuts?.first(where: { $0.id == draft.shortcut })?.width
+        return dates.adjacent(to: range, forward: forward, width: width).flatMap(intersection)
     }
 
     private func intersection(of range: LedgerDayRange) -> LedgerDayRange? {

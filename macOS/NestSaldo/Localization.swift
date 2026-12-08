@@ -132,6 +132,10 @@ struct AppLocalization {
         return formatter.string(from: day)
     }
 
+    func civilDateInputLabel(_ input: String) -> String? {
+        LedgerCalendar.civilInputLabel(input, locale: locale, pattern: datePattern)
+    }
+
     func accountDate(_ value: String) -> String {
         accountInstant(value).map(self.timestamp) ?? civilDate(value)
     }

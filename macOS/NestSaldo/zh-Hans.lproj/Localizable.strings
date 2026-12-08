@@ -156,8 +156,13 @@
 "catalog.inputClear" = "清除";
 "catalog.inputChoose" = "选择";
 "catalog.inputChooseDates" = "选择日期";
-"catalog.inputStartDate" = "开始日期";
+"catalog.inputStartDate" = "起始日期";
 "catalog.inputEndDate" = "结束日期";
+"catalog.inputRangeDateEntryHelp" = "请使用所选日期格式或 YYYY-MM-DD 输入日期。";
+"catalog.inputRangeInvalidDate" = "请为「%1$@」输入有效日期。";
+"catalog.inputRangeOutsideBounds" = "请选择允许范围内的日期。";
+"catalog.inputRangeReversed" = "结束日期不能早于起始日期。";
+"catalog.inputRangeTooLong" = "请选择不超过 %1$@ 天的范围。";
 "catalog.inputQuickRanges" = "快捷范围";
 "catalog.inputLastDays" = "最近 %1$@ 天";
 "catalog.inputApply" = "应用";
@@ -1908,6 +1913,7 @@
 "catalog.inputMissingLocalTime" = "所选日期不存在这个本地时间。";
 "catalog.inputRepeatedLocalTime" = "这个本地时间会出现两次，请选择其他时间。";
 "catalog.inputDateTimeBounds" = "请选择允许范围内的日期与时间。";
+"catalog.inputChooseTime" = "选择时间";
 "catalog.inputClockHour" = "小时";
 "catalog.inputClockMinute" = "分钟";
 "catalog.inputClockSecond" = "秒";
