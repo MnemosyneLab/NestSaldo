@@ -776,7 +776,7 @@ struct AccountsScreen: View {
         do {
             let result = try await InvestmentClient.list(paths, accountID: id)
             guard !Task.isCancelled, marketHoldingsQuery == query else { return }
-            positions = result.holdings.filter { $0.managedProductId == nil }
+            positions = InvestmentSort.value.ordered(result.holdings.filter { $0.managedProductId == nil })
         } catch {
             guard !Task.isCancelled, marketHoldingsQuery == query else { return }
             positionsFailed = true

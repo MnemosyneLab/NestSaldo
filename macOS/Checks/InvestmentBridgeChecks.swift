@@ -56,6 +56,10 @@ enum InvestmentBridgeChecks {
         }
         let prices = try await InvestmentClient.detail(paths, instrumentID: first.instrumentId, range: "30d")
         let scoped = try await InvestmentClient.list(paths, accountID: account)
+        var expectedOrder = ["Synthetic Equity B", "Synthetic Equity A"]
+        if incomplete { expectedOrder.append("Synthetic equity without a quote") }
+        try require(InvestmentSort.value.ordered(scoped.holdings).map(\.name) == expectedOrder,
+                    "account holdings must put larger positions first and unavailable values last")
         try require(first.amounts.quantity == "1" && first.amounts.totalCost == Money(amount: "1", currency: "CNY") &&
                     first.amounts.currentValue == Money(amount: "20", currency: "CNY") &&
                     first.amounts.unrealizedGain == Money(amount: "19", currency: "CNY"),
