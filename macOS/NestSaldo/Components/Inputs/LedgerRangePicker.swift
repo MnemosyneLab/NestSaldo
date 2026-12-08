@@ -12,7 +12,7 @@ struct LedgerCalendarMonthPicker: View {
     let previousMonthLabel: String
     let nextMonthLabel: String
     let onSelect: (Date) -> Void
-    var popover: LedgerCalendarPopoverSession? = nil
+    var popover: LedgerPickerPopoverSession? = nil
 
     @State private var visibleDay: Date?
     @State private var nativeFocused = false
@@ -203,7 +203,7 @@ struct LedgerPickerTrigger: View {
 
     enum Presentation {
         case action(() -> Void)
-        case calendar((LedgerCalendarPopoverSession) -> AnyView)
+        case popover((LedgerPickerPopoverSession) -> AnyView)
     }
 
     @Environment(\.isPageAction) private var isPageAction
@@ -251,7 +251,7 @@ struct LedgerPickerTrigger: View {
     }
 }
 
-// Native date-only popovers own their close lifecycle and restore the actual
+// Native picker popovers own their close lifecycle and restore the actual
 // responder of the source window when they close.
 private struct NativeLedgerPickerButton: NSViewRepresentable {
     let title: String
@@ -348,7 +348,7 @@ private struct NativeLedgerPickerButton: NSViewRepresentable {
         var environment = EnvironmentValues()
 
         private var popover: NSPopover?
-        private var session: LedgerCalendarPopoverSession?
+        private var session: LedgerPickerPopoverSession?
         private weak var trigger: Trigger?
         private var returnFocusOnClose = false
         private var presentationID = UUID()
@@ -357,7 +357,7 @@ private struct NativeLedgerPickerButton: NSViewRepresentable {
 
         @objc func activate(_ button: Trigger) {
             guard button.isEnabled else { return }
-            let content: (LedgerCalendarPopoverSession) -> AnyView
+            let content: (LedgerPickerPopoverSession) -> AnyView
             switch owner.presentation {
             case let .action(action):
                 // SwiftUI restores the source responder when its panel closes.
@@ -367,8 +367,8 @@ private struct NativeLedgerPickerButton: NSViewRepresentable {
                 }
                 action()
                 return
-            case let .calendar(calendar):
-                content = calendar
+            case let .popover(panel):
+                content = panel
             }
             if let popover, popover.isShown {
                 session?.close()
@@ -376,7 +376,7 @@ private struct NativeLedgerPickerButton: NSViewRepresentable {
             }
             guard let source = button.window else { return }
             let popover = NSPopover()
-            let session = LedgerCalendarPopoverSession(sourceWindow: source)
+            let session = LedgerPickerPopoverSession(sourceWindow: source)
             session.close = { [weak self, weak popover] in
                 guard let self, let popover, self.popover === popover else { return }
                 self.returnFocusOnClose = true
@@ -444,7 +444,7 @@ private struct NativeLedgerPickerButton: NSViewRepresentable {
 }
 
 @MainActor
-final class LedgerCalendarPopoverSession {
+final class LedgerPickerPopoverSession {
     weak var sourceWindow: NSWindow?
     weak var calendar: LedgerCalendarPopoverKeyboard.CalendarButton?
     var close: () -> Void = {}
@@ -460,7 +460,7 @@ private func calendarKeyModifiers(_ event: NSEvent) -> NSEvent.ModifierFlags {
 // One native keyboard and AX control for the currently active date. The SwiftUI
 // day cells keep their original drawing and click/VoiceOver actions.
 struct LedgerCalendarPopoverKeyboard: NSViewRepresentable {
-    let session: LedgerCalendarPopoverSession
+    let session: LedgerPickerPopoverSession
     let dateLabel: String
     let focusChanged: (Bool) -> Void
     let move: (Int) -> Void
@@ -646,13 +646,13 @@ struct LedgerDateRangePicker: View {
             }
         } else {
             LedgerPickerTrigger(title: display, label: title, value: value, accessibilityID: accessibilityID,
-                                appearance: glass ? .glass : .automatic, presentation: .calendar { popover in
+                                appearance: glass ? .glass : .automatic, presentation: .popover { popover in
                 AnyView(editor(popover: popover, close: popover.close))
             })
         }
     }
 
-    private func editor(popover: LedgerCalendarPopoverSession? = nil, close: @escaping () -> Void) -> some View {
+    private func editor(popover: LedgerPickerPopoverSession? = nil, close: @escaping () -> Void) -> some View {
         let opening = LedgerDateRangeOpening(range: selection, shortcut: selectedShortcut?.wrappedValue, referenceDay: referenceDay)
         return LedgerDateRangeEditor(opening: opening, selection: $selection, dates: dates, strings: strings,
                                      accessibilityID: accessibilityID, allowedDays: allowedDays, rangeHint: rangeHint,
@@ -685,7 +685,7 @@ private struct LedgerDateRangeEditor: View {
     let shortcuts: [LedgerDateRangePicker.Shortcut]?
     let selectedShortcut: Binding<String?>?
     let allowsClearing: Bool
-    let popover: LedgerCalendarPopoverSession?
+    let popover: LedgerPickerPopoverSession?
     let close: () -> Void
 
     private struct Edit {

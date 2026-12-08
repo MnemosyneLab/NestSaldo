@@ -254,6 +254,7 @@ chart_tests zh-TW zh-Hant light narrow
 chart_tests ja ja dark normal
 
 if [[ "$scope" == all || "$scope" == date-time ]]; then
+    ui_test testLedgerClockDialWritesDateAndSeconds complete light normal
     ui_test testDateTimePopoversPresentContentOnFirstOpen complete light normal
     ui_test testDatePopoverKeyboardFocusCannotReachBackgroundClock complete light normal
     ui_test testSimplifiedChineseTimeEditorsKeepSecondsFocus complete dark narrow "" zh-CN zh-Hans

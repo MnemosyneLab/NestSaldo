@@ -1908,6 +1908,7 @@
 "catalog.inputMissingLocalTime" = "所選日期不存在這個本地時間。";
 "catalog.inputRepeatedLocalTime" = "這個本地時間會出現兩次，請選擇其他時間。";
 "catalog.inputDateTimeBounds" = "請選擇允許範圍內的日期與時間。";
+"catalog.inputChooseTime" = "選擇時間";
 "catalog.inputClockHour" = "小時";
 "catalog.inputClockMinute" = "分鐘";
 "catalog.inputClockSecond" = "秒";

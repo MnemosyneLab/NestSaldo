@@ -33,6 +33,13 @@ ledger zone. Untouched defaults, Use the current time and historical corrections
 retain the existing exact-instant path. Go remains authoritative for validating
 and saving the request, including DST and the effective-time boundary.
 
+Pass `.segmentsWithDial` to add a clock button beside the segmented inputs.
+Ledger Activity → Record → Money In uses this presentation. The dial's Apply
+writes hour and minute to the form draft and preserves its seconds. Cancel,
+Escape or clicking outside discards the dial draft. Tab to the dial and use
+the arrow keys to adjust the active hour or minute. Use the existing segments
+to enter an exact time with the keyboard.
+
 The first-launch history date derives today from the selected new ledger zone.
 It carries the chosen date label across zone changes and sends it with that zone.
 Go sets the history origin to local midnight on ordinary dates. Its existing

@@ -1905,6 +1905,7 @@
 "catalog.inputMissingLocalTime" = "選択した日付にはこの現地時刻が存在しません。";
 "catalog.inputRepeatedLocalTime" = "この現地時刻は2回発生します。別の時刻を選択してください。";
 "catalog.inputDateTimeBounds" = "指定された範囲内の日付と時刻を選択してください。";
+"catalog.inputChooseTime" = "時刻を選択";
 "catalog.inputClockHour" = "時";
 "catalog.inputClockMinute" = "分";
 "catalog.inputClockSecond" = "秒";

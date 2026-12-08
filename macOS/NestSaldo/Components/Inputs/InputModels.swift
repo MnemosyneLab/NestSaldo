@@ -234,6 +234,53 @@ struct LedgerLocalTime: Equatable, Sendable {
     }
 }
 
+enum LedgerClockDialMode: String, Hashable {
+    case hour, minute
+
+    var part: LedgerClockPart { self == .hour ? .hour : .minute }
+}
+
+struct LedgerClockDialScale {
+    let mode: LedgerClockDialMode
+    let usesTwelveHourClock: Bool
+
+    var values: ClosedRange<Int> { mode.part.validRange(usesTwelveHourClock: usesTwelveHourClock) }
+    var labels: [Int] { mode == .minute ? Array(stride(from: 0, to: 60, by: 5)) : Array(values) }
+
+    private var positions: Int { mode == .minute ? 60 : 12 }
+    private var hasInnerRing: Bool { mode == .hour && !usesTwelveHourClock }
+    private let outerRadius: CGFloat = 0.413
+    private let innerRadius: CGFloat = 0.265
+
+    // Coordinates are fractions of the dial diameter, with zero at twelve o'clock.
+    func point(for value: Int) -> CGPoint {
+        let angle = CGFloat(value % positions) * 2 * .pi / CGFloat(positions)
+        let radius = hasInnerRing && (value == 0 || value > 12) ? innerRadius : outerRadius
+        return CGPoint(x: 0.5 + radius * sin(angle), y: 0.5 - radius * cos(angle))
+    }
+
+    func acceptsPointerStart(at point: CGPoint) -> Bool {
+        (0.16...0.5).contains(radius(at: point))
+    }
+
+    func value(at point: CGPoint) -> Int? {
+        let radius = radius(at: point)
+        guard radius >= 0.16 else { return nil }
+        let angle = atan2(point.x - 0.5, 0.5 - point.y)
+        let spoke = Int((angle * CGFloat(positions) / (2 * .pi)).rounded())
+        let wrapped = (spoke + positions) % positions
+        if mode == .minute { return wrapped }
+        if hasInnerRing && radius < (innerRadius + outerRadius) / 2 {
+            return wrapped == 0 ? 0 : wrapped + 12
+        }
+        return wrapped == 0 ? 12 : wrapped
+    }
+
+    private func radius(at point: CGPoint) -> CGFloat {
+        hypot(point.x - 0.5, point.y - 0.5)
+    }
+}
+
 enum LedgerLocalDateTimeResolution: Equatable {
     case unique(Date)
     case nonexistent

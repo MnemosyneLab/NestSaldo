@@ -1055,8 +1055,158 @@ final class OverviewUITests: XCTestCase {
         let period = app.descendants(matching: .any)["ledger-entry-time-period"]
         XCTAssertTrue(period.exists, "The production Ledger time editor must also use 12-hour input")
         try checkSecondsStayFocused(app, prefix: "ledger-entry-time")
+        let seconds = try XCTUnwrap(second.value as? String)
+        let dialID = "ledger-entry-time-dial"
+        let trigger = app.buttons[dialID]
+        let face = app.descendants(matching: .any)[dialID + "-face"].firstMatch
+        trigger.click()
+        XCTAssertTrue(face.waitForExistence(timeout: 5))
+        let afternoon = app.descendants(matching: .any)[dialID + "-period-true"].firstMatch
+        let morning = app.descendants(matching: .any)[dialID + "-period-false"].firstMatch
+        afternoon.click()
+        clockPoint(on: face, spoke: 0, count: 12).click()
+        app.descendants(matching: .any)[dialID + "-mode-hour"].firstMatch.click()
+        label(app, dialID + "-face", contains: "12 下午")
+        morning.click()
+        label(app, dialID + "-face", contains: "12 上午")
+        app.buttons[dialID + "-apply"].click()
+        XCTAssertTrue(face.waitForNonExistence(timeout: 5))
+        expectTimeValue(app, "ledger-entry-time-hour", "12")
+        expectTimeValue(app, "ledger-entry-time-second", seconds)
+        label(app, "ledger-entry-time-period", contains: "上午")
+
         app.buttons["ledger-entry-cancel"].click()
         XCTAssertTrue(second.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testLedgerClockDialWritesDateAndSeconds() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.buttons["sidebar-transactions"].click()
+        let record = app.descendants(matching: .any)["ledger-new"].firstMatch
+        XCTAssertTrue(record.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        record.click()
+        let moneyIn = app.menuItems["Money In"].firstMatch
+        XCTAssertTrue(moneyIn.waitForExistence(timeout: 5))
+        moneyIn.click()
+
+        let account = app.buttons["ledger-entry-account"]
+        XCTAssertTrue(account.waitForExistence(timeout: 5))
+        account.click()
+        let search = app.searchFields["ledger-entry-account-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.click()
+        search.typeText("Zero balance")
+        let zeroBalance = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
+                                                           "ledger-entry-account-row-", "Zero balance")).firstMatch
+        XCTAssertTrue(zeroBalance.waitForExistence(timeout: 5))
+        zeroBalance.click()
+        app.buttons["ledger-entry-account-choose"].click()
+        let amount = app.textFields["ledger-entry-amount"]
+        amount.click()
+        amount.typeText("0.01")
+
+        let date = app.buttons["ledger-entry-date"]
+        if !date.isHittable {
+            let form = app.scrollViews.containing(.any, identifier: "ledger-entry-time-second").firstMatch
+            XCTAssertTrue(form.exists)
+            form.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.7))
+                .scroll(byDeltaX: 0, deltaY: -425)
+        }
+        let originalDay = try XCTUnwrap(date.value as? String)
+        let isoDay = Date.ISO8601FormatStyle().year().month().day().dateSeparator(.dash)
+        let previousDay = try isoDay.parse(originalDay).addingTimeInterval(-86_400).formatted(isoDay)
+        date.click()
+        XCTAssertTrue(app.staticTexts["ledger-calendar-month"].waitForExistence(timeout: 5))
+        let day = app.buttons["ledger-calendar-day-" + previousDay]
+        if !day.exists {
+            app.buttons["Previous month"].firstMatch.click()
+        }
+        XCTAssertTrue(day.waitForExistence(timeout: 5))
+        day.click()
+        label(app, "ledger-entry-date", contains: previousDay)
+
+        let prefix = "ledger-entry-time"
+        let second = app.textFields[prefix + "-second"]
+        second.click()
+        second.typeKey("a", modifierFlags: .command)
+        second.typeText("37")
+        expectTimeValue(app, prefix + "-second", "37")
+        let initialHour = try XCTUnwrap(app.textFields[prefix + "-hour"].value as? String)
+        let initialMinute = try XCTUnwrap(app.textFields[prefix + "-minute"].value as? String)
+        let dialID = prefix + "-dial"
+        let trigger = app.buttons[dialID]
+        XCTAssertEqual(trigger.label, "Choose time")
+        let face = app.descendants(matching: .any)[dialID + "-face"].firstMatch
+        let hourMode = app.descendants(matching: .any)[dialID + "-mode-hour"].firstMatch
+
+        trigger.click()
+        XCTAssertTrue(face.waitForExistence(timeout: 5))
+        XCTAssertEqual(face.label, "Hour")
+        clockPoint(on: face, spoke: 0, count: 12, radius: 0.265).click()
+        XCTAssertEqual(face.label, "Minute")
+        hourMode.click()
+        label(app, dialID + "-face", contains: "00")
+        app.buttons[dialID + "-cancel"].click()
+        XCTAssertTrue(face.waitForNonExistence(timeout: 5))
+        expectTimeValue(app, prefix + "-hour", initialHour)
+        expectTimeValue(app, prefix + "-minute", initialMinute)
+        expectTimeValue(app, prefix + "-second", "37")
+
+        app.typeKey(.space, modifierFlags: [])
+        XCTAssertTrue(face.waitForExistence(timeout: 5))
+        clockPoint(on: face, spoke: 0, count: 12).click()
+        hourMode.click()
+        label(app, dialID + "-face", contains: "12")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(face.waitForNonExistence(timeout: 5))
+        expectTimeValue(app, prefix + "-hour", initialHour)
+
+        trigger.click()
+        XCTAssertTrue(face.waitForExistence(timeout: 5))
+        clockPoint(on: face, spoke: 11, count: 12, radius: 0.265).click()
+        XCTAssertEqual(face.label, "Minute")
+        clockPoint(on: face, spoke: 17, count: 60).click()
+        label(app, dialID + "-face", contains: "17")
+        let dragStart = clockPoint(on: face, spoke: 55, count: 60)
+        dragStart.click(forDuration: 0.1, thenDragTo: clockPoint(on: face, spoke: 58, count: 60))
+        label(app, dialID + "-face", contains: "58")
+        app.typeKey(.rightArrow, modifierFlags: [])
+        label(app, dialID + "-face", contains: "59")
+        app.buttons[dialID + "-apply"].click()
+        XCTAssertTrue(face.waitForNonExistence(timeout: 5))
+        expectTimeValue(app, prefix + "-hour", "23")
+        expectTimeValue(app, prefix + "-minute", "59")
+        expectTimeValue(app, prefix + "-second", "37")
+        label(app, "ledger-entry-date", contains: previousDay)
+
+        app.buttons["ledger-entry-preview"].click()
+        let expectedTimestamp = previousDay + " 23:59:37"
+        label(app, "ledger-entry-review-time", contains: expectedTimestamp)
+        app.buttons["ledger-entry-confirm"].click()
+        XCTAssertTrue(second.waitForNonExistence(timeout: 8))
+        let details = app.descendants(matching: .any)["ledger-record-details"].firstMatch
+        XCTAssertTrue(details.waitForExistence(timeout: 8))
+        XCTAssertTrue(details.staticTexts[previousDay].exists)
+        XCTAssertTrue(details.staticTexts["23:59"].exists)
+
+        let actions = app.descendants(matching: .any)["ledger-actions"].firstMatch
+        actions.click()
+        let fix = app.menuItems.matching(NSPredicate(format: "identifier == %@ OR label == %@",
+                                                      "ledger-fix", "Correct Activity")).firstMatch
+        XCTAssertTrue(fix.waitForExistence(timeout: 5))
+        fix.click()
+        label(app, "ledger-entry-date", contains: expectedTimestamp)
+        XCTAssertFalse(trigger.exists)
+        app.buttons["ledger-entry-cancel"].click()
+    }
+
+    @MainActor
+    private func clockPoint(on dial: XCUIElement, spoke: Int, count: Int, radius: CGFloat = 0.413) -> XCUICoordinate {
+        let angle = CGFloat(spoke) * 2 * .pi / CGFloat(count)
+        return dial.coordinate(withNormalizedOffset: CGVector(dx: 0.5 + radius * sin(angle),
+                                                               dy: 0.5 - radius * cos(angle)))
     }
 
     @MainActor
