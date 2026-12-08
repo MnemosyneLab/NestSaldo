@@ -13,101 +13,6 @@ extension AppLocalization {
     }
 }
 
-@MainActor
-final class LedgerNavigation: ObservableObject {
-    @Published var selection: String?
-    @Published var showDetail = false
-    @Published var accountID: String?
-    @Published var instrumentID: String?
-    @Published var createRequest: CreateRequest?
-    @Published private(set) var scrollRequest = ScrollRequest(activityID: nil)
-    var scrollID: String?
-    var scrollFilter: LedgerFilter?
-    var visibleActivityIDs: [String] = []
-    var loadedActivityPage: (filter: LedgerFilter, count: Int)?
-    @Published var activityKinds: Set<String> = []
-    @Published var range: LedgerDayRange?
-
-    struct CreateRequest: Identifiable {
-        let id = UUID()
-        let accountID: String?
-        let kind: String?
-    }
-
-    struct ScrollRequest: Equatable {
-        let activityID: String?
-        private let token = UUID()
-    }
-
-    func open(account id: String, posting kind: String? = nil) {
-        accountID = id
-        instrumentID = nil
-        selection = nil
-        showDetail = false
-        activityKinds = []
-        range = nil
-        requestScroll(to: nil)
-        createRequest = kind.map { CreateRequest(accountID: id, kind: $0) }
-    }
-
-    func open(instrument id: String, activityID: String?) {
-        accountID = nil
-        instrumentID = id
-        activityKinds = []
-        range = nil
-        selection = activityID
-        showDetail = activityID != nil
-        createRequest = nil
-        requestScroll(to: activityID)
-    }
-
-    func openHistory(account: String?, instrument: String?, range: LedgerDayRange, activityID: String? = nil, kinds: [String] = []) {
-        accountID = account
-        instrumentID = instrument
-        self.range = range
-        activityKinds = Set(kinds)
-        selection = activityID
-        showDetail = activityID != nil
-        createRequest = nil
-        requestScroll(to: activityID)
-    }
-
-    func filter(in ledgerTimeZone: TimeZone) -> LedgerFilter {
-        let calendar = LedgerCalendar(timeZone: ledgerTimeZone)
-        return LedgerFilter(accountId: accountID, instrumentId: instrumentID, kinds: activityKinds.sorted(),
-                            fromLocalDate: range.map { calendar.label($0.start) },
-                            toLocalDate: range.map { calendar.label($0.end) })
-    }
-
-    func select(_ id: String) {
-        selection = id
-        showDetail = true
-    }
-
-    func requestScroll(to id: String?, filter: LedgerFilter? = nil) {
-        scrollID = id
-        scrollFilter = filter
-        visibleActivityIDs = []
-        scrollRequest = ScrollRequest(activityID: id)
-    }
-
-    func anchor(for filter: LedgerFilter) -> String? {
-        guard scrollFilter == nil || scrollFilter == filter else { return nil }
-        return scrollID
-    }
-
-    func showAll() {
-        accountID = nil
-        instrumentID = nil
-        range = nil
-        activityKinds = []
-        selection = nil
-        showDetail = false
-        createRequest = nil
-        requestScroll(to: nil)
-    }
-}
-
 struct LedgerScreen: View {
     let paths: LedgerPaths?
     let strings: AppLocalization
@@ -139,6 +44,7 @@ struct LedgerScreen: View {
 
     @State private var options: LedgerFormContext?
     @State private var optionsRevision: Int?
+    @Environment(\.mainPageHeader) private var pageHeader
     @Environment(\.timeZone) private var ledgerTimeZone
     @Environment(\.themePalette) private var palette
     @State private var pages = LedgerPageState()
@@ -178,7 +84,7 @@ struct LedgerScreen: View {
     var body: some View {
         Group {
             if let paths {
-                ListDetailView(layout: Self.detailLayout, back: detailBack, accessibilityID: "ledger-detail") { width in
+                ListDetailView(layout: Self.detailLayout, accessibilityID: "ledger-detail") { width in
                     recordsSurface(paths, width: width)
                 } detail: { compact in
                     detailSurface(compact: compact)
@@ -186,13 +92,13 @@ struct LedgerScreen: View {
                 .task(id: query) { [query] in await load(paths, query: query) }
                 .task(id: detailQuery) { await loadDetail(paths, query: detailQuery) }
                 .onChange(of: navigation.scrollRequest) { _, request in
-                    guard let target = request.activityID else { return }
+                    guard let target = request.anchor else { return }
                     if case let .ready(rows) = pages.phase(for: query),
                        rows.activities.contains(where: { $0.id == target }) { return }
                     revision += 1
                 }
                 .onChange(of: navigation.createRequest?.id) { presentRequestedEditor() }
-                .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in
+                .onLedgerInvalidation(paths, scope: [.activity, .directory, .accounts]) {
                     revision += 1
                     detailRevision += 1
                 }
@@ -207,7 +113,8 @@ struct LedgerScreen: View {
                 }
                 .sheet(item: $posting) { request in
                     if let options {
-                        LedgerPostingEditor(paths: paths, options: options, request: request, strings: strings) { id in
+                        LedgerPostingEditor(paths: paths, options: options, request: request, strings: strings,
+                                            timePresentation: request.action == .ledger(.moneyIn) ? .segmentsWithDial : .segments) { id in
                             posting = nil
                             afterWrite(id)
                         }
@@ -310,6 +217,13 @@ struct LedgerScreen: View {
         .accessibilityIdentifier("ledger-new")
     }
 
+    private var filterWidth: CGFloat {
+        guard filterDatesOpen, let pageHeader,
+              pageHeader.windowWidth >= LedgerDateRangePicker.wideWindowMinimumWidth
+        else { return 275 }
+        return LedgerDateRangePicker.wideCalendarsWidth + 32
+    }
+
     private var filters: some View {
         PageFilterButton(strings: strings, count: appliedFilters.count, id: "ledger-filters") {
             filterDraft = FilterDraft(accountID: navigation.accountID, instrumentID: navigation.instrumentID,
@@ -319,21 +233,29 @@ struct LedgerScreen: View {
             filtersOpen = true
         }
         .popover(isPresented: $filtersOpen, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 12) {
+            FilterPopover(strings: strings, width: filterWidth,
+                          scrollsWhenNeeded: !filterDatesOpen,
+                          showsActions: !filterDatesOpen && !filterKindsOpen,
+                          cancel: { filtersOpen = false }, apply: {
+                navigation.accountID = filterDraft.accountID
+                navigation.instrumentID = filterDraft.instrumentID
+                navigation.activityKinds = filterDraft.kinds
+                navigation.range = filterDraft.range
+                filtersOpen = false
+            }) {
                 if filterKindsOpen, let options {
                     kindChoices(options.activityKinds)
                 } else if let options {
                     ResponsiveFormRows {
                         VStack(alignment: .leading, spacing: 9) {
                             if !filterDatesOpen {
-                                let accounts = options.accounts.map {
-                                    EntitySearchOption(id: $0.account.id, title: $0.account.name,
-                                                       detail: $0.institutionName ?? strings.account("type." + $0.account.accountType))
-                                }
+                                let accounts = options.accounts.map { $0.searchOption(strings: strings) }
                                 LabeledContent(strings.ledger("account")) {
                                     EntitySearchPicker(title: strings.ledger("account"), options: accounts, selection: $filterDraft.accountID,
                                                        strings: strings, accessibilityID: "ledger-filter-account",
-                                                       emptySelectionTitle: strings.ledger("allAccounts"))
+                                                       emptySelectionTitle: strings.ledger("allAccounts"), optionArtwork: { option in
+                                        options.accounts.first { $0.id == option.id }.map(DirectoryIcons.accountArtwork)
+                                    })
                                 }
                                 if let instruments = options.instruments, !instruments.isEmpty {
                                     LabeledContent(strings.ledger("instrument")) {
@@ -358,19 +280,7 @@ struct LedgerScreen: View {
                         }
                     }
                 }
-                if !filterDatesOpen && !filterKindsOpen {
-                    Divider()
-                    PageFilterFormActions(strings: strings, cancel: { filtersOpen = false }) {
-                        navigation.accountID = filterDraft.accountID
-                        navigation.instrumentID = filterDraft.instrumentID
-                        navigation.activityKinds = filterDraft.kinds
-                        navigation.range = filterDraft.range
-                        filtersOpen = false
-                    }
-                }
             }
-            .padding(14)
-            .frame(width: 275)
         }
     }
 
@@ -477,7 +387,7 @@ struct LedgerScreen: View {
                 activityRows(days, names: names, width: width, compact: compact)
                     .onAppear { restoreActivityPosition(reader, to: navigation.anchor(for: filter)) }
                     .onChange(of: navigation.scrollRequest) { _, request in
-                        restoreActivityPosition(reader, to: request.activityID ?? activities.first?.id)
+                        restoreActivityPosition(reader, to: request.anchor ?? activities.first?.id)
                     }
             }
         }
@@ -535,8 +445,7 @@ struct LedgerScreen: View {
             guard displayedFilter == filter else { return }
             navigation.visibleActivityIDs = ids
             if let id = ids.first {
-                navigation.scrollID = id
-                navigation.scrollFilter = displayedFilter
+                navigation.scrollBookmark = .init(anchor: id, scope: displayedFilter)
             }
         }
         .accessibilityIdentifier(compact ? "ledger-compact-list" : "ledger-table")
@@ -880,9 +789,8 @@ struct LedgerScreen: View {
     private func load(_ paths: LedgerPaths, query: LedgerPageState.Query) async {
         guard !Task.isCancelled, self.query == query else { return }
         let anchor = navigation.anchor(for: query.filter)
-        if navigation.scrollFilter != query.filter { navigation.visibleActivityIDs = [] }
-        navigation.scrollID = anchor
-        navigation.scrollFilter = query.filter
+        if navigation.scrollBookmark.scope != query.filter { navigation.visibleActivityIDs = [] }
+        navigation.scrollBookmark = .init(anchor: anchor, scope: query.filter)
         let count = navigation.loadedActivityPage.flatMap { $0.filter == query.filter ? $0.count : nil } ?? 0
         let (request, readFilter) = pages.begin(query, restoringCount: count)
         do {
@@ -897,8 +805,8 @@ struct LedgerScreen: View {
                 try await LedgerClient.page(paths, filter: $0)
             }
             guard !Task.isCancelled, self.query == query else { return }
-            if navigation.scrollID == anchor, !page.activities.contains(where: { $0.id == anchor }) {
-                navigation.scrollID = page.activities.first?.id
+            if navigation.scrollBookmark.anchor == anchor, !page.activities.contains(where: { $0.id == anchor }) {
+                navigation.scrollBookmark.anchor = page.activities.first?.id
             }
             pages.finish(request, page: page)
             navigation.loadedActivityPage = (query.filter, page.activities.count)
@@ -1005,91 +913,5 @@ struct LedgerDetailValueRows: Layout {
             height += max(labelOffset + labelSize.height, valueOffset + valueSize.height)
         }
         return CGSize(width: width, height: height)
-    }
-}
-
-private struct LedgerReversalReview: View {
-    let paths: LedgerPaths
-    let activityID: String
-    let strings: AppLocalization
-    let options: LedgerFormContext?
-    let completed: (String) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var plan: LedgerPlan?
-    @State private var busy = false
-    @State private var error: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(strings.ledger("undo.title")).font(.title2.weight(.semibold))
-            Text(strings.ledger("undo.detail")).foregroundStyle(.secondary)
-            if let plan {
-                ForEach(Array((plan.preview.review ?? []).enumerated()), id: \.offset) { _, change in
-                    let label = options?.disambiguatedAccount(change.accountId, fallback: change.accountName) ?? change.accountName
-                    let unit = change.currency.map { " " + $0 } ?? ""
-                    LabeledContent(label) {
-                        Text(strings.ledger("change", change.before + unit, change.after + unit)).monospacedDigit()
-                    }
-                }
-            }
-            if let error {
-                StatusBadge(label: error, symbol: "exclamationmark.circle", tone: .loss)
-                    .accessibilityIdentifier("ledger-undo-error")
-            }
-            HStack {
-                Button(strings.catalog("catalog.cancel"), action: cancel).keyboardShortcut(.cancelAction)
-                Spacer()
-                if busy { ProgressView().controlSize(.small) }
-                if let plan {
-                    Button(strings.ledger("undo.confirm"), role: .destructive) { confirm(plan) }
-                        .accessibilityIdentifier("ledger-undo-confirm")
-                } else if error != nil {
-                    Button(strings.text(.retry)) { Task { await load() } }
-                }
-            }
-            .disabled(busy)
-        }
-        .padding(20)
-        .frame(minWidth: 360, idealWidth: 480)
-        .interactiveDismissDisabled()
-        .task { await load() }
-    }
-
-    private func load() async {
-        busy = true
-        defer { busy = false }
-        error = nil
-        do { plan = try await LedgerClient.preview(paths, operation: "undo", activityID: activityID) }
-        catch { self.error = strings.ledger("entry.previewError") }
-    }
-
-    private func confirm(_ plan: LedgerPlan) {
-        guard !busy else { return }
-        busy = true
-        error = nil
-        Task {
-            defer { busy = false }
-            do {
-                let result = try await LedgerClient.confirm(paths, planID: plan.planId)
-                completed(result.activity.id)
-            } catch LedgerFailure.backend("stale_preview") {
-                self.plan = nil
-                error = strings.ledger("entry.stale")
-            } catch let failure as LedgerFieldFailure where failure.code == "not_found" && failure.field == "planId" {
-                self.plan = nil
-                error = strings.ledger("entry.stale")
-            } catch {
-                self.error = strings.ledger("entry.confirmError")
-            }
-        }
-    }
-
-    private func cancel() {
-        guard !busy else { return }
-        busy = true
-        Task {
-            if let plan { try? await LedgerClient.discard(paths, planID: plan.planId) }
-            dismiss()
-        }
     }
 }

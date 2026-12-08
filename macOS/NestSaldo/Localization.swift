@@ -132,6 +132,10 @@ struct AppLocalization {
         return formatter.string(from: day)
     }
 
+    func civilDateInputLabel(_ input: String) -> String? {
+        LedgerCalendar.civilInputLabel(input, locale: locale, pattern: datePattern)
+    }
+
     func accountDate(_ value: String) -> String {
         accountInstant(value).map(self.timestamp) ?? civilDate(value)
     }
@@ -262,4 +266,15 @@ enum AppText: String, CaseIterable {
     case assetReceivable, assetUnclassified, assetInsurance, assetCollectible
     case assetOther, assetPension
     case notAvailableMark
+}
+
+
+extension AppLocalization {
+    enum ReviewAction: String {
+        case title, preview, edit, confirm, retryConfirm
+    }
+
+    func reviewAction(_ action: ReviewAction) -> String {
+        catalog("catalog.shared.review." + action.rawValue)
+    }
 }

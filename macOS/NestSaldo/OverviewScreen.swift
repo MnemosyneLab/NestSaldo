@@ -2,6 +2,12 @@ import SwiftUI
 
 @MainActor
 final class OverviewNavigation: ObservableObject {
+    func captureVisit() -> NavigationVisit {
+        return NavigationVisit(.page(.overview), owner: self, snapshot: VisitSnapshot(self,
+            \.trendSelection, \.selectedDay, \.trendTable,
+            \.allocationTable, \.allocationNode, \.composition, \.breakdown, \.scrollOffset))
+    }
+
     enum State {
         case unconfigured, loading, empty, loaded(Overview), failed(LedgerFailure)
     }
@@ -271,11 +277,8 @@ private struct OverviewDashboardScroll<Content: View>: View {
     var body: some View {
         ScrollView { content }
             .scrollPosition($position)
-            .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                max(0, geometry.contentOffset.y + geometry.contentInsets.top)
-            } action: { _, visibleOffset in
-                // Capture user scrolling for the next visit without installing a live section anchor.
-                if position.isPositionedByUser { offset = visibleOffset }
+            .onPixelScroll($position) { observation in
+                if case .user(let value) = observation { offset = value }
             }
             .scrollEdgeEffectStyle(.hard, for: .top)
             .accessibilityIdentifier("overview-scroll")
@@ -330,7 +333,7 @@ struct OverviewScreen: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: paths) { navigation.load(paths) }
-        .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in refresh() }
+        .onLedgerInvalidation(paths, scope: [.reports, .checks]) { refresh() }
         .onDisappear { navigation.cancel() }
         .mainPage(strings: strings) {
             PageRefreshButton(title: copy("refresh"), id: "overview-refresh") { refresh() }
@@ -546,14 +549,14 @@ struct OverviewScreen: View {
                         DailyTrendChart(points: points, dates: dates, valueTitle: strings.text(.netWorth),
                                         accessibilityTitle: strings.text(.trendCurrency, overview.currency),
                                         strings: strings, selection: selection,
-                                        overviewConnections: OverviewTrendConnection.make(daily: points, shown: points))
+                                        connections: DailyChartConnection.make(daily: points, shown: points))
                     } else {
                         Label(strings.text(.trendEmpty), systemImage: "chart.xyaxis.line")
                             .foregroundStyle(.secondary).padding(.vertical, 22)
                             .accessibilityIdentifier("trend-unavailable")
                     }
                     let hasGaps = points.contains { $0.row.coordinate == nil } || zip(points, points.dropFirst()).contains {
-                        NetWorthTrend.civilCalendar.date(byAdding: .day, value: 1, to: $0.date) != $1.date
+                        ChartCivilDay.calendar.date(byAdding: .day, value: 1, to: $0.date) != $1.date
                     }
                     Text(hasGaps ? copy("trendUnavailableGaps") : copy("valuesInCurrency", overview.currency))
                         .font(.caption).foregroundStyle(.secondary)

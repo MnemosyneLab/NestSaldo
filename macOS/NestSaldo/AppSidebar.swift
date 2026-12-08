@@ -11,20 +11,19 @@ struct AppSidebar: View {
     let settingsRequest: Int
 
     @AppStorage("sidebarCollapsed") private var sidebarCollapsed = false
-    @State private var selection: SidebarPage = .overview
-    @StateObject private var overviewNavigation = OverviewNavigation()
-    @StateObject private var accountsNavigation = AccountsNavigation()
-    @StateObject private var ledgerNavigation = LedgerNavigation()
-    @StateObject private var investmentNavigation = InvestmentNavigation()
-    @StateObject private var maintenanceNavigation = MaintenanceNavigation()
-    @StateObject private var historyNavigation = WealthHistoryNavigation()
-    @StateObject private var assetChangesNavigation = AssetChangesNavigation()
-    @StateObject private var returnNavigation = ReturnAnalysisNavigation()
-    @StateObject private var directoryNavigation = DirectoryNavigation()
-    @StateObject private var checksNavigation = ChecksNavigation()
-    @State private var settingsSection = PreferenceSection.general
+    @StateObject private var router = WindowRouter()
     @State private var settingsChanges: [String: String] = [:]
-    @State private var destinations = NavigationHistory<NavigationVisit>()
+    private var selection: SidebarPage { router.selection }
+    private var overviewNavigation: OverviewNavigation { router.overviewNavigation }
+    private var accountsNavigation: AccountsNavigation { router.accountsNavigation }
+    private var ledgerNavigation: LedgerNavigation { router.ledgerNavigation }
+    private var investmentNavigation: InvestmentNavigation { router.investmentNavigation }
+    private var historyNavigation: WealthHistoryNavigation { router.historyNavigation }
+    private var assetChangesNavigation: AssetChangesNavigation { router.assetChangesNavigation }
+    private var returnNavigation: ReturnAnalysisNavigation { router.returnNavigation }
+    private var maintenanceNavigation: MaintenanceNavigation { router.maintenanceNavigation }
+    private var directoryNavigation: DirectoryNavigation { router.directoryNavigation }
+    private var checksNavigation: ChecksNavigation { router.checksNavigation }
     @State private var objectNames: [String: String] = [:]
     @State private var narrowExpanded = false
     @Namespace private var navigationSpace
@@ -39,7 +38,7 @@ struct AppSidebar: View {
 
     var body: some View {
         GeometryReader { window in
-            let narrow = window.size.width < 680
+            let narrow = window.size.width < WindowToolbarMetrics.sidebarOverlayWidth
             let mode: SidebarMode = narrow
                 ? (narrowExpanded ? .overlay : .rail)
                 : (sidebarCollapsed ? .rail : .docked)
@@ -52,13 +51,14 @@ struct AppSidebar: View {
             .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
             .onChange(of: narrow) { dismissOverlay() }
         }
-        .modifier(ExternalMCPChanges(paths: paths, observing: selection == .overview || selection == .directory || selection == .accounts || selection == .transactions || selection == .investments || selection == .assetHistory || selection == .assetChanges || selection == .returns || selection == .reviews))
+        .modifier(ExternalMCPChanges(paths: paths, observing: selection.observesLedger, center: router.invalidation))
         .task(id: paths) { checksNavigation.activate(paths) }
-        .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in checksNavigation.refreshAll() }
+        .onLedgerInvalidation(paths, scope: .checks) { checksNavigation.refreshAll() }
         .onReceive(NotificationCenter.default.publisher(for: .taskChecksChanged)) { _ in
             checksNavigation.refreshAll()
             if let paths, selection == .overview { overviewNavigation.loadOperating(paths) }
         }
+        .environment(\.ledgerInvalidation, router.invalidation)
         .containerBackground(windowBackground, for: .window)
         .onChange(of: settingsRequest) {
             navigate(.settings)
@@ -304,12 +304,13 @@ struct AppSidebar: View {
                                  openMaintenance: openAssetChangesMaintenance)
         case .maintenance:
             MaintenanceScreen(paths: paths, strings: strings, navigation: maintenanceNavigation,
+                              operations: router.maintenanceOperations,
                               openMarketSettings: openMarketSettings, openAccount: openAccount,
                               openMarketHistory: openHistoryMaintenance,
                               recordAccountValue: { openLedger($0, posting: "value_update") },
                               onMarketChanged: { overviewNavigation.load(paths) })
         case .settings:
-            NativeSettingsScreen(paths: paths, strings: strings, section: $settingsSection, changes: $settingsChanges)
+            NativeSettingsScreen(paths: paths, strings: strings, section: $router.settingsSection, changes: $settingsChanges)
                 .mainPage(strings: strings)
         case .directory:
             DirectoryScreen(paths: paths, strings: strings, openAccount: openAccount, navigation: directoryNavigation) { entry in
@@ -424,7 +425,7 @@ struct AppSidebar: View {
     }
 
     private func openMarketSettings() {
-        navigate(.settings) { settingsSection = .market }
+        navigate(.settings) { router.settingsSection = .market }
     }
 
     private func showAccountList() {
@@ -513,105 +514,23 @@ struct AppSidebar: View {
     }
 
     private func navigate(_ page: SidebarPage, configure: () -> Void = {}) {
-        let before = capture(selection)
-        configure()
-        let after = capture(page)
-        destinations.update(before, then: after, same: { $0.target == $1.target })
-        selection = page
+        router.navigate(page, configure: configure)
         dismissOverlay()
     }
 
     private func historyButton(backward: Bool) -> WindowNavigationButton {
-        let visit = backward ? destinations.previous : destinations.next
+        let target = router.destination(backward: backward)
         let key = backward ? "navigation.back" : "navigation.forward"
-        let name = visit.map { visit in
-            let page = strings.text(visit.target.page.title)
-            let destination = visit.target.object.flatMap { objectNames[$0] }.map { page + " · " + $0 } ?? page
+        let name = target.map { target in
+            let page = strings.text(target.page.title)
+            let destination = target.object.flatMap { objectNames[$0] }.map { page + " · " + $0 } ?? page
             return strings.catalog(key + ".to", destination)
         } ?? strings.catalog(key)
         return WindowNavigationButton(title: name, symbol: backward ? "chevron.backward" : "chevron.forward",
                                       id: backward ? "navigation-back" : "navigation-forward",
-                                      enabled: visit != nil && !windowPreferences.interactionBusy) {
-            let current = capture(selection)
-            let destination = destinations.move(backward ? -1 : 1, saving: current)
-            if let destination {
-                ledgerNavigation.createRequest = nil
-                maintenanceNavigation.marketTarget = nil
-                maintenanceNavigation.marketFocus = nil
-                destination.restore()
-                selection = destination.target.page
-                dismissOverlay()
-            }
-        }
-    }
-
-    private func capture(_ page: SidebarPage) -> NavigationVisit {
-        switch page {
-        case .overview:
-            return NavigationVisit(.page(page), restore: navigationSnapshot(overviewNavigation,
-                \.trendSelection, \.selectedDay, \.trendTable,
-                \.allocationTable, \.allocationNode, \.composition, \.breakdown, \.scrollOffset))
-        case .accounts:
-            let state = accountsNavigation
-            return NavigationVisit(.accounts(state.selectedID, state.filter),
-                restore: navigationSnapshot(state, \.selectedID, \.firstVisibleID, \.query,
-                                            \.filter, \.groupByInstitution, \.openedDirectly, \.detailScrollID, \.cashHistoryOpen))
-        case .transactions:
-            let state = ledgerNavigation
-            let scrollID = state.scrollID
-            let scrollFilter = state.scrollFilter
-            let loadedPage = state.loadedActivityPage
-            let restore = navigationSnapshot(state, \.selection, \.showDetail, \.accountID, \.instrumentID,
-                                             \.activityKinds, \.range)
-            return NavigationVisit(.ledger(state.showDetail ? state.selection : nil, state.accountID, state.instrumentID, state.range, state.activityKinds)) {
-                restore()
-                state.loadedActivityPage = loadedPage
-                state.requestScroll(to: scrollID, filter: scrollFilter)
-            }
-        case .investments:
-            let state = investmentNavigation
-            return NavigationVisit(.investment(state.selectedID, state.accountID, state.viewTab),
-                restore: navigationSnapshot(state, \.selectedID, \.accountID, \.search, \.includeClosed,
-                                            \.sort, \.detailTab, \.range, \.scrollID, \.viewTab, \.catalogSearch, \.showArchivedInstruments, \.performancePeriod,
-                                            \.portfolioRange, \.portfolioShortcut, \.portfolioDay, \.portfolioScrollID))
-        case .assetHistory:
-            let state = historyNavigation
-            return NavigationVisit(.wealth(state.day, state.range),
-                restore: navigationSnapshot(state, \.day, \.comparison, \.range, \.dimension, \.category,
-                                            \.role, \.expanded, \.changesOnly, \.scrollID))
-        case .assetChanges:
-            let state = assetChangesNavigation
-            return NavigationVisit(.analysis(page, state.query),
-                restore: navigationSnapshot(state, \.query, \.mode, \.categoryType, \.metric, \.granularity,
-                                            \.scrollID, \.selectedShortcut, \.preservesReturnsRange))
-        case .returns:
-            let state = returnNavigation
-            return NavigationVisit(.analysis(page, state.query),
-                restore: navigationSnapshot(state, \.query, \.mode, \.trendDisplay, \.month, \.yearView,
-                                            \.trendDay, \.contribution, \.shortcut, \.scrollID))
-        case .maintenance:
-            let state = maintenanceNavigation
-            let history = state.marketHistory
-            let restore = navigationSnapshot(state, \.tab, \.severity, \.healthQuery, \.healthScrollOffset, \.healthDateRange,
-                                             \.includeRelated, \.instrumentList, \.fxList)
-            return NavigationVisit(.maintenance(state.tab, state.healthDateRange, state.visibleMarketHistory)) {
-                restore()
-                state.openMarketHistory(history)
-            }
-        case .directory:
-            let state = directoryNavigation
-            return NavigationVisit(.directory(state.kind, state.details[state.kind]?.id),
-                restore: navigationSnapshot(state, \.kind, \.queries, \.selection, \.archiveFilters, \.details))
-        case .settings:
-            let destination = settingsSection
-            let binding = $settingsSection
-            return NavigationVisit(.settings(destination), restore: { binding.wrappedValue = destination })
-        case .reviews:
-            let state = checksNavigation
-            return NavigationVisit(.checks(state.route),
-                restore: navigationSnapshot(state, \.route, \.sessionFilter, \.sessionPage, \.sessionScrollID,
-                                            \.reviewFilter, \.reviewSelection, \.reviewCursors, \.upcomingLimit,
-                                            \.upcomingScrollID))
+                                      enabled: target != nil && !windowPreferences.interactionBusy) {
+            router.move(backward: backward)
+            dismissOverlay()
         }
     }
 
@@ -859,11 +778,13 @@ private struct SidebarLabelStyle: LabelStyle {
     }
 }
 
-private enum SidebarPage: String {
+enum SidebarPage: String {
     case overview, accounts, investments
     case reviews, transactions
     case assetHistory, returns, assetChanges
     case directory, maintenance, settings
+
+    var observesLedger: Bool { self != .settings }
 
     var title: AppText {
         switch self {
@@ -896,95 +817,4 @@ private enum SidebarPage: String {
         case .settings: "gearshape"
         }
     }
-}
-
-struct NavigationHistory<Visit> {
-    private(set) var entries: [Visit] = []
-    private(set) var index = 0
-
-    var previous: Visit? { entries.indices.contains(index - 1) ? entries[index - 1] : nil }
-    var next: Visit? { entries.indices.contains(index + 1) ? entries[index + 1] : nil }
-
-    mutating func update(_ before: Visit, then after: Visit, same: (Visit, Visit) -> Bool) {
-        if entries.isEmpty { entries.append(before) }
-        else { entries[index] = before }
-        if same(before, after) {
-            entries[index] = after
-            return
-        }
-        entries.removeSubrange((index + 1)..<entries.count)
-        entries.append(after)
-        if entries.count > 64 { entries.removeFirst() }
-        index = entries.count - 1
-    }
-
-    mutating func move(_ direction: Int, saving current: Visit) -> Visit? {
-        let destination = index + direction
-        guard entries.indices.contains(destination), entries.indices.contains(index) else { return nil }
-        entries[index] = current
-        index = destination
-        return entries[index]
-    }
-}
-
-private enum NavigationTarget: Equatable {
-    case page(SidebarPage)
-    case accounts(String?, LedgerAccountFilter)
-    case ledger(String?, String?, String?, LedgerDayRange?, Set<String>)
-    case investment(String?, String?, InvestmentNavigation.ViewTab)
-    case wealth(String?, WealthHistoryRange?)
-    case analysis(SidebarPage, AssetChangesQuery)
-    case maintenance(MaintenanceNavigation.Tab, WealthHistoryRange?, MarketHistoryDestination?)
-    case directory(DirectoryKind, String?)
-    case settings(PreferenceSection)
-    case checks(ChecksRoute)
-
-    var page: SidebarPage {
-        switch self {
-        case let .page(page), let .analysis(page, _): page
-        case .accounts: .accounts
-        case .ledger: .transactions
-        case .investment: .investments
-        case .wealth: .assetHistory
-        case .maintenance: .maintenance
-        case .directory: .directory
-        case .settings: .settings
-        case .checks: .reviews
-        }
-    }
-
-    var object: String? {
-        switch self {
-        case let .accounts(id, _): id
-        case let .ledger(_, account, instrument, _, _): account ?? instrument
-        case let .investment(id, account, _): id ?? account
-        case let .analysis(_, query): query.scopeId
-        case let .directory(_, id): id
-        default: nil
-        }
-    }
-}
-
-private struct NavigationVisit {
-    let target: NavigationTarget
-    let restore: @MainActor () -> Void
-
-    init(_ target: NavigationTarget, restore: @escaping @MainActor () -> Void) {
-        self.target = target
-        self.restore = restore
-    }
-}
-
-@MainActor
-private func navigationSnapshot<Owner: AnyObject, each Value>(
-    _ owner: Owner, _ paths: repeat ReferenceWritableKeyPath<Owner, each Value>
-) -> @MainActor () -> Void {
-    // Capture only visit values. Loaded data, sheets and edit requests stay with their owner.
-    var restores: [@MainActor () -> Void] = []
-    func field<T>(_ path: ReferenceWritableKeyPath<Owner, T>) -> @MainActor () -> Void {
-        let value = owner[keyPath: path]
-        return { owner[keyPath: path] = value }
-    }
-    repeat restores.append(field(each paths))
-    return { for restore in restores { restore() } }
 }

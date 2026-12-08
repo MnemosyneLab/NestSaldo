@@ -15,6 +15,12 @@ extension AppLocalization {
 
 @MainActor
 final class WealthHistoryNavigation: ObservableObject {
+    func captureVisit() -> NavigationVisit {
+        return NavigationVisit(.wealth(self.day, self.range),
+            owner: self, snapshot: VisitSnapshot(self, \.day, \.comparison, \.range, \.dimension, \.category,
+                                        \.role, \.expanded, \.changesOnly, \.scrollID))
+    }
+
     enum Dimension: String, CaseIterable {
         case byClass, byCurrency
     }
@@ -179,13 +185,9 @@ struct WealthHistoryScreen: View {
         var id: String { row.id }
     }
 
-    @State private var overview: WealthHistoryOverview?
-    @State private var series: WealthHistorySeries?
-    @State private var loadedRequest: WealthHistoryRequest?
-    @State private var loadedRange: WealthHistoryRange?
+    @State private var overviewRead = KeyedRead<WealthHistoryRequest, Int, WealthHistoryOverview>()
+    @State private var seriesRead = KeyedRead<WealthHistoryRange, Int, WealthHistorySeries>()
     @State private var contextError: Error?
-    @State private var overviewError: Error?
-    @State private var seriesError: Error?
     @State private var revision = 0
     @State private var detailRevision = 0
     @State private var seriesRevision = 0
@@ -200,12 +202,23 @@ struct WealthHistoryScreen: View {
         let day: Date
     }
 
+    private var overviewQuery: OverviewQuery { .init(request: navigation.request, revision: detailRevision) }
+    private var seriesQuery: SeriesQuery { .init(range: navigation.range, revision: seriesRevision) }
+
     private var visibleOverview: WealthHistoryOverview? {
-        loadedRequest == navigation.request ? overview : nil
+        navigation.request.flatMap { overviewRead.retainedValue(for: $0) }
     }
 
     private var visibleSeries: WealthHistorySeries? {
-        loadedRange == navigation.range ? series : nil
+        navigation.range.flatMap { seriesRead.retainedValue(for: $0) }
+    }
+
+    private var overviewError: (any Error)? {
+        navigation.request.flatMap { overviewRead.error(for: $0, revision: detailRevision) }
+    }
+
+    private var seriesError: (any Error)? {
+        navigation.range.flatMap { seriesRead.error(for: $0, revision: seriesRevision) }
     }
 
     var body: some View {
@@ -213,13 +226,13 @@ struct WealthHistoryScreen: View {
             if let paths {
                 page
                     .task(id: revision) { await loadContext(paths) }
-                    .task(id: OverviewQuery(request: navigation.request, revision: detailRevision)) {
-                        await loadOverview(paths, navigation.request)
+                    .task(id: overviewQuery) {
+                        await loadOverview(paths, overviewQuery)
                     }
-                    .task(id: SeriesQuery(range: navigation.range, revision: seriesRevision)) {
-                        await loadSeries(paths, navigation.range)
+                    .task(id: seriesQuery) {
+                        await loadSeries(paths, seriesQuery)
                     }
-                    .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in revision += 1 }
+                    .onLedgerInvalidation(paths, scope: .reports) { revision += 1 }
                     .onChange(of: navigation.dimension) { navigation.category = nil }
                     .onChange(of: navigation.comparison != nil && navigation.day != "current") { _, comparing in
                         if !comparing {
@@ -1178,31 +1191,29 @@ struct WealthHistoryScreen: View {
         }
     }
 
-    private func loadOverview(_ paths: LedgerPaths, _ query: WealthHistoryRequest?) async {
-        guard let query, navigation.context != nil else { return }
-        overviewError = nil
+    private func loadOverview(_ paths: LedgerPaths, _ query: OverviewQuery) async {
+        guard let request = query.request, navigation.context != nil, query == overviewQuery, !Task.isCancelled else { return }
+        let ticket = overviewRead.begin(request, revision: query.revision, retainingValue: true)
         do {
-            let result = try await WealthHistoryClient.overview(paths, query)
-            try Task.checkCancellation()
-            guard navigation.request == query else { return }
-            overview = result
-            loadedRequest = query
+            let result = try await WealthHistoryClient.overview(paths, request)
+            guard !Task.isCancelled, query == overviewQuery else { return }
+            overviewRead.finish(ticket, value: result)
         } catch {
-            if !Task.isCancelled, navigation.request == query { overviewError = error }
+            guard !Task.isCancelled, query == overviewQuery else { return }
+            overviewRead.fail(ticket, error: error)
         }
     }
 
-    private func loadSeries(_ paths: LedgerPaths, _ query: WealthHistoryRange?) async {
-        guard let query, navigation.context != nil else { return }
-        seriesError = nil
+    private func loadSeries(_ paths: LedgerPaths, _ query: SeriesQuery) async {
+        guard let range = query.range, navigation.context != nil, query == seriesQuery, !Task.isCancelled else { return }
+        let ticket = seriesRead.begin(range, revision: query.revision, retainingValue: true)
         do {
-            let result = try await WealthHistoryClient.series(paths, query)
-            try Task.checkCancellation()
-            guard navigation.range == query else { return }
-            series = result
-            loadedRange = query
+            let result = try await WealthHistoryClient.series(paths, range)
+            guard !Task.isCancelled, query == seriesQuery else { return }
+            seriesRead.finish(ticket, value: result)
         } catch {
-            if !Task.isCancelled, navigation.range == query { seriesError = error }
+            guard !Task.isCancelled, query == seriesQuery else { return }
+            seriesRead.fail(ticket, error: error)
         }
     }
 }

@@ -156,8 +156,13 @@
 "catalog.inputClear" = "清除";
 "catalog.inputChoose" = "選擇";
 "catalog.inputChooseDates" = "選擇日期";
-"catalog.inputStartDate" = "開始日期";
+"catalog.inputStartDate" = "起始日期";
 "catalog.inputEndDate" = "結束日期";
+"catalog.inputRangeDateEntryHelp" = "請使用所選日期格式或 YYYY-MM-DD 輸入日期。";
+"catalog.inputRangeInvalidDate" = "請為「%1$@」輸入有效日期。";
+"catalog.inputRangeOutsideBounds" = "請選擇允許範圍內的日期。";
+"catalog.inputRangeReversed" = "結束日期不得早於起始日期。";
+"catalog.inputRangeTooLong" = "請選擇不超過 %1$@ 天的範圍。";
 "catalog.inputQuickRanges" = "快速範圍";
 "catalog.inputLastDays" = "最近 %1$@ 天";
 "catalog.inputApply" = "套用";
@@ -349,6 +354,7 @@
 "catalog.directory.clearSearch" = "清除搜尋";
 "catalog.directory.searchHint" = "請嘗試其他名稱或清除搜尋。";
 "catalog.directory.details" = "檢視詳情";
+"catalog.viewDetails" = "檢視詳情";
 "catalog.directory.archiveTitle" = "封存此項目？";
 "catalog.directory.archivePrompt" = "「%1$@」將從使用中列表隱藏。選取「顯示已封存」後即可還原。";
 "catalog.directory.created" = "已新增「%1$@」。";
@@ -859,6 +865,7 @@
 "catalog.account.product.reviewTerms" = "確認更新後的合約條款。";
 "catalog.account.lastRecordedAt" = "上次記錄於 %@";
 "catalog.account.filters" = "篩選條件";
+"catalog.pageFilter.title" = "篩選條件";
 "catalog.account.showArchived" = "顯示已封存帳戶";
 "catalog.account.clearFilters" = "清除篩選";
 "catalog.account.all" = "全部";
@@ -1025,10 +1032,15 @@
 "catalog.ledger.entry.date" = "生效日期";
 "catalog.ledger.entry.time" = "生效時間";
 "catalog.ledger.entry.preview" = "預覽";
+"catalog.shared.review.preview" = "預覽";
 "catalog.ledger.entry.previewTitle" = "核對帳務紀錄";
+"catalog.shared.review.title" = "核對帳務紀錄";
 "catalog.ledger.entry.edit" = "返回詳情";
+"catalog.shared.review.edit" = "返回詳情";
 "catalog.ledger.entry.confirm" = "確認紀錄";
+"catalog.shared.review.confirm" = "確認紀錄";
 "catalog.ledger.entry.retryConfirm" = "重試確認";
+"catalog.shared.review.retryConfirm" = "重試確認";
 "catalog.ledger.entry.invalidAmount" = "請輸入有效金額。";
 "catalog.ledger.entry.requiredAccount" = "請選擇帳戶。";
 "catalog.ledger.entry.noEligibleAccounts" = "沒有可用於此紀錄的帳戶。";
@@ -1908,6 +1920,7 @@
 "catalog.inputMissingLocalTime" = "所選日期不存在這個本地時間。";
 "catalog.inputRepeatedLocalTime" = "這個本地時間會出現兩次，請選擇其他時間。";
 "catalog.inputDateTimeBounds" = "請選擇允許範圍內的日期與時間。";
+"catalog.inputChooseTime" = "選擇時間";
 "catalog.inputClockHour" = "小時";
 "catalog.inputClockMinute" = "分鐘";
 "catalog.inputClockSecond" = "秒";
@@ -2305,8 +2318,11 @@
 "catalog.history.concentration.assets" = "按個別資產";
 "catalog.history.concentration.basis" = "佔已估值正資產的比例 · %@";
 "catalog.history.concentration.missing" = "資料表列出 %@ 項缺少可用估值的資產。";
+"catalog.history.concentration.missing.one" = "資料表列出 %@ 項缺少可用估值的資產。";
 "catalog.history.concentration.provisional" = "%@ 項資產使用暫定估值。";
+"catalog.history.concentration.provisional.one" = "%@ 項資產使用暫定估值。";
 "catalog.history.concentration.zero" = "%@ 項資產估值為零。";
+"catalog.history.concentration.zero.one" = "%@ 項資產估值為零。";
 "catalog.history.concentration.negative" = "圖外負值資產合計 · %@";
 "catalog.history.concentration.noDetails" = "選定日期缺少資產明細。";
 "catalog.history.concentration.empty" = "沒有可繪製的正資產估值。";

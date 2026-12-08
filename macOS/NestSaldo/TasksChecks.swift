@@ -30,216 +30,6 @@ extension Notification.Name {
     static let taskChecksChanged = Notification.Name("taskChecksChanged")
 }
 
-struct UpcomingItems: Decodable, Sendable {
-    let asOf, localDate, timezone, windowStartOn, windowEndOn, completeness: String
-    let scopeWarnings: [String]
-    let counts: Counts
-    let items: [Item]
-    let dataChecks: [DataCheck]
-
-    struct Counts: Decodable, Sendable {
-        let attention, scheduled, eligible, dataChecks: Int
-    }
-
-    struct Target: Decodable, Sendable, Hashable {
-        let kind: String
-        let productId: String?
-    }
-
-    struct Item: Decodable, Sendable, Identifiable {
-        let id, occurrenceKey, displayName, accountId, kind, phase, group, receiptBasis, amountRole, amountStatus: String
-        let accountName, productId, maturityOn, eligibilityOn, estimatedReceiptOn, sortOn: String?
-        let daysFromToday: Int?
-        let amount: Money?
-        let reasonCodes, assumptions: [String]
-        let primaryTarget: Target
-        let targets: [Target]
-    }
-
-    struct DataCheck: Decodable, Sendable, Identifiable {
-        let id, displayName, category: String
-        let productId, anchorOn, relatedActionId: String?
-        let reasonCodes: [String]
-        let target: Target
-        let targets: [Target]
-    }
-}
-
-struct ReviewAlertPage: Decodable, Sendable {
-    let items: [Item]?
-    let nextCursor, publishedOn: String?
-    let projectionStatus: String
-    let summary: Summary
-
-    struct Summary: Decodable, Sendable {
-        let actionableRules, matchedGroups: Int
-    }
-
-    struct Item: Decodable, Sendable, Identifiable {
-        let instrumentId, displayName, instrumentType, currency, status: String
-        let rules: [ReviewAlertRule]?
-        var id: String { instrumentId }
-    }
-}
-
-enum ChecksClient {
-    struct Empty: Encodable, Sendable {}
-    struct AlertRequest: Encodable, Sendable {
-        struct Filter: Encodable, Equatable, Sendable {
-            var status = "unignored"
-            var instrumentType = ""
-            var query = ""
-        }
-        var filter = Filter()
-        var cursor = ""
-        var pageSize = 25
-    }
-
-    static func sessions(_ paths: LedgerPaths) async throws -> [ReconciliationSession] {
-        try await AccountService.call(paths, .reconciliation, "list_all", Empty())
-    }
-
-    static func upcoming(_ paths: LedgerPaths) async throws -> UpcomingItems {
-        try await AccountService.call(paths, .tasks, "upcoming", Empty())
-    }
-
-    static func reviewAlerts(_ paths: LedgerPaths, _ request: AlertRequest = .init()) async throws -> ReviewAlertPage {
-        try await AccountService.call(paths, .tasks, "review_alerts", request)
-    }
-}
-
-enum ChecksRead<Value> {
-    case idle, loading(Value?), ready(Value), failed(Value?)
-
-    var value: Value? {
-        switch self {
-        case .idle: nil
-        case .loading(let value), .failed(let value): value
-        case .ready(let value): value
-        }
-    }
-
-    var isReady: Bool { if case .ready = self { true } else { false } }
-}
-
-@MainActor
-final class ChecksNavigation: ObservableObject {
-    @Published var route = ChecksRoute()
-    @Published var sessionFilter = SessionFilter.all
-    @Published var sessionPage = 0
-    @Published var sessionScrollID: String?
-    @Published var reconciliationSelection: [String: String] = [:]
-    @Published var upcomingScrollID: String?
-    @Published var reviewFilter = ChecksClient.AlertRequest.Filter()
-    @Published var reviewSelection: String?
-    @Published var reviewCursors: [String] = [""]
-    @Published var reviewRevision = 0
-    @Published private(set) var reviewing = false
-    @Published private(set) var reviewIssue: String?
-    @Published var upcomingLimit = 12
-    @Published var sessions = ChecksRead<[ReconciliationSession]>.idle
-    @Published var reviews = ChecksRead<ReviewAlertPage>.idle
-    @Published var upcoming = ChecksRead<UpcomingItems>.idle
-
-    private var paths: LedgerPaths?
-    private var reads: [ChecksSection: Task<Void, Never>] = [:]
-
-    var openCount: Int? {
-        sessions.value?.filter { $0.status == "in_progress" || $0.status == "paused" }.count
-    }
-
-    var sidebarCount: Int? {
-        guard let review = reviews.value?.summary.actionableRules, let attention = upcoming.value?.counts.attention
-        else { return nil }
-        return review + attention
-    }
-
-    var allClear: Bool {
-        sessions.isReady && reviews.isReady && upcoming.isReady && openCount == 0 &&
-            reviews.value?.summary.actionableRules == 0 && reviews.value?.projectionStatus == "complete" &&
-            upcoming.value?.counts.attention == 0 && upcoming.value?.completeness == "complete"
-    }
-
-    func count(_ section: ChecksSection) -> Int? {
-        switch section {
-        case .reconciliation: openCount
-        case .review: reviews.value?.summary.actionableRules
-        case .upcoming: upcoming.value?.counts.attention
-        }
-    }
-
-    func activate(_ paths: LedgerPaths?) {
-        guard self.paths != paths else { return }
-        reads.values.forEach { $0.cancel() }
-        reads = [:]
-        self.paths = paths
-        route = .init()
-        sessionFilter = .all
-        sessionPage = 0
-        sessionScrollID = nil
-        reconciliationSelection = [:]
-        upcomingScrollID = nil
-        reviewFilter = .init()
-        reviewSelection = nil
-        reviewCursors = [""]
-        reviewIssue = nil
-        upcomingLimit = 12
-        sessions = .idle
-        reviews = .idle
-        upcoming = .idle
-        refreshAll()
-    }
-
-    func refreshAll() {
-        for section in ChecksSection.allCases { refresh(section) }
-    }
-
-    func refresh(_ section: ChecksSection) {
-        guard let paths else { return }
-        reads[section]?.cancel()
-        switch section {
-        case .reconciliation: read(section, \.sessions) { try await ChecksClient.sessions(paths) }
-        case .review:
-            read(section, \.reviews) { try await ChecksClient.reviewAlerts(paths) }
-            reviewRevision += 1
-        case .upcoming: read(section, \.upcoming) { try await ChecksClient.upcoming(paths) }
-        }
-    }
-
-    func evaluateReviews(strings: AppLocalization) {
-        guard let paths, !reviewing else { return }
-        reviewing = true
-        reviewIssue = nil
-        Task {
-            defer { reviewing = false }
-            do {
-                let _: ReviewClient.Result = try await ReviewClient.send(paths, "reconcile", ChecksClient.Empty())
-                refresh(.review)
-            } catch {
-                reviewIssue = AccountService.error(error, strings: strings)
-            }
-        }
-    }
-
-    private func read<T>(
-        _ section: ChecksSection, _ field: ReferenceWritableKeyPath<ChecksNavigation, ChecksRead<T>>,
-        load: @escaping () async throws -> T
-    ) {
-        let old = self[keyPath: field].value
-        self[keyPath: field] = .loading(old)
-        reads[section] = Task { [weak self] in
-            do {
-                let value = try await load()
-                guard !Task.isCancelled else { return }
-                self?[keyPath: field] = .ready(value)
-            } catch {
-                guard !Task.isCancelled else { return }
-                self?[keyPath: field] = .failed(old)
-            }
-        }
-    }
-}
-
 struct TasksChecksScreen: View {
     let paths: LedgerPaths?
     let strings: AppLocalization
@@ -275,7 +65,7 @@ struct TasksChecksScreen: View {
                                          visit: visit, openLedger: openLedger)
                 case .review:
                     ChecksReview(paths: paths, strings: strings, navigation: navigation,
-                                 detailBack: detailBack, openInstrument: openInstrument, openReturns: openReturns)
+                                 openInstrument: openInstrument, openReturns: openReturns)
                 case .upcoming:
                     ChecksUpcoming(paths: paths, strings: strings, navigation: navigation,
                                    openMaintenance: openMaintenance)
@@ -389,7 +179,8 @@ struct TasksChecksScreen: View {
         }
         .disabled(paths == nil)
         .popover(isPresented: $reviewFiltersOpen, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 11) {
+            FilterPopover(strings: strings, width: 270,
+                          cancel: { reviewFiltersOpen = false }, apply: applyReviewFilters) {
                 TextField(strings.review("search"), text: $reviewFilterDraft.query)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("review-search")
@@ -409,11 +200,7 @@ struct TasksChecksScreen: View {
                         }
                     }
                 }
-                Divider()
-                PageFilterFormActions(strings: strings, cancel: { reviewFiltersOpen = false }, apply: applyReviewFilters)
             }
-            .padding(14)
-            .frame(width: 270)
             .defaultFocus($reviewSearchFocused, true)
         }
     }

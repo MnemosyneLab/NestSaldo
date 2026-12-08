@@ -234,10 +234,7 @@ struct MaintenanceQuotes<Intro: View>: View {
     }
 
     private func matches(_ labels: [String?]) -> Bool {
-        let search = labels.compactMap { $0 }.joined(separator: " ")
-        return query.split(whereSeparator: \.isWhitespace).allSatisfy {
-            search.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive], locale: strings.locale) != nil
-        }
+        SearchMatcher(query, locale: strings.locale).matches(labels.compactMap { $0 })
     }
 
     private func matchingFocus(_ target: MarketTarget) -> MaintenanceIssue? {

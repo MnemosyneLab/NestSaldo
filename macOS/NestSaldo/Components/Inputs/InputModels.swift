@@ -10,6 +10,22 @@ struct DecimalDraftRules {
     let fractionDigits: Int
 
     func parse(_ draft: String, locale: Locale) -> Result<String, DecimalDraftError> {
+        DraftDecimalCodec(locale: locale, rules: self).parse(draft)
+    }
+
+    func roundsForDisplay(_ exact: String, fractionScale: Int) -> Bool {
+        guard let separator = exact.firstIndex(of: ".") else { return false }
+        return exact[exact.index(after: separator)...].dropFirst(fractionScale).contains { $0 != "0" }
+    }
+}
+
+// Draft text uses the input locale. Wire amounts use an ASCII decimal
+// point. Ledger display preferences apply only to rendered values.
+struct DraftDecimalCodec {
+    let locale: Locale
+    let rules: DecimalDraftRules
+
+    func parse(_ draft: String) -> Result<String, DecimalDraftError> {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
             .folding(options: .widthInsensitive, locale: locale)
         guard !text.isEmpty else { return .failure(.empty) }
@@ -23,20 +39,19 @@ struct DecimalDraftRules {
               parts.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) } }) else {
             return .failure(.invalid)
         }
-        guard allowsNegative || !negative else { return .failure(.negative) }
+        guard rules.allowsNegative || !negative else { return .failure(.negative) }
 
         let integral = String(parts[0].drop(while: { $0 == "0" }))
         let fraction = parts.count == 2 ? parts[1] : ""
-        guard integral.count <= integerDigits else { return .failure(.integerLimit) }
-        guard fraction.count <= fractionDigits else { return .failure(.fractionLimit) }
+        guard integral.count <= rules.integerDigits else { return .failure(.integerLimit) }
+        guard fraction.count <= rules.fractionDigits else { return .failure(.fractionLimit) }
 
         let sign = negative && (!integral.isEmpty || fraction.contains(where: { $0 != "0" })) ? "-" : ""
         return .success(sign + (integral.isEmpty ? "0" : integral) + (fraction.isEmpty ? "" : "." + fraction))
     }
 
-    func roundsForDisplay(_ exact: String, fractionScale: Int) -> Bool {
-        guard let separator = exact.firstIndex(of: ".") else { return false }
-        return exact[exact.index(after: separator)...].dropFirst(fractionScale).contains { $0 != "0" }
+    func draft(_ exact: String?) -> String {
+        (exact ?? "").replacingOccurrences(of: ".", with: locale.decimalSeparator ?? ".")
     }
 }
 
@@ -47,6 +62,67 @@ struct LedgerDayRange: Equatable {
     fileprivate init(start: Date, end: Date) {
         self.start = start
         self.end = end
+    }
+}
+
+enum LedgerRangeEndpoint: String, CaseIterable {
+    case start, end
+
+    var labelKey: String {
+        switch self {
+        case .start: "catalog.inputStartDate"
+        case .end: "catalog.inputEndDate"
+        }
+    }
+}
+
+struct LedgerDateRangeDraft {
+    struct Endpoint {
+        var day: Date?
+        var text: String?
+        var browsingDay: Date
+    }
+
+    enum Issue: Error, Equatable {
+        case invalidStart, invalidEnd, outsideBounds, reversed, tooLong
+    }
+
+    var start: Endpoint
+    var end: Endpoint
+    var shortcut: String?
+
+    init(range: LedgerDayRange, shortcut: String?) {
+        start = Endpoint(day: range.start, browsingDay: range.start)
+        end = Endpoint(day: range.end, browsingDay: range.end)
+        self.shortcut = shortcut
+    }
+
+    subscript(endpoint: LedgerRangeEndpoint) -> Endpoint {
+        get { endpoint == .start ? start : end }
+        set {
+            switch endpoint {
+            case .start: start = newValue
+            case .end: end = newValue
+            }
+        }
+    }
+
+    mutating func select(_ day: Date?, text: String? = nil, at endpoint: LedgerRangeEndpoint,
+                         bounds: ClosedRange<Date>?) {
+        self[endpoint].day = day
+        self[endpoint].text = text
+        if let day, bounds?.contains(day) != false { self[endpoint].browsingDay = day }
+        shortcut = nil
+    }
+
+    func validated(dates: LedgerCalendar, bounds: ClosedRange<Date>?,
+                   maximumDays: Int? = nil) -> Result<LedgerDayRange, Issue> {
+        guard let first = start.day else { return .failure(.invalidStart) }
+        guard let last = end.day else { return .failure(.invalidEnd) }
+        if let bounds, !bounds.contains(first) || !bounds.contains(last) { return .failure(.outsideBounds) }
+        guard let range = dates.range(start: first, end: last) else { return .failure(.reversed) }
+        if let maximumDays, dates.dayCount(in: range) > maximumDays { return .failure(.tooLong) }
+        return .success(range)
     }
 }
 
@@ -80,6 +156,33 @@ struct LedgerCalendar: Sendable {
     func label(_ day: Date) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: day)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    static func civilInputLabel(_ input: String, locale: Locale, pattern: String) -> String? {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: .widthInsensitive, locale: locale)
+        let civil = LedgerCalendar(timeZone: .gmt)
+        if civil.day(text) != nil { return text }
+        guard pattern != "yyyy-MM-dd" else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = civil.calendar
+        formatter.timeZone = .gmt
+        formatter.dateFormat = pattern
+        guard let day = formatter.date(from: text),
+              formatter.string(from: day).compare(text, options: [.caseInsensitive], locale: locale) == .orderedSame
+        else { return nil }
+        let label = civil.label(day)
+        return civil.day(label) == nil ? nil : label
+    }
+
+    func browsingDay(year: Int, month: Int, within bounds: ClosedRange<Date>, exactMonth: Bool = true) -> Date? {
+        guard (1...9999).contains(year), (1...12).contains(month),
+              let first = calendar.date(from: DateComponents(year: year, month: month, day: 1)) else { return nil }
+        let day = min(max(first, bounds.lowerBound), bounds.upperBound)
+        guard calendar.component(.year, from: day) == year,
+              !exactMonth || calendar.component(.month, from: day) == month else { return nil }
+        return day
     }
 
     func singleDay(_ date: Date) -> LedgerDayRange {
@@ -234,6 +337,53 @@ struct LedgerLocalTime: Equatable, Sendable {
     }
 }
 
+enum LedgerClockDialMode: String, Hashable {
+    case hour, minute
+
+    var part: LedgerClockPart { self == .hour ? .hour : .minute }
+}
+
+struct LedgerClockDialScale {
+    let mode: LedgerClockDialMode
+    let usesTwelveHourClock: Bool
+
+    var values: ClosedRange<Int> { mode.part.validRange(usesTwelveHourClock: usesTwelveHourClock) }
+    var labels: [Int] { mode == .minute ? Array(stride(from: 0, to: 60, by: 5)) : Array(values) }
+
+    private var positions: Int { mode == .minute ? 60 : 12 }
+    private var hasInnerRing: Bool { mode == .hour && !usesTwelveHourClock }
+    private let outerRadius: CGFloat = 0.413
+    private let innerRadius: CGFloat = 0.265
+
+    // Coordinates are fractions of the dial diameter, with zero at twelve o'clock.
+    func point(for value: Int) -> CGPoint {
+        let angle = CGFloat(value % positions) * 2 * .pi / CGFloat(positions)
+        let radius = hasInnerRing && (value == 0 || value > 12) ? innerRadius : outerRadius
+        return CGPoint(x: 0.5 + radius * sin(angle), y: 0.5 - radius * cos(angle))
+    }
+
+    func acceptsPointerStart(at point: CGPoint) -> Bool {
+        (0.16...0.5).contains(radius(at: point))
+    }
+
+    func value(at point: CGPoint) -> Int? {
+        let radius = radius(at: point)
+        guard radius >= 0.16 else { return nil }
+        let angle = atan2(point.x - 0.5, 0.5 - point.y)
+        let spoke = Int((angle * CGFloat(positions) / (2 * .pi)).rounded())
+        let wrapped = (spoke + positions) % positions
+        if mode == .minute { return wrapped }
+        if hasInnerRing && radius < (innerRadius + outerRadius) / 2 {
+            return wrapped == 0 ? 0 : wrapped + 12
+        }
+        return wrapped == 0 ? 12 : wrapped
+    }
+
+    private func radius(at point: CGPoint) -> CGFloat {
+        hypot(point.x - 0.5, point.y - 0.5)
+    }
+}
+
 enum LedgerLocalDateTimeResolution: Equatable {
     case unique(Date)
     case nonexistent
@@ -320,6 +470,47 @@ extension LedgerCalendar {
     }
 }
 
+struct SearchMatcher {
+    enum Mode { case allTerms, phrase, entityTerms, systemPhrase }
+
+    let terms: [Substring]
+    private let phrase: String
+    private let mode: Mode
+    private let options: String.CompareOptions
+    private let locale: Locale
+
+    init(_ query: String, locale: Locale, mode: Mode = .allTerms, ignoresWidth: Bool = false) {
+        self.locale = locale
+        self.mode = mode
+        phrase = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        terms = query.split(whereSeparator: \.isWhitespace)
+        options = ignoresWidth ? [.caseInsensitive, .diacriticInsensitive, .widthInsensitive] :
+            [.caseInsensitive, .diacriticInsensitive]
+    }
+
+    func matches(_ fields: [String]) -> Bool {
+        if terms.isEmpty { return true }
+        switch mode {
+        case .systemPhrase:
+            return fields.contains { $0.localizedStandardContains(phrase) }
+        case .phrase:
+            return fields.contains { $0.range(of: phrase, options: options, locale: locale) != nil }
+        case .allTerms, .entityTerms:
+            return terms.allSatisfy { term in
+                fields.contains { field in
+                    // A suffix such as "B" in "Bank B" is a whole word.
+                    if mode == .entityTerms, terms.count > 1, term.utf8.count == 1 {
+                        return field.split { !$0.isLetter && !$0.isNumber }.contains {
+                            $0.compare(term, options: options, locale: locale) == .orderedSame
+                        }
+                    }
+                    return field.range(of: term, options: options, locale: locale) != nil
+                }
+            }
+        }
+    }
+}
+
 struct EntitySearchOption: Identifiable, Equatable {
     let id: String
     let title: String
@@ -349,20 +540,7 @@ struct EntitySearchOption: Identifiable, Equatable {
     }
 
     static func matches(_ query: String, in options: [Self], locale: Locale) -> [Self] {
-        let terms = query.split(whereSeparator: \.isWhitespace)
-        guard !terms.isEmpty else { return options }
-        let searchOptions: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
-        return options.filter { option in
-            let text = option.title + " " + option.detail
-            return terms.allSatisfy { term in
-                // Treat an institution suffix such as "B" in "Bank B" as a whole word.
-                if terms.count > 1, term.utf8.count == 1 {
-                    return text.split { !$0.isLetter && !$0.isNumber }.contains {
-                        $0.compare(term, options: searchOptions, locale: locale) == .orderedSame
-                    }
-                }
-                return text.range(of: term, options: searchOptions, locale: locale) != nil
-            }
-        }
+        let matcher = SearchMatcher(query, locale: locale, mode: .entityTerms, ignoresWidth: true)
+        return options.filter { matcher.matches([$0.title, $0.detail]) }
     }
 }

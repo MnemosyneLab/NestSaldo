@@ -1,0 +1,263 @@
+import SwiftUI
+
+struct AccountCashHistoryList: View {
+    let rows: [AccountCashObservation]
+    let strings: AppLocalization
+    let openActivity: (String) -> Void
+
+    @State private var compact = true
+
+    private var changeLabel: String { strings.account("cashChange") }
+    private var dateLabel: String { strings.catalog("catalog.inputDateTime") }
+    private var balanceLabel: String { strings.account("cashBalanceAfter") }
+
+    var body: some View {
+        LazyVStack(spacing: 0) {
+            if !compact {
+                columns(linked: false) {
+                    Text(strings.ledger("kind"))
+                } change: {
+                    Text(changeLabel)
+                } date: {
+                    Text(dateLabel)
+                } balance: {
+                    Text(balanceLabel)
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .accessibilityHidden(true)
+            }
+            ForEach(rows.enumerated(), id: \.element.id) { index, row in
+                record(row).alternatingDataRow(index)
+            }
+        }
+        .onGeometryChange(for: Bool.self) { $0.size.width < 540 } action: { compact = $0 }
+        .accessibilityIdentifier("account-cash-history-list")
+    }
+
+    @ViewBuilder private func record(_ row: AccountCashObservation) -> some View {
+        let title = row.title(strings)
+        let note = row.activityNote ?? ""
+        let date = strings.accountDate(row.effectiveAt)
+        let change = row.change.map { MoneyText.audit($0, strings: strings, signed: true) }
+        let balance = MoneyText.audit(row.amount, strings: strings)
+        let label = [title, note, dateLabel + " " + date, changeLabel + " " + (change ?? strings.text(.unavailable)),
+                     balanceLabel + " " + balance].filter { !$0.isEmpty }.joined(separator: ", ")
+        let content = recordContent(row, title: title, note: note, date: date, change: change, balance: balance)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
+            .contentShape(.rect)
+
+        if let id = row.activityId {
+            Button { openActivity(id) } label: { content }
+                .buttonStyle(.plain)
+                .accessibilityLabel(label)
+                .accessibilityIdentifier("account-cash-activity-" + id)
+        } else {
+            content.accessibilityElement(children: .ignore)
+                .accessibilityLabel(label)
+                .accessibilityIdentifier("account-cash-observation-" + row.id)
+        }
+    }
+
+    private func recordContent(_ row: AccountCashObservation, title: String, note: String, date: String,
+                               change: String?, balance: String) -> some View {
+        let linked = row.activityId != nil
+        let dateText = Text(date)
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .help(strings.account("lastRecordedAt", strings.accountDate(row.createdAt)))
+        let changeText = amount(change ?? strings.text(.notAvailableMark), value: row.change,
+                                tone: MoneyText.changeTone(row.change))
+        let balanceText = amount(balance, value: row.amount)
+        return Group {
+            if compact {
+                HStack(spacing: 10) {
+                    LedgerActivityIcon(artwork: LedgerActivityArtwork.assetName(forKind: row.activityKind ?? "cash_balance"))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title).font(.callout.weight(.semibold))
+                        dateText
+                        noteText(note)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .trailing, spacing: 3) {
+                        changeText
+                        Text(balanceLabel).font(.caption2).foregroundStyle(.secondary)
+                        balanceText
+                    }
+                    rowAccessory(linked)
+                }
+            } else {
+                columns(linked: linked) {
+                    HStack(spacing: 8) {
+                        LedgerActivityIcon(artwork: LedgerActivityArtwork.assetName(forKind: row.activityKind ?? "cash_balance"))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(title).font(.callout.weight(.semibold))
+                            noteText(note)
+                        }
+                    }
+                } change: {
+                    changeText
+                } date: {
+                    dateText
+                } balance: {
+                    balanceText
+                }
+            }
+        }
+    }
+
+    private func columns<TypeCell: View, Change: View, DateCell: View, Balance: View>(
+        linked: Bool, @ViewBuilder type: () -> TypeCell, @ViewBuilder change: () -> Change,
+        @ViewBuilder date: () -> DateCell, @ViewBuilder balance: () -> Balance
+    ) -> some View {
+        HStack(spacing: 10) {
+            type().frame(maxWidth: .infinity, alignment: .leading)
+            change().frame(width: 116, alignment: .trailing)
+            date().frame(width: 112, alignment: .trailing)
+            balance().frame(width: 116, alignment: .trailing)
+            rowAccessory(linked)
+        }
+    }
+
+    private func rowAccessory(_ linked: Bool) -> some View {
+        Image(systemName: "chevron.forward")
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .frame(width: 8)
+            .opacity(linked ? 1 : 0)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func noteText(_ note: String) -> some View {
+        if !note.isEmpty {
+            Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(2).help(note)
+        }
+    }
+
+    private func amount(_ text: String, value: Money?, tone: ProductTone? = nil) -> some View {
+        Text(text)
+            .font(.callout.weight(.semibold).monospacedDigit())
+            .financialValueTone(tone)
+            .lineLimit(1)
+            .minimumScaleFactor(0.65)
+            .exactAmountHelp(value)
+    }
+}
+
+struct AccountCompositionPanel: View {
+    enum Grouping: String, CaseIterable { case type, detail }
+
+    let composition: LedgerAccountValuation.Composition
+    let chart: AccountCompositionChart?
+    let valuationDate: String?
+    let strings: AppLocalization
+    @State private var grouping = Grouping.type
+    @State private var selection: String?
+
+    var body: some View {
+        let items = grouping == .type ? composition.types : composition.details
+        let rows = items.map(row)
+        let remainder = grouping == .type ? chart?.byType : chart?.byDetail
+        let folded = Set(remainder?.keys ?? [])
+        let other = remainder.map { item in
+            FinancialChartRow(id: "account-composition:chart-other", label: strings.account("composition.other"),
+                              amount: Money(amount: item.amountExact, currency: composition.currency),
+                              state: item.missingCount > 0 ? .partial : .verified,
+                              shareRatio: shareRatio(item.shareBps), shareBps: item.shareBps)
+        }
+        let plottedRows = rows.filter { !folded.contains($0.id) } + [other].compactMap { $0 }
+        ChartPanel(title: strings.account("composition"), subtitle: valuationDate.map(strings.civilDate),
+                   rows: rows, strings: strings,
+                   suppliedSelection: $selection, dataColumns: columns(items), headerControls: AnyView(picker)) { selection in
+            VStack(alignment: .leading, spacing: 8) {
+                if let total = composition.totalExact {
+                    let title = composition.complete ? strings.account("convertedValue") : strings.text(.knownAmount)
+                    LabeledContent(title, value: MoneyText.format(total, currency: composition.currency, strings: strings))
+                        .font(.callout).monospacedDigit()
+                }
+                if composition.missingCount > 0 {
+                    Label(strings.account("composition.missing", strings.count(composition.missingCount)),
+                          systemImage: "exclamationmark.circle")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if composition.canPlot {
+                    Text(strings.account("composition.basis")).font(.caption).foregroundStyle(.secondary)
+                    CategoryDonutChart(rows: plottedRows, side: .assets, strings: strings, selection: Binding {
+                        if let id = selection.wrappedValue, folded.contains(id) { return other?.id }
+                        return selection.wrappedValue
+                    } set: { selection.wrappedValue = $0 })
+                    if other != nil {
+                        Text(strings.account("composition.otherHint")).font(.caption).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text(strings.account("composition.state." + composition.status))
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                if let id = selection.wrappedValue, let row = rows.first(where: { $0.id == id }) ?? (other?.id == id ? other : nil) {
+                    let values = [row.hoverValue(strings), row.shareBps.map { MoneyText.basisPoints($0, strings: strings) },
+                                  row.qualityText(strings)].compactMap { $0 }
+                    LabeledContent(row.label, value: values.joined(separator: " · "))
+                        .font(.caption).monospacedDigit()
+                }
+            }
+        }
+        .onChange(of: grouping) { selection = nil }
+        .onChange(of: other?.id) { previous, current in
+            if current == nil, selection == previous { selection = nil }
+        }
+        .accessibilityIdentifier("account-composition")
+    }
+
+    private var picker: some View {
+        GlassSegmentedPicker(title: strings.account("composition"), selection: $grouping,
+                             options: Grouping.allCases, accessibilityID: "account-composition-grouping") {
+            strings.account("composition." + $0.rawValue)
+        }
+    }
+
+    private func row(_ item: AccountCompositionItem) -> FinancialChartRow {
+        let label: String
+        if grouping == .detail {
+            label = item.typeKey == "cash" ? strings.history("currencyCash", item.label) : item.label
+        } else {
+            label = switch item.typeKey {
+            case "cash": strings.account("cashBalances")
+            case "cash_like": strings.account("cashLike")
+            case "unknown": strings.account("composition.unknown")
+            default: strings.investment("type." + item.typeKey)
+            }
+        }
+        let amount = item.baseAmountExact.map { Money(amount: $0, currency: composition.currency) } ?? item.baseAmount
+        let state: ChartValueState = amount == nil ? .missing : item.missingCount > 0 ? .partial : .verified
+        let share = composition.canPlot && amount != nil ? item.shareBps : nil
+        return .init(id: item.id, label: label, amount: amount, state: state,
+                     shareRatio: share.map(shareRatio), shareBps: share)
+    }
+
+    private func shareRatio(_ basisPoints: Int) -> String {
+        NSDecimalNumber(decimal: Decimal(basisPoints) / 10_000).stringValue
+    }
+
+    private func columns(_ items: [AccountCompositionItem]) -> [ChartDataColumn] {
+        let shares = items.compactMap { item -> (String, String)? in
+            guard let bps = row(item).shareBps else { return nil }
+            return (item.id, MoneyText.basisPoints(bps, strings: strings))
+        }
+        let original = items.compactMap { item -> (String, String)? in
+            guard let amount = item.nativeAmount, let currency = item.nativeCurrency else { return nil }
+            return (item.id, MoneyText.format(amount, currency: currency, strings: strings))
+        }
+        var columns = [ChartDataColumn(title: strings.catalog("catalog.overview.composition.share"),
+                                       values: Dictionary(uniqueKeysWithValues: shares))]
+        if grouping == .detail {
+            columns.append(.init(title: strings.catalog("catalog.assetChanges.nativeCurrency"),
+                                 values: Dictionary(uniqueKeysWithValues: original)))
+        }
+        return columns
+    }
+}

@@ -156,8 +156,13 @@
 "catalog.inputClear" = "清除";
 "catalog.inputChoose" = "选择";
 "catalog.inputChooseDates" = "选择日期";
-"catalog.inputStartDate" = "开始日期";
+"catalog.inputStartDate" = "起始日期";
 "catalog.inputEndDate" = "结束日期";
+"catalog.inputRangeDateEntryHelp" = "请使用所选日期格式或 YYYY-MM-DD 输入日期。";
+"catalog.inputRangeInvalidDate" = "请为「%1$@」输入有效日期。";
+"catalog.inputRangeOutsideBounds" = "请选择允许范围内的日期。";
+"catalog.inputRangeReversed" = "结束日期不能早于起始日期。";
+"catalog.inputRangeTooLong" = "请选择不超过 %1$@ 天的范围。";
 "catalog.inputQuickRanges" = "快捷范围";
 "catalog.inputLastDays" = "最近 %1$@ 天";
 "catalog.inputApply" = "应用";
@@ -349,6 +354,7 @@
 "catalog.directory.clearSearch" = "清除搜索";
 "catalog.directory.searchHint" = "请尝试其他名称或清除搜索。";
 "catalog.directory.details" = "查看详情";
+"catalog.viewDetails" = "查看详情";
 "catalog.directory.archiveTitle" = "归档此条目？";
 "catalog.directory.archivePrompt" = "“%1$@”将从在用列表中隐藏。勾选“显示已归档”后可以恢复。";
 "catalog.directory.created" = "已添加“%1$@”。";
@@ -859,6 +865,7 @@
 "catalog.account.product.reviewTerms" = "确认更新后的合同条款。";
 "catalog.account.lastRecordedAt" = "上次记录于 %@";
 "catalog.account.filters" = "筛选条件";
+"catalog.pageFilter.title" = "筛选条件";
 "catalog.account.showArchived" = "显示已归档账户";
 "catalog.account.clearFilters" = "清除筛选";
 "catalog.account.all" = "全部";
@@ -1025,10 +1032,15 @@
 "catalog.ledger.entry.date" = "生效日期";
 "catalog.ledger.entry.time" = "生效时间";
 "catalog.ledger.entry.preview" = "预览";
+"catalog.shared.review.preview" = "预览";
 "catalog.ledger.entry.previewTitle" = "核对账务记录";
+"catalog.shared.review.title" = "核对账务记录";
 "catalog.ledger.entry.edit" = "返回详情";
+"catalog.shared.review.edit" = "返回详情";
 "catalog.ledger.entry.confirm" = "确认记录";
+"catalog.shared.review.confirm" = "确认记录";
 "catalog.ledger.entry.retryConfirm" = "重试确认";
+"catalog.shared.review.retryConfirm" = "重试确认";
 "catalog.ledger.entry.invalidAmount" = "请输入有效金额。";
 "catalog.ledger.entry.requiredAccount" = "请选择账户。";
 "catalog.ledger.entry.noEligibleAccounts" = "没有可用于此记录的账户。";
@@ -1908,6 +1920,7 @@
 "catalog.inputMissingLocalTime" = "所选日期不存在这个本地时间。";
 "catalog.inputRepeatedLocalTime" = "这个本地时间会出现两次，请选择其他时间。";
 "catalog.inputDateTimeBounds" = "请选择允许范围内的日期与时间。";
+"catalog.inputChooseTime" = "选择时间";
 "catalog.inputClockHour" = "小时";
 "catalog.inputClockMinute" = "分钟";
 "catalog.inputClockSecond" = "秒";
@@ -2305,8 +2318,11 @@
 "catalog.history.concentration.assets" = "按具体资产";
 "catalog.history.concentration.basis" = "占已估值正资产的比例 · %@";
 "catalog.history.concentration.missing" = "数据表列出 %@ 项缺少可用估值的资产。";
+"catalog.history.concentration.missing.one" = "数据表列出 %@ 项缺少可用估值的资产。";
 "catalog.history.concentration.provisional" = "%@ 项资产使用暂定估值。";
+"catalog.history.concentration.provisional.one" = "%@ 项资产使用暂定估值。";
 "catalog.history.concentration.zero" = "%@ 项资产估值为零。";
+"catalog.history.concentration.zero.one" = "%@ 项资产估值为零。";
 "catalog.history.concentration.negative" = "图外负值资产合计 · %@";
 "catalog.history.concentration.noDetails" = "选定日期缺少资产明细。";
 "catalog.history.concentration.empty" = "没有可绘制的正资产估值。";

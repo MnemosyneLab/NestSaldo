@@ -72,7 +72,7 @@ struct LedgerDateField: View {
     private var trigger: some View {
         LedgerPickerTrigger(title: display, label: title, value: display, accessibilityID: accessibilityID,
                             help: strings.catalog("catalog.inputChooseDate"), appearance: .form,
-                            presentation: .calendar { popover in
+                            presentation: .popover { popover in
             let referenceDay = dates.calendar.startOfDay(for: clock())
             let original = selection
             return AnyView(
@@ -97,7 +97,7 @@ struct LedgerDateField: View {
         })
     }
 
-    private func calendar(_ selected: Date?, reference: Date, popover: LedgerCalendarPopoverSession? = nil,
+    private func calendar(_ selected: Date?, reference: Date, popover: LedgerPickerPopoverSession? = nil,
                           onSelect: @escaping (Date) -> Void) -> some View {
         LedgerCalendarMonthPicker(
             dates: dates, locale: strings.locale, referenceDay: reference,
@@ -111,11 +111,17 @@ struct LedgerDateField: View {
 }
 
 struct LedgerLocalTimeField: View {
+    enum Presentation {
+        case segments
+        case segmentsWithDial
+    }
+
     let title: String
     @Binding var time: LedgerLocalTime
     let precision: LedgerTimePrecision
     let strings: AppLocalization
     let accessibilityID: String
+    var presentation: Presentation = .segments
     var onCancel: (() -> Void)? = nil
 
     var body: some View {
@@ -142,10 +148,24 @@ struct LedgerLocalTimeField: View {
                     .fixedSize()
                     .accessibilityIdentifier(accessibilityID + "-period")
                 }
+                if presentation == .segmentsWithDial {
+                    dialTrigger
+                }
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(accessibilityID)
         }
+    }
+
+    private var dialTrigger: some View {
+        let identifier = accessibilityID + "-dial"
+        let label = strings.catalog("catalog.inputChooseTime")
+        return LedgerPickerTrigger(title: "", label: label, value: "", accessibilityID: identifier,
+                                   symbol: "clock", help: label, appearance: .form, presentation: .popover { popover in
+            AnyView(LedgerClockDialPopover(title: title, time: $time, strings: strings,
+                                           accessibilityID: identifier, close: popover.close))
+        })
+        .environment(\.fillsFormControlColumn, false)
     }
 
     private var separator: some View {

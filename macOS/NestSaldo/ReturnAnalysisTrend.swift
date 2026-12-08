@@ -154,12 +154,12 @@ struct ReturnAnalysisTrend: View {
         var segment = 0
         var previous: Date?
         return values.compactMap { point in
-            guard let date = NetWorthTrend.date(point.date) else {
+            guard let date = ChartCivilDay.date(point.date) else {
                 segment += 1
                 previous = nil
                 return nil
             }
-            if let previous, NetWorthTrend.civilCalendar.date(byAdding: .day, value: 1, to: previous) != date {
+            if let previous, ChartCivilDay.calendar.date(byAdding: .day, value: 1, to: previous) != date {
                 segment += 1
             }
             previous = date
@@ -178,7 +178,7 @@ struct ReturnAnalysisTrend: View {
     }
 
     private var chartBounds: ClosedRange<Date>? {
-        guard let first = NetWorthTrend.date(query.from), let last = NetWorthTrend.date(query.to), first <= last else { return nil }
+        guard let first = ChartCivilDay.date(query.from), let last = ChartCivilDay.date(query.to), first <= last else { return nil }
         return first...(first == last ? last.addingTimeInterval(86_400) : last)
     }
 

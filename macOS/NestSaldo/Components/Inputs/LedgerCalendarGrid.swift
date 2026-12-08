@@ -1,0 +1,281 @@
+import AppKit
+import SwiftUI
+
+enum LedgerRangeEditorFocus: Hashable {
+    case day(LedgerRangeEndpoint)
+    case year(LedgerRangeEndpoint)
+}
+
+struct LedgerCalendarRangeNavigation {
+    let endpoint: LedgerRangeEndpoint
+    let browsingDay: Binding<Date>
+    let focus: FocusState<LedgerRangeEditorFocus?>.Binding
+    let strings: AppLocalization
+    let identifier: String
+}
+
+/// One month of selectable days in the caller's Gregorian ledger calendar.
+struct LedgerCalendarMonthPicker: View {
+    let dates: LedgerCalendar
+    let locale: Locale
+    let referenceDay: Date
+    let initialDay: Date
+    let allowedDays: ClosedRange<Date>?
+    let selection: LedgerDayRange?
+    let previousMonthLabel: String
+    let nextMonthLabel: String
+    let onSelect: (Date) -> Void
+    var popover: LedgerPickerPopoverSession? = nil
+    var rangeNavigation: LedgerCalendarRangeNavigation? = nil
+
+    @State private var visibleDay: Date?
+    @State private var yearText: String?
+    @State private var nativeFocused = false
+    @State private var requestedFocus: Date?
+    @FocusState private var focusedDay: Date?
+    @Environment(\.themePalette) private var palette
+    @Environment(\.isEnabled) private var isEnabled
+
+    private let columns = Array(repeating: GridItem(.flexible(minimum: 22), spacing: 2), count: 7)
+    private var bounds: ClosedRange<Date>? { dates.dayBounds(allowedDays) }
+    private var navigationBounds: ClosedRange<Date>? {
+        if let bounds { return bounds }
+        guard rangeNavigation != nil, let first = dates.day("0001-01-01"), let last = dates.day("9999-12-31")
+        else { return nil }
+        return first...last
+    }
+
+    private var activeDay: Date { clampedDay(rangeNavigation?.browsingDay.wrappedValue ?? visibleDay ?? initialDay) }
+
+    var body: some View {
+        let firstFocus = clampedDay(initialDay)
+        let cursor = activeDay
+        if let month = dates.month(containing: cursor, locale: locale) {
+            let dayFormatter = formatter(template: "yMMMMEEEEd")
+            VStack(spacing: 6) {
+                HStack(spacing: 4) {
+                    monthButton(month: month, offset: -1, title: previousMonthLabel)
+                    if let rangeNavigation, let navigationBounds {
+                        pageControls(rangeNavigation, month: month, bounds: navigationBounds)
+                    } else {
+                        Text(formatter(template: "yMMMM").string(from: month.start))
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("ledger-calendar-month")
+                    }
+                    monthButton(month: month, offset: 1, title: nextMonthLabel)
+                }
+                LazyVGrid(columns: columns, spacing: 2) {
+                    ForEach(month.weekdaySymbols.indices, id: \.self) { index in
+                        Text(month.weekdaySymbols[index])
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity)
+                            .accessibilityHidden(true)
+                    }
+                    ForEach(month.days.indices, id: \.self) { index in
+                        if let day = month.days[index] {
+                            dayButton(day, spokenDate: dayFormatter.string(from: day), cursor: cursor)
+                        } else {
+                            Color.clear
+                                .frame(height: 26)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                }
+            }
+            .defaultFocus($focusedDay, firstFocus)
+            .onDisappear {
+                visibleDay = nil
+                requestedFocus = nil
+            }
+            .onChange(of: initialDay) { _, day in
+                visibleDay = clampedDay(day)
+                if focusedDay != nil { requestedFocus = visibleDay }
+            }
+            .background {
+                if let popover {
+                    LedgerCalendarPopoverKeyboard(
+                        session: popover, dateLabel: dayFormatter.string(from: cursor),
+                        focusChanged: { nativeFocused = $0 },
+                        move: { moveFocus(from: activeDay, by: $0) },
+                        select: { onSelect(activeDay) },
+                        isEditingText: { rangeNavigation?.focus.wrappedValue != nil }
+                    )
+                }
+            }
+            .task(id: requestedFocus) {
+                guard let requestedFocus else { return }
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                focusedDay = requestedFocus
+                self.requestedFocus = nil
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func dayButton(_ day: Date, spokenDate: String, cursor: Date) -> some View {
+        let isEndpoint = selection.map { day == $0.start || day == $0.end } ?? false
+        let isInRange = selection.map { ($0.start...$0.end).contains(day) } ?? false
+        let isReferenceDay = dates.calendar.isDate(day, inSameDayAs: referenceDay)
+        let enabled = isEnabled && (bounds?.contains(day) ?? true)
+        let outline = RoundedRectangle(cornerRadius: 5)
+        let focused = popover == nil ? focusedDay == day : nativeFocused && cursor == day
+        let button = Button {
+            if let popover {
+                browse(day)
+                popover.calendar?.takeFocus()
+            }
+            onSelect(day)
+        } label: {
+            Text(dates.calendar.component(.day, from: day), format: .number.locale(locale))
+                .font(.callout.monospacedDigit().weight(isEndpoint || isReferenceDay ? .semibold : .regular))
+                .foregroundStyle(dayTextColor(endpoint: isEndpoint, enabled: enabled))
+                .frame(maxWidth: .infinity, minHeight: 26)
+                .background(isEndpoint && enabled ? palette.primaryFill : isInRange ? palette.selectionFill : .clear,
+                            in: outline)
+                .overlay {
+                    if (isReferenceDay && !isEndpoint && enabled) || focused {
+                        outline.strokeBorder(palette.selectionOutline, lineWidth: focused ? 2 : 1)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .disabled(!enabled)
+        .accessibilityLabel(spokenDate)
+        .accessibilityIdentifier("ledger-calendar-day-" + dates.label(day))
+        .accessibilityAddTraits(isInRange ? .isSelected : [])
+        if popover != nil {
+            button.focusable(false)
+        } else {
+            button
+                .focused($focusedDay, equals: day)
+                .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow], phases: [.down, .repeat]) { press in
+                    guard enabled, press.modifiers.isEmpty else { return .ignored }
+                    let offset: Int
+                    switch press.key {
+                    case .leftArrow: offset = -1
+                    case .rightArrow: offset = 1
+                    case .upArrow: offset = -7
+                    case .downArrow: offset = 7
+                    default: return .ignored
+                    }
+                    moveFocus(from: day, by: offset)
+                    return .handled
+                }
+                .onKeyPress(.return, phases: .down) { press in
+                    guard enabled, press.modifiers.isEmpty else { return .ignored }
+                    onSelect(day)
+                    return .handled
+                }
+        }
+    }
+
+    private func dayTextColor(endpoint: Bool, enabled: Bool) -> Color {
+        if !enabled { return Color(nsColor: .disabledControlTextColor) }
+        return endpoint ? palette.primaryText : .primary
+    }
+
+    private func monthButton(month: LedgerCalendarMonth, offset: Int, title: String) -> some View {
+        let target = adjacentMonth(to: month, offset: offset)
+        return Button {
+            if let target { browse(target) }
+        } label: {
+            Label(title, systemImage: offset < 0 ? "chevron.left" : "chevron.right")
+                .labelStyle(.iconOnly)
+        }
+        .help(title)
+        .accessibilityLabel(title)
+        .disabled(target == nil)
+    }
+
+    private func adjacentMonth(to month: LedgerCalendarMonth, offset: Int) -> Date? {
+        let calendar = dates.calendar
+        guard let date = calendar.date(byAdding: .month, value: offset, to: month.start) else { return nil }
+        let target = clampedDay(date)
+        return calendar.isDate(date, equalTo: target, toGranularity: .month) ? target : nil
+    }
+
+    private func moveFocus(from day: Date, by offset: Int) {
+        guard let moved = dates.calendar.date(byAdding: .day, value: offset, to: day) else { return }
+        let target = clampedDay(moved)
+        guard target != day else { return }
+        browse(target)
+        if popover == nil { requestedFocus = target }
+    }
+
+    private func clampedDay(_ day: Date) -> Date {
+        let normalized = dates.calendar.startOfDay(for: day)
+        guard let navigationBounds else { return normalized }
+        return min(max(normalized, navigationBounds.lowerBound), navigationBounds.upperBound)
+    }
+
+    private func browse(_ day: Date) {
+        if let rangeNavigation {
+            rangeNavigation.browsingDay.wrappedValue = day
+        } else {
+            visibleDay = day
+        }
+    }
+
+    private func pageControls(_ navigation: LedgerCalendarRangeNavigation, month: LedgerCalendarMonth,
+                              bounds: ClosedRange<Date>) -> some View {
+        var calendar = dates.calendar
+        calendar.locale = locale
+        let year = calendar.component(.year, from: month.start)
+        let monthNumber = calendar.component(.month, from: month.start)
+        let yearLabel = navigation.strings.catalog("catalog.calendar.year")
+        let monthLabel = navigation.strings.catalog("catalog.calendar.month")
+        let names = calendar.standaloneMonthSymbols
+        return HStack(spacing: 4) {
+            Picker(monthLabel, selection: Binding(get: { monthNumber }, set: { value in
+                if let day = dates.browsingDay(year: year, month: value, within: bounds) { browse(day) }
+            })) {
+                ForEach(1...12, id: \.self) { value in
+                    Text(names[value - 1])
+                        .tag(value)
+                        .disabled(dates.browsingDay(year: year, month: value, within: bounds) == nil)
+                        .accessibilityIdentifier(navigation.identifier + "-month-" + String(value))
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier(navigation.identifier + "-month")
+
+            TextField(yearLabel, text: Binding(get: { yearText ?? String(year) }, set: { yearText = $0 }))
+                .textFieldStyle(.roundedBorder)
+                .monospacedDigit()
+                .frame(width: 49)
+                .help(yearLabel)
+                .accessibilityIdentifier(navigation.identifier + "-year")
+                .focused(navigation.focus, equals: .year(navigation.endpoint))
+                .onSubmit {
+                    let input = yearText?.trimmingCharacters(in: .whitespacesAndNewlines)
+                        .folding(options: .widthInsensitive, locale: locale) ?? ""
+                    if let targetYear = Int(input),
+                       let day = dates.browsingDay(year: targetYear, month: monthNumber, within: bounds, exactMonth: false) {
+                        browse(day)
+                    }
+                    yearText = nil
+                }
+                .onChange(of: year) { _, _ in yearText = nil }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("ledger-calendar-month")
+    }
+
+    private func formatter(template: String) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = dates.calendar
+        formatter.timeZone = dates.calendar.timeZone
+        formatter.setLocalizedDateFormatFromTemplate(template)
+        return formatter
+    }
+}

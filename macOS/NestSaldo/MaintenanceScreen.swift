@@ -25,19 +25,19 @@ struct MaintenancePageScroll<Content: View>: View {
                 .padding(MainPageLayout.inset)
         }
         .scrollPosition($viewport)
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            max(0, geometry.contentOffset.y + geometry.contentInsets.top)
-        } action: { previous, value in
-            measuredOffset = value
-            // Initial layout and programmatic scrolls must not overwrite a visit.
-            if viewport.isPositionedByUser {
+        .onPixelScroll($viewport) { observation in
+            switch observation {
+            case .user(let value):
+                measuredOffset = value
                 correctedAfterLayout = false
                 offset = value
-            } else if !correctedAfterLayout, abs(previous - offset) < 0.5, abs(value - offset) >= 0.5 {
-                // The lazy stack can correct its estimated size after reaching
-                // the restored point. Reapply once using that updated layout.
-                correctedAfterLayout = true
-                viewport.scrollTo(y: offset)
+            case .layout(let previous, let value):
+                measuredOffset = value
+                if !correctedAfterLayout, abs(previous - offset) < 0.5, abs(value - offset) >= 0.5 {
+                    // A lazy stack can correct its estimated size after restoration.
+                    correctedAfterLayout = true
+                    viewport.scrollTo(y: offset)
+                }
             }
         }
         .onChange(of: offset) { _, value in
@@ -70,284 +70,11 @@ extension AppLocalization {
     }
 }
 
-struct MarketHistoryDestination: Equatable {
-    let target: MarketTarget
-    var range: WealthHistoryRange?
-    var preset = "30d"
-    var source = "all"
-}
-
-@MainActor
-final class MaintenanceNavigation: ObservableObject {
-    enum Tab: String, CaseIterable {
-        case health, instruments, fx
-
-        init(target: MarketTarget) {
-            switch target {
-            case .instrument: self = .instruments
-            case .fx: self = .fx
-            }
-        }
-    }
-
-    enum Severity: String, CaseIterable { case all, blocking, warning, info }
-
-    struct MarketList {
-        var query = ""
-        var scrollOffset: CGFloat = 0
-    }
-
-    struct SnapshotRun {
-        let plan: SnapshotReview
-        var nextChunk = 0
-        var checkedDays = 0
-        var rebuilt = 0
-        var outcome = "running"
-        var stopRequested = false
-        var error: String?
-        var running: Bool { outcome == "running" }
-    }
-
-    @Published var tab = Tab.health
-    @Published var severity = Severity.all
-    @Published var healthQuery = ""
-    @Published var healthScrollOffset: CGFloat = 0
-    @Published var healthDateRange: WealthHistoryRange?
-    @Published var includeRelated = false
-    @Published var instrumentList = MarketList()
-    @Published var fxList = MarketList()
-    @Published var marketTarget: MarketTarget?
-    @Published var marketFocus: MaintenanceIssue?
-    @Published private(set) var marketHistory: MarketHistoryDestination?
-    private(set) var marketHistoryVisit = UUID()
-
-    var visibleMarketHistory: MarketHistoryDestination? {
-        guard let marketHistory, tab == Tab(target: marketHistory.target) else { return nil }
-        return marketHistory
-    }
-
-    func openMarketHistory(_ destination: MarketHistoryDestination?) {
-        marketTarget = nil
-        marketFocus = nil
-        marketHistoryVisit = UUID()
-        marketHistory = destination
-    }
-
-    func updateMarketHistory(_ destination: MarketHistoryDestination, visit: UUID) {
-        guard marketHistoryVisit == visit, marketHistory != destination else { return }
-        marketHistory = destination
-    }
-
-    @Published private(set) var health: MaintenanceHealth?
-    @Published private(set) var catalog: MaintenanceCatalog?
-    @Published private(set) var checkedAt: Date?
-    @Published private(set) var checking = false
-    @Published private(set) var readingCatalog = false
-    @Published private(set) var scanFailed = false
-    @Published private(set) var catalogFailed = false
-    @Published private(set) var stale = true
-    @Published private(set) var job: MarketJob?
-    @Published private(set) var progressUnavailable = false
-    @Published private(set) var readingProgress = false
-    @Published private(set) var cancelFailed = false
-    @Published private(set) var snapshot: SnapshotRun?
-    @Published private(set) var cancelling = false
-    @Published private(set) var showSnapshotProgress = false
-
-    private var paths: LedgerPaths?
-    private var scanRequested = false
-    private var refreshTask: Task<Void, Never>?
-    private var marketTask: Task<Void, Never>?
-    private var marketWatchID = UUID()
-    private var snapshotTask: Task<Void, Never>?
-
-    var active: Bool { job?.running == true || snapshot?.running == true }
-
-    func enter(_ paths: LedgerPaths) {
-        if self.paths != paths {
-            self.paths = paths
-            marketTask?.cancel()
-            marketTask = nil
-            progressUnavailable = false
-            cancelFailed = false
-            health = nil
-            catalog = nil
-            checkedAt = nil
-            job = nil
-            snapshot = nil
-        }
-        refresh(paths)
-        watch(paths)
-    }
-
-    func refresh(_ paths: LedgerPaths) {
-        scanRequested = true
-        stale = true
-        guard refreshTask == nil else { return }
-        refreshTask = Task {
-            while scanRequested {
-                scanRequested = false
-                checking = true
-                readingCatalog = true
-                scanFailed = false
-                catalogFailed = false
-                do {
-                    let result = try await MaintenanceClient.health(paths)
-                    if !scanRequested {
-                        health = result
-                        checkedAt = Date()
-                        stale = false
-                    }
-                } catch { scanFailed = true }
-                checking = false
-                do { catalog = try await MaintenanceClient.catalog(paths) }
-                catch { catalogFailed = true }
-                readingCatalog = false
-            }
-            refreshTask = nil
-        }
-    }
-
-    func watch(_ paths: LedgerPaths) {
-        guard marketTask == nil else { return }
-        let watchID = UUID()
-        marketWatchID = watchID
-        readingProgress = true
-        marketTask = Task { [weak self] in
-            defer {
-                if let self, self.marketWatchID == watchID {
-                    self.marketTask = nil
-                    self.readingProgress = false
-                }
-            }
-            var previousJobID: String?
-            await MarketProgressPolling.run(read: {
-                previousJobID = self?.job?.jobId
-                return try await MaintenanceClient.job(paths)
-            }) { result in
-                guard let self, self.marketWatchID == watchID else { return false }
-                switch result {
-                case let .success(latest):
-                    // A start or stop receipt can arrive while a status read is in flight.
-                    guard self.job?.jobId == previousJobID else { return self.job?.running == true }
-                    if let latest {
-                        self.updateJob(latest, paths: paths)
-                    } else {
-                        if self.job?.running == true { self.refresh(paths) }
-                        self.job = nil
-                        self.cancelFailed = false
-                    }
-                    self.progressUnavailable = false
-                    return self.job?.running == true
-                case .failure:
-                    self.progressUnavailable = true
-                    return true
-                }
-            }
-        }
-    }
-
-    func accept(_ result: MarketStart, paths: LedgerPaths) {
-        if !result.conflict {
-            stale = true
-            showSnapshotProgress = false
-        }
-        updateJob(result.job, paths: paths)
-        if result.job.running { watch(paths) }
-        else { refresh(paths) }
-    }
-
-    private func updateJob(_ latest: MarketJob, paths: LedgerPaths) {
-        if job?.jobId == latest.jobId, (job?.sequence ?? 0) > latest.sequence { return }
-        let finished = job?.running == true && !latest.running
-        if job?.jobId != latest.jobId || !latest.running { cancelFailed = false }
-        job = latest
-        if latest.running { stale = true }
-        if finished { refresh(paths) }
-    }
-
-    func cancelMarket(_ paths: LedgerPaths) {
-        guard let job, job.running, !cancelling else { return }
-        cancelling = true
-        cancelFailed = false
-        Task {
-            defer { cancelling = false }
-            do {
-                if let latest = try await MaintenanceClient.cancel(paths, id: job.jobId) {
-                    updateJob(latest, paths: paths)
-                }
-                watch(paths)
-            } catch {
-                cancelFailed = true
-                watch(paths)
-            }
-        }
-    }
-
-    func startSnapshot(_ paths: LedgerPaths, plan: SnapshotReview) {
-        guard !active, !plan.chunks.isEmpty else { return }
-        snapshot = SnapshotRun(plan: plan)
-        showSnapshotProgress = true
-        runSnapshot(paths)
-    }
-
-    func retrySnapshot(_ paths: LedgerPaths) {
-        guard !active, let snapshot, snapshot.nextChunk < snapshot.plan.chunks.count else { return }
-        runSnapshot(paths)
-    }
-
-    func stopSnapshot() { snapshot?.stopRequested = true }
-
-    private func runSnapshot(_ paths: LedgerPaths) {
-        guard snapshotTask == nil else { return }
-        snapshot?.outcome = "running"
-        snapshot?.stopRequested = false
-        snapshot?.error = nil
-        stale = true
-        snapshotTask = Task {
-            defer {
-                snapshotTask = nil
-                refresh(paths)
-            }
-            while let current = snapshot, current.nextChunk < current.plan.chunks.count {
-                if current.stopRequested {
-                    snapshot?.outcome = "cancelled"
-                    return
-                }
-                do {
-                    let receipt = try await MaintenanceClient.confirmSnapshot(paths, planId: current.plan.planId, chunk: current.nextChunk)
-                    snapshot?.nextChunk += 1
-                    snapshot?.checkedDays = receipt.completedDays
-                    snapshot?.rebuilt += receipt.rebuiltCount
-                    if receipt.done {
-                        snapshot?.outcome = "succeeded"
-                        return
-                    }
-                } catch {
-                    snapshot?.outcome = current.checkedDays == 0 ? "failed" : "partial"
-                    snapshot?.error = maintenanceErrorCode(error)
-                    return
-                }
-            }
-        }
-    }
-}
-
-private func maintenanceErrorCode(_ error: Error) -> String {
-    if let field = error as? LedgerFieldFailure { return field.code }
-    if let failure = error as? LedgerFailure, case let .backend(code) = failure { return code }
-    return "unknown"
-}
-
-private func maintenanceIssueReason(_ issue: MaintenanceIssue) -> String? {
-    if ["missing_agent_price", "missing_agent_fx"].contains(issue.kind) { return "agent_data_required" }
-    return issue.reason ?? issue.code
-}
-
 struct MaintenanceScreen: View {
     let paths: LedgerPaths?
     let strings: AppLocalization
     @ObservedObject var navigation: MaintenanceNavigation
+    @ObservedObject var operations: MaintenanceOperations
     let openMarketSettings: () -> Void
     let openAccount: (String) -> Void
     let openMarketHistory: (MarketTarget, String, WealthHistoryRange?) -> Void
@@ -388,11 +115,11 @@ struct MaintenanceScreen: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .task(id: paths) { navigation.enter(paths) }
+                .task(id: paths) { operations.enter(paths) }
                 .onChange(of: navigation.marketTarget) { _, target in
                     if target == nil { navigation.marketFocus = nil }
                 }
-                .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in navigation.refresh(paths) }
+                .onLedgerInvalidation(paths, scope: .maintenance) { operations.health.refresh(paths) }
                 .sheet(item: $sheet, onDismiss: {
                     let action = pending
                     pending = nil
@@ -425,10 +152,10 @@ struct MaintenanceScreen: View {
         VStack(alignment: .leading, spacing: 12) {
             tabPicker
             healthSummary
-            if navigation.job != nil || navigation.snapshot != nil {
+            if operations.market.job != nil || operations.snapshots.run != nil {
                 progress(paths)
             }
-            if navigation.progressUnavailable && (navigation.job == nil || navigation.showSnapshotProgress) {
+            if operations.market.progressUnavailable && (operations.market.job == nil || operations.showSnapshotProgress) {
                 progressReadError(paths)
             }
             if let notice {
@@ -440,16 +167,16 @@ struct MaintenanceScreen: View {
 
     @ViewBuilder private func marketContent(_ paths: LedgerPaths) -> some View {
         let onSaved = {
-            navigation.refresh(paths)
+            operations.health.refresh(paths)
             onMarketChanged()
         }
         let onReview: (MarketSyncRequest) -> Void = { openReview(.market($0)) }
         if let history = navigation.visibleMarketHistory {
             VStack(alignment: .leading, spacing: 12) {
                 tabPicker
-                if navigation.progressUnavailable { progressReadError(paths) }
+                if operations.market.progressUnavailable { progressReadError(paths) }
                 let visit = navigation.marketHistoryVisit
-                if let catalog = navigation.catalog {
+                if let catalog = operations.health.catalog {
                     MarketQuoteInspector(paths: paths, catalog: catalog, target: history.target, strings: strings,
                                          focus: nil, startsManual: false, initialHistory: history,
                                          onCloseHistory: { navigation.openMarketHistory(nil) },
@@ -459,9 +186,9 @@ struct MaintenanceScreen: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     VStack(spacing: 10) {
-                        if navigation.catalogFailed {
+                        if operations.health.catalogFailed {
                             Label(strings.maintenance("market.failed"), systemImage: "exclamationmark.triangle")
-                            Button(strings.text(.retry)) { navigation.refresh(paths) }
+                            Button(strings.text(.retry)) { operations.health.refresh(paths) }
                         } else {
                             ProgressView(strings.maintenance("market.loading"))
                         }
@@ -474,12 +201,12 @@ struct MaintenanceScreen: View {
         } else {
             let showsFX = navigation.tab == .fx
             let list = showsFX ? $navigation.fxList : $navigation.instrumentList
-            MaintenanceQuotes(catalog: navigation.catalog, loading: navigation.readingCatalog, failed: navigation.catalogFailed,
+            MaintenanceQuotes(catalog: operations.health.catalog, loading: operations.health.readingCatalog, failed: operations.health.catalogFailed,
                               paths: paths, strings: strings, showsFX: showsFX, query: list.query, scrollOffset: list.scrollOffset,
                               selection: $navigation.marketTarget, manualPrefill: navigation.marketFocus,
-                              onRefresh: { navigation.refresh(paths) }, onReview: onReview, onSaved: onSaved) {
+                              onRefresh: { operations.health.refresh(paths) }, onReview: onReview, onSaved: onSaved) {
                 tabPicker
-                if navigation.progressUnavailable { progressReadError(paths) }
+                if operations.market.progressUnavailable { progressReadError(paths) }
             }
             .id(navigation.tab)
         }
@@ -506,14 +233,14 @@ struct MaintenanceScreen: View {
         }
         .accessibilityIdentifier("maintenance-actions")
         PageRefreshButton(title: strings.maintenance("rescan"), id: "maintenance-rescan") {
-            navigation.refresh(paths)
-            navigation.watch(paths)
+            operations.health.refresh(paths)
+            operations.watch(paths)
         }
-        .disabled(navigation.checking)
+        .disabled(operations.health.checking)
     }
 
     private var healthSummary: some View {
-        let report = navigation.health
+        let report = operations.health.report
         let issues = report?.issues ?? []
         let counted = issues.filter { $0.collapsed != true }
         let state = healthState(report)
@@ -524,7 +251,7 @@ struct MaintenanceScreen: View {
                         .font(.headline)
                         .accessibilityIdentifier("maintenance-health-state")
                     Spacer(minLength: 0)
-                    if let checkedAt = navigation.checkedAt {
+                    if let checkedAt = operations.health.checkedAt {
                         Text(strings.maintenance("checkedAt", strings.timestamp(checkedAt)))
                             .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
                     }
@@ -560,9 +287,9 @@ struct MaintenanceScreen: View {
     }
 
     private func healthState(_ report: MaintenanceHealth?) -> (label: String, next: String, tone: ProductTone, symbol: String) {
-        if navigation.scanFailed { return ("scanFailed", "scanFailed.detail", .warning, "exclamationmark.circle") }
-        if navigation.active { return ("workRunning", "workRunning.detail", .neutral, "clock.arrow.circlepath") }
-        if navigation.stale || navigation.checking || report == nil {
+        if operations.health.scanFailed { return ("scanFailed", "scanFailed.detail", .warning, "exclamationmark.circle") }
+        if operations.active { return ("workRunning", "workRunning.detail", .neutral, "clock.arrow.circlepath") }
+        if operations.health.stale || operations.health.checking || report == nil {
             return ("checking", "checking.detail", .neutral, "arrow.trianglehead.clockwise")
         }
         if let report, !report.healthy {
@@ -626,7 +353,7 @@ struct MaintenanceScreen: View {
                                   options: MaintenanceNavigation.Severity.allCases, accessibilityID: "maintenance-severity") {
                         strings.maintenance("severity." + $0.rawValue)
                     }
-                    if navigation.health?.issues?.contains(where: { $0.collapsed == true }) == true {
+                    if operations.health.report?.issues?.contains(where: { $0.collapsed == true }) == true {
                         Toggle(strings.maintenance("showRelated"), isOn: $navigation.includeRelated)
                             .toggleStyle(.checkbox)
                             .accessibilityIdentifier("maintenance-show-related")
@@ -646,12 +373,12 @@ struct MaintenanceScreen: View {
     }
 
     @ViewBuilder private func emptyIssues(_ paths: LedgerPaths) -> some View {
-        if navigation.scanFailed {
+        if operations.health.scanFailed {
             ProductStateView(title: strings.maintenance("scanFailed"), symbol: "exclamationmark.triangle",
                              detail: strings.maintenance("scanFailed.detail"), titleID: "maintenance-scan-error") {
-                Button(strings.text(.retry)) { navigation.refresh(paths) }
+                Button(strings.text(.retry)) { operations.health.refresh(paths) }
             }
-        } else if navigation.checking && navigation.health == nil {
+        } else if operations.health.checking && operations.health.report == nil {
             ProgressView(strings.maintenance("checking")).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             let filtered = navigation.severity != .all || !navigation.healthQuery.isEmpty || navigation.healthDateRange != nil
@@ -669,7 +396,7 @@ struct MaintenanceScreen: View {
 
     private var issueSections: [IssueGroup] {
         let terms = navigation.healthQuery.split(whereSeparator: \.isWhitespace)
-        let issues = navigation.health?.issues ?? []
+        let issues = operations.health.report?.issues ?? []
         let visible = issues.filter { issue in
             guard navigation.includeRelated || issue.collapsed != true,
                   navigation.severity == .all || navigation.severity.rawValue == issue.severity else { return false }
@@ -838,17 +565,17 @@ struct MaintenanceScreen: View {
     }
 
     private func reviewSheet(_ paths: LedgerPaths, kind: ReviewKind) -> some View {
-        MaintenanceReviewSheet(paths: paths, strings: strings, markets: navigation.catalog,
-                               findings: navigation.stale ? [] : (navigation.health?.issues ?? []),
+        MaintenanceReviewSheet(paths: paths, strings: strings, markets: operations.health.catalog,
+                               findings: operations.health.stale ? [] : (operations.health.report?.issues ?? []),
                                marketRequest: { if case let .market(request) = kind { return request }; return nil }(),
                                snapshotRange: { if case let .snapshot(start, end) = kind { return (start, end) }; return nil }(),
-                               active: navigation.active, onClose: { sheet = nil },
+                               active: operations.active, onClose: { sheet = nil },
                                onMarket: { result in
-                                   navigation.accept(result, paths: paths)
+                                   operations.accept(result, paths: paths)
                                    if result.conflict { notice = strings.maintenance("jobConflict") }
                                    afterClosing(showHealthProgress)
                                }, onSnapshot: { plan in
-                                   navigation.startSnapshot(paths, plan: plan)
+                                   operations.startSnapshot(paths, plan: plan)
                                    afterClosing(showHealthProgress)
                                })
     }
@@ -873,21 +600,21 @@ struct MaintenanceScreen: View {
     }
 
     @ViewBuilder private func progress(_ paths: LedgerPaths) -> some View {
-        if let snapshot = navigation.snapshot, navigation.showSnapshotProgress || navigation.job == nil {
+        if let snapshot = operations.snapshots.run, operations.showSnapshotProgress || operations.market.job == nil {
             snapshotProgress(snapshot, paths: paths)
-        } else if let job = navigation.job {
+        } else if let job = operations.market.job {
             marketProgress(job, paths: paths)
         }
     }
 
-    private func snapshotProgress(_ snapshot: MaintenanceNavigation.SnapshotRun, paths: LedgerPaths) -> some View {
+    private func snapshotProgress(_ snapshot: SnapshotRunController.Run, paths: LedgerPaths) -> some View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     jobBadge(snapshot.outcome, title: "snapshotWork")
                     Spacer()
                     if snapshot.running {
-                        Button(strings.maintenance("stopAfterBatch")) { navigation.stopSnapshot() }
+                        Button(strings.maintenance("stopAfterBatch")) { operations.snapshots.stopAfterChunk() }
                             .disabled(snapshot.stopRequested)
                             .accessibilityIdentifier("maintenance-stop-snapshot")
                     } else if ["cancelled", "failed", "partial"].contains(snapshot.outcome) {
@@ -895,7 +622,7 @@ struct MaintenanceScreen: View {
                             if ["conflict", "not_found", "expired_market_data_review", "stale_market_data_review"].contains(snapshot.error ?? "") {
                                 openReview(.snapshot(snapshot.plan.startDate, snapshot.plan.endDate))
                             } else {
-                                navigation.retrySnapshot(paths)
+                                operations.retrySnapshot(paths)
                             }
                         }
                         .accessibilityIdentifier("maintenance-retry-snapshot")
@@ -922,8 +649,8 @@ struct MaintenanceScreen: View {
                     jobBadge(job.waitingForValuation ? "valuationPending" : job.outcome, title: title)
                     Spacer()
                     if job.running {
-                        Button(strings.maintenance("stop")) { navigation.cancelMarket(paths) }
-                            .disabled(navigation.cancelling)
+                        Button(strings.maintenance("stop")) { operations.cancelMarket(paths) }
+                            .disabled(operations.market.cancelling)
                             .accessibilityIdentifier("maintenance-cancel-job")
                     } else if !job.waitingForValuation && ["partial", "failed", "cancelled"].contains(job.outcome) {
                         Button(strings.text(.retry)) { openReview(.market(job.scope)) }
@@ -946,8 +673,8 @@ struct MaintenanceScreen: View {
                 if let next = job.nextEligibilityAt {
                     Text(strings.maintenance("rateNext", strings.accountDate(next))).font(.caption).foregroundStyle(.secondary)
                 }
-                if navigation.progressUnavailable { progressReadError(paths) }
-                if navigation.cancelFailed {
+                if operations.market.progressUnavailable { progressReadError(paths) }
+                if operations.market.cancelFailed {
                     Label(strings.maintenance("cancelFailed"), systemImage: "exclamationmark.circle")
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -963,7 +690,7 @@ struct MaintenanceScreen: View {
                     Button(strings.maintenance("workDetails")) { showWork = true }
                         .accessibilityIdentifier("maintenance-work-details")
                         .popover(isPresented: $showWork) {
-                            MarketWorkDetails(strings: strings, catalog: navigation.catalog, items: items, blockers: reasons)
+                            MarketWorkDetails(strings: strings, catalog: operations.health.catalog, items: items, blockers: reasons)
                         }
                 }
             }
@@ -975,8 +702,8 @@ struct MaintenanceScreen: View {
         HStack {
             Label(strings.maintenance("progressReadFailed"), systemImage: "exclamationmark.circle")
                 .foregroundStyle(.secondary)
-            Button(strings.maintenance("progressUnavailable")) { navigation.watch(paths) }
-                .disabled(navigation.readingProgress)
+            Button(strings.maintenance("progressUnavailable")) { operations.watch(paths) }
+                .disabled(operations.market.readingProgress)
                 .accessibilityIdentifier("maintenance-retry-progress")
         }
         .font(.caption)
@@ -988,321 +715,5 @@ struct MaintenanceScreen: View {
         return StatusBadge(label: strings.maintenance(title) + " · " + name,
                            symbol: outcome == "succeeded" ? "checkmark.circle" : "clock.arrow.circlepath", tone: tone)
             .font(.callout.weight(.semibold))
-    }
-}
-
-private struct MaintenanceReviewSheet: View {
-    let paths: LedgerPaths
-    let strings: AppLocalization
-    let markets: MaintenanceCatalog?
-    let findings: [MaintenanceIssue]
-    let marketRequest: MarketSyncRequest?
-    let snapshotRange: (start: String, end: String)?
-    let active: Bool
-    let onClose: () -> Void
-    let onMarket: (MarketStart) -> Void
-    let onSnapshot: (SnapshotReview) -> Void
-
-    @State private var market: MarketReview?
-    @State private var snapshot: SnapshotReview?
-    @State private var confirmed = false
-    @State private var loading = true
-    @State private var confirming = false
-    @State private var errorCode: String?
-    @State private var refresh = 0
-
-    private var canExecute: Bool {
-        guard !loading, !confirming, errorCode == nil, !active else { return false }
-        if let market {
-            return market.reviewId != nil && (market.estimatedRequestCount > 0 || market.snapshotWorkEstimate > 0)
-        }
-        return snapshot?.chunks.isEmpty == false
-    }
-
-    var body: some View {
-        let title = if snapshotRange != nil { "reviewSnapshots" }
-            else if marketRequest?.latestOnly == true { "reviewTitle" }
-            else { "reviewRepairTitle" }
-        VStack(alignment: .leading, spacing: 14) {
-            PageHeader(title: strings.maintenance(title)) {}
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    if loading {
-                        ProgressView(strings.maintenance("preparing"))
-                            .accessibilityIdentifier("maintenance-review-loading")
-                    } else if let market {
-                        marketPlan(market)
-                    } else if let snapshot {
-                        snapshotPlan(snapshot)
-                    }
-                    if let errorCode {
-                        StatusBadge(label: strings.maintenanceLabel("error", errorCode, fallback: "reviewFailed"),
-                                    symbol: "exclamationmark.circle", tone: .warning)
-                            .accessibilityIdentifier("maintenance-review-error")
-                    }
-                    if active {
-                        Text(strings.maintenance("jobConflict"))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 3)
-            }
-            .frame(minHeight: 100, idealHeight: 320, maxHeight: 390)
-            .accessibilityIdentifier("maintenance-review-content")
-            Divider()
-            HStack {
-                if errorCode != nil {
-                    Button(strings.maintenance("reviewAgain")) { refresh += 1 }
-                        .disabled(loading || confirming)
-                        .accessibilityIdentifier("maintenance-review-again")
-                }
-                Spacer()
-                Button(strings.catalog("catalog.cancel"), role: .cancel, action: onClose)
-                    .disabled(confirming)
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("maintenance-review-cancel")
-                Button(strings.maintenance("runPlan"), action: confirm)
-                    .disabled(!canExecute)
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("maintenance-confirm-plan")
-            }
-            .controlSize(.regular)
-        }
-        .padding(18)
-        .frame(minWidth: 350, idealWidth: 530, maxWidth: 530)
-        .interactiveDismissDisabled(confirming)
-        .task(id: refresh) { await prepare() }
-        .onDisappear {
-            guard !confirmed, let snapshot else { return }
-            Task { try? await MaintenanceClient.discardSnapshot(paths, planId: snapshot.planId) }
-        }
-    }
-
-    private func marketPlan(_ plan: MarketReview) -> some View {
-        let blockers = planBlockers(plan)
-        return VStack(alignment: .leading, spacing: 9) {
-            if plan.estimatedRequestCount == 0 && plan.snapshotWorkEstimate == 0 {
-                StatusBadge(label: strings.maintenance(blockers.isEmpty ? "noWork" : "blocked"),
-                            symbol: blockers.isEmpty ? "info.circle" : "exclamationmark.circle",
-                            tone: blockers.isEmpty ? .neutral : .warning)
-                    .accessibilityIdentifier("maintenance-plan-blocked")
-            } else if !blockers.isEmpty {
-                StatusBadge(label: strings.maintenance("partialPlan"), symbol: "info.circle", tone: .warning)
-                    .accessibilityIdentifier("maintenance-plan-partial")
-            }
-            LabeledContent(strings.maintenance("plannedRequests"), value: strings.count(plan.estimatedRequestCount))
-            LabeledContent(strings.maintenance("plannedSnapshotDays"), value: strings.count(plan.snapshotWorkEstimate))
-            if let expiry = plan.expiresAt {
-                Text(strings.maintenance("reviewExpiry", strings.accountDate(expiry))).font(.caption).foregroundStyle(.secondary)
-            }
-            MarketWorkList(strings: strings, catalog: markets, items: plan.items ?? [], blockers: blockers)
-        }
-    }
-
-    private func planBlockers(_ plan: MarketReview) -> [MarketBlocker] {
-        var blockers = plan.unresolved ?? []
-        guard plan.scope.latestOnly != true else { return blockers }
-        var known = Set(blockers.map(\.targetKey))
-        for issue in findings where issue.collapsed != true && issue.severity == "blocking" && !issue.executable {
-            guard issueInScope(issue, plan.scope), known.insert(issue.targetKey).inserted else { continue }
-            blockers.append(MarketBlocker(targetKey: issue.targetKey, code: issue.code ?? issue.kind,
-                                          reason: maintenanceIssueReason(issue) ?? issue.kind, label: issue.label,
-                                          startDate: issue.rangeStart, endDate: issue.rangeEnd))
-        }
-        return blockers
-    }
-
-    private func issueInScope(_ issue: MaintenanceIssue, _ scope: MarketSyncRequest) -> Bool {
-        switch scope.scope {
-        case "instrument": issue.instrumentId != nil && issue.instrumentId == scope.instrumentId
-        case "fx":
-            issue.currencyA != nil && issue.currencyB != nil &&
-                Set([issue.currencyA, issue.currencyB]) == Set([scope.currencyA, scope.currencyB])
-        case "repair_all": true
-        default: false
-        }
-    }
-
-    private func snapshotPlan(_ plan: SnapshotReview) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            if let dates = strings.maintenanceRange(plan.startDate, plan.endDate) {
-                LabeledContent(strings.maintenance("affectedDates"), value: dates)
-            }
-            LabeledContent(strings.maintenance("plannedSnapshotDays"), value: strings.count(plan.dayCount))
-            LabeledContent(strings.maintenance("batchCount"), value: strings.count(plan.chunks.count))
-            Text(strings.maintenance("snapshotLocal")).foregroundStyle(.secondary)
-            Text(strings.maintenance("snapshotRescan")).foregroundStyle(.secondary)
-        }
-    }
-
-    private func prepare() async {
-        loading = true
-        errorCode = nil
-        market = nil
-        if let snapshot {
-            try? await MaintenanceClient.discardSnapshot(paths, planId: snapshot.planId)
-        }
-        snapshot = nil
-        defer { loading = false }
-        do {
-            if let marketRequest {
-                let result = try await MaintenanceClient.review(paths, marketRequest)
-                if !Task.isCancelled { market = result }
-            } else if let range = snapshotRange {
-                let result = try await MaintenanceClient.reviewSnapshot(paths, start: range.start, end: range.end)
-                if Task.isCancelled { try? await MaintenanceClient.discardSnapshot(paths, planId: result.planId) }
-                else { snapshot = result }
-            }
-        } catch {
-            guard !Task.isCancelled else { return }
-            errorCode = maintenanceErrorCode(error)
-        }
-    }
-
-    private func confirm() {
-        guard canExecute else { return }
-        if let snapshot {
-            confirmed = true
-            onSnapshot(snapshot)
-        } else if let market {
-            confirming = true
-            Task {
-                defer { confirming = false }
-                do {
-                    let result = try await MaintenanceClient.confirm(paths, market)
-                    confirmed = true
-                    onMarket(result)
-                } catch { errorCode = maintenanceErrorCode(error) }
-            }
-        }
-    }
-}
-
-struct MarketWorkDetails: View {
-    let strings: AppLocalization
-    let catalog: MaintenanceCatalog?
-    let items: [MarketWork]
-    let blockers: [MarketBlocker]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(strings.maintenance("jobDetailsTitle")).font(.headline)
-            Divider()
-            let list = MarketWorkList(strings: strings, catalog: catalog, items: items, blockers: blockers,
-                                      measuresAllRows: true)
-            if items.count + blockers.count > 4 {
-                ScrollView { list.padding(.trailing, 8) }
-                    .frame(height: 264)
-                    .accessibilityIdentifier("maintenance-work-scroll")
-            } else {
-                list.fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(16)
-        .frame(width: 390)
-        .background(.background, in: .rect(cornerRadius: 20))
-    }
-}
-
-private struct MarketWorkList: View {
-    let strings: AppLocalization
-    let catalog: MaintenanceCatalog?
-    let items: [MarketWork]
-    let blockers: [MarketBlocker]
-    var measuresAllRows = false
-
-    var body: some View {
-        if measuresAllRows {
-            // Measure both groups before scrolling so differently sized rows keep their positions.
-            VStack(alignment: .leading, spacing: 0) { rows }
-        } else {
-            LazyVStack(alignment: .leading, spacing: 0) { rows }
-        }
-    }
-
-    @ViewBuilder private var rows: some View {
-        if !blockers.isEmpty {
-            heading("jobIssues")
-            ForEach(blockers.indices, id: \.self) { index in
-                let blocker = blockers[index]
-                row(title: blocker.label.flatMap { $0.isEmpty ? nil : $0 } ?? targetName(blocker.targetKey),
-                    dates: strings.maintenanceRange(blocker.startDate, blocker.endDate),
-                    detail: strings.maintenanceLabel("reason", blocker.reason),
-                    status: nil, symbol: "exclamationmark.circle", tone: .warning)
-                    .accessibilityIdentifier("maintenance-work-issue-\(index)")
-            }
-        }
-        if !items.isEmpty {
-            heading("jobItems").padding(.top, blockers.isEmpty ? 0 : 10)
-            ForEach(items.indices, id: \.self) { index in
-                let item = items[index]
-                let success = ["fetched", "rebuilt"].contains(item.status)
-                let warning = ["failed", "blocked", "rate_limited"].contains(item.status)
-                row(title: item.label.flatMap { $0.isEmpty ? nil : $0 } ?? targetName(item.targetKey),
-                    dates: strings.maintenanceRange(item.startDate, item.endDate),
-                    detail: item.detail.flatMap(itemExplanation),
-                    status: strings.maintenanceLabel("item", item.status, fallback: "workItem"),
-                    symbol: success ? "checkmark.circle" : warning ? "exclamationmark.circle" : "circle",
-                    tone: success ? .success : warning ? .warning : .neutral)
-                    .accessibilityIdentifier("maintenance-work-item-\(index)")
-            }
-        }
-    }
-
-    private func heading(_ key: String) -> some View {
-        Text(strings.maintenance(key)).font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
-            .padding(.bottom, 4)
-    }
-
-    private func row(title: String, dates: String?, detail: String?, status: String?,
-                     symbol: String, tone: ProductTone) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                if status == nil {
-                    Image(systemName: symbol).foregroundStyle(.orange).accessibilityHidden(true)
-                }
-                Text(title).font(.callout.weight(.semibold))
-                Spacer(minLength: 8)
-                if let status {
-                    StatusBadge(label: status, symbol: symbol, tone: tone).font(.caption)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-            }
-            if let dates {
-                Text(strings.maintenance("jobDates", dates)).monospacedDigit()
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            if let detail {
-                Text(detail).font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.vertical, 7)
-        .overlay(alignment: .bottom) { Divider().accessibilityHidden(true) }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func itemExplanation(_ code: String) -> String? {
-        for family in ["reason", "error"] {
-            let key = "catalog.maintenance." + family + "." + code
-            let value = strings.catalog(key)
-            if value != key { return value }
-        }
-        return nil
-    }
-
-    private func targetName(_ key: String) -> String {
-        if let match = items.first(where: { $0.targetKey == key })?.label, !match.isEmpty { return match }
-        if let instrument = catalog?.instruments.first(where: { "instrument:" + $0.id == key }) { return instrument.name }
-        if let pair = catalog?.fxPairs.first(where: {
-            let code = $0.currencyA + ":" + $0.currencyB
-            let slash = $0.currencyA + "/" + $0.currencyB
-            return [code, slash, "fx:" + code, "fx:" + slash].contains(key)
-        }) { return pair.currencyA + " / " + pair.currencyB }
-        if key == "snapshots" { return strings.maintenance("snapshotWork") }
-        return strings.maintenance("workItem")
     }
 }

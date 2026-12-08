@@ -90,13 +90,14 @@ struct LedgerPostingEditor: View {
     let options: LedgerFormContext
     let request: LedgerPostingRequest
     let strings: AppLocalization
+    var timePresentation: LedgerLocalTimeField.Presentation = .segments
     let didSave: (String) -> Void
 
     var body: some View {
         switch request.action {
         case .ledger(let kind):
             LedgerEntryEditor(paths: paths, options: options, accountID: request.accountID,
-                              accountAction: kind, strings: strings, didSave: didSave)
+                              accountAction: kind, strings: strings, timePresentation: timePresentation, didSave: didSave)
         case .investment(let operation):
             InvestmentEntryEditor(paths: paths, options: options, accountID: request.accountID,
                                   instrumentID: request.instrumentID, accountAction: operation,
@@ -115,6 +116,7 @@ struct LedgerEntryEditor: View {
     let didSave: (String) -> Void
     let reconciliation: ReconciliationAdjustment.Link?
     private let clock: () -> Date
+    private let timePresentation: LedgerLocalTimeField.Presentation
 
     enum TransferDirection: String, CaseIterable {
         case outgoing, incoming
@@ -226,7 +228,6 @@ struct LedgerEntryEditor: View {
         case kind, direction, account, peer, currency, peerCurrency, amount, received, fee, reason, date, time, note
     }
 
-    private enum Work: Equatable { case preview, confirm }
 
     private struct Issue: Equatable {
         let field: Field?
@@ -256,15 +257,18 @@ struct LedgerEntryEditor: View {
     @FocusState private var feeFocused: Bool
     @FocusState private var confirmFocused: Bool
     @AccessibilityFocusState private var issueFocused: Bool
+    @State private var lifecycle = LedgerPlanLifecycle<LedgerPlan>()
+    private var plan: LedgerPlan? { lifecycle.plan }
+    private var work: LedgerPlanLifecycle<LedgerPlan>.Work? { lifecycle.work }
+    private var confirmationUncertain: Bool { lifecycle.confirmationUncertain }
+
     @State private var draft: Draft
-    @State private var plan: LedgerPlan?
-    @State private var work: Work?
     @State private var issue: Issue?
-    @State private var confirmationUncertain = false
 
     init(paths: LedgerPaths, options: LedgerFormContext, accountID: String? = nil, suggestedKind: String? = nil,
          intent: LedgerEntryIntent = .record, accountAction: Kind? = nil, strings: AppLocalization,
          reconciliation: ReconciliationAdjustment.Link? = nil,
+         timePresentation: LedgerLocalTimeField.Presentation = .segments,
          clock: @escaping () -> Date = Date.init, didSave: @escaping (String) -> Void) {
         self.paths = paths
         self.options = options
@@ -280,6 +284,7 @@ struct LedgerEntryEditor: View {
         self.didSave = didSave
         self.reconciliation = reconciliation
         self.clock = clock
+        self.timePresentation = timePresentation
 
         let suggested = suggestedKind.flatMap { Kind.from(command: $0, reason: nil, account: context) }
         let kind = explicitKind ?? sourceKind ?? suggested ?? .moneyIn
@@ -401,32 +406,15 @@ struct LedgerEntryEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            Text(plan == nil ? title : strings.ledger("entry.previewTitle"))
-                .font(.title2.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-            Divider()
-            ScrollViewReader { proxy in
-                ScrollView {
-                    if let plan {
-                        review(plan.preview)
-                    } else {
-                        form
-                    }
-                }
-                .frame(maxHeight: 440)
-                .disabled(work != nil)
-                .onChange(of: issue) { _, value in
-                    if let field = value?.field { proxy.scrollTo(field, anchor: .center) }
-                }
-            }
+        EditorSheet(title: plan == nil ? title : strings.reviewAction(.title),
+                    issueField: issue?.field, busy: work != nil, dismissLocked: work != nil || confirmationUncertain,
+                    preferredWidth: 500, scrollHeight: 440) {
+            if let plan { review(plan.preview) } else { form }
+        } banner: {
             issueLabel(for: nil)
-            Divider()
+        } footer: {
             footer
         }
-        .padding(20)
-        .frame(minWidth: 390, idealWidth: 500, maxWidth: 550)
-        .interactiveDismissDisabled(work != nil || confirmationUncertain)
         .onChange(of: draft) { _, _ in
             if work == nil { issue = nil }
         }
@@ -625,7 +613,8 @@ struct LedgerEntryEditor: View {
                                 draft.time = time
                                 draft.exactTime = nil
                             }
-                        ), precision: .second, strings: strings, accessibilityID: "ledger-entry-time")
+                        ), precision: .second, strings: strings, accessibilityID: "ledger-entry-time",
+                           presentation: timePresentation)
                         .focused($focused, equals: .time)
                     }
                     HStack {
@@ -698,43 +687,14 @@ struct LedgerEntryEditor: View {
 
     @ViewBuilder private func issueLabel(for field: Field?) -> some View {
         if let issue, issue.field == field {
-            Label(issue.message, systemImage: "exclamationmark.circle")
-                .font(.callout)
-                .foregroundStyle(.red)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("ledger-entry-error")
-                .accessibilityFocused($issueFocused)
+            FormIssueBanner(message: issue.message, id: "ledger-entry-error", focus: $issueFocused)
         }
     }
 
     private var footer: some View {
-        HStack {
-            Button(strings.catalog("catalog.cancel")) { cancel() }
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("ledger-entry-cancel")
-                .disabled(work != nil || confirmationUncertain)
-            if plan != nil && !confirmationUncertain {
-                Button(strings.ledger("entry.edit"), action: back)
-                    .accessibilityIdentifier("ledger-entry-back")
-                    .disabled(work != nil)
-            }
-            Spacer()
-            if work != nil { ProgressView().controlSize(.small) }
-            if plan != nil {
-                Button(strings.ledger(confirmationUncertain ? "entry.retryConfirm" : "entry.confirm"), action: confirm)
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .focused($confirmFocused)
-                    .accessibilityIdentifier("ledger-entry-confirm")
-                    .disabled(work != nil)
-            } else {
-                Button(strings.ledger("entry.preview"), action: preview)
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("ledger-entry-preview")
-                    .disabled(work != nil || allowedKinds.isEmpty)
-            }
-        }
+        ReviewFooter(strings: strings, id: "ledger-entry", reviewing: plan != nil, busy: work != nil,
+                     uncertain: confirmationUncertain, canPreview: !allowedKinds.isEmpty, confirmationFocus: $confirmFocused,
+                     cancel: cancel, edit: back, preview: preview, confirm: confirm)
     }
 
     private func review(_ preview: LedgerPreview) -> some View {
@@ -1069,40 +1029,36 @@ struct LedgerEntryEditor: View {
             command.reconciliationLink = reconciliation
             command.reason = "reconciliation"
         }
-        work = .preview
+        guard lifecycle.beginPreview() else { return }
         Task { @MainActor in
-            defer { work = nil }
             do {
-                plan = try await LedgerClient.preview(paths, operation: reconciliation == nil ? intent.operation : "record_reconciliation",
+                let review = try await LedgerClient.preview(paths, operation: reconciliation == nil ? intent.operation : "record_reconciliation",
                                                       activityID: intent.original?.id, command: command)
+                lifecycle.finishPreview(review)
             } catch {
+                lifecycle.finishPreview(nil)
                 showPreviewError(error)
             }
         }
     }
 
     private func confirm() {
-        guard work == nil, let plan else { return }
-        work = .confirm
+        guard let plan = lifecycle.beginConfirmation() else { return }
         issue = nil
         Task { @MainActor in
-            defer { work = nil }
             do {
                 let receipt = try await LedgerClient.confirm(paths, planID: plan.planId)
-                self.plan = nil
+                lifecycle.finishConfirmation()
                 didSave(receipt.activity.id)
                 dismiss()
             } catch {
-                if !confirmationUncertain && failureCode(error) == "stale_preview" {
-                    self.plan = nil
+                let stale = failureCode(error) == "stale_preview"
+                let recovered = lifecycle.rejectConfirmation(definitively: stale || error is LedgerFieldFailure)
+                if recovered {
                     discard(plan)
-                    show("entry.stale")
-                } else if !confirmationUncertain && error is LedgerFieldFailure {
-                    self.plan = nil
-                    discard(plan)
-                    showPreviewError(error)
+                    if stale { show("entry.stale") }
+                    else { showPreviewError(error) }
                 } else {
-                    confirmationUncertain = true
                     show("entry.confirmError")
                 }
             }
@@ -1159,8 +1115,7 @@ struct LedgerEntryEditor: View {
     }
 
     private func back() {
-        guard work == nil, !confirmationUncertain, let plan else { return }
-        self.plan = nil
+        guard let plan = lifecycle.abandon() else { return }
         issue = nil
         discard(plan)
     }

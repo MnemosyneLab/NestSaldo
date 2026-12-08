@@ -65,11 +65,12 @@ final class LocalizationTests: XCTestCase {
 
     @MainActor
     func testBundleIncludesImportedBrandAssets() throws {
-        let icon = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String)
-        let root = try XCTUnwrap(Bundle.main.resourceURL)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(icon).path))
+        let iconName = Bundle.main.object(forInfoDictionaryKey: "CFBundleIconName") as? String
+        let iconFile = Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String
+        XCTAssertEqual(iconName ?? iconFile.map { ($0 as NSString).deletingPathExtension }, "AppIcon")
+        XCTAssertNotNil(Bundle.main.url(forResource: "Assets", withExtension: "car"))
         XCTAssertNotNil(NSImage(named: "BrandMark"))
-        XCTAssertNotNil(NSImage(named: "BrandWordmark"))
+        XCTAssertNotNil(NSImage(named: "BrandAppIcon"))
     }
 
     @MainActor

@@ -450,7 +450,7 @@ struct AccountProductSheet: View {
     }
 
     @ViewBuilder private func reviewed(_ review: Review) -> some View {
-        Text(strings.ledger("entry.previewTitle")).font(.headline).accessibilityIdentifier("account-product-review")
+        Text(strings.reviewAction(.title)).font(.headline).accessibilityIdentifier("account-product-review")
         switch review {
         case .operation(_, let preview):
             Text(strings.civilDate(preview.localDate)).foregroundStyle(.secondary)
@@ -505,11 +505,11 @@ struct AccountProductSheet: View {
             Spacer()
             if busy { ProgressView().controlSize(.small) }
             if let review {
-                Button(strings.ledger(uncertain ? "entry.retryConfirm" : "entry.confirm")) { confirm(review) }
+                Button(strings.reviewAction(uncertain ? .retryConfirm : .confirm)) { confirm(review) }
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(busy)
                     .accessibilityIdentifier("account-product-confirm")
             } else if selectedID == nil || action != nil {
-                Button(strings.ledger("entry.preview"), action: preview)
+                Button(strings.reviewAction(.preview), action: preview)
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(busy)
                     .accessibilityIdentifier("account-product-preview")
             } else if let selectedID, detail == nil && !busy {
@@ -547,13 +547,13 @@ struct AccountProductSheet: View {
         }
     }
 
-    private func localized(_ exact: String?) -> String { AccountService.draft(exact, strings: strings) }
+    private func localized(_ exact: String?) -> String { AccountService.decimalCodec(strings: strings).draft(exact) }
 
-    private var terms: ProductTerms {
+    private func terms() throws -> ProductTerms {
         let rate = draft.interestMode.hasPrefix("simple_")
-        let editableRate = rate ? number(draft.annualRate, maximum: 8) : nil
+        let editableRate = rate ? try number(draft.annualRate, maximum: 8) : nil
         let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return ProductTerms(kind: draft.kind, name: name.isEmpty && draft.kind == "term_deposit"
+        return try ProductTerms(kind: draft.kind, name: name.isEmpty && draft.kind == "term_deposit"
             ? strings.product("kind.term_deposit") : name, startOn: draft.startOn, interestMode: draft.interestMode,
             shortName: draft.shortName, note: draft.note, maturityOn: draft.maturityOn,
             annualRate: rate && editableRate == nil ? draft.originalRate : nil, annualRatePercent: editableRate,
@@ -561,17 +561,17 @@ struct AccountProductSheet: View {
             interestPaidThroughOn: draft.paidThroughOn)
     }
 
-    private var policy: ProductPolicy {
+    private func policy() throws -> ProductPolicy {
         var value = draft.policy
         if draft.kind == "term_deposit" && !["unknown", "excluded"].contains(value.accessKind) {
             value.accessKind = "on_date"
             value.unlockOn = draft.maturityOn
         }
         if ["unknown", "excluded"].contains(value.accessKind) { value.unlockOn = nil }
-        value.normalExitFee = number(value.normalExitFee)
-        value.earlyFee = number(value.earlyFee)
-        value.earlyGrossAmount = value.earlyAmountMode == "fixed_gross" ? number(value.earlyGrossAmount) : nil
+        value.normalExitFee = try number(value.normalExitFee)
         if value.earlyKind == "allowed" {
+            value.earlyFee = try number(value.earlyFee)
+            value.earlyGrossAmount = value.earlyAmountMode == "fixed_gross" ? try number(value.earlyGrossAmount) : nil
             value.earlyDayBasis = value.earlyDayBasis ?? "calendar"
             value.earlyAmountMode = value.earlyAmountMode ?? "current_value"
         } else {
@@ -584,12 +584,12 @@ struct AccountProductSheet: View {
         return value
     }
 
-    private func number(_ entry: String?, maximum: Int = 4) -> String? {
+    private func number(_ entry: String?, maximum: Int = 4) throws -> String? {
         guard let entry, !entry.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-        return AccountService.decimal(entry, maximum: maximum, strings: strings)
+        return try AccountService.decimalCodec(maximum: maximum, strings: strings).parse(entry).get()
     }
 
-    private func command() -> ProductCommand? {
+    private func command() throws -> ProductCommand? {
         let calendar = options.calendar
         let when = draft.transactionAt.flatMap { calendar?.label($0) }
         let time = draft.transactionAt.flatMap { calendar?.localTime(at: $0).wireValue }
@@ -597,12 +597,12 @@ struct AccountProductSheet: View {
             switch action {
             case .settle:
                 let deposit = product.kind == "term_deposit"
-                return ProductCommand(kind: "settle", settle: .init(productId: product.id,
+                return try ProductCommand(kind: "settle", settle: .init(productId: product.id,
                     returnedPrincipal: deposit ? number(draft.amount) : nil, interest: deposit ? number(draft.interest) : nil,
                     grossProceeds: deposit ? nil : number(draft.amount), fee: number(draft.fee),
                     effectiveLocalDate: when, effectiveLocalTime: time))
             case .interest:
-                return ProductCommand(kind: "receive_interest", receiveInterest: .init(productId: product.id,
+                return try ProductCommand(kind: "receive_interest", receiveInterest: .init(productId: product.id,
                     amount: number(draft.amount) ?? "", interestPaidThroughOn: draft.paidThroughOn,
                     remainingInterest: number(draft.interest), effectiveLocalDate: when, effectiveLocalTime: time))
             case .undo:
@@ -610,43 +610,49 @@ struct AccountProductSheet: View {
             default: return nil
             }
         }
-        let principal = number(draft.principal) ?? ""
+        let principal = try number(draft.principal) ?? ""
         if draft.method == "record_existing" {
             let fallback = draft.kind == "term_deposit" ? principal : ""
-            return ProductCommand(kind: "record_existing", recordExisting: .init(
+            return try ProductCommand(kind: "record_existing", recordExisting: .init(
                 accountId: account.id, currency: draft.currency, principal: principal,
                 totalCostBasis: number(draft.cost) ?? fallback, currentValue: number(draft.amount) ?? fallback,
-                cashExcludesProduct: draft.cashExcludesProduct, terms: terms, policy: policy))
+                cashExcludesProduct: draft.cashExcludesProduct, terms: terms(), policy: policy()))
         }
-        return ProductCommand(kind: "open", open: .init(
+        return try ProductCommand(kind: "open", open: .init(
             accountId: account.id, currency: draft.currency, principal: principal, openingFee: number(draft.fee),
             effectiveLocalDate: when, effectiveLocalTime: time,
-            terms: terms, policy: policy))
+            terms: terms(), policy: policy()))
     }
 
     private func preview() {
+        do { try preparePreview() }
+        catch { issue = strings.account("tools.error.amount") }
+    }
+
+    private func preparePreview() throws {
         if beginReceipt, action == .settle,
-           number(draft.amount) == nil || number(draft.fee) == nil ||
-            (detail?.product.kind == "term_deposit" && number(draft.interest) == nil) {
+           try (number(draft.amount) == nil || number(draft.fee) == nil ||
+            (detail?.product.kind == "term_deposit" && number(draft.interest) == nil)) {
             issue = strings.checks(detail?.product.kind == "term_deposit" ? "actualReceiptRequired" : "actualGrossRequired")
             return
         }
         let mutation = UUID().uuidString.lowercased()
         if action == .terms, let product = detail?.product {
             issue = nil
-            let reviewedPolicy = product.state == "open" ? policy : product.policy.input
-            review = .terms(.init(reconciliationLink: reconciliation, productId: product.id,
-                                  expectedRevision: product.revision, terms: terms, policy: reviewedPolicy))
+            let reviewedPolicy = product.state == "open" ? try policy() : product.policy.input
+            review = try .terms(.init(reconciliationLink: reconciliation, productId: product.id,
+                                  expectedRevision: product.revision, terms: terms(), policy: reviewedPolicy))
         } else if action == .valuation, let product = detail?.product {
+            let amount = try number(draft.amount) ?? ""
             run {
-                let command = ProductValuationCommand(productId: product.id, amount: number(draft.amount) ?? "",
+                let command = ProductValuationCommand(productId: product.id, amount: amount,
                                                        observedAt: Date().formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)),
                                                        reconciliationLink: reconciliation)
                 let result: ProductValuationReview = try await AccountService.call(paths, .products, "preview_valuation", command)
                 review = .valuation(.init(command: command, mutationId: mutation,
                                           reviewedStateHash: result.preview.reviewedStateHash, token: result.token), result.preview)
             }
-        } else if var command = command() {
+        } else if var command = try command() {
             command.reconciliationLink = reconciliation
             run {
                 let result: ProductOperationPreview = try await AccountService.call(paths, .products, "preview", command)

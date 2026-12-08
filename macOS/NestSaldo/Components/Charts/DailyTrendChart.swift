@@ -11,22 +11,45 @@ struct DailyTrendChart: View {
     var accessibilityID = "net-worth-chart"
     var percentageAxis = false
     var groupedDates = false
-    var overviewConnections: [OverviewTrendConnection]? = nil
+    var connections: [DailyChartConnection]? = nil
     var observationValue: ((Money) -> String)? = nil
     var amountStyle: MoneyText.Style = .full
     @State private var hover: ChartHover?
     @Environment(\.themePalette) private var palette
 
+    private let byDay: [Date: [DailyChartPoint]]
+    private let hitIndex: ChartDateIndex<String>
+
+    init(points: [DailyChartPoint], dates: ClosedRange<Date>, valueTitle: String, accessibilityTitle: String,
+         strings: AppLocalization, selection: Binding<String?>, accessibilityID: String = "net-worth-chart",
+         percentageAxis: Bool = false, groupedDates: Bool = false, connections: [DailyChartConnection]? = nil,
+         observationValue: ((Money) -> String)? = nil, amountStyle: MoneyText.Style = .full) {
+        self.points = points
+        self.dates = dates
+        self.valueTitle = valueTitle
+        self.accessibilityTitle = accessibilityTitle
+        self.strings = strings
+        _selection = selection
+        self.accessibilityID = accessibilityID
+        self.percentageAxis = percentageAxis
+        self.groupedDates = groupedDates
+        self.connections = connections
+        self.observationValue = observationValue
+        self.amountStyle = amountStyle
+        byDay = Dictionary(grouping: points, by: \.date)
+        hitIndex = ChartDateIndex(points.map { ($0.date, $0.id) })
+    }
+
     var body: some View {
         GeometryReader { geometry in
             let compact = geometry.size.width < 380
-            let monthDay = Date.FormatStyle(locale: strings.locale, calendar: NetWorthTrend.civilCalendar,
-                                          timeZone: NetWorthTrend.civilTimeZone)
+            let monthDay = Date.FormatStyle(locale: strings.locale, calendar: ChartCivilDay.calendar,
+                                          timeZone: ChartCivilDay.timeZone)
                 .month(compact ? .twoDigits : .abbreviated).day()
-            let distinctYears = NetWorthTrend.civilCalendar.component(.year, from: dates.lowerBound) !=
-                NetWorthTrend.civilCalendar.component(.year, from: dates.upperBound)
+            let distinctYears = ChartCivilDay.calendar.component(.year, from: dates.lowerBound) !=
+                ChartCivilDay.calendar.component(.year, from: dates.upperBound)
             let format = distinctYears ? monthDay.year(.twoDigits) : monthDay
-            let ticks = NetWorthTrend.axisDates(in: dates, maximumCount: compact ? 3 : 5)
+            let ticks = ChartCivilDay.axisDates(in: dates, maximumCount: compact ? 3 : 5)
             let amountAxis = percentageAxis ? nil : AmountAxis(values: points.compactMap { $0.row.coordinate })
             let areaBaseline = amountAxis?.ticks.first ?? points.compactMap(\.row.coordinate).min() ?? 0
             let showRoutineDots = points.filter { $0.row.coordinate != nil }.count <= 2
@@ -38,17 +61,16 @@ struct DailyTrendChart: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
-            let byDay = Dictionary(grouping: points, by: \.date)
-            let hoveringDate = hover.flatMap { NetWorthTrend.date($0.detail.id) }
+            let hoveringDate = hover.flatMap { ChartCivilDay.date($0.detail.id) }
             let highlightedDate = hoveringDate ?? points.first(where: { $0.id == selection })?.date
 
             Chart {
-                if let overviewConnections {
-                    ForEach(overviewConnections) { edge in
+                if let connections {
+                    ForEach(connections) { edge in
                         if !edge.provisional {
-                            overviewArea(edge, baseline: areaBaseline, gradient: areaGradient)
+                            connectedArea(edge, baseline: areaBaseline, gradient: areaGradient)
                         }
-                        overviewLine(edge, color: edge.provisional ? palette.chartTone(.warning) : palette.series)
+                        connectedLine(edge, color: edge.provisional ? palette.chartTone(.warning) : palette.series)
                     }
                 } else {
                     ForEach(Array(points.enumerated()), id: \.offset) { _, point in
@@ -64,7 +86,7 @@ struct DailyTrendChart: View {
                 }
                 ForEach(Array(points.enumerated()), id: \.offset) { _, point in
                     if let value = point.row.coordinate {
-                        if point.row.state == .verified, overviewConnections != nil {
+                        if point.row.state == .verified, connections != nil {
                             let mark = PointMark(x: .value(strings.text(.chartDate), point.date), y: .value(valueTitle, value))
                                 .symbol(.circle)
                                 .symbolSize(showRoutineDots ? 24 : 12)
@@ -115,28 +137,26 @@ struct DailyTrendChart: View {
                     }
                 }
             }
-            .environment(\.timeZone, NetWorthTrend.civilTimeZone)
+            .environment(\.timeZone, ChartCivilDay.timeZone)
             .chartXScale(domain: dates)
             .amountAxisScale(amountAxis)
             .chartPlotInteractions(hover: $hover, detail: { proxy, location in
                 guard let date = proxy.value(atX: location.x, as: Date.self) else { return nil }
-                let civil = LedgerCalendar(timeZone: NetWorthTrend.civilTimeZone)
-                let closest = groupedDates ? byDay.keys.min {
-                    abs($0.timeIntervalSince(date)) < abs($1.timeIntervalSince(date))
-                } : nil
-                let day = closest ?? NetWorthTrend.civilCalendar.startOfDay(for: date.addingTimeInterval(43_200))
+                let civil = LedgerCalendar(timeZone: ChartCivilDay.timeZone)
+                let closest = groupedDates ? hitIndex.nearest(to: date)?.date : nil
+                let day = closest ?? ChartCivilDay.roundedDay(date)
                 guard dates.contains(day) else { return nil }
                 let id = civil.label(day)
                 let matched = byDay[day] ?? []
                 let lines = matched.map { point in
-                    let readout = strings.text(.joinedDetails, readoutValue(point), strings.text(point.row.state.label))
+                    let readout = strings.text(.joinedDetails, readoutValue(point), point.row.qualityText(strings))
                     return matched.count == 1 ? readout : strings.text(.labeledValue, point.row.label, readout)
                 }
                 return ChartHoverDetail(id: id, title: strings.civilDate(id),
                                         lines: lines.isEmpty ? [strings.text(.unavailable)] : lines)
             }) { proxy, location in
                 guard let date = proxy.value(atX: location.x, as: Date.self) else { return }
-                selection = DailyChartPoint.nearestID(to: date, in: points)
+                selection = hitIndex.nearest(to: date)?.value
             }
             .chartXAxis {
                 AxisMarks(values: ticks) { tick in
@@ -188,7 +208,7 @@ struct DailyTrendChart: View {
     }
 
     @ChartContentBuilder
-    private func overviewArea(_ edge: OverviewTrendConnection, baseline: Double, gradient: LinearGradient) -> some ChartContent {
+    private func connectedArea(_ edge: DailyChartConnection, baseline: Double, gradient: LinearGradient) -> some ChartContent {
         if let start = edge.start.row.coordinate, let end = edge.end.row.coordinate {
             Plot {
                 AreaMark(x: .value(strings.text(.chartDate), edge.start.date),
@@ -206,7 +226,7 @@ struct DailyTrendChart: View {
     }
 
     @ChartContentBuilder
-    private func overviewLine(_ edge: OverviewTrendConnection, color: Color) -> some ChartContent {
+    private func connectedLine(_ edge: DailyChartConnection, color: Color) -> some ChartContent {
         if let start = edge.start.row.coordinate, let end = edge.end.row.coordinate {
             Plot {
                 LineMark(x: .value(strings.text(.chartDate), edge.start.date), y: .value(valueTitle, start),
@@ -228,7 +248,7 @@ struct DailyTrendChart: View {
     @ChartContentBuilder
     private func accessible(_ mark: some ChartContent, _ point: DailyChartPoint) -> some ChartContent {
         let exact = amountStyle == .compact ? point.row.amount?.exactDescription : nil
-        mark.accessibilityLabel(strings.text(.joinedDetails, strings.civilDate(point.id), strings.text(point.row.state.label)))
+        mark.accessibilityLabel(strings.text(.joinedDetails, strings.civilDate(point.id), point.row.qualityText(strings)))
             .accessibilityValue(exact ?? readoutValue(point))
     }
 }

@@ -4,6 +4,49 @@ import XCTest
 @testable import NestSaldo
 
 final class LedgerPageStateTests: XCTestCase {
+    func testKeyedReadKeepsOnlySameScopeValuesAndRejectsLateResults() {
+        var read = KeyedRead<String, Int, String>()
+        let first = read.begin("A", revision: 0, retainingValue: true)
+        read.finish(first, value: "original")
+        let refresh = read.begin("A", revision: 1, retainingValue: true)
+        XCTAssertEqual(read.value(for: "A", revision: 1), "original")
+
+        let switched = read.begin("B", revision: 1, retainingValue: true)
+        read.finish(refresh, value: "late")
+        XCTAssertNil(read.value(for: "B", revision: 1))
+        read.finish(switched, value: nil)
+        XCTAssertTrue(read.failed(for: "B", revision: 1))
+        XCTAssertFalse(read.failed(for: "A", revision: 1))
+    }
+
+    func testPlanRetriesOnlyTheOriginalTicketAfterAnUncertainReceipt() {
+        var lifecycle = LedgerPlanLifecycle<String>()
+        XCTAssertTrue(lifecycle.beginPreview())
+        XCTAssertFalse(lifecycle.beginPreview())
+        lifecycle.finishPreview("one")
+        XCTAssertEqual(lifecycle.beginConfirmation(), "one")
+        XCTAssertNil(lifecycle.beginConfirmation())
+        XCTAssertFalse(lifecycle.rejectConfirmation(definitively: false))
+        XCTAssertTrue(lifecycle.confirmationUncertain)
+        XCTAssertNil(lifecycle.abandon())
+        XCTAssertEqual(lifecycle.beginConfirmation(), "one")
+        XCTAssertFalse(lifecycle.rejectConfirmation(definitively: true))
+        XCTAssertEqual(lifecycle.beginConfirmation(), "one")
+        lifecycle.finishConfirmation()
+        XCTAssertNil(lifecycle.plan)
+        XCTAssertFalse(lifecycle.confirmationUncertain)
+    }
+
+    func testDefinitivelyExpiredPlanReturnsToDraft() {
+        var lifecycle = LedgerPlanLifecycle<String>()
+        XCTAssertTrue(lifecycle.beginPreview())
+        lifecycle.finishPreview("expired")
+        XCTAssertEqual(lifecycle.beginConfirmation(), "expired")
+        XCTAssertTrue(lifecycle.rejectConfirmation(definitively: true))
+        XCTAssertNil(lifecycle.plan)
+        XCTAssertTrue(lifecycle.beginPreview())
+    }
+
     @MainActor
     func testResultingBalanceRowsSwitchTogetherAtTheWidestValueBoundary() throws {
         let rows = LedgerDetailValueRows {
@@ -610,8 +653,9 @@ final class LedgerPageStateTests: XCTestCase {
         let digitalAsset = "Synthetic Digital Asset"
         XCTAssertNotEqual(try pixels(digitalAsset, share: "12.16%", width: 71, height: 137),
                           try pixels(digitalAsset, share: nil, width: 71, height: 137))
-        XCTAssertNotEqual(try pixels(digitalAsset, share: "12.16%", width: 141, height: 53),
-                          try pixels(digitalAsset, share: nil, width: 141, height: 53))
+        // Use a wide, short tile with room for both rendered lines across system font metrics.
+        XCTAssertNotEqual(try pixels(digitalAsset, share: "12.16%", width: 175, height: 58),
+                          try pixels(digitalAsset, share: nil, width: 175, height: 58))
         XCTAssertEqual(try pixels("Gold", share: "5.53%", width: 48, height: 22),
                        try pixels("Gold", share: nil, width: 48, height: 22))
         XCTAssertNotEqual(try pixels(title, share: "42.01%", width: 220, height: 130),

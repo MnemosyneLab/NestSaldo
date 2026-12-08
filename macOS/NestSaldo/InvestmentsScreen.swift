@@ -16,6 +16,13 @@ extension AppLocalization {
 
 @MainActor
 final class InvestmentNavigation: ObservableObject {
+    func captureVisit() -> NavigationVisit {
+        return NavigationVisit(.investment(self.selectedID, self.accountID, self.viewTab),
+            owner: self, snapshot: VisitSnapshot(self, \.selectedID, \.accountID, \.search, \.includeClosed,
+                                        \.sort, \.detailTab, \.range, \.scrollID, \.viewTab, \.catalogSearch, \.showArchivedInstruments, \.performancePeriod,
+                                        \.portfolioRange, \.portfolioShortcut, \.portfolioDay, \.portfolioScrollID))
+    }
+
     enum ViewTab: String, CaseIterable { case holdings, instruments, portfolio }
     enum DetailTab: String, CaseIterable { case holdings, prices, activity }
 
@@ -108,30 +115,28 @@ struct InvestmentsScreen: View {
     var body: some View {
         Group {
             if let paths {
-                GeometryReader { geometry in
-                    VStack(alignment: .leading, spacing: 0) {
-                        if detailBack == nil || geometry.size.width >= ListDetailLayout.workspace.splitWidth {
-                            GlassSegmentedPicker(title: strings.text(.investmentAssets), selection: viewTab,
-                                                 options: InvestmentNavigation.ViewTab.allCases,
-                                                 accessibilityID: "investment-views") { strings.investment($0.rawValue) }
-                                .padding(.horizontal, MainPageLayout.inset)
-                                .padding(.top, MainPageLayout.inset)
-                        }
-                        if navigation.viewTab == .portfolio {
-                            InvestmentPortfolioView(paths: paths, navigation: navigation, revision: revision,
-                                                    strings: strings, openAccount: openAccount)
-                                .padding(.horizontal, MainPageLayout.inset)
-                                .padding(.top, MainPageLayout.inset)
-                        } else {
-                            ListDetailView(layout: .workspace, back: detailBack, accessibilityID: "investment-detail") { width in
-                                if navigation.viewTab == .holdings {
-                                    investments(compact: width < MainPageLayout.compactWidth)
-                                } else {
-                                    instrumentCatalog
-                                }
-                            } detail: { _ in
-                                instrumentDetail
+                VStack(alignment: .leading, spacing: 0) {
+                    ListDetailListControls {
+                        GlassSegmentedPicker(title: strings.text(.investmentAssets), selection: viewTab,
+                                             options: InvestmentNavigation.ViewTab.allCases,
+                                             accessibilityID: "investment-views") { strings.investment($0.rawValue) }
+                            .padding(.horizontal, MainPageLayout.inset)
+                            .padding(.top, MainPageLayout.inset)
+                    }
+                    if navigation.viewTab == .portfolio {
+                        InvestmentPortfolioView(paths: paths, navigation: navigation, revision: revision,
+                                                strings: strings, openAccount: openAccount)
+                            .padding(.horizontal, MainPageLayout.inset)
+                            .padding(.top, MainPageLayout.inset)
+                    } else {
+                        ListDetailView(layout: .workspace, accessibilityID: "investment-detail") { width in
+                            if navigation.viewTab == .holdings {
+                                investments(compact: width < MainPageLayout.compactWidth)
+                            } else {
+                                instrumentCatalog
                             }
+                        } detail: { _ in
+                            instrumentDetail
                         }
                     }
                 }
@@ -141,7 +146,7 @@ struct InvestmentsScreen: View {
                 .task(id: [navigation.selectedID ?? "", navigation.detailTab.rawValue, String(activityRevision), String(revision)]) {
                     if navigation.detailTab == .activity, let id = navigation.selectedID { await loadActivity(paths, instrumentID: id) }
                 }
-                .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in revision += 1 }
+                .onLedgerInvalidation(paths, scope: [.investments, .activity]) { revision += 1 }
                 .sheet(item: $entry) { request in
                     if let options {
                         InvestmentEntryEditor(paths: paths, options: options, accountID: request.accountID,
@@ -351,17 +356,23 @@ struct InvestmentsScreen: View {
             filtersOpen = true
         }
         .popover(isPresented: $filtersOpen, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 11) {
+            FilterPopover(strings: strings, width: 270,
+                          cancel: { filtersOpen = false }, apply: {
+                navigation.search = filterDraft.search
+                navigation.accountID = filterDraft.accountID
+                navigation.includeClosed = filterDraft.includeClosed
+                navigation.sort = filterDraft.sort
+                filtersOpen = false
+            }) {
                 ResponsiveFormRows {
                     VStack(alignment: .leading, spacing: 9) {
                         LabeledContent(strings.investment("search")) { search.labelsHidden() }
                         if let options {
                             LabeledContent(strings.ledger("account")) {
-                                EntitySearchPicker(title: strings.ledger("account"), options: options.accounts.filter { $0.account.holdings }.map {
-                                    EntitySearchOption(id: $0.account.id, title: $0.account.name,
-                                                       detail: $0.institutionName ?? strings.account("type." + $0.account.accountType))
-                                }, selection: $filterDraft.accountID, strings: strings, accessibilityID: "investments-account-filter",
-                                   emptySelectionTitle: strings.ledger("allAccounts"))
+                                EntitySearchPicker(title: strings.ledger("account"), options: options.accounts.filter { $0.account.holdings }.map { $0.searchOption(strings: strings) }, selection: $filterDraft.accountID, strings: strings, accessibilityID: "investments-account-filter",
+                                   emptySelectionTitle: strings.ledger("allAccounts"), optionArtwork: { option in
+                                        options.accounts.first { $0.id == option.id }.map(DirectoryIcons.accountArtwork)
+                                    })
                             }
                         }
                         Toggle(strings.investment("showClosed"), isOn: $filterDraft.includeClosed)
@@ -373,17 +384,7 @@ struct InvestmentsScreen: View {
                         }
                     }
                 }
-                Divider()
-                PageFilterFormActions(strings: strings, cancel: { filtersOpen = false }) {
-                    navigation.search = filterDraft.search
-                    navigation.accountID = filterDraft.accountID
-                    navigation.includeClosed = filterDraft.includeClosed
-                    navigation.sort = filterDraft.sort
-                    filtersOpen = false
-                }
             }
-            .padding(14)
-            .frame(width: 270)
         }
     }
 
@@ -416,12 +417,9 @@ struct InvestmentsScreen: View {
     }
 
     private var filtered: [InvestmentRow] {
-        let terms = navigation.search.split(whereSeparator: \.isWhitespace)
+        let matcher = SearchMatcher(navigation.search, locale: strings.locale)
         let rows = (page?.holdings ?? []).filter { row in
-            terms.allSatisfy { term in
-                ([row.name, row.shortName ?? "", row.symbol] + row.holdings.map(\.accountName))
-                    .contains { $0.range(of: term, options: [.caseInsensitive, .diacriticInsensitive], locale: strings.locale) != nil }
-            }
+            matcher.matches([row.name, row.shortName ?? "", row.symbol] + row.holdings.map(\.accountName))
         }
         return navigation.sort.ordered(rows)
     }
@@ -870,10 +868,10 @@ struct InvestmentsScreen: View {
         detailFailed = false
         do {
             let detail = try await InvestmentClient.detail(paths, instrumentID: id, range: query.range)
-            guard !Task.isCancelled, navigation.selectedID == id else { return }
+            guard !Task.isCancelled, detailQuery == query else { return }
             chosen = detail
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, detailQuery == query else { return }
             chosen = nil
             detailFailed = true
         }

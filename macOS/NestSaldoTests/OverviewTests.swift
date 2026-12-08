@@ -2,6 +2,19 @@ import XCTest
 @testable import NestSaldo
 
 final class OverviewTests: XCTestCase {
+    func testChartDisplayAndExportUseTheSameQuantityAndKeepQuality() {
+        let amount = Money(amount: "-0.000112", currency: "JPY")
+        let row = FinancialChartRow(id: "dual", label: "Account", amount: amount,
+                                    state: .partial, percentage: "1.375", hasProvisionalValue: true)
+        let strings = AppLocalization(.english)
+        XCTAssertEqual(row.exactDisplayValue, "1.375")
+        XCTAssertEqual(row.coordinate, 1.375)
+        XCTAssertTrue(row.qualityText(strings).contains(strings.text(.provisional)))
+        XCTAssertEqual(FinancialChartRow(id: "money", label: "", amount: amount).exactDisplayValue, "-0.000112 JPY")
+        XCTAssertEqual(FinancialChartRow(id: "zero", label: "", amount: Money(amount: "0", currency: "KRW")).coordinate, 0)
+        XCTAssertNil(FinancialChartRow(id: "missing", label: "", amount: nil, state: .missing).coordinate)
+    }
+
     func testAmountAxisLabelsRemainDistinctAcrossSmallRanges() throws {
         let strings = AppLocalization(.english)
         for values in [[2670.0], [2670, 2670], [2670, 2670.01, 2670.02], [-0.01, 0, 0.01], [1_000_000_000_000, 1_000_000_000_000.01]] {
@@ -83,18 +96,18 @@ final class OverviewTests: XCTestCase {
         let trend = try JSONDecoder().decode(NetWorthTrend.self, from: Data(#"{"points":[\#(values.joined(separator: ","))]}"#.utf8))
         XCTAssertEqual(trend.samples.map(\.amount), [0, 5])
         XCTAssertEqual(trend.samples.map(\.segment), [0, 1])
-        XCTAssertEqual(try XCTUnwrap(trend.dateDomain).lowerBound, NetWorthTrend.date("2026-11-27"))
-        XCTAssertEqual(try XCTUnwrap(trend.dateDomain).upperBound, NetWorthTrend.date("2026-11-29"))
+        XCTAssertEqual(try XCTUnwrap(trend.dateDomain).lowerBound, ChartCivilDay.date("2026-11-27"))
+        XCTAssertEqual(try XCTUnwrap(trend.dateDomain).upperBound, ChartCivilDay.date("2026-11-29"))
     }
 
     func testTrendAxisDatesUseCivilDaysAndFitTheRequestedCount() throws {
-        let start = try XCTUnwrap(NetWorthTrend.date("2026-11-19"))
-        let end = try XCTUnwrap(NetWorthTrend.date("2026-12-01"))
-        let compact = NetWorthTrend.axisDates(in: start...end, maximumCount: 3)
-        XCTAssertEqual(compact, [start, try XCTUnwrap(NetWorthTrend.date("2026-11-25")), end])
+        let start = try XCTUnwrap(ChartCivilDay.date("2026-11-19"))
+        let end = try XCTUnwrap(ChartCivilDay.date("2026-12-01"))
+        let compact = ChartCivilDay.axisDates(in: start...end, maximumCount: 3)
+        XCTAssertEqual(compact, [start, try XCTUnwrap(ChartCivilDay.date("2026-11-25")), end])
 
-        let nextDay = try XCTUnwrap(NetWorthTrend.date("2026-11-20"))
-        XCTAssertEqual(NetWorthTrend.axisDates(in: start...nextDay, maximumCount: 5), [start, nextDay])
+        let nextDay = try XCTUnwrap(ChartCivilDay.date("2026-11-20"))
+        XCTAssertEqual(ChartCivilDay.axisDates(in: start...nextDay, maximumCount: 5), [start, nextDay])
     }
 
     @MainActor

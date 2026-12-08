@@ -41,6 +41,12 @@ extension AppLocalization {
 
 @MainActor
 final class ReturnAnalysisNavigation: ObservableObject {
+    func captureVisit() -> NavigationVisit {
+        return NavigationVisit(.analysis(.returns, self.query),
+            owner: self, snapshot: VisitSnapshot(self, \.query, \.mode, \.trendDisplay, \.month, \.yearView,
+                                        \.trendDay, \.contribution, \.shortcut, \.scrollID))
+    }
+
     enum Mode: String, CaseIterable {
         case calendar, trend, contribution
     }
@@ -228,9 +234,7 @@ struct ReturnAnalysisScreen: View {
     }
 
     @State private var contextFailed = false
-    @State private var summaryFailed = false
-    @State private var loadedSummary: ReturnAnalysisCalendarResult?
-    @State private var summaryQuery: AssetChangesQuery?
+    @State private var summaryRead = KeyedRead<AssetChangesQuery, Int, ReturnAnalysisCalendarResult>()
     @State private var revision = 0
     @State private var summaryRevision = 0
     @State private var loading = false
@@ -238,15 +242,17 @@ struct ReturnAnalysisScreen: View {
     @State private var dayInspection: DayInspection?
     @State private var pendingAssetChange: AssetChangesQuery?
 
+    private var summaryRequest: SummaryRequest { .init(query: navigation.readyQuery, revision: summaryRevision) }
+
     var body: some View {
         Group {
             if let paths {
                 content(paths)
                     .task(id: revision) { await loadContext(paths) }
-                    .task(id: SummaryRequest(query: navigation.readyQuery, revision: summaryRevision)) {
-                        await loadSummary(paths, navigation.readyQuery)
+                    .task(id: summaryRequest) {
+                        await loadSummary(paths, summaryRequest)
                     }
-                    .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in revision += 1 }
+                    .onLedgerInvalidation(paths, scope: .reports) { revision += 1 }
                     .onChange(of: navigation.mode) { previous, _ in
                         if previous == .calendar { navigation.leaveCalendar() }
                     }
@@ -309,12 +315,12 @@ struct ReturnAnalysisScreen: View {
                 if let context = navigation.context {
                     heading(context.catalog)
                     if let query = navigation.readyQuery {
-                        if summaryQuery == query, let loadedSummary {
+                        if let loadedSummary = summaryRead.retainedValue(for: query) {
                             overview(loadedSummary, query: query)
-                        } else if !summaryFailed {
+                        } else if !summaryRead.failed(for: query, revision: summaryRevision) {
                             ProgressView(strings.performance("loading")).frame(maxWidth: .infinity, minHeight: 115)
                         }
-                        if summaryFailed {
+                        if summaryRead.failed(for: query, revision: summaryRevision) {
                             ReturnAnalysisRetry(title: strings.performance("summaryError"), strings: strings) { summaryRevision += 1 }
                         }
                     }
@@ -380,28 +386,15 @@ struct ReturnAnalysisScreen: View {
         return values.compactMap { $0 }.joined(separator: " · ")
     }
 
-    @ViewBuilder
     private func rangePicker(_ context: ReturnAnalysisContext) -> some View {
         let catalog = context.catalog
-        if let dates = catalog.calendar, let first = dates.day(catalog.originDate),
-           let last = dates.day(catalog.lastClosedDate), first <= last {
-            let range = Binding<LedgerDayRange?> {
-                catalog.localRange(navigation.query.range)
-            } set: { value in
-                navigation.changeToolbarRange(value.map { .init(from: dates.label($0.start), to: dates.label($0.end)) })
-            }
-            let source = navigation.mode == .trend ? context.trendPresets : catalog.presets ?? []
-            let shortcuts: [LedgerDateRangePicker.Shortcut] = source.compactMap { preset in
-                guard let period = catalog.localRange(preset.range) else { return nil }
-                let title = strings.performanceLabel("preset", preset.key, fallback:
-                    strings.assetLabel("preset", preset.key, fallback: strings.assetPeriod(preset.range)))
-                return .init(id: preset.key, title: title, range: period, width: preset.width)
-            }
-            LedgerDateRangePicker(title: strings.asset("period"), selection: range, dates: dates, referenceDay: last,
-                                  strings: strings, accessibilityID: "return-analysis-range",
-                                  allowedDays: first...last, maximumDays: catalog.maxDays, shortcuts: shortcuts,
-                                  selectedShortcut: $navigation.shortcut)
-        }
+        let source = navigation.mode == .trend ? context.trendPresets : catalog.presets ?? []
+        return ClosedLedgerPeriodControl(context: catalog, range: navigation.query.range, presets: source,
+                                         strings: strings, accessibilityID: "return-analysis-range",
+                                         selectedShortcut: $navigation.shortcut, presetTitle: { preset in
+            strings.performanceLabel("preset", preset.key, fallback:
+                strings.assetLabel("preset", preset.key, fallback: strings.assetPeriod(preset.range)))
+        }, apply: navigation.changeToolbarRange)
     }
 
     private var modePicker: some View {
@@ -620,17 +613,16 @@ struct ReturnAnalysisScreen: View {
         }
     }
 
-    private func loadSummary(_ paths: LedgerPaths, _ query: AssetChangesQuery?) async {
-        summaryFailed = false
-        guard let query else { return }
+    private func loadSummary(_ paths: LedgerPaths, _ request: SummaryRequest) async {
+        guard let query = request.query, request == summaryRequest, !Task.isCancelled else { return }
+        let ticket = summaryRead.begin(query, revision: request.revision, retainingValue: true)
         do {
             let result = try await ReturnAnalysisClient.calendar(paths, query, cursor: String(query.to.prefix(7)))
-            try Task.checkCancellation()
-            guard query == navigation.readyQuery else { return }
-            loadedSummary = result
-            summaryQuery = query
+            guard !Task.isCancelled, request == summaryRequest else { return }
+            summaryRead.finish(ticket, value: result)
         } catch {
-            if !Task.isCancelled, query == navigation.readyQuery { summaryFailed = true }
+            guard !Task.isCancelled, request == summaryRequest else { return }
+            summaryRead.fail(ticket, error: error)
         }
     }
 }
@@ -647,131 +639,5 @@ struct ReturnAnalysisRetry: View {
             Button(strings.text(.retry), action: retry)
         }
         .padding(9)
-    }
-}
-
-struct ReturnDayInspector: View {
-    let paths: LedgerPaths
-    let query: AssetChangesQuery
-    let date: String
-    let strings: AppLocalization
-    let catalog: AssetChangesContext
-    let openChanges: () -> Void
-    let dismiss: () -> Void
-
-    @State private var day: ReturnAnalysisDay?
-    @State private var failed = false
-    @State private var revision = 0
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PageHeader(title: strings.civilDate(date), subtitle: strings.performance("dayDetail")) {
-                Button(strings.history("done"), action: dismiss)
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("return-day-close")
-            }
-            .padding(16)
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 11) {
-                    if let day {
-                        evidence(day)
-                    } else if failed {
-                        ReturnAnalysisRetry(title: strings.performance("dayError"), strings: strings) { revision += 1 }
-                    } else {
-                        ProgressView(strings.performance("loading"))
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
-            }
-            Divider()
-            Button(action: openChanges) {
-                Label(strings.performance("viewDayChanges"), systemImage: "arrow.left.arrow.right")
-            }
-            .padding(16)
-            .accessibilityIdentifier("return-day-to-asset")
-        }
-        .frame(minWidth: 340, idealWidth: 500, maxWidth: 565,
-               minHeight: 310, idealHeight: 490, maxHeight: 585, alignment: .topLeading)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("return-day-inspector")
-        .task(id: revision) { await load() }
-    }
-
-    @ViewBuilder
-    private func evidence(_ day: ReturnAnalysisDay) -> some View {
-        DetailFactRow(label: strings.performance("returnAmount")) {
-            strings.signedChangeAmount(day.returnAmount)
-                .accessibilityIdentifier("return-day-amount")
-        }
-        .padding(.horizontal, 5)
-        if day.amountStatus != "complete" {
-            Text(strings.performanceAmountStatus(day.amountStatus)).font(.caption).foregroundStyle(.secondary)
-        }
-        DetailFactRow(label: strings.performance("dailyRate")) {
-            Text(strings.performanceRate(day.returnRate)).monospacedDigit()
-                .financialValueTone(MoneyText.changeTone(for: day.returnRate))
-                .help(day.returnRate ?? strings.text(.unavailable))
-                .accessibilityIdentifier("return-day-rate")
-        }
-        .padding(.horizontal, 5)
-        if day.returnRate == nil {
-            Text(strings.performanceRateReason(day.rateMissingReason, rated: day.ratedDays, total: day.totalDays))
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        Text(strings.performanceCoverage(day.ratedDays, day.totalDays))
-            .font(.caption).foregroundStyle(.secondary)
-        if !day.currency.isEmpty {
-            Text(strings.performance(day.valuation == "native" ? "nativeValuation" : "baseValuation", day.currency))
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        if day.valuationForced != nil {
-            Text(strings.performance("forcedValuation")).font(.caption).foregroundStyle(.secondary)
-        }
-        Divider()
-        Group {
-            DetailFactRow(label: strings.performance("beginning")) {
-                Text(strings.assetAmount(day.beginningInvestedValue))
-            }
-            DetailFactRow(label: strings.performance("ending")) {
-                Text(strings.assetAmount(day.endingInvestedValue))
-            }
-        }
-        .monospacedDigit()
-        .padding(.horizontal, 5)
-        if let components = day.composition, !components.isEmpty {
-            Text(strings.performance("components")).font(.headline).accessibilityAddTraits(.isHeader)
-            AlternatingRows(components) { value in
-                let label = strings.performanceLabel("component", value.component, fallback: strings.performance("otherComponent"))
-                DetailFactRow(label: label) { strings.signedChangeAmount(value.amount).monospacedDigit() }
-            }
-        }
-        if let contributors = day.contributors, !contributors.isEmpty {
-            Text(strings.performance("contributors")).font(.headline).accessibilityAddTraits(.isHeader)
-            AlternatingRows(contributors) { value in
-                let fallback = value.key == "cash" ? strings.asset("cash") : value.label
-                let label = catalog.instrumentName(value.key) ?? catalog.accountName(value.key) ?? fallback
-                DetailFactRow(label: label) { strings.signedChangeAmount(value.amount).monospacedDigit() }
-            }
-        }
-        if let issues = day.issues, !issues.isEmpty {
-            Text(strings.performance("issues")).font(.headline).accessibilityAddTraits(.isHeader)
-            ForEach(issues.indices, id: \.self) { idx in
-                Label(strings.performanceLabel("status", issues[idx].status, fallback: strings.performance("rateUnavailable")),
-                      systemImage: "exclamationmark.circle").foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private func load() async {
-        failed = false
-        do {
-            let result = try await ReturnAnalysisClient.day(paths, query, date: date)
-            try Task.checkCancellation()
-            day = result
-        } catch {
-            if !Task.isCancelled { failed = true }
-        }
     }
 }

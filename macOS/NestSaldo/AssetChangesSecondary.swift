@@ -205,8 +205,8 @@ struct AssetChangesTrendView: View {
             return strings.asset("trendPointDay", strings.civilDate(entry.id))
         }
         if granularity == "month" {
-            let format = Date.FormatStyle(locale: strings.locale, calendar: NetWorthTrend.civilCalendar,
-                                          timeZone: NetWorthTrend.civilTimeZone).month(.abbreviated).year()
+            let format = Date.FormatStyle(locale: strings.locale, calendar: ChartCivilDay.calendar,
+                                          timeZone: ChartCivilDay.timeZone).month(.abbreviated).year()
             return entry.date.formatted(format)
         }
         return strings.civilDate(entry.id)
@@ -250,8 +250,8 @@ struct AssetChangesTrendView: View {
         init(result: AssetChangesTrendResult, request: Request) {
             // Civil labels form the timeline. UTC is used as a neutral axis,
             // while Go supplies the ledger's financial period values and status.
-            let calendar = NetWorthTrend.civilCalendar
-            let dates = LedgerCalendar(timeZone: NetWorthTrend.civilTimeZone)
+            let calendar = ChartCivilDay.calendar
+            let dates = LedgerCalendar(timeZone: ChartCivilDay.timeZone)
             guard let from = dates.day(request.query.from), let to = dates.day(request.query.to), from <= to else {
                 entries = []; plot = []; gaps = 0; domain = nil
                 return

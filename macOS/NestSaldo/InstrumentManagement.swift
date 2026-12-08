@@ -92,10 +92,11 @@ struct InstrumentCatalogView<Actions: View>: View {
 
     private func results(_ catalog: InstrumentCatalog) -> some View {
         let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matcher = SearchMatcher(search, locale: strings.locale, mode: .systemPhrase)
         let items = catalog.instruments.filter { item in
-            (showArchived || item.archivedAt == nil) && (search.isEmpty ||
+            (showArchived || item.archivedAt == nil) && matcher.matches(
                 [item.name, item.shortName, item.symbol, item.isin, item.marketCode, item.providerSymbol, item.quoteCurrency]
-                    .compactMap { $0 }.contains { $0.localizedStandardContains(search) })
+                    .compactMap { $0 })
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let groups = InstrumentTypeGroup.grouped(items, by: \.type, strings: strings)
         return Group {

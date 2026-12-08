@@ -1,0 +1,93 @@
+import SwiftUI
+
+struct EditorSheet<Field: Hashable, Content: View, Banner: View, Footer: View>: View {
+    let title: String
+    let issueField: Field?
+    let busy: Bool
+    let dismissLocked: Bool
+    let preferredWidth: CGFloat
+    let scrollHeight: CGFloat
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let banner: () -> Banner
+    @ViewBuilder let footer: () -> Footer
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            Text(title).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            Divider()
+            ScrollViewReader { proxy in
+                ScrollView { content() }
+                    .frame(maxHeight: scrollHeight)
+                    .disabled(busy)
+                    .onChange(of: issueField) { _, field in
+                        if let field { proxy.scrollTo(field, anchor: .center) }
+                    }
+            }
+            banner()
+            Divider()
+            footer()
+        }
+        .padding(20)
+        .frame(minWidth: 390, idealWidth: preferredWidth, maxWidth: 550)
+        .interactiveDismissDisabled(dismissLocked)
+    }
+}
+
+struct ReviewFooter: View {
+    let strings: AppLocalization
+    let id: String
+    let reviewing: Bool
+    let busy: Bool
+    let uncertain: Bool
+    let canPreview: Bool
+    let confirmationFocus: FocusState<Bool>.Binding
+    let cancel: () -> Void
+    let edit: () -> Void
+    let preview: () -> Void
+    let confirm: () -> Void
+
+    var body: some View {
+        HStack {
+            Button(strings.catalog("catalog.cancel"), action: cancel)
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier(id + "-cancel")
+                .disabled(busy || uncertain)
+            if reviewing && !uncertain {
+                Button(strings.reviewAction(.edit), action: edit)
+                    .accessibilityIdentifier(id + "-back")
+                    .disabled(busy)
+            }
+            Spacer()
+            if busy { ProgressView().controlSize(.small) }
+            if reviewing {
+                Button(strings.reviewAction(uncertain ? .retryConfirm : .confirm), action: confirm)
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .focused(confirmationFocus)
+                    .accessibilityIdentifier(id + "-confirm")
+                    .disabled(busy)
+            } else {
+                Button(strings.reviewAction(.preview), action: preview)
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier(id + "-preview")
+                    .disabled(busy || !canPreview)
+            }
+        }
+    }
+}
+
+struct FormIssueBanner: View {
+    let message: String
+    let id: String
+    let focus: AccessibilityFocusState<Bool>.Binding
+
+    var body: some View {
+        Label(message, systemImage: "exclamationmark.circle")
+            .font(.callout)
+            .foregroundStyle(.red)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier(id)
+            .accessibilityFocused(focus)
+    }
+}
