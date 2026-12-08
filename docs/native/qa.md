@@ -69,7 +69,7 @@ header, transaction row and detail pane. This case requires a graphical
 session with at least 1450 points of usable display width.
 
 To check that hovering over the sidebar leaves a scrolled Ledger Activity
-list in place, seed three pages of transactions with notes of varying length.
+list in place, seed 240 transactions with notes of varying length.
 Run this from a terminal with Accessibility permission in a graphical macOS
 session that fits the 1442 × 867 point test window.
 
@@ -85,7 +85,13 @@ scripts/tests/test-native-ledger-scroll "$qa_run/activity-scroll"
 The check loads older pages, scrolls to an earlier date, opens a transaction
 and moves the pointer over sidebar buttons without clicking or scrolling.
 It checks the first visible row, measured row position and scroll bar value
-after each move and verifies the columns stay inside the list pane.
+after each move and verifies the columns stay inside the list pane. For deep
+restoration, load through the fifth page and scroll to the entry with note
+`Synthetic scroll deposit 016` (225th among the 240 scroll deposits).
+Switch to Accounts and return, then refresh via a synthetic ledger mutation
+while the window is open. Check that the deep row remains visible. Apply a
+different account filter and verify that its first rows load without seeking
+the prior account's anchor.
 
 ## Isolated component tests
 

@@ -631,7 +631,11 @@ struct InvestmentsScreen: View {
         let position = navigation.viewTab == .holdings
             ? page?.holdings.first(where: { $0.id == detail.instrument.id })
             : detail.position
-        if let row = position, !row.holdings.isEmpty {
+        if navigation.viewTab == .holdings && holdings.failed(for: query) {
+            Button(strings.text(.retry)) { revision += 1 }
+        } else if navigation.viewTab == .holdings && page == nil {
+            ProgressView(strings.investment("loading")).controlSize(.small)
+        } else if let row = position, !row.holdings.isEmpty {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 14) {
                     positionSummary(row).frame(minWidth: 300, maxWidth: MainPageLayout.factsWidth)

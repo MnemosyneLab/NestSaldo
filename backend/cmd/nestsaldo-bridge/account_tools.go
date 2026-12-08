@@ -66,9 +66,16 @@ func accountToolByID[R any](ctx context.Context, payload C.nestsaldo_text, actio
 }
 
 type reconciliationHistory struct {
-	Links      []domain.ReconciliationLinkedChange    `json:"links"`
-	Changes    []domain.ReconciliationFinancialChange `json:"changes"`
-	Activities map[string]wire.ActivityDTO            `json:"activities"`
+	Links             []domain.ReconciliationLinkedChange    `json:"links"`
+	Changes           []domain.ReconciliationFinancialChange `json:"changes"`
+	Activities        map[string]wire.ActivityDTO            `json:"activities"`
+	ProductActivities map[string]string                      `json:"productActivities"`
+}
+
+type reconciliationProductResult struct {
+	Receipt struct {
+		ActivityIDs []string `json:"activityIds"`
+	} `json:"receipt"`
 }
 
 func readReconciliationHistory(ctx context.Context, s *managementSession, id string) (reconciliationHistory, error) {
@@ -82,17 +89,41 @@ func readReconciliationHistory(ctx context.Context, s *managementSession, id str
 	}
 
 	ids := make(map[string]struct{})
+	products := make(map[string]string)
+	addProduct := func(id string, result reconciliationProductResult) {
+		if activityIDs := result.Receipt.ActivityIDs; len(activityIDs) == 1 && activityIDs[0] != "" {
+			products[id] = activityIDs[0]
+			ids[activityIDs[0]] = struct{}{}
+		}
+	}
 	for _, link := range links {
-		if link.Family == "activity" {
+		switch link.Family {
+		case "activity":
 			ids[link.OperationID] = struct{}{}
+		case "product_operation":
+			var evidence struct {
+				Committed struct {
+					Result reconciliationProductResult `json:"result"`
+				} `json:"committed"`
+			}
+			if jsoncodec.Unmarshal(link.Evidence, &evidence) == nil {
+				addProduct(link.OperationID, evidence.Committed.Result)
+			}
 		}
 	}
 	for _, change := range changes {
 		var evidence struct {
-			ActivityID string `json:"activityId"`
+			ActivityID string                      `json:"activityId"`
+			Result     reconciliationProductResult `json:"result"`
 		}
-		if jsoncodec.Unmarshal(change.Evidence, &evidence) == nil && evidence.ActivityID != "" {
+		if jsoncodec.Unmarshal(change.Evidence, &evidence) != nil {
+			continue
+		}
+		if evidence.ActivityID != "" {
 			ids[evidence.ActivityID] = struct{}{}
+		}
+		if change.Family == "product_operation" {
+			addProduct(change.FactID, evidence.Result)
 		}
 	}
 	activities := make(map[string]wire.ActivityDTO, len(ids))
@@ -107,7 +138,7 @@ func readReconciliationHistory(ctx context.Context, s *managementSession, id str
 		}
 		activities[id] = activity
 	}
-	return reconciliationHistory{Links: links, Changes: changes, Activities: activities}, nil
+	return reconciliationHistory{Links: links, Changes: changes, Activities: activities, ProductActivities: products}, nil
 }
 
 //export nestsaldo_account_reconciliation

@@ -148,6 +148,8 @@ final class MaintenanceNavigation: ObservableObject {
     @Published private(set) var stale = true
     @Published private(set) var job: MarketJob?
     @Published private(set) var progressUnavailable = false
+    @Published private(set) var readingProgress = false
+    @Published private(set) var cancelFailed = false
     @Published private(set) var snapshot: SnapshotRun?
     @Published private(set) var cancelling = false
     @Published private(set) var showSnapshotProgress = false
@@ -156,6 +158,7 @@ final class MaintenanceNavigation: ObservableObject {
     private var scanRequested = false
     private var refreshTask: Task<Void, Never>?
     private var marketTask: Task<Void, Never>?
+    private var marketWatchID = UUID()
     private var snapshotTask: Task<Void, Never>?
 
     var active: Bool { job?.running == true || snapshot?.running == true }
@@ -163,6 +166,10 @@ final class MaintenanceNavigation: ObservableObject {
     func enter(_ paths: LedgerPaths) {
         if self.paths != paths {
             self.paths = paths
+            marketTask?.cancel()
+            marketTask = nil
+            progressUnavailable = false
+            cancelFailed = false
             health = nil
             catalog = nil
             checkedAt = nil
@@ -203,20 +210,28 @@ final class MaintenanceNavigation: ObservableObject {
 
     func watch(_ paths: LedgerPaths) {
         guard marketTask == nil else { return }
-        marketTask = Task {
-            defer { marketTask = nil }
-            repeat {
-                do {
-                    let latest = try await MaintenanceClient.job(paths)
-                    if let latest { updateJob(latest, paths: paths) }
-                    progressUnavailable = false
-                } catch {
-                    progressUnavailable = true
-                    break
+        let watchID = UUID()
+        marketWatchID = watchID
+        readingProgress = true
+        marketTask = Task { [weak self] in
+            defer {
+                if let self, self.marketWatchID == watchID {
+                    self.marketTask = nil
+                    self.readingProgress = false
                 }
-                guard job?.running == true else { break }
-                try? await Task.sleep(for: .milliseconds(450))
-            } while !Task.isCancelled
+            }
+            await MarketProgressPolling.run(read: { try await MaintenanceClient.job(paths) }) { result in
+                guard let self, self.marketWatchID == watchID else { return false }
+                switch result {
+                case let .success(latest):
+                    if let latest { self.updateJob(latest, paths: paths) }
+                    self.progressUnavailable = false
+                    return self.job?.running == true
+                case .failure:
+                    self.progressUnavailable = true
+                    return true
+                }
+            }
         }
     }
 
@@ -233,6 +248,7 @@ final class MaintenanceNavigation: ObservableObject {
     private func updateJob(_ latest: MarketJob, paths: LedgerPaths) {
         if job?.jobId == latest.jobId, (job?.sequence ?? 0) > latest.sequence { return }
         let finished = job?.running == true && !latest.running
+        if job?.jobId != latest.jobId || !latest.running { cancelFailed = false }
         job = latest
         if latest.running { stale = true }
         if finished { refresh(paths) }
@@ -241,6 +257,7 @@ final class MaintenanceNavigation: ObservableObject {
     func cancelMarket(_ paths: LedgerPaths) {
         guard let job, job.running, !cancelling else { return }
         cancelling = true
+        cancelFailed = false
         Task {
             defer { cancelling = false }
             do {
@@ -248,7 +265,10 @@ final class MaintenanceNavigation: ObservableObject {
                     updateJob(latest, paths: paths)
                 }
                 watch(paths)
-            } catch { progressUnavailable = true }
+            } catch {
+                cancelFailed = true
+                watch(paths)
+            }
         }
     }
 
@@ -395,9 +415,8 @@ struct MaintenanceScreen: View {
             healthSummary
             if navigation.job != nil || navigation.snapshot != nil {
                 progress(paths)
-            } else if navigation.progressUnavailable {
-                statusRow(strings.maintenance("progressUnavailable"), tone: .warning, symbol: "info.circle")
             }
+            if navigation.job == nil && navigation.progressUnavailable { progressReadError(paths) }
             if let notice {
                 statusRow(notice, tone: .warning, symbol: "info.circle")
                     .accessibilityIdentifier("maintenance-notice")
@@ -414,6 +433,7 @@ struct MaintenanceScreen: View {
         if let history = navigation.visibleMarketHistory {
             VStack(alignment: .leading, spacing: 12) {
                 tabPicker
+                if navigation.progressUnavailable { progressReadError(paths) }
                 let visit = navigation.marketHistoryVisit
                 if let catalog = navigation.catalog {
                     MarketQuoteInspector(paths: paths, catalog: catalog, target: history.target, strings: strings,
@@ -445,6 +465,7 @@ struct MaintenanceScreen: View {
                               selection: $navigation.marketTarget, manualPrefill: navigation.marketFocus,
                               onRefresh: { navigation.refresh(paths) }, onReview: onReview, onSaved: onSaved) {
                 tabPicker
+                if navigation.progressUnavailable { progressReadError(paths) }
             }
             .id(navigation.tab)
         }
@@ -911,9 +932,10 @@ struct MaintenanceScreen: View {
                 if let next = job.nextEligibilityAt {
                     Text(strings.maintenance("rateNext", strings.accountDate(next))).font(.caption).foregroundStyle(.secondary)
                 }
-                if navigation.progressUnavailable {
-                    Button(strings.maintenance("progressUnavailable")) { navigation.watch(paths) }
-                        .accessibilityIdentifier("maintenance-retry-progress")
+                if navigation.progressUnavailable { progressReadError(paths) }
+                if navigation.cancelFailed {
+                    Label(strings.maintenance("cancelFailed"), systemImage: "exclamationmark.circle")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 let reasons = (job.blockers ?? []) + (job.prerequisites ?? [])
                 if let first = reasons.first {
@@ -933,6 +955,17 @@ struct MaintenanceScreen: View {
             }
         }
         .accessibilityIdentifier("maintenance-market-progress")
+    }
+
+    private func progressReadError(_ paths: LedgerPaths) -> some View {
+        HStack {
+            Label(strings.maintenance("progressReadFailed"), systemImage: "exclamationmark.circle")
+                .foregroundStyle(.secondary)
+            Button(strings.maintenance("progressUnavailable")) { navigation.watch(paths) }
+                .disabled(navigation.readingProgress)
+                .accessibilityIdentifier("maintenance-retry-progress")
+        }
+        .font(.caption)
     }
 
     private func jobBadge(_ outcome: String, title: String) -> some View {

@@ -40,7 +40,6 @@ struct InvestmentHoldingsRead<Value> {
     }
 }
 
-
 struct InvestmentSummary: Decodable, Sendable {
     let currency: String
     let valuation: Valuation
@@ -300,7 +299,7 @@ enum InvestmentClient {
 
     static func list(_ paths: LedgerPaths, accountID: String? = nil, includeClosed: Bool = false) async throws -> InvestmentPage {
         let payload = try json(Filter(accountId: accountID, includeClosed: includeClosed))
-        return try await BridgeClient.withManagement(paths: paths) { session in
+        return try await BridgeClient.withManagementRead(paths: paths) { session in
             try BridgeClient.withText(payload) { request in
                 try BridgeClient.read { nestsaldo_investments_list(session, request, $0) }
             }
@@ -309,7 +308,7 @@ enum InvestmentClient {
 
     static func detail(_ paths: LedgerPaths, instrumentID: String, range: String = "1y") async throws -> InvestmentDetail {
         let payload = try json(DetailRequest(instrumentId: instrumentID, range: range))
-        return try await BridgeClient.withManagement(paths: paths) { session in
+        return try await BridgeClient.withManagementRead(paths: paths) { session in
             try BridgeClient.withText(payload) { request in
                 try BridgeClient.read { nestsaldo_investment_detail(session, request, $0) }
             }
@@ -333,7 +332,7 @@ enum InvestmentClient {
     }
 
     static func catalog(_ paths: LedgerPaths) async throws -> InstrumentCatalog {
-        try await BridgeClient.withManagement(paths: paths) { session in
+        try await BridgeClient.withManagementRead(paths: paths) { session in
             try BridgeClient.read { nestsaldo_instrument_catalog(session, $0) }
         }
     }
@@ -373,7 +372,7 @@ enum InvestmentClient {
 
     static func performance(_ paths: LedgerPaths, instrumentID: String, days: Int) async throws -> InstrumentPerformanceSeries {
         let payload = try json(PerformanceRequest(instrumentId: instrumentID, days: days))
-        return try await BridgeClient.withManagement(paths: paths) { session in
+        return try await BridgeClient.withManagementRead(paths: paths) { session in
             try BridgeClient.withText(payload) { request in
                 try BridgeClient.read { nestsaldo_instrument_performance(session, request, $0) }
             }
@@ -382,7 +381,7 @@ enum InvestmentClient {
 
     static func performanceReturns(_ paths: LedgerPaths, instrumentID: String) async throws -> InstrumentPerformanceReturns {
         let payload = try json(PerformanceRequest(instrumentId: instrumentID, days: 0))
-        return try await BridgeClient.withManagement(paths: paths) { session in
+        return try await BridgeClient.withManagementRead(paths: paths) { session in
             try BridgeClient.withText(payload) { request in
                 try BridgeClient.read { nestsaldo_instrument_performance_returns(session, request, $0) }
             }
@@ -390,7 +389,7 @@ enum InvestmentClient {
     }
 
     static func portfolio(_ paths: LedgerPaths) async throws -> PortfolioAllocationPage {
-        try await BridgeClient.withManagement(paths: paths) { session in
+        try await BridgeClient.withManagementRead(paths: paths) { session in
             try BridgeClient.read { nestsaldo_investment_portfolio(session, $0) }
         }
     }
@@ -398,7 +397,7 @@ enum InvestmentClient {
     static func portfolioTrend(_ paths: LedgerPaths, range: String) async throws -> InvestmentPortfolioTrend {
         struct PortfolioTrendRequest: Encodable { let range: String }
         let payload = try json(PortfolioTrendRequest(range: range))
-        return try await BridgeClient.withManagement(paths: paths) { session in
+        return try await BridgeClient.withManagementRead(paths: paths) { session in
             try BridgeClient.withText(payload) { request in
                 try BridgeClient.read { nestsaldo_investment_portfolio_trend(session, request, $0) }
             }

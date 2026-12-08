@@ -3,6 +3,7 @@ package qaoverview
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +15,37 @@ import (
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/wire"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
 )
+
+func TestActivityScrollFixtureHasAnAnchorBeyondTwoFullPages(t *testing.T) {
+	ctx := t.Context()
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	evidence, err := Seed(ctx, filepath.Join(t.TempDir(), "ledger"), "activity-scroll", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sqlite.OpenReadOnlyForVerify(evidence.Database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	service := history.NewService(application.NewService(sqlite.NewRepository(db)))
+	query := history.ActivityQueryRequest{Limit: 100}
+	records := []wire.ActivityDTO{}
+	for {
+		page, err := service.ListActivityPage(ctx, query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		records = append(records, page.Activities...)
+		if !page.HasMore {
+			break
+		}
+		query.AfterEffectiveAt, query.AfterCreatedAt, query.AfterID = page.Next.EffectiveAt, page.Next.CreatedAt, page.Next.ID
+	}
+	if len(records) != 240 || records[224].Note == nil || !strings.HasPrefix(*records[224].Note, "Synthetic scroll deposit 016") {
+		t.Fatalf("expected 240 activities with deposit 016 at record 225, got %d records", len(records))
+	}
+}
 
 func TestLedgerLiabilityFixturePreservesArchivedActivityAndCashInFacet(t *testing.T) {
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)

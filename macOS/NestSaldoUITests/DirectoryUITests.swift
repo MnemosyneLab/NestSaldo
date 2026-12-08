@@ -138,7 +138,15 @@ final class DirectoryUITests: XCTestCase {
 
         let member = base + " member revised"
         select(member, in: app)
-        confirmArchive(in: app)
+        app.buttons["directory-details"].click()
+        XCTAssertTrue(app.buttons["directory-back"].waitForExistence(timeout: 6))
+        app.buttons["sidebar-overview"].click()
+        app.buttons["navigation-back"].click()
+        let archive = app.buttons["directory-detail-archive-restore"]
+        XCTAssertTrue(archive.waitForExistence(timeout: 6))
+        archive.click()
+        app.buttons["directory-confirm-archive"].click()
+        XCTAssertTrue(app.buttons["directory-add"].waitForExistence(timeout: 6))
         XCTAssertTrue(row(member, in: app).waitForNonExistence(timeout: 6))
         app.checkBoxes["directory-show-archived"].click()
         select(member, in: app)
@@ -159,10 +167,18 @@ final class DirectoryUITests: XCTestCase {
         select("Bank B", in: app)
         app.buttons["directory-details"].click()
         XCTAssertTrue(app.staticTexts["Savings"].firstMatch.waitForExistence(timeout: 6))
+        app.buttons["sidebar-overview"].click()
+        app.buttons["navigation-back"].click()
+        XCTAssertTrue(app.staticTexts["Savings"].firstMatch.waitForExistence(timeout: 6))
         try capture(app, as: "directory-institution-accounts")
         app.buttons["directory-back"].click()
         try edit("group", base: base, icon: "gem", in: app)
         try capture(app, as: "directory-groups")
+        select(base + " group revised", in: app)
+        app.buttons["directory-details"].click()
+        app.buttons["sidebar-overview"].click()
+        app.buttons["navigation-back"].click()
+        XCTAssertTrue(app.buttons["directory-detail-edit"].waitForExistence(timeout: 6))
     }
 
     @MainActor func testDirectoryReopensSavedEntries() throws {

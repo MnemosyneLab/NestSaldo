@@ -130,6 +130,7 @@ private struct ChecksSessionDetail: View {
     @State private var links: [ReconciliationLinkRecord] = []
     @State private var changes: [ReconciliationChange] = []
     @State private var activities: [String: LedgerActivity] = [:]
+    @State private var productActivities: [String: String] = [:]
     @State private var names = LedgerActivityNames()
     @State private var historyFailed = false
     @State private var context: AccountFormContext?
@@ -169,12 +170,12 @@ private struct ChecksSessionDetail: View {
     @ViewBuilder
     private func relatedChanges(_ account: ReconciliationSession.CheckedAccount) -> some View {
         let linked = links.filter { $0.accountId == account.accountId }
-        let linkedActivityIDs = Set(linked.filter { $0.family == "activity" }.map(\.operationId))
+        let linkedActivityIDs = Set(linked.compactMap(linkedActivityID))
         let linkedOperationIDs = Set(linked.map(\.operationId))
         let other = changes.filter { change in
             guard change.accountId == account.accountId else { return false }
             if change.afterCompletion { return true }
-            if let id = change.evidence?.activityId { return !linkedActivityIDs.contains(id) }
+            if let id = changeActivityID(change) { return !linkedActivityIDs.contains(id) }
             return !linkedOperationIDs.contains(change.factId)
         }
         if !linked.isEmpty || !other.isEmpty {
@@ -204,7 +205,7 @@ private struct ChecksSessionDetail: View {
     private func linkedRow(_ link: ReconciliationLinkRecord, account: ReconciliationSession.CheckedAccount) -> some View {
         let committed = link.evidence?.committed
         let item = account.items?.first { $0.id == link.itemId }
-        let activity = link.family == "activity" ? link.operationId : nil
+        let activity = linkedActivityID(link)
         let presentation = activity.flatMap(activityPresentation)
         let title = if let presentation { presentation.title }
             else if activity != nil { strings.checks("openActivity") }
@@ -224,14 +225,14 @@ private struct ChecksSessionDetail: View {
         if !changes.isEmpty {
             Text(heading).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
             // Several effects of the same transaction can affect this account.
-            let groups = Dictionary(grouping: changes) { $0.evidence?.activityId ?? $0.id }
+            let groups = Dictionary(grouping: changes) { changeActivityID($0) ?? $0.id }
             let rows = groups.values.compactMap { group in
-                group.first.map { (change: $0, count: group.count) }
+                (group.first { $0.evidence?.productName != nil } ?? group.first).map { (change: $0, count: group.count) }
             }.sorted { ($0.change.effectiveAt, $0.change.id) > ($1.change.effectiveAt, $1.change.id) }
             ForEach(rows, id: \.change.id) { row in
                 let change = row.change
                 let evidence = change.evidence
-                let activity = evidence?.activityId
+                let activity = changeActivityID(change)
                 let presentation = activity.flatMap(activityPresentation)
                 let amount = if let presentation { presentation.accountChangeAmount(change.accountId) }
                     else { row.count == 1 ? changeAmount(evidence) : nil }
@@ -242,6 +243,15 @@ private struct ChecksSessionDetail: View {
                          account: change.accountId, activity: activity, accessibilityID: "tasks-change-" + change.factId)
             }
         }
+    }
+
+    private func linkedActivityID(_ link: ReconciliationLinkRecord) -> String? {
+        if link.family == "activity" { return link.operationId }
+        return productActivities[link.operationId].flatMap { activities[$0]?.id }
+    }
+
+    private func changeActivityID(_ change: ReconciliationChange) -> String? {
+        change.evidence?.activityId ?? productActivities[change.factId].flatMap { activities[$0]?.id }
     }
 
     private func activityPresentation(_ id: String) -> LedgerActivityPresentation? {
@@ -317,6 +327,7 @@ private struct ChecksSessionDetail: View {
             links = result.links ?? []
             changes = result.changes ?? []
             activities = result.activities
+            productActivities = result.productActivities
             names = LedgerActivityNames(ledgerOptions)
             historyFailed = false
         } catch {
@@ -328,6 +339,7 @@ private struct ChecksSessionDetail: View {
         let links: [ReconciliationLinkRecord]?
         let changes: [ReconciliationChange]?
         let activities: [String: LedgerActivity]
+        let productActivities: [String: String]
     }
 
 }

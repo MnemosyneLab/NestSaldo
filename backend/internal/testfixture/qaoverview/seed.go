@@ -143,6 +143,9 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 func populate(ctx context.Context, app *application.Service, scenario string, now time.Time) error {
 	day := now.UTC().Truncate(24 * time.Hour)
 	opening := day.AddDate(0, 0, -12).Add(12 * time.Hour)
+	if scenario == "activity-scroll" {
+		opening = day.AddDate(0, 0, -18).Add(12 * time.Hour)
+	}
 	testfixture.SetClock(app, func() time.Time { return opening })
 	if err := app.CompleteOnboarding(ctx, application.OnboardingInput{HouseholdName: HouseholdName, BaseCurrency: "CNY", MemberNames: []string{"Synthetic owner"}}); err != nil {
 		return err
@@ -359,7 +362,7 @@ func populate(ctx context.Context, app *application.Service, scenario string, no
 		if err != nil {
 			return err
 		}
-		for index := range 150 {
+		for index := range 240 {
 			at := day.AddDate(0, 0, -1-index/15).Add(14*time.Hour + time.Duration(index%15)*time.Minute)
 			note := fmt.Sprintf("Synthetic scroll deposit %03d", index+1)
 			if index%3 != 0 {

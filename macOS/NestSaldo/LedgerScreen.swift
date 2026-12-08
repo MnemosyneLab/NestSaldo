@@ -91,6 +91,11 @@ final class LedgerNavigation: ObservableObject {
         scrollRequest = ScrollRequest(activityID: id)
     }
 
+    func anchor(for filter: LedgerFilter) -> String? {
+        guard scrollFilter == nil || scrollFilter == filter else { return nil }
+        return scrollID
+    }
+
     func showAll() {
         accountID = nil
         instrumentID = nil
@@ -180,6 +185,12 @@ struct LedgerScreen: View {
                 }
                 .task(id: query) { [query] in await load(paths, query: query) }
                 .task(id: detailQuery) { await loadDetail(paths, query: detailQuery) }
+                .onChange(of: navigation.scrollRequest) { _, request in
+                    guard let target = request.activityID else { return }
+                    if case let .ready(rows) = pages.phase(for: query),
+                       rows.activities.contains(where: { $0.id == target }) { return }
+                    revision += 1
+                }
                 .onChange(of: navigation.createRequest?.id) { presentRequestedEditor() }
                 .onReceive(NotificationCenter.default.publisher(for: .externalMCPLedgerChanged)) { _ in
                     revision += 1
@@ -464,13 +475,9 @@ struct LedgerScreen: View {
             }
             ScrollViewReader { reader in
                 activityRows(days, names: names, width: width, compact: compact)
-                    .onAppear { restoreActivityPosition(reader, to: navigation.scrollID) }
+                    .onAppear { restoreActivityPosition(reader, to: navigation.anchor(for: filter)) }
                     .onChange(of: navigation.scrollRequest) { _, request in
-                        if let id = request.activityID, !activities.contains(where: { $0.id == id }) {
-                            revision += 1
-                        } else {
-                            restoreActivityPosition(reader, to: request.activityID ?? activities.first?.id)
-                        }
+                        restoreActivityPosition(reader, to: request.activityID ?? activities.first?.id)
                     }
             }
         }
@@ -484,7 +491,8 @@ struct LedgerScreen: View {
     }
 
     private func activityRows(_ days: [(date: String, activities: [LedgerActivity])], names: LedgerActivityNames, width: CGFloat, compact: Bool) -> some View {
-        ScrollView(.vertical) {
+        let displayedFilter = filter
+        return ScrollView(.vertical) {
             LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
                 ForEach(days, id: \.date) { day in
                     Section {
@@ -524,10 +532,11 @@ struct LedgerScreen: View {
         // Save an anchor for return navigation without a live row-ID binding.
         // That binding lets the pinned stack reanchor on unrelated view updates.
         .onScrollTargetVisibilityChange(idType: String.self) { ids in
+            guard displayedFilter == filter else { return }
             navigation.visibleActivityIDs = ids
             if let id = ids.first {
                 navigation.scrollID = id
-                navigation.scrollFilter = filter
+                navigation.scrollFilter = displayedFilter
             }
         }
         .accessibilityIdentifier(compact ? "ledger-compact-list" : "ledger-table")
@@ -870,12 +879,10 @@ struct LedgerScreen: View {
 
     private func load(_ paths: LedgerPaths, query: LedgerPageState.Query) async {
         guard !Task.isCancelled, self.query == query else { return }
-        if let previous = navigation.scrollFilter, previous != query.filter {
-            navigation.scrollID = nil
-            navigation.visibleActivityIDs = []
-        }
+        let anchor = navigation.anchor(for: query.filter)
+        if navigation.scrollFilter != query.filter { navigation.visibleActivityIDs = [] }
+        navigation.scrollID = anchor
         navigation.scrollFilter = query.filter
-        let anchor = navigation.scrollID
         let count = navigation.loadedActivityPage.flatMap { $0.filter == query.filter ? $0.count : nil } ?? 0
         let (request, readFilter) = pages.begin(query, restoringCount: count)
         do {

@@ -90,10 +90,15 @@ enum BridgeClient {
         try await ManagementConnection.shared.perform(paths: paths, operation)
     }
 
+    static func withManagementRead<T: Sendable>(paths: LedgerPaths,
+        operation: @escaping @Sendable (UInt64) throws -> T) async throws -> T {
+        try await ManagementConnection.shared.performRead(paths: paths, operation)
+    }
+
     static func load(paths: LedgerPaths, range: ClosedRange<String>? = nil, preset: String = "1m") async throws -> OverviewPage {
         // The window's ledger session owns the active FX route and quote TTL.
         // Read the portfolio with that configuration, including after a preference change.
-        try await withManagement(paths: paths) { handle in
+        try await withManagementRead(paths: paths) { handle in
             let overview: Overview = try read { nestsaldo_overview(handle, $0) }
             guard overview.accountCount > 0 else { return OverviewPage(overview: overview, trend: nil, trendFailed: false) }
             let trend = try? readTrend(handle, overview: overview, range: range, preset: preset)
@@ -102,14 +107,14 @@ enum BridgeClient {
     }
 
     static func loadOverview(paths: LedgerPaths) async throws -> Overview {
-        try await withManagement(paths: paths) { handle in
+        try await withManagementRead(paths: paths) { handle in
             try read { nestsaldo_overview(handle, $0) }
         }
     }
 
     static func loadOverviewTrend(paths: LedgerPaths, overview: Overview, range: ClosedRange<String>?,
                                   preset: String) async throws -> NetWorthTrend {
-        try await withManagement(paths: paths) { handle in
+        try await withManagementRead(paths: paths) { handle in
             try readTrend(handle, overview: overview, range: range, preset: preset)
         }
     }
@@ -124,7 +129,7 @@ enum BridgeClient {
     }
 
     static func loadOverviewOperatingSummary(paths: LedgerPaths) async throws -> OverviewOperatingSummary {
-        try await withManagement(paths: paths) { handle in
+        try await withManagementRead(paths: paths) { handle in
             try read { nestsaldo_overview_summaries(handle, $0) }
         }
     }
@@ -160,6 +165,47 @@ enum BridgeClient {
     }
 }
 
+enum QueuedLedgerRead {
+    private final class Admission: @unchecked Sendable {
+        private enum State { case pending, cancelled, started }
+        private let lock = NSLock()
+        private var state = State.pending
+
+        func cancel() {
+            lock.withLock {
+                if state == .pending { state = .cancelled }
+            }
+        }
+
+        func start() -> Bool {
+            lock.withLock {
+                guard state == .pending else { return false }
+                state = .started
+                return true
+            }
+        }
+    }
+
+    static func perform<T: Sendable>(on queue: DispatchQueue,
+                                    _ operation: @escaping @Sendable () throws -> T) async throws -> T {
+        let admission = Admission()
+        return try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            return try await withCheckedThrowingContinuation { continuation in
+                queue.async {
+                    guard admission.start() else {
+                        continuation.resume(throwing: CancellationError())
+                        return
+                    }
+                    continuation.resume(with: Result { try operation() })
+                }
+            }
+        } onCancel: {
+            admission.cancel()
+        }
+    }
+}
+
 // One writer for the application's lifetime. Executing calls on the same serial
 // queue keeps SQLite work off the UI thread and orders shutdown after active work.
 final class ManagementConnection: @unchecked Sendable {
@@ -172,6 +218,14 @@ final class ManagementConnection: @unchecked Sendable {
             queue.async {
                 continuation.resume(with: Result { try operation(self.handle(for: paths)) })
             }
+        }
+    }
+
+    func performRead<T: Sendable>(paths: LedgerPaths, _ operation: @escaping @Sendable (UInt64) throws -> T) async throws -> T {
+        // Admission is checked at the head of the serial queue, before opening
+        // a handle or entering C. Started operations still report their result.
+        try await QueuedLedgerRead.perform(on: queue) {
+            try operation(self.handle(for: paths))
         }
     }
 
