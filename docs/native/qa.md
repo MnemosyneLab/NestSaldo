@@ -593,6 +593,18 @@ scripts/qa/native-accounts-qa run \
   and VoiceOver and verify the share is read with its label. In a chart with an
   original-currency column, check the same interaction for the original value.
   Drill down and select the prior day to check the date and positive-asset subtotal.
+- **480 pt Wealth History window**. With `asset-chart-layout-narrow`, resize
+  the outer window to 480 pt, keep the sidebar collapsed, and open Wealth
+  History → Asset concentration → By asset class → Data Table. Click a row
+  name such as Cash or Stocks to select it. Confirm the name, full amount and adjacent
+  details button are all visible before and after selection. Repeat on the
+  other row without panning horizontally. Press Return with the selected row
+  focused. The detail opens and shows the Share label and percentage for that
+  row. Check that VoiceOver names the adjacent button "View details · Cash"
+  or "View details · Stocks" (or the localized equivalent). Press Escape,
+  then choose Copy Data and paste into a scratch document. The header and
+  selected row include Share and Quality. Widen the window until the native
+  table returns and check its headings, row order, and selected-row export.
 - **Asset Changes**. On the asset-changes ledger, choose a range with several
   closes and set Trend to Monthly. Open Asset Structure and confirm the
   period summary matches the other views when they use the same base-currency

@@ -47,6 +47,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
     @State private var selectedID: Row.ID?
     @State private var wide = false
     @State private var detailID: Row.ID?
+    @FocusState private var focusedRow: Row.ID?
     @State private var measurement: TableMeasurement?
     // Keep the scroller observation alive even if AppKit recycles the first cell.
     @State private var scrollConfiguration = PageTableScrollConfiguration()
@@ -57,30 +58,36 @@ struct LedgerDataTable<Row: Identifiable>: View {
         return max(estimated, measurement.height)
     }
 
+    private var selectedRow: Binding<Row.ID?> { selection ?? $selectedID }
+
     var body: some View {
-        let usesRowDetails = !wide && columnDetailsTitle != nil && columns.contains(where: \.wideOnly)
-        let visibleColumns = columns.indices.filter { !usesRowDetails || !columns[$0].wideOnly }
-        let indices = usesRowDetails ? visibleColumns + [columns.endIndex] : visibleColumns
+        let usesCompactRows = !wide && columnDetailsTitle != nil && columns.count >= 2
+            && columns.contains(where: \.wideOnly)
         let minimumWidth = columns.reduce(CGFloat.zero) { $0 + ($1.wideOnly ? 100 : 74) }
         let wideThreshold: CGFloat = max(590, minimumWidth + 48)
-        Table(rows, selection: selection ?? $selectedID) {
-            TableColumnForEach(indices, id: \.self) { index in
-                let column = index < columns.endIndex ? columns[index] : nil
-                TableColumn(column?.title ?? "") { row in
-                    if let column {
-                        cell(row, column: column, leading: index == 0)
-                    } else if let label = columnDetailsTitle {
-                        columnDetails(row, title: label)
-                    }
-                }
-                .width(min: column.map { $0.wideOnly ? 100 : 74 } ?? 36,
-                       ideal: column.map { $0.numeric ? 108 : 100 } ?? 36,
-                       max: column == nil ? 44 : nil)
+        Group {
+            if usesCompactRows, let title = columnDetailsTitle {
+                compactRows(detailsTitle: title)
+            } else {
+                table
             }
         }
-        .contextMenu(forSelectionType: Row.ID.self) { ids in
-            if usesRowDetails, let label = columnDetailsTitle, let id = ids.first {
-                Button(label) { detailID = id }
+        .onGeometryChange(for: Bool.self) { [wideThreshold] geometry in
+            geometry.size.width >= wideThreshold
+        } action: { wide = $0 }
+        .onChange(of: usesCompactRows) {
+            if !usesCompactRows { detailID = nil }
+        }
+        .accessibilityIdentifier(accessibilityID)
+    }
+
+    private var table: some View {
+        Table(rows, selection: selectedRow) {
+            TableColumnForEach(columns.enumerated(), id: \.offset) { index, column in
+                TableColumn(column.title) { row in
+                    cell(row, column: column, leading: index == 0)
+                }
+                .width(min: column.wideOnly ? 100 : 74, ideal: column.numeric ? 108 : 100)
             }
         }
         .tableStyle(.inset)
@@ -88,14 +95,54 @@ struct LedgerDataTable<Row: Identifiable>: View {
         .frame(height: tableHeight)
         .scrollBounceBehavior(.basedOnSize, axes: .vertical)
         .scrollIndicators(.hidden, axes: .vertical)
-        .onGeometryChange(for: Bool.self) { [wideThreshold] geometry in
-            geometry.size.width >= wideThreshold
-        } action: { wide = $0 }
-        .onChange(of: usesRowDetails) { if !usesRowDetails { detailID = nil } }
-        .accessibilityIdentifier(accessibilityID)
     }
 
-    private func columnDetails(_ row: Row, title: String) -> some View {
+    private func compactRows(detailsTitle: String) -> some View {
+        LazyVStack(spacing: 2) {
+            ForEach(rows.enumerated(), id: \.element.id) { index, row in
+                let item = columns[0].cell(row)
+                let amount = columns[1].cell(row)
+                let isSelected = selectedRow.wrappedValue == row.id
+                HStack(alignment: .top, spacing: 8) {
+                    columnDetails(row, title: detailsTitle, item: item.value)
+                    Button {
+                        selectedRow.wrappedValue = row.id
+                        focusedRow = row.id
+                    } label: {
+                        DetailFactRow(label: item.value) {
+                            Text(amount.value)
+                                .monospacedDigit()
+                                .fixedSize(horizontal: false, vertical: true)
+                                .financialValueTone(amount.tone)
+                                .help(amount.help ?? amount.value)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .focusable(interactions: .edit)
+                    .focused($focusedRow, equals: row.id)
+                    .onKeyPress(.return, phases: .down) { press in
+                        guard press.modifiers.isEmpty else { return .ignored }
+                        selectedRow.wrappedValue = row.id
+                        detailID = row.id
+                        return .handled
+                    }
+                    .accessibilityLabel(item.value)
+                    .accessibilityValue(amount.value)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    .accessibilityIdentifier(rowIdentifier?(row) ?? "")
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .themedSelection(isSelected)
+                .alternatingDataRow(index)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func columnDetails(_ row: Row, title: String, item: String) -> some View {
         let values = columns.map { (title: $0.title, cell: $0.cell(row)) }
         return Button {
             detailID = row.id
@@ -104,7 +151,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
         }
         .buttonStyle(.borderless)
         .help(title)
-        .accessibilityLabel(title + " · " + (values.first?.cell.value ?? ""))
+        .accessibilityLabel(title + " · " + item)
         .accessibilityIdentifier(accessibilityID + "-details-" + String(describing: row.id))
         .popover(isPresented: Binding(get: { detailID == row.id }, set: { shown in
             if !shown && detailID == row.id { detailID = nil }
