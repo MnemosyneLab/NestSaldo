@@ -62,12 +62,15 @@ struct InvestmentPortfolioView: View {
     }
 
     private func summary(_ page: PortfolioAllocationPage) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 24) {
-                headline(page).frame(minWidth: 178, alignment: .leading)
-                scope(page).frame(minWidth: 165, alignment: .leading)
+        SectionPanel(style: .prominent) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 24) {
+                    headline(page).frame(minWidth: 178, alignment: .leading)
+                    Spacer(minLength: 16)
+                    scope(page).frame(minWidth: 165, alignment: .leading)
+                }
+                VStack(alignment: .leading, spacing: 8) { headline(page); scope(page) }
             }
-            VStack(alignment: .leading, spacing: 8) { headline(page); scope(page) }
         }
     }
 
@@ -107,7 +110,9 @@ struct InvestmentPortfolioView: View {
                 } else {
                     Text(strings.investment("portfolio.shareBasis")).font(.caption).foregroundStyle(.secondary)
                     CategoryDonutChart(rows: rows, side: .assets, strings: strings, selection: $category,
+                                       showsProvisionalQuality: false, sideBySideAtWidth: 520,
                                        categoryArtwork: DirectoryIcons.instrumentTypeArtwork)
+                    Divider().opacity(0.6)
                     DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsCategories) {
                         CompositionTable(data: .init(rows: rows, strings: strings),
                                          selection: category, accessibilityPrefix: "investment-portfolio-allocation",
@@ -150,7 +155,7 @@ struct InvestmentPortfolioView: View {
                                     }
                                     Image(systemName: "chevron.right").foregroundStyle(.secondary)
                                 }
-                                .padding(.vertical, 4).contentShape(Rectangle())
+                                .padding(.vertical, 4).interactiveRow(cornerRadius: 8).contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("investment-portfolio-account-" + row.id)
@@ -194,6 +199,7 @@ struct InvestmentPortfolioView: View {
             trendRow(point).accessibilityIdentifier("investment-portfolio-selected-day")
         }
         if !trend.points.isEmpty {
+            Divider().opacity(0.6)
             DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsDailyValues) {
                 LedgerDataTable(rows: Array(trend.points.reversed()), columns: [
                     .init(strings.text(.chartDate), text: { strings.civilDate($0.id) }),

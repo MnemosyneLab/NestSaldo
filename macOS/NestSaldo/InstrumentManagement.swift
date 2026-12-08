@@ -80,9 +80,8 @@ struct InstrumentCatalogView<Actions: View>: View {
     }
 
     private var search: some View {
-        TextField(strings.investment("instrument.search"), text: $query)
-            .textFieldStyle(.roundedBorder)
-            .accessibilityIdentifier("instrument-search")
+        InlineSearchField(placeholder: strings.investment("instrument.search"), text: $query,
+                          clearLabel: strings.catalog("catalog.clear"), accessibilityID: "instrument-search")
     }
 
     private var archived: some View {
@@ -110,38 +109,42 @@ struct InstrumentCatalogView<Actions: View>: View {
                         ForEach(groups) { group in
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack(spacing: 6) {
-                                    EntityIcon(artwork: DirectoryIcons.instrumentTypeArtwork(group.id), size: 20)
-                                    Text(group.title).font(.headline).accessibilityAddTraits(.isHeader)
+                                    EntityIcon(artwork: DirectoryIcons.instrumentTypeArtwork(group.id), size: 18)
+                                    Text(group.title).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
                                 }
-                                AlternatingRows(group.items, isSelected: { $0.id == selectedID }) { item in
-                                    HStack(spacing: 8) {
-                                        Button { open(item.id) } label: {
-                                            HStack(spacing: 10) {
-                                                EntityIcon(artwork: DirectoryIcons.instrumentArtwork(item.iconKey,
-                                                    type: item.type, id: item.id, usesTypeIcon: item.usesTypeIcon))
-                                                VStack(alignment: .leading, spacing: 3) {
-                                                    Text(item.shortName ?? item.name).font(.body.weight(.medium))
-                                                    Text([item.symbol, item.quoteCurrency,
-                                                          strings.investmentLabel("quote", item.quoteSource)].compactMap { $0 }
-                                                        .joined(separator: " · "))
-                                                        .font(.caption).foregroundStyle(.secondary)
-                                                    if item.archivedAt != nil {
-                                                        Text(strings.directory("archived")).font(.caption).foregroundStyle(.secondary)
+                                VStack(spacing: 2) {
+                                    AlternatingRows(group.items, isSelected: { $0.id == selectedID }) { item in
+                                        HStack(spacing: 8) {
+                                            Button { open(item.id) } label: {
+                                                HStack(spacing: 10) {
+                                                    EntityIcon(artwork: DirectoryIcons.instrumentArtwork(item.iconKey,
+                                                        type: item.type, id: item.id, usesTypeIcon: item.usesTypeIcon))
+                                                    VStack(alignment: .leading, spacing: 3) {
+                                                        Text(item.shortName ?? item.name).font(.body.weight(.medium))
+                                                        Text([item.symbol, item.quoteCurrency,
+                                                              strings.investmentLabel("quote", item.quoteSource)].compactMap { $0 }
+                                                            .joined(separator: " · "))
+                                                            .font(.caption).foregroundStyle(.secondary)
+                                                        if item.archivedAt != nil {
+                                                            Text(strings.directory("archived")).font(.caption).foregroundStyle(.secondary)
+                                                        }
                                                     }
+                                                    Spacer(minLength: 0)
+                                                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
                                                 }
-                                                Spacer(minLength: 0)
-                                                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                                                .multilineTextAlignment(.leading)
+                                                .contentShape(Rectangle())
                                             }
-                                            .multilineTextAlignment(.leading)
-                                            .contentShape(Rectangle())
+                                            .buttonStyle(.plain)
+                                            .accessibilityAddTraits(selectedID == item.id ? .isSelected : [])
+                                            .help(item.name)
+                                            .accessibilityIdentifier("instrument-catalog-row")
+                                            actions(item)
                                         }
-                                        .buttonStyle(.plain)
-                                        .accessibilityAddTraits(selectedID == item.id ? .isSelected : [])
-                                        .help(item.name)
-                                        .accessibilityIdentifier("instrument-catalog-row")
-                                        actions(item)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 6)
+                                        .interactiveRow(cornerRadius: 7)
                                     }
-                                    .padding(.vertical, 6)
                                 }
                             }
                         }

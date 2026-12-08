@@ -221,34 +221,8 @@ struct AccountsScreen: View {
 
     private var listPane: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 7) {
-                Image(systemName: "magnifyingglass")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                TextField(strings.account("search"), text: $navigation.query)
-                    .textFieldStyle(.plain)
-                    .accessibilityIdentifier("accounts-inline-search")
-                if !navigation.query.isEmpty {
-                    Button { navigation.query = "" } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(strings.catalog("catalog.clear"))
-                    .accessibilityIdentifier("accounts-inline-search-clear")
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6.5)
-            .background(palette.insetSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .strokeBorder(palette.panelBorder, lineWidth: palette.increasedContrast ? 1 : 0.5)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
+            InlineSearchField(placeholder: strings.account("search"), text: $navigation.query,
+                              clearLabel: strings.catalog("catalog.clear"), accessibilityID: "accounts-inline-search")
 
             HStack(alignment: .center, spacing: 8) {
                 Toggle(strings.account("groupByInstitution"), isOn: $navigation.groupByInstitution)

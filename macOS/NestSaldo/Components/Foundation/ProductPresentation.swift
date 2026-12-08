@@ -361,3 +361,42 @@ struct EntityIcon: View {
         return image
     }
 }
+
+struct InlineSearchField: View {
+    let placeholder: String
+    @Binding var text: String
+    var clearLabel: String
+    var accessibilityID: String
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField(placeholder, text: $text)
+                .textFieldStyle(.plain)
+                .accessibilityIdentifier(accessibilityID)
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(clearLabel)
+                .accessibilityIdentifier(accessibilityID + "-clear")
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6.5)
+        .background(palette.insetSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(palette.panelBorder, lineWidth: palette.increasedContrast ? 1 : 0.5)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
