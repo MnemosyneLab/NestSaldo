@@ -277,6 +277,123 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testReconciliationWorkbenchLayoutEscapeAndKeyboardProgress() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        let window = app.windows.firstMatch
+        let elements = app.descendants(matching: .any)
+        let names = ["QA Deposits", "QA Everyday Card", "QA Reserve"]
+
+        app.buttons["sidebar-reviews"].click()
+        let start = app.buttons["tasks-reconciliation-start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 8))
+        XCTAssertTrue(start.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        start.click()
+        for name in names {
+            let account = app.checkBoxes[name]
+            XCTAssertTrue(account.waitForExistence(timeout: 5))
+            account.click()
+        }
+        app.buttons["tasks-start-preview"].click()
+        for name in names {
+            let account = elements.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
+                                                        "tasks-start-review-account-", name)).firstMatch
+            XCTAssertTrue(account.waitForExistence(timeout: 5), "Start preview omitted \(name)")
+        }
+        let confirmStart = app.buttons["tasks-start-confirm"]
+        XCTAssertEqual(confirmStart.label, "Start Reconciliation")
+        confirmStart.click()
+
+        let workbench = elements["tasks-session-detail"].firstMatch
+        let rail = elements["account-reconciliation-account-rail"].firstMatch
+        let picker = app.buttons["tasks-session-account"]
+        let history = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "tasks-session-history-"))
+        XCTAssertTrue(rail.waitForExistence(timeout: 10))
+        XCTAssertGreaterThanOrEqual(workbench.frame.width, 650)
+        XCTAssertTrue(app.buttons["sidebar-reviews"].exists)
+        XCTAssertFalse(history.firstMatch.exists)
+        XCTAssertFalse(picker.exists)
+
+        let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: -1, dy: 0))
+        edge.click(forDuration: 0.15, thenDragTo: edge.withOffset(CGVector(dx: 555 - window.frame.width, dy: 0)))
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        XCTAssertFalse(rail.exists)
+
+        let search = app.searchFields["tasks-session-account-search"]
+        picker.click()
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(workbench.exists)
+        XCTAssertTrue(picker.exists)
+
+        picker.click()
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.typeText("QA Deposits")
+        let deposits = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
+                                                        "tasks-session-account-row-", "QA Deposits")).firstMatch
+        XCTAssertTrue(deposits.waitForExistence(timeout: 5))
+        deposits.click()
+        app.buttons["tasks-session-account-choose"].click()
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+        let cash = app.buttons["account-reconciliation-quick-cash:CNY"]
+        XCTAssertTrue(cash.waitForExistence(timeout: 5))
+        cash.click()
+
+        func verifyFocus(_ candidates: XCUIElementQuery, _ message: String) {
+            let focused = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                candidates.allElementsBoundByIndex.contains { $0.hasFocus }
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: 5), .completed, message)
+        }
+
+        let productChecks = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@",
+                                                             "account-reconciliation-quick-product:"))
+        verifyFocus(productChecks, "A product check should receive focus after the cash check")
+        app.typeKey(.space, modifierFlags: [])
+        let scope = app.buttons.matching(identifier: "account-reconciliation-quick-scope")
+        verifyFocus(productChecks, "The second product check should receive focus")
+        app.typeKey(.space, modifierFlags: [])
+        verifyFocus(scope, "The account scope should receive focus after the product checks")
+        app.typeKey(.space, modifierFlags: [])
+        let next = app.buttons.matching(identifier: "account-reconciliation-next-account")
+        verifyFocus(next, "Next unfinished account should receive focus when this account is done")
+        app.typeKey(.space, modifierFlags: [])
+        let balance = app.buttons.matching(identifier: "account-reconciliation-quick-balance")
+        verifyFocus(balance, "The next account’s balance check should receive focus")
+
+        for position in 0..<2 {
+            app.typeKey(.space, modifierFlags: [])
+            verifyFocus(scope, "Scope should receive focus after balance")
+            app.typeKey(.space, modifierFlags: [])
+            if position == 0 {
+                verifyFocus(next, "Next unfinished account should receive focus")
+                app.typeKey(.space, modifierFlags: [])
+                verifyFocus(balance, "The next account’s balance check should receive focus")
+            }
+        }
+        let ready = app.buttons.matching(identifier: "account-reconciliation-finish-ready")
+        verifyFocus(ready, "Finish should receive focus after the final check")
+        app.typeKey(.space, modifierFlags: [])
+        app.buttons["account-reconciliation-preview"].click()
+        for name in names {
+            let account = elements.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
+                                                        "account-reconciliation-review-account-", name)).firstMatch
+            XCTAssertTrue(account.waitForExistence(timeout: 5), "Finish review omitted \(name)")
+            XCTAssertTrue((account.value as? String ?? "").contains(name == "QA Deposits" ? "4/4" : "2/2"))
+        }
+        app.buttons["account-reconciliation-confirm"].click()
+        XCTAssertTrue(app.buttons["account-reconciliation-finish"].waitForNonExistence(timeout: 5))
+        let checkedDate = elements["account-reconciliation-last-success"].firstMatch
+        XCTAssertTrue(checkedDate.waitForExistence(timeout: 5))
+        XCTAssertFalse(checkedDate.staticTexts["Never"].exists)
+        XCTAssertFalse([checkedDate.label, checkedDate.value as? String ?? ""].joined().contains("Never"))
+        app.buttons["tasks-session-back"].click()
+        XCTAssertTrue(history.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(workbench.exists)
+    }
+
+    @MainActor
     func testReviewFiltersUseToolbarAndApplyDraft() throws {
         let app = try runningApp()
         defer { app.terminate() }

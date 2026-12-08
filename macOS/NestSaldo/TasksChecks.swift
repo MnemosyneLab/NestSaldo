@@ -128,6 +128,7 @@ final class ChecksNavigation: ObservableObject {
     @Published var sessionFilter = SessionFilter.all
     @Published var sessionPage = 0
     @Published var sessionScrollID: String?
+    @Published var reconciliationSelection: [String: String] = [:]
     @Published var upcomingScrollID: String?
     @Published var reviewFilter = ChecksClient.AlertRequest.Filter()
     @Published var reviewSelection: String?
@@ -176,6 +177,7 @@ final class ChecksNavigation: ObservableObject {
         sessionFilter = .all
         sessionPage = 0
         sessionScrollID = nil
+        reconciliationSelection = [:]
         upcomingScrollID = nil
         reviewFilter = .init()
         reviewSelection = nil
@@ -270,7 +272,7 @@ struct TasksChecksScreen: View {
                 switch navigation.route.section {
                 case .reconciliation:
                     ChecksReconciliation(paths: paths, strings: strings, navigation: navigation,
-                                         detailBack: detailBack, visit: visit, openLedger: openLedger)
+                                         visit: visit, openLedger: openLedger)
                 case .review:
                     ChecksReview(paths: paths, strings: strings, navigation: navigation,
                                  detailBack: detailBack, openInstrument: openInstrument, openReturns: openReturns)
@@ -332,8 +334,8 @@ struct TasksChecksScreen: View {
         let title = strings.catalog("catalog.closeDetail")
         switch navigation.route.section {
         case .reconciliation where navigation.route.sessionID != nil:
-            return PageBackAction(title: title, id: "tasks-session-back", belowWidth: width,
-                                  closesOnEscape: true, replacesPageActions: true, splitCloseID: "tasks-session-detail-close") {
+            return PageBackAction(title: strings.reconciliation("history"), id: "tasks-session-back",
+                                  replacesPageActions: true) {
                 var route = navigation.route
                 route.sessionID = nil
                 visit(route)

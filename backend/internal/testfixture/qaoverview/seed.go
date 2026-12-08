@@ -41,7 +41,7 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 		return Evidence{}, fmt.Errorf("an absolute path to a new QA directory is required")
 	}
 	switch scenario {
-	case "complete", "partial", "composition", "asset-chart-layout", "empty", "accounts-empty", "activity-page", "activity-funding", "ledger-liability", "investment-trades",
+	case "complete", "partial", "composition", "asset-chart-layout", "empty", "accounts-empty", "activity-page", "activity-funding", "ledger-liability", "reconciliation", "investment-trades",
 		"maintenance-manual", "maintenance-blocked", "maintenance-snapshot", "maintenance-scroll", "wealth-boundary", "asset-changes", "asset-changes-balanced", "asset-changes-compact":
 	default:
 		return Evidence{}, fmt.Errorf("unknown native QA scenario %q", scenario)
@@ -68,6 +68,11 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 	case "ledger-liability":
 		app = testfixture.NewService(testfixture.Repository(db))
 		if err := populateLedgerLiability(ctx, app, now); err != nil {
+			return Evidence{}, err
+		}
+	case "reconciliation":
+		app = testfixture.NewService(testfixture.Repository(db))
+		if err := populateReconciliation(ctx, app, now); err != nil {
 			return Evidence{}, err
 		}
 	case "asset-changes", "asset-changes-balanced", "asset-changes-compact":

@@ -18,6 +18,7 @@ import (
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/history"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/maintenance"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/portfolio"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/reconciliation"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/diagnostics"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/appports"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/backup"
@@ -39,6 +40,7 @@ type managementSession struct {
 	app             *application.Service
 	ledger          *history.Service
 	maintenance     *maintenance.Service
+	reconciliation  *reconciliation.Service
 	store           *settings.Store
 	recovery        *application.Recovery
 	mcp             *mcpserver.Service
@@ -103,6 +105,7 @@ func (m *managementSession) start(db *sqlite.DB, repo *sqlite.Repository, popula
 	m.app = app
 	m.ledger = history.NewService(app)
 	m.maintenance = maintenance.NewService(app)
+	m.reconciliation = reconciliation.NewService(app)
 	m.log = log
 	m.previousLogger = slog.Default()
 	slog.SetDefault(log.Logger())
