@@ -519,31 +519,6 @@ struct ReturnAnalysisScreen: View {
                         }
                     }
                 }
-                if navigation.mode == .calendar, let contributors = result.topContributors, !contributors.isEmpty {
-                    SectionPanel(style: .inset) {
-                        DisclosureGroup {
-                            VStack(alignment: .leading, spacing: 2) {
-                                AlternatingRows(contributors) { contributor in
-                                    let label = navigation.context?.catalog.instrumentName(contributor.key) ??
-                                        (contributor.key == "cash" ? strings.asset("cash") : contributor.label)
-                                    DetailFactRow(label: label) { strings.signedChangeAmount(contributor.amount) }
-                                }
-                            }
-                            .font(.callout).monospacedDigit()
-                            .padding(.top, 4)
-                        } label: {
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(strings.performance("contributors"))
-                                    .font(.callout.weight(.medium))
-                                Spacer(minLength: 8)
-                                Text(strings.count(contributors.count))
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .disclosureIdentifier("return-analysis-contributors")
-                    }
-                }
             }
         }
         .id("return-analysis-summary")
