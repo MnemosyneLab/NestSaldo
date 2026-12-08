@@ -1,5 +1,46 @@
 import Foundation
 
+struct InvestmentHoldingsQuery: Equatable {
+    let accountID: String?
+    let includeClosed: Bool
+    let revision: Int
+}
+
+struct InvestmentHoldingsRead<Value> {
+    struct Request: Equatable {
+        let query: InvestmentHoldingsQuery
+        private let id = UUID()
+    }
+
+    private var request: Request?
+    private var result: Result<Value, ReadFailure>?
+
+    private struct ReadFailure: Error {}
+
+    mutating func begin(_ query: InvestmentHoldingsQuery) -> Request {
+        let request = Request(query: query)
+        self.request = request
+        result = nil
+        return request
+    }
+
+    mutating func finish(_ request: Request, value: Value?) {
+        guard request == self.request else { return }
+        result = value.map { .success($0) } ?? .failure(ReadFailure())
+    }
+
+    func value(for query: InvestmentHoldingsQuery) -> Value? {
+        guard request?.query == query, case let .success(value) = result else { return nil }
+        return value
+    }
+
+    func failed(for query: InvestmentHoldingsQuery) -> Bool {
+        guard request?.query == query, case .failure = result else { return false }
+        return true
+    }
+}
+
+
 struct InvestmentSummary: Decodable, Sendable {
     let currency: String
     let valuation: Valuation

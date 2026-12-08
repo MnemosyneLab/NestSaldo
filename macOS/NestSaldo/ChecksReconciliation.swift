@@ -129,6 +129,8 @@ private struct ChecksSessionDetail: View {
 
     @State private var links: [ReconciliationLinkRecord] = []
     @State private var changes: [ReconciliationChange] = []
+    @State private var activities: [String: LedgerActivity] = [:]
+    @State private var names = LedgerActivityNames()
     @State private var historyFailed = false
     @State private var context: AccountFormContext?
     @State private var optionsFailed = false
@@ -203,12 +205,14 @@ private struct ChecksSessionDetail: View {
         let committed = link.evidence?.committed
         let item = account.items?.first { $0.id == link.itemId }
         let activity = link.family == "activity" ? link.operationId : nil
-        let title = activity != nil
-            ? committed?.kind.map { strings.ledgerLabel("kind", $0) } ?? strings.checks("openActivity")
-            : strings.checks("linkedProduct")
+        let presentation = activity.flatMap(activityPresentation)
+        let title = if let presentation { presentation.title }
+            else if activity != nil { strings.checks("openActivity") }
+            else { strings.checks("linkedProduct") }
         let effects = committed?.effects ?? []
         let amounts = effects.filter { $0.accountId == account.accountId }.compactMap(\.money)
-        let amount = amounts.count == 1 ? amounts.first.map { MoneyText.audit($0, strings: strings) } : nil
+        let evidenceAmount = amounts.count == 1 ? amounts.first.map { MoneyText.audit($0, strings: strings) } : nil
+        let amount = presentation == nil ? evidenceAmount : presentation?.accountChangeAmount(account.accountId)
         let detail = [item.map(itemTitle), amount].compactMap { $0 }.joined(separator: " · ")
         return eventRow(title: title, date: committed?.effectiveAt, detail: detail.isEmpty ? nil : detail,
                         account: account.accountId, activity: activity,
@@ -228,14 +232,20 @@ private struct ChecksSessionDetail: View {
                 let change = row.change
                 let evidence = change.evidence
                 let activity = evidence?.activityId
-                let amount = row.count == 1 ? changeAmount(evidence) : nil
-                let title = activity == nil ? changeTitle(change) : evidence?.kind.map { strings.ledgerLabel("kind", $0) }
-                    ?? strings.text(.ledgerActivity)
-                let detail = evidence?.productName ?? evidence?.instrumentName ?? amount
+                let presentation = activity.flatMap(activityPresentation)
+                let amount = if let presentation { presentation.accountChangeAmount(change.accountId) }
+                    else { row.count == 1 ? changeAmount(evidence) : nil }
+                let title = presentation?.title ?? (activity == nil ? changeTitle(change) : strings.text(.ledgerActivity))
+                let context = [evidence?.productName ?? evidence?.instrumentName, amount].compactMap { $0 }
+                let detail = context.isEmpty ? nil : context.joined(separator: " · ")
                 eventRow(title: title, date: change.effectiveAt, detail: detail,
                          account: change.accountId, activity: activity, accessibilityID: "tasks-change-" + change.factId)
             }
         }
+    }
+
+    private func activityPresentation(_ id: String) -> LedgerActivityPresentation? {
+        activities[id].map { LedgerActivityPresentation(activity: $0, names: names, strings: strings) }
     }
 
     private func changeAmount(_ evidence: ReconciliationChange.Evidence?) -> String? {
@@ -300,20 +310,25 @@ private struct ChecksSessionDetail: View {
             }
         }
         do {
-            async let links: [ReconciliationLinkRecord] = AccountService.call(
-                paths, .reconciliation, "links", AccountService.ID(id: id))
-            async let changes: [ReconciliationChange] = AccountService.call(
-                paths, .reconciliation, "changes", ChangeRequest(id: id, accountId: ""))
-            let result = try await (links, changes)
+            async let history: History = AccountService.call(paths, .reconciliation, "history", AccountService.ID(id: id))
+            async let options = LedgerClient.options(paths)
+            let (result, ledgerOptions) = try await (history, options)
             guard !Task.isCancelled else { return }
-            (self.links, self.changes) = result
+            links = result.links ?? []
+            changes = result.changes ?? []
+            activities = result.activities
+            names = LedgerActivityNames(ledgerOptions)
             historyFailed = false
         } catch {
             if !Task.isCancelled { historyFailed = true }
         }
     }
 
-    private struct ChangeRequest: Encodable, Sendable { let id, accountId: String }
+    private struct History: Decodable, Sendable {
+        let links: [ReconciliationLinkRecord]?
+        let changes: [ReconciliationChange]?
+        let activities: [String: LedgerActivity]
+    }
 
 }
 

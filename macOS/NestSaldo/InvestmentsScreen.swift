@@ -57,12 +57,6 @@ struct InvestmentsScreen: View {
     let selectInstrument: (String) -> Void
 
 
-    private struct Query: Equatable {
-        let accountID: String?
-        let includeClosed: Bool
-        let revision: Int
-    }
-
     private struct DetailQuery: Equatable {
         let id: String?
         let range: String
@@ -78,10 +72,9 @@ struct InvestmentsScreen: View {
     }
 
     @State private var options: LedgerFormContext?
-    @State private var page: InvestmentPage?
+    @State private var holdings = InvestmentHoldingsRead<InvestmentPage>()
     @State private var chosen: InvestmentDetail?
     @State private var activity: [LedgerActivity]?
-    @State private var listFailed = false
     @State private var detailFailed = false
     @State private var activityFailed = false
     @State private var revision = 0
@@ -105,7 +98,10 @@ struct InvestmentsScreen: View {
     @State private var catalogWriteFailed = false
     @State private var entry: Entry?
 
-    private var query: Query { Query(accountID: navigation.accountID, includeClosed: navigation.includeClosed, revision: revision) }
+    private var query: InvestmentHoldingsQuery {
+        .init(accountID: navigation.accountID, includeClosed: navigation.includeClosed, revision: revision)
+    }
+    private var page: InvestmentPage? { holdings.value(for: query) }
     private var detailQuery: DetailQuery { DetailQuery(id: navigation.selectedID, range: navigation.range, revision: revision) }
     private var selection: InvestmentDetail? { chosen?.instrument.id == navigation.selectedID ? chosen : nil }
 
@@ -139,7 +135,7 @@ struct InvestmentsScreen: View {
                         }
                     }
                 }
-                .task(id: query) { await load(paths, query: query) }
+                .task(id: query) { [query] in await load(paths, query: query) }
                 .task(id: revision) { await loadCatalog(paths) }
                 .task(id: detailQuery) { await loadDetail(paths, query: detailQuery) }
                 .task(id: [navigation.selectedID ?? "", navigation.detailTab.rawValue, String(activityRevision), String(revision)]) {
@@ -286,12 +282,6 @@ struct InvestmentsScreen: View {
         VStack(alignment: .leading, spacing: 14) {
             if let page {
                 summary(page.summary)
-                if listFailed {
-                    HStack {
-                        Text(strings.investment("failed")).foregroundStyle(.secondary)
-                        Button(strings.text(.retry)) { revision += 1 }
-                    }
-                }
                 if filtered.isEmpty {
                     ProductStateView(title: strings.investment(appliedFilters.isEmpty ? "empty" : "noMatches"), symbol: "chart.pie",
                                      detail: strings.investment(page.holdings.isEmpty ? "empty.detail" : "noMatches.detail"),
@@ -302,7 +292,7 @@ struct InvestmentsScreen: View {
                 } else {
                     holdingsTable
                 }
-            } else if listFailed {
+            } else if holdings.failed(for: query) {
                 ProductStateView(title: strings.investment("failed"), symbol: "exclamationmark.triangle",
                                  detail: strings.investment("failed.detail"), titleID: "investments-error") {
                     Button(strings.text(.retry)) { revision += 1 }
@@ -638,7 +628,10 @@ struct InvestmentsScreen: View {
 
     @ViewBuilder
     private func positions(_ detail: InvestmentDetail) -> some View {
-        if let row = detail.position, !row.holdings.isEmpty {
+        let position = navigation.viewTab == .holdings
+            ? page?.holdings.first(where: { $0.id == detail.instrument.id })
+            : detail.position
+        if let row = position, !row.holdings.isEmpty {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 14) {
                     positionSummary(row).frame(minWidth: 300, maxWidth: MainPageLayout.factsWidth)
@@ -822,9 +815,10 @@ struct InvestmentsScreen: View {
                     AlternatingRows(activity) { item in
                         Divider().opacity(0.6)
                         Button { openLedger(instrumentID, item.id) } label: {
+                            let presentation = LedgerActivityPresentation(activity: item, names: LedgerActivityNames(options), strings: strings)
                             HStack(spacing: 8) {
-                                LedgerActivityIcon(artwork: LedgerActivityArtwork.assetName(for: item))
-                                DetailFactRow(label: strings.ledgerLabel("kind", item.kind)) {
+                                LedgerActivityIcon(artwork: presentation.artwork)
+                                DetailFactRow(label: presentation.title) {
                                     HStack(spacing: 7) {
                                         Text(strings.civilDate(item.effectiveLocalDate))
                                             .monospacedDigit().foregroundStyle(.secondary)
@@ -851,16 +845,19 @@ struct InvestmentsScreen: View {
         selectInstrument(id)
     }
 
-    private func load(_ paths: LedgerPaths, query: Query) async {
-        listFailed = false
+    private func load(_ paths: LedgerPaths, query: InvestmentHoldingsQuery) async {
+        guard !Task.isCancelled, query == self.query else { return }
+        let request = holdings.begin(query)
         do {
             let page = try await InvestmentClient.list(paths, accountID: query.accountID, includeClosed: query.includeClosed)
+            try Task.checkCancellation()
             let options = options == nil || query.revision > 0 ? try await LedgerClient.options(paths) : options
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, query == self.query else { return }
             self.options = options
-            self.page = page
+            holdings.finish(request, value: page)
         } catch {
-            if !Task.isCancelled { listFailed = true }
+            guard !Task.isCancelled, query == self.query else { return }
+            holdings.finish(request, value: nil)
         }
     }
 

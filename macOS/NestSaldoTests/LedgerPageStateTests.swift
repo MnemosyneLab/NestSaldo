@@ -306,6 +306,8 @@ final class LedgerPageStateTests: XCTestCase {
             XCTAssertEqual(presentation.effectAmount(record.effects[0])?.exact, purchase ? "-20 USD" : "+10 USD")
             XCTAssertEqual(presentation.effectAmount(record.effects[0])?.value, purchase ? "−US$\u{00A0}20.00" : "+US$\u{00A0}10.00")
             XCTAssertEqual(presentation.listValues.first?.tone, purchase ? .loss : .success)
+            XCTAssertEqual(presentation.accountChangeAmount("card"), presentation.listValues.first?.value)
+            XCTAssertEqual(record.effects[0].money?.amount, amount)
             XCTAssertEqual(record.resulting?.first.flatMap(presentation.resultingBalance)?.amount, "-" + balance)
             XCTAssertEqual(record.kind, kind)
             for (language, title) in [
@@ -439,6 +441,8 @@ final class LedgerPageStateTests: XCTestCase {
         XCTAssertEqual(record.effects.compactMap { english.effectAmount($0)?.exact },
                        ["0.0101 USD", "125.4321 USD", "125.4321 USD"])
         XCTAssertEqual(record.resulting?.compactMap { english.resultingBalance($0)?.amount }, ["300", "-200.5679"])
+        XCTAssertEqual(english.accountChangeAmount("loan"), "+US$\u{00A0}125.4321")
+        XCTAssertNil(english.accountChangeAmount("cash"))
         let chinese = LedgerActivityPresentation(activity: record, names: names, strings: .init(.traditionalChinese))
         XCTAssertEqual(chinese.sentence, "從Checking扣款US$\u{00A0}125.4321，償還至QA Loan（利息或手續費 US$\u{00A0}0.0101）")
     }
@@ -632,6 +636,32 @@ final class LedgerPageStateTests: XCTestCase {
              "repeatEligible":false,"repeatIneligibleReason":"","effects":\(effects),"resulting":\(resulting)}
             """
         return try JSONDecoder().decode(LedgerActivity.self, from: Data(json.utf8))
+    }
+
+    func testInvestmentHoldingsHideOtherQueriesDuringFailureAndRetry() {
+        var state = InvestmentHoldingsRead<String>()
+        let a = InvestmentHoldingsQuery(accountID: "a", includeClosed: false, revision: 0)
+        let b = InvestmentHoldingsQuery(accountID: "b", includeClosed: false, revision: 0)
+        let closed = InvestmentHoldingsQuery(accountID: "b", includeClosed: true, revision: 0)
+        let first = state.begin(a)
+        state.finish(first, value: "A")
+        XCTAssertEqual(state.value(for: a), "A")
+        XCTAssertNil(state.value(for: b))
+        let second = state.begin(b)
+        state.finish(second, value: nil)
+        state.finish(first, value: "late A")
+        XCTAssertTrue(state.failed(for: b))
+        XCTAssertNil(state.value(for: b))
+        let third = state.begin(closed)
+        XCTAssertFalse(state.failed(for: closed))
+        let retry = state.begin(b)
+        state.finish(third, value: "late closed B")
+        state.finish(second, value: nil)
+        XCTAssertNil(state.value(for: b))
+        XCTAssertFalse(state.failed(for: b))
+        state.finish(retry, value: "B")
+        XCTAssertEqual(state.value(for: b), "B")
+        XCTAssertNil(state.value(for: closed))
     }
 
     func testFilterChangeHidesOldRowsAndCursorThroughFailureAndRetry() throws {
