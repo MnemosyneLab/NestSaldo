@@ -10,10 +10,14 @@ struct LedgerClockDialEditor: View {
     let onSecondEdit: (() -> Void)?
     let close: () -> Void
 
+    @Namespace private var headingSpace
     @State private var draft: LedgerClockDialDraft
+    @State private var headingFrames: [LedgerClockPart: CGRect] = [:]
+    @State private var hoveredPart: LedgerClockPart?
     @FocusState private var dialFocused: Bool
     @Environment(\.themePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     init(title: String, time: Binding<LedgerLocalTime>, strings: AppLocalization,
          accessibilityID: String, focusOnAppear: Bool = false, onSecondEdit: (() -> Void)? = nil,
@@ -48,12 +52,19 @@ struct LedgerClockDialEditor: View {
                 .font(.system(size: 24, weight: .semibold, design: .rounded).monospacedDigit())
                 .padding(.horizontal, 6)
                 .padding(.vertical, 4)
-                .background(palette.insetSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(alignment: .topLeading) {
+                    headingGlassHighlights
+                }
+                .coordinateSpace(.named(headingSpace))
+                .background(.quaternary.opacity(0.45), in: Capsule())
                 .overlay {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    Capsule()
                         .strokeBorder(palette.panelBorder, lineWidth: palette.increasedContrast ? 1 : 0.5)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
+                }
+                .onHover { inside in
+                    if !inside { clearHoveredPart() }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(title)
@@ -74,21 +85,24 @@ struct LedgerClockDialEditor: View {
                 .frame(width: 236, height: 236)
                 .frame(maxWidth: .infinity)
             Divider()
-            HStack {
-                Button(strings.catalog("catalog.cancel"), role: .cancel, action: close)
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier(accessibilityID + "-cancel")
-                Spacer()
-                Button(strings.catalog("catalog.inputApply")) {
-                    guard time == draft.original else { return }
-                    time = draft.time
-                    if draft.editedSecond { onSecondEdit?() }
-                    close()
+            GlassEffectContainer(spacing: 6) {
+                HStack {
+                    Button(strings.catalog("catalog.cancel"), role: .cancel, action: close)
+                        .ledgerCalendarGlassButton()
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier(accessibilityID + "-cancel")
+                    Spacer()
+                    Button(strings.catalog("catalog.inputApply")) {
+                        guard time == draft.original else { return }
+                        time = draft.time
+                        if draft.editedSecond { onSecondEdit?() }
+                        close()
+                    }
+                    .ledgerCalendarGlassButton(prominent: true)
+                    .keyboardShortcut(dialFocused ? nil : .defaultAction)
+                    .accessibilityIdentifier(accessibilityID + "-apply")
+                    .disabled(time != draft.original)
                 }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(dialFocused ? nil : .defaultAction)
-                .accessibilityIdentifier(accessibilityID + "-apply")
-                .disabled(time != draft.original)
             }
         }
         .padding(14)
@@ -101,22 +115,76 @@ struct LedgerClockDialEditor: View {
         let value = draft.time.displayValue(for: part, usesTwelveHourClock: isTwelveHour)
         let number = String(format: part == .hour && isTwelveHour ? "%d" : "%02d", value)
         let selected = draft.mode == part
+        let space = headingSpace
         return Button {
             draft.mode = part
         } label: {
             Text(number)
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 8)
                 .padding(.vertical, 3)
-                .contentShape(Rectangle())
+                .contentShape(Capsule())
         }
         .buttonStyle(.borderless)
-        .foregroundStyle(selected ? palette.accent : .primary)
-        .background(selected ? palette.accent.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .foregroundStyle(selected ? palette.primaryText : .primary)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: draft.mode)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: { frame in
+            headingFrames[part] = frame
+        }
+        .onHover { inside in
+            if inside {
+                setHoveredPart(part)
+            }
+        }
         .accessibilityLabel(modeLabel(part))
         .accessibilityValue(number)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(accessibilityID + "-mode-" + part.rawValue)
+    }
+
+    @ViewBuilder
+    private var headingGlassHighlights: some View {
+        if let hoveredPart, hoveredPart != draft.mode, let frame = headingFrames[hoveredPart] {
+            Capsule()
+                .fill(reduceTransparency ? Color.primary.opacity(0.08) : .clear)
+                .glassEffect(reduceTransparency ? .identity : .regular.interactive(), in: .capsule)
+                .shadow(color: reduceTransparency ? .clear : .black.opacity(0.08), radius: 3, y: 1)
+                .frame(width: frame.width, height: frame.height)
+                .scaleEffect(reduceMotion ? 1 : 1.05)
+                .offset(x: frame.minX, y: frame.minY)
+                .animation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.2), value: frame)
+                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        if let frame = headingFrames[draft.mode] {
+            Capsule()
+                .fill(reduceTransparency ? palette.primaryFill : .clear)
+                .glassEffect(reduceTransparency ? .identity : .regular.tint(palette.primaryFill).interactive(), in: .capsule)
+                .frame(width: frame.width, height: frame.height)
+                .scaleEffect(hoveredPart == draft.mode && !reduceMotion ? 1.05 : 1)
+                .offset(x: frame.minX, y: frame.minY)
+                .animation(reduceMotion ? nil : .spring(duration: 0.26, bounce: 0.2), value: frame)
+                .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.2), value: hoveredPart == draft.mode)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func setHoveredPart(_ part: LedgerClockPart) {
+        if hoveredPart == nil {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
+                hoveredPart = part
+            }
+        } else if hoveredPart != part {
+            hoveredPart = part
+        }
+    }
+
+    private func clearHoveredPart() {
+        guard hoveredPart != nil else { return }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
+            hoveredPart = nil
+        }
     }
 
     private func modeLabel(_ mode: LedgerClockPart) -> String {
@@ -141,6 +209,7 @@ private struct LedgerClockDial: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState private var pointerValue: Int?
+    @State private var hoveredValue: Int?
 
     private var scale: LedgerClockDialScale {
         LedgerClockDialScale(mode: draft.mode, usesTwelveHourClock: draft.usesTwelveHourClock)
@@ -163,6 +232,19 @@ private struct LedgerClockDial: View {
                 .transition(.opacity)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: draft.mode)
                 .contentShape(Circle())
+                .onContinuousHover(coordinateSpace: .local) { phase in
+                    switch phase {
+                    case .active(let location):
+                        let point = CGPoint(x: location.x / diameter, y: location.y / diameter)
+                        if scale.acceptsPointerStart(at: point), let value = scale.value(at: point) {
+                            setHoveredValue(value)
+                        } else {
+                            clearHoveredValue()
+                        }
+                    case .ended:
+                        clearHoveredValue()
+                    }
+                }
                 .gesture(DragGesture(minimumDistance: 0)
                     .updating($pointerValue) { gesture, value, _ in
                         value = pointedValue(gesture, diameter: diameter)
@@ -173,6 +255,9 @@ private struct LedgerClockDial: View {
                             draft.confirm(value)
                         }
                     })
+        }
+        .onChange(of: draft.mode) { _, _ in
+            hoveredValue = nil
         }
         .focusable(interactions: .edit)
         .focused(focus)
@@ -215,10 +300,13 @@ private struct LedgerClockDial: View {
         let isSecond = draft.mode == .second
         let isInnerSelection = draft.mode == .hour && !draft.usesTwelveHourClock && (selection == 0 || selection > 12)
         let ringDiameter = indicatorSize + (isInnerSelection ? -2 : 0)
+        let activeHover = pointerValue == nil ? hoveredValue : nil
+        let isHoveringSelection = activeHover == selection
         return ZStack {
             Circle()
-                .fill(reduceTransparency ? Color(nsColor: .controlBackgroundColor) : palette.insetSurface)
-                .shadow(color: palette.panelShadow.opacity(0.6), radius: 6, x: 0, y: 2)
+                .fill(reduceTransparency ? Color(nsColor: .controlBackgroundColor) : palette.insetSurface.opacity(0.6))
+                .glassEffect(reduceTransparency ? .identity : .regular, in: .circle)
+                .shadow(color: palette.panelShadow.opacity(0.5), radius: 6, x: 0, y: 2)
             Circle()
                 .strokeBorder(focus.wrappedValue ? palette.accent : palette.panelBorder,
                               lineWidth: focus.wrappedValue ? 1.75 : (palette.increasedContrast ? 1 : 0.75))
@@ -238,12 +326,34 @@ private struct LedgerClockDial: View {
                     .foregroundStyle(isSecond ? palette.accent : Color.secondary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 2.5)
-                    .background(palette.panelSurface.opacity(0.92), in: Capsule())
+                    .background(reduceTransparency ? palette.panelSurface.opacity(0.92) : .clear, in: Capsule())
+                    .glassEffect(reduceTransparency ? .identity : .regular, in: .capsule)
                     .overlay {
                         Capsule()
                             .strokeBorder(isSecond ? palette.accent.opacity(0.3) : palette.panelBorder, lineWidth: 0.5)
                     }
                     .position(x: center.x, y: center.y + diameter * 0.16)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            if let activeHover, !isHoveringSelection {
+                let hoverMark = position(for: activeHover, diameter: diameter)
+                let hoverUnlabeled = draft.mode != .hour && activeHover % 5 != 0
+                let hoverPoint = hoverUnlabeled
+                    ? CGPoint(x: center.x + (hoverMark.x - center.x) * 0.90,
+                              y: center.y + (hoverMark.y - center.y) * 0.90)
+                    : hoverMark
+                let hoverInner = draft.mode == .hour && !draft.usesTwelveHourClock && (activeHover == 0 || activeHover > 12)
+                let hoverDiameter: CGFloat = hoverUnlabeled ? 14 : (hoverInner ? 26 : 28)
+                Circle()
+                    .fill(reduceTransparency ? Color.primary.opacity(0.08) : .clear)
+                    .glassEffect(reduceTransparency ? .identity : .regular.interactive(), in: .circle)
+                    .shadow(color: reduceTransparency ? .clear : .black.opacity(0.08), radius: 3, y: 1)
+                    .frame(width: hoverDiameter, height: hoverDiameter)
+                    .scaleEffect(reduceMotion ? 1 : 1.08)
+                    .position(hoverPoint)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.2), value: hoverPoint)
+                    .transition(.opacity.combined(with: .scale(scale: 0.85)))
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
@@ -259,8 +369,11 @@ private struct LedgerClockDial: View {
                     .position(tip)
             }
             Circle()
-                .fill(palette.primaryFill)
+                .fill(reduceTransparency ? palette.primaryFill : .clear)
+                .glassEffect(reduceTransparency ? .identity : .regular.tint(palette.primaryFill).interactive(), in: .circle)
                 .frame(width: ringDiameter, height: ringDiameter)
+                .scaleEffect((pointerValue != nil || isHoveringSelection) && !reduceMotion ? 1.1 : 1)
+                .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.22), value: pointerValue != nil || isHoveringSelection)
                 .shadow(color: palette.accent.opacity(0.28), radius: 4, x: 0, y: 1)
                 .position(tip)
             Circle()
@@ -328,5 +441,22 @@ private struct LedgerClockDial: View {
         let start = CGPoint(x: gesture.startLocation.x / diameter, y: gesture.startLocation.y / diameter)
         let point = CGPoint(x: gesture.location.x / diameter, y: gesture.location.y / diameter)
         return scale.acceptsPointerStart(at: start) ? scale.value(at: point) : nil
+    }
+
+    private func setHoveredValue(_ value: Int) {
+        if hoveredValue == nil {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
+                hoveredValue = value
+            }
+        } else if hoveredValue != value {
+            hoveredValue = value
+        }
+    }
+
+    private func clearHoveredValue() {
+        guard hoveredValue != nil else { return }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
+            hoveredValue = nil
+        }
     }
 }
