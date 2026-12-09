@@ -7,6 +7,7 @@ struct EditorSheet<Field: Hashable, Content: View, Banner: View, Footer: View>: 
     let dismissLocked: Bool
     let preferredWidth: CGFloat
     let scrollHeight: CGFloat
+    var maxWidth: CGFloat = 550
     @ViewBuilder let content: () -> Content
     @ViewBuilder let banner: () -> Banner
     @ViewBuilder let footer: () -> Footer
@@ -28,7 +29,7 @@ struct EditorSheet<Field: Hashable, Content: View, Banner: View, Footer: View>: 
             footer()
         }
         .padding(20)
-        .frame(minWidth: 390, idealWidth: preferredWidth, maxWidth: 550)
+        .frame(minWidth: 390, idealWidth: preferredWidth, maxWidth: max(preferredWidth, maxWidth))
         .interactiveDismissDisabled(dismissLocked)
     }
 }

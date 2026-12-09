@@ -180,6 +180,7 @@ struct InstrumentEditor: View {
 
     @Environment(\.dismiss) private var dismiss
     @FocusState private var nameFocused: Bool
+    @AccessibilityFocusState private var failureFocused: Bool
     @State private var input: InstrumentSetup
     @State private var saving = false
     @State private var failure: String?
@@ -202,40 +203,37 @@ struct InstrumentEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.title2.weight(.semibold)).padding([.top, .horizontal], 17)
-            ScrollView {
-                ResponsiveFormRows {
-                    VStack(alignment: .leading, spacing: 12) {
-                        identityFields
-                        if !metal {
-                            Divider()
-                            instrumentIdentity
-                        }
+        EditorSheet(title: title, issueField: failure != nil ? "failure" : nil,
+                    busy: saving, dismissLocked: saving, preferredWidth: 500, scrollHeight: 470) {
+            ResponsiveFormRows {
+                VStack(alignment: .leading, spacing: 12) {
+                    identityFields
+                    if !metal {
                         Divider()
-                        quoteFields
+                        instrumentIdentity
                     }
+                    Divider()
+                    quoteFields
                 }
-                .padding(17)
+            }
+            .padding(.vertical, 3)
+            .padding(.trailing, 8)
+        } banner: {
+            if let failure {
+                FormIssueBanner(message: failure, id: "investment-instrument-error", focus: $failureFocused)
+            }
+        } footer: {
+            HStack {
+                Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Spacer()
+                if saving { ProgressView().controlSize(.small) }
+                Button(strings.directory("save"), action: save)
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("investment-instrument-save")
             }
             .disabled(saving)
-            Divider()
-            VStack(alignment: .leading, spacing: 9) {
-                if let failure { StatusBadge(label: failure, symbol: "exclamationmark.circle", tone: .loss) }
-                HStack {
-                    Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
-                    Spacer()
-                    if saving { ProgressView().controlSize(.small) }
-                    Button(strings.directory("save"), action: save)
-                        .keyboardShortcut(.defaultAction)
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("investment-instrument-save")
-                }.disabled(saving)
-            }.padding(15)
         }
-        .frame(minWidth: 390, idealWidth: 500, maxWidth: 550)
-        .frame(height: 530, alignment: .topLeading)
-        .interactiveDismissDisabled(saving)
         .onChange(of: input.type) { _, type in
             if instrument == nil && type != "precious_metal" { input.metalTemplate = "" }
         }
@@ -388,6 +386,7 @@ struct InstrumentClosureSheet: View {
     let strings: AppLocalization
 
     @Environment(\.dismiss) private var dismiss
+    @AccessibilityFocusState private var errorFocused: Bool
     @State private var day: Date?
     @State private var request: (date: String, id: UUID)?
     @State private var status: String?
@@ -396,41 +395,60 @@ struct InstrumentClosureSheet: View {
 
     var body: some View {
         let zone = instrument.marketCode.flatMap { marketTimezones[$0] } ?? options.timezone
-        VStack(alignment: .leading, spacing: 13) {
-            Text(strings.investment("instrument.closure")).font(.title2.weight(.semibold))
-            Text(instrument.name).font(.headline)
-            Text(strings.investment("instrument.closureHint", zone)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if let timezone = TimeZone(identifier: zone) {
-                let dates = LedgerCalendar(timeZone: timezone)
-                LedgerDateField(title: strings.investment("instrument.closedDate"), selection: $day, dates: dates,
-                                strings: strings, accessibilityID: "instrument-closure-date",
-                                upperBound: dates.calendar.startOfDay(for: Date()))
-                    .disabled(saving || status != nil)
-                if let status {
-                    let pending = status == "pending"
-                    StatusBadge(label: strings.investment(pending ? "instrument.closedPending" : "instrument.closedSaved"),
-                                symbol: pending ? "clock" : "checkmark.circle", tone: pending ? .warning : .success)
-                } else if failed {
-                    StatusBadge(label: strings.investment("instrument.closureError"), symbol: "exclamationmark.circle", tone: .loss)
+        let timezone = TimeZone(identifier: zone)
+        EditorSheet(title: strings.investment("instrument.closure"),
+                    issueField: failed ? "error" : nil, busy: saving, dismissLocked: saving,
+                    preferredWidth: 420, scrollHeight: 280) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(instrument.name).font(.headline)
+                Text(strings.investment("instrument.closureHint", zone))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let timezone {
+                    let dates = LedgerCalendar(timeZone: timezone)
+                    ResponsiveFormRows {
+                        LedgerDateField(title: strings.investment("instrument.closedDate"), selection: $day, dates: dates,
+                                        strings: strings, accessibilityID: "instrument-closure-date",
+                                        upperBound: dates.calendar.startOfDay(for: Date()))
+                            .disabled(saving || status != nil)
+                    }
+                    if let status {
+                        let pending = status == "pending"
+                        StatusBadge(label: strings.investment(pending ? "instrument.closedPending" : "instrument.closedSaved"),
+                                    symbol: pending ? "clock" : "checkmark.circle", tone: pending ? .warning : .success)
+                    }
                 }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } banner: {
+            if failed {
+                FormIssueBanner(message: strings.investment("instrument.closureError"),
+                                id: "instrument-closure-error", focus: $errorFocused)
+            }
+        } footer: {
+            if let timezone {
+                let dates = LedgerCalendar(timeZone: timezone)
                 HStack {
                     Button(status == nil ? strings.catalog("catalog.cancel") : strings.ledger("done")) { dismiss() }
                         .keyboardShortcut(.cancelAction)
                     Spacer()
                     if saving { ProgressView().controlSize(.small) }
                     if status == nil {
-                        Button(strings.directory("save")) { declare(dates) }.buttonStyle(.borderedProminent)
+                        Button(strings.directory("save")) { declare(dates) }
+                            .buttonStyle(.borderedProminent)
+                            .keyboardShortcut(.defaultAction)
                             .disabled(day == nil)
                             .accessibilityIdentifier("instrument-closure-save")
                     }
-                }.disabled(saving)
+                }
+                .disabled(saving)
             } else {
-                Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                HStack {
+                    Spacer()
+                    Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                }
             }
         }
-        .padding(18)
-        .frame(width: 410)
-        .interactiveDismissDisabled(saving)
     }
 
     private func declare(_ dates: LedgerCalendar) {

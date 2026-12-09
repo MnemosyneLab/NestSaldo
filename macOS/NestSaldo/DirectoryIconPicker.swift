@@ -150,10 +150,9 @@ private struct DirectoryIconChoices: View {
                     return strings.directory(key)
                 }
             }
-            TextField(strings.directory("searchIcons"), text: $query)
-                .textFieldStyle(.roundedBorder)
+            InlineSearchField(placeholder: strings.directory("searchIcons"), text: $query,
+                              clearLabel: strings.catalog("catalog.clear"), accessibilityID: "directory-icon-search")
                 .focused($searchFocused)
-                .accessibilityIdentifier("directory-icon-search")
             if let inheritedArtwork {
                 Button {
                     choose("")
@@ -164,7 +163,13 @@ private struct DirectoryIconChoices: View {
                         Spacer()
                         if key.isEmpty { Image(systemName: "checkmark").accessibilityHidden(true) }
                     }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .interactiveRow(cornerRadius: 6)
+                    .themedSelection(key.isEmpty, cornerRadius: 6)
+                    .contentShape(.rect)
                 }
+                .buttonStyle(.plain)
                 .accessibilityAddTraits(key.isEmpty ? .isSelected : [])
                 .accessibilityIdentifier("directory-icon-automatic")
             }
@@ -204,7 +209,10 @@ private struct DirectoryIconChoices: View {
             VStack(spacing: 4) {
                 EntityIcon(artwork: DirectoryIcons.artwork(id, kind: kind),
                            size: DirectoryIcons.institutionLogo(id) == nil ? 26 : 24)
-                Text(DirectoryIcons.name(id, strings)).font(.caption).lineLimit(2)
+                Text(DirectoryIcons.name(id, strings))
+                    .font(.caption)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity, minHeight: 54)
             .background(id == selectedKey ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 6))

@@ -34,6 +34,7 @@ struct DirectoryEditor: View {
     let saved: (DirectoryEntry) -> Void
     @Environment(\.dismiss) private var dismiss
     @FocusState private var nameFocused: Bool
+    @AccessibilityFocusState private var errorFocused: Bool
     @State private var name: String
     @State private var iconKey: String
     @State private var institutionType: String
@@ -67,9 +68,9 @@ struct DirectoryEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text(strings.directory((existing == nil ? "add." : "edit.") + kind.rawValue))
-                .font(.title2.weight(.semibold))
+        EditorSheet(title: strings.directory((existing == nil ? "add." : "edit.") + kind.rawValue),
+                    issueField: error != nil ? "error" : nil, busy: submitting, dismissLocked: submitting,
+                    preferredWidth: 400, scrollHeight: 320) {
             ResponsiveFormRows(labelWidth: 106, minimumSideBySideWidth: 352) {
                 VStack(alignment: .leading, spacing: 9) {
                     LabeledContent(strings.directory("name")) {
@@ -79,13 +80,17 @@ struct DirectoryEditor: View {
                             .focused($nameFocused)
                             .accessibilityIdentifier("directory-name")
                     }
-                    if kind == .institution && existing == nil {
-                        FormPickerRow(title: strings.directory("institutionType"), selection: $institutionType,
-                                      options: data.institutionTypes, accessibilityID: "directory-institution-type",
-                                      optionImage: { type, appearance in
-                            EntityIcon.menuImage(artwork: typeArtwork(type), appearance: appearance)
-                        }) {
-                            strings.directory("type." + $0)
+                    if kind == .institution {
+                        if existing == nil {
+                            FormPickerRow(title: strings.directory("institutionType"), selection: $institutionType,
+                                          options: data.institutionTypes, accessibilityID: "directory-institution-type",
+                                          optionImage: { type, appearance in
+                                EntityIcon.menuImage(artwork: typeArtwork(type), appearance: appearance)
+                            }) {
+                                strings.directory("type." + $0)
+                            }
+                        } else if !institutionType.isEmpty {
+                            LabeledContent(strings.directory("institutionType"), value: strings.directory("type." + institutionType))
                         }
                     }
                     LabeledContent(strings.directory("icon")) {
@@ -95,28 +100,25 @@ struct DirectoryEditor: View {
                     }
                 }
             }
+            .padding(.vertical, 3)
+        } banner: {
             if let error {
-                Label(directoryFailureText(error, strings: strings, fallback: existing == nil ? "createError" : "updateError"),
-                      systemImage: "exclamationmark.circle")
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("directory-editor-error")
+                FormIssueBanner(message: directoryFailureText(error, strings: strings, fallback: existing == nil ? "createError" : "updateError"),
+                                id: "directory-editor-error", focus: $errorFocused)
             }
+        } footer: {
             HStack {
-                if submitting { ProgressView().controlSize(.small) }
-                Spacer()
                 Button(strings.directory("cancel")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                Spacer()
+                if submitting { ProgressView().controlSize(.small) }
                 Button(strings.directory(existing == nil ? "add" : "save"), action: save)
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("directory-save")
             }
+            .disabled(submitting)
         }
-        .padding(22)
-        .frame(minWidth: 310, idealWidth: 380, maxWidth: 430)
-        .disabled(submitting)
-        .interactiveDismissDisabled(submitting)
         .onAppear { nameFocused = true }
     }
 

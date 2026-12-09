@@ -363,6 +363,7 @@ struct ChecksReconciliationStart: View {
     let sessions: [ReconciliationSession]
     let didStart: (ReconciliationSession) -> Void
     @Environment(\.dismiss) private var dismiss
+    @AccessibilityFocusState private var issueFocused: Bool
     @State private var accounts: [ReconciliationAccountChoice]?
     @State private var selection: Set<String> = []
     @State private var note = ""
@@ -376,57 +377,67 @@ struct ChecksReconciliationStart: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(strings.reconciliation("start")).font(.title2.weight(.semibold))
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
+        EditorSheet(title: strings.reconciliation("start"), issueField: issue != nil ? "issue" : nil,
+                    busy: busy, dismissLocked: busy || uncertain, preferredWidth: 490, scrollHeight: 400) {
+            ResponsiveFormRows {
+                VStack(alignment: .leading, spacing: 11) {
                     if let preview {
                         Text(strings.checks("startReview")).font(.headline)
-                        ForEach(preview.result.accountWork, id: \.accountId) { account in
-                            let lastSuccess = account.priorSuccessfulAt.nonempty.map(strings.accountDate) ?? strings.reconciliation("never")
-                            LabeledContent {
-                                Text(lastSuccess)
-                            } label: {
-                                HStack(spacing: 8) {
-                                    EntityIcon(artwork: accounts?.first { $0.id == account.accountId }?.artwork
-                                               ?? DirectoryIcons.accountArtwork("", type: "", usesTypeIcon: false), size: 22)
-                                    Text(account.name)
+                        SectionPanel(style: .inset) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(preview.result.accountWork, id: \.accountId) { account in
+                                    let lastSuccess = account.priorSuccessfulAt.nonempty.map(strings.accountDate) ?? strings.reconciliation("never")
+                                    LabeledContent {
+                                        Text(lastSuccess).monospacedDigit()
+                                    } label: {
+                                        HStack(spacing: 8) {
+                                            EntityIcon(artwork: accounts?.first { $0.id == account.accountId }?.artwork
+                                                       ?? DirectoryIcons.accountArtwork("", type: "", usesTypeIcon: false), size: 22)
+                                            Text(account.name)
+                                        }
+                                    }
+                                    .accessibilityElement(children: .ignore)
+                                    .accessibilityLabel(account.name)
+                                    .accessibilityValue([strings.reconciliation("lastSuccess"), lastSuccess].joined(separator: ", "))
+                                    .accessibilityIdentifier("tasks-start-review-account-" + account.accountId)
                                 }
                             }
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(account.name)
-                            .accessibilityValue([strings.reconciliation("lastSuccess"), lastSuccess].joined(separator: ", "))
-                            .accessibilityIdentifier("tasks-start-review-account-" + account.accountId)
                         }
                     } else if let accounts {
                         Text(strings.checks(accounts.isEmpty ? "noEligibleAccounts" : "pickAccounts"))
                             .foregroundStyle(.secondary)
                         if !accounts.isEmpty {
-                            EntitySearchPicker(title: strings.text(.accounts), options: accounts.map {
-                                EntitySearchOption(id: $0.id, title: $0.name, detail: $0.subtitle(strings))
-                            }, selection: $selection, strings: strings, accessibilityID: "tasks-start-accounts",
-                                               searchPrompt: strings.checks("searchAccounts"), maximumSelections: 100,
-                                               optionArtwork: { option in
-                                accounts.first { $0.id == option.id }?.artwork
-                            })
+                            LabeledContent(strings.text(.accounts)) {
+                                EntitySearchPicker(title: strings.text(.accounts), options: accounts.map {
+                                    EntitySearchOption(id: $0.id, title: $0.name, detail: $0.subtitle(strings))
+                                }, selection: $selection, strings: strings, accessibilityID: "tasks-start-accounts",
+                                                   searchPrompt: strings.checks("searchAccounts"), maximumSelections: 100,
+                                                   optionArtwork: { option in
+                                    accounts.first { $0.id == option.id }?.artwork
+                                })
+                            }
                         }
-                        TextField(strings.reconciliation("note"), text: $note)
-                            .accessibilityIdentifier("tasks-start-note")
+                        LabeledContent(strings.reconciliation("note")) {
+                            TextField(strings.reconciliation("note"), text: $note)
+                                .labelsHidden()
+                                .accessibilityIdentifier("tasks-start-note")
+                        }
                     } else if busy {
                         ProgressView(strings.text(.ledgerLoading)).controlSize(.small)
                     }
                     if overlap {
-                        Label(strings.checks("overlap"), systemImage: "exclamationmark.triangle").font(.callout)
-                    }
-                    if let issue {
-                        Label(issue, systemImage: "exclamationmark.circle")
-                            .accessibilityIdentifier("tasks-start-error")
+                        StatusBadge(label: strings.checks("overlap"), symbol: "exclamationmark.triangle", tone: .warning)
+                            .font(.callout)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, 4)
             }
-            .disabled(busy)
-
+        } banner: {
+            if let issue {
+                FormIssueBanner(message: issue, id: "tasks-start-error", focus: $issueFocused)
+            }
+        } footer: {
             HStack {
                 Button(strings.catalog("catalog.cancel")) { dismiss() }
                     .keyboardShortcut(.cancelAction).disabled(busy || uncertain)
@@ -435,6 +446,7 @@ struct ChecksReconciliationStart: View {
                         .disabled(busy || uncertain)
                 }
                 Spacer()
+                if busy { ProgressView().controlSize(.small) }
                 if preview != nil {
                     Text(strings.catalog("catalog.inputSelectedCount", strings.count(selection.count)))
                         .font(.callout).foregroundStyle(.secondary)
@@ -451,9 +463,6 @@ struct ChecksReconciliationStart: View {
                 .accessibilityIdentifier(preview == nil ? "tasks-start-preview" : "tasks-start-confirm")
             }
         }
-        .padding(20)
-        .frame(minWidth: 350, idealWidth: 490, minHeight: 380, idealHeight: 475, alignment: .topLeading)
-        .interactiveDismissDisabled(busy || uncertain)
         .onAppear { load() }
     }
 

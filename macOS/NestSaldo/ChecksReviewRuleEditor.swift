@@ -7,6 +7,7 @@ struct ReviewRuleEditor: View {
     let changed: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @AccessibilityFocusState private var issueFocused: Bool
     @State private var catalog: LedgerFormContext?
     @State private var specification: ReviewRuleSpec?
     @State private var name: String
@@ -34,32 +35,32 @@ struct ReviewRuleEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(strings.review(rule == nil ? "newRule" : "editRule")).font(.title2.weight(.semibold))
-            ScrollView {
-                ResponsiveFormRows {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if let catalog, let spec = Binding($specification) {
-                            fields(spec, catalog: catalog)
-                            trialPanel(spec, catalog: catalog)
-                        } else if issue == nil {
-                            ProgressView(strings.text(.ledgerLoading)).controlSize(.small)
-                        }
-                        if let issue {
-                            Label(issue, systemImage: "exclamationmark.circle")
-                                .accessibilityIdentifier("review-rule-error")
-                        }
+        EditorSheet(title: strings.review(rule == nil ? "newRule" : "editRule"),
+                    issueField: issue != nil ? "issue" : nil, busy: busy, dismissLocked: busy,
+                    preferredWidth: 585, scrollHeight: 520, maxWidth: 620) {
+            ResponsiveFormRows {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let catalog, let spec = Binding($specification) {
+                        fields(spec, catalog: catalog)
+                        trialPanel(spec, catalog: catalog)
+                    } else if issue == nil {
+                        ProgressView(strings.text(.ledgerLoading)).controlSize(.small)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, 4)
             }
-            .disabled(busy)
-            Divider()
+        } banner: {
+            if let issue {
+                FormIssueBanner(message: issue, id: "review-rule-error", focus: $issueFocused)
+            }
+        } footer: {
             HStack {
                 Button(strings.catalog("catalog.cancel")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("review-rule-cancel")
                 Spacer()
+                if busy { ProgressView().controlSize(.small) }
                 if catalog == nil || specification == nil {
                     Button(strings.text(.retry)) { version += 1 }
                 } else {
@@ -68,11 +69,9 @@ struct ReviewRuleEditor: View {
                         .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .accessibilityIdentifier("review-save-rule")
                 }
-            }.disabled(busy)
+            }
+            .disabled(busy)
         }
-        .padding(20)
-        .frame(minWidth: 355, idealWidth: 585, minHeight: 480, idealHeight: 670, alignment: .topLeading)
-        .interactiveDismissDisabled(busy)
         .task(id: version) { await load() }
         .onChange(of: specification) { trial = nil; saveRequest = nil }
         .onChange(of: [name, severity, String(enabled)]) { saveRequest = nil }
@@ -100,8 +99,14 @@ struct ReviewRuleEditor: View {
                                        strings: strings, id: "review-rule-target-instruments")
             }
             Text(strings.review("positiveHoldings")).font(.caption).foregroundStyle(.secondary)
-            FormPickerRow(title: strings.review("timezone"), selection: spec.schedule.timezone,
-                          options: Set(TimeZone.knownTimeZoneIdentifiers + [spec.wrappedValue.schedule.timezone]).sorted()) { $0 }
+            let timezones = Set(TimeZone.knownTimeZoneIdentifiers + [spec.wrappedValue.schedule.timezone]).sorted()
+            LabeledContent(strings.review("timezone")) {
+                EntitySearchPicker(title: strings.review("timezone"),
+                                   options: timezones.map { EntitySearchOption(id: $0, title: $0, detail: "") },
+                                   selection: Binding(get: { spec.wrappedValue.schedule.timezone },
+                                                      set: { if let id = $0 { spec.wrappedValue.schedule.timezone = id } }),
+                                   strings: strings, accessibilityID: "review-rule-timezone", allowsClearing: false)
+            }
             FormPickerRow(title: strings.review("trigger"), selection: Binding(
                 get: { spec.wrappedValue.triggerPolicy.kind },
                 set: { mode in
@@ -140,7 +145,6 @@ struct ReviewRuleEditor: View {
         return SectionPanel {
             VStack(alignment: .leading, spacing: 8) {
                 Text(strings.review("preview")).font(.headline)
-                Text(strings.review("previewReadOnly")).font(.caption).foregroundStyle(.secondary)
                 FormPickerRow(title: strings.review("previewInstrument"), selection: $instrument,
                               options: [nil] + candidates.map { Optional($0.id) }, accessibilityID: "review-trial-instrument") { id in
                     candidates.first { $0.id == id }?.name ?? strings.review("selectInstrument")
@@ -223,46 +227,57 @@ private struct ReviewPredicateEditor: View {
     let depth: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let leaf = Binding($node.leaf) {
-                ReviewLeafEditor(strings: strings, catalog: catalog, leaf: leaf)
-            } else {
-                FormPickerRow(title: strings.review("matchMode"), selection: Binding(
-                    get: { node.group }, set: { node = node.replacing(node.children, mode: $0) }
-                ), options: ["all", "any"]) {
-                    strings.review($0 == "all" ? "allConditions" : "anyCondition")
-                }
-                ForEach(Array(node.children.indices), id: \.self) { index in
-                    let child = Binding<ReviewPredicate>(
-                        get: { node.children.indices.contains(index) ? node.children[index] : .init() },
-                        set: { updated in
-                            var children = node.children
-                            guard children.indices.contains(index) else { return }
-                            children[index] = updated
-                            node = node.replacing(children)
+        SectionPanel(style: .inset) {
+            VStack(alignment: .leading, spacing: 10) {
+                if let leaf = Binding($node.leaf) {
+                    ReviewLeafEditor(strings: strings, catalog: catalog, leaf: leaf)
+                } else {
+                    FormPickerRow(title: strings.review("matchMode"), selection: Binding(
+                        get: { node.group }, set: { node = node.replacing(node.children, mode: $0) }
+                    ), options: ["all", "any"]) {
+                        strings.review($0 == "all" ? "allConditions" : "anyCondition")
+                    }
+                    ForEach(Array(node.children.indices), id: \.self) { index in
+                        let child = Binding<ReviewPredicate>(
+                            get: { node.children.indices.contains(index) ? node.children[index] : .init() },
+                            set: { updated in
+                                var children = node.children
+                                guard children.indices.contains(index) else { return }
+                                children[index] = updated
+                                node = node.replacing(children)
+                            }
+                        )
+                        HStack(alignment: .top, spacing: 8) {
+                            ReviewPredicateEditor(strings: strings, catalog: catalog, node: child, depth: depth + 1)
+                            Button {
+                                var children = node.children
+                                guard children.indices.contains(index) else { return }
+                                children.remove(at: index)
+                                node = node.replacing(children)
+                            } label: {
+                                Image(systemName: "trash")
+                                    .foregroundStyle(.secondary)
+                                    .padding(6)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(node.children.count < 2)
+                            .help(strings.review("remove"))
+                            .accessibilityLabel(strings.review("remove"))
                         }
-                    )
-                    ReviewPredicateEditor(strings: strings, catalog: catalog, node: child, depth: depth + 1)
-                    Button(strings.review("remove"), role: .destructive) {
-                        var children = node.children
-                        guard children.indices.contains(index) else { return }
-                        children.remove(at: index)
-                        node = node.replacing(children)
-                    }.buttonStyle(.link).disabled(node.children.count < 2)
-                    Divider()
-                }
-                Button(strings.review("addCondition"), systemImage: "plus") {
-                    node = node.replacing(node.children + [defaultLeaf])
-                }.disabled(node.children.count >= 20)
-                if depth == 0 {
-                    Button(strings.review("addConditionGroup"), systemImage: "square.stack") {
-                        node = node.replacing(node.children + [.init(all: [defaultLeaf])])
-                    }.disabled(node.children.count >= 20)
+                    }
+                    HStack(spacing: 10) {
+                        Button(strings.review("addCondition"), systemImage: "plus") {
+                            node = node.replacing(node.children + [defaultLeaf])
+                        }.disabled(node.children.count >= 20)
+                        if depth == 0 {
+                            Button(strings.review("addConditionGroup"), systemImage: "square.stack") {
+                                node = node.replacing(node.children + [.init(all: [defaultLeaf])])
+                            }.disabled(node.children.count >= 20)
+                        }
+                    }
                 }
             }
         }
-        .padding(9)
-        .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private var defaultLeaf: ReviewPredicate { .init(leaf: .make("amount", currency: catalog.baseCurrency)) }
