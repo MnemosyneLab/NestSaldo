@@ -84,7 +84,7 @@ struct LedgerDateRangeDraft {
     }
 
     enum Issue: Error, Equatable {
-        case invalidStart, invalidEnd, outsideBounds, reversed, tooLong
+        case invalidStart, invalidEnd, awaitingEnd, outsideBounds, reversed, tooLong
     }
 
     var start: Endpoint
@@ -115,14 +115,72 @@ struct LedgerDateRangeDraft {
         shortcut = nil
     }
 
+    func selecting(_ day: Date, at endpoint: LedgerRangeEndpoint, dates: LedgerCalendar,
+                   bounds: ClosedRange<Date>?, maximumDays: Int?) -> Result<Self, Issue> {
+        guard bounds?.contains(day) != false else { return .failure(.outsideBounds) }
+        var candidate = self
+        candidate.select(day, at: endpoint, bounds: bounds)
+        if case .failure(let issue) = candidate.validated(dates: dates, bounds: bounds, maximumDays: maximumDays) {
+            switch issue {
+            case .outsideBounds, .reversed, .tooLong:
+                guard endpoint == .start else { return .failure(issue) }
+                // Start a fresh range when the previous end cannot be kept.
+                candidate.end = Endpoint(day: nil, browsingDay: day)
+            case .awaitingEnd:
+                candidate.end.browsingDay = day
+            case .invalidStart, .invalidEnd:
+                // A calendar selection can repair one field while the other contains incomplete text.
+                break
+            }
+        }
+        return .success(candidate)
+    }
+
     func validated(dates: LedgerCalendar, bounds: ClosedRange<Date>?,
                    maximumDays: Int? = nil) -> Result<LedgerDayRange, Issue> {
         guard let first = start.day else { return .failure(.invalidStart) }
-        guard let last = end.day else { return .failure(.invalidEnd) }
-        if let bounds, !bounds.contains(first) || !bounds.contains(last) { return .failure(.outsideBounds) }
+        guard bounds?.contains(first) != false else { return .failure(.outsideBounds) }
+        guard let last = end.day else { return .failure(end.text == nil ? .awaitingEnd : .invalidEnd) }
+        guard bounds?.contains(last) != false else { return .failure(.outsideBounds) }
         guard let range = dates.range(start: first, end: last) else { return .failure(.reversed) }
         if let maximumDays, dates.dayCount(in: range) > maximumDays { return .failure(.tooLong) }
         return .success(range)
+    }
+
+    func calendarHighlight(dates: LedgerCalendar, bounds: ClosedRange<Date>?) -> LedgerDayRange? {
+        switch validated(dates: dates, bounds: bounds) {
+        case .success(let range): range
+        case .failure(.awaitingEnd): start.day.map(dates.singleDay)
+        case .failure: nil
+        }
+    }
+}
+
+enum LedgerCalendarQuickRange: String, CaseIterable {
+    case lastSeven = "1w"
+    case lastThirty = "30d"
+    case thisMonth = "this-month"
+    case lastMonth = "last-month"
+    case yearToDate = "ytd"
+
+    func range(in dates: LedgerCalendar, through reference: Date) -> LedgerDayRange? {
+        let calendar = dates.calendar
+        let day = calendar.startOfDay(for: reference)
+        switch self {
+        case .lastSeven: return dates.ending(on: day, days: 7)
+        case .lastThirty: return dates.ending(on: day, days: 30)
+        case .thisMonth:
+            guard let month = calendar.dateInterval(of: .month, for: day) else { return nil }
+            return dates.range(start: month.start, end: day)
+        case .lastMonth:
+            guard let month = calendar.dateInterval(of: .month, for: day),
+                  let last = calendar.date(byAdding: .day, value: -1, to: month.start),
+                  let previous = calendar.dateInterval(of: .month, for: last) else { return nil }
+            return dates.range(start: previous.start, end: last)
+        case .yearToDate:
+            guard let year = calendar.dateInterval(of: .year, for: day) else { return nil }
+            return dates.range(start: year.start, end: day)
+        }
     }
 }
 
@@ -203,6 +261,15 @@ struct LedgerCalendar: Sendable {
         return range(start: start, end: date)
     }
 
+    func availableRange(_ range: LedgerDayRange, within bounds: ClosedRange<Date>?,
+                        maximumDays: Int? = nil) -> LedgerDayRange? {
+        let start = bounds.map { max(range.start, $0.lowerBound) } ?? range.start
+        let end = bounds.map { min(range.end, $0.upperBound) } ?? range.end
+        guard let available = self.range(start: start, end: end),
+              maximumDays.map({ dayCount(in: available) <= $0 }) ?? true else { return nil }
+        return available
+    }
+
     func adjacent(to range: LedgerDayRange, forward: Bool, width: LedgerPeriodWidth? = nil) -> LedgerDayRange? {
         if let width {
             switch width {
@@ -244,7 +311,7 @@ enum LedgerTimePrecision {
     case minute, second
 }
 
-enum LedgerClockPart: Hashable, Sendable {
+enum LedgerClockPart: String, CaseIterable, Sendable {
     case hour, minute, second
 
     func validRange(usesTwelveHourClock: Bool) -> ClosedRange<Int> {
@@ -337,20 +404,45 @@ struct LedgerLocalTime: Equatable, Sendable {
     }
 }
 
-enum LedgerClockDialMode: String, Hashable {
-    case hour, minute
+struct LedgerClockDialDraft {
+    let original: LedgerLocalTime
+    let usesTwelveHourClock: Bool
+    var time: LedgerLocalTime
+    var mode: LedgerClockPart = .hour
+    private(set) var editedSecond = false
 
-    var part: LedgerClockPart { self == .hour ? .hour : .minute }
+    init(time: LedgerLocalTime, usesTwelveHourClock: Bool) {
+        self.original = time
+        self.time = time
+        self.usesTwelveHourClock = usesTwelveHourClock
+    }
+
+    var selection: Int { time.displayValue(for: mode, usesTwelveHourClock: usesTwelveHourClock) }
+
+    mutating func step(by offset: Int) {
+        time = time.stepping(mode, by: offset, usesTwelveHourClock: usesTwelveHourClock)
+        if mode == .second { editedSecond = true }
+    }
+
+    mutating func confirm(_ value: Int) {
+        guard let updated = time.setting(mode, to: value, usesTwelveHourClock: usesTwelveHourClock) else { return }
+        time = updated
+        switch mode {
+        case .hour: mode = .minute
+        case .minute: mode = .second
+        case .second: editedSecond = true
+        }
+    }
 }
 
 struct LedgerClockDialScale {
-    let mode: LedgerClockDialMode
+    let mode: LedgerClockPart
     let usesTwelveHourClock: Bool
 
-    var values: ClosedRange<Int> { mode.part.validRange(usesTwelveHourClock: usesTwelveHourClock) }
-    var labels: [Int] { mode == .minute ? Array(stride(from: 0, to: 60, by: 5)) : Array(values) }
+    var values: ClosedRange<Int> { mode.validRange(usesTwelveHourClock: usesTwelveHourClock) }
+    var labels: [Int] { mode == .hour ? Array(values) : Array(stride(from: 0, to: 60, by: 5)) }
 
-    private var positions: Int { mode == .minute ? 60 : 12 }
+    private var positions: Int { mode == .hour ? 12 : 60 }
     private var hasInnerRing: Bool { mode == .hour && !usesTwelveHourClock }
     private let outerRadius: CGFloat = 0.413
     private let innerRadius: CGFloat = 0.265
@@ -372,7 +464,7 @@ struct LedgerClockDialScale {
         let angle = atan2(point.x - 0.5, 0.5 - point.y)
         let spoke = Int((angle * CGFloat(positions) / (2 * .pi)).rounded())
         let wrapped = (spoke + positions) % positions
-        if mode == .minute { return wrapped }
+        if mode != .hour { return wrapped }
         if hasInnerRing && radius < (innerRadius + outerRadius) / 2 {
             return wrapped == 0 ? 0 : wrapped + 12
         }
@@ -402,15 +494,19 @@ extension LedgerCalendar {
         LedgerLocalTime(at: instant, calendar: calendar)
     }
 
-    func resolve(day: Date, time: LedgerLocalTime, preserving original: Date? = nil) -> LedgerLocalDateTimeResolution {
-        resolve(civilDate: label(day), time: time, preserving: original)
+    func resolve(day: Date, time: LedgerLocalTime, preserving original: Date? = nil,
+                 editedSecond: Bool = false) -> LedgerLocalDateTimeResolution {
+        resolve(civilDate: label(day), time: time, preserving: original, editedSecond: editedSecond)
     }
 
     func resolve(civilDate: String, time: LedgerLocalTime,
-                 preserving original: Date? = nil) -> LedgerLocalDateTimeResolution {
+                 preserving original: Date? = nil, editedSecond: Bool = false) -> LedgerLocalDateTimeResolution {
         if let original, label(original) == civilDate, localTime(at: original) == time {
-            return .unique(original)
+            let wholeSecond = floor(original.timeIntervalSinceReferenceDate)
+            return .unique(editedSecond ? Date(timeIntervalSinceReferenceDate: wholeSecond) : original)
         }
+        let originalSeconds = original?.timeIntervalSinceReferenceDate ?? 0
+        let fraction = editedSecond ? 0 : originalSeconds - floor(originalSeconds)
         let civil = LedgerCalendar(timeZone: .gmt)
         guard let neutralDay = civil.day(civilDate) else { return .nonexistent }
         let seconds = (time.hour * 60 + time.minute) * 60 + time.second
@@ -423,7 +519,8 @@ extension LedgerCalendar {
         })
         let matches = offsets.compactMap { offset -> Date? in
             let candidate = neutralTime.addingTimeInterval(-TimeInterval(offset))
-            return label(candidate) == civilDate && localTime(at: candidate) == time ? candidate : nil
+            return label(candidate) == civilDate && localTime(at: candidate) == time
+                ? candidate.addingTimeInterval(fraction) : nil
         }.sorted()
         guard let earlier = matches.first, let later = matches.last else { return .nonexistent }
         return earlier == later ? .unique(earlier) : .ambiguous(earlier: earlier, later: later)
@@ -542,5 +639,32 @@ struct EntitySearchOption: Identifiable, Equatable {
     static func matches(_ query: String, in options: [Self], locale: Locale) -> [Self] {
         let matcher = SearchMatcher(query, locale: locale, mode: .entityTerms, ignoresWidth: true)
         return options.filter { matcher.matches([$0.title, $0.detail]) }
+    }
+}
+
+struct EntitySelectionDraft {
+    private(set) var ids: Set<String>
+    let maximum: Int?
+
+    init(ids: Set<String> = [], maximum: Int? = nil) {
+        self.ids = ids
+        self.maximum = maximum
+    }
+
+    func canToggle(_ id: String) -> Bool {
+        ids.contains(id) || maximum.map { ids.count < $0 } != false
+    }
+
+    mutating func toggle(_ id: String) {
+        guard canToggle(id) else { return }
+        if ids.remove(id) == nil { ids.insert(id) }
+    }
+
+    mutating func clear() { ids.removeAll() }
+
+    static func orderedIDs(_ ids: Set<String>, preserving previous: [String]) -> [String] {
+        var remaining = ids
+        let retained = previous.filter { remaining.remove($0) != nil }
+        return retained + remaining.sorted()
     }
 }

@@ -6,53 +6,56 @@ struct LedgerClockDialEditor: View {
     @Binding var time: LedgerLocalTime
     let strings: AppLocalization
     let accessibilityID: String
-    private let original: LedgerLocalTime
     let focusOnAppear: Bool
+    let onSecondEdit: (() -> Void)?
     let close: () -> Void
 
-    @State private var draft: LedgerLocalTime
-    @State private var mode: LedgerClockDialMode = .hour
+    @State private var draft: LedgerClockDialDraft
+    @FocusState private var dialFocused: Bool
+    @Environment(\.themePalette) private var palette
 
     init(title: String, time: Binding<LedgerLocalTime>, strings: AppLocalization,
-         accessibilityID: String, focusOnAppear: Bool = false, close: @escaping () -> Void) {
+         accessibilityID: String, focusOnAppear: Bool = false, onSecondEdit: (() -> Void)? = nil,
+         close: @escaping () -> Void) {
         self.title = title
         self._time = time
         self.strings = strings
         self.accessibilityID = accessibilityID
-        self.original = time.wrappedValue
-        self._draft = State(initialValue: time.wrappedValue)
+        self._draft = State(initialValue: LedgerClockDialDraft(time: time.wrappedValue,
+                                                              usesTwelveHourClock: strings.usesTwelveHourClock))
         self.focusOnAppear = focusOnAppear
+        self.onSecondEdit = onSecondEdit
         self.close = close
     }
 
-    private var isTwelveHour: Bool { strings.usesTwelveHourClock }
-
-    private var clockText: String {
-        let hour = draft.displayValue(for: .hour, usesTwelveHourClock: isTwelveHour)
-        return String(format: isTwelveHour ? "%d:%02d" : "%02d:%02d", hour, draft.minute)
-    }
+    private var isTwelveHour: Bool { draft.usesTwelveHourClock }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(clockText)
-                    .font(.title.monospacedDigit().weight(.semibold))
-                    .accessibilityHidden(true)
+                HStack(spacing: 0) {
+                    ForEach(LedgerClockPart.allCases, id: \.self) { part in
+                        if part != .hour { Text(":").accessibilityHidden(true) }
+                        heading(for: part)
+                    }
+                }
+                .font(.title.monospacedDigit().weight(.semibold))
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(title)
                 Spacer(minLength: 8)
                 if isTwelveHour {
                     let periods = strings.clockPeriods
                     GlassSegmentedPicker(title: strings.catalog("catalog.inputClockPeriod"),
-                                         selection: Binding(get: { draft.isAfternoon },
-                                                            set: { draft = draft.settingAfternoon($0) }),
+                                         selection: Binding(get: { draft.time.isAfternoon },
+                                                            set: { draft.time = draft.time.settingAfternoon($0) }),
                                          options: [false, true], accessibilityID: accessibilityID + "-period") {
                         $0 ? periods.afternoon : periods.morning
                     }
                 }
             }
-            GlassSegmentedPicker(title: title, selection: $mode, options: [.hour, .minute],
-                                 accessibilityID: accessibilityID + "-mode", label: modeLabel)
-            LedgerClockDial(time: $draft, mode: $mode, strings: strings, label: modeLabel(mode),
-                            accessibilityID: accessibilityID + "-face", focusOnAppear: focusOnAppear)
+            LedgerClockDial(draft: $draft, strings: strings, label: modeLabel(draft.mode),
+                            accessibilityID: accessibilityID + "-face", focus: $dialFocused,
+                            focusOnAppear: focusOnAppear)
                 .frame(width: 230, height: 230)
                 .frame(maxWidth: .infinity)
             Divider()
@@ -62,13 +65,14 @@ struct LedgerClockDialEditor: View {
                     .accessibilityIdentifier(accessibilityID + "-cancel")
                 Spacer()
                 Button(strings.catalog("catalog.inputApply")) {
-                    guard time == original else { return }
-                    time = draft
+                    guard time == draft.original else { return }
+                    time = draft.time
+                    if draft.editedSecond { onSecondEdit?() }
                     close()
                 }
-                .keyboardShortcut(.defaultAction)
+                .keyboardShortcut(dialFocused ? nil : .defaultAction)
                 .accessibilityIdentifier(accessibilityID + "-apply")
-                .disabled(time != original)
+                .disabled(time != draft.original)
             }
         }
         .padding(12)
@@ -77,34 +81,57 @@ struct LedgerClockDialEditor: View {
         .onExitCommand(perform: close)
     }
 
-    private func modeLabel(_ mode: LedgerClockDialMode) -> String {
-        strings.catalog(mode == .hour ? "catalog.inputClockHour" : "catalog.inputClockMinute")
+    private func heading(for part: LedgerClockPart) -> some View {
+        let value = draft.time.displayValue(for: part, usesTwelveHourClock: isTwelveHour)
+        let number = String(format: part == .hour && isTwelveHour ? "%d" : "%02d", value)
+        return Button {
+            draft.mode = part
+        } label: {
+            Text(number)
+                .padding(.horizontal, 3)
+                .padding(.vertical, 2)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(draft.mode == part ? palette.accent : .primary)
+        .background(draft.mode == part ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 5))
+        .accessibilityLabel(modeLabel(part))
+        .accessibilityValue(number)
+        .accessibilityAddTraits(draft.mode == part ? .isSelected : [])
+        .accessibilityIdentifier(accessibilityID + "-mode-" + part.rawValue)
+    }
+
+    private func modeLabel(_ mode: LedgerClockPart) -> String {
+        let key = switch mode {
+        case .hour: "catalog.inputClockHour"
+        case .minute: "catalog.inputClockMinute"
+        case .second: "catalog.inputClockSecond"
+        }
+        return strings.catalog(key)
     }
 }
 
 private struct LedgerClockDial: View {
-    @Binding var time: LedgerLocalTime
-    @Binding var mode: LedgerClockDialMode
+    @Binding var draft: LedgerClockDialDraft
     let strings: AppLocalization
     let label: String
     let accessibilityID: String
+    let focus: FocusState<Bool>.Binding
     let focusOnAppear: Bool
 
     @Environment(\.themePalette) private var palette
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @FocusState private var focused: Bool
+    @GestureState private var pointerValue: Int?
 
     private var scale: LedgerClockDialScale {
-        LedgerClockDialScale(mode: mode, usesTwelveHourClock: strings.usesTwelveHourClock)
+        LedgerClockDialScale(mode: draft.mode, usesTwelveHourClock: draft.usesTwelveHourClock)
     }
 
-    private var selection: Int { time.displayValue(for: mode.part, usesTwelveHourClock: strings.usesTwelveHourClock) }
-
     private var spokenValue: String {
-        let number = numberLabel(selection)
-        if mode == .hour && strings.usesTwelveHourClock {
+        let number = numberLabel(draft.selection)
+        if draft.mode == .hour && draft.usesTwelveHourClock {
             let periods = strings.clockPeriods
-            return number + " " + (time.isAfternoon ? periods.afternoon : periods.morning)
+            return number + " " + (draft.time.isAfternoon ? periods.afternoon : periods.morning)
         }
         return number
     }
@@ -115,30 +142,39 @@ private struct LedgerClockDial: View {
             dial(diameter: diameter)
                 .contentShape(Circle())
                 .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { gesture in
-                        if select(gesture, diameter: diameter) { focused = true }
+                    .updating($pointerValue) { gesture, value, _ in
+                        value = pointedValue(gesture, diameter: diameter)
                     }
                     .onEnded { gesture in
-                        if select(gesture, diameter: diameter), mode == .hour { mode = .minute }
+                        if let value = pointedValue(gesture, diameter: diameter) {
+                            focus.wrappedValue = true
+                            draft.confirm(value)
+                        }
                     })
         }
         .focusable(interactions: .edit)
-        .focused($focused)
-        .onAppear { if focusOnAppear { focused = true } }
+        .focused(focus)
+        .onAppear { if focusOnAppear { focus.wrappedValue = true } }
         .focusEffectDisabled()
         .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow], phases: [.down, .repeat]) { key in
             let modifiers: EventModifiers = [.command, .option, .control, .shift]
             guard key.modifiers.intersection(modifiers).isEmpty else { return .ignored }
-            step(by: key.key == .upArrow || key.key == .rightArrow ? 1 : -1)
+            draft.step(by: key.key == .upArrow || key.key == .rightArrow ? 1 : -1)
+            return .handled
+        }
+        .onKeyPress(keys: [.return, .space], phases: [.down, .repeat]) { key in
+            guard key.modifiers.isEmpty else { return .ignored }
+            if key.phase == .down { draft.confirm(draft.selection) }
             return .handled
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(spokenValue)
+        .accessibilityAction { draft.confirm(draft.selection) }
         .accessibilityAdjustableAction { direction in
             switch direction {
-            case .increment: step(by: 1)
-            case .decrement: step(by: -1)
+            case .increment: draft.step(by: 1)
+            case .decrement: draft.step(by: -1)
             @unknown default: break
             }
         }
@@ -146,18 +182,20 @@ private struct LedgerClockDial: View {
     }
 
     private func dial(diameter: CGFloat) -> some View {
+        let selection = pointerValue ?? draft.selection
         let center = CGPoint(x: diameter / 2, y: diameter / 2)
         let mark = position(for: selection, diameter: diameter)
-        let selectsUnlabeledMinute = mode == .minute && selection % 5 != 0
-        let tip = selectsUnlabeledMinute
+        let selectsUnlabeledTick = draft.mode != .hour && selection % 5 != 0
+        let tip = selectsUnlabeledTick
             ? CGPoint(x: center.x + (mark.x - center.x) * 0.87, y: center.y + (mark.y - center.y) * 0.87)
             : mark
-        let indicatorSize: CGFloat = selectsUnlabeledMinute ? 10 : 25
+        let indicatorSize: CGFloat = selectsUnlabeledTick ? 10 : 25
         return ZStack {
             Circle().fill(reduceTransparency ? Color(nsColor: .controlBackgroundColor) : Color.primary.opacity(0.06))
-            Circle().strokeBorder(focused ? palette.accent : .primary.opacity(0.15), lineWidth: focused ? 2 : 1)
-            if mode == .minute {
-                minuteTicks(center: center, diameter: diameter)
+            Circle().strokeBorder(focus.wrappedValue ? palette.accent : .primary.opacity(0.15),
+                                  lineWidth: focus.wrappedValue ? 2 : 1)
+            if draft.mode != .hour {
+                ticks(center: center, diameter: diameter)
             }
             Path { path in
                 path.move(to: center)
@@ -178,7 +216,7 @@ private struct LedgerClockDial: View {
         }
     }
 
-    private func minuteTicks(center: CGPoint, diameter: CGFloat) -> some View {
+    private func ticks(center: CGPoint, diameter: CGFloat) -> some View {
         Path { path in
             for value in scale.values where value % 5 != 0 {
                 let point = position(for: value, diameter: diameter)
@@ -192,7 +230,7 @@ private struct LedgerClockDial: View {
     }
 
     private func numberLabel(_ value: Int) -> String {
-        String(format: mode == .hour && strings.usesTwelveHourClock ? "%d" : "%02d", value)
+        String(format: draft.mode == .hour && draft.usesTwelveHourClock ? "%d" : "%02d", value)
     }
 
     private func position(for value: Int, diameter: CGFloat) -> CGPoint {
@@ -200,17 +238,9 @@ private struct LedgerClockDial: View {
         return CGPoint(x: point.x * diameter, y: point.y * diameter)
     }
 
-    private func select(_ gesture: DragGesture.Value, diameter: CGFloat) -> Bool {
+    private func pointedValue(_ gesture: DragGesture.Value, diameter: CGFloat) -> Int? {
         let start = CGPoint(x: gesture.startLocation.x / diameter, y: gesture.startLocation.y / diameter)
         let point = CGPoint(x: gesture.location.x / diameter, y: gesture.location.y / diameter)
-        guard scale.acceptsPointerStart(at: start), let value = scale.value(at: point),
-              let updated = time.setting(mode.part, to: value, usesTwelveHourClock: strings.usesTwelveHourClock)
-        else { return false }
-        time = updated
-        return true
-    }
-
-    private func step(by offset: Int) {
-        time = time.stepping(mode.part, by: offset, usesTwelveHourClock: strings.usesTwelveHourClock)
+        return scale.acceptsPointerStart(at: start) ? scale.value(at: point) : nil
     }
 }

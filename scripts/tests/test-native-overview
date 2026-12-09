@@ -89,7 +89,7 @@ ui_test() {
     case "$name" in
         testAccountCatalogReviewsExactInputAndRetriesWithoutLedger) fixture=account ;;
         testLedgerCatalogRetainsFiltersAndSelectionAtBothSampleSizes) fixture=ledger ;;
-        testDateTimePopoversPresentContentOnFirstOpen|testCombinedClockDialPreservesCivilDayAndValidatesBeforeCommit|testDateRangeCalendarsBrowseAndEditIndependently|testDateRangeCalendarsRememberPagesInNarrowWindow|testDatePopoverKeyboardFocusCannotReachBackgroundClock|testSimplifiedChineseTimeEditorsKeepSecondsFocus) fixture=dateTime ;;
+        testDateTimePopoversPresentContentOnFirstOpen|testClockDialConfirmsMinutesAndKeepsSecondsOptional|testCombinedClockDialPreservesCivilDayAndValidatesBeforeCommit|testDateRangeCalendarsBrowseAndEditIndependently|testDateRangeCalendarsRememberPagesInNarrowWindow|testDatePopoverKeyboardFocusCannotReachBackgroundClock|testSimplifiedChineseTimeEditorsKeepSecondsFocus) fixture=dateTime ;;
         testTrendHover) fixture=trend ;;
         testBarsHover) fixture=bars ;;
         testDonutHoverClearsAtCenter) fixture=donut ;;
@@ -158,6 +158,7 @@ fi
 
 if [[ "$scope" == all || "$scope" == review-filters ]]; then
     ui_test testReviewFiltersUseToolbarAndApplyDraft complete light normal
+    ui_test testReviewRuleUsesSharedPickersForTargetsAndMembership complete light normal
     if [[ "$scope" == review-filters ]]; then exit 0; fi
 fi
 
@@ -256,7 +257,10 @@ chart_tests ja ja dark normal
 if [[ "$scope" == all || "$scope" == date-time ]]; then
     ui_test testLedgerClockDialWritesDateAndSeconds complete light normal
     ui_test testInvestmentEntryClockDialPreservesDayAndSeconds complete light normal
+    ui_test testClockDialConfirmsMinutesAndKeepsSecondsOptional complete light normal
     ui_test testCombinedClockDialPreservesCivilDayAndValidatesBeforeCommit complete light normal
+    ui_test testReturnAnalysisQuickRangeStopsAtLastClosedDay complete light normal
+    ui_test testReturnAnalysisCanReplaceDisjointRange complete light normal
     ui_test testLedgerFilterQuickRangeCommitsOnlyOnOuterApply complete light normal
     ui_test testLedgerFilterDateDraftSurvivesResizeAndEscape complete light normal
     ui_test testDateTimePopoversPresentContentOnFirstOpen complete light normal
@@ -267,6 +271,8 @@ if [[ "$scope" == all || "$scope" == date-time ]]; then
 fi
 
 if [[ "$scope" == all || "$scope" == ledger-entry ]]; then
+    ui_test testLedgerActivityTypePickerKeepsSelectionAcrossSearchesAndOuterApply complete light normal
+    ui_test testAccountOwnerPickerUpdatesTheAccountFormDraft complete light normal
     ui_test testLedgerListShowsAlignedColumnsAndCompactAmounts activity-page light normal
     ui_test testLedgerListKeepsItsColumnsWhenOpeningSplitDetail activity-page light normal
     ui_test testLedgerRecordDetailsFillOverlayAndSplitPane activity-page light normal

@@ -9,7 +9,7 @@ time format, locale, theme and accent of the app.
 | --- | --- | --- |
 | `LedgerDateField` | `Date` or `Date?` carrying a civil day | Pass `dates`, `clock` and `strings`. Required dates take a closed bound. Optional dates can have one-sided bounds and `allowsClear`. Use the popover in forms. Use `.inlineCalendar` in an existing panel that owns its date draft and confirmation. |
 | `LedgerDateRangePicker` | `LedgerDayRange?` | Pass `dates` and an explicit `referenceDay` from the ledger context. Choose the start and end independently to form an inclusive range. The same day can be both endpoints. Apply is disabled while the end precedes the start. Apply commits the range and any selected preset. Cancel, Escape and outside dismissal discard the draft. Clear commits an empty range when enabled. |
-| `LedgerLocalTimeField` | `LedgerLocalTime` | Pass `strings` and explicitly choose `.minute` or `.second`. Minutes-only editing preserves the stored second. The clock dial and native keyboard segments follow the app's 12-hour or 24-hour format. The dial edits hour and minute and preserves seconds. |
+| `LedgerLocalTimeField` | `LedgerLocalTime` | Pass `strings` and choose `.minute` or `.second` for the native keyboard segments. The shared dial can edit hours, minutes and seconds. Both inputs follow the app's 12-hour or 24-hour format. |
 | `LedgerDateTimeField` | `Date` or `Date?` as an absolute instant | Pass the ledger calendar, `clock`, `strings`, precision and any instant bounds. Its popover edits day and wall time together. The dial applies to the popover's draft. The combined Apply requires one valid instant inside the bounds. For optional instants, enable Clear when the user can return to the default. Existing matching instants can be retained, including a known side of a daylight-saving overlap. An edited ambiguous or missing time requires a different wall time. |
 
 Use the existing `LedgerCalendar` everywhere a date represents a day. An
@@ -34,13 +34,20 @@ retain the existing exact-instant path. Go remains authoritative for validating
 and saving the request, including DST and the effective-time boundary.
 
 Every wall-time field includes a clock button beside its keyboard segments.
-Apply on the dial changes only the draft hour and minute and preserves the
-selected day and seconds. Cancel and Escape discard the dial draft. Outside
-dismissal discards uncommitted edits in the popover. Within a combined field,
-the dial uses the existing popover. Its own Cancel or Escape returns to the
-date and time editor. Use the combined Apply to resolve and commit the instant.
-Tab to the dial and use the arrow keys to adjust the active hour or minute.
-Use the segments to enter an exact time with the keyboard.
+Click the hour, minute or second in the heading to switch the dial directly.
+Click or release a drag on an hour to advance to minutes. Confirm a minute the
+same way to advance to seconds, including when choosing the current minute.
+With the dial focused, arrows adjust the current value. Press Return or Space
+to confirm that value. The seconds dial accepts 00–59 and stays open after
+selection. Apply commits the dial draft, and applying before editing seconds
+keeps the stored second. The native input segments still accept exact typing.
+
+Cancel and Escape discard the dial draft. Outside dismissal discards
+uncommitted edits in the popover. In a combined field, dial Apply updates the
+wall time in the existing date and time draft. Use the combined Apply to
+validate and commit the instant in the ledger's time zone. The original
+fractional second carries through date, hour and minute edits. Explicitly
+editing the second uses the selected whole second.
 
 The first-launch history date derives today from the selected new ledger zone.
 It carries the chosen date label across zone changes and sends it with that zone.
@@ -49,16 +56,27 @@ civil-day rule uses the first valid instant on a day with skipped midnight and
 rejects an entirely skipped day.
 
 Existing range callers keep their declared presets, period-width shifts, allowed
-days and inclusive limit. The built-in shortcuts remain the last 7 and 30 days
-relative to the call site's reference day.
+days and inclusive limit. Quick presets appear above the calendars, with
+additional presets in the overflow menu when space is limited. The standard
+choices are the last 7 and 30 days, this month, last month and year to date.
+Where a caller supplies its own preset catalog, the picker uses that catalog.
+Closed-day analysis also offers the standard choices through its last closed
+ledger day. History and analysis bounds and inclusive limits apply before a
+shortcut is shown. Choosing a shortcut updates the draft and its highlight.
 
 The range editor has separate month and year controls for each endpoint. Use
 Return to jump to the entered year. Month and year navigation changes the
-calendar page. Selecting a day edits that endpoint. Both calendars highlight
-the portion of the range visible in their month. On a narrow window, switch between Start date and End date. Each calendar
-remembers its page. The date fields accept the app's date format and
-`YYYY-MM-DD`. Apply validates the two dates, the allowed bounds and the
-inclusive day limit.
+calendar page. The Start date and End date buttons at the top mark the active
+endpoint and switch calendars in a narrow window. Each calendar remembers
+its page. Hover or move with the arrow keys to preview a valid range, then
+click or press Return or Space to set that endpoint. Confirming Start moves to
+End. When the current end is valid with the new start, it stays selected.
+Otherwise the new start anchors a fresh range and the End calendar opens
+on that day. Apply becomes available after a valid end is confirmed. A
+reversed or oversized end selection shows an error and preserves the start.
+The date fields accept the app's date format and `YYYY-MM-DD`. The footer shows both draft
+dates and the inclusive count in the caller's civil calendar. Apply commits
+the validated range.
 
 Chart range triggers use their intrinsic width. Overview, Wealth History,
 Investment Portfolio and Market History place them at the trailing edge of the
@@ -165,8 +183,8 @@ values. Close the replay before switching controls.
 | Single date, Escape | From March 9, return to the active calendar day after the Tab round trip, then press Up. The active day becomes March 2. Escape preserves the committed March 9. |
 | Single date, mouse selection | Reopen and click March 10. The popover closes and the selection becomes March 10. |
 | Single date, keyboard selection | Reopen on March 10. Up moves to March 3 and Return commits March 3 and closes the popover. |
-| Range, Escape | Open February 27–March 1. Up moves from February 27 to February 20. Return puts February 20 in both draft endpoints. Escape preserves February 27–March 1. |
-| Range, Apply | Reopen, select February 20 and 21, then click Apply. The popover closes and the committed range becomes February 20–21. |
+| Range, Escape | Open February 27–March 1. Up previews February 20 as the start. Return sets it and puts focus on the March 1 end. Escape preserves February 27–March 1. |
+| Range, Apply | Reopen, select February 20, then select February 21 for the end. Verify the two-day summary and click Apply. The committed range becomes February 20–21. |
 
 As a comparison, open the combined field on March 7 at `02:30:45`. Up crosses
 into February 28, while Escape preserves the committed date and time. Space
@@ -201,12 +219,20 @@ Simplified Chinese narrow window. It checks the actual time editors and
 sends consecutive arrow presses to seconds in the standalone example,
 combined example and Ledger form. The latter two edits are cancelled.
 
-The suite also opens the Buy editor from Ledger Activity and checks that the
-dial changes hour and minute while preserving the date and seconds. In the
-combined fixture it checks dial Escape, the two Apply steps and the Los Angeles
-spring DST gap. The Ledger Activity filter test selects both quick ranges and
-checks that Apply in the calendar updates the filter draft and that only Apply
-in the filter changes the query.
+The suite opens Money In and Buy from Ledger Activity. It saves a Money In
+record with second 59, then checks that Buy can apply a time while preserving
+its date and seconds. Starting at 23:59:58, the standalone fixture checks
+direct heading selection, minute confirmation by pointer and Return, staying
+on minutes while using arrows, applying with seconds untouched and cancelling
+an edit to 00. The combined fixture checks dial Escape, second 00, the two Apply
+steps and the Los Angeles spring DST gap. The Ledger Activity filter test
+uses the exposed 7- and 30-day presets and checks that calendar Apply updates
+the filter draft and that filter Apply changes the query. Return Analysis
+compares the preset end with the fixture's last closed day and rejects the
+following day. It also replaces a disjoint range, checks Cancel and Escape
+while waiting for the new end, and applies the new range after keyboard
+confirmation. The fixture also checks a
+multi-year count, an edit to just one endpoint, and one draft across widths.
 
 It also starts with the standalone seconds field already editing, opens each
 date picker, and drives Tab, Shift-Tab, Up and Return from the keyboard.
@@ -246,9 +272,12 @@ screenshots and resulting values with the runner evidence.
   before and after changing the device zone.
 - Switch the app time format between 12 and 24 hours. Save 12-hour format
   in Simplified Chinese and reopen the QA app. Check both time editors for
-  上午 or 下午. Edit seconds around `23:59:58`, including `00:00:00` and
-  `23:59:59`, with two Up presses after focusing seconds once. In the combined field
-  change March 7 to March 8, 2026 at `02:30:45` in Los Angeles and verify Apply
+  上午 or 下午. Use the heading and dial to set `00:00:00` and
+  `23:59:59`. Check that Space and Return confirm the active dial value, and
+  that Apply in seconds mode keeps the opening second when skipped. With
+  VoiceOver, check the heading labels, selected mode and dial adjustment.
+  In the combined field change March 7 to March 8, 2026 at `02:30:45` in Los
+  Angeles and verify Apply
   is disabled. Set November 1, 2026 to `01:30:45` to exercise the overlap.
   Choose a valid wall time and apply, then reopen and cancel an edit.
 - Open an account product that posts a transaction and expand Transaction

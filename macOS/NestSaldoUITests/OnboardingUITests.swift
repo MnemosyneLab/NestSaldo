@@ -46,7 +46,7 @@ final class OnboardingUITests: XCTestCase {
         let zone = app.buttons["onboarding-timezone-row-" + id]
         XCTAssertTrue(zone.waitForExistence(timeout: 5), id)
         zone.click()
-        app.buttons["onboarding-timezone-choose"].click()
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5))
         XCTAssertTrue((timezone.value as? String)?.contains(id) == true)
     }
 
