@@ -246,7 +246,7 @@ struct OverviewAllocation: View {
         let institutionNames = Dictionary(source.filter { $0.kind == "institution" }.map {
             ($0.id, institutionLabel($0.label ?? ""))
         }, uniquingKeysWith: { first, _ in first })
-        let state: ChartValueState = overview.displayValuation.assets.total == nil ? .knownSubtotal : .verified
+        let overall = overview.displayValuation.assets.chartState
         return source.compactMap { item in
             let level: AssetFlowNode.Level
             let label: String
@@ -272,9 +272,16 @@ struct OverviewAllocation: View {
             default:
                 return nil
             }
+            let state = level == .total ? overall : flowState(provisional: item.provisional)
             return AssetFlowNode(id: item.id, parentID: item.parentId, level: level, entityID: item.key,
                                  label: label, amount: item.amount, state: state)
         }
+    }
+
+    private func flowState(provisional: Bool?) -> ChartValueState {
+        let overall = overview.displayValuation.assets.chartState
+        if overall == .knownSubtotal || overall == .missing { return overall }
+        return provisional.map { $0 ? .provisional : .verified } ?? overall
     }
 
     private var pathTable: some View {
@@ -285,6 +292,9 @@ struct OverviewAllocation: View {
             .init(.init(strings.catalog("catalog.overview.composition.amount"), numeric: true, cell: { path in
                 .init(MoneyText.format(path.amount, currency: overview.currency, strings: strings),
                       help: path.amount + " " + overview.currency)
+            })),
+            .init(.init(strings.catalog("catalog.charts.quality"), text: { path in
+                strings.text(flowState(provisional: path.provisional).label)
             }))
         ]
         return LedgerDataTable(rows: overview.assetComposition.paths, columns: columns.map(\.tableColumn),

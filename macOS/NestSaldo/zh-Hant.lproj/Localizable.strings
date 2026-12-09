@@ -1732,6 +1732,7 @@
 "catalog.returnAnalysis.linkedRatedDays" = "按有可用報酬率的日期連乘";
 "catalog.returnAnalysis.rateReason.insufficient_rate_coverage" = "報酬率可用的天數不足。";
 "catalog.returnAnalysis.rateReason.valuation_missing" = "缺少價格或匯率資料。";
+"catalog.returnAnalysis.rateReason.valuation_awaiting_confirmation" = "已估值，部分價格或匯率仍待確認。";
 "catalog.returnAnalysis.rateReason.unrated_amount" = "收益金額已知，但沒有報酬率可用的日期。";
 "catalog.returnAnalysis.rateReason.no_return_data" = "這些日期沒有符合條件的收益資料。";
 "catalog.returnAnalysis.rateReason.nonpositive_capital" = "投入資本為零或負數。";

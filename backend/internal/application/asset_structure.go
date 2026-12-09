@@ -258,7 +258,7 @@ func assetStructureClose(input AnalysisInputs, snapshot domain.DailyValuationSna
 			quality := valuation.Quality
 			missingEvidence := (item.QuoteID != nil && evidence.prices[*item.QuoteID].ObservationID == "") ||
 				(item.FXQuoteID != nil && evidence.fx[*item.FXQuoteID].ObservationID == "")
-			provisional[class] = provisional[class] || quality.Coverage != domain.CoverageVerified || quality.CarriedCount > 0 || missingEvidence
+			provisional[class] = provisional[class] || quality.Coverage != domain.CoverageVerified || missingEvidence
 		}
 	}
 	point.Positive, point.Negative = positive.String(), negative.String()

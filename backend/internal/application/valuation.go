@@ -466,14 +466,7 @@ func (v *ValuationService) valueHolding(snapshot domain.PortfolioSnapshot, accou
 	}
 	// Closed-day freshness requires the same eligible daily anchor as history.
 	anchor := selectHistoricalInstrumentQuoteWithCoverageAtMarketDate(instrument, []domain.InstrumentQuote{*quote}, nil, targetDate, v.now()).quote
-	evidence.ClosedCarry = instrument.QuoteSource != domain.QuoteSourceManual && quote.SourceKind != domain.QuoteSourceManual && anchor != nil && domain.InstrumentClosedCarry(instrument, quote.EffectiveDate, targetDate, snapshot.InstrumentClosures)
-	if evidence.ClosedCarry {
-		evidence.Freshness = domain.FreshnessFresh
-	}
-	evidence.Carried = !evidence.ClosedCarry && instrument.QuoteSource != domain.QuoteSourceManual && quote.SourceKind != domain.QuoteSourceManual && quote.EffectiveDate != "" && quote.EffectiveDate < targetDate
-	if instrument.QuoteSource == domain.QuoteSourceManual {
-		evidence.Freshness = domain.FreshnessManual
-	}
+	evidence = closingQuoteEvidence(evidence, instrument, targetDate, snapshot.InstrumentClosures, anchor != nil, instrument.QuoteSource == domain.QuoteSourceManual)
 	native, err := holding.Quantity.Multiply(quote.UnitPrice)
 	if err != nil {
 		var problem *domain.Error
@@ -601,12 +594,21 @@ func (v *ValuationService) quoteEvidenceForFXConversion(snapshot domain.Portfoli
 	}
 	preference := implicitFXPreferenceTo(snapshot, quote.BaseCurrency, quote.QuoteCurrency)
 	anchor := selectHistoricalFXQuoteAtMarketDate(preference, []domain.FXQuote{quote}, quote.BaseCurrency, quote.QuoteCurrency, v.providerKey(), targetDate, v.now())
-	evidence.ClosedCarry = preference.SourceKind != domain.QuoteSourceManual && quote.SourceKind != domain.QuoteSourceManual && anchor != nil && domain.InstrumentClosedCarry(domain.Instrument{Type: domain.InstrumentStock}, quote.EffectiveDate, targetDate, nil)
+	return closingQuoteEvidence(evidence, domain.Instrument{Type: domain.InstrumentStock}, targetDate, nil, anchor != nil,
+		preference.SourceKind == domain.QuoteSourceManual), nil
+}
+
+func closingQuoteEvidence(evidence domain.QuoteEvidenceView, instrument domain.Instrument, targetDate string, closures []domain.InstrumentClosure, closingAnchor, manualPreference bool) domain.QuoteEvidenceView {
+	if manualPreference || evidence.Source == domain.QuoteSourceManual {
+		evidence.Freshness = domain.FreshnessManual
+		return evidence
+	}
+	evidence.ClosedCarry = closingAnchor && domain.InstrumentClosedCarry(instrument, evidence.EffectiveDate, targetDate, closures)
+	evidence.Carried = !evidence.ClosedCarry && evidence.EffectiveDate != "" && evidence.EffectiveDate < targetDate
 	if evidence.ClosedCarry {
 		evidence.Freshness = domain.FreshnessFresh
 	}
-	evidence.Carried = !evidence.ClosedCarry && quote.SourceKind != domain.QuoteSourceManual && quote.EffectiveDate != "" && quote.EffectiveDate < targetDate
-	return evidence, nil
+	return evidence
 }
 
 func (v *ValuationService) providerKey() string {

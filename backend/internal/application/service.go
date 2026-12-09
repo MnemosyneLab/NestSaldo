@@ -1394,12 +1394,14 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 			if classErr != nil {
 				return domain.OverviewResult{}, classErr
 			}
+			provisional := false
 			if !class.MissingInstrument {
 				categories := assetCategories
 				if class.Role.IsLiability() {
 					categories = debtCategories
 				}
-				if err := categories.add(class.Bucket, component, result.ValuationReadDate, location); err != nil {
+				provisional, err = categories.add(class.Bucket, component, result.ValuationReadDate, location)
+				if err != nil {
 					return domain.OverviewResult{}, err
 				}
 			}
@@ -1416,7 +1418,7 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 				return domain.OverviewResult{}, &domain.Error{Code: domain.ErrIntegrity, Field: "amount", Message: "stored valuation amount is invalid"}
 			}
 			if isAsset {
-				composition.add(amount, class.Bucket, valuation.Account, institutionLabels)
+				composition.add(amount, class.Bucket, valuation.Account, institutionLabels, provisional)
 			}
 			if class.MissingInstrument {
 				result.Complete = false

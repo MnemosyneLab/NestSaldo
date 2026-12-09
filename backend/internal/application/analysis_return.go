@@ -90,8 +90,10 @@ func finalizeAnalysisReturns(ctx context.Context, result *domain.PeriodAnalysisR
 		complete := len(componentDays) > 0
 		hasKnownAmount := false
 		hasKnownBeginning := false
+		missingValue := false
 		for _, componentDay := range componentDays {
 			daily.ValuationMissing = daily.ValuationMissing || componentDay.ValuationMissing
+			missingValue = missingValue || (componentDay.ValuationMissing && !componentDay.ValuationAwaitingConfirmation)
 			if componentDay.Status != domain.CompletenessOK {
 				complete = false
 			}
@@ -120,6 +122,7 @@ func finalizeAnalysisReturns(ctx context.Context, result *domain.PeriodAnalysisR
 				coveredCapital = coveredCapital.Add(componentCapital)
 			}
 		}
+		daily.ValuationAwaitingConfirmation = daily.ValuationMissing && !missingValue
 		if hasKnownAmount || hasKnownBeginning {
 			daily.Status = domain.CompletenessPartial
 			if complete {

@@ -1055,7 +1055,7 @@ struct WealthHistoryScreen: View {
     }
 
     private func isEstimated(_ value: Valuation) -> Bool {
-        value.quality.coverage != "verified" || (value.quality.carriedCount ?? 0) > 0
+        value.chartState == .provisional
     }
 
     private func coverageBadge(_ value: Valuation, current: Bool) -> some View {
@@ -1096,8 +1096,7 @@ struct WealthHistoryScreen: View {
         case "credit_card", "loan", "other_liability":
             return strings.historyLabel("category", key)
         default:
-            return strings.text(AssetComposition.Path(assetClass: key, institutionId: "", institutionName: "",
-                                                      accountId: "", accountName: "", amount: "").classLabel)
+            return strings.text(AssetComposition.classLabel(key))
         }
     }
 

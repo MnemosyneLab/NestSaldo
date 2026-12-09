@@ -94,9 +94,8 @@ struct InvestmentPortfolioView: View {
 
     private func allocation(_ allocation: PortfolioAllocationPage.Allocation) -> some View {
         let valuation = allocation.displayValuation
-        let state: ChartValueState = if !allocation.complete { .partial }
-        else if valuation.quality.coverage != "verified" { .provisional }
-        else { .verified }
+        // The allocation can draw known components even when its total is unavailable.
+        let state: ChartValueState = valuation.chartState == .knownSubtotal ? .partial : valuation.chartState
         let rows = allocation.byInstrumentType.map { item in
             FinancialChartRow(id: item.key, label: strings.text(AssetComposition.classLabel(item.key)),
                               amount: item.amount, state: state,

@@ -3,9 +3,10 @@ package sqlite
 import (
 	"context"
 	"database/sql"
-	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 	"sort"
 	"strings"
+
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
 // ReadSnapshotQuoteEvidence hydrates only identities referenced by selected
@@ -80,12 +81,14 @@ func (r *Repository) ReadSnapshotQuoteEvidence(ctx context.Context, household do
 	if err != nil {
 		return out, err
 	}
-	err = read(instruments, `SELECT id,instrument_type,quote_currency,quote_source,quantity_unit FROM instruments WHERE household_id=? AND id IN ({ids})`, func(rows *sql.Rows) error {
+	err = read(instruments, `SELECT id,instrument_type,quote_currency,quote_source,quantity_unit,market_code FROM instruments WHERE household_id=? AND id IN ({ids})`, func(rows *sql.Rows) error {
 		for rows.Next() {
 			var i domain.Instrument
-			if err := rows.Scan(&i.ID, &i.Type, &i.QuoteCurrency, &i.QuoteSource, &i.QuantityUnit); err != nil {
+			var market sql.NullString
+			if err := rows.Scan(&i.ID, &i.Type, &i.QuoteCurrency, &i.QuoteSource, &i.QuantityUnit, &market); err != nil {
 				return err
 			}
+			i.MarketCode = parseNullable(market.String)
 			out.Instruments = append(out.Instruments, i)
 		}
 		return rows.Err()

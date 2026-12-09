@@ -15,7 +15,9 @@ struct ReturnCalendarValue {
 
     // The wire rate is a decimal ratio. Move the decimal point two places
     // as text so even very small rates and long exact digits survive.
-    var percentage: String? {
+    var percentage: String? { Self.percentage(ratio) }
+
+    static func percentage(_ ratio: String?) -> String? {
         guard let ratio else { return nil }
         let negative = ratio.hasPrefix("-")
         let unsigned = negative ? ratio.dropFirst() : ratio[...]

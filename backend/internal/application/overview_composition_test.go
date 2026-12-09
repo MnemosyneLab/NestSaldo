@@ -127,7 +127,7 @@ func TestOverviewAssetCompositionRetainsEveryExactPath(t *testing.T) {
 	names := map[string]string{first.String(): "Same name", second.String(): "Same name"}
 	c := overviewAssetComposition{paths: make(map[overviewAssetPathKey]domain.OverviewAssetPath)}
 	add := func(id, class, amount string, institution *domain.InstitutionID) {
-		c.add(decimal.RequireFromString(amount), class, domain.Account{ID: domain.AccountID(id), Name: "Repeated account", InstitutionID: institution}, names)
+		c.add(decimal.RequireFromString(amount), class, domain.Account{ID: domain.AccountID(id), Name: "Repeated account", InstitutionID: institution}, names, false)
 	}
 	for i := range 8 {
 		add(fmt.Sprintf("account-%02d", i), "cash", "1000", &first)

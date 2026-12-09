@@ -57,6 +57,7 @@ struct FinancialChartRow: Identifiable {
     var shareRatio: String? = nil
     var shareBps: Int? = nil
     var hasProvisionalValue = false
+    var qualityDescription: String? = nil
 
     var exactDisplayValue: String? { percentage ?? amount?.exactDescription }
 
@@ -67,7 +68,7 @@ struct FinancialChartRow: Identifiable {
     }
 
     func qualityText(_ strings: AppLocalization) -> String {
-        let quality = strings.text(state.label)
+        let quality = qualityDescription ?? strings.text(state.label)
         if state == .partial && hasProvisionalValue {
             return strings.text(.joinedDetails, quality, strings.text(.provisional))
         }
@@ -163,7 +164,9 @@ struct DailyChartConnection: Identifiable {
     var id: String { start.id + "/" + end.id }
     var provisional: Bool { start.row.state == .provisional || end.row.state == .provisional }
 
-    static func make(daily: [DailyChartPoint], shown: [DailyChartPoint]) -> [Self] {
+    static func make(daily: [DailyChartPoint], shown: [DailyChartPoint],
+                     requiresConsecutiveDays: Bool = true,
+                     connectsFromPrevious: (DailyChartPoint) -> Bool = { _ in true }) -> [Self] {
         let calendar = ChartCivilDay.calendar
         var runByID: [String: Int] = [:]
         var run = 0
@@ -173,7 +176,8 @@ struct DailyChartConnection: Identifiable {
                 previous = nil
                 continue
             }
-            if previous.flatMap({ calendar.date(byAdding: .day, value: 1, to: $0) }) != point.date {
+            if previous == nil || !connectsFromPrevious(point) ||
+                (requiresConsecutiveDays && previous.flatMap({ calendar.date(byAdding: .day, value: 1, to: $0) }) != point.date) {
                 run += 1
             }
             runByID[point.id] = run

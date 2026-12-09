@@ -833,6 +833,8 @@ func returnDayRateMissingReason(daily domain.DailyReturn) string {
 	switch {
 	case daily.Rate != nil:
 		return ""
+	case daily.ValuationAwaitingConfirmation:
+		return "valuation_awaiting_confirmation"
 	case daily.ValuationMissing:
 		return "valuation_missing"
 	case daily.Amount == nil:

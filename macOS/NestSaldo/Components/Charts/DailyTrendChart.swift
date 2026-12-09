@@ -105,7 +105,6 @@ struct DailyTrendChart: View {
                                 .symbol(.diamond)
                                 .symbolSize(56)
                                 .foregroundStyle(palette.chartTone(.warning))
-                                .accessibilityLabel(strings.text(.provisional))
                             accessible(mark, point)
                         }
                     }

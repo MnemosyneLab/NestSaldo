@@ -264,6 +264,9 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 	currentComplete := analysisSnapshotItemComplete(current)
 	if !hasPrevious || !hasCurrent || !previousComplete || !currentComplete {
 		day.ValuationMissing = true
+		day.ValuationAwaitingConfirmation = hasPrevious && hasCurrent &&
+			analysisSnapshotItemHasEstimatedValue(previous, query.Valuation) &&
+			analysisSnapshotItemHasEstimatedValue(current, query.Valuation)
 		day.Status = domain.CompletenessUnavailable
 		if hasPrevious && hasCurrent && (previousComplete || currentComplete) {
 			day.Status = domain.CompletenessPartial
@@ -632,6 +635,16 @@ func zeroValuationItem(component domain.ComponentID, template domain.DailyValuat
 
 func analysisSnapshotItemComplete(item domain.DailyValuationSnapshotItem) bool {
 	return item.Complete || misclassifiedSnapshotCashCoverage(item)
+}
+
+func analysisSnapshotItemHasEstimatedValue(item domain.DailyValuationSnapshotItem, valuation domain.Valuation) bool {
+	if item.AccountID == "" || (!analysisSnapshotItemComplete(item) && !coverageOnlySnapshotItem(item)) {
+		return false
+	}
+	if valuation == domain.ValuationNative {
+		return item.NativeAmount != ""
+	}
+	return snapshotItemBaseAmountString(item) != ""
 }
 
 func snapshotItemValue(item domain.DailyValuationSnapshotItem, account domain.Account, valuation domain.Valuation, baseCurrency domain.CurrencyCode) (decimal.Decimal, bool, error) {

@@ -31,9 +31,7 @@ extension AppLocalization {
     }
 
     func assetClass(_ key: String) -> String {
-        let path = AssetComposition.Path(assetClass: key, institutionId: "", institutionName: "",
-                                         accountId: "", accountName: "", amount: "")
-        return assetLabel("class", key, fallback: text(path.classLabel))
+        return assetLabel("class", key, fallback: text(AssetComposition.classLabel(key)))
     }
 }
 

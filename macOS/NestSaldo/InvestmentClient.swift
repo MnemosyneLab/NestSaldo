@@ -258,14 +258,8 @@ struct InvestmentPortfolioTrend: Decodable, Sendable {
 
         var chartRow: DailyChartPoint.Observation {
             if status == "missing" { return .init(day: localDate, amount: nil, state: .missing) }
-            if let amount = displayValuation.total {
-                let state: ChartValueState = current == true || displayValuation.quality.coverage != "verified" ? .provisional : .verified
-                return .init(day: localDate, amount: amount, state: state)
-            }
-            if let amount = displayValuation.knownSubtotal {
-                return .init(day: localDate, amount: amount, state: .knownSubtotal)
-            }
-            return .init(day: localDate, amount: nil, state: .missing)
+            let row = displayValuation.chartRow(id: localDate, current: current == true)
+            return .init(day: localDate, amount: row.amount, state: row.state)
         }
     }
 

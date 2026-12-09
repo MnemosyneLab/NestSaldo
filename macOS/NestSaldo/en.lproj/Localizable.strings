@@ -1732,6 +1732,7 @@
 "catalog.returnAnalysis.linkedRatedDays" = "Linked across rated days";
 "catalog.returnAnalysis.rateReason.insufficient_rate_coverage" = "Too few days have a usable rate.";
 "catalog.returnAnalysis.rateReason.valuation_missing" = "Price or exchange rate inputs are missing.";
+"catalog.returnAnalysis.rateReason.valuation_awaiting_confirmation" = "A valuation is available, but some prices or exchange rates await confirmation.";
 "catalog.returnAnalysis.rateReason.unrated_amount" = "Return amount is known. There are no days with a usable rate.";
 "catalog.returnAnalysis.rateReason.no_return_data" = "No eligible return data for these dates.";
 "catalog.returnAnalysis.rateReason.nonpositive_capital" = "Invested capital is zero or negative.";

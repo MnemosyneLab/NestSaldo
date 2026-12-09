@@ -230,9 +230,10 @@ type ComponentDay struct {
 	Status            Completeness
 	// MissingReason is a stable analytics sentence for a partial component day.
 	MissingReason string
-	// ValuationMissing identifies missing opening/closing snapshot evidence.
-	ValuationMissing bool
-	Residual         *Residual
+	// ValuationMissing identifies unusable opening/closing inputs for strict returns.
+	ValuationMissing              bool
+	ValuationAwaitingConfirmation bool
+	Residual                      *Residual
 }
 type DailyReturn struct {
 	Date   LocalDate
@@ -244,9 +245,10 @@ type DailyReturn struct {
 	Rate            *decimal.Decimal
 	// PartialRate covers only components with complete inputs. Calendar
 	// cells can display it separately from the portfolio rate used for linking.
-	PartialRate      *decimal.Decimal
-	Status           Completeness
-	ValuationMissing bool
+	PartialRate                   *decimal.Decimal
+	Status                        Completeness
+	ValuationMissing              bool
+	ValuationAwaitingConfirmation bool
 }
 type RateCoverage struct{ RatedDays, TotalDays int }
 type PeriodAnalysisResult struct {

@@ -13,13 +13,15 @@ import (
 // account or instrument gives us one.
 type overviewComposition map[string]*displayAccumulator
 
-func (rows overviewComposition) add(key string, component domain.ValuationComponent, date string, zone *time.Location) error {
+func (rows overviewComposition) add(key string, component domain.ValuationComponent, date string, zone *time.Location) (provisional bool, err error) {
 	bucket := rows[key]
 	if bucket == nil {
 		bucket = &displayAccumulator{ledgerLocation: zone}
 		rows[key] = bucket
 	}
-	return bucket.add(component, component.MissingInputs, date, true)
+	before := bucket.quality.ProvisionalCount
+	err = bucket.add(component, component.MissingInputs, date, true)
+	return bucket.quality.ProvisionalCount > before, err
 }
 
 func (rows overviewComposition) finish() []domain.OverviewCategory {

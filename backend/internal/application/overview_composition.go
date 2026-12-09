@@ -17,7 +17,7 @@ type overviewAssetComposition struct {
 	paths  map[overviewAssetPathKey]domain.OverviewAssetPath
 }
 
-func (c *overviewAssetComposition) add(amount decimal.Decimal, class string, account domain.Account, institutionNames map[string]string) {
+func (c *overviewAssetComposition) add(amount decimal.Decimal, class string, account domain.Account, institutionNames map[string]string, provisional bool) {
 	switch amount.Sign() {
 	case -1:
 		c.result.Negative = c.result.Negative.Add(amount)
@@ -39,6 +39,7 @@ func (c *overviewAssetComposition) add(amount decimal.Decimal, class string, acc
 		}
 	}
 	path.Amount = path.Amount.Add(amount)
+	path.Provisional = path.Provisional || provisional
 	c.paths[key] = path
 	c.result.Positive = c.result.Positive.Add(amount)
 }
@@ -63,21 +64,23 @@ func (c *overviewAssetComposition) finish() domain.OverviewAssetComposition {
 	const rootID = "assets"
 	out.Nodes = []domain.OverviewAssetNode{{ID: rootID, Kind: "total", Amount: out.Positive}}
 	indices := make(map[string]int)
-	addNode := func(id, parent, kind, key, label string, amount decimal.Decimal) {
+	addNode := func(id, parent, kind, key, label string, path domain.OverviewAssetPath) {
 		if index, ok := indices[id]; ok {
-			out.Nodes[index].Amount = out.Nodes[index].Amount.Add(amount)
+			out.Nodes[index].Amount = out.Nodes[index].Amount.Add(path.Amount)
+			out.Nodes[index].Provisional = out.Nodes[index].Provisional || path.Provisional
 			return
 		}
 		indices[id] = len(out.Nodes)
-		out.Nodes = append(out.Nodes, domain.OverviewAssetNode{ID: id, ParentID: parent, Kind: kind, Key: key, Label: label, Amount: amount})
+		out.Nodes = append(out.Nodes, domain.OverviewAssetNode{ID: id, ParentID: parent, Kind: kind, Key: key, Label: label, Amount: path.Amount, Provisional: path.Provisional})
 	}
 	for _, path := range out.Paths {
 		classID := rootID + "/" + path.AssetClass
 		institutionID := classID + "/institution:" + path.InstitutionID
 		accountID := institutionID + "/account:" + path.AccountID
-		addNode(classID, rootID, "assetClass", path.AssetClass, "", path.Amount)
-		addNode(institutionID, classID, "institution", path.InstitutionID, path.InstitutionName, path.Amount)
-		addNode(accountID, institutionID, "account", path.AccountID, path.AccountName, path.Amount)
+		out.Nodes[0].Provisional = out.Nodes[0].Provisional || path.Provisional
+		addNode(classID, rootID, "assetClass", path.AssetClass, "", path)
+		addNode(institutionID, classID, "institution", path.InstitutionID, path.InstitutionName, path)
+		addNode(accountID, institutionID, "account", path.AccountID, path.AccountName, path)
 	}
 	slices.SortFunc(out.Paths, func(a, b domain.OverviewAssetPath) int {
 		return cmp.Or(b.Amount.Cmp(a.Amount), cmp.Compare(a.AssetClass, b.AssetClass), cmp.Compare(a.AccountID, b.AccountID))

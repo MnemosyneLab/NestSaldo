@@ -11,7 +11,9 @@ struct WealthHistoryTrend<RangeControl: View>: View {
 
     var body: some View {
         let days = series.points.map { presentation(for: $0) }
-        let plot = chartPoints(days)
+        let plot = DailyChartPoint.make(days.map { .init(day: $0.id, amount: $0.amount, state: $0.state) })
+        let permitted = Set(days.filter { metric.connects($0.point) }.map(\.id))
+        let connections = DailyChartConnection.make(daily: plot, shown: plot) { permitted.contains($0.id) }
 
         SectionPanel {
             VStack(alignment: .leading, spacing: 13) {
@@ -25,8 +27,9 @@ struct WealthHistoryTrend<RangeControl: View>: View {
                 if let dateDomain, plot.contains(where: { $0.row.coordinate != nil }) {
                     DailyTrendChart(points: plot, dates: dateDomain, valueTitle: strings.history(metric.titleKey),
                                     accessibilityTitle: strings.history(metric.titleKey), strings: strings,
-                                    selection: chartSelection, accessibilityID: "wealth-history-trend-chart")
-                    legend(plot)
+                                    selection: chartSelection, accessibilityID: "wealth-history-trend-chart",
+                                    connections: connections)
+                    legend(plot, hasBreaks: connections.count < max(0, plot.count - 1))
                 } else {
                     Label(strings.history("trendNoCoordinates"), systemImage: "chart.xyaxis.line")
                         .foregroundStyle(.secondary)
@@ -66,9 +69,6 @@ struct WealthHistoryTrend<RangeControl: View>: View {
         let state: ChartValueState
 
         var id: String { point.date }
-        var chartRow: FinancialChartRow {
-            FinancialChartRow(id: id, label: id, amount: amount, state: state)
-        }
     }
 
     private var metricPicker: some View {
@@ -96,42 +96,19 @@ struct WealthHistoryTrend<RangeControl: View>: View {
     private func presentation(for point: WealthHistoryPoint) -> Day {
         guard point.available else { return Day(point: point, amount: nil, state: .missing) }
         let valuation = point.displayValuation.map { metric.coverage(in: $0) }
-        let exact = metric.amount(in: point)
-        if let valuation, valuation.quality.availability == "full", let total = valuation.total {
-            let amount = Money(amount: exact ?? total.amount, currency: total.currency)
-            let estimated = valuation.quality.coverage != "verified" || (valuation.quality.carriedCount ?? 0) > 0
-            return Day(point: point, amount: amount, state: estimated ? .provisional : .verified)
+        let exact = valuation?.total.flatMap { total in
+            metric.amount(in: point).map { Money(amount: $0, currency: total.currency) }
         }
-        if let subtotal = valuation?.knownSubtotal {
-            return Day(point: point, amount: subtotal, state: .knownSubtotal)
-        }
-        return Day(point: point, amount: nil, state: .missing)
+        let row = valuation?.chartRow(id: point.date, exactTotal: exact)
+        return Day(point: point, amount: row?.amount, state: row?.state ?? .missing)
     }
 
-    private func chartPoints(_ days: [Day]) -> [DailyChartPoint] {
-        var segment = 0
-        var previousVerifiedDate: Date?
-        return days.compactMap { day in
-            guard let date = ChartCivilDay.date(day.id) else {
-                previousVerifiedDate = nil
-                return nil
-            }
-            let row = day.chartRow
-            let isVerified = row.state == .verified && row.coordinate != nil
-            let nextVerifiedDate = previousVerifiedDate.flatMap { ChartCivilDay.calendar.date(byAdding: .day, value: 1, to: $0) }
-            if nextVerifiedDate != date || !metric.connects(day.point) { segment += 1 }
-            previousVerifiedDate = isVerified ? date : nil
-            return DailyChartPoint(date: date, row: row, segment: segment)
-        }
-    }
-
-    @ViewBuilder private func legend(_ points: [DailyChartPoint]) -> some View {
+    @ViewBuilder private func legend(_ points: [DailyChartPoint], hasBreaks: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             if points.contains(where: { $0.row.state == .provisional && $0.row.coordinate != nil }) {
-                Label(strings.catalog("catalog.charts.provisionalLegend"), systemImage: "diamond.fill")
+                Label(strings.catalog("catalog.overview.trendProvisionalLinks"), systemImage: "diamond.fill")
             }
-            if points.contains(where: { $0.row.state != .verified || $0.row.coordinate == nil }) ||
-                Set(points.filter { $0.row.state == .verified }.map(\.segment)).count > 1 {
+            if hasBreaks {
                 Label(strings.history("trendMissing"), systemImage: "line.3.horizontal.decrease")
             }
         }
