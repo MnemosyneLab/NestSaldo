@@ -358,6 +358,35 @@ func snapshotItemBaseAmountString(item domain.DailyValuationSnapshotItem) string
 	return item.BaseAmount.CanonicalAmount()
 }
 
+func snapshotItemIsKnownZero(item domain.DailyValuationSnapshotItem) bool {
+	if item.NativeAmount != "0" {
+		return false
+	}
+	base := snapshotItemBaseAmountString(item)
+	if item.Complete {
+		return base == "0"
+	}
+	// In older snapshots, a known zero account balance could lack a base
+	// amount only because conversion incorrectly demanded an FX observation.
+	return item.HoldingID == nil && item.InstrumentID == nil && (base == "" || base == "0") &&
+		item.MissingReason != nil && (*item.MissingReason == snapshotHistoryCoverageMissingReason ||
+		*item.MissingReason == "missing account value or FX rate")
+}
+
+func normalizeSnapshotZeroCash(snapshot *domain.DailyValuationSnapshot) {
+	for i := range snapshot.Items {
+		item := &snapshot.Items[i]
+		if item.Complete || !snapshotItemIsKnownZero(*item) {
+			continue
+		}
+		item.Complete, item.BaseAmountExact, item.MissingReason, item.FXQuoteID = true, "0", nil, nil
+		if snapshot.MissingCount > 0 {
+			snapshot.MissingCount--
+			snapshot.Complete = snapshot.MissingCount == 0
+		}
+	}
+}
+
 func (s *Service) RebuildHistoricalSnapshots(ctx context.Context, startDate, endDate string) (int, error) {
 	start, end, err := snapshotDateBounds(startDate, endDate)
 	if err != nil {

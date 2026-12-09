@@ -28,6 +28,7 @@ type InstrumentRepairNeed struct {
 	FetchRanges             []DateRange
 	RouteStatus             string
 	SkipReason              string
+	requiredRanges          []DateRange
 }
 
 type HistoryRepairPlan struct {
@@ -39,6 +40,7 @@ type HistoryRepairPlan struct {
 	Instruments             []InstrumentRepairNeed
 	ManualFX                bool
 	ForceRecheck            bool
+	instrumentExposure      map[domain.InstrumentID]instrumentExposure
 }
 
 type HistorySyncOptions struct {
@@ -106,7 +108,7 @@ func (s *Service) planMarketDataRepair(ctx context.Context) (HistoryRepairPlan, 
 		ResolverPolicyVersion:   domain.MarketDataResolverPolicy,
 		ManualFX:                hasManualFX(preferences),
 	}
-	starts, err := s.instrumentHistoryStarts(ctx, *origin, now)
+	plan.instrumentExposure, err = s.instrumentHistoryExposure(ctx, *origin, now, yesterday)
 	if err != nil {
 		return HistoryRepairPlan{}, historyRepairInputs{}, err
 	}
@@ -132,22 +134,17 @@ func (s *Service) planMarketDataRepair(ctx context.Context) (HistoryRepairPlan, 
 				}
 			}
 		}
-		start := starts[item.InstrumentID]
-		if start == "" {
-			plan.Instruments = append(plan.Instruments, InstrumentRepairNeed{
-				InstrumentID: item.InstrumentID, InstrumentType: item.InstrumentType,
-				ProviderKey: item.ProviderKey, ProviderSymbol: item.ProviderSymbol,
-				Market: item.Market, QuoteCurrency: item.QuoteCurrency,
-				LatestOnly: true, RouteStatus: domain.InstrumentRouteOK,
-			})
+		exposure, held := plan.instrumentExposure[item.InstrumentID]
+		if !held {
 			continue
 		}
-		need, planErr := planInstrumentRepairNeed(item, start, marketFinalized)
+		need, include, planErr := planInstrumentExposureRepair(item, exposure, originDate, marketFinalized)
 		if planErr != nil {
 			return HistoryRepairPlan{}, historyRepairInputs{}, planErr
 		}
-		need.LastFinalizedMarketDate = marketFinalized
-		plan.Instruments = append(plan.Instruments, need)
+		if include {
+			plan.Instruments = append(plan.Instruments, need)
+		}
 	}
 	return plan, historyRepairInputs{coverage: coverage, agentDates: agentDates}, nil
 }
@@ -361,6 +358,74 @@ func planInstrumentRepairNeed(coverage domain.InstrumentHistoryCoverage, originD
 	}, nil
 }
 
+// A preceding close is required only for the opening balance or to value a
+// position first held on a closed day. Gaps between periods with exposure
+// remain outside both normal repair and forced recheck.
+func planInstrumentExposureRepair(coverage domain.InstrumentHistoryCoverage, exposure instrumentExposure, origin, finalized string) (InstrumentRepairNeed, bool, error) {
+	var required []DateRange
+	for _, span := range exposure.ranges {
+		if string(span.Start) > finalized {
+			break
+		}
+		for instrumentKnownClosedDate(coverage, string(span.Start)) || domain.InferredInstrumentClosure(coverage, string(span.Start)) {
+			previous, err := previousLocalDate(string(span.Start))
+			if err != nil {
+				return InstrumentRepairNeed{}, false, err
+			}
+			span.Start = MarketDate(previous)
+		}
+		span.End = min(span.End, MarketDate(finalized))
+		required = append(required, span)
+	}
+	if len(required) == 0 && !exposure.opening {
+		return InstrumentRepairNeed{}, false, nil
+	}
+	start := origin
+	if !exposure.opening {
+		start = string(required[0].Start)
+	}
+	need, err := planInstrumentRepairNeed(coverage, start, finalized)
+	if err != nil {
+		return InstrumentRepairNeed{}, false, err
+	}
+	if exposure.opening {
+		required = append([]DateRange{{Start: need.FetchRange.Start, End: min(MarketDate(origin), MarketDate(finalized))}}, required...)
+	} else {
+		// The first occupied trading date is a regular coverage requirement
+		// rather than a reason to backfill an unheld opening window.
+		need.OpeningAnchorDate = ""
+		need.OpeningAnchorMissing = false
+		need.OpeningAnchorWindowDays = 0
+		need.OpeningAnchorExhausted = false
+	}
+	need.requiredRanges = required
+	need.FetchRange = DateRange{Start: required[0].Start, End: required[len(required)-1].End}
+	need.MissingRanges = clipCoverageRanges(need.MissingRanges, required)
+	return need, true, nil
+}
+
+func clipCoverageRanges(ranges, required []DateRange) []DateRange {
+	if len(required) == 0 {
+		return ranges
+	}
+	var result []DateRange
+	for _, span := range ranges {
+		for _, need := range required {
+			start, end := max(span.Start, need.Start), min(span.End, need.End)
+			if end < start {
+				continue
+			}
+			last := len(result) - 1
+			if last >= 0 && start <= result[last].End {
+				result[last].End = max(result[last].End, end)
+			} else {
+				result = append(result, DateRange{Start: start, End: end})
+			}
+		}
+	}
+	return result
+}
+
 func nextOpeningAnchorWindow(coverage domain.InstrumentHistoryCoverage, originDate string) (int, bool, error) {
 	noObservation := append([]string(nil), coverage.NoObservationDates...)
 	origin, err := time.Parse("2006-01-02", originDate)
@@ -484,6 +549,8 @@ func applyHistorySyncPolicy(need InstrumentRepairNeed, coverage domain.Instrumen
 		need.FetchRanges = dateRangesFromDates(allowed)
 		need.UnavailableRanges = dateRangesFromDates(blocked)
 	}
+	need.FetchRanges = clipCoverageRanges(need.FetchRanges, need.requiredRanges)
+	need.UnavailableRanges = clipCoverageRanges(need.UnavailableRanges, need.requiredRanges)
 	return need, nil
 }
 

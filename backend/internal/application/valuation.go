@@ -152,7 +152,7 @@ func (v *ValuationService) PortfolioSnapshot(snapshot domain.PortfolioSnapshot) 
 		hasHoldingValue := false
 		complete := true
 		for _, component := range item.model.Components {
-			if component.InstrumentID == nil {
+			if component.InstrumentID == nil || knownZeroValuation(component) {
 				continue
 			}
 			holdingComponents = append(holdingComponents, component)
@@ -524,6 +524,11 @@ func (v *ValuationService) valueNative(snapshot domain.PortfolioSnapshot, accoun
 		return domain.ValuationComponent{}, nil, err
 	}
 	component := domain.ValuationComponent{AccountID: accountID, InstrumentID: cloneInstrumentID(instrumentID), NativeAmount: nativeAmount, NativeCurrency: currency, PriceEvidence: priceEvidence, Available: true}
+	if native.IsZero() {
+		view, err := moneyView(decimal.Zero, snapshot.Household.BaseCurrency)
+		component.BaseAmount, component.BaseAmountExact = &view, "0"
+		return component, nil, err
+	}
 	if preference := findFXPreference(snapshot.FXPreferences, currency, snapshot.Household.BaseCurrency); preference != nil {
 		component.FXPreferenceObservationID = preference.ObservationID
 	}

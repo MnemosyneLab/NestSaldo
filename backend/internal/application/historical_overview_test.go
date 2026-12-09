@@ -112,9 +112,10 @@ func TestHistoricalOverviewReadOnlyLifecycleAndSourceDates(t *testing.T) {
 		t.Fatalf("archive semantics: %+v", loan)
 	}
 	wantOverviewAmount(t, loan.Right.BaseAmount, "250")
-	zero := overviewRow(t, result, newAccount.Account.ID.String())
-	if zero.Left != nil || zero.Right.Status != "zero" || zero.BaseChange != nil {
-		t.Fatalf("absence is not zero: %+v", zero)
+	for _, row := range result.Rows {
+		if row.Key == newAccount.Account.ID.String() {
+			t.Fatalf("known zero account included: %+v", row)
+		}
 	}
 	current, err := s.HistoricalOverview(ctx, "2026-08-03", "current")
 	if err != nil {
@@ -370,12 +371,12 @@ func TestHistoricalOverviewPriceGapsBackfillClearingAndArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	*now = now.AddDate(0, 0, 1)
-	archived, err := s.HistoricalOverview(ctx, "2026-08-03", "2026-08-04")
+	archived, err := s.HistoricalOverview(ctx, "2026-08-01", "2026-08-04")
 	if err != nil {
 		t.Fatal(err)
 	}
 	row = overviewRow(t, archived, key)
-	if row.Left.Status != "cleared" || row.Right.Status != "archived" || row.Right.Included {
+	if row.Left.Status != "active" || row.Right.Status != "archived" || row.Right.Included {
 		t.Fatal("holding archive leaked backward")
 	}
 }

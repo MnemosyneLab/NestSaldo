@@ -532,6 +532,12 @@ func componentHasActivityInRange(component domain.ComponentID, activities []doma
 		if activity.EffectiveLocalDate < from || activity.EffectiveLocalDate > to {
 			continue
 		}
+		if holding := component.HoldingID; holding != nil &&
+			((activity.DividendDetail != nil && activity.DividendDetail.HoldingID == *holding) ||
+				(activity.TradeDetail != nil && activity.TradeDetail.HoldingID == *holding) ||
+				(activity.ProductContext != nil && activity.ProductContext.HoldingID == *holding)) {
+			return true
+		}
 		for _, effect := range activity.Effects {
 			if componentEffectMatches(component, effect) {
 				return true
@@ -611,10 +617,9 @@ func componentEffectMatches(component domain.ComponentID, effect domain.Activity
 	if component.HoldingID != nil {
 		return effect.HoldingID != nil && *effect.HoldingID == *component.HoldingID
 	}
-	if component.Cash && effect.HoldingID == nil && effect.AccountID != nil {
-		return *effect.AccountID == component.AccountID
-	}
-	return effect.AccountID != nil && *effect.AccountID == component.AccountID
+	return effect.HoldingID == nil && effect.AccountID != nil && *effect.AccountID == component.AccountID &&
+		effect.Money != nil && (component.Currency == "" || effect.Money.Currency() == component.Currency) &&
+		(effect.Target == domain.EffectTargetAccountCash || effect.Target == domain.EffectTargetAccountValue)
 }
 
 func zeroValuationItem(component domain.ComponentID, template domain.DailyValuationSnapshotItem) domain.DailyValuationSnapshotItem {
@@ -864,7 +869,7 @@ func (u analysisUniverse) fxQuoteForItem(item domain.DailyValuationSnapshotItem,
 }
 
 func convertAtFXQuote(amount decimal.Decimal, native, base domain.CurrencyCode, quote *domain.FXQuote) (*big.Rat, bool, error) {
-	if native == base {
+	if native == base || amount.IsZero() {
 		return rationalFromDecimal(amount), true, nil
 	}
 	if quote == nil {
@@ -913,6 +918,10 @@ func computeCashBridge(component domain.ComponentID, previous, current domain.Da
 	if err != nil {
 		return holdingBridge{}, err
 	}
+	zeroClose := current.NativeAmount == "0"
+	if openingNative.IsZero() && zeroClose && len(effects) == 0 {
+		return holdingBridge{}, nil
+	}
 	if account, ok := universe.accounts[component.AccountID]; ok && account.IsLiability() {
 		openingNative = openingNative.Neg()
 	}
@@ -923,13 +932,21 @@ func computeCashBridge(component domain.ComponentID, previous, current domain.Da
 	}
 	var closeFXQuote *domain.FXQuote
 	closeOK := true
-	if current.NativeCurrency != base {
+	if !zeroClose && current.NativeCurrency != base {
 		closeFXQuote, closeOK = universe.fxQuoteForItem(current, input, currentCutoff)
 	}
 	if !closeOK || (!openOK && !openingNative.IsZero()) {
 		return holdingBridge{partial: true}, nil
 	}
-	openingAtClose, closeAvailable, err := convertAtFXQuote(openingNative, component.Currency, base, closeFXQuote)
+	// At a zero close, opening cash and all movements cancel in native
+	// currency. The closing-rate terms cancel too; only event and opening FX remain.
+	atClose := func(amount decimal.Decimal) (*big.Rat, bool, error) {
+		if zeroClose {
+			return new(big.Rat), true, nil
+		}
+		return convertAtFXQuote(amount, component.Currency, base, closeFXQuote)
+	}
+	openingAtClose, closeAvailable, err := atClose(openingNative)
 	if err != nil {
 		return holdingBridge{}, err
 	}
@@ -950,6 +967,7 @@ func computeCashBridge(component domain.ComponentID, previous, current domain.Da
 		openingAtOpen.Set(convertedOpening)
 	}
 	fxImpact := new(big.Rat).Sub(openingAtClose, openingAtOpen)
+	closingNative := openingNative
 	partial := false
 	for _, effect := range effects {
 		if !effect.amountKnown || effect.effect.Money == nil {
@@ -965,6 +983,10 @@ func computeCashBridge(component domain.ComponentID, previous, current domain.Da
 		if account, ok := universe.accounts[component.AccountID]; ok && account.IsLiability() && effect.effect.Target == domain.EffectTargetAccountValue {
 			movementNative = movementNative.Neg()
 		}
+		if movementNative.IsZero() {
+			continue
+		}
+		closingNative = closingNative.Add(movementNative)
 		var eventFXQuote *domain.FXQuote
 		var eventOK bool
 		if component.Currency == base {
@@ -976,7 +998,7 @@ func computeCashBridge(component domain.ComponentID, previous, current domain.Da
 		if !eventOK {
 			return holdingBridge{partial: true}, nil
 		}
-		movementAtClose, closeAvailable, conversionErr := convertAtFXQuote(movementNative, component.Currency, base, closeFXQuote)
+		movementAtClose, closeAvailable, conversionErr := atClose(movementNative)
 		if conversionErr != nil {
 			return holdingBridge{}, conversionErr
 		}
@@ -988,6 +1010,9 @@ func computeCashBridge(component domain.ComponentID, previous, current domain.Da
 			return holdingBridge{partial: true}, nil
 		}
 		fxImpact.Add(fxImpact, new(big.Rat).Sub(movementAtClose, movementAtEvent))
+	}
+	if zeroClose && !closingNative.IsZero() {
+		return holdingBridge{partial: true}, nil
 	}
 	return projectedHoldingBridge(new(big.Rat), fxImpact, partial)
 }
@@ -1011,20 +1036,23 @@ func computeHoldingBridge(component domain.ComponentID, previous, current domain
 	if opening.IsZero() && closing.IsZero() && len(effects) == 0 {
 		return holdingBridge{}, nil
 	}
-	openQuote := universe.quoteForItem(previous, input.InstrumentQuotes, previousCutoff)
-	closeQuote := universe.quoteForItem(current, input.InstrumentQuotes, currentCutoff)
-	if closeQuote == nil {
-		// A closed position with no closing quote still has unaccounted price
-		// movement between the opening mark and the disposal.
-		return holdingBridge{partial: true}, nil
-	}
-	q0 := decimal.Zero
-	if openQuote != nil {
+	var openQuote, closeQuote *domain.InstrumentQuote
+	q0, qc, closePrice := decimal.Zero, decimal.Zero, decimal.Zero
+	if !opening.IsZero() {
+		openQuote = universe.quoteForItem(previous, input.InstrumentQuotes, previousCutoff)
+		if openQuote == nil {
+			return holdingBridge{partial: true}, nil
+		}
 		q0 = opening.Div(openQuote.UnitPrice.Decimal())
-	} else if !opening.IsZero() {
-		return holdingBridge{partial: true}, nil
 	}
-	qc := closing.Div(closeQuote.UnitPrice.Decimal())
+	if !closing.IsZero() {
+		closeQuote = universe.quoteForItem(current, input.InstrumentQuotes, currentCutoff)
+		if closeQuote == nil {
+			return holdingBridge{partial: true}, nil
+		}
+		closePrice = closeQuote.UnitPrice.Decimal()
+		qc = closing.Div(closePrice)
+	}
 	type segment struct {
 		quantity, price decimal.Decimal
 		fxQuote         *domain.FXQuote
@@ -1033,11 +1061,13 @@ func computeHoldingBridge(component domain.ComponentID, previous, current domain
 	seenTrades := make(map[domain.ActivityID]bool)
 	var openFXQuote, closeFXQuote *domain.FXQuote
 	openOK, closeOK := true, true
-	if query.Valuation == domain.ValuationBase && !q0.IsZero() {
-		openFXQuote, openOK = universe.fxQuoteForItem(previous, input, previousCutoff)
-		closeFXQuote, closeOK = universe.fxQuoteForItem(current, input, currentCutoff)
-	} else if query.Valuation == domain.ValuationBase {
-		closeFXQuote, closeOK = universe.fxQuoteForItem(current, input, currentCutoff)
+	if query.Valuation == domain.ValuationBase {
+		if !q0.IsZero() {
+			openFXQuote, openOK = universe.fxQuoteForItem(previous, input, previousCutoff)
+		}
+		if !qc.IsZero() {
+			closeFXQuote, closeOK = universe.fxQuoteForItem(current, input, currentCutoff)
+		}
 	}
 	if !openOK || !closeOK {
 		return holdingBridge{partial: true}, nil
@@ -1108,7 +1138,7 @@ func computeHoldingBridge(component domain.ComponentID, previous, current domain
 	// notional proves that quantity and price moved inversely.  Otherwise the
 	// unexplained amount remains a visible residual instead of fabricating a
 	// zero-valued acquisition or price change.
-	if openQuote != nil && corporateActionRestatement(component, effects, q0, qc, openQuote.UnitPrice.Decimal(), closeQuote.UnitPrice.Decimal()) && len(segments) == 1 {
+	if openQuote != nil && closeQuote != nil && corporateActionRestatement(component, effects, q0, qc, openQuote.UnitPrice.Decimal(), closePrice) && len(segments) == 1 {
 		ratio := qc.Div(q0)
 		segments[0].quantity = qc
 		segments[0].price = openQuote.UnitPrice.Decimal().Div(ratio)
@@ -1119,9 +1149,26 @@ func computeHoldingBridge(component domain.ComponentID, previous, current domain
 			return holdingBridge{partial: true}, nil
 		}
 	}
+	// For a reconciled zero close, the sale and entry segments offset in
+	// quantity. Their combined return comes from the recorded transaction
+	// prices and event FX; there is no remaining notional to mark at the close.
+	// Use the last recorded segment as the reference for splitting price and FX.
+	if closing.IsZero() {
+		net := decimal.Zero
+		for _, item := range segments {
+			net = net.Add(item.quantity)
+		}
+		if quantityMismatch || net.Abs().GreaterThan(decimal.NewFromFloat(1e-8)) {
+			return holdingBridge{partial: true}, nil
+		}
+		if len(segments) > 0 {
+			last := segments[len(segments)-1]
+			closePrice, closeFXQuote = last.price, last.fxQuote
+		}
+	}
 	price, fx := new(big.Rat), new(big.Rat)
 	for _, item := range segments {
-		priceNative := item.quantity.Mul(closeQuote.UnitPrice.Decimal().Sub(item.price))
+		priceNative := item.quantity.Mul(closePrice.Sub(item.price))
 		priceBase, available, conversionErr := convertForAnalysis(priceNative, component.Currency, input.Portfolio.Household.BaseCurrency, item.fxQuote, query.Valuation)
 		if conversionErr != nil {
 			return holdingBridge{}, conversionErr
@@ -1131,7 +1178,7 @@ func computeHoldingBridge(component domain.ComponentID, previous, current domain
 		}
 		price.Add(price, priceBase)
 		if query.Valuation == domain.ValuationBase {
-			closingNotional := item.quantity.Mul(closeQuote.UnitPrice.Decimal())
+			closingNotional := item.quantity.Mul(closePrice)
 			closingAtClose, closeAvailable, conversionErr := convertAtFXQuote(closingNotional, component.Currency, input.Portfolio.Household.BaseCurrency, closeFXQuote)
 			if conversionErr != nil {
 				return holdingBridge{}, conversionErr

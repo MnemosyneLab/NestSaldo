@@ -245,7 +245,7 @@
 "catalog.charts.liabilitiesSubtitle" = "环形面积使用余额绝对值，明细保留负债符号。";
 "catalog.charts.compositionSample" = "构成样例";
 "catalog.charts.crowded" = "展开资产类别";
-"catalog.charts.compositionExcluded" = "%1$@ 个零余额 · %2$@ 个暂无可绘制余额";
+"catalog.charts.compositionUnplotted" = "%1$@ 个暂无可绘制余额";
 "catalog.charts.noSlices" = "没有可绘制的余额";
 "catalog.charts.mortgage" = "房贷";
 "catalog.charts.creditCard" = "信用卡";

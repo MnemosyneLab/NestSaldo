@@ -33,7 +33,17 @@ func (a *displayAccumulator) reason(r domain.ValuationReason) {
 	}
 	a.quality.Reasons = append(a.quality.Reasons, r)
 }
+
+// Valuation emits canonical amounts. An unavailable or provisional zero is not
+// evidence that the component has no exposure.
+func knownZeroValuation(c domain.ValuationComponent) bool {
+	return c.Available && c.NativeAmount == "0" && c.BaseAmountExact == "0" && len(c.MissingInputs) == 0
+}
+
 func (a *displayAccumulator) add(c domain.ValuationComponent, missing []domain.MissingInputView, target string, current bool) error {
+	if knownZeroValuation(c) && len(missing) == 0 {
+		return nil
+	}
 	a.quality.IncludedCount++
 	available := c.Available && c.BaseAmountExact != ""
 	provisional, carried, stale := false, false, false
@@ -370,6 +380,10 @@ func newSnapshotDisplayEvidence(b domain.HistoricalSnapshotBatch, now time.Time,
 }
 func snapshotDisplayItem(item domain.DailyValuationSnapshotItem, e snapshotDisplayEvidence) (domain.ValuationComponent, []domain.MissingInputView, bool) {
 	c := domain.ValuationComponent{AccountID: item.AccountID, HoldingID: item.HoldingID, InstrumentID: item.InstrumentID, NativeAmount: item.NativeAmount, NativeCurrency: item.NativeCurrency, BaseAmountExact: snapshotItemBaseAmountString(item), Available: snapshotItemBaseAmountString(item) != ""}
+	if snapshotItemIsKnownZero(item) {
+		c.Available, c.BaseAmountExact = true, "0"
+		return c, nil, false
+	}
 	var instrument domain.Instrument
 	if item.InstrumentID != nil {
 		instrument = e.instruments[*item.InstrumentID]

@@ -450,7 +450,7 @@ func (s *Service) historicalOverviewPortfolioWithSelections(ctx context.Context,
 					if included {
 						if a.IsLiability() {
 							debts = debts.Add(amount)
-						} else {
+						} else if !cell.Complete || !amount.IsZero() {
 							assets = assets.Add(amount)
 							classes[cell.AssetClass] = classes[cell.AssetClass].Add(amount)
 							currencies[cell.Currency] = currencies[cell.Currency].Add(amount)
@@ -702,8 +702,20 @@ func alignHistoricalOverview(left, right []HistoricalOverviewRow, comparing bool
 		}
 		byKey[key] = row
 	}
+	zeroOrAbsent := func(cell *HistoricalOverviewCell) bool {
+		return cell == nil || historicalCellHasKnownZero(cell)
+	}
+	visibleChildren := make(map[string]bool)
+	for _, row := range byKey {
+		if row.ParentKey != "" && !(zeroOrAbsent(row.Left) && zeroOrAbsent(row.Right)) {
+			visibleChildren[row.ParentKey] = true
+		}
+	}
 	rows := make([]HistoricalOverviewRow, 0, len(byKey))
 	for _, row := range byKey {
+		if !visibleChildren[row.Key] && zeroOrAbsent(row.Left) && zeroOrAbsent(row.Right) {
+			continue
+		}
 		row.Changed = row.Changed || changedParents[row.Key]
 		rows = append(rows, row)
 	}
@@ -725,6 +737,10 @@ func alignHistoricalOverview(left, right []HistoricalOverviewRow, comparing bool
 		return a.Name < b.Name || (a.Name == b.Name && a.Key < b.Key)
 	})
 	return rows
+}
+
+func historicalCellHasKnownZero(cell *HistoricalOverviewCell) bool {
+	return cell.Complete && cell.BaseAmount != nil && *cell.BaseAmount == "0" && (cell.NativeAmount == nil || *cell.NativeAmount == "0")
 }
 
 func historicalDifference(left, right *string) *string {

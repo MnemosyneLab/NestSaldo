@@ -98,7 +98,10 @@ func projectInvestmentPositions(groups []domain.InstrumentHoldingsView, portfoli
 	for _, group := range groups {
 		id := group.InstrumentID.String()
 		row := InvestmentPosition{Holdings: group, PriceEvidence: quotes[id]}
-		if value, ok := values[id]; ok && !missing[id] {
+		if group.Amounts.Quantity == "0" {
+			// This row is reachable only through the explicit closed-position list.
+			row.BaseValue = &domain.MoneyView{Amount: "0", Currency: portfolio.Currency}
+		} else if value, ok := values[id]; ok && !missing[id] {
 			amount, err := moneyView(value, portfolio.Currency)
 			if err != nil {
 				return nil, err

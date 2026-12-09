@@ -139,7 +139,6 @@ struct WealthConcentrationView: View {
         let notes = [
             data.missingCount > 0 ? coverageMessage("missing", count: data.missingCount) : nil,
             data.provisionalCount > 0 ? coverageMessage("provisional", count: data.provisionalCount) : nil,
-            data.zeroCount > 0 ? coverageMessage("zero", count: data.zeroCount) : nil,
             data.negative != "0" ? strings.history("concentration.negative",
                 MoneyText.format(data.negative, currency: day.currency, strings: strings)) : nil,
         ].compactMap { $0 }

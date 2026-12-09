@@ -642,7 +642,7 @@ struct AccountsScreen: View {
                     .id("account-products-" + account.id)
             }
         }
-        if account.holdings && (!detail.cashBalances.isEmpty || navigation.cashHistoryOpen) { cashHistoryPanel(account) }
+        if account.holdings { cashHistoryPanel(account) }
         SectionPanel {
             VStack(alignment: .leading, spacing: 10) {
                 Text(strings.account("details")).font(.headline)

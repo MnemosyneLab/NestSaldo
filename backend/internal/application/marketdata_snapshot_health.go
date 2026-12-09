@@ -38,6 +38,7 @@ func (s *Service) incompleteSnapshotHealth(ctx context.Context, origin *domain.H
 		return HealthIssue{ID: code + "-" + date, Kind: kind, Severity: HealthSeverityBlocking, TargetKey: "snapshot", GroupKey: "snapshot", RangeStart: date, RangeEnd: date, RangeCount: 1, Code: code, Reason: "snapshot_inputs_ready", Action: HealthActionRepair, Executable: true}
 	}
 	for _, snapshot := range snapshots {
+		normalizeSnapshotZeroCash(&snapshot)
 		if snapshot.LocalDate < plan.OriginLocalDate {
 			continue
 		}

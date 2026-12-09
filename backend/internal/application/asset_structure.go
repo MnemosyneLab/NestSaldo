@@ -207,6 +207,9 @@ func assetStructureClose(input AnalysisInputs, snapshot domain.DailyValuationSna
 	classes := map[string]decimal.Decimal{}
 	provisional := map[string]bool{}
 	for _, item := range snapshot.Items {
+		if snapshotItemIsKnownZero(item) {
+			continue
+		}
 		// Admission to this persisted snapshot already applied the account's
 		// inclusion and archive state at its cutoff. Use retained metadata
 		// for the canonical class, as the historical valuation engine does.

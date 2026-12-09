@@ -1382,6 +1382,9 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 			institutionLabels[valuation.Account.InstitutionID.String()] = valuation.InstitutionName
 		}
 		for _, component := range valuation.Components {
+			if knownZeroValuation(component) {
+				continue
+			}
 			var instrument *domain.Instrument
 			if component.InstrumentID != nil {
 				if found, ok := instruments[*component.InstrumentID]; ok {
@@ -1435,6 +1438,9 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 			continue
 		}
 		result.Assets = result.Assets.Add(value)
+		if value.IsZero() && valuation.Complete {
+			continue
+		}
 		for _, share := range valuation.Ownership.Shares() {
 			memberAmount := value.Mul(decimal.NewFromInt(int64(share.ShareBPS))).Div(decimal.NewFromInt(domain.TotalOwnershipBPS))
 			member.add(share.MemberID.String(), memberAmount, coverage)

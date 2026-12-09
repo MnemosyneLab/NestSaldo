@@ -67,7 +67,7 @@ func TestOverviewAssetCompositionUsesJointAllocations(t *testing.T) {
 	}
 	c := result.AssetComposition
 	if result.Complete || result.Currency != "CNY" || result.Assets.String() != "120" || result.Liabilities.String() != "5" ||
-		c.MissingCount != 2 || c.ZeroCount != 1 || c.Positive.String() != "120" || !c.Negative.IsZero() {
+		c.MissingCount != 2 || c.ZeroCount != 0 || c.Positive.String() != "120" || !c.Negative.IsZero() {
 		t.Fatalf("Overview assets = %s, liabilities = %s, allocation = %+v", result.Assets, result.Liabilities, c)
 	}
 	want := []struct{ class, institutionID, institution, account, amount string }{
@@ -107,7 +107,7 @@ func TestOverviewAssetCompositionUsesJointAllocations(t *testing.T) {
 	}{
 		{[]domain.AccountID{mixed}, "100", 1, 0, 2},
 		{[]domain.AccountID{unvalued}, "0", 1, 0, 0},
-		{[]domain.AccountID{zero}, "0", 0, 1, 0},
+		{[]domain.AccountID{zero}, "0", 0, 0, 0},
 		{[]domain.AccountID{archived}, "0", 0, 0, 0},
 	} {
 		filtered, err := s.Overview(ctx, domain.AccountFilter{AccountIDs: tt.ids})
@@ -141,7 +141,7 @@ func TestOverviewAssetCompositionRetainsEveryExactPath(t *testing.T) {
 	add("zero", "cash", "0", nil)
 	result := c.finish()
 	if result.Positive.String() != "10900.379456" || result.Negative.String() != "-0.0045" ||
-		result.Positive.Add(result.Negative).String() != "10900.374956" || result.ZeroCount != 1 || len(result.Paths) != 13 {
+		result.Positive.Add(result.Negative).String() != "10900.374956" || result.ZeroCount != 0 || len(result.Paths) != 13 {
 		t.Fatalf("allocation = %+v", result)
 	}
 	if result.Paths[1].AccountID != "account-00" || result.Paths[8].AccountID != "account-07" || result.Paths[9].AccountID != "mixed" || result.Paths[9].Amount.String() != "900.123456" {

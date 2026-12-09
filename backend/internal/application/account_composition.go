@@ -54,6 +54,9 @@ func projectAccountComposition(account domain.AccountValuation, instruments map[
 	total := decimal.Zero
 	invalid := false
 	for _, component := range account.Components {
+		if knownZeroValuation(component) {
+			continue
+		}
 		typeKey := "cash"
 		key := "account-composition:cash:" + component.NativeCurrency.String()
 		label := component.NativeCurrency.String()

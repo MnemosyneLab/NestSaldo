@@ -310,8 +310,6 @@ struct OverviewAllocation: View {
     private var coverage: some View {
         let composition = overview.assetComposition
         let notes = [
-            composition.zeroCount > 0 ? (composition.zeroCount == 1 ? strings.text(.zeroValue) :
-                strings.text(.zeroValues, strings.count(composition.zeroCount))) : nil,
             composition.missingCount > 0 ? (composition.missingCount == 1 ? strings.text(.missingAssetValue) :
                 strings.text(.missingAssetValues, strings.count(composition.missingCount))) : nil,
             composition.negative != "0" ? strings.catalog("catalog.overview.negativeFlow",

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -165,7 +166,9 @@ func (s *Service) BuildFinancialContext(ctx context.Context, in FinancialContext
 	if err != nil {
 		return FinancialContextResult{}, err
 	}
-	content, err := projectFinancialContext(ctx, in, side, ttl, financialContextRefs(side.rows, in.Disclosure))
+	visible := alignHistoricalOverview(side.rows, nil, false)
+	sort.Slice(visible, func(i, j int) bool { return visible[i].Key < visible[j].Key })
+	content, err := projectFinancialContext(ctx, in, side, ttl, financialContextRefs(visible, in.Disclosure))
 	if err != nil {
 		return FinancialContextResult{}, err
 	}
@@ -340,6 +343,7 @@ func financialContextRefs(rows []HistoricalOverviewRow, disclosure string) map[s
 }
 func projectFinancialContext(ctx context.Context, in FinancialContextRequest, side financialContextSide, ttl time.Duration, refs map[string]string) (FinancialContextContent, error) {
 	portfolio, state, rows, asOf := side.portfolio, side.state, side.rows, side.asOf
+	rows = slices.DeleteFunc(slices.Clone(rows), func(row HistoricalOverviewRow) bool { return refs[row.Key] == "" })
 	content := FinancialContextContent{SchemaVersion: "financial-context/1", CalculationVersion: "valuation-context/1", ResolverPolicy: domain.MarketDataResolverPolicy, Disclosure: in.Disclosure, AsOf: asOf,
 		Scope:    FinancialContextScope{Kind: in.Scope.Kind, AccountRefs: []string{}, InclusionRule: "includeInNetWorth && active; active components only"},
 		Basis:    FinancialContextBasis{BaseCurrency: state.Currency, Valuation: "existing_deterministic_engine", HistoryEvidence: "current_database_state", MetadataBasis: "current", QuoteTTLSeconds: int64(ttl / time.Second)},
@@ -413,7 +417,8 @@ func projectFinancialContext(ctx context.Context, in FinancialContextRequest, si
 	}
 	for _, row := range rows {
 		c := row.Left
-		p := FinancialContextPosition{DisplayValuation: c.DisplayValuation, CountedLeaf: row.Kind != "account" && c.Included, Ref: refs[row.Key], ParentRef: refs[row.ParentKey], Kind: row.Kind, Status: c.Status, Included: c.Included, Complete: c.Complete, Role: row.Role, Currency: c.Currency, AssetClass: c.AssetClass, NativeAmount: c.NativeAmount, BaseAmount: c.BaseAmount, Quantity: c.Quantity, Missing: append([]string{}, c.Missing...), EvidenceRefs: []string{}}
+		counted := row.Kind != "account" && c.Included && !historicalCellHasKnownZero(c)
+		p := FinancialContextPosition{DisplayValuation: c.DisplayValuation, CountedLeaf: counted, Ref: refs[row.Key], ParentRef: refs[row.ParentKey], Kind: row.Kind, Status: c.Status, Included: c.Included, Complete: c.Complete, Role: row.Role, Currency: c.Currency, AssetClass: c.AssetClass, NativeAmount: c.NativeAmount, BaseAmount: c.BaseAmount, Quantity: c.Quantity, Missing: append([]string{}, c.Missing...), EvidenceRefs: []string{}}
 		if p.CountedLeaf {
 			p.PendingContribution = c.DisplayValuation.Quality.CarriedCount
 		}
@@ -432,7 +437,7 @@ func projectFinancialContext(ctx context.Context, in FinancialContextRequest, si
 			if c.Included {
 				content.Scope.IncludedAccountCount++
 			}
-		} else if c.Included {
+		} else if p.CountedLeaf {
 			content.Coverage.IncludedComponents++
 			if c.Complete && c.BaseAmount != nil {
 				content.Coverage.ValuedComponents++

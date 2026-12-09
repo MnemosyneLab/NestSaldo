@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"slices"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 	"github.com/shopspring/decimal"
@@ -72,8 +73,10 @@ func (s *Service) ReadAccountDetail(ctx context.Context, id domain.AccountID) (A
 		return AccountDetail{}, &domain.Error{Code: domain.ErrNotFound, Message: "account was not found"}
 	}
 	result := AccountDetail{
-		AccountView:  AccountView{Record: snapshot.Accounts[0]},
-		CashBalances: latestCashValues(snapshot.CashValues),
+		AccountView: AccountView{Record: snapshot.Accounts[0]},
+		CashBalances: slices.DeleteFunc(latestCashValues(snapshot.CashValues), func(value domain.AccountCashValue) bool {
+			return value.Amount.IsZero()
+		}),
 	}
 	valuations, _, err := s.valuation.ValueAccountCompositions(snapshot)
 	if err != nil {

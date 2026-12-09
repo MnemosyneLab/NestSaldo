@@ -306,6 +306,12 @@ func (s *Service) historicalSeriesPoint(ctx context.Context, portfolio domain.Po
 	selectedFXBasis := map[string][]string{}
 	evidenceKeys := map[string]bool{}
 	p.InstrumentQuotes = nil
+	exposed := make(map[domain.InstrumentID]bool)
+	for _, holding := range p.Holdings {
+		if !holding.Quantity.IsZero() {
+			exposed[holding.InstrumentID] = true
+		}
+	}
 	var scope, basis [2][]string
 	continuity := seriesContinuity{}
 	for _, i := range p.Instruments {
@@ -313,6 +319,9 @@ func (s *Service) historicalSeriesPoint(ctx context.Context, portfolio domain.Po
 			return point, state, seriesContinuity{}, p, err
 		}
 		instruments[i.ID] = i
+		if !exposed[i.ID] {
+			continue
+		}
 		selection := selectHistoricalInstrumentQuoteWithCoverageAtMarketDate(i, index.quotes.instrumentQuotes[i.ID], index.coverage[i.ID], date, cutoff)
 		p.instrumentSelections[i.ID] = selection
 		if selection.quote != nil {
@@ -323,17 +332,20 @@ func (s *Service) historicalSeriesPoint(ctx context.Context, portfolio domain.Po
 	}
 	fx := []domain.FXQuote{}
 	native := map[domain.CurrencyCode]bool{}
-	for _, i := range p.Instruments {
-		native[i.QuoteCurrency] = true
+	for id := range exposed {
+		if instrument, ok := instruments[id]; ok {
+			native[instrument.QuoteCurrency] = true
+		}
 	}
 	for _, a := range p.Accounts {
-		native[a.Account.DefaultCurrency] = true
-		if a.LatestValue != nil {
+		if a.LatestValue != nil && !a.LatestValue.Amount.IsZero() {
 			native[a.LatestValue.Amount.Currency()] = true
 		}
 	}
 	for _, c := range p.CashValues {
-		native[c.Amount.Currency()] = true
+		if !c.Amount.IsZero() {
+			native[c.Amount.Currency()] = true
+		}
 	}
 	for currency := range native {
 		if err := ctx.Err(); err != nil {
@@ -389,7 +401,6 @@ func (s *Service) historicalSeriesPoint(ctx context.Context, portfolio domain.Po
 			if a.Account.IsLiability() {
 				coverage = &point.LiabilityCoverage
 			}
-			coverage.Included++
 			scope[roleIndex] = append(scope[roleIndex], key+":"+role)
 			basis[roleIndex] = append(basis[roleIndex], key+":native:"+c.NativeCurrency.String()+":base:"+p.Household.BaseCurrency.String())
 			if c.InstrumentID != nil {
@@ -404,11 +415,15 @@ func (s *Service) historicalSeriesPoint(ctx context.Context, portfolio domain.Po
 			if err := target.add(c, missing, date, false); err != nil {
 				return point, state, seriesContinuity{}, p, err
 			}
-			knownZero := c.Available && len(missing) == 0 && c.NativeAmount == "0" && c.BaseAmountExact == "0"
+			knownZero := knownZeroValuation(c) && len(missing) == 0
 			priceKey, fxKey := key+":"+role+":price", key+":"+role+":fx"
 			evidenceKeys[priceKey], evidenceKeys[fxKey] = true, true
 			continuity.changed[roleIndex] = evidenceMemory.observe(priceKey, c.PriceEvidence, selectedPriceBasis, knownZero) || continuity.changed[roleIndex]
 			continuity.changed[roleIndex] = evidenceMemory.observe(fxKey, c.FXEvidence, selectedFXBasis, knownZero) || continuity.changed[roleIndex]
+			if knownZero {
+				continue
+			}
+			coverage.Included++
 			if c.BaseAmountExact != "" {
 				value, err := decimal.NewFromString(c.BaseAmountExact)
 				if err != nil {

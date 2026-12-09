@@ -380,10 +380,6 @@ func (s *Service) scanManualInstrumentHealth(ctx context.Context, origin *domain
 	if err != nil {
 		return nil, &domain.Error{Code: domain.ErrHistoryTimezoneRequired, Message: "stored Household timezone is invalid"}
 	}
-	starts, err := s.instrumentHistoryStarts(ctx, *origin, s.clock())
-	if err != nil {
-		return nil, err
-	}
 	var closureCoverage []domain.InstrumentHistoryCoverage
 	if reader, ok := s.repository.(interface {
 		ListInstrumentClosures(context.Context, domain.HouseholdID) ([]domain.InstrumentClosure, error)
@@ -401,10 +397,16 @@ func (s *Service) scanManualInstrumentHealth(ctx context.Context, origin *domain
 		if instrument.QuoteSource != domain.QuoteSourceManual && instrument.QuoteSource != domain.QuoteSourceAgent {
 			continue
 		}
-		originDate := starts[instrument.ID]
-		if originDate == "" {
+		exposure, held := plan.instrumentExposure[instrument.ID]
+		if !held {
 			continue
 		}
+		ranges := exposure.ranges
+		if exposure.opening {
+			ranges = append([]DateRange{{Start: MarketDate(plan.OriginLocalDate), End: MarketDate(plan.OriginLocalDate)}}, ranges...)
+		}
+		originDate := string(ranges[0].Start)
+		lastExposed := string(ranges[len(ranges)-1].End)
 		if _, ok := covered[instrument.ID.String()]; ok {
 			continue
 		}
@@ -430,7 +432,7 @@ func (s *Service) scanManualInstrumentHealth(ctx context.Context, origin *domain
 			if plan.YesterdayLocal < originDate {
 				continue
 			}
-			required, dateErr := domain.InclusiveMarketDates(originDate, plan.YesterdayLocal)
+			required, dateErr := domain.InclusiveMarketDates(originDate, lastExposed)
 			if dateErr != nil {
 				return nil, dateErr
 			}
@@ -438,7 +440,14 @@ func (s *Service) scanManualInstrumentHealth(ctx context.Context, origin *domain
 			pending := make([]string, 0)
 			var selected *domain.InstrumentQuote
 			cursor := 0
+			rangeIndex := 0
 			for _, date := range required {
+				for rangeIndex < len(ranges) && MarketDate(date) > ranges[rangeIndex].End {
+					rangeIndex++
+				}
+				if rangeIndex == len(ranges) || MarketDate(date) < ranges[rangeIndex].Start {
+					continue
+				}
 				for cursor < len(agentDates) && agentDates[cursor] <= string(date) {
 					quote := byDate[agentDates[cursor]]
 					selected = &quote
@@ -478,7 +487,7 @@ func (s *Service) scanManualInstrumentHealth(ctx context.Context, origin *domain
 			Label:        instrument.DisplayLabel(),
 			InstrumentID: instrument.ID.String(),
 			RangeStart:   originDate,
-			RangeEnd:     max(originDate, plan.LastFinalizedMarketDate),
+			RangeEnd:     lastExposed,
 			Code:         "missing_manual_price",
 			Reason:       "opening_anchor_missing",
 			Action:       HealthActionManualEntry,

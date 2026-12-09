@@ -65,23 +65,27 @@ func (s *Service) syncLatestTargets(ctx context.Context, request SyncRequest) ([
 		return nil, err
 	}
 	var targets []refreshTarget
-	if request.Scope != SyncScopeFX {
-		for _, instrument := range snapshot.Instruments {
-			if request.Scope == SyncScopeInstrument && instrument.ID.String() != request.InstrumentID {
-				continue
-			}
-			target := instrumentRefreshTarget(instrument)
-			if !target.skip {
-				targets = append(targets, target)
-			}
+	requiredFX := make(map[string]bool)
+	for _, target := range refreshTargetsForSnapshot(snapshot) {
+		if target.kind == RefreshFXTarget {
+			requiredFX[target.key] = true
+			continue
 		}
+		if request.Scope == SyncScopeFX || target.skip ||
+			(request.Scope == SyncScopeInstrument && target.instrument.ID.String() != request.InstrumentID) {
+			continue
+		}
+		targets = append(targets, target)
 	}
 	if request.Scope != SyncScopeInstrument && snapshot.Household != nil {
 		for _, pref := range snapshot.FXPreferences {
-			if pref.SourceKind != domain.QuoteSourceProvider || (request.Scope == SyncScopeFX && !fxPreferenceMatches(pref, request)) {
+			key := "fx:" + fxPairKey(pref.CurrencyA, pref.CurrencyB)
+			if pref.SourceKind != domain.QuoteSourceProvider ||
+				(request.Scope == SyncScopeFX && !fxPreferenceMatches(pref, request)) ||
+				(request.Scope == SyncScopeRepairAll && !requiredFX[key]) {
 				continue
 			}
-			targets = append(targets, refreshTarget{key: "fx:" + fxPairKey(pref.CurrencyA, pref.CurrencyB), kind: RefreshFXTarget, householdID: snapshot.Household.ID, baseCurrency: pref.CurrencyA, quoteCurrency: pref.CurrencyB, providerKey: s.FXProviderKey()})
+			targets = append(targets, refreshTarget{key: key, kind: RefreshFXTarget, householdID: snapshot.Household.ID, baseCurrency: pref.CurrencyA, quoteCurrency: pref.CurrencyB, providerKey: s.FXProviderKey()})
 		}
 	}
 	return s.applyQuoteCache(snapshot, targets, request.ForceRecheck || request.RefreshLatest), nil

@@ -23,7 +23,6 @@ func (c *overviewAssetComposition) add(amount decimal.Decimal, class string, acc
 		c.result.Negative = c.result.Negative.Add(amount)
 		return
 	case 0:
-		c.result.ZeroCount++
 		return
 	}
 	var institutionID string

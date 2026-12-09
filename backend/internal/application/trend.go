@@ -403,6 +403,7 @@ func (s *Service) closedTrendWindow(ctx context.Context, trendRange domain.Trend
 	window.inputGeneration = generationAfter.InputGeneration
 	byDate := make(map[string]domain.DailyValuationSnapshot, len(snapshots))
 	for _, snapshot := range snapshots {
+		normalizeSnapshotZeroCash(&snapshot)
 		byDate[snapshot.LocalDate] = snapshot
 	}
 	for cursor := first; !cursor.After(last); cursor = cursor.AddDate(0, 0, 1) {
@@ -464,7 +465,7 @@ func portfolioPointFromSnapshot(snapshot domain.DailyValuationSnapshot, currency
 	missing := 0
 	hasInstrument := false
 	for _, item := range snapshot.Items {
-		if item.InstrumentID == nil {
+		if item.InstrumentID == nil || snapshotItemIsKnownZero(item) {
 			continue
 		}
 		hasInstrument = true

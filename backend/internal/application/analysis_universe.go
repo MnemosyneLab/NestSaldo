@@ -61,8 +61,17 @@ func resolveAnalysisUniverse(input AnalysisInputs, query domain.AnalysisQuery) (
 	}
 
 	componentsByKey := make(map[string]domain.ComponentID)
+	type exposureEvidence struct {
+		nonzeroOrUnknown         bool
+		incompleteClosesWithZero int
+	}
+	exposureByKey := make(map[string]exposureEvidence)
+	incompleteCloses := 0
 	unknownAccountDates := make(map[string]struct{})
 	for _, snapshot := range input.Snapshots {
+		if !snapshot.Complete {
+			incompleteCloses++
+		}
 		for _, item := range snapshot.Items {
 			account, ok := accounts[item.AccountID]
 			if !ok {
@@ -83,11 +92,31 @@ func resolveAnalysisUniverse(input AnalysisInputs, query domain.AnalysisQuery) (
 			}
 			component := componentIDForItem(item, account)
 			component.AssetClass = itemAssetClass(account, instrument, item)
-			componentsByKey[component.Key()] = component
+			key := component.Key()
+			componentsByKey[key] = component
+			evidence := exposureByKey[key]
+			if !snapshotItemIsKnownZero(item) {
+				evidence.nonzeroOrUnknown = true
+			} else if !snapshot.Complete {
+				evidence.incompleteClosesWithZero++
+			}
+			exposureByKey[key] = evidence
 		}
 	}
 	components := make(domain.Components, 0, len(componentsByKey))
-	for _, component := range componentsByKey {
+	_, _, days, err := analysisDateRange(query.From, query.To)
+	if err != nil {
+		return analysisUniverse{}, err
+	}
+	for key, component := range componentsByKey {
+		evidence := exposureByKey[key]
+		// A component may be absent from a complete close before it existed.
+		// An absent item in an incomplete close is not evidence of zero.
+		if len(input.Snapshots) == days+1 && !evidence.nonzeroOrUnknown &&
+			evidence.incompleteClosesWithZero == incompleteCloses &&
+			!componentHasActivityInRange(component, input.Activities, query.From, query.To) {
+			continue
+		}
 		components = append(components, component)
 	}
 	sort.Slice(components, func(i, j int) bool { return components[i].Key() < components[j].Key() })
