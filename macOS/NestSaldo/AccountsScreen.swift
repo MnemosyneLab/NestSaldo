@@ -650,30 +650,64 @@ struct AccountsScreen: View {
 
     private func detailsPanel(_ detail: LedgerAccountDetail) -> some View {
         let account = detail.record.account
+        let columns = [GridItem(.adaptive(minimum: 120, maximum: 220), spacing: 16, alignment: .topLeading)]
         return SectionPanel {
             VStack(alignment: .leading, spacing: 10) {
-                Text(strings.account("details")).font(.headline)
-                LabeledContent(strings.account("tracking"), value: strings.accountTracking(account.trackingMode, type: account.accountType))
-                LabeledContent(strings.account("currency")) {
-                    CurrencyCodeLabel(code: account.defaultCurrency, locale: strings.locale)
-                }
-                if let name = detail.record.groupName { LabeledContent(strings.account("group"), value: name) }
-                if let day = account.openedOn { LabeledContent(strings.account("opened"), value: strings.civilDate(day)) }
-                if let day = account.closedOn { LabeledContent(strings.account("closed"), value: strings.civilDate(day)) }
-                ForEach(detail.record.ownership) { share in
-                    if let name = ownerName(share.memberId) {
-                        let text = MoneyText.basisPoints(share.shareBps, strings: strings)
-                        LabeledContent(name, value: text).monospacedDigit()
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(strings.account("details")).font(.headline)
+                    Spacer(minLength: 8)
+                    if !account.includeInNetWorth {
+                        Text(strings.account("excluded"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
-                if !account.includeInNetWorth { Text(strings.account("excluded")).foregroundStyle(.secondary) }
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
+                    detailFact(strings.account("tracking")) {
+                        Text(strings.accountTracking(account.trackingMode, type: account.accountType))
+                    }
+                    detailFact(strings.account("currency")) {
+                        CurrencyCodeLabel(code: account.defaultCurrency, locale: strings.locale)
+                    }
+                    if let name = detail.record.groupName {
+                        detailFact(strings.account("group")) { Text(name) }
+                    }
+                    if let day = account.openedOn {
+                        detailFact(strings.account("opened")) { Text(strings.civilDate(day)).monospacedDigit() }
+                    }
+                    if let day = account.closedOn {
+                        detailFact(strings.account("closed")) { Text(strings.civilDate(day)).monospacedDigit() }
+                    }
+                    ForEach(detail.record.ownership) { share in
+                        if let name = ownerName(share.memberId) {
+                            detailFact(name) {
+                                Text(MoneyText.basisPoints(share.shareBps, strings: strings)).monospacedDigit()
+                            }
+                        }
+                    }
+                }
                 if let note = account.note, !note.isEmpty {
-                    Divider()
-                    Text(note).textSelection(.enabled)
+                    Divider().opacity(0.6)
+                    Text(note)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
                 }
             }
         }
         .id("account-info")
+    }
+
+    private func detailFact<Content: View>(_ label: String, @ViewBuilder value: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            value()
+                .font(.callout.weight(.medium))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func valuePanel(_ detail: LedgerAccountDetail) -> some View {
