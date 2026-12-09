@@ -561,8 +561,7 @@ struct AssetChangesScreen: View {
                                   openWealthDay: { openWealthHistory($0, query.range) },
                                   openMaintenance: { openMaintenance(query.range) })
         case .structure:
-            AssetStructureView(paths: paths, query: query, strings: strings, revision: reportRevision,
-                               openWealthDay: { openWealthHistory($0, query.range) })
+            AssetStructureView(paths: paths, query: query, strings: strings, revision: reportRevision)
         case .categories:
             AssetChangesCategoriesView(paths: paths, query: query, strings: strings, context: context, revision: reportRevision,
                                        categoryType: $navigation.categoryType, selectedCategory: $navigation.selectedCategory,

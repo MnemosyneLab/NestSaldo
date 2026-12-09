@@ -56,8 +56,17 @@ struct ReturnAnalysisContribution: View {
         let request = request
         SectionPanel {
             VStack(alignment: .leading, spacing: 12) {
-                Text(strings.performance("contributionTitle")).font(.headline).accessibilityAddTraits(.isHeader)
-                choices
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 12) {
+                        Text(strings.performance("contributionTitle")).font(.headline).accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 8)
+                        choices
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(strings.performance("contributionTitle")).font(.headline).accessibilityAddTraits(.isHeader)
+                        choices
+                    }
+                }
                 if loaded == request, let result {
                     content(result)
                 } else if failed == request {
@@ -153,40 +162,24 @@ struct ReturnAnalysisContribution: View {
         let scale = ranked.compactMap { $0.amount.flatMap { Double($0.amount) } }
             .filter(\.isFinite).map(abs).max() ?? 0
 
-        if result.status != "ok" || result.summary.amountStatus != "complete" {
-            let label = selection.returnType == "realized" && query.memberId != nil
-                ? strings.performance("realizedMemberUnavailable")
-                : strings.performanceAmountStatus(result.summary.amountStatus)
-            Label(label, systemImage: "exclamationmark.circle")
+        if selection.returnType == "realized" && query.memberId != nil {
+            Label(strings.performance("realizedMemberUnavailable"), systemImage: "exclamationmark.circle")
                 .font(.callout).foregroundStyle(.secondary)
         }
         if result.valuationForced != nil {
             Text(strings.performance("forcedValuation")).font(.caption).foregroundStyle(.secondary)
         }
-        HStack(spacing: 14) {
-            LabeledContent(strings.performance("contributionTotal")) {
-                strings.signedChangeAmount(result.summary.total).fontWeight(.semibold)
-            }
-            if selection.returnType == "total_return" {
-                Text(strings.performanceCoverage(result.ratedDays, result.totalDays))
-                    .font(.caption).foregroundStyle(.secondary)
+        SectionPanel(style: .inset) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 16) {
+                    summaryFacts(result)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    summaryFacts(result)
+                }
             }
         }
         .accessibilityIdentifier("return-contribution-total")
-        if let positive = result.summary.positive, let negative = result.summary.negative {
-            ViewThatFits(in: .horizontal) {
-                HStack {
-                    LabeledContent(strings.performance("direction.positive")) { strings.signedChangeAmount(positive) }
-                    LabeledContent(strings.performance("direction.negative")) { strings.signedChangeAmount(negative) }
-                }
-                VStack(alignment: .leading, spacing: 5) {
-                    LabeledContent(strings.performance("direction.positive")) { strings.signedChangeAmount(positive) }
-                    LabeledContent(strings.performance("direction.negative")) { strings.signedChangeAmount(negative) }
-                }
-            }
-            .font(.caption).monospacedDigit()
-            .foregroundStyle(.secondary)
-        }
         if !rows.isEmpty {
             contributionControls
         }
@@ -213,6 +206,32 @@ struct ReturnAnalysisContribution: View {
                 }
             }
             .disclosureIdentifier("return-contribution-table")
+        }
+    }
+
+    @ViewBuilder
+    private func summaryFacts(_ result: ReturnAnalysisContributionResult) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(strings.performance("contributionTotal")).foregroundStyle(.secondary)
+            strings.signedChangeAmount(result.summary.total).fontWeight(.semibold)
+        }
+        .font(.callout)
+        if let positive = result.summary.positive, let negative = result.summary.negative {
+            HStack(spacing: 12) {
+                HStack(spacing: 4) {
+                    Text(strings.performance("direction.positive"))
+                    strings.signedChangeAmount(positive)
+                }
+                HStack(spacing: 4) {
+                    Text(strings.performance("direction.negative"))
+                    strings.signedChangeAmount(negative)
+                }
+            }
+            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+        }
+        if selection.returnType == "total_return" {
+            Text(strings.performanceCoverage(result.ratedDays, result.totalDays))
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 
