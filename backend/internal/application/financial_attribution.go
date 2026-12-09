@@ -251,7 +251,8 @@ func financialAttributionScope(c FinancialComparisonContent) FinancialContextSco
 func projectFinancialAttribution(link *FinancialAttributionLink, c *FinancialComparisonContent, result domain.PeriodAnalysisResult, input AnalysisInputs) (string, []string, error) {
 	currency := c.Left.Basis.BaseCurrency
 	finish := func(status string, reasons ...string) (string, []string, error) { return status, reasons, nil }
-	asset := foldAssetChange(result, "")
+	// The precision proof reconciles the existing component-rounding basis.
+	asset := foldAssetChangeWithValuations(result, "", false)
 	link.AssetStatus, link.Available, link.MissingReason, link.ResidualIssueCount = string(asset.Status), asset.Available, asset.MissingReason, asset.ResidualIssueCount
 	link.BeginningValue = attributionAmount(asset.Summary.BeginningValue, currency, asset.Status)
 	link.EndingValue = attributionAmount(asset.Summary.EndingValue, currency, asset.Status)

@@ -279,10 +279,14 @@ func forcedPointer(forced string) *string {
 }
 
 func foldAssetChange(result domain.PeriodAnalysisResult, forced string) AssetChangeResult {
+	return foldAssetChangeWithValuations(result, forced, true)
+}
+
+func foldAssetChangeWithValuations(result domain.PeriodAnalysisResult, forced string, useDisplayValuations bool) AssetChangeResult {
 	status := availability(result, forced)
 	waterfall, currency := aggregateAssetWaterfall(result)
 
-	summary := assetLevelSummary(result, TrendNetWorth, currency)
+	summary := assetLevelSummaryWithValuations(result, TrendNetWorth, currency, useDisplayValuations)
 
 	// SignedMoney is the four-decimal public contract. Round each driver only
 	// after the exact period aggregation, then distribute a rounding remainder
@@ -1196,8 +1200,12 @@ func validateCategoryType(categoryType AnalysisCategoryType) error {
 // assetLevelSummary compares actual period boundaries, never the first and last
 // sampled chart points. Deposits/withdrawals are included; this is not a return.
 func assetLevelSummary(result domain.PeriodAnalysisResult, metric AssetTrendMetric, currency domain.CurrencyCode) AssetChangeSummary {
-	beginning, openingCurrency := assetLevelBoundary(result, metric, result.Query.From, true)
-	ending, closingCurrency := assetLevelBoundary(result, metric, result.Query.To, false)
+	return assetLevelSummaryWithValuations(result, metric, currency, true)
+}
+
+func assetLevelSummaryWithValuations(result domain.PeriodAnalysisResult, metric AssetTrendMetric, currency domain.CurrencyCode, useDisplayValuations bool) AssetChangeSummary {
+	beginning, openingCurrency := assetLevelBoundary(result, metric, result.Query.From, true, useDisplayValuations)
+	ending, closingCurrency := assetLevelBoundary(result, metric, result.Query.To, false, useDisplayValuations)
 	if currency == "" {
 		currency = openingCurrency
 		if currency == "" {
@@ -1231,7 +1239,7 @@ func assetLevelSummary(result domain.PeriodAnalysisResult, metric AssetTrendMetr
 
 // Include priced components independently of the completeness of attribution.
 // Historical Overview likewise includes carried valuations in its known subtotal.
-func assetLevelBoundary(result domain.PeriodAnalysisResult, metric AssetTrendMetric, date domain.LocalDate, opening bool) (decimal.Decimal, domain.CurrencyCode) {
+func assetLevelBoundary(result domain.PeriodAnalysisResult, metric AssetTrendMetric, date domain.LocalDate, opening, useDisplayValuations bool) (decimal.Decimal, domain.CurrencyCode) {
 	total := decimal.Zero
 	var currency domain.CurrencyCode
 	for _, day := range result.Days {
@@ -1245,7 +1253,7 @@ func assetLevelBoundary(result domain.PeriodAnalysisResult, metric AssetTrendMet
 		var value decimal.Decimal
 		var unit domain.CurrencyCode
 		liability := day.DisplayLiability
-		if display != nil {
+		if useDisplayValuations && display != nil {
 			if display.KnownSubtotal == nil {
 				continue
 			}
@@ -1260,7 +1268,8 @@ func assetLevelBoundary(result domain.PeriodAnalysisResult, metric AssetTrendMet
 				}
 			}
 		} else {
-			// Manually constructed results may provide only strict values.
+			// The attribution precision proof and manually constructed results
+			// use the component values rounded at the financial boundary.
 			if day.Status == domain.CompletenessUnavailable {
 				continue
 			}
