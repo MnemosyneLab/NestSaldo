@@ -240,4 +240,18 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(row.balance, Money(amount: "-535.00", currency: "CNY"))
         XCTAssertEqual(row.note, "午餐")
     }
+
+    func testDailyChartConnectionConnectsVerifiedToPartialAndProvisionalWithDashedEdge() {
+        let d1 = ChartCivilDay.date("2026-12-07")!
+        let d2 = ChartCivilDay.date("2026-12-08")!
+        let d3 = ChartCivilDay.date("2026-12-09")!
+        let p1 = DailyChartPoint(date: d1, row: FinancialChartRow(id: "2026-12-07", label: "2026-12-07", amount: Money(amount: "100", currency: "CNY"), state: .verified), segment: 0)
+        let p2 = DailyChartPoint(date: d2, row: FinancialChartRow(id: "2026-12-08", label: "2026-12-08", amount: Money(amount: "110", currency: "CNY"), state: .partial), segment: 0)
+        let p3 = DailyChartPoint(date: d3, row: FinancialChartRow(id: "2026-12-09", label: "2026-12-09", amount: Money(amount: "120", currency: "CNY"), state: .provisional), segment: 0)
+
+        let edges = DailyChartConnection.make(daily: [p1, p2, p3], shown: [p1, p2, p3])
+        XCTAssertEqual(edges.count, 2)
+        XCTAssertTrue(edges[0].provisional)
+        XCTAssertTrue(edges[1].provisional)
+    }
 }

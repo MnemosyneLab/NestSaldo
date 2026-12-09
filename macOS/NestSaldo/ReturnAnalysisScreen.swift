@@ -428,7 +428,7 @@ struct ReturnAnalysisScreen: View {
             summary.returnRate != nil && summary.ratedDays == summary.totalDays
         let tone: ProductTone = verified ? .success : .warning
         let statusCode = verified ? "ok" : summary.returnAmount == nil ? "unavailable" : "partial"
-        let amountDetail = summary.amountStatus == "complete" ? nil : strings.performanceAmountStatus(summary.amountStatus)
+        let amountDetail = summary.returnAmount == nil ? strings.text(.unavailable) : nil
         let rateDetail = summary.returnRate == nil
             ? strings.performanceRateReason(summary.rateMissingReason ?? result.rateMissingReason, rated: summary.ratedDays, total: summary.totalDays)
             : (summary.ratedDays < summary.totalDays ? strings.performance("linkedRatedDays") : nil)

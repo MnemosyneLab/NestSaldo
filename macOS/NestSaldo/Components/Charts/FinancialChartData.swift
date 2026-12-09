@@ -158,11 +158,11 @@ struct DailyChartPoint: Identifiable {
 }
 
 // Omitted days used for grouped presentation still participate in the
-// continuity check. Missing data breaks a run; provisional data can connect.
+// continuity check. Missing data breaks a run; provisional/partial data connects with dashed edges.
 struct DailyChartConnection: Identifiable {
     let start, end: DailyChartPoint
     var id: String { start.id + "/" + end.id }
-    var provisional: Bool { start.row.state == .provisional || end.row.state == .provisional }
+    var provisional: Bool { start.row.state != .verified || end.row.state != .verified }
 
     static func make(daily: [DailyChartPoint], shown: [DailyChartPoint],
                      requiresConsecutiveDays: Bool = true,
@@ -172,7 +172,7 @@ struct DailyChartConnection: Identifiable {
         var run = 0
         var previous: Date?
         for point in daily {
-            guard point.row.coordinate != nil, point.row.state == .verified || point.row.state == .provisional else {
+            guard point.row.coordinate != nil, point.row.state != .missing else {
                 previous = nil
                 continue
             }
