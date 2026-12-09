@@ -267,10 +267,6 @@ struct TrendQualityLegend: View {
     let strings: AppLocalization
 
     var body: some View {
-        if points.contains(where: { $0.row.coordinate == nil }) {
-            Label(strings.text(.trendGaps), systemImage: "line.3.horizontal.decrease")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
+        EmptyView()
     }
 }

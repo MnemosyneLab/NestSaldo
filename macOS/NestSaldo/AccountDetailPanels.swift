@@ -236,17 +236,9 @@ struct AccountCompositionPanel: View {
                    rows: rows, strings: strings,
                    suppliedSelection: $selection, dataColumns: columns(items), headerControls: AnyView(picker)) { selection in
             VStack(alignment: .leading, spacing: 10) {
-                if composition.totalExact != nil || composition.canPlot {
-                    VStack(alignment: .leading, spacing: 3) {
-                        if let total = composition.totalExact {
-                            let title = composition.complete ? strings.account("convertedValue") : strings.text(.knownAmount)
-                            LabeledContent(title, value: MoneyText.format(total, currency: composition.currency, strings: strings))
-                                .font(.callout.weight(.medium)).monospacedDigit()
-                        }
-                        if composition.canPlot {
-                            Text(strings.account("composition.basis")).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
+                if let total = composition.totalExact {
+                    LabeledContent(strings.account("convertedValue"), value: MoneyText.format(total, currency: composition.currency, strings: strings))
+                        .font(.callout.weight(.medium)).monospacedDigit()
                 }
                 if composition.missingCount > 0 {
                     Label(strings.account("composition.missing", strings.count(composition.missingCount)),
@@ -258,9 +250,6 @@ struct AccountCompositionPanel: View {
                         if let id = selection.wrappedValue, folded.contains(id) { return other?.id }
                         return selection.wrappedValue
                     } set: { selection.wrappedValue = $0 }, sideBySideAtWidth: 500)
-                    if other != nil {
-                        Text(strings.account("composition.otherHint")).font(.caption).foregroundStyle(.secondary)
-                    }
                 } else {
                     Text(strings.account("composition.state." + composition.status))
                         .font(.callout).foregroundStyle(.secondary)

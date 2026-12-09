@@ -790,15 +790,10 @@ struct AccountsScreen: View {
 
     private func amountRow(_ title: String, amount: Money?, partial: Bool = false, id: String = "") -> some View {
         DetailFactRow(label: title) {
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(amount?.display(strings) ?? strings.text(.unavailable))
-                    .monospacedDigit()
-                    .help(amount?.exactDescription ?? strings.text(.unavailable))
-                    .accessibilityIdentifier(id)
-                if partial && amount != nil {
-                    Text(strings.text(.knownAmount)).font(.caption).foregroundStyle(.secondary)
-                }
-            }
+            Text(amount?.display(strings) ?? strings.text(.unavailable))
+                .monospacedDigit()
+                .help(amount?.exactDescription ?? strings.text(.unavailable))
+                .accessibilityIdentifier(id)
         }
     }
 

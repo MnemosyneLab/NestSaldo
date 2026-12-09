@@ -578,10 +578,6 @@ struct AssetChangesScreen: View {
         return SectionPanel {
             VStack(alignment: .leading, spacing: 12) {
                 Text(strings.asset("attribution")).font(.headline).accessibilityAddTraits(.isHeader)
-                if report.status != "ok" {
-                    Text(strings.asset("knownContributions"))
-                        .font(.callout).foregroundStyle(.secondary)
-                }
                 if rows.isEmpty {
                     let verifiedZero = report.waterfallReconciles && report.summary.change.map { MoneyText.direction(of: $0.amount) == 0 } == true
                     Text(strings.asset(verifiedZero ? "noChange" : "noDrivers"))

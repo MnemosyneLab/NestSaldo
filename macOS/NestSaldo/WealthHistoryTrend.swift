@@ -29,7 +29,6 @@ struct WealthHistoryTrend<RangeControl: View>: View {
                                     accessibilityTitle: strings.history(metric.titleKey), strings: strings,
                                     selection: chartSelection, accessibilityID: "wealth-history-trend-chart",
                                     connections: connections)
-                    legend(plot, hasBreaks: connections.count < max(0, plot.count - 1))
                 } else {
                     Label(strings.history("trendNoCoordinates"), systemImage: "chart.xyaxis.line")
                         .foregroundStyle(.secondary)
@@ -101,14 +100,6 @@ struct WealthHistoryTrend<RangeControl: View>: View {
         }
         let row = valuation?.chartRow(id: point.date, exactTotal: exact)
         return Day(point: point, amount: row?.amount, state: row?.state ?? .missing)
-    }
-
-    @ViewBuilder private func legend(_ points: [DailyChartPoint], hasBreaks: Bool) -> some View {
-        if hasBreaks {
-            Label(strings.history("trendMissing"), systemImage: "line.3.horizontal.decrease")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
     }
 
     private func dayStatus(_ day: Day) -> String {

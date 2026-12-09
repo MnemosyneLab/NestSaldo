@@ -74,10 +74,6 @@ struct ReturnAnalysisTrend: View {
             Text(rate ? strings.performance("dailyRateExplanation") :
                 strings.performance("trendMonetaryAxis", result.amount?.currency ?? data.first?.row.amount?.currency ?? ""))
                 .font(.caption).foregroundStyle(.secondary)
-            if data.contains(where: { $0.row.state != .verified }) {
-                Label(strings.performance("trendGaps"), systemImage: "line.3.horizontal.decrease")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
         } else {
             Label(strings.performance("trendEmpty"), systemImage: "chart.xyaxis.line")
                 .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 125)

@@ -836,7 +836,7 @@ struct OverviewScreen: View {
         let unavailable = strings.text(.notAvailableMark)
         let amount = hasValue ? MoneyText.format(item.amount, currency: currency, strings: strings) : unavailable
         let share = MoneyText.basisPoints(item.shareBps, strings: strings)
-        let qualifier: AppText? = !hasValue ? .unavailable : (item.missingCount ?? 0) > 0 ? .knownAmount : nil
+        let qualifier: AppText? = !hasValue ? .unavailable : nil
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
                 EntityIcon(artwork: artwork, size: 24)

@@ -1049,7 +1049,7 @@ struct WealthHistoryScreen: View {
 
     private func qualifier(_ value: Valuation, metric: WealthHistoryMetric) -> String? {
         if value.amount == nil { return strings.text(.unavailable) }
-        if value.total == nil { return metric == .netWorth ? strings.history("trendKnownContribution") : strings.text(.knownAmount) }
+        if value.total == nil { return metric == .netWorth ? strings.history("trendKnownContribution") : nil }
         if isEstimated(value) { return strings.history("estimate") }
         return nil
     }
@@ -1106,7 +1106,7 @@ struct WealthHistoryScreen: View {
             return value.share.map { strings.history("qualifiedAmount", valueText, MoneyText.percentage($0, strings: strings)) } ?? valueText
         }
         if let known = value.knownAmount {
-            return strings.history("qualifiedAmount", formatted(known, currency: currency, style: .compact), strings.text(.knownAmount))
+            return formatted(known, currency: currency, style: .compact)
         }
         return strings.historyLabel("status", value.status)
     }

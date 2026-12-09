@@ -144,14 +144,8 @@ struct InvestmentPortfolioView: View {
                                         }
                                     }.multilineTextAlignment(.leading)
                                     Spacer(minLength: 5)
-                                    VStack(alignment: .trailing, spacing: 3) {
-                                        Text(row.baseValue?.display(strings) ?? strings.text(.unavailable))
-                                            .monospacedDigit().fixedSize(horizontal: true, vertical: false)
-                                        if !row.complete {
-                                            Text(strings.text(row.baseValue == nil ? .partial : .knownAmount))
-                                                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
-                                        }
-                                    }
+                                    Text(row.baseValue?.display(strings) ?? strings.text(.unavailable))
+                                        .monospacedDigit().fixedSize(horizontal: true, vertical: false)
                                     Image(systemName: "chevron.right").foregroundStyle(.secondary)
                                 }
                                 .padding(.vertical, 4).contentShape(Rectangle())

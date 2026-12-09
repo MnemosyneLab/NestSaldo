@@ -108,15 +108,9 @@ struct AssetChangesTrendView: View {
                 .frame(maxWidth: .infinity, minHeight: 110)
                 .accessibilityIdentifier("asset-trend-empty")
         }
-        if timeline.gaps > 0 {
-            VStack(alignment: .leading, spacing: 5) {
-                Label(strings.asset("trendGapCount", strings.count(timeline.gaps)), systemImage: "line.3.horizontal.decrease")
-                    .font(.caption).foregroundStyle(.secondary)
-                if metric != "return_rate" {
-                    Button(strings.asset("periodGaps"), action: openMaintenance)
-                        .accessibilityIdentifier("asset-trend-period-gaps")
-                }
-            }
+        if timeline.gaps > 0, metric != "return_rate" {
+            Button(strings.asset("periodGaps"), action: openMaintenance)
+                .accessibilityIdentifier("asset-trend-period-gaps")
         }
         if granularity == "day", let id = selectedPeriod, context.calendar?.day(id) != nil,
            timeline.entries.contains(where: { $0.id == id && $0.point?.available == true }) {
