@@ -670,9 +670,10 @@ final class OverviewUITests: XCTestCase {
         XCTAssertEqual(window.frame.width, 400, accuracy: 1)
         XCTAssertTrue(date.isHittable)
         date.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.5)).click()
-        let done = app.buttons["history-date-done"]
-        XCTAssertTrue(done.waitForExistence(timeout: 5))
-        done.click()
+        let picker = app.descendants(matching: .any)["history-date-picker"].firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
         drag(to: wide)
         XCTAssertEqual(window.frame.width, wide, accuracy: 3)
         XCTAssertTrue(date.isHittable)
@@ -716,15 +717,14 @@ final class OverviewUITests: XCTestCase {
             .matching(NSPredicate(format: "identifier BEGINSWITH %@", "ledger-calendar-day-"))
             .allElementsBoundByIndex.first { $0.isEnabled && $0.identifier != selected.identifier })
         let alternateID = alternate.identifier
-        alternate.click()
-        XCTAssertTrue(picker.buttons[alternateID].isSelected)
-        app.buttons["history-date-cancel"].click()
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
         XCTAssertEqual(date.value as? String, initial)
 
         date.click()
         verifyOpening()
         picker.buttons[alternateID].click()
-        app.buttons["history-date-done"].click()
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
         XCTAssertEqual(date.value as? String, String(alternateID.dropFirst("ledger-calendar-day-".count)))
     }
 

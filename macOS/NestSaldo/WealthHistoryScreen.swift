@@ -375,7 +375,7 @@ struct WealthHistoryScreen: View {
 
     private struct WealthHistoryDatePopover: View {
         @Environment(\.dismiss) private var dismiss
-        @State var selection: Date
+        let selection: Date
         let bounds: ClosedRange<Date>
         let dates: LedgerCalendar
         let strings: AppLocalization
@@ -385,36 +385,25 @@ struct WealthHistoryScreen: View {
         let commit: (Date) -> Void
 
         var body: some View {
-            VStack(alignment: .leading, spacing: 9) {
-                LedgerDateField(title: strings.history(compare ? "compareDate" : "valuationDay"), date: $selection,
-                                bounds: bounds, dates: dates, strings: strings, clock: { today },
-                                accessibilityID: compare ? "history-comparison-picker" : "history-date-picker",
-                                presentation: .inlineCalendar)
-                HStack {
-                    Button(strings.history("firstDay")) { selection = bounds.lowerBound }
-                    Spacer()
-                    if let defaultDay {
-                        Button(strings.history("monthEnd")) { selection = defaultDay }
-                    }
-                    Button(strings.history("latestDay")) { selection = bounds.upperBound }
-                }
-                HStack {
-                    Spacer()
-                    Button(strings.catalog("catalog.cancel"), role: .cancel) { dismiss() }
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityIdentifier("history-date-cancel")
-                    Button(strings.history("done")) {
-                        commit(selection)
-                        dismiss()
-                    }
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("history-date-done")
-                }
+            var actions = [LedgerDateQuickAction(id: "history-date-first", title: strings.history("firstDay"), date: bounds.lowerBound)]
+            if let defaultDay {
+                actions.append(LedgerDateQuickAction(id: "history-date-default", title: strings.history("monthEnd"), date: defaultDay))
             }
-            .frame(width: 285)
-            .padding(14)
-            .environment(\.calendar, dates.calendar)
-            .environment(\.timeZone, dates.calendar.timeZone)
+            actions.append(LedgerDateQuickAction(id: "history-date-latest", title: strings.history("latestDay"), date: bounds.upperBound))
+
+            return LedgerSingleDatePopoverContent(
+                title: strings.history(compare ? "compareDate" : "valuationDay"),
+                selection: selection,
+                dates: dates,
+                strings: strings,
+                referenceDay: today,
+                lowerBound: bounds.lowerBound,
+                upperBound: bounds.upperBound,
+                accessibilityID: compare ? "history-comparison-picker" : "history-date-picker",
+                quickActions: actions,
+                onSelect: commit,
+                onClose: { dismiss() }
+            )
         }
     }
 
