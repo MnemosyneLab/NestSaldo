@@ -208,7 +208,6 @@ struct MarketWorkDetails: View {
         }
         .padding(16)
         .frame(width: 390)
-        .background(.background, in: .rect(cornerRadius: 20))
     }
 }
 
@@ -218,6 +217,7 @@ private struct MarketWorkList: View {
     let items: [MarketWork]
     let blockers: [MarketBlocker]
     var measuresAllRows = false
+    @Environment(\.themePalette) private var palette
 
     var body: some View {
         if measuresAllRows {
@@ -268,7 +268,7 @@ private struct MarketWorkList: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if status == nil {
-                    Image(systemName: symbol).foregroundStyle(.orange).accessibilityHidden(true)
+                    Image(systemName: symbol).foregroundStyle(palette.textTone(.warning)).accessibilityHidden(true)
                 }
                 Text(title).font(.callout.weight(.semibold))
                 Spacer(minLength: 8)

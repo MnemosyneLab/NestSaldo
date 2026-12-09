@@ -191,7 +191,7 @@ struct ReviewEvidenceSheet: View {
             HStack {
                 if historical { Toggle(strings.review("historyEvents"), isOn: $showEvents) }
                 Spacer()
-                Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(strings.catalog("catalog.ledger.done")) { dismiss() }.keyboardShortcut(.cancelAction)
             }
         }
         .padding(20).frame(minWidth: 350, idealWidth: 500, minHeight: 390, idealHeight: 550, alignment: .topLeading)
@@ -242,6 +242,8 @@ struct ReviewManagementSheet: View {
     @State private var editing: EditRoute?
     @State private var confirm: RuleCommand?
     @State private var seen: ReviewEpisodeHistoryPage.Item?
+    @State private var actionBusyID: String?
+    @State private var actionIssue: String?
 
     private struct EditRoute: Identifiable {
         var rule: ReviewRule?
@@ -269,10 +271,17 @@ struct ReviewManagementSheet: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            if let actionIssue {
+                Label(actionIssue, systemImage: "exclamationmark.circle")
+                    .font(.callout)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Divider().opacity(0.6)
             HStack {
+                if actionBusyID != nil { ProgressView().controlSize(.small) }
                 Spacer()
-                Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(strings.catalog("catalog.ledger.done")) { dismiss() }.keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("review-management-close")
             }
         }
@@ -324,11 +333,11 @@ struct ReviewManagementSheet: View {
         HStack {
             Button(strings.review("editRule")) { editing = .init(rule: rule) }
             Button(strings.review(rule.enabled ? "pause" : "enable")) {
-                confirm = .init(request: .init(ruleId: rule.id, expectedRevision: rule.rowRevision),
-                                title: strings.review(rule.enabled ? "pause" : "enable"), message: rule.name,
-                                operation: "update",
-                                save: .init(ruleId: rule.id, name: rule.name, severity: rule.severity,
-                                            expectedRevision: rule.rowRevision, enabled: !rule.enabled, spec: rule.spec))
+                let save = ReviewClient.RuleSave(ruleId: rule.id, name: rule.name, severity: rule.severity,
+                                                 expectedRevision: rule.rowRevision, enabled: !rule.enabled, spec: rule.spec)
+                performDirectAction(id: rule.id) {
+                    let _: ReviewRule = try await ReviewClient.send(paths, "update", save)
+                }
             }
             Button(strings.review("archive")) {
                 confirm = .init(request: .init(ruleId: rule.id, expectedRevision: rule.rowRevision),
@@ -337,7 +346,7 @@ struct ReviewManagementSheet: View {
             }
         }
         .controlSize(.small)
-        .disabled(!rules.isReady)
+        .disabled(!rules.isReady || actionBusyID != nil)
     }
 
     private var ignoredList: some View {
@@ -351,15 +360,33 @@ struct ReviewManagementSheet: View {
                         Text(item.mode == "permanent" ? strings.review("ignorePermanent")
                              : strings.review("suppressedUntil", strings.civilDate(item.untilOn)))
                         Button(strings.review("resume")) {
-                            confirm = .init(request: .init(suppressionId: item.id, expectedRevision: item.revision),
-                                            title: strings.review("resume"), message: name, operation: "clear")
+                            let command = ReviewClient.Revision(suppressionId: item.id, expectedRevision: item.revision)
+                            performDirectAction(id: item.id) {
+                                let _: ReviewClient.Result = try await ReviewClient.send(paths, "clear", command)
+                            }
                         }
                         .controlSize(.small)
-                        .disabled(!suppressed.isReady)
+                        .disabled(!suppressed.isReady || actionBusyID != nil)
                     }
                 }
             }
             pager(rows.count == 25 ? rows.last?.id : nil)
+        }
+    }
+
+    private func performDirectAction(id: String, _ work: @escaping () async throws -> Void) {
+        guard actionBusyID == nil else { return }
+        actionBusyID = id
+        actionIssue = nil
+        Task {
+            defer { actionBusyID = nil }
+            do {
+                try await work()
+                refresh()
+            } catch {
+                actionIssue = AccountService.error(error, strings: strings)
+                if AccountService.canReviewAgain(error) { refresh() }
+            }
         }
     }
 
@@ -425,6 +452,7 @@ struct ReviewManagementSheet: View {
     }
     private func pager(_ next: String?) -> some View {
         ChecksPager(strings: strings, previous: cursors.count > 1, next: next != nil,
+                    pageNumber: cursors.count,
                     moveBack: { cursors.removeLast() }, moveForward: { if let next { cursors.append(next) } })
     }
     private func refresh() {

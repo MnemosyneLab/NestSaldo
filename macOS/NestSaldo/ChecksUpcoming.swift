@@ -53,12 +53,10 @@ struct ChecksUpcoming: View {
             if report.completeness != "complete" {
                 StatusBadge(label: strings.text(.partial), symbol: "exclamationmark.circle", tone: .warning)
             }
-            Picker(strings.checks("upcoming"), selection: $navigation.route.upcomingFilter) {
-                ForEach(UpcomingFilter.allCases, id: \.self) { option in
-                    Text(strings.checks("group." + option.rawValue)).tag(option)
-                }
+            GlassSegmentedPicker(title: strings.checks("upcoming"), selection: $navigation.route.upcomingFilter,
+                                 options: UpcomingFilter.allCases, accessibilityID: "tasks-upcoming-filter") { option in
+                strings.checks("group." + option.rawValue)
             }
-            .accessibilityIdentifier("tasks-upcoming-filter")
             .onChange(of: navigation.route.upcomingFilter) {
                 navigation.upcomingLimit = 12
                 navigation.upcomingScrollID = nil
@@ -120,35 +118,48 @@ struct ChecksUpcoming: View {
     }
 
     private func actionRow(_ item: UpcomingItems.Item, observedOn: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            let overdue = (item.daysFromToday ?? 0) < 0
-            let phase = overdue && ["receipt_due", "blocked"].contains(item.phase) ? item.phase + "_overdue" : item.phase
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(item.displayName).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                StatusBadge(label: phaseTitle(phase), symbol: overdue ? "clock.badge.exclamationmark" : "calendar",
-                            tone: overdue ? .loss : item.group == "attention" ? .warning : .neutral)
-            }
-            if let name = item.accountName { Text(name).font(.caption).foregroundStyle(.secondary) }
-            if let day = item.maturityOn { dated("maturityDate", day) }
-            if let day = item.eligibilityOn { dated("eligibilityDate", day) }
-            if let day = item.estimatedReceiptOn {
-                dated("estimatedReceipt", day)
-                    .help(item.assumptions.contains("weekdays_no_holidays") ? strings.checks("weekdays") : "")
-            }
-            let amountHelp = item.phase == "receipt_due" ? strings.checks("notActual") : ""
-            LabeledContent(strings.checks("estimatedAmount")) {
-                Text(item.amount?.display(strings) ?? strings.text(.unavailable))
-                    .font(.financialAmount(.callout))
-            }
-            .help(amountHelp)
-            if item.amountStatus == "partial" {
-                Text(strings.text(.partial)).font(.caption).foregroundStyle(.secondary)
+        let overdue = (item.daysFromToday ?? 0) < 0
+        let phase = overdue && ["receipt_due", "blocked"].contains(item.phase) ? item.phase + "_overdue" : item.phase
+        let dateParts = [
+            item.maturityOn.map { "\(strings.checks("maturityDate")) \(strings.civilDate($0))" },
+            item.eligibilityOn.map { "\(strings.checks("eligibilityDate")) \(strings.civilDate($0))" },
+            item.estimatedReceiptOn.map { "\(strings.checks("estimatedReceipt")) \(strings.civilDate($0))" }
+        ].compactMap { $0 }
+        let needsMaintenanceLink = ([item.primaryTarget] + item.targets).contains(where: { $0.kind == "data_health" }) || !item.reasonCodes.isEmpty
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.displayName)
+                        .font(.subheadline.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    let subtitle = [item.accountName, dateParts.joined(separator: " · ")]
+                        .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                    if !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .help(item.assumptions.contains("weekdays_no_holidays") ? strings.checks("weekdays") : "")
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(item.amount?.display(strings) ?? strings.text(.unavailable))
+                        .font(.financialAmount(.callout))
+                        .help(item.phase == "receipt_due" ? strings.checks("notActual") : "")
+                    HStack(spacing: 6) {
+                        if item.amountStatus == "partial" {
+                            Text(strings.text(.partial)).font(.caption2).foregroundStyle(.secondary)
+                        }
+                        StatusBadge(label: phaseTitle(phase), symbol: overdue ? "clock.badge.exclamationmark" : "calendar",
+                                    tone: overdue ? .loss : item.group == "attention" ? .warning : .neutral)
+                    }
+                }
             }
             ForEach(item.reasonCodes, id: \.self) { code in
-                Label(reason(code), systemImage: "exclamationmark.circle").font(.caption)
+                Label(reason(code), systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.secondary)
             }
-            if item.productId != nil || ([item.primaryTarget] + item.targets).contains(where: { $0.kind == "data_health" }) || !item.reasonCodes.isEmpty {
+            if item.productId != nil || needsMaintenanceLink {
                 HStack(spacing: 10) {
                     if let id = item.productId {
                         Button(strings.checks(item.phase == "receipt_due" ? "verifyReceipt" : "viewTerms"),
@@ -158,7 +169,7 @@ struct ChecksUpcoming: View {
                         .buttonStyle(.bordered).disabled(opening || !navigation.upcoming.isReady)
                         .accessibilityIdentifier("upcoming-product-" + id)
                     }
-                    if ([item.primaryTarget] + item.targets).contains(where: { $0.kind == "data_health" }) || !item.reasonCodes.isEmpty {
+                    if needsMaintenanceLink {
                         Button(strings.checks("reviewData"), systemImage: "arrow.up.right") {
                             openMaintenance(item.reasonCodes.contains("missing_fx") ? observedOn : nil)
                         }
@@ -167,7 +178,7 @@ struct ChecksUpcoming: View {
                 }
                 .controlSize(.small)
             }
-        }.padding(.vertical, 4)
+        }.padding(.vertical, 5)
     }
 
     private func groupHeading(_ group: UpcomingFilter, count: Int) -> some View {
@@ -187,10 +198,6 @@ struct ChecksUpcoming: View {
     private var more: some View {
         Button(strings.checks("showMore")) { navigation.upcomingLimit += 12 }
             .accessibilityIdentifier("upcoming-show-more")
-    }
-
-    private func dated(_ key: String, _ value: String) -> some View {
-        LabeledContent(strings.checks(key), value: strings.civilDate(value)).font(.callout)
     }
 
     private func phaseTitle(_ phase: String) -> String {

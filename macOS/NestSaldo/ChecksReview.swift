@@ -14,7 +14,8 @@ struct ChecksReview: View {
     @State private var filtered = ChecksRead<Page>.idle
     @State private var reload = 0
     @State private var notice: String?
-    @State private var confirmation: Confirmation?
+    @State private var acknowledgeBusyID: String?
+    @State private var ignoreTarget: ReviewAlertPage.Item?
     @State private var evidence: ReviewAlertRule?
 
     private enum Page {
@@ -36,13 +37,6 @@ struct ChecksReview: View {
         let revision, reload: Int
         var coverage: Bool { ["unknown", "confirming", "paused", "coverage"].contains(filter.status) }
         var defaults: Bool { filter == .init() && cursor.isEmpty }
-    }
-
-    private enum Confirmation: Identifiable {
-        case acknowledge(ReviewAlertRule, ReviewClient.Revision), ignore(ReviewAlertPage.Item)
-        var id: String {
-            switch self { case .acknowledge(let rule, _): rule.episodeId; case .ignore(let item): item.id }
-        }
     }
 
     private var query: Query {
@@ -82,17 +76,8 @@ struct ChecksReview: View {
         .sheet(item: $evidence) { rule in
             ReviewEvidenceSheet(paths: paths, strings: strings, id: rule.episodeId, title: rule.name, historical: false)
         }
-        .sheet(item: $confirmation) { action in
-            switch action {
-            case .acknowledge(let rule, let command):
-                ReviewConfirmationSheet(strings: strings, title: strings.review("acknowledge"), message: rule.name,
-                                        refreshAfterConflict: changed) {
-                    let _: ReviewClient.Result = try await ReviewClient.send(paths, "acknowledge", command)
-                    changed()
-                }
-            case .ignore(let item):
-                ReviewIgnoreSheet(paths: paths, strings: strings, item: item) { changed() }
-            }
+        .sheet(item: $ignoreTarget) { item in
+            ReviewIgnoreSheet(paths: paths, strings: strings, item: item) { changed() }
         }
     }
 
@@ -124,6 +109,7 @@ struct ChecksReview: View {
             }
             if navigation.reviewCursors.count > 1 || page.next != nil {
                 ChecksPager(strings: strings, previous: navigation.reviewCursors.count > 1, next: page.next != nil,
+                            pageNumber: navigation.reviewCursors.count,
                             moveBack: { navigation.reviewCursors.removeLast(); navigation.reviewSelection = nil },
                             moveForward: {
                                 if let next = page.next { navigation.reviewCursors.append(next); navigation.reviewSelection = nil }
@@ -134,16 +120,24 @@ struct ChecksReview: View {
 
     private func row(_ id: String, title: String, type: String, status: String) -> some View {
         let selected = navigation.reviewSelection == id
+        let tone: ProductTone = switch status {
+        case "pending", "triggered": .warning
+        case "unknown", "coverage": .loss
+        case "acknowledged", "resolved", "healthy": .success
+        default: .neutral
+        }
         return Button {
             navigation.reviewSelection = id
         } label: {
-            HStack(alignment: .top) {
+            HStack(spacing: 10) {
+                EntityIcon(artwork: DirectoryIcons.instrumentTypeArtwork(type), size: 22)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).fontWeight(.medium)
+                    Text(title).fontWeight(.medium).lineLimit(1)
                     Text(strings.review("types." + type)).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
-                Text(strings.review("status." + status)).font(.caption).foregroundStyle(.secondary)
+                StatusBadge(label: strings.review("status." + status), symbol: "circle.fill", tone: tone)
+                    .font(.caption)
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 6)
@@ -173,7 +167,8 @@ struct ChecksReview: View {
     }
 
     private var emptySelection: some View {
-        Text(strings.review("selectReview")).foregroundStyle(.secondary)
+        ProductStateView(title: strings.review("selectReview"), symbol: "bell.badge", detail: "") {}
+            .frame(maxWidth: .infinity, minHeight: 240)
     }
 
     private func links(_ instrument: String) -> some View {
@@ -190,14 +185,27 @@ struct ChecksReview: View {
     }
 
     private func alertDetail(_ item: ReviewAlertPage.Item) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(item.displayName).font(.title3.weight(.semibold))
+        VStack(alignment: .leading, spacing: 12) {
+            PageHeader(title: item.displayName, subtitle: strings.review("types." + item.instrumentType),
+                       artwork: DirectoryIcons.instrumentTypeArtwork(item.instrumentType)) {
+                if item.status != "ignored" {
+                    Button(strings.review("ignore")) { ignoreTarget = item }
+                        .disabled(!read.isReady || navigation.reviewing)
+                        .accessibilityIdentifier("review-ignore")
+                }
+            }
             links(item.id)
             ForEach(item.rules ?? []) { rule in
                 SectionPanel {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(rule.name).font(.headline)
-                        LabeledContent(strings.review("severity"), value: strings.review("priority." + rule.severity))
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(rule.name).font(.headline)
+                            Spacer(minLength: 6)
+                            StatusBadge(label: strings.review("priority." + rule.severity),
+                                        symbol: rule.severity == "p0" ? "exclamationmark.triangle" : "flag",
+                                        tone: rule.severity == "p0" ? .loss : rule.severity == "p1" ? .warning : .neutral)
+                                .font(.caption)
+                        }
                         LabeledContent(strings.review("handling"), value: strings.review("status." + rule.status))
                         ReviewWindowDetails(value: rule.window, strings: strings)
                         if !rule.triggeredOn.isEmpty {
@@ -208,6 +216,7 @@ struct ChecksReview: View {
                             DisclosureGroup(strings.review("latestAssessment")) {
                                 ReviewAssessmentDetails(value: assessment, strings: strings)
                             }
+                            .disclosureGroupStyle(FullWidthDisclosureStyle())
                         }
                         ForEach(rule.coverage ?? [], id: \.self) { reason in
                             Text(strings.reviewReason(reason)).font(.caption).foregroundStyle(.secondary)
@@ -217,27 +226,27 @@ struct ChecksReview: View {
                                 .accessibilityIdentifier("review-evidence-" + rule.id)
                             if rule.actionable {
                                 Button(strings.review("acknowledge")) {
-                                    confirmation = .acknowledge(rule, .init(episodeId: rule.episodeId, expectedRevision: rule.episodeRevision))
+                                    acknowledge(rule)
                                 }
-                                    .buttonStyle(.borderedProminent).disabled(!read.isReady || navigation.reviewing)
-                                    .accessibilityIdentifier("review-acknowledge-" + rule.id)
+                                .buttonStyle(.borderedProminent)
+                                .disabled(!read.isReady || navigation.reviewing || acknowledgeBusyID != nil)
+                                .accessibilityIdentifier("review-acknowledge-" + rule.id)
+                                if acknowledgeBusyID == rule.id {
+                                    ProgressView().controlSize(.small)
+                                }
                             }
                         }
                         .controlSize(.small)
                     }
                 }
             }
-            if item.status != "ignored" {
-                Button(strings.review("ignore")) { confirmation = .ignore(item) }
-                    .disabled(!read.isReady || navigation.reviewing)
-                    .accessibilityIdentifier("review-ignore")
-            }
         }
     }
 
     private func coverageDetail(_ item: ReviewCoveragePage.Group) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(item.displayName).font(.title3.weight(.semibold))
+        VStack(alignment: .leading, spacing: 12) {
+            PageHeader(title: item.displayName, subtitle: strings.review("types." + item.instrumentType),
+                       artwork: DirectoryIcons.instrumentTypeArtwork(item.instrumentType)) {}
             links(item.id)
             if (item.rules ?? []).isEmpty {
                 Text(strings.review("uncomputedHelp")).foregroundStyle(.secondary)
@@ -253,6 +262,23 @@ struct ChecksReview: View {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private func acknowledge(_ rule: ReviewAlertRule) {
+        guard acknowledgeBusyID == nil else { return }
+        acknowledgeBusyID = rule.id
+        notice = nil
+        let command = ReviewClient.Revision(episodeId: rule.episodeId, expectedRevision: rule.episodeRevision)
+        Task {
+            defer { acknowledgeBusyID = nil }
+            do {
+                let _: ReviewClient.Result = try await ReviewClient.send(paths, "acknowledge", command)
+                changed()
+            } catch {
+                notice = AccountService.error(error, strings: strings)
+                if AccountService.canReviewAgain(error) { changed() }
             }
         }
     }
@@ -301,7 +327,13 @@ struct ReviewWindowDetails: View {
             if !value.windowStart.isEmpty && !value.windowEnd.isEmpty {
                 Text(strings.text(.dateRange, strings.civilDate(value.windowStart), strings.civilDate(value.windowEnd)))
             }
-            Text(strings.review("votes", strings.count(value.hitCount), strings.count(value.falseCount), strings.count(value.unknownCount)))
+            let totalDays = max(value.hitCount + value.falseCount + value.unknownCount, value.hitCount)
+            let summary = strings.review("votes", strings.count(value.hitCount), strings.count(totalDays))
+            if value.unknownCount > 0 {
+                Text(summary + " · " + strings.review("status.unknown") + " " + strings.count(value.unknownCount))
+            } else {
+                Text(summary)
+            }
         }.font(.callout).foregroundStyle(.secondary).monospacedDigit()
     }
 }

@@ -2054,9 +2054,9 @@
 "catalog.tasks.review.preview" = "預覽";
 "catalog.tasks.review.previewInstrument" = "預覽標的";
 "catalog.tasks.review.previewReadOnly" = "預覽使用現有資料，不儲存規則或建立提醒。";
-"catalog.tasks.review.priority.p0" = "P0 · 最高";
-"catalog.tasks.review.priority.p1" = "P1 · 高";
-"catalog.tasks.review.priority.p2" = "P2 · 一般";
+"catalog.tasks.review.priority.p0" = "最高";
+"catalog.tasks.review.priority.p1" = "高";
+"catalog.tasks.review.priority.p2" = "一般";
 "catalog.tasks.review.projection.partial" = "部分完成";
 "catalog.tasks.review.projection.pending" = "待計算";
 "catalog.tasks.review.projection.stale" = "已過期";
@@ -2133,7 +2133,7 @@
 "catalog.tasks.review.value" = "數值";
 "catalog.tasks.review.viewHoldings" = "查看持倉";
 "catalog.tasks.review.viewPerformance" = "查看表現";
-"catalog.tasks.review.votes" = "命中 %1$@ · 未命中 %2$@ · 未知 %3$@";
+"catalog.tasks.review.votes" = "已命中 %1$@/%2$@ 天";
 "catalog.tasks.review.conditionTrue" = "命中";
 "catalog.tasks.review.conditionFalse" = "未命中";
 "catalog.tasks.review.conditionUnknown" = "未知";

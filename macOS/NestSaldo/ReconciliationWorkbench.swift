@@ -167,12 +167,6 @@ struct ReconciliationWorkbench: View {
                         }
                         VStack(alignment: .leading, spacing: 8) {
                             if accounts.count > 1 && !showRail && !isEditing { accountPicker(accounts) }
-                            if active, !isEditing, let ledgerDate {
-                                Label(strings.reconciliation("quickDate", strings.civilDate(ledgerDate), options.timezone),
-                                      systemImage: "calendar")
-                                    .font(.caption).foregroundStyle(.secondary)
-                                    .accessibilityIdentifier("account-reconciliation-quick-date")
-                            }
                             checklist(ledgerDate: ledgerDate)
                         }
                     }
@@ -183,7 +177,9 @@ struct ReconciliationWorkbench: View {
             }
             if let issue {
                 Label(issue, systemImage: "exclamationmark.circle")
-                    .foregroundStyle(.secondary)
+                    .font(.callout)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("account-reconciliation-error")
             }
             if isSheet || isEditing || busy || stale || issue != nil {
@@ -195,21 +191,38 @@ struct ReconciliationWorkbench: View {
     }
 
     private func sessionHeader(_ session: ReconciliationSession) -> some View {
-        SectionPanel {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(strings.reconciliation("title")).font(.title3.weight(.semibold))
-                        .accessibilityAddTraits(.isHeader)
+        let totalAccounts = max(1, session.accountWork.count)
+        let doneAccounts = max(0, session.accountWork.count - session.affectedAccounts.count)
+        let ledgerDate = options.calendar?.label(.now)
+        return SectionPanel {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 8) {
+                            Text(strings.reconciliation("title")).font(.title3.weight(.semibold))
+                                .accessibilityAddTraits(.isHeader)
+                            StatusBadge(label: strings.reconciliation(session.displayStatusKey),
+                                        symbol: session.partial ? "minus.circle" : session.status == "completed" ? "checkmark.circle" : "clock",
+                                        tone: session.partial ? .warning : session.status == "completed" ? .success : .neutral)
+                                .font(.caption)
+                        }
+                        if active, !isEditing, let ledgerDate {
+                            Text(strings.reconciliation("quickDate", strings.civilDate(ledgerDate), options.timezone))
+                                .font(.caption).foregroundStyle(.secondary)
+                                .accessibilityIdentifier("account-reconciliation-quick-date")
+                        }
+                    }
                     Spacer(minLength: 6)
                     if session.status != "completed" { finishButton(session) }
                 }
-                HStack(spacing: 8) {
-                    StatusBadge(label: strings.reconciliation(session.displayStatusKey),
-                                symbol: session.partial ? "minus.circle" : session.status == "completed" ? "checkmark.circle" : "clock",
-                                tone: session.partial ? .warning : session.status == "completed" ? .success : .neutral)
-                    Text(strings.reconciliation("accountProgress", strings.count(session.accountWork.count - session.affectedAccounts.count),
+                HStack(spacing: 10) {
+                    ProgressView(value: Double(doneAccounts), total: Double(totalAccounts))
+                        .controlSize(.small)
+                    Text(strings.reconciliation("accountProgress", strings.count(doneAccounts),
                                                 strings.count(session.accountWork.count)))
-                        .font(.callout.weight(.medium)).monospacedDigit()
+                        .font(.caption.weight(.medium)).monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
                         .accessibilityIdentifier("account-reconciliation-account-progress")
                 }
                 counts(session.counts)
@@ -401,7 +414,7 @@ struct ReconciliationWorkbench: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                        Image(systemName: "chevron.forward").foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 4)
                     .contentShape(Rectangle())
@@ -474,16 +487,21 @@ struct ReconciliationWorkbench: View {
             }
             if let otherSessions = summary?.sessions.filter({ $0.id != value.id }), !otherSessions.isEmpty {
                 DisclosureGroup(strings.reconciliation("history")) { sessionRows(otherSessions) }
+                    .disclosureGroupStyle(FullWidthDisclosureStyle())
             }
             DisclosureGroup(strings.reconciliation("sessionDetails")) {
-                LabeledContent(strings.checks("started"), value: strings.accountDate(value.startedAt))
-                if let date = value.completedAt {
-                    LabeledContent(strings.checks("completed"), value: strings.accountDate(date))
+                VStack(alignment: .leading, spacing: 6) {
+                    LabeledContent(strings.checks("started"), value: strings.accountDate(value.startedAt))
+                    if let date = value.completedAt {
+                        LabeledContent(strings.checks("completed"), value: strings.accountDate(date))
+                    }
+                    LabeledContent(strings.checks("timezone"), value: options.timezone)
+                    if !value.note.isEmpty { Text(value.note).textSelection(.enabled) }
+                    if let note = value.closingNote, !note.isEmpty { Text(note).textSelection(.enabled) }
                 }
-                LabeledContent(strings.checks("timezone"), value: options.timezone)
-                if !value.note.isEmpty { Text(value.note).textSelection(.enabled) }
-                if let note = value.closingNote, !note.isEmpty { Text(note).textSelection(.enabled) }
+                .font(.callout)
             }
+            .disclosureGroupStyle(FullWidthDisclosureStyle())
         }
         .disabled(busy || stale)
     }
@@ -511,10 +529,29 @@ struct ReconciliationWorkbench: View {
     }
 
     private func counts(_ value: ReconciliationCounts) -> some View {
-        Text(strings.reconciliation("counts", strings.count(value.confirmed), strings.count(value.pending),
-                                    strings.count(value.skipped), strings.count(value.unresolved)))
-            .font(.callout).foregroundStyle(.secondary)
-            .accessibilityIdentifier("account-reconciliation-counts")
+        let pills: [(String, String, ProductTone)] = [
+            (strings.reconciliation("outcome.confirmed"), strings.count(value.confirmed), .success),
+            (strings.reconciliation("outcome.pending"), strings.count(value.pending), .neutral),
+            (strings.reconciliation("outcome.skipped"), strings.count(value.skipped), .neutral),
+            (strings.reconciliation("outcome.unresolved"), strings.count(value.unresolved), .loss),
+        ].filter { _, count, _ in count != "0" }
+        return HStack(spacing: 6) {
+            if pills.isEmpty {
+                Text(strings.reconciliation("counts", strings.count(value.confirmed), strings.count(value.pending),
+                                            strings.count(value.skipped), strings.count(value.unresolved)))
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                ForEach(pills.indices, id: \.self) { index in
+                    let pill = pills[index]
+                    StatusBadge(label: "\(pill.0) \(pill.1)", symbol: "circle.fill", tone: pill.2)
+                        .font(.caption)
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(strings.reconciliation("counts", strings.count(value.confirmed), strings.count(value.pending),
+                                                   strings.count(value.skipped), strings.count(value.unresolved)))
+        .accessibilityIdentifier("account-reconciliation-counts")
     }
 
     private func itemRow(_ item: ReconciliationItem, ledgerDate: String?) -> some View {
@@ -532,7 +569,7 @@ struct ReconciliationWorkbench: View {
                 HStack {
                     if let ledgerDate, session?.canQuickConfirm(item, on: ledgerDate) == true {
                         workflowButton("quickConfirm", target: .quick(item.id)) { quickConfirm(item, asOfDate: ledgerDate) }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.bordered)
                             .accessibilityLabel(strings.reconciliation("quickConfirmFor", itemLabel(item)))
                             .accessibilityHint(strings.reconciliation("quickDate", strings.civilDate(ledgerDate), options.timezone))
                             .accessibilityIdentifier("account-reconciliation-quick-" + item.id)
@@ -556,6 +593,7 @@ struct ReconciliationWorkbench: View {
                 Text(itemLabel(item))
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
+                    .help(item.kind == "scope" ? strings.reconciliation("scopeHelp") : "")
                 Spacer(minLength: 10)
                 if hasPrimaryValue {
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -572,6 +610,7 @@ struct ReconciliationWorkbench: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(itemLabel(item))
                         .font(.subheadline.weight(.semibold))
+                        .help(item.kind == "scope" ? strings.reconciliation("scopeHelp") : "")
                     Spacer(minLength: 8)
                     itemOutcomeBadge(item)
                 }
@@ -670,9 +709,6 @@ struct ReconciliationWorkbench: View {
 
     private func itemMetaParts(_ item: ReconciliationItem) -> [String] {
         var parts: [String] = []
-        if item.kind == "scope" {
-            parts.append(strings.reconciliation("scopeHelp"))
-        }
         if let cost = item.cost, let currency = item.currency {
             parts.append("\(strings.reconciliation("unitCost")) \(MoneyText.audit(Money(amount: cost, currency: currency), strings: strings))")
         }
@@ -680,8 +716,9 @@ struct ReconciliationWorkbench: View {
             parts.append("\(strings.reconciliation(referenceValueKey(item))) \(display(reference, item: item))")
         }
         if !item.source.asOfDate.isEmpty {
+            let zone = item.source.timezone.flatMap { $0 == options.timezone ? nil : $0 }
             let source = [strings.civilDate(item.source.asOfDate), item.source.asOfTime ?? "",
-                          item.source.timezone ?? "", item.source.reference]
+                          zone ?? "", item.source.reference]
                 .filter { !$0.isEmpty }
                 .joined(separator: " · ")
             if !source.isEmpty { parts.append(source) }
@@ -692,9 +729,10 @@ struct ReconciliationWorkbench: View {
     private func itemAttemptsList(_ attempts: [ReconciliationItem.Attempt], item: ReconciliationItem) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             ForEach(Array(attempts.enumerated().reversed()), id: \.offset) { _, attempt in
+                let zone = attempt.source.timezone.flatMap { $0 == options.timezone ? nil : $0 }
                 let evidence = [strings.accountDate(attempt.checkedAt), strings.reconciliation("outcome." + attempt.outcome),
                                 attempt.source.asOfDate.isEmpty ? "" : strings.civilDate(attempt.source.asOfDate),
-                                attempt.source.asOfTime ?? "", attempt.source.timezone ?? "", attempt.source.reference,
+                                attempt.source.asOfTime ?? "", zone ?? "", attempt.source.reference,
                                 item.kind == "scope" ? "" : attempt.value.map { display($0, item: item) } ?? "",
                                 attempt.note]
                 Text(evidence.filter { !$0.isEmpty }.joined(separator: " · "))
@@ -754,7 +792,7 @@ struct ReconciliationWorkbench: View {
                 switch action {
                 case .start:
                     Text(strings.reconciliation("start")).font(.headline)
-                    Text(strings.reconciliation("startHelp")).foregroundStyle(.secondary)
+                        .help(strings.reconciliation("startHelp"))
                 case .finish:
                     Text(strings.reconciliation("finish")).font(.headline)
                     if let session {
@@ -795,10 +833,7 @@ struct ReconciliationWorkbench: View {
                             textField("reference", $reference)
                             if item.canAdjust {
                                 textField(referenceValueKey(item), $referenceAmount, identifier: "referenceAmount")
-                                if isLiabilityBalance(item) {
-                                    Text(strings.reconciliation("owedReferenceHelp"))
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
+                                    .help(isLiabilityBalance(item) ? strings.reconciliation("owedReferenceHelp") : "")
                             }
                         }
                     }
@@ -809,10 +844,7 @@ struct ReconciliationWorkbench: View {
                             .monospacedDigit()
                         let target = item.kind == "holding" ? "targetQuantity" : "targetBalance"
                         textField(isLiabilityBalance(item) ? "targetOwed" : target, $balance, identifier: target)
-                        if isLiabilityBalance(item) {
-                            Text(strings.reconciliation("owedTargetHelp"))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
+                            .help(isLiabilityBalance(item) ? strings.reconciliation("owedTargetHelp") : "")
                         if item.kind == "holding" { textField("targetTotalCost", $cost, identifier: "cost") }
                     }
                 }
@@ -876,22 +908,36 @@ struct ReconciliationWorkbench: View {
             }
             if let closing = plan.result.closingNote, !closing.isEmpty { Text(closing) }
         case .adjustment(let plan):
-            Text(strings.reconciliation("directAdjustment"))
-            ForEach(Array((plan.changes ?? []).enumerated()), id: \.offset) { _, change in
-                if let endpoints = change.review, !endpoints.isEmpty {
-                    ForEach(Array(endpoints.enumerated()), id: \.offset) { _, endpoint in
-                        let isOwed = liability && endpoint.target == "account_value"
-                        let current = isOwed ? "ledgerOwed" : (endpoint.target == "holding_quantity" ? "quantity" : "ledgerValue")
-                        let target = isOwed ? "targetOwed" : (endpoint.target == "holding_quantity" ? "targetQuantity" : "adjustmentTarget")
-                        LabeledContent(strings.reconciliation(current), value: displayAdjustment(endpoint.before, endpoint, owed: isOwed))
-                        LabeledContent(strings.reconciliation(target), value: displayAdjustment(endpoint.after, endpoint, owed: isOwed))
-                        LabeledContent(strings.ledger("entry.delta"), value: displayAdjustment(endpoint.delta, endpoint, owed: isOwed))
-                    }
-                }
-                ForEach(change.effects.filter { $0.target == "holding_cost" }) { effect in
-                    if let money = effect.money {
-                        let sign = effect.direction == "removed" ? "−" : effect.direction == "added" ? "+" : ""
-                        LabeledContent(strings.reconciliation("cost"), value: sign + MoneyText.audit(money, strings: strings))
+            Text(strings.reconciliation("directAdjustment")).font(.headline)
+            SectionPanel(style: .inset) {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array((plan.changes ?? []).enumerated()), id: \.offset) { _, change in
+                        if let endpoints = change.review, !endpoints.isEmpty {
+                            ForEach(Array(endpoints.enumerated()), id: \.offset) { _, endpoint in
+                                let isOwed = liability && endpoint.target == "account_value"
+                                let current = isOwed ? "ledgerOwed" : (endpoint.target == "holding_quantity" ? "quantity" : "ledgerValue")
+                                let target = isOwed ? "targetOwed" : (endpoint.target == "holding_quantity" ? "targetQuantity" : "adjustmentTarget")
+                                LabeledContent(strings.reconciliation(current)) {
+                                    Text(displayAdjustment(endpoint.before, endpoint, owed: isOwed)).font(.financialAmount(.callout))
+                                }
+                                LabeledContent(strings.reconciliation(target)) {
+                                    Text(displayAdjustment(endpoint.after, endpoint, owed: isOwed)).font(.financialAmount(.callout))
+                                }
+                                LabeledContent(strings.ledger("entry.delta")) {
+                                    Text(displayAdjustment(endpoint.delta, endpoint, owed: isOwed))
+                                        .font(.financialAmount(.callout))
+                                        .financialValueTone(MoneyText.changeTone(for: endpoint.delta))
+                                }
+                            }
+                        }
+                        ForEach(change.effects.filter { $0.target == "holding_cost" }) { effect in
+                            if let money = effect.money {
+                                let sign = effect.direction == "removed" ? "−" : effect.direction == "added" ? "+" : ""
+                                LabeledContent(strings.reconciliation("cost")) {
+                                    Text(sign + MoneyText.audit(money, strings: strings)).font(.financialAmount(.callout))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -935,10 +981,20 @@ struct ReconciliationWorkbench: View {
                         Button {
                             returnTo(account.accountId, itemID: item.id)
                         } label: {
-                            LabeledContent(itemLabel(item),
-                                           value: strings.reconciliation(item.recheckRequired ? "checkAgain" : "outcome." + item.outcome))
+                            HStack(spacing: 8) {
+                                LabeledContent(itemLabel(item),
+                                               value: strings.reconciliation(item.recheckRequired ? "checkAgain" : "outcome." + item.outcome))
+                                Image(systemName: "chevron.forward")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                            }
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 4)
+                            .interactiveRow(cornerRadius: 6)
+                            .contentShape(.rect)
                         }
-                        .buttonStyle(.link)
+                        .buttonStyle(.plain)
                         .disabled(uncertain)
                     }
                     if account.inventoryCoverageGap == true || session?.account(account.accountId)?.inventoryCoverageGap == true {

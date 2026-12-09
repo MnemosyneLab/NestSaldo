@@ -137,9 +137,19 @@ struct MaintenanceScreen: View {
                                  detail: strings.text(.ledgerUnconfiguredDetail)) {}
             }
         }
-        .mainPage(strings: strings) {
+        .mainPage(strings: strings, filters: healthAppliedFilters, clearFilters: clearHealthFilters) {
             if let paths { pageActions(paths) }
         }
+    }
+
+    private var healthAppliedFilters: [AppliedPageFilter] {
+        guard navigation.tab == .health, let range = navigation.healthDateRange else { return [] }
+        return [.init(id: "maintenance-health-range", label: strings.maintenance("affectedDates"),
+                      value: strings.assetPeriod(range)) { navigation.healthDateRange = nil }]
+    }
+
+    private func clearHealthFilters() {
+        navigation.healthDateRange = nil
     }
 
     private var tabPicker: some View {
@@ -351,33 +361,39 @@ struct MaintenanceScreen: View {
     }
 
     private var healthFilters: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            ResponsiveFormRows {
-                VStack(alignment: .leading, spacing: 8) {
-                    LabeledContent(strings.maintenance("searchIssues")) {
-                        InlineSearchField(placeholder: strings.maintenance("searchIssues"), text: $navigation.healthQuery,
-                                          clearLabel: strings.catalog("catalog.clear"), accessibilityID: "maintenance-search")
-                    }
-                    FormPickerRow(title: strings.maintenance("severityFilter"), selection: $navigation.severity,
-                                  options: MaintenanceNavigation.Severity.allCases, accessibilityID: "maintenance-severity") {
-                        strings.maintenance("severity." + $0.rawValue)
-                    }
-                    if operations.health.report?.issues?.contains(where: { $0.collapsed == true }) == true {
-                        Toggle(strings.maintenance("showRelated"), isOn: $navigation.includeRelated)
-                            .toggleStyle(.checkbox)
-                            .accessibilityIdentifier("maintenance-show-related")
-                    }
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                healthSearch.frame(minWidth: 180, maxWidth: 280)
+                healthSeverity
+                Spacer(minLength: 4)
+                healthRelatedToggle
             }
-            if let range = navigation.healthDateRange {
-                HStack {
-                    Label(strings.assetPeriod(range), systemImage: "calendar")
-                    Button(strings.catalog("catalog.inputClear")) { navigation.healthDateRange = nil }
-                        .accessibilityIdentifier("maintenance-clear-health-range")
-                }
-                .font(.callout)
-                .accessibilityIdentifier("maintenance-health-range")
+            VStack(alignment: .leading, spacing: 8) {
+                healthSearch
+                healthSeverity
+                healthRelatedToggle
             }
+        }
+    }
+
+    private var healthSearch: some View {
+        InlineSearchField(placeholder: strings.maintenance("searchIssues"), text: $navigation.healthQuery,
+                          clearLabel: strings.catalog("catalog.clear"), accessibilityID: "maintenance-search")
+    }
+
+    private var healthSeverity: some View {
+        GlassSegmentedPicker(title: strings.maintenance("severityFilter"), selection: $navigation.severity,
+                             options: MaintenanceNavigation.Severity.allCases, accessibilityID: "maintenance-severity") {
+            strings.maintenance("severity." + $0.rawValue)
+        }
+    }
+
+    @ViewBuilder private var healthRelatedToggle: some View {
+        if operations.health.report?.issues?.contains(where: { $0.collapsed == true }) == true {
+            Toggle(strings.maintenance("showRelated"), isOn: $navigation.includeRelated)
+                .toggleStyle(.checkbox)
+                .controlSize(.small)
+                .accessibilityIdentifier("maintenance-show-related")
         }
     }
 

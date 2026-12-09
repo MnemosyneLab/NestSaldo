@@ -2051,9 +2051,9 @@
 "catalog.tasks.review.preview" = "プレビュー";
 "catalog.tasks.review.previewInstrument" = "投資のプレビュー";
 "catalog.tasks.review.previewReadOnly" = "プレビューは既存データを使い、ルールやアラートを変更しません。";
-"catalog.tasks.review.priority.p0" = "P0・最高";
-"catalog.tasks.review.priority.p1" = "P1・高";
-"catalog.tasks.review.priority.p2" = "P2・通常";
+"catalog.tasks.review.priority.p0" = "最高";
+"catalog.tasks.review.priority.p1" = "高";
+"catalog.tasks.review.priority.p2" = "通常";
 "catalog.tasks.review.projection.partial" = "一部完了";
 "catalog.tasks.review.projection.pending" = "計算待ち";
 "catalog.tasks.review.projection.stale" = "更新が必要";
@@ -2130,7 +2130,7 @@
 "catalog.tasks.review.value" = "評価額";
 "catalog.tasks.review.viewHoldings" = "保有資産を表示";
 "catalog.tasks.review.viewPerformance" = "価格の推移を表示";
-"catalog.tasks.review.votes" = "一致 %1$@ · 不一致 %2$@ · 不明 %3$@";
+"catalog.tasks.review.votes" = "%1$@/%2$@ 日一致";
 "catalog.tasks.review.conditionTrue" = "一致";
 "catalog.tasks.review.conditionFalse" = "不一致";
 "catalog.tasks.review.conditionUnknown" = "不明";
