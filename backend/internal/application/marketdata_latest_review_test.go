@@ -133,6 +133,7 @@ func TestLatestOnlyMetalDoesNotAddUnreviewedFXRequests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	addSyncHoldings(t, service, metal)
 	request := SyncRequest{Scope: SyncScopeInstrument, InstrumentID: metal.ID.String(), LatestOnly: true}
 	blocked, err := service.ReviewMarketDataSync(ctx, request)
 	if err != nil || blocked.EstimatedRequestCount != 0 || len(blocked.Unresolved) != 1 || blocked.Unresolved[0].Code != "metal_fx_dependency" {

@@ -37,7 +37,7 @@ func TestAccountDisplayRefreshTargets(t *testing.T) {
 		{name: "manual different recorded currency", mode: domain.TrackingManualValue, source: "value", want: []string{"fx:CNY/SGD", "fx:CNY/USD"}},
 		{name: "duplicate holding and cash", mode: domain.TrackingHoldings, source: "both", want: []string{"fx:CNY/SGD", "fx:CNY/USD"}},
 		{name: "empty account", mode: domain.TrackingHoldings, want: []string{}},
-		{name: "zero cash needs no display FX", mode: domain.TrackingHoldings, source: "zero", want: []string{"fx:CNY/SGD"}},
+		{name: "zero cash needs no FX", mode: domain.TrackingHoldings, source: "zero", want: []string{}},
 		{name: "same native and default", mode: domain.TrackingHoldings, source: "same", want: []string{"fx:CNY/SGD"}},
 		{name: "archived account", mode: domain.TrackingHoldings, source: "both", archived: true, want: []string{}},
 		{name: "explicit provider pair is required", mode: domain.TrackingHoldings, source: "both", preference: &domain.FXPreference{HouseholdID: "household", CurrencyA: "SGD", CurrencyB: "USD", SourceKind: domain.QuoteSourceProvider}, want: []string{"fx:CNY/SGD", "fx:SGD/USD"}},

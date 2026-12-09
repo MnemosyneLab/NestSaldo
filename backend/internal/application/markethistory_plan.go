@@ -113,6 +113,9 @@ func (s *Service) planMarketDataRepair(ctx context.Context) (HistoryRepairPlan, 
 		return HistoryRepairPlan{}, historyRepairInputs{}, err
 	}
 	for _, item := range coverage {
+		if err := ctx.Err(); err != nil {
+			return HistoryRepairPlan{}, historyRepairInputs{}, err
+		}
 		item.CloseMarketDates = append(item.CloseMarketDates, agentDates[item.InstrumentID]...)
 		marketFinalized := finalized
 		switch {

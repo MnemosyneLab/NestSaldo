@@ -111,6 +111,7 @@ func (s *Service) buildFinancialComparison(ctx context.Context, leftRequest, rig
 		return empty, err
 	}
 	aligned := alignHistoricalOverview(left.rows, right.rows, true)
+	aligned = visibleHistoricalOverviewRows(aligned, nil)
 	sort.Slice(aligned, func(i, j int) bool { return aligned[i].Key < aligned[j].Key })
 	refs := financialContextRefs(aligned, leftRequest.Disclosure)
 	l, err := projectFinancialContext(ctx, leftRequest, left, ttl, refs)

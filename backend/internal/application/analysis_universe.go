@@ -62,16 +62,12 @@ func resolveAnalysisUniverse(input AnalysisInputs, query domain.AnalysisQuery) (
 
 	componentsByKey := make(map[string]domain.ComponentID)
 	type exposureEvidence struct {
-		nonzeroOrUnknown         bool
-		incompleteClosesWithZero int
+		nonzeroOrUnknown bool
+		zeroCloses       int
 	}
 	exposureByKey := make(map[string]exposureEvidence)
-	incompleteCloses := 0
 	unknownAccountDates := make(map[string]struct{})
 	for _, snapshot := range input.Snapshots {
-		if !snapshot.Complete {
-			incompleteCloses++
-		}
 		for _, item := range snapshot.Items {
 			account, ok := accounts[item.AccountID]
 			if !ok {
@@ -97,8 +93,8 @@ func resolveAnalysisUniverse(input AnalysisInputs, query domain.AnalysisQuery) (
 			evidence := exposureByKey[key]
 			if !snapshotItemIsKnownZero(item) {
 				evidence.nonzeroOrUnknown = true
-			} else if !snapshot.Complete {
-				evidence.incompleteClosesWithZero++
+			} else {
+				evidence.zeroCloses++
 			}
 			exposureByKey[key] = evidence
 		}
@@ -110,12 +106,20 @@ func resolveAnalysisUniverse(input AnalysisInputs, query domain.AnalysisQuery) (
 	}
 	for key, component := range componentsByKey {
 		evidence := exposureByKey[key]
-		// A component may be absent from a complete close before it existed.
-		// An absent item in an incomplete close is not evidence of zero.
-		if len(input.Snapshots) == days+1 && !evidence.nonzeroOrUnknown &&
-			evidence.incompleteClosesWithZero == incompleteCloses &&
-			!componentHasActivityInRange(component, input.Activities, query.From, query.To) {
-			continue
+		if len(input.Snapshots) == days+1 && !evidence.nonzeroOrUnknown {
+			knownCloses := evidence.zeroCloses
+			if knownCloses < len(input.Snapshots) {
+				// A complete close before the account existed is also known zero.
+				// For an existing account, absent evidence must stay visible.
+				for _, snapshot := range input.Snapshots {
+					if snapshot.Complete && accountAbsentBeforeCreation(accounts[component.AccountID], snapshot.CutoffAt, input) {
+						knownCloses++
+					}
+				}
+			}
+			if knownCloses == len(input.Snapshots) && !componentHasActivityInRange(component, input.Activities, query.From, query.To) {
+				continue
+			}
 		}
 		components = append(components, component)
 	}

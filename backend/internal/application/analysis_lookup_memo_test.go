@@ -11,7 +11,7 @@ func TestAnalysisActivityPresenceMemoKeepsIdentityAndMisses(t *testing.T) {
 	account := domain.AccountID("account")
 	other := domain.AccountID("other")
 	holding := domain.HoldingID("holding")
-	effect := domain.ActivityEffect{AccountID: &account}
+	effect := analysisEffect(t, domain.NewActivityID(), 1, account, "10", "USD", domain.EffectAdded, domain.EffectTargetAccountCash, domain.ClassificationExternalInflow)
 	activities := []domain.Activity{{EffectiveLocalDate: "2026-01-03", Effects: []domain.ActivityEffect{effect}}}
 	u := analysisUniverse{activityPresence: make(map[componentActivityKey]bool), activityChecked: make(map[componentActivityKey]bool)}
 	cashUSD := domain.ComponentID{AccountID: account, Currency: "USD", Cash: true}
@@ -21,7 +21,7 @@ func TestAnalysisActivityPresenceMemoKeepsIdentityAndMisses(t *testing.T) {
 	for _, tc := range []struct {
 		component domain.ComponentID
 		want      bool
-	}{{cashUSD, true}, {cashEUR, true}, {held, false}, {absent, false}} {
+	}{{cashUSD, true}, {cashEUR, false}, {held, false}, {absent, false}} {
 		got := u.componentHasActivityInRange(tc.component, activities, "2026-01-01", "2026-01-31")
 		if got != tc.want {
 			t.Fatalf("component %+v: got %v want %v", tc.component, got, tc.want)

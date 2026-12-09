@@ -118,9 +118,10 @@ func (f seriesZeroFixture) capture(t *testing.T, from, to string) HistoricalOver
 			if err != nil {
 				t.Fatal(err)
 			}
-			cell := overviewRow(t, zero, f.account.Account.ID.String()+":holding:"+f.holding.ID.String()).Left
-			if cell == nil || cell.Price != nil || cell.FX != nil {
-				t.Fatalf("zero acquired invented valuation evidence: %+v", cell)
+			for _, row := range zero.Rows {
+				if row.HoldingID == f.holding.ID.String() {
+					t.Fatalf("zero holding included in a single close: %+v", row)
+				}
 			}
 		}
 	}

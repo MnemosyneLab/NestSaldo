@@ -118,9 +118,8 @@ func TestMarketDataHealthReadQueries(t *testing.T) {
 		instruments           int
 		queries, quoteQueries int64
 	}{
-		// Closure coverage adds three bounded reads, independent of instrument count.
-		// Origin reads no longer load unrelated directory rows.
-		{1, 44, 2}, {50, 174, 84}, {200, 574, 334},
+		// Exposure replay adds bounded reads. Unheld manual instruments no longer read quote history.
+		{1, 50, 1}, {50, 147, 50}, {200, 447, 200},
 	} {
 		t.Run(fmt.Sprint(fixture.instruments), func(t *testing.T) {
 			s, d := marketReadFixture(t, fixture.instruments, 8)

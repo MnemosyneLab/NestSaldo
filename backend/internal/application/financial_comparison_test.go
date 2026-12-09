@@ -38,8 +38,8 @@ func TestFinancialComparisonTransfersLifecycleScopeHashAndReadOnly(t *testing.T)
 	if _, err := s.RecordChange(t.Context(), domain.CashTransferInput{HouseholdID: a.Account.HouseholdID, FromAccountID: a.Account.ID, ToAccountID: b.Account.ID, Sent: mustMoney(t, "20", "CNY"), Received: mustMoney(t, "20", "CNY"), EffectiveAt: *now}); err != nil {
 		t.Fatal(err)
 	}
-	later := overviewAccount(t, s, owner, "Secret later", "bank_account", "asset", "balance", "CNY", "5")
 	*now = now.AddDate(0, 0, 1)
+	later := overviewAccount(t, s, owner, "Secret later", "bank_account", "asset", "balance", "CNY", "5")
 	if err := s.fixtureArchiveAccount(t.Context(), debt.Account.ID, true); err != nil {
 		t.Fatal(err)
 	}

@@ -363,8 +363,8 @@ func TestAssetChartLayoutFixtureHasBothRemaindersAndVariedHistoricalTiles(t *tes
 		t.Fatalf("missing historical treemap fixture: %+v, %v", history, err)
 	}
 	assets := history.Left.AssetConcentration.Assets
-	if history.Left.AssetConcentration.Positive != "1815.25" || len(assets) != 14 ||
-		assets[0].Amount != "720" || assets[len(assets)-2].Amount != "0.25" || assets[len(assets)-1].Amount != "0" {
+	if history.Left.AssetConcentration.Positive != "1815.25" || len(assets) != 13 ||
+		assets[0].Amount != "720" || assets[len(assets)-1].Amount != "0.25" {
 		t.Fatalf("unexpected asset tiles: %+v", assets)
 	}
 }

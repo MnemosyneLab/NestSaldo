@@ -239,6 +239,12 @@ func TestFinancialContextFullReplayBeforeAccountProjection(t *testing.T) {
 		}
 		for _, id := range []domain.AccountID{a.Account.ID, b.Account.ID} {
 			one := contextFor(t, s, date, id)
+			if id == b.Account.ID && date == "2026-08-01" {
+				if one.Content.Scope.AccountCount != 1 || len(one.Content.Positions) != 0 {
+					t.Fatalf("zero account scope or positions: %+v", one.Content)
+				}
+				continue
+			}
 			row := overviewRow(t, full, id.String())
 			p := one.Content.Positions[0]
 			if p.Kind != "account" {

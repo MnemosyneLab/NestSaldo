@@ -227,7 +227,7 @@ func (s *Service) HistoricalOverviewSeries(ctx context.Context, from, to string)
 			classes, currencies := map[string]decimal.Decimal{}, map[string]decimal.Decimal{}
 			for _, row := range rows {
 				cell := row.Left
-				if row.Kind != "account" && row.Role == "asset" && cell.Included && cell.BaseAmount != nil {
+				if row.Kind != "account" && row.Role == "asset" && cell.Included && cell.BaseAmount != nil && !historicalCellHasKnownZero(cell) {
 					value, err := decimal.NewFromString(*cell.BaseAmount)
 					if err != nil {
 						return HistoricalOverviewSeriesResult{}, err
@@ -255,12 +255,7 @@ func (s *Service) HistoricalOverviewSeries(ctx context.Context, from, to string)
 		out.Overview.EstimatedChange = estimatedHistoricalChange(out.Overview.Left, *out.Overview.Right)
 	}
 	out.Overview.Rows = alignHistoricalOverview(leftRows, rightRows, true)
-	out.Overview.Categories = historicalCategoryComparisons(out.Overview)
-	out.Overview.Reconciliation, err = historicalReconciliation(ctx, &batch, out.Overview)
-	if err != nil {
-		return HistoricalOverviewSeriesResult{}, err
-	}
-	if err := ctx.Err(); err != nil {
+	if err := finishHistoricalOverview(ctx, &batch, &out.Overview); err != nil {
 		return HistoricalOverviewSeriesResult{}, err
 	}
 	return out, nil

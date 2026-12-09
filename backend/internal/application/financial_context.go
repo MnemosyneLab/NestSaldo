@@ -166,8 +166,7 @@ func (s *Service) BuildFinancialContext(ctx context.Context, in FinancialContext
 	if err != nil {
 		return FinancialContextResult{}, err
 	}
-	visible := alignHistoricalOverview(side.rows, nil, false)
-	sort.Slice(visible, func(i, j int) bool { return visible[i].Key < visible[j].Key })
+	visible := visibleHistoricalOverviewRows(side.rows, nil)
 	content, err := projectFinancialContext(ctx, in, side, ttl, financialContextRefs(visible, in.Disclosure))
 	if err != nil {
 		return FinancialContextResult{}, err
@@ -343,7 +342,6 @@ func financialContextRefs(rows []HistoricalOverviewRow, disclosure string) map[s
 }
 func projectFinancialContext(ctx context.Context, in FinancialContextRequest, side financialContextSide, ttl time.Duration, refs map[string]string) (FinancialContextContent, error) {
 	portfolio, state, rows, asOf := side.portfolio, side.state, side.rows, side.asOf
-	rows = slices.DeleteFunc(slices.Clone(rows), func(row HistoricalOverviewRow) bool { return refs[row.Key] == "" })
 	content := FinancialContextContent{SchemaVersion: "financial-context/1", CalculationVersion: "valuation-context/1", ResolverPolicy: domain.MarketDataResolverPolicy, Disclosure: in.Disclosure, AsOf: asOf,
 		Scope:    FinancialContextScope{Kind: in.Scope.Kind, AccountRefs: []string{}, InclusionRule: "includeInNetWorth && active; active components only"},
 		Basis:    FinancialContextBasis{BaseCurrency: state.Currency, Valuation: "existing_deterministic_engine", HistoryEvidence: "current_database_state", MetadataBasis: "current", QuoteTTLSeconds: int64(ttl / time.Second)},
@@ -355,9 +353,16 @@ func projectFinancialContext(ctx context.Context, in FinancialContextRequest, si
 	}
 	for _, row := range rows {
 		if row.Kind == "account" {
-			content.Scope.AccountRefs = append(content.Scope.AccountRefs, refs[row.Key])
+			content.Scope.AccountCount++
+			if row.Left.Included {
+				content.Scope.IncludedAccountCount++
+			}
+			if ref := refs[row.Key]; ref != "" {
+				content.Scope.AccountRefs = append(content.Scope.AccountRefs, ref)
+			}
 		}
 	}
+	rows = slices.DeleteFunc(slices.Clone(rows), func(row HistoricalOverviewRow) bool { return refs[row.Key] == "" })
 	evidenceByKey := map[string]FinancialContextEvidence{}
 	rowEvidence := map[string][]string{}
 	for _, row := range rows {
@@ -432,12 +437,7 @@ func projectFinancialContext(ctx context.Context, in FinancialContextRequest, si
 				p.ExclusionReason = c.Status
 			}
 		}
-		if row.Kind == "account" {
-			content.Scope.AccountCount++
-			if c.Included {
-				content.Scope.IncludedAccountCount++
-			}
-		} else if p.CountedLeaf {
+		if p.CountedLeaf {
 			content.Coverage.IncludedComponents++
 			if c.Complete && c.BaseAmount != nil {
 				content.Coverage.ValuedComponents++
