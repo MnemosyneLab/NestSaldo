@@ -207,10 +207,29 @@ struct AccountsScreen: View {
 
     private var searchMatcher: SearchMatcher { SearchMatcher(navigation.query, locale: strings.locale) }
 
+    private var orderedRows: [LedgerAccountRow] {
+        guard let list else { return rows }
+        let byID = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
+        var ordered: [LedgerAccountRow] = []
+        var seen = Set<String>()
+        for group in list.groups {
+            for id in group.accountIds {
+                if let row = byID[id], seen.insert(id).inserted {
+                    ordered.append(row)
+                }
+            }
+        }
+        for row in rows where seen.insert(row.id).inserted {
+            ordered.append(row)
+        }
+        return ordered
+    }
+
     private var visibleRows: [LedgerAccountRow] {
+        let source = orderedRows
         let matcher = searchMatcher
-        guard !matcher.terms.isEmpty else { return rows }
-        return rows.filter { row in
+        guard !matcher.terms.isEmpty else { return source }
+        return source.filter { row in
             let owners = row.ownership.compactMap { ownerName($0.memberId) }
             let words = [row.account.name, row.institutionName, row.groupName,
                          strings.account("type." + row.account.accountType), row.account.defaultCurrency]
