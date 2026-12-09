@@ -972,9 +972,9 @@ final class OverviewUITests: XCTestCase {
         app.buttons["preview-date-time"].click()
         let combinedDay = app.buttons["ledger-calendar-day-2026-03-07"]
         XCTAssertTrue(combinedDay.waitForExistence(timeout: 5), "First combined click must show its calendar")
-        let combinedSecond = app.descendants(matching: .any)["preview-date-time-time-second"]
-        XCTAssertTrue(combinedSecond.waitForExistence(timeout: 5), "First combined click must also show the time editor")
-        XCTAssertEqual(combinedSecond.value as? String, "45")
+        let combinedTime = app.buttons["preview-date-time-time"]
+        XCTAssertTrue(combinedTime.waitForExistence(timeout: 5), "First combined click must also show the time editor")
+        XCTAssertEqual(combinedTime.value as? String, "02:30:45")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(combinedDay.waitForNonExistence(timeout: 5))
     }
@@ -985,13 +985,13 @@ final class OverviewUITests: XCTestCase {
         defer { app.terminate() }
         toggleFixture(app)
 
+        let trigger = app.buttons["preview-time"]
         let dial = "preview-time-dial"
-        let trigger = app.buttons[dial]
         let face = app.descendants(matching: .any)[dial + "-face"].firstMatch
         let apply = app.buttons[dial + "-apply"]
         let secondHeading = app.buttons[dial + "-mode-second"]
         XCTAssertTrue(trigger.waitForExistence(timeout: 5))
-        expectTimeValue(app, "preview-time-second", "58")
+        expectTimeValue(app, "preview-time", "23:59:58")
 
         trigger.click()
         XCTAssertTrue(face.waitForExistence(timeout: 5))
@@ -1015,9 +1015,7 @@ final class OverviewUITests: XCTestCase {
         label(app, dial + "-face", contains: "58")
         apply.click()
         XCTAssertTrue(face.waitForNonExistence(timeout: 5))
-        expectTimeValue(app, "preview-time-hour", "23")
-        expectTimeValue(app, "preview-time-minute", "59")
-        expectTimeValue(app, "preview-time-second", "58")
+        expectTimeValue(app, "preview-time", "23:59:58")
 
         trigger.click()
         XCTAssertTrue(face.waitForExistence(timeout: 5))
@@ -1029,7 +1027,7 @@ final class OverviewUITests: XCTestCase {
         label(app, dial + "-face", contains: "00")
         app.buttons[dial + "-cancel"].click()
         XCTAssertTrue(face.waitForNonExistence(timeout: 5))
-        expectTimeValue(app, "preview-time-second", "58")
+        expectTimeValue(app, "preview-time", "23:59:58")
 
         trigger.click()
         XCTAssertTrue(face.waitForExistence(timeout: 5))
@@ -1040,7 +1038,7 @@ final class OverviewUITests: XCTestCase {
         label(app, dial + "-face", contains: "59")
         apply.click()
         XCTAssertTrue(face.waitForNonExistence(timeout: 5))
-        expectTimeValue(app, "preview-time-second", "59")
+        expectTimeValue(app, "preview-time", "23:59:59")
     }
 
     @MainActor
@@ -1052,8 +1050,8 @@ final class OverviewUITests: XCTestCase {
         let field = app.buttons["preview-date-time"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         let original = try XCTUnwrap(field.value as? String)
+        let trigger = app.buttons["preview-date-time-time"]
         let dial = "preview-date-time-time-dial"
-        let trigger = app.buttons[dial]
         let face = app.descendants(matching: .any)[dial + "-face"].firstMatch
         let apply = app.buttons["preview-date-time-apply"]
         field.click()
@@ -1067,8 +1065,7 @@ final class OverviewUITests: XCTestCase {
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(face.waitForNonExistence(timeout: 5))
         XCTAssertTrue(apply.exists, "Escape from the dial keeps the combined editor open.")
-        expectTimeValue(app, "preview-date-time-time-hour", "02")
-        expectTimeValue(app, "preview-date-time-time-second", "45")
+        expectTimeValue(app, "preview-date-time-time", "02:30:45")
 
         trigger.click()
         XCTAssertTrue(face.waitForExistence(timeout: 5))
@@ -1078,8 +1075,7 @@ final class OverviewUITests: XCTestCase {
         clockPoint(on: face, spoke: 0, count: 60).click()
         app.buttons[dial + "-apply"].click()
         XCTAssertTrue(face.waitForNonExistence(timeout: 5))
-        expectTimeValue(app, "preview-date-time-time-hour", "15")
-        expectTimeValue(app, "preview-date-time-time-second", "00")
+        expectTimeValue(app, "preview-date-time-time", "15:30:00")
         XCTAssertEqual(field.value as? String, original, "The dial applies to the combined draft.")
         apply.click()
         XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
@@ -1553,15 +1549,10 @@ final class OverviewUITests: XCTestCase {
         defer { app.terminate() }
         toggleFixture(app)
 
-        let secondID = "preview-time-second"
-        let second = app.textFields[secondID]
-        XCTAssertTrue(second.waitForExistence(timeout: 5))
-        expectTimeValue(app, secondID, "58")
-
-        // A successful edit proves the seconds field actually acquired keyboard focus.
-        second.click()
-        app.typeKey(.upArrow, modifierFlags: [])
-        expectTimeValue(app, secondID, "59")
+        let timeID = "preview-time"
+        let timeButton = app.buttons[timeID]
+        XCTAssertTrue(timeButton.waitForExistence(timeout: 5))
+        expectTimeValue(app, timeID, "23:59:58")
 
         let date = app.buttons["preview-date"]
         date.click()
@@ -1573,7 +1564,7 @@ final class OverviewUITests: XCTestCase {
         app.typeKey(.return, modifierFlags: [])
         XCTAssertTrue(marchNine.waitForNonExistence(timeout: 5))
         label(app, "preview-date", contains: "2026-03-02")
-        expectTimeValue(app, secondID, "59")
+        expectTimeValue(app, timeID, "23:59:58")
 
         // Reopen from the restored trigger without clicking it.
         app.typeKey(.space, modifierFlags: [])
@@ -1581,10 +1572,6 @@ final class OverviewUITests: XCTestCase {
         XCTAssertTrue(marchTwo.waitForExistence(timeout: 5))
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(marchTwo.waitForNonExistence(timeout: 5))
-
-        second.click()
-        app.typeKey(.upArrow, modifierFlags: [])
-        expectTimeValue(app, secondID, "00")
 
         let range = app.buttons["preview-date-range"]
         range.click()
@@ -1607,7 +1594,7 @@ final class OverviewUITests: XCTestCase {
         XCTAssertTrue(februaryTwentySeven.waitForNonExistence(timeout: 5))
         label(app, "preview-date-range", contains: "2026-02-27")
         label(app, "preview-date-range", contains: "2026-03-01")
-        expectTimeValue(app, secondID, "00")
+        expectTimeValue(app, timeID, "23:59:58")
 
         app.typeKey(.space, modifierFlags: [])
         XCTAssertTrue(februaryTwentySeven.waitForExistence(timeout: 5))
@@ -1619,11 +1606,7 @@ final class OverviewUITests: XCTestCase {
         XCTAssertTrue(februaryTwentySeven.waitForExistence(timeout: 5))
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(februaryTwentySeven.waitForNonExistence(timeout: 5))
-        expectTimeValue(app, secondID, "00")
-
-        second.click()
-        app.typeKey(.upArrow, modifierFlags: [])
-        expectTimeValue(app, secondID, "01")
+        expectTimeValue(app, timeID, "23:59:58")
 
         let dateTime = app.buttons["preview-date-time"]
         let committedTime = try XCTUnwrap(dateTime.value as? String)
@@ -1638,11 +1621,11 @@ final class OverviewUITests: XCTestCase {
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(februaryTwentyEight.waitForNonExistence(timeout: 5))
         XCTAssertEqual(dateTime.value as? String, committedTime)
-        expectTimeValue(app, secondID, "01")
+        expectTimeValue(app, timeID, "23:59:58")
     }
 
     @MainActor
-    func testSimplifiedChineseTimeEditorsKeepSecondsFocus() throws {
+    func testSimplifiedChineseTimeEditorsUseTwelveHourDial() throws {
         let app = try runningApp()
         defer { app.terminate() }
         let appPath = try XCTUnwrap(ProcessInfo.processInfo.environment["NATIVE_OVERVIEW_QA_APP"])
@@ -1672,21 +1655,13 @@ final class OverviewUITests: XCTestCase {
         toggleFixture(app)
         let dateTime = app.buttons["preview-date-time"]
         XCTAssertTrue(dateTime.waitForExistence(timeout: 5))
-        expectTimeValue(app, "preview-time-hour", "11")
-        expectTimeValue(app, "preview-time-minute", "59")
-        expectTimeValue(app, "preview-time-second", "58")
-        label(app, "preview-time-period", contains: "下午")
-        try checkSecondsStayFocused(app, prefix: "preview-time")
+        expectTimeValue(app, "preview-time", "11:59:58 下午")
 
         let savedTimestamp = try XCTUnwrap(dateTime.value as? String)
         dateTime.click()
-        expectTimeValue(app, "preview-date-time-time-hour", "02")
-        expectTimeValue(app, "preview-date-time-time-minute", "30")
-        expectTimeValue(app, "preview-date-time-time-second", "45")
-        label(app, "preview-date-time-time-period", contains: "上午")
-        try checkSecondsStayFocused(app, prefix: "preview-date-time-time")
+        expectTimeValue(app, "preview-date-time-time", "2:30:45 上午")
         app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(app.descendants(matching: .any)["preview-date-time-time-second"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["preview-date-time-time"].waitForNonExistence(timeout: 5))
         XCTAssertEqual(dateTime.value as? String, savedTimestamp)
 
         toggleFixture(app)
@@ -1699,20 +1674,20 @@ final class OverviewUITests: XCTestCase {
                                                          "ledger-post-money_added", moneyInLabel)).firstMatch
         XCTAssertTrue(moneyIn.waitForExistence(timeout: 5))
         moneyIn.click()
-        let second = app.descendants(matching: .any)["ledger-entry-time-second"]
-        XCTAssertTrue(second.waitForExistence(timeout: 8))
-        if !second.isHittable {
-            let form = app.scrollViews.containing(.any, identifier: "ledger-entry-time-second").firstMatch
+        let trigger = app.buttons["ledger-entry-time"]
+        XCTAssertTrue(trigger.waitForExistence(timeout: 8))
+        if !trigger.isHittable {
+            let form = app.scrollViews.containing(.any, identifier: "ledger-entry-time").firstMatch
             XCTAssertTrue(form.exists)
             form.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.7))
                 .scroll(byDeltaX: 0, deltaY: -425)
         }
-        let period = app.descendants(matching: .any)["ledger-entry-time-period"]
-        XCTAssertTrue(period.exists, "The production Ledger time editor must also use 12-hour input")
-        try checkSecondsStayFocused(app, prefix: "ledger-entry-time")
-        let seconds = try XCTUnwrap(second.value as? String)
+        let initialDisplay = try XCTUnwrap(trigger.value as? String)
+        XCTAssertTrue(initialDisplay.contains("上午") || initialDisplay.contains("下午"),
+                      "The production Ledger time editor must also use 12-hour format")
+        let timeToken = try XCTUnwrap(initialDisplay.split(separator: " ").first)
+        let seconds = try XCTUnwrap(timeToken.split(separator: ":").last.map(String.init))
         let dialID = "ledger-entry-time-dial"
-        let trigger = app.buttons[dialID]
         let face = app.descendants(matching: .any)[dialID + "-face"].firstMatch
         trigger.click()
         XCTAssertTrue(face.waitForExistence(timeout: 5))
@@ -1726,12 +1701,12 @@ final class OverviewUITests: XCTestCase {
         label(app, dialID + "-face", contains: "12 上午")
         app.buttons[dialID + "-apply"].click()
         XCTAssertTrue(face.waitForNonExistence(timeout: 5))
-        expectTimeValue(app, "ledger-entry-time-hour", "12")
-        expectTimeValue(app, "ledger-entry-time-second", seconds)
-        label(app, "ledger-entry-time-period", contains: "上午")
+        label(app, "ledger-entry-time", contains: "12:")
+        label(app, "ledger-entry-time", contains: ":" + seconds)
+        label(app, "ledger-entry-time", contains: "上午")
 
         app.buttons["ledger-entry-cancel"].click()
-        XCTAssertTrue(second.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(trigger.waitForNonExistence(timeout: 5))
     }
 
     @MainActor
@@ -1777,7 +1752,7 @@ final class OverviewUITests: XCTestCase {
 
         let date = app.buttons["ledger-entry-date"]
         if !date.isHittable {
-            let form = app.scrollViews.containing(.any, identifier: "ledger-entry-time-second").firstMatch
+            let form = app.scrollViews.containing(.any, identifier: "ledger-entry-time").firstMatch
             XCTAssertTrue(form.exists)
             form.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.7))
                 .scroll(byDeltaX: 0, deltaY: -425)
@@ -1796,16 +1771,10 @@ final class OverviewUITests: XCTestCase {
         label(app, "ledger-entry-date", contains: previousDay)
 
         let prefix = "ledger-entry-time"
-        let second = app.textFields[prefix + "-second"]
-        second.click()
-        second.typeKey("a", modifierFlags: .command)
-        second.typeText("37")
-        expectTimeValue(app, prefix + "-second", "37")
-        let initialHour = try XCTUnwrap(app.textFields[prefix + "-hour"].value as? String)
-        let initialMinute = try XCTUnwrap(app.textFields[prefix + "-minute"].value as? String)
+        let trigger = app.buttons[prefix]
+        let initialTime = try XCTUnwrap(trigger.value as? String)
+        let initialSeconds = try XCTUnwrap(initialTime.split(separator: ":").last.map(String.init))
         let dialID = prefix + "-dial"
-        let trigger = app.buttons[dialID]
-        XCTAssertEqual(trigger.label, "Choose time")
         let face = app.descendants(matching: .any)[dialID + "-face"].firstMatch
         let hourMode = app.descendants(matching: .any)[dialID + "-mode-hour"].firstMatch
 
@@ -1818,9 +1787,7 @@ final class OverviewUITests: XCTestCase {
         label(app, dialID + "-face", contains: "00")
         app.buttons[dialID + "-cancel"].click()
         XCTAssertTrue(face.waitForNonExistence(timeout: 5))
-        expectTimeValue(app, prefix + "-hour", initialHour)
-        expectTimeValue(app, prefix + "-minute", initialMinute)
-        expectTimeValue(app, prefix + "-second", "37")
+        expectTimeValue(app, prefix, initialTime)
 
         app.typeKey(.space, modifierFlags: [])
         XCTAssertTrue(face.waitForExistence(timeout: 5))
@@ -1829,7 +1796,7 @@ final class OverviewUITests: XCTestCase {
         label(app, dialID + "-face", contains: "12")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(face.waitForNonExistence(timeout: 5))
-        expectTimeValue(app, prefix + "-hour", initialHour)
+        expectTimeValue(app, prefix, initialTime)
 
         trigger.click()
         XCTAssertTrue(face.waitForExistence(timeout: 5))
@@ -1838,22 +1805,20 @@ final class OverviewUITests: XCTestCase {
         let dragStart = clockPoint(on: face, spoke: 55, count: 60)
         dragStart.click(forDuration: 0.1, thenDragTo: clockPoint(on: face, spoke: 59, count: 60))
         XCTAssertEqual(face.label, "Second")
-        label(app, dialID + "-face", contains: "37")
+        label(app, dialID + "-face", contains: initialSeconds)
         clockPoint(on: face, spoke: 59, count: 60).click()
         XCTAssertEqual(face.label, "Second")
         label(app, dialID + "-face", contains: "59")
         app.buttons[dialID + "-apply"].click()
         XCTAssertTrue(face.waitForNonExistence(timeout: 5))
-        expectTimeValue(app, prefix + "-hour", "23")
-        expectTimeValue(app, prefix + "-minute", "59")
-        expectTimeValue(app, prefix + "-second", "59")
+        expectTimeValue(app, prefix, "23:59:59")
         label(app, "ledger-entry-date", contains: previousDay)
 
         app.buttons["ledger-entry-preview"].click()
         let expectedTimestamp = previousDay + " 23:59:59"
         label(app, "ledger-entry-review-time", contains: expectedTimestamp)
         app.buttons["ledger-entry-confirm"].click()
-        XCTAssertTrue(second.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(trigger.waitForNonExistence(timeout: 8))
         let details = app.descendants(matching: .any)["ledger-record-details"].firstMatch
         XCTAssertTrue(details.waitForExistence(timeout: 8))
         XCTAssertTrue(details.staticTexts[previousDay].exists)
@@ -1886,15 +1851,15 @@ final class OverviewUITests: XCTestCase {
         XCTAssertTrue(date.waitForExistence(timeout: 5))
         let day = try XCTUnwrap(date.value as? String)
         let prefix = "investment-entry-time"
-        let second = app.textFields[prefix + "-second"]
-        let seconds = try XCTUnwrap(second.value as? String)
-        let trigger = app.buttons[prefix + "-dial"]
+        let trigger = app.buttons[prefix]
         if !trigger.isHittable {
-            let form = app.scrollViews.containing(.any, identifier: prefix + "-second").firstMatch
+            let form = app.scrollViews.containing(.any, identifier: prefix).firstMatch
             XCTAssertTrue(form.exists)
             form.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.7))
                 .scroll(byDeltaX: 0, deltaY: -425)
         }
+        let initialTime = try XCTUnwrap(trigger.value as? String)
+        let seconds = try XCTUnwrap(initialTime.split(separator: ":").last.map(String.init))
         trigger.click()
         let face = app.descendants(matching: .any)[prefix + "-dial-face"].firstMatch
         XCTAssertTrue(face.waitForExistence(timeout: 5))
@@ -1904,9 +1869,7 @@ final class OverviewUITests: XCTestCase {
         label(app, prefix + "-dial-face", contains: seconds)
         app.buttons[prefix + "-dial-apply"].click()
         XCTAssertTrue(face.waitForNonExistence(timeout: 5))
-        expectTimeValue(app, prefix + "-hour", "23")
-        expectTimeValue(app, prefix + "-minute", "59")
-        expectTimeValue(app, prefix + "-second", seconds)
+        expectTimeValue(app, prefix, "23:59:" + seconds)
         XCTAssertEqual(date.value as? String, day)
         app.buttons["investment-entry-cancel"].click()
         XCTAssertTrue(date.waitForNonExistence(timeout: 5))
@@ -2241,23 +2204,6 @@ final class OverviewUITests: XCTestCase {
         let expected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: field)
         XCTAssertEqual(XCTWaiter.wait(for: [expected], timeout: 5), .completed,
                        "\(identifier) should be \(value), got \(String(describing: field.value))", file: file, line: line)
-    }
-
-    @MainActor
-    private func checkSecondsStayFocused(_ app: XCUIApplication, prefix: String) throws {
-        let fields = app.descendants(matching: .any)
-        let hour = try XCTUnwrap(fields[prefix + "-hour"].value as? String)
-        let minute = try XCTUnwrap(fields[prefix + "-minute"].value as? String)
-        let second = fields[prefix + "-second"]
-        let displayed = try XCTUnwrap(second.value as? String)
-        let initial = try XCTUnwrap(Int(displayed))
-        second.click()
-        for count in 1...2 {
-            app.typeKey(.upArrow, modifierFlags: [])
-            expectTimeValue(app, prefix + "-second", String(format: "%02d", (initial + count) % 60))
-            expectTimeValue(app, prefix + "-hour", hour)
-            expectTimeValue(app, prefix + "-minute", minute)
-        }
     }
 
     @MainActor

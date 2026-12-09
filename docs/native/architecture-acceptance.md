@@ -62,7 +62,7 @@ Seed a fresh complete fixture as described in [Native overview QA](qa.md#native-
 scripts/tests/test-native-overview "$qa_run" "$PWD/.build/native-overview" date-time
 ```
 
-The date-time scope launches Ledger Activity to test Money In and the transaction date filter. Verify 12-hour and 24-hour settings on the same synthetic fixture. Use the dial, keyboard and seconds segment, then confirm the preview timestamp. Open Ledger Activity → Filters → Date. Set different start and end years and months, then choose dates and check the range highlight. Drag through 600 pt with the editor open, switch compact endpoints, widen again, and expect both calendars and typed dates to retain their state. Press Escape and verify the applied chip is unchanged. Apply the date draft, verify the outer filter is still pending, then apply the filter and verify the chip matches both dates.
+The date-time scope launches Ledger Activity to test Money In and the transaction date filter. Verify 12-hour and 24-hour settings on the same synthetic fixture. Use the dial and keyboard navigation, including seconds, then confirm the preview timestamp. Open Ledger Activity → Filters → Date. Set different start and end years and months, then choose dates and check the range highlight. Drag through 600 pt with the editor open, switch compact endpoints, widen again, and expect both calendars and typed dates to retain their state. Press Escape and verify the applied chip is unchanged. Apply the date draft, verify the outer filter is still pending, then apply the filter and verify the chip matches both dates.
 
 ## Searchable picker audit
 
