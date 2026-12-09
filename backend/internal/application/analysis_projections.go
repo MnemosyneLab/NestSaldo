@@ -929,7 +929,7 @@ func periodBeginning(result domain.PeriodAnalysisResult) (decimal.Decimal, bool)
 			continue
 		}
 		if day.Status == domain.CompletenessUnavailable || day.BeginningValue.Currency() == "" {
-			return decimal.Zero, false
+			continue
 		}
 		amount = amount.Add(day.BeginningValue.Amount())
 		has = true
@@ -945,7 +945,7 @@ func periodEnding(result domain.PeriodAnalysisResult) (decimal.Decimal, bool) {
 			continue
 		}
 		if day.Status == domain.CompletenessUnavailable || (day.EndingValue.Currency() == "" && day.BeginningValue.Currency() == "") {
-			return decimal.Zero, false
+			continue
 		}
 		value := day.EndingValue.Amount()
 		if day.EndingValue.Currency() == "" {

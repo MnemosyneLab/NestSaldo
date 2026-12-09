@@ -424,10 +424,6 @@ struct AssetChangesScreen: View {
                     Label(strings.asset("forcedBase", context.baseCurrency), systemImage: "arrow.left.arrow.right")
                         .font(.callout).foregroundStyle(.secondary)
                 }
-                if report.status != "ok" {
-                    Label(strings.asset("coverageMissingHint"), systemImage: "info.circle")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
                 if report.residualIssueCount > 0 {
                     Label(strings.asset("residualCount", strings.count(report.residualIssueCount)), systemImage: "exclamationmark.circle")
                         .font(.callout).foregroundStyle(.secondary)

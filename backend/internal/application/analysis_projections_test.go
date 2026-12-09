@@ -998,7 +998,7 @@ func TestAssetLevelChangeSeparatesAssetsAndLiabilitiesAndRejectsMissingBoundary(
 	}
 }
 
-func TestIncompleteBoundaryDoesNotBecomePartialNetWorth(t *testing.T) {
+func TestIncompleteBoundaryRetainsAvailableNetWorth(t *testing.T) {
 	t.Parallel()
 	query := domain.AnalysisQuery{From: "2026-09-18", To: "2026-09-19"}
 	known := analysisTestDay(t, query.To, domain.NewAccountID(), "33711.56", nil)
@@ -1006,12 +1006,15 @@ func TestIncompleteBoundaryDoesNotBecomePartialNetWorth(t *testing.T) {
 	missing := domain.ComponentDay{Date: query.To, Status: domain.CompletenessPartial}
 	result := domain.PeriodAnalysisResult{Query: query, Days: []domain.ComponentDay{known, missing}}
 	summary := foldAssetChange(result, "").Summary
-	if summary.EndingValue != nil || summary.Change != nil || summary.ChangeRate != nil {
-		t.Fatalf("incomplete holdings exposed as net worth: %+v", summary)
+	if summary.EndingValue == nil || summary.EndingValue.Amount().String() != "33711.56" {
+		t.Fatalf("available ending value = %+v, want 33711.56", summary.EndingValue)
+	}
+	if summary.ChangeRate != nil || summary.ChangeRateMissingReason != "incomplete" {
+		t.Fatalf("incomplete rate = %+v, want nil/incomplete", summary)
 	}
 	result.Query.From = query.To
 	summary = foldAssetChange(result, "").Summary
-	if summary.BeginningValue != nil {
-		t.Fatal("incomplete opening value exposed as total")
+	if summary.BeginningValue == nil || summary.BeginningValue.Amount().String() != "33711.56" {
+		t.Fatalf("available beginning value = %+v, want 33711.56", summary.BeginningValue)
 	}
 }
