@@ -73,9 +73,8 @@ struct ChartPanel<Plot: View>: View {
                 if let headerControls {
                     ChartHeader(title: title, subtitle: subtitle) { headerControls }
                 } else {
-                    HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                        Spacer(minLength: 8)
                         if let subtitle {
                             Text(subtitle).font(.caption).foregroundStyle(.secondary)
                         }
@@ -123,15 +122,16 @@ struct FinancialChartDataTable: View {
         let quality = strings.catalog("catalog.charts.quality")
         let label = ChartColumnDescriptor<FinancialChartRow>(.init(item, text: { $0.label }))
         let measure = ChartColumnDescriptor<FinancialChartRow>(
-            .init(value, numeric: true, identifierPrefix: "chart-value-", cell: { row in
+            .init(value, numeric: true, financial: true, identifierPrefix: "chart-value-", cell: { row in
                 .init(row.hoverValue(strings, style: amountStyle(row)), help: row.exactDisplayValue,
                       tone: colorBySign(row) ? MoneyText.changeTone(for: row.percentage ?? row.amount?.amount) : nil)
             }), export: { $0.exactDisplayValue ?? $0.hoverValue(strings) })
+        let showsQuality = rows.contains { $0.state != .verified }
         let columns = [label, measure] + dataColumns.map { column in
             .init(.init(column.title, numeric: true, wideOnly: true, text: {
                 column.values[$0.id] ?? strings.text(.notAvailableMark)
             }), export: { column.values[$0.id] ?? "" })
-        } + [.init(.init(quality, text: { $0.qualityText(strings) }))]
+        } + (showsQuality ? [.init(.init(quality, text: { $0.qualityText(strings) }))] : [])
 
         LedgerDataTable(rows: rows, columns: columns.map(\.tableColumn), selection: selection,
                         accessibilityID: "chart-data-table", rowIdentifier: { "chart-row-" + $0.id },
@@ -162,7 +162,8 @@ extension FinancialChartRow {
     }
 
     func hoverDetail(_ strings: AppLocalization) -> ChartHoverDetail {
-        .init(id: id, title: label, lines: [hoverValue(strings), qualityText(strings)])
+        let lines = state == .verified ? [hoverValue(strings)] : [hoverValue(strings), qualityText(strings)]
+        return .init(id: id, title: label, lines: lines)
     }
 }
 
@@ -170,15 +171,20 @@ extension View {
     func chartDataCopy(_ strings: AppLocalization, canCopy: @escaping () -> Bool = { true },
                        rows: @escaping () -> [[String]]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            self
-            Button(strings.catalog("catalog.charts.copyData")) {
-                guard canCopy() else { return }
-                let text = ChartDataExport.tabSeparated(rows())
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text, forType: .string)
+            HStack {
+                Spacer(minLength: 0)
+                Button {
+                    guard canCopy() else { return }
+                    let text = ChartDataExport.tabSeparated(rows())
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                } label: {
+                    Label(strings.catalog("catalog.charts.copyData"), systemImage: "document.on.document")
+                }
+                .controlSize(.small)
+                .accessibilityIdentifier("chart-copy-data")
             }
-            .controlSize(.small)
-            .accessibilityIdentifier("chart-copy-data")
+            self
         }
     }
 
@@ -253,20 +259,22 @@ private struct ChartHoverCard: ViewModifier {
                 if let hover {
                     let size = geometry.size
                     let point = hover.location
-                    let width = min(218, max(0, size.width - 8))
+                    let maxCardWidth = min(252, max(0, size.width - 8))
+                    let estimated = cardSize == .zero ? CGSize(width: min(176, maxCardWidth), height: 54) : cardSize
+                    let width = min(estimated.width, maxCardWidth)
                     let gap: CGFloat = 13
                     let right = point.x + gap
                     let left = point.x - gap - width
                     let x = right + width <= size.width - 4 ? right : max(4, left)
                     let sideFits = right + width <= size.width - 4 || left >= 4
                     let below = point.y + gap
-                    let above = point.y - gap - cardSize.height
-                    let y = if below + cardSize.height <= size.height - 4 {
+                    let above = point.y - gap - estimated.height
+                    let y = if below + estimated.height <= size.height - 4 {
                         below
                     } else if above >= 4 {
                         above
                     } else if sideFits {
-                        min(max(4, point.y - 14), max(4, size.height - cardSize.height - 4))
+                        min(max(4, point.y - 14), max(4, size.height - estimated.height - 4))
                     } else {
                         max(4, above)
                     }
@@ -276,7 +284,7 @@ private struct ChartHoverCard: ViewModifier {
                             .foregroundStyle(.secondary)
                         ForEach(Array(hover.detail.lines.enumerated()), id: \.offset) { index, line in
                             Text(verbatim: line)
-                                .font(index == 0 ? .callout.weight(.medium) : .caption)
+                                .font(index == 0 ? .financialAmount(size: 14, weight: .semibold) : .caption)
                                 .foregroundStyle(index == 0 ? .primary : .secondary)
                                 .monospacedDigit()
                         }
@@ -284,8 +292,8 @@ private struct ChartHoverCard: ViewModifier {
                     .lineLimit(2)
                     .padding(.horizontal, 11)
                     .padding(.vertical, 8)
-                    .frame(width: width, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minWidth: min(136, maxCardWidth), maxWidth: maxCardWidth, alignment: .leading)
+                    .fixedSize(horizontal: true, vertical: true)
                     .background(reduceTransparency ? AnyShapeStyle(Color(nsColor: .controlBackgroundColor)) : AnyShapeStyle(.regularMaterial),
                                 in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay {
@@ -295,6 +303,7 @@ private struct ChartHoverCard: ViewModifier {
                     .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { cardSize = $0 }
                     .offset(x: x, y: y)
+                    .transition(.opacity)
                 }
             }
             .allowsHitTesting(false)

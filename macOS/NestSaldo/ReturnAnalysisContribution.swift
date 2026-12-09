@@ -159,15 +159,19 @@ struct ReturnAnalysisContribution: View {
         let orderedRanks = rankedRows(rows.filter(directionMatches))
         let ranked = orderedRanks.prefix(selection.limit == 0 ? orderedRanks.count : selection.limit)
         let table = rows.filter(searchMatches)
-        let scale = ranked.compactMap { $0.amount.flatMap { Double($0.amount) } }
-            .filter(\.isFinite).map(abs).max() ?? 0
+        let amounts = ranked.compactMap { $0.amount.flatMap { Double($0.amount) } }.filter(\.isFinite)
+        let scale = amounts.map(abs).max() ?? 0
+        let barAnchoring: ContributionBar.Anchor = if amounts.allSatisfy({ $0 >= 0 }) {
+            .leading
+        } else if amounts.allSatisfy({ $0 <= 0 }) {
+            .trailing
+        } else {
+            .center
+        }
 
         if selection.returnType == "realized" && query.memberId != nil {
             Label(strings.performance("realizedMemberUnavailable"), systemImage: "exclamationmark.circle")
                 .font(.callout).foregroundStyle(.secondary)
-        }
-        if result.valuationForced != nil {
-            Text(strings.performance("forcedValuation")).font(.caption).foregroundStyle(.secondary)
         }
         SectionPanel(style: .inset) {
             ViewThatFits(in: .horizontal) {
@@ -186,7 +190,7 @@ struct ReturnAnalysisContribution: View {
         if !ranked.isEmpty {
             VStack(spacing: 5) {
                 ForEach(ranked) { row in
-                    rankingRow(row, scale: scale)
+                    rankingRow(row, scale: scale, anchor: barAnchoring)
                 }
             }
             .accessibilityIdentifier("return-contribution-ranking")
@@ -220,16 +224,16 @@ struct ReturnAnalysisContribution: View {
             HStack(spacing: 12) {
                 HStack(spacing: 4) {
                     Text(strings.performance("direction.positive"))
-                    strings.signedChangeAmount(positive)
+                    strings.signedChangeAmount(positive, font: .financialAmount(.caption))
                 }
                 HStack(spacing: 4) {
                     Text(strings.performance("direction.negative"))
-                    strings.signedChangeAmount(negative)
+                    strings.signedChangeAmount(negative, font: .financialAmount(.caption))
                 }
             }
-            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            .font(.caption).foregroundStyle(.secondary)
         }
-        if selection.returnType == "total_return" {
+        if selection.returnType == "total_return", result.ratedDays < result.totalDays {
             Text(strings.performanceCoverage(result.ratedDays, result.totalDays))
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -260,12 +264,12 @@ struct ReturnAnalysisContribution: View {
         }
     }
 
-    private func rankingRow(_ row: ReturnAnalysisContributionRow, scale: Double) -> some View {
+    private func rankingRow(_ row: ReturnAnalysisContributionRow, scale: Double, anchor: ContributionBar.Anchor) -> some View {
         Button { open(row) } label: {
             VStack(alignment: .leading, spacing: 5) {
                 rankingValues(row)
                 if let amount = row.amount, let number = Double(amount.amount), number.isFinite && scale > 0 {
-                    ContributionBar(value: number, scale: scale)
+                    ContributionBar(value: number, scale: scale, anchor: anchor)
                         .accessibilityHidden(true)
                 }
             }
@@ -281,7 +285,11 @@ struct ReturnAnalysisContribution: View {
 
     private func rankingValues(_ row: ReturnAnalysisContributionRow) -> some View {
         let label = contributionName(row.key, label: row.label, group: selection.groupBy, catalog: catalog, strings: strings)
-        return HStack(alignment: .firstTextBaseline, spacing: 7) {
+        let artwork = rowArtwork(row)
+        return HStack(alignment: .center, spacing: 8) {
+            if let artwork {
+                EntityIcon(artwork: artwork, size: selection.groupBy == "currency" ? 20 : 24)
+            }
             Text(label).lineLimit(2).help(label)
             Spacer(minLength: 7)
             VStack(alignment: .trailing, spacing: 3) {
@@ -293,10 +301,31 @@ struct ReturnAnalysisContribution: View {
                         .help(row.rate ?? strings.performanceRateReason(row.rateMissingReason, rated: row.ratedDays, total: row.totalDays))
                 }
             }
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+            Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
+    }
+
+    private func rowArtwork(_ row: ReturnAnalysisContributionRow) -> EntityIcon.Artwork? {
+        switch selection.groupBy {
+        case "asset_class":
+            return DirectoryIcons.assetClassArtwork(row.key)
+        case "currency":
+            return DirectoryIcons.currencyArtwork(row.key)
+        case "account":
+            if let type = catalog.accounts.first(where: { $0.id == row.key })?.type {
+                return DirectoryIcons.accountArtwork("", type: type, usesTypeIcon: true)
+            }
+            return .symbol("building.columns")
+        case "instrument":
+            if let type = catalog.instruments.first(where: { $0.id == row.key })?.type {
+                return DirectoryIcons.instrumentTypeArtwork(type)
+            }
+            return .symbol("chart.line.uptrend.xyaxis")
+        default:
+            return nil
+        }
     }
 
     private func contributionTable(_ rows: [ReturnAnalysisContributionRow]) -> some View {
@@ -320,6 +349,18 @@ struct ReturnAnalysisContribution: View {
         return LedgerDataTable(rows: rows, columns: columns, selection: selected,
                                accessibilityID: "return-contribution-data",
                                rowIdentifier: { "return-contribution-table-" + $0.id }, openRow: open)
+        .chartDataCopy(strings) {
+            let header = columns.map(\.title)
+            let body = rows.map { row in
+                let label = contributionName(row.key, label: row.label, group: selection.groupBy, catalog: catalog, strings: strings)
+                let amount = row.amount?.exactDescription ?? strings.text(.unavailable)
+                if selection.returnType == "total_return" {
+                    return [label, amount, row.rate ?? strings.text(.unavailable)]
+                }
+                return [label, amount]
+            }
+            return [header] + body
+        }
     }
 
     private func rankedRows(_ rows: [ReturnAnalysisContributionRow]) -> [ReturnAnalysisContributionRow] {
@@ -372,18 +413,32 @@ struct ReturnAnalysisContribution: View {
 }
 
 private struct ContributionBar: View {
+    enum Anchor { case leading, center, trailing }
+
     let value, scale: Double
+    var anchor: Anchor = .center
     @Environment(\.themePalette) private var palette
 
     var body: some View {
         GeometryReader { geometry in
-            let half = geometry.size.width / 2
-            let width = CGFloat(abs(value) / scale) * half
+            let totalWidth = geometry.size.width
             let tone: ProductTone = value < 0 ? .loss : value == 0 ? .neutral : .success
+            let zeroX: CGFloat = switch anchor {
+            case .leading: 0
+            case .center: totalWidth / 2
+            case .trailing: totalWidth
+            }
+            let maxExtent = anchor == .center ? totalWidth / 2 : totalWidth
+            let width = max(2, CGFloat(abs(value) / scale) * maxExtent)
+            let barX = value < 0 ? max(0, zeroX - width) : min(totalWidth - width, zeroX)
             ZStack(alignment: .leading) {
-                Rectangle().fill(.secondary.opacity(0.4)).frame(width: 1, height: 10).offset(x: half)
-                Capsule().fill(palette.textTone(tone)).frame(width: max(2, width), height: 5)
-                    .offset(x: value < 0 ? half - width : half)
+                if anchor == .center {
+                    Rectangle().fill(.secondary.opacity(0.35)).frame(width: 1, height: 10).offset(x: zeroX)
+                } else {
+                    Capsule().fill(.quaternary.opacity(0.6)).frame(width: totalWidth, height: 5)
+                }
+                Capsule().fill(palette.textTone(tone)).frame(width: width, height: 5)
+                    .offset(x: barX)
             }
         }
         .frame(height: 10)
@@ -428,14 +483,12 @@ private struct ReturnContributionInspector: View {
             }
             if let detail, !detail.historyHint.from.isEmpty, !detail.historyHint.to.isEmpty {
                 Divider().opacity(0.6)
-                VStack(alignment: .leading, spacing: 5) {
-                    if query.assetClass != nil || query.currency != nil || query.memberId != nil || group == "currency" || group == "asset_class" {
-                        Text(strings.performance("relatedLedgerWarning")).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Button(strings.performance("relatedLedger")) { openLedger(detail.historyHint) }
-                        .accessibilityIdentifier("return-contribution-open-ledger")
-                }
-                .padding(16)
+                let warning = (query.assetClass != nil || query.currency != nil || query.memberId != nil || group == "currency" || group == "asset_class")
+                    ? strings.performance("relatedLedgerWarning") : ""
+                Button(strings.performance("relatedLedger")) { openLedger(detail.historyHint) }
+                    .help(warning)
+                    .accessibilityIdentifier("return-contribution-open-ledger")
+                    .padding(16)
             }
         }
         .frame(minWidth: 345, idealWidth: 515, maxWidth: 565,
@@ -447,14 +500,33 @@ private struct ReturnContributionInspector: View {
 
     private func display(_ item: ReturnAnalysisContributionItem) -> some View {
         Group {
-            LabeledContent(strings.performance("returnAmount")) { strings.signedChangeAmount(item.amount) }
-            if type == "total_return" {
-                LabeledContent(strings.performance("returnRate")) {
-                    Text(strings.performanceRate(item.rate)).financialValueTone(MoneyText.changeTone(for: item.rate))
+            HStack(alignment: .top, spacing: 10) {
+                SectionPanel(style: .inset, fillHeight: true) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(strings.performance("returnAmount"))
+                            .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        strings.signedChangeAmount(item.amount, font: .financialAmount(.title3))
+                    }
                 }
-                .help(item.rate ?? strings.text(.unavailable))
-                Text(strings.performanceCoverage(item.ratedDays, item.totalDays))
-                    .font(.caption).foregroundStyle(.secondary)
+                if type == "total_return" {
+                    SectionPanel(style: .inset, fillHeight: true) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(strings.performance("returnRate"))
+                                .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                            Text(strings.performanceRate(item.rate))
+                                .font(.financialAmount(.title3))
+                                .financialValueTone(MoneyText.changeTone(for: item.rate))
+                                .help(item.rate ?? strings.text(.unavailable))
+                        }
+                    }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            if type == "total_return" {
+                if item.ratedDays < item.totalDays {
+                    Text(strings.performanceCoverage(item.ratedDays, item.totalDays))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 if item.rate == nil {
                     Text(strings.performanceRateReason(item.rateMissingReason, rated: item.ratedDays, total: item.totalDays))
                         .font(.caption).foregroundStyle(.secondary)

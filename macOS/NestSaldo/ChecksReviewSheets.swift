@@ -54,6 +54,7 @@ struct ReviewIgnoreSheet: View {
     let changed: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @AccessibilityFocusState private var issueFocused: Bool
     @State private var mode = "7"
     @State private var options: AccountFormContext?
     @State private var day: Date?
@@ -63,31 +64,42 @@ struct ReviewIgnoreSheet: View {
     @State private var issue: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(strings.review("ignore")).font(.title2.weight(.semibold))
-            Text(item.displayName)
-            Picker(strings.review("handling"), selection: $mode) {
-                Text(strings.review("ignoreDays", "7")).tag("7")
-                Text(strings.review("ignoreDays", "30")).tag("30")
-                Text(strings.review("ignoreUntil")).tag("date")
-                Text(strings.review("ignorePermanent")).tag("permanent")
-            }
-            .accessibilityIdentifier("review-ignore-mode")
-            if mode == "date" {
-                if let calendar = options?.calendar, let today = options.flatMap({ calendar.day($0.today) }),
-                   let minimum = calendar.calendar.date(byAdding: .day, value: 1, to: today) {
-                    LedgerDateField(title: strings.review("resumeOn"), selection: $day, dates: calendar,
-                                    strings: strings, clock: { today }, accessibilityID: "review-ignore-date",
-                                    lowerBound: minimum)
-                    Text(strings.review("ignoreUntilDateHelp", calendar.calendar.timeZone.identifier)).font(.caption)
-                } else {
-                    ProgressView().controlSize(.small)
+        EditorSheet(title: strings.review("ignore"), issueField: issue != nil ? "issue" : nil,
+                    busy: working, dismissLocked: working, preferredWidth: 420, scrollHeight: 260) {
+            ResponsiveFormRows {
+                VStack(alignment: .leading, spacing: 11) {
+                    Text(item.displayName).font(.headline)
+                    FormPickerRow(title: strings.review("handling"), selection: $mode,
+                                  options: ["7", "30", "date", "permanent"],
+                                  accessibilityID: "review-ignore-mode") {
+                        switch $0 {
+                        case "7", "30": strings.review("ignoreDays", $0)
+                        case "date": strings.review("ignoreUntil")
+                        default: strings.review("ignorePermanent")
+                        }
+                    }
+                    if mode == "date" {
+                        if let calendar = options?.calendar, let today = options.flatMap({ calendar.day($0.today) }),
+                           let minimum = calendar.calendar.date(byAdding: .day, value: 1, to: today) {
+                            LedgerDateField(title: strings.review("resumeOn"), selection: $day, dates: calendar,
+                                            strings: strings, clock: { today }, accessibilityID: "review-ignore-date",
+                                            lowerBound: minimum)
+                        } else {
+                            ProgressView().controlSize(.small)
+                        }
+                    }
                 }
             }
-            if let issue { Label(issue, systemImage: "exclamationmark.circle").font(.callout) }
+            .padding(.vertical, 3)
+        } banner: {
+            if let issue {
+                FormIssueBanner(message: issue, id: "review-ignore-error", focus: $issueFocused)
+            }
+        } footer: {
             HStack {
                 Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
+                if working { ProgressView().controlSize(.small) }
                 Button(strings.review("ignore")) {
                     if mode == "permanent" && request == nil { permanent = true } else { submit() }
                 }
@@ -95,10 +107,8 @@ struct ReviewIgnoreSheet: View {
                 .disabled(mode == "date" && day == nil)
                 .accessibilityIdentifier("review-ignore-submit")
             }
+            .disabled(working)
         }
-        .disabled(working)
-        .padding(20).frame(width: 360)
-        .interactiveDismissDisabled(working)
         .onChange(of: mode) { request = nil }
         .onChange(of: day) { request = nil }
         .task {
@@ -149,8 +159,19 @@ struct ReviewEvidenceSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.title2.weight(.semibold))
-            Text(strings.review(historical ? "historical" : "dailyEvidence")).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(title).font(.title2.weight(.semibold))
+                Spacer(minLength: 6)
+                if historical {
+                    GlassSegmentedPicker(title: strings.review("historical"), selection: $showEvents,
+                                         options: [false, true], accessibilityID: "review-evidence-mode") {
+                        strings.review($0 ? "historyEvents" : "dailyEvidence")
+                    }
+                }
+            }
+            if !historical {
+                Text(strings.review("dailyEvidence")).foregroundStyle(.secondary)
+            }
             Group {
                 if showEvents {
                     ChecksReadPanel(read: events, strings: strings, retry: { version += 1 }) { page in
@@ -159,6 +180,7 @@ struct ReviewEvidenceSheet: View {
                         }
                         if eventCursors.count > 1 || page.nextCursor != nil {
                             ChecksPager(strings: strings, previous: eventCursors.count > 1, next: page.nextCursor != nil,
+                                        pageNumber: eventCursors.count,
                                         moveBack: { eventCursors.removeLast() },
                                         moveForward: { if let cursor = page.nextCursor { eventCursors.append(cursor) } })
                         }
@@ -180,6 +202,7 @@ struct ReviewEvidenceSheet: View {
                         }
                         if cursors.count > 1 || page.nextCursor != nil {
                             ChecksPager(strings: strings, previous: cursors.count > 1, next: page.nextCursor != nil,
+                                        pageNumber: cursors.count,
                                         moveBack: { cursors.removeLast() },
                                         moveForward: { if let cursor = page.nextCursor { cursors.append(cursor) } })
                         }
@@ -189,9 +212,8 @@ struct ReviewEvidenceSheet: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             Divider().opacity(0.6)
             HStack {
-                if historical { Toggle(strings.review("historyEvents"), isOn: $showEvents) }
                 Spacer()
-                Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(strings.catalog("catalog.ledger.done")) { dismiss() }.keyboardShortcut(.cancelAction)
             }
         }
         .padding(20).frame(minWidth: 350, idealWidth: 500, minHeight: 390, idealHeight: 550, alignment: .topLeading)
@@ -242,6 +264,8 @@ struct ReviewManagementSheet: View {
     @State private var editing: EditRoute?
     @State private var confirm: RuleCommand?
     @State private var seen: ReviewEpisodeHistoryPage.Item?
+    @State private var actionBusyID: String?
+    @State private var actionIssue: String?
 
     private struct EditRoute: Identifiable {
         var rule: ReviewRule?
@@ -269,10 +293,17 @@ struct ReviewManagementSheet: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            if let actionIssue {
+                Label(actionIssue, systemImage: "exclamationmark.circle")
+                    .font(.callout)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Divider().opacity(0.6)
             HStack {
+                if actionBusyID != nil { ProgressView().controlSize(.small) }
                 Spacer()
-                Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(strings.catalog("catalog.ledger.done")) { dismiss() }.keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("review-management-close")
             }
         }
@@ -324,11 +355,11 @@ struct ReviewManagementSheet: View {
         HStack {
             Button(strings.review("editRule")) { editing = .init(rule: rule) }
             Button(strings.review(rule.enabled ? "pause" : "enable")) {
-                confirm = .init(request: .init(ruleId: rule.id, expectedRevision: rule.rowRevision),
-                                title: strings.review(rule.enabled ? "pause" : "enable"), message: rule.name,
-                                operation: "update",
-                                save: .init(ruleId: rule.id, name: rule.name, severity: rule.severity,
-                                            expectedRevision: rule.rowRevision, enabled: !rule.enabled, spec: rule.spec))
+                let save = ReviewClient.RuleSave(ruleId: rule.id, name: rule.name, severity: rule.severity,
+                                                 expectedRevision: rule.rowRevision, enabled: !rule.enabled, spec: rule.spec)
+                performDirectAction(id: rule.id) {
+                    let _: ReviewRule = try await ReviewClient.send(paths, "update", save)
+                }
             }
             Button(strings.review("archive")) {
                 confirm = .init(request: .init(ruleId: rule.id, expectedRevision: rule.rowRevision),
@@ -337,7 +368,7 @@ struct ReviewManagementSheet: View {
             }
         }
         .controlSize(.small)
-        .disabled(!rules.isReady)
+        .disabled(!rules.isReady || actionBusyID != nil)
     }
 
     private var ignoredList: some View {
@@ -351,15 +382,33 @@ struct ReviewManagementSheet: View {
                         Text(item.mode == "permanent" ? strings.review("ignorePermanent")
                              : strings.review("suppressedUntil", strings.civilDate(item.untilOn)))
                         Button(strings.review("resume")) {
-                            confirm = .init(request: .init(suppressionId: item.id, expectedRevision: item.revision),
-                                            title: strings.review("resume"), message: name, operation: "clear")
+                            let command = ReviewClient.Revision(suppressionId: item.id, expectedRevision: item.revision)
+                            performDirectAction(id: item.id) {
+                                let _: ReviewClient.Result = try await ReviewClient.send(paths, "clear", command)
+                            }
                         }
                         .controlSize(.small)
-                        .disabled(!suppressed.isReady)
+                        .disabled(!suppressed.isReady || actionBusyID != nil)
                     }
                 }
             }
             pager(rows.count == 25 ? rows.last?.id : nil)
+        }
+    }
+
+    private func performDirectAction(id: String, _ work: @escaping () async throws -> Void) {
+        guard actionBusyID == nil else { return }
+        actionBusyID = id
+        actionIssue = nil
+        Task {
+            defer { actionBusyID = nil }
+            do {
+                try await work()
+                refresh()
+            } catch {
+                actionIssue = AccountService.error(error, strings: strings)
+                if AccountService.canReviewAgain(error) { refresh() }
+            }
         }
     }
 
@@ -412,8 +461,10 @@ struct ReviewManagementSheet: View {
                     }
                     pager(page.nextCursor)
                 }
-            } else if !rules.isReady {
+            } else if case .failed = rules {
                 Button(strings.text(.retry)) { version += 1 }
+            } else if case .loading = rules {
+                ProgressView().controlSize(.small)
             }
         }
     }
@@ -423,6 +474,7 @@ struct ReviewManagementSheet: View {
     }
     private func pager(_ next: String?) -> some View {
         ChecksPager(strings: strings, previous: cursors.count > 1, next: next != nil,
+                    pageNumber: cursors.count,
                     moveBack: { cursors.removeLast() }, moveForward: { if let next { cursors.append(next) } })
     }
     private func refresh() {

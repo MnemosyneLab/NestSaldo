@@ -26,14 +26,15 @@ struct SettingsMCPView: View {
     private func t(_ key: String) -> String { strings.catalog("catalog.mcp." + key) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            PageHeader(title: t("title"), subtitle: t("description")) {}
+        VStack(alignment: .leading, spacing: 14) {
+            Text(t("description"))
+                .font(.callout)
+                .foregroundStyle(.secondary)
             if statusFailed {
                 Label(t("loadFailed"), systemImage: "exclamationmark.triangle")
                 Button(strings.text(.retry)) { generation += 1 }
             } else if let status {
-                authorizationPanel(status)
-                servicePanel(status)
+                serviceAndAuthorizationPanel(status)
                 configurationPanel(status)
                 if let actionError {
                     Text(t(actionError)).foregroundStyle(.red).accessibilityIdentifier("mcp-action-error")
@@ -61,47 +62,75 @@ struct SettingsMCPView: View {
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
             } while !Task.isCancelled
         }
-        .alert(item: $confirmedAction) { confirmation in
+        .alert(alertTitle, isPresented: Binding(get: { confirmedAction != nil }, set: { if !$0 { confirmedAction = nil } }),
+               presenting: confirmedAction) { confirmation in
+            Button(t("cancel"), role: .cancel) { confirmedAction = nil }
             switch confirmation {
             case .write:
-                Alert(title: Text(t("allowWrite")), message: Text(t("writeConfirmation")),
-                      primaryButton: .default(Text(t("allowWrite"))) { manage(.permission(.readWrite)) },
-                      secondaryButton: .cancel(Text(t("cancel"))))
+                Button(t("allowWrite")) { manage(.permission(.readWrite)) }
             case .revoke:
-                Alert(title: Text(t("revoke")), message: Text(t("revokeHelp")),
-                      primaryButton: .destructive(Text(t("revoke"))) { manage(.revoke) },
-                      secondaryButton: .cancel(Text(t("cancel"))))
+                Button(t("revoke"), role: .destructive) { manage(.revoke) }
             case .regenerate:
-                Alert(title: Text(t("regenerate")), message: Text(t("regenerateHelp")),
-                      primaryButton: .destructive(Text(t("regenerate"))) {
-                          if let status { manage(.issue(status.mode)) }
-                      }, secondaryButton: .cancel(Text(t("cancel"))))
+                Button(t("regenerate"), role: .destructive) {
+                    if let status { manage(.issue(status.mode)) }
+                }
+            }
+        } message: { confirmation in
+            switch confirmation {
+            case .write: Text(t("writeConfirmation"))
+            case .revoke: Text(t("revokeHelp"))
+            case .regenerate: Text(t("regenerateHelp"))
             }
         }
     }
 
-    private struct PollKey: Equatable {
-        let generation: Int
-        let foreground: Bool
+    private var alertTitle: String {
+        switch confirmedAction {
+        case .write: t("allowWrite")
+        case .revoke: t("revoke")
+        case .regenerate: t("regenerate")
+        case nil: ""
+        }
     }
 
-    private func authorizationPanel(_ status: ExternalMCPStatus) -> some View {
+    private func serviceAndAuthorizationPanel(_ status: ExternalMCPStatus) -> some View {
         SectionPanel {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .center, spacing: 10) {
+                    Toggle(t("service"), isOn: Binding(get: { self.status?.enabled ?? status.enabled },
+                                                      set: { manage(.service($0)) }))
+                        .toggleStyle(.switch)
+                        .font(.headline)
+                        .accessibilityIdentifier("mcp-service")
+                    Spacer(minLength: 8)
+                    StatusBadge(label: t(status.running ? "running" : "stopped"),
+                                symbol: status.running ? "circle.fill" : "circle",
+                                tone: status.running ? .success : .neutral)
+                        .accessibilityIdentifier("mcp-status")
+                }
+                if let error = status.error {
+                    Text(t(errorKey(error))).foregroundStyle(.red)
+                }
+                if status.enabled && !status.running {
+                    Button(strings.text(.retry)) { manage(.service(true)) }
+                }
+                Divider().opacity(0.6)
                 Text(t("authorization")).font(.headline)
                 if status.authorized {
-                    Picker(t("permission"), selection: Binding(get: { self.status?.mode ?? status.mode }, set: { mode in
-                        guard mode != self.status?.mode else { return }
-                        if mode == .readWrite { confirmedAction = .write }
-                        else { manage(.permission(.readOnly)) }
-                    })) {
-                        Text(t("readOnly")).tag(ExternalMCPAccess.readOnly)
-                        Text(t("readWrite")).tag(ExternalMCPAccess.readWrite)
+                    ResponsiveFormRows {
+                        FormPickerRow(title: t("permission"),
+                                      selection: Binding(get: { self.status?.mode ?? status.mode }, set: { mode in
+                                          guard mode != self.status?.mode else { return }
+                                          if mode == .readWrite { confirmedAction = .write }
+                                          else { manage(.permission(.readOnly)) }
+                                      }),
+                                      options: [ExternalMCPAccess.readOnly, .readWrite],
+                                      accessibilityID: "mcp-permission") {
+                            t($0 == .readOnly ? "readOnly" : "readWrite")
+                        }
                     }
-                    .pickerStyle(.menu)
-                    .accessibilityIdentifier("mcp-permission")
-                    Text(t(status.mode == .readOnly ? "readHelp" : "writeHelp")).foregroundStyle(.secondary)
-                    Text(t("permissionKeepsToken")).font(.callout).foregroundStyle(.secondary)
+                    Text(t(status.mode == .readOnly ? "readHelp" : "writeHelp"))
+                        .font(.callout).foregroundStyle(.secondary)
                     HStack {
                         Button(t("regenerate")) { confirmedAction = .regenerate }
                             .accessibilityIdentifier("mcp-regenerate-authorization")
@@ -113,35 +142,6 @@ struct SettingsMCPView: View {
                     Button(t("createAuthorization")) { manage(.issue(.readOnly)) }
                         .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("mcp-create-authorization")
-                }
-            }
-        }
-        .disabled(busy)
-    }
-
-    private func servicePanel(_ status: ExternalMCPStatus) -> some View {
-        SectionPanel {
-            VStack(alignment: .leading, spacing: 10) {
-                Toggle(t("service"), isOn: Binding(get: { self.status?.enabled ?? status.enabled },
-                                                  set: { manage(.service($0)) }))
-                    .toggleStyle(.switch)
-                    .font(.headline)
-                    .accessibilityIdentifier("mcp-service")
-                StatusBadge(label: t(status.running ? "running" : "stopped"),
-                            symbol: status.running ? "circle.fill" : "circle",
-                            tone: status.running ? .success : .neutral)
-                    .accessibilityIdentifier("mcp-status")
-                if let error = status.error {
-                    Text(t(errorKey(error))).foregroundStyle(.red)
-                }
-                if status.enabled && !status.running {
-                    Button(strings.text(.retry)) { manage(.service(true)) }
-                }
-                if status.running {
-                    Text(t(status.authorized ? "keepOpen" : "serviceWithoutAuthorization"))
-                        .font(.callout).foregroundStyle(.secondary)
-                } else if status.configurationAvailable {
-                    Text(t("serviceKeepsToken")).font(.callout).foregroundStyle(.secondary)
                 }
             }
         }
@@ -198,7 +198,7 @@ struct SettingsMCPView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                        Text(t("secretHelp")).font(.callout).foregroundStyle(.secondary)
+                        .help(t("secretHelp"))
                     } else if !status.configurationAvailable {
                         Text(t(status.authorized ? "configurationNeedsStart" : "configurationNeedsAuthorization"))
                             .foregroundStyle(.secondary)
@@ -212,6 +212,11 @@ struct SettingsMCPView: View {
         }
     }
 
+    private struct PollKey: Equatable {
+        let generation: Int
+        let foreground: Bool
+    }
+
     private var activityPanel: some View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 9) {
@@ -223,15 +228,37 @@ struct SettingsMCPView: View {
                     if operations.isEmpty {
                         Text(t("noOperations")).foregroundStyle(.secondary).accessibilityIdentifier("mcp-no-operations")
                     } else {
-                        ForEach(operations) { operation in
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack {
-                                    Text(operation.tool).font(.callout.monospaced())
-                                    Spacer()
-                                    Text(t("operationStatus." + knownOperationStatus(operation.status))).font(.callout)
+                        VStack(spacing: 2) {
+                            AlternatingRows(operations) { operation in
+                                let statusKey = knownOperationStatus(operation.status)
+                                let tone: ProductTone = switch statusKey {
+                                case "succeeded": .success
+                                case "failed": .loss
+                                case "pending": .warning
+                                default: .neutral
                                 }
-                                Text(receiptTime(operation.createdAt) + " · " + operation.id)
-                                    .font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(operation.tool).font(.callout.monospaced())
+                                        Text(receiptTime(operation.createdAt))
+                                            .font(.caption.monospacedDigit())
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer(minLength: 8)
+                                    StatusBadge(label: t("operationStatus." + statusKey),
+                                                symbol: statusKey == "succeeded" ? "checkmark.circle" : statusKey == "failed" ? "exclamationmark.circle" : "clock",
+                                                tone: tone)
+                                        .font(.caption)
+                                }
+                                .padding(.vertical, 3)
+                                .help(operation.id)
+                                .contextMenu {
+                                    Button(t("copy")) {
+                                        let board = NSPasteboard.general
+                                        board.clearContents()
+                                        board.setString(operation.id, forType: .string)
+                                    }
+                                }
                             }
                         }
                     }

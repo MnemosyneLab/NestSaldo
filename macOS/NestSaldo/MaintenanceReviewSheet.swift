@@ -12,6 +12,7 @@ struct MaintenanceReviewSheet: View {
     let onMarket: (MarketStart) -> Void
     let onSnapshot: (SnapshotReview) -> Void
 
+    @AccessibilityFocusState private var errorFocused: Bool
     @State private var market: MarketReview?
     @State private var snapshot: SnapshotReview?
     @State private var confirmed = false
@@ -32,56 +33,49 @@ struct MaintenanceReviewSheet: View {
         let title = if snapshotRange != nil { "reviewSnapshots" }
             else if marketRequest?.latestOnly == true { "reviewTitle" }
             else { "reviewRepairTitle" }
-        VStack(alignment: .leading, spacing: 14) {
-            PageHeader(title: strings.maintenance(title)) {}
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    if loading {
-                        ProgressView(strings.maintenance("preparing"))
-                            .accessibilityIdentifier("maintenance-review-loading")
-                    } else if let market {
-                        marketPlan(market)
-                    } else if let snapshot {
-                        snapshotPlan(snapshot)
-                    }
-                    if let errorCode {
-                        StatusBadge(label: strings.maintenanceLabel("error", errorCode, fallback: "reviewFailed"),
-                                    symbol: "exclamationmark.circle", tone: .warning)
-                            .accessibilityIdentifier("maintenance-review-error")
-                    }
-                    if active {
-                        Text(strings.maintenance("jobConflict"))
-                            .foregroundStyle(.secondary)
-                    }
+        EditorSheet(title: strings.maintenance(title), issueField: errorCode != nil ? "error" : nil,
+                    busy: confirming, dismissLocked: confirming, preferredWidth: 530, scrollHeight: 380) {
+            VStack(alignment: .leading, spacing: 10) {
+                if loading {
+                    ProgressView(strings.maintenance("preparing"))
+                        .accessibilityIdentifier("maintenance-review-loading")
+                } else if let market {
+                    marketPlan(market)
+                } else if let snapshot {
+                    snapshotPlan(snapshot)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 3)
+                if active {
+                    StatusBadge(label: strings.maintenance("jobConflict"), symbol: "clock.arrow.circlepath", tone: .warning)
+                }
             }
-            .frame(minHeight: 100, idealHeight: 320, maxHeight: 390)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 3)
             .accessibilityIdentifier("maintenance-review-content")
-            Divider()
+        } banner: {
+            if let errorCode {
+                FormIssueBanner(message: strings.maintenanceLabel("error", errorCode, fallback: "reviewFailed"),
+                                id: "maintenance-review-error", focus: $errorFocused)
+            }
+        } footer: {
             HStack {
+                Button(strings.catalog("catalog.cancel"), role: .cancel, action: onClose)
+                    .disabled(confirming)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("maintenance-review-cancel")
                 if errorCode != nil {
                     Button(strings.maintenance("reviewAgain")) { refresh += 1 }
                         .disabled(loading || confirming)
                         .accessibilityIdentifier("maintenance-review-again")
                 }
                 Spacer()
-                Button(strings.catalog("catalog.cancel"), role: .cancel, action: onClose)
-                    .disabled(confirming)
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("maintenance-review-cancel")
+                if confirming { ProgressView().controlSize(.small) }
                 Button(strings.maintenance("runPlan"), action: confirm)
                     .disabled(!canExecute)
                     .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("maintenance-confirm-plan")
             }
-            .controlSize(.regular)
         }
-        .padding(18)
-        .frame(minWidth: 350, idealWidth: 530, maxWidth: 530)
-        .interactiveDismissDisabled(confirming)
         .task(id: refresh) { await prepare() }
         .onDisappear {
             guard !confirmed, let snapshot else { return }
@@ -140,9 +134,6 @@ struct MaintenanceReviewSheet: View {
                 LabeledContent(strings.maintenance("affectedDates"), value: dates)
             }
             LabeledContent(strings.maintenance("plannedSnapshotDays"), value: strings.count(plan.dayCount))
-            LabeledContent(strings.maintenance("batchCount"), value: strings.count(plan.chunks.count))
-            Text(strings.maintenance("snapshotLocal")).foregroundStyle(.secondary)
-            Text(strings.maintenance("snapshotRescan")).foregroundStyle(.secondary)
         }
     }
 
@@ -211,7 +202,6 @@ struct MarketWorkDetails: View {
         }
         .padding(16)
         .frame(width: 390)
-        .background(.background, in: .rect(cornerRadius: 20))
     }
 }
 
@@ -221,6 +211,7 @@ private struct MarketWorkList: View {
     let items: [MarketWork]
     let blockers: [MarketBlocker]
     var measuresAllRows = false
+    @Environment(\.themePalette) private var palette
 
     var body: some View {
         if measuresAllRows {
@@ -271,7 +262,7 @@ private struct MarketWorkList: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if status == nil {
-                    Image(systemName: symbol).foregroundStyle(.orange).accessibilityHidden(true)
+                    Image(systemName: symbol).foregroundStyle(palette.textTone(.warning)).accessibilityHidden(true)
                 }
                 Text(title).font(.callout.weight(.semibold))
                 Spacer(minLength: 8)

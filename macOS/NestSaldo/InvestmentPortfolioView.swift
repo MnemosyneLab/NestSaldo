@@ -41,7 +41,6 @@ struct InvestmentPortfolioView: View {
                         accounts(page.allocation.accounts).id("accounts")
                     }
                     .scrollTargetLayout()
-                    .padding(.trailing, 9)
                     .padding(.bottom, MainPageLayout.inset)
                 }
                 .scrollPosition(id: $navigation.portfolioScrollID)
@@ -80,15 +79,16 @@ struct InvestmentPortfolioView: View {
     }
 
     private func scope(_ page: PortfolioAllocationPage) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(strings.investment("portfolio.asOf", strings.civilDate(page.calendar.today)))
+        let state = page.allocation.displayValuation.chartState
+        let dateText = strings.civilDate(page.calendar.today)
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(state == .verified ? dateText : strings.investment("portfolio.asOf", dateText))
                 .font(.callout.weight(.medium)).accessibilityIdentifier("investment-portfolio-date")
             let unpriced = page.allocation.displayValuation.quality.unpricedCount
             if unpriced > 0 {
                 StatusBadge(label: strings.text(unpriced == 1 ? .missingValue : .missingValues, strings.count(unpriced)),
                             symbol: "exclamationmark.circle", tone: .warning)
             }
-            Text(strings.investment("portfolio.scope")).font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -107,7 +107,9 @@ struct InvestmentPortfolioView: View {
                 if rows.isEmpty {
                     Text(strings.investment("portfolio.noAllocation")).foregroundStyle(.secondary)
                 } else {
-                    Text(strings.investment("portfolio.shareBasis")).font(.caption).foregroundStyle(.secondary)
+                    if valuation.quality.unpricedCount > 0 {
+                        Text(strings.investment("portfolio.shareBasis")).font(.caption).foregroundStyle(.secondary)
+                    }
                     CategoryDonutChart(rows: rows, side: .assets, strings: strings, selection: $category,
                                        showsProvisionalQuality: false, sideBySideAtWidth: 520,
                                        categoryArtwork: DirectoryIcons.instrumentTypeArtwork)
@@ -145,8 +147,9 @@ struct InvestmentPortfolioView: View {
                                     }.multilineTextAlignment(.leading)
                                     Spacer(minLength: 5)
                                     Text(row.baseValue?.display(strings) ?? strings.text(.unavailable))
-                                        .monospacedDigit().fixedSize(horizontal: true, vertical: false)
-                                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                                        .font(.financialAmount(.callout))
+                                        .fixedSize(horizontal: true, vertical: false)
+                                    Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
                                 }
                                 .padding(.vertical, 4).contentShape(Rectangle())
                             }
@@ -184,7 +187,6 @@ struct InvestmentPortfolioView: View {
                             accessibilityTitle: strings.investment("portfolio.trend"), strings: strings,
                             selection: $navigation.portfolioDay, accessibilityID: "investment-portfolio-trend-chart",
                             connections: DailyChartConnection.make(daily: plot, shown: plot))
-            TrendQualityLegend(points: plot, strings: strings)
         } else {
             Label(strings.investment("portfolio.noTrend"), systemImage: "chart.xyaxis.line").foregroundStyle(.secondary)
         }
@@ -218,8 +220,11 @@ struct InvestmentPortfolioView: View {
         let row = point.chartRow
         return DetailFactRow(label: strings.civilDate(point.id)) {
             VStack(alignment: .trailing, spacing: 3) {
-                Text(row.amount?.display(strings) ?? strings.text(.notAvailableMark)).monospacedDigit()
-                Text(strings.text(row.state.label)).font(.caption).foregroundStyle(.secondary)
+                Text(row.amount?.display(strings) ?? strings.text(.notAvailableMark))
+                    .font(.financialAmount(.callout))
+                if row.state != .verified {
+                    Text(strings.text(row.state.label)).font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
     }

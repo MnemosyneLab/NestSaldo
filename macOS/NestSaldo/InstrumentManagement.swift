@@ -41,6 +41,7 @@ struct InstrumentCatalogView<Actions: View>: View {
     let failed: Bool
     let feedback: String?
     let writeFailed: Bool
+    var dismissFeedback: (() -> Void)? = nil
     @Binding var query: String
     @Binding var showArchived: Bool
     let selectedID: String?
@@ -56,8 +57,19 @@ struct InstrumentCatalogView<Actions: View>: View {
                 VStack(alignment: .leading) { search; archived }
             }
             if let feedback {
-                StatusBadge(label: feedback, symbol: writeFailed ? "exclamationmark.circle" : "checkmark.circle",
-                            tone: writeFailed ? .loss : .success)
+                HStack(spacing: 6) {
+                    StatusBadge(label: feedback, symbol: writeFailed ? "exclamationmark.circle" : "checkmark.circle",
+                                tone: writeFailed ? .loss : .success)
+                    if let dismissFeedback {
+                        Button(action: dismissFeedback) {
+                            Image(systemName: "xmark")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(strings.catalog("catalog.clear"))
+                    }
+                }
             }
             if let catalog {
                 if failed {
@@ -107,43 +119,43 @@ struct InstrumentCatalogView<Actions: View>: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 13) {
                         ForEach(groups) { group in
-                            VStack(alignment: .leading, spacing: 6) {
+                            GroupedSectionCard {
                                 HStack(spacing: 6) {
                                     EntityIcon(artwork: DirectoryIcons.instrumentTypeArtwork(group.id), size: 18)
                                     Text(group.title).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
                                 }
-                                VStack(spacing: 2) {
-                                    AlternatingRows(group.items, isSelected: { $0.id == selectedID }, interactive: true) { item in
-                                        HStack(spacing: 8) {
-                                            Button { open(item.id) } label: {
-                                                HStack(spacing: 10) {
-                                                    EntityIcon(artwork: DirectoryIcons.instrumentArtwork(item.iconKey,
-                                                        type: item.type, id: item.id, usesTypeIcon: item.usesTypeIcon))
-                                                    VStack(alignment: .leading, spacing: 3) {
-                                                        Text(item.displayName).font(.body.weight(.medium))
-                                                        Text([item.symbol, item.quoteCurrency,
-                                                              strings.investmentLabel("quote", item.quoteSource)].compactMap { $0 }
-                                                            .joined(separator: " · "))
-                                                            .font(.caption).foregroundStyle(.secondary)
-                                                        if item.archivedAt != nil {
-                                                            Text(strings.directory("archived")).font(.caption).foregroundStyle(.secondary)
-                                                        }
+                            } content: {
+                                AlternatingRows(group.items, isSelected: { $0.id == selectedID }, interactive: true) { item in
+                                    HStack(spacing: 8) {
+                                        Button { open(item.id) } label: {
+                                            HStack(spacing: 10) {
+                                                EntityIcon(artwork: DirectoryIcons.instrumentArtwork(item.iconKey,
+                                                    type: item.type, id: item.id, usesTypeIcon: item.usesTypeIcon))
+                                                VStack(alignment: .leading, spacing: 3) {
+                                                    Text(item.displayName).font(.body.weight(.medium))
+                                                    Text([item.symbol, item.quoteCurrency,
+                                                          strings.investmentLabel("quote", item.quoteSource)].compactMap { $0 }
+                                                        .joined(separator: " · "))
+                                                        .font(.caption).foregroundStyle(.secondary)
+                                                    if item.archivedAt != nil {
+                                                        Text(strings.directory("archived")).font(.caption).foregroundStyle(.secondary)
                                                     }
-                                                    Spacer(minLength: 0)
-                                                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
                                                 }
-                                                .multilineTextAlignment(.leading)
-                                                .contentShape(Rectangle())
+                                                Spacer(minLength: 0)
+                                                Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
                                             }
-                                            .buttonStyle(.plain)
-                                            .accessibilityAddTraits(selectedID == item.id ? .isSelected : [])
-                                            .help(item.name)
-                                            .accessibilityIdentifier("instrument-catalog-row")
-                                            actions(item)
+                                            .multilineTextAlignment(.leading)
+                                            .contentShape(Rectangle())
                                         }
-                                        .padding(.horizontal, 2)
-                                        .padding(.vertical, 6)
+                                        .buttonStyle(.plain)
+                                        .contextMenu { actions(item) }
+                                        .accessibilityAddTraits(selectedID == item.id ? .isSelected : [])
+                                        .help(item.name)
+                                        .accessibilityIdentifier("instrument-catalog-row")
+                                        actions(item)
                                     }
+                                    .padding(.horizontal, 2)
+                                    .padding(.vertical, 6)
                                 }
                             }
                         }
@@ -168,6 +180,7 @@ struct InstrumentEditor: View {
 
     @Environment(\.dismiss) private var dismiss
     @FocusState private var nameFocused: Bool
+    @AccessibilityFocusState private var failureFocused: Bool
     @State private var input: InstrumentSetup
     @State private var saving = false
     @State private var failure: String?
@@ -190,38 +203,37 @@ struct InstrumentEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.title2.weight(.semibold)).padding([.top, .horizontal], 17)
-            ScrollView {
-                ResponsiveFormRows {
-                    VStack(alignment: .leading, spacing: 12) {
-                        identityFields
+        EditorSheet(title: title, issueField: failure != nil ? "failure" : nil,
+                    busy: saving, dismissLocked: saving, preferredWidth: 500, scrollHeight: 470) {
+            ResponsiveFormRows {
+                VStack(alignment: .leading, spacing: 12) {
+                    identityFields
+                    if !metal {
                         Divider()
                         instrumentIdentity
-                        Divider()
-                        quoteFields
                     }
+                    Divider()
+                    quoteFields
                 }
-                .padding(17)
+            }
+            .padding(.vertical, 3)
+            .padding(.trailing, 8)
+        } banner: {
+            if let failure {
+                FormIssueBanner(message: failure, id: "investment-instrument-error", focus: $failureFocused)
+            }
+        } footer: {
+            HStack {
+                Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Spacer()
+                if saving { ProgressView().controlSize(.small) }
+                Button(strings.directory("save"), action: save)
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("investment-instrument-save")
             }
             .disabled(saving)
-            Divider()
-            VStack(alignment: .leading, spacing: 9) {
-                if let failure { StatusBadge(label: failure, symbol: "exclamationmark.circle", tone: .loss) }
-                HStack {
-                    Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
-                    Spacer()
-                    if saving { ProgressView().controlSize(.small) }
-                    Button(strings.directory("save"), action: save)
-                        .keyboardShortcut(.defaultAction)
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("investment-instrument-save")
-                }.disabled(saving)
-            }.padding(15)
         }
-        .frame(minWidth: 390, idealWidth: 500, maxWidth: 550)
-        .frame(height: 530, alignment: .topLeading)
-        .interactiveDismissDisabled(saving)
         .onChange(of: input.type) { _, type in
             if instrument == nil && type != "precious_metal" { input.metalTemplate = "" }
         }
@@ -302,7 +314,8 @@ struct InstrumentEditor: View {
             Text(strings.investment("instrument.quotes")).font(.headline).accessibilityAddTraits(.isHeader)
             LabeledContent(strings.ledger("entry.currency")) {
                 if instrument != nil {
-                    Text(input.quoteCurrency).help(strings.investment("instrument.currencyFixed"))
+                    CurrencyCodeLabel(code: input.quoteCurrency, locale: strings.locale)
+                        .help(strings.investment("instrument.currencyFixed"))
                 } else {
                     EntitySearchPicker(title: strings.ledger("entry.currency"), options: options.currencies.map {
                         EntitySearchOption.currency($0, locale: strings.locale)
@@ -373,6 +386,7 @@ struct InstrumentClosureSheet: View {
     let strings: AppLocalization
 
     @Environment(\.dismiss) private var dismiss
+    @AccessibilityFocusState private var errorFocused: Bool
     @State private var day: Date?
     @State private var request: (date: String, id: UUID)?
     @State private var status: String?
@@ -381,41 +395,60 @@ struct InstrumentClosureSheet: View {
 
     var body: some View {
         let zone = instrument.marketCode.flatMap { marketTimezones[$0] } ?? options.timezone
-        VStack(alignment: .leading, spacing: 13) {
-            Text(strings.investment("instrument.closure")).font(.title2.weight(.semibold))
-            Text(instrument.name).font(.headline)
-            Text(strings.investment("instrument.closureHint", zone)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if let timezone = TimeZone(identifier: zone) {
-                let dates = LedgerCalendar(timeZone: timezone)
-                LedgerDateField(title: strings.investment("instrument.closedDate"), selection: $day, dates: dates,
-                                strings: strings, accessibilityID: "instrument-closure-date",
-                                upperBound: dates.calendar.startOfDay(for: Date()))
-                    .disabled(saving || status != nil)
-                if let status {
-                    let pending = status == "pending"
-                    StatusBadge(label: strings.investment(pending ? "instrument.closedPending" : "instrument.closedSaved"),
-                                symbol: pending ? "clock" : "checkmark.circle", tone: pending ? .warning : .success)
-                } else if failed {
-                    StatusBadge(label: strings.investment("instrument.closureError"), symbol: "exclamationmark.circle", tone: .loss)
+        let timezone = TimeZone(identifier: zone)
+        EditorSheet(title: strings.investment("instrument.closure"),
+                    issueField: failed ? "error" : nil, busy: saving, dismissLocked: saving,
+                    preferredWidth: 420, scrollHeight: 280) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(instrument.name).font(.headline)
+                Text(strings.investment("instrument.closureHint", zone))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let timezone {
+                    let dates = LedgerCalendar(timeZone: timezone)
+                    ResponsiveFormRows {
+                        LedgerDateField(title: strings.investment("instrument.closedDate"), selection: $day, dates: dates,
+                                        strings: strings, accessibilityID: "instrument-closure-date",
+                                        upperBound: dates.calendar.startOfDay(for: Date()))
+                            .disabled(saving || status != nil)
+                    }
+                    if let status {
+                        let pending = status == "pending"
+                        StatusBadge(label: strings.investment(pending ? "instrument.closedPending" : "instrument.closedSaved"),
+                                    symbol: pending ? "clock" : "checkmark.circle", tone: pending ? .warning : .success)
+                    }
                 }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } banner: {
+            if failed {
+                FormIssueBanner(message: strings.investment("instrument.closureError"),
+                                id: "instrument-closure-error", focus: $errorFocused)
+            }
+        } footer: {
+            if let timezone {
+                let dates = LedgerCalendar(timeZone: timezone)
                 HStack {
                     Button(status == nil ? strings.catalog("catalog.cancel") : strings.ledger("done")) { dismiss() }
                         .keyboardShortcut(.cancelAction)
                     Spacer()
                     if saving { ProgressView().controlSize(.small) }
                     if status == nil {
-                        Button(strings.directory("save")) { declare(dates) }.buttonStyle(.borderedProminent)
+                        Button(strings.directory("save")) { declare(dates) }
+                            .buttonStyle(.borderedProminent)
+                            .keyboardShortcut(.defaultAction)
                             .disabled(day == nil)
                             .accessibilityIdentifier("instrument-closure-save")
                     }
-                }.disabled(saving)
+                }
+                .disabled(saving)
             } else {
-                Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                HStack {
+                    Spacer()
+                    Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                }
             }
         }
-        .padding(18)
-        .frame(width: 410)
-        .interactiveDismissDisabled(saving)
     }
 
     private func declare(_ dates: LedgerCalendar) {

@@ -50,7 +50,10 @@ struct ReturnAnalysisCalendar: View {
         let visible = page.flatMap { $0.request == request ? $0 : nil }
         SectionPanel {
             VStack(alignment: .leading, spacing: 13) {
-                controls(request, navigation: visible?.navigation)
+                controls(request, navigation: visible?.navigation,
+                         period: visible.flatMap { $0.request.yearView ? $0.navigation.year : $0.navigation.month },
+                         hasAppliedRange: visible?.request.hasAppliedRange == true,
+                         currentRange: visible?.request.query.range ?? request.query.range)
                 if let visible {
                     calendar(visible)
                 }
@@ -73,15 +76,19 @@ struct ReturnAnalysisCalendar: View {
         .accessibilityIdentifier("return-calendar")
     }
 
-    private func controls(_ request: Request, navigation: ReturnAnalysisCalendarBounds?) -> some View {
+    private func controls(_ request: Request, navigation: ReturnAnalysisCalendarBounds?,
+                          period: WealthHistoryRange?, hasAppliedRange: Bool, currentRange: WealthHistoryRange) -> some View {
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                paging(request, navigation: navigation).fixedSize(horizontal: true, vertical: false)
+            HStack(alignment: .center, spacing: 10) {
+                paging(request, navigation: navigation, period: period,
+                       hasAppliedRange: hasAppliedRange, currentRange: currentRange)
+                    .fixedSize(horizontal: true, vertical: false)
                 Spacer(minLength: 4)
                 options.fixedSize(horizontal: true, vertical: false)
             }
             VStack(alignment: .leading, spacing: 7) {
-                paging(request, navigation: navigation)
+                paging(request, navigation: navigation, period: period,
+                       hasAppliedRange: hasAppliedRange, currentRange: currentRange)
                 options
             }
         }
@@ -94,10 +101,11 @@ struct ReturnAnalysisCalendar: View {
         }
     }
 
-    private func paging(_ request: Request, navigation: ReturnAnalysisCalendarBounds?) -> some View {
+    private func paging(_ request: Request, navigation: ReturnAnalysisCalendarBounds?,
+                        period: WealthHistoryRange?, hasAppliedRange: Bool, currentRange: WealthHistoryRange) -> some View {
         let previous = navigation.flatMap { moveTarget(request, navigation: $0, forward: false) }
         let next = navigation.flatMap { moveTarget(request, navigation: $0, forward: true) }
-        return HStack(spacing: 8) {
+        return HStack(spacing: 6) {
             pageButton(target: previous, forward: false)
             Text(periodTitle(request))
                 .font(.headline)
@@ -105,8 +113,14 @@ struct ReturnAnalysisCalendar: View {
                 .accessibilityIdentifier("return-calendar-title")
             pageButton(target: next, forward: true)
             Button(strings.performance("calendarToday")) { showMonth(context.defaultMonth) }
+                .controlSize(.small)
                 .disabled(request.cursor == context.defaultMonth)
                 .accessibilityIdentifier("return-calendar-today")
+            if let period, !hasAppliedRange || currentRange != period {
+                Button(strings.performance("calendarUsePeriod")) { applyRange(period) }
+                    .controlSize(.small)
+                    .accessibilityIdentifier("return-calendar-use-period")
+            }
         }
     }
 
@@ -117,6 +131,7 @@ struct ReturnAnalysisCalendar: View {
         } label: {
             Image(systemName: forward ? "chevron.right" : "chevron.left")
         }
+        .controlSize(.small)
         .disabled(target == nil)
         .help(title)
         .accessibilityLabel(title)
@@ -154,14 +169,6 @@ struct ReturnAnalysisCalendar: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("return-calendar-grid")
 
-            if let result = page.grid, !result.currency.isEmpty {
-                Text(strings.performance("calendarValuedIn", result.currency))
-                    .font(.caption).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("return-calendar-valuation")
-                if result.valuationForced != nil {
-                    Text(strings.asset("forcedBase", result.currency)).font(.caption).foregroundStyle(.secondary)
-                }
-            }
             if page.gridQuery == nil {
                 Text(strings.performance("calendarNoClosed"))
                     .font(.callout).foregroundStyle(.secondary)
@@ -172,12 +179,8 @@ struct ReturnAnalysisCalendar: View {
                     .accessibilityIdentifier("return-calendar-no-values")
             }
 
-            if let period = request.yearView ? page.navigation.year : page.navigation.month,
-               !request.hasAppliedRange || request.query.range != period {
-                Button(strings.performance("calendarUsePeriod")) { applyRange(period) }
-                    .accessibilityIdentifier("return-calendar-use-period")
-            }
             if !values.isEmpty {
+                Divider().opacity(0.6)
                 DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsData) {
                     dataTable(values, yearView: request.yearView)
                 }

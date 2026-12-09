@@ -137,9 +137,19 @@ struct MaintenanceScreen: View {
                                  detail: strings.text(.ledgerUnconfiguredDetail)) {}
             }
         }
-        .mainPage(strings: strings) {
+        .mainPage(strings: strings, filters: healthAppliedFilters, clearFilters: clearHealthFilters) {
             if let paths { pageActions(paths) }
         }
+    }
+
+    private var healthAppliedFilters: [AppliedPageFilter] {
+        guard navigation.tab == .health, let range = navigation.healthDateRange else { return [] }
+        return [.init(id: "maintenance-health-range", label: strings.maintenance("affectedDates"),
+                      value: strings.assetPeriod(range)) { navigation.healthDateRange = nil }]
+    }
+
+    private func clearHealthFilters() {
+        navigation.healthDateRange = nil
     }
 
     private var tabPicker: some View {
@@ -268,9 +278,6 @@ struct MaintenanceScreen: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                Text(strings.maintenance(state.next))
-                    .font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .accessibilityIdentifier("maintenance-summary")
@@ -354,33 +361,39 @@ struct MaintenanceScreen: View {
     }
 
     private var healthFilters: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            ResponsiveFormRows {
-                VStack(alignment: .leading, spacing: 8) {
-                    LabeledContent(strings.maintenance("searchIssues")) {
-                        InlineSearchField(placeholder: strings.maintenance("searchIssues"), text: $navigation.healthQuery,
-                                          clearLabel: strings.catalog("catalog.clear"), accessibilityID: "maintenance-search")
-                    }
-                    FormPickerRow(title: strings.maintenance("severityFilter"), selection: $navigation.severity,
-                                  options: MaintenanceNavigation.Severity.allCases, accessibilityID: "maintenance-severity") {
-                        strings.maintenance("severity." + $0.rawValue)
-                    }
-                    if operations.health.report?.issues?.contains(where: { $0.collapsed == true }) == true {
-                        Toggle(strings.maintenance("showRelated"), isOn: $navigation.includeRelated)
-                            .toggleStyle(.checkbox)
-                            .accessibilityIdentifier("maintenance-show-related")
-                    }
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                healthSearch.frame(minWidth: 180, maxWidth: 280)
+                healthSeverity
+                Spacer(minLength: 4)
+                healthRelatedToggle
             }
-            if let range = navigation.healthDateRange {
-                HStack {
-                    Label(strings.assetPeriod(range), systemImage: "calendar")
-                    Button(strings.catalog("catalog.inputClear")) { navigation.healthDateRange = nil }
-                        .accessibilityIdentifier("maintenance-clear-health-range")
-                }
-                .font(.callout)
-                .accessibilityIdentifier("maintenance-health-range")
+            VStack(alignment: .leading, spacing: 8) {
+                healthSearch
+                healthSeverity
+                healthRelatedToggle
             }
+        }
+    }
+
+    private var healthSearch: some View {
+        InlineSearchField(placeholder: strings.maintenance("searchIssues"), text: $navigation.healthQuery,
+                          clearLabel: strings.catalog("catalog.clear"), accessibilityID: "maintenance-search")
+    }
+
+    private var healthSeverity: some View {
+        GlassSegmentedPicker(title: strings.maintenance("severityFilter"), selection: $navigation.severity,
+                             options: MaintenanceNavigation.Severity.allCases, accessibilityID: "maintenance-severity") {
+            strings.maintenance("severity." + $0.rawValue)
+        }
+    }
+
+    @ViewBuilder private var healthRelatedToggle: some View {
+        if operations.health.report?.issues?.contains(where: { $0.collapsed == true }) == true {
+            Toggle(strings.maintenance("showRelated"), isOn: $navigation.includeRelated)
+                .toggleStyle(.checkbox)
+                .controlSize(.small)
+                .accessibilityIdentifier("maintenance-show-related")
         }
     }
 
@@ -464,61 +477,62 @@ struct MaintenanceScreen: View {
     }
 
     private func issueInspector(_ issue: MaintenanceIssue) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            PageHeader(title: issueTitle(issue), subtitle: issueTitle(issue) == issueKind(issue) ? nil : issueKind(issue)) {}
-            Divider().opacity(0.6)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 11) {
-                    StatusBadge(label: strings.maintenance("severity." + issue.severity),
-                                symbol: severitySymbol(issue.severity), tone: issue.severity == "blocking" ? .warning : .neutral)
-                    if let range = strings.maintenanceRange(issue.rangeStart, issue.rangeEnd) {
-                        LabeledContent(strings.maintenance("affectedDates"), value: range)
-                    }
-                    if let next = issue.nextCheckAt {
-                        LabeledContent(strings.maintenance("nextCheck"), value: strings.accountDate(next))
-                    }
-                    let explanation = maintenanceIssueReason(issue)
-                    if let explanation, !explanation.isEmpty {
-                        let message = reason(explanation)
-                        if message != strings.maintenance("unspecified") {
-                            Text(message).foregroundStyle(.secondary)
-                        }
-                    }
-                    if issue.collapsed == true {
-                        Text(strings.maintenance("relatedDetail")).foregroundStyle(.secondary)
-                    } else if issueAction(issue) == nil && issue.kind != "fx_pending_publication" {
-                        Text(strings.maintenance("noAutomaticRepair")).foregroundStyle(.secondary)
+        let action = issueAction(issue)
+        return EditorSheet(title: issueTitle(issue), issueField: Optional<String>.none, busy: false, dismissLocked: false,
+                           preferredWidth: 505, scrollHeight: 280) {
+            VStack(alignment: .leading, spacing: 11) {
+                if issueTitle(issue) != issueKind(issue) {
+                    Text(issueKind(issue)).font(.callout).foregroundStyle(.secondary)
+                }
+                StatusBadge(label: strings.maintenance("severity." + issue.severity),
+                            symbol: severitySymbol(issue.severity), tone: issue.severity == "blocking" ? .warning : .neutral)
+                if let range = strings.maintenanceRange(issue.rangeStart, issue.rangeEnd) {
+                    LabeledContent(strings.maintenance("affectedDates"), value: range)
+                }
+                if let next = issue.nextCheckAt {
+                    LabeledContent(strings.maintenance("nextCheck"), value: strings.accountDate(next))
+                }
+                let explanation = maintenanceIssueReason(issue)
+                if let explanation, !explanation.isEmpty {
+                    let message = reason(explanation)
+                    if message != strings.maintenance("unspecified") {
+                        Text(message).foregroundStyle(.secondary)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 4)
+                if issue.collapsed == true {
+                    Text(strings.maintenance("relatedDetail")).foregroundStyle(.secondary)
+                } else if action == nil && issue.kind != "fx_pending_publication" {
+                    Text(strings.maintenance("noAutomaticRepair")).foregroundStyle(.secondary)
+                }
             }
-            .frame(maxHeight: 245)
-            Divider().opacity(0.6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 4)
+        } banner: {
+            EmptyView()
+        } footer: {
             HStack {
+                Button(strings.catalog(action == nil ? "catalog.ledger.done" : "catalog.cancel"), role: .cancel) { sheet = nil }
+                    .keyboardShortcut(.cancelAction)
                 if let target = issue.marketTarget, issue.action != "manual_entry", issue.action != "instrument_editor",
                    !(target.selection.kind == "fx" && issue.action == "repair" && issue.executable) {
                     Button(strings.maintenance("viewMarket")) {
                         let range = issue.rangeStart.map { WealthHistoryRange(from: $0, to: issue.rangeEnd ?? $0) }
                         afterClosing { openMarketHistory(target, issue.label ?? "", range) }
                     }
-                        .accessibilityIdentifier("maintenance-view-market")
+                    .accessibilityIdentifier("maintenance-view-market")
                 } else if let id = issue.accountId, issue.action != "account_value" {
                     Button(strings.text(.accounts)) { afterClosing { openAccount(id) } }
                         .accessibilityIdentifier("maintenance-open-account")
                 }
                 Spacer()
-                Button(strings.catalog("catalog.cancel"), role: .cancel) { sheet = nil }
-                    .keyboardShortcut(.cancelAction)
-                if let action = issueAction(issue) {
+                if let action {
                     Button(strings.maintenance(action)) { act(on: issue) }
                         .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
                         .accessibilityIdentifier("maintenance-issue-action")
                 }
             }
         }
-        .padding(18)
-        .frame(minWidth: 340, idealWidth: 505, maxWidth: 505)
     }
 
     private func issueAction(_ issue: MaintenanceIssue) -> String? {

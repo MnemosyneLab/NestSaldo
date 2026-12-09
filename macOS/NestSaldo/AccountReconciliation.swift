@@ -36,9 +36,10 @@ struct AccountReconciliationPanel: View {
                         LabeledContent(strings.reconciliation("lastSuccess"), value: completed)
                             .font(.callout)
                         if let current = summary.sessions.first(where: { $0.status != "completed" }), !account.archived {
-                            Text(strings.reconciliation("status." + current.status))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            StatusBadge(label: strings.reconciliation("status." + current.status),
+                                        symbol: "arrow.trianglehead.2.clockwise",
+                                        tone: current.status == "paused" ? .warning : .neutral)
+                                .font(.caption.weight(.medium))
                         }
                         if summary.last?.account(account.id)?.recheckRequired == true {
                             StatusBadge(label: strings.reconciliation("recheck"), symbol: "clock.badge.exclamationmark", tone: .warning)
@@ -49,10 +50,11 @@ struct AccountReconciliationPanel: View {
                                 .font(.caption.weight(.medium))
                         }
                     }
-                    Spacer(minLength: 0)
                     HStack(spacing: 10) {
                         if !account.archived || !summary.sessions.isEmpty {
-                            Button(strings.reconciliation(account.archived ? "history" : "open"), systemImage: "checklist") { showing = true }
+                            let hasActive = summary.sessions.contains(where: { $0.status != "completed" }) && !account.archived
+                            Button(strings.reconciliation(account.archived ? "history" : (hasActive ? "resume" : "open")),
+                                   systemImage: "checklist") { showing = true }
                                 .accessibilityIdentifier("account-reconciliation-open")
                         }
                         if !summary.sessions.isEmpty {
@@ -60,6 +62,7 @@ struct AccountReconciliationPanel: View {
                                 openWorkspace(account.id, summary.sessions.first(where: { $0.status != "completed" })?.id)
                             }
                             .buttonStyle(.link)
+                            .controlSize(.small)
                             .accessibilityIdentifier("account-reconciliation-workspace")
                         }
                     }

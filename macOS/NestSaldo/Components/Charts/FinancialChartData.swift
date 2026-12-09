@@ -15,16 +15,79 @@ struct AmountAxis {
         let padding = span > 0 ? span * 0.1 : max(abs(low) * 0.01, 1)
         let lower = low - padding, upper = high + padding
         guard lower.isFinite, upper.isFinite, upper > lower else { return nil }
-        let step = (upper - lower) / 3
-        guard step.isFinite, step > 0 else { return nil }
-        ticks = (0...3).map { lower + Double($0) * step }
-        let largest = max(abs(lower), abs(upper))
-        let unit = [(1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")].first {
-            largest >= $0.0 && step / $0.0 >= 1e-11 && largest / step < 1e9
+
+        let fallbackStep = (upper - lower) / 3
+        guard fallbackStep.isFinite, fallbackStep > 0 else { return nil }
+
+        let candidate: (ticks: [Double], scale: Double, suffix: String, precision: Int)? = Self.niceTicks(
+            low: low, high: high, lower: lower, upper: upper
+        )
+        if let candidate {
+            ticks = candidate.ticks
+            scale = candidate.scale
+            suffix = candidate.suffix
+            precision = candidate.precision
+        } else {
+            ticks = (0...3).map { lower + Double($0) * fallbackStep }
+            let largest = max(abs(lower), abs(upper))
+            let unit = [(1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")].first {
+                largest >= $0.0 && fallbackStep / $0.0 >= 1e-11 && largest / fallbackStep < 1e9
+            }
+            scale = unit?.0 ?? 1
+            suffix = unit?.1 ?? ""
+            precision = min(12, max(2, Int(ceil(-log10(fallbackStep / scale))) + 1))
         }
-        scale = unit?.0 ?? 1
-        suffix = unit?.1 ?? ""
-        precision = min(12, max(2, Int(ceil(-log10(step / scale))) + 1))
+    }
+
+    private static func niceTicks(low: Double, high: Double, lower: Double, upper: Double)
+        -> (ticks: [Double], scale: Double, suffix: String, precision: Int)? {
+        let span = upper - lower
+        let rawStep = span / 3
+        guard rawStep > 0, rawStep.isFinite else { return nil }
+        let exponent = floor(log10(rawStep))
+        let base = pow(10, exponent)
+        let fraction = rawStep / base
+        let niceFraction: Double = fraction <= 1.1 ? 1 : fraction <= 2.1 ? 2 : fraction <= 2.6 ? 2.5 : fraction <= 5.2 ? 5 : 10
+        let step = niceFraction * base
+        guard step.isFinite, step > 0 else { return nil }
+
+        let start = floor(low / step) * step
+        let end = ceil(high / step) * step
+        let count = Int(((end - start) / step).rounded())
+        guard count >= 1, count <= 6 else { return nil }
+
+        var ticks = (0...count).map { start + Double($0) * step }
+        if ticks.count == 2 {
+            ticks = [start - step, start, end]
+        } else if ticks.count > 5 {
+            return nil
+        }
+
+        let largest = max(abs(ticks.first ?? lower), abs(ticks.last ?? upper))
+        guard largest / step < 1e6 else { return nil }
+
+        let unit = [(1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")].first {
+            largest >= $0.0 && step / $0.0 >= 1e-6
+        }
+        let scale = unit?.0 ?? 1
+        let suffix = unit?.1 ?? ""
+        let scaledStep = step / scale
+        let rawDigits = -log10(scaledStep)
+        var precision = rawDigits > 0 ? Int(ceil(rawDigits)) : 0
+        if niceFraction == 2.5, scaledStep < 10 {
+            precision = max(precision, Int(ceil(-log10(scaledStep))) + (scaledStep >= 1 ? 1 : 0))
+        }
+        precision = min(8, max(0, precision))
+        let strings = AppLocalization(.english)
+        let rendered = ticks.map {
+            let scaled = $0 / scale
+            let canonical = String(format: "%.\(precision)f", locale: Locale(identifier: "en_US_POSIX"), scaled)
+            return canonical + suffix
+        }
+        guard Set(rendered).count == ticks.count,
+              ticks.first! <= low, ticks.last! >= high else { return nil }
+        _ = strings
+        return (ticks, scale, suffix, precision)
     }
 }
 

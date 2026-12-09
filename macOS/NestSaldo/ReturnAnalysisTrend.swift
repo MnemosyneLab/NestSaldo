@@ -48,12 +48,10 @@ struct ReturnAnalysisTrend: View {
     }
 
     private var modePicker: some View {
-        Picker(strings.performance("trendMetric"), selection: $display) {
-            ForEach(displays, id: \.self) { code in
-                Text(strings.performance("display." + code)).tag(code)
-            }
+        GlassSegmentedPicker(title: strings.performance("trendMetric"), selection: $display,
+                             options: displays, accessibilityID: "return-trend-display") { code in
+            strings.performance("display." + code)
         }
-        .accessibilityIdentifier("return-trend-display")
     }
 
     @ViewBuilder
@@ -71,9 +69,6 @@ struct ReturnAnalysisTrend: View {
                             strings: strings, selection: $selectedDay, accessibilityID: "return-trend-chart",
                             percentageAxis: rate, connections: DailyChartConnection.make(daily: data, shown: data),
                             amountStyle: .compact)
-            Text(rate ? strings.performance("dailyRateExplanation") :
-                strings.performance("trendMonetaryAxis", result.amount?.currency ?? data.first?.row.amount?.currency ?? ""))
-                .font(.caption).foregroundStyle(.secondary)
         } else {
             Label(strings.performance("trendEmpty"), systemImage: "chart.xyaxis.line")
                 .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 125)

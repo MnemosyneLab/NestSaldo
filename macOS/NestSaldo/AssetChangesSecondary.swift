@@ -11,6 +11,7 @@ struct AssetChangesTrendView: View {
     @Binding var selectedPeriod: String?
     let openWealthDay: (String) -> Void
     let openMaintenance: () -> Void
+    @Environment(\.themePalette) private var palette
 
     private struct Request: Equatable {
         let paths: LedgerPaths
@@ -41,7 +42,7 @@ struct AssetChangesTrendView: View {
         let request = request
         SectionPanel {
             VStack(alignment: .leading, spacing: 12) {
-                controls
+                ChartHeader(title: strings.asset("mode.trend")) { controls }
                 if captured == request, let result, let timeline {
                     contents(result, timeline: timeline)
                 }
@@ -72,31 +73,35 @@ struct AssetChangesTrendView: View {
     }
 
     private var metricPicker: some View {
-        Picker(strings.asset("trendMetric"), selection: $metric) {
-            ForEach(Self.metrics, id: \.self) { Text(metricName($0)).tag($0) }
+        Menu {
+            ForEach(Self.metrics, id: \.self) { item in
+                Button(metricName(item)) { metric = item }
+            }
+        } label: {
+            Label(metricName(metric), systemImage: "line.3.horizontal.decrease")
         }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .accessibilityLabel(strings.asset("trendMetric"))
         .accessibilityIdentifier("asset-trend-metric")
     }
 
     private var intervalPicker: some View {
-        Picker(strings.asset("trendInterval"), selection: $granularity) {
-            ForEach(Self.intervals, id: \.self) { interval in
-                Text(strings.assetLabel("interval", interval, fallback: strings.asset("trendInterval"))).tag(interval)
-            }
+        GlassSegmentedPicker(title: strings.asset("trendInterval"), selection: $granularity,
+                             options: Self.intervals, accessibilityID: "asset-trend-interval") { interval in
+            strings.assetLabel("interval", interval, fallback: strings.asset("trendInterval"))
         }
-        .accessibilityIdentifier("asset-trend-interval")
     }
 
     @ViewBuilder private func contents(_ result: AssetChangesTrendResult, timeline: Timeline) -> some View {
         let isLevel = Self.levelMetrics.contains(metric)
         let amountStyle: MoneyText.Style = isLevel ? .full : .compact
 
-        AssetSecondaryCoverage(status: result.status, forced: result.valuationForced, strings: strings)
+        AssetSecondaryCoverage(status: result.status, forced: nil, strings: strings)
         if let dateDomain = timeline.domain, timeline.plot.contains(where: { $0.row.coordinate != nil }) {
             let currency = timeline.plot.lazy.compactMap { $0.row.amount?.currency }.first
             let title = metric == "return_rate" ? strings.asset("trendRateAxis")
                 : [metricName(metric), currency].compactMap { $0 }.joined(separator: " · ")
-            Text(title).font(.caption.weight(.medium)).foregroundStyle(.secondary)
             DailyTrendChart(points: timeline.plot, dates: dateDomain, valueTitle: title,
                             accessibilityTitle: title, strings: strings,
                             selection: $selectedPeriod, accessibilityID: "asset-trend-chart",
@@ -118,6 +123,7 @@ struct AssetChangesTrendView: View {
                 .accessibilityIdentifier("asset-trend-open-wealth-day")
         }
         if !timeline.entries.isEmpty {
+            Divider().opacity(0.6)
             DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsData) {
                 LedgerDataTable(rows: timeline.entries, columns: [
                     .init(granularity == "day" ? strings.text(.chartDate) : strings.asset("period"), text: periodLabel),
@@ -131,10 +137,13 @@ struct AssetChangesTrendView: View {
                 ], selection: $selectedPeriod, accessibilityID: "asset-trend-data",
                    rowIdentifier: { "asset-trend-row-" + $0.id })
                 .chartDataCopy(strings) {
-                    timeline.entries.map { entry in
+                    let header = [granularity == "day" ? strings.text(.chartDate) : strings.asset("period"),
+                                  metricName(metric), strings.catalog("catalog.charts.quality")]
+                    let body = timeline.entries.map { entry in
                         let exact = isLevel ? nil : entry.row.amount?.exactDescription
                         return [entry.row.label, exact ?? entry.row.hoverValue(strings), strings.text(entry.row.state.label)]
                     }
+                    return [header] + body
                 }
             }
             .disclosureIdentifier("asset-trend-data-toggle")
@@ -273,6 +282,7 @@ struct AssetChangesCategoriesView: View {
     @Binding var selectedCategory: String?
     let openCategory: (AssetChangeDimension) -> Void
     let openMaintenance: () -> Void
+    @Environment(\.themePalette) private var palette
 
     private struct Request: Equatable {
         let paths: LedgerPaths
@@ -291,12 +301,21 @@ struct AssetChangesCategoriesView: View {
         let request = Request(paths: paths, query: query, category: categoryType)
         SectionPanel {
             VStack(alignment: .leading, spacing: 12) {
-                Picker(strings.asset("categoryType"), selection: $categoryType) {
-                    ForEach(Self.categories, id: \.self) { category in
-                        Text(strings.assetLabel("category", category, fallback: strings.asset("categoryType"))).tag(category)
+                ChartHeader(title: strings.asset("mode.categories")) {
+                    Menu {
+                        ForEach(Self.categories, id: \.self) { category in
+                            Button(strings.assetLabel("category", category, fallback: strings.asset("categoryType"))) {
+                                categoryType = category
+                            }
+                        }
+                    } label: {
+                        Text(strings.assetLabel("category", categoryType, fallback: strings.asset("categoryType")))
                     }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .accessibilityLabel(strings.asset("categoryType"))
+                    .accessibilityIdentifier("asset-category-type")
                 }
-                .accessibilityIdentifier("asset-category-type")
                 .onChange(of: categoryType) { selectedCategory = nil }
 
                 if captured == request, let result { contents(result) }
@@ -314,7 +333,7 @@ struct AssetChangesCategoriesView: View {
     }
 
     @ViewBuilder private func contents(_ result: AssetChangesCategories) -> some View {
-        AssetSecondaryCoverage(status: result.status, forced: result.valuationForced, strings: strings)
+        AssetSecondaryCoverage(status: result.status, forced: nil, strings: strings)
         if let money = result.total {
             LabeledContent(strings.asset("categoryTotal")) { strings.signedChangeAmount(money) }
                 .font(.headline)
@@ -322,25 +341,42 @@ struct AssetChangesCategoriesView: View {
         }
 
         if let rows = result.rows, !rows.isEmpty, result.available {
+            let maxMagnitude = rows.compactMap { $0.amount.flatMap { Double($0.amount) } }.map(abs).filter(\.isFinite).max() ?? 0
             LazyVStack(spacing: 2) {
                 AlternatingRows(rows, isSelected: { selectedCategory == $0.id }, interactive: true) { row in
+                    let magnitude = row.amount.flatMap { Double($0.amount) }.map(abs) ?? 0
+                    let barRatio = maxMagnitude > 0 ? min(1, magnitude / maxMagnitude) : 0
                     Button {
                         selectedCategory = row.id
                         openCategory(row)
                     } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text(name(row))
-                                .lineLimit(2)
-                                .help(name(row))
-                            Spacer(minLength: 8)
-                            strings.signedChangeAmount(row.amount)
-                                .multilineTextAlignment(.trailing)
-                            Image(systemName: "chevron.right")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Text(name(row))
+                                    .lineLimit(2)
+                                    .help(name(row))
+                                Spacer(minLength: 8)
+                                strings.signedChangeAmount(row.amount)
+                                    .multilineTextAlignment(.trailing)
+                                Image(systemName: "chevron.forward")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                            }
+                            if barRatio > 0 {
+                                GeometryReader { geometry in
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(.quaternary.opacity(0.5))
+                                        Capsule()
+                                            .fill(MoneyText.changeTone(row.amount).map { palette.textTone($0).opacity(0.75) } ?? palette.series.opacity(0.75))
+                                            .frame(width: max(2, geometry.size.width * barRatio))
+                                    }
+                                }
+                                .frame(height: 3.5)
                                 .accessibilityHidden(true)
+                            }
                         }
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 7)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)

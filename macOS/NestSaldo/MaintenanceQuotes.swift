@@ -144,12 +144,17 @@ struct MaintenanceQuotes<Intro: View>: View {
                 }
             }
         } else {
-            ForEach(pairs.enumerated(), id: \.element.id) { index, pair in
-                row(target: pair.target, title: MarketPresentation.pairName(pair.target),
-                    detail: nil, quote: pair.currentQuote, source: pair.sourceKind,
-                    timezone: catalog.timezone, state: nil)
-                .alternatingDataRow(index)
-                .id(pair.id)
+            SectionPanel {
+                VStack(spacing: 2) {
+                    ForEach(pairs.enumerated(), id: \.element.id) { index, pair in
+                        row(target: pair.target, title: MarketPresentation.pairName(pair.target),
+                            detail: nil, quote: pair.currentQuote, source: pair.sourceKind,
+                            timezone: catalog.timezone, state: nil)
+                        .interactiveRow(cornerRadius: 6)
+                        .alternatingDataRow(index)
+                        .id(pair.id)
+                    }
+                }
             }
         }
     }
@@ -187,7 +192,7 @@ struct MaintenanceQuotes<Intro: View>: View {
                     rowTitle(title, target: target, detail: detail, state: state, artwork: artwork)
                     Spacer(minLength: 12)
                     rowLatest(latest, quote: quote, source: quoteSource ?? rule, date: date)
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     rowTitle(title, target: target, detail: detail, state: state, artwork: artwork)
@@ -198,10 +203,6 @@ struct MaintenanceQuotes<Intro: View>: View {
             .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(Color(nsColor: .separatorColor).opacity(0.55)).frame(height: 1)
-                    .accessibilityHidden(true)
-            }
         }
         .buttonStyle(.plain)
         .accessibilityLabel([spokenTitle, detail, latest, rule, quoteSource == rule ? nil : quoteSource, state].compactMap { $0 }.joined(separator: ", "))
@@ -231,7 +232,7 @@ struct MaintenanceQuotes<Intro: View>: View {
 
     private func rowLatest(_ latest: String, quote: MarketQuote?, source: String, date: String?) -> some View {
         VStack(alignment: .trailing, spacing: 4) {
-            Text(latest).monospacedDigit().multilineTextAlignment(.trailing)
+            Text(latest).font(.financialAmount(.callout)).multilineTextAlignment(.trailing)
                 .foregroundStyle(quote == nil ? .secondary : .primary)
             Text([source, date, quote?.delayed == true ? strings.investment("delayed") : nil]
                 .compactMap { $0 }.joined(separator: " · "))
@@ -439,13 +440,15 @@ struct MarketQuoteInspector: View {
         VStack(alignment: .leading, spacing: 13) {
             if fxFetchFailed && surface == .history {
                 Label(strings.maintenance("market.fxFetchFailed"), systemImage: "exclamationmark.circle")
+                    .font(.callout)
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("maintenance-market-fetch-error")
             }
             if let receipt {
-                Label(receipt, systemImage: partial ? "exclamationmark.circle" : "checkmark.circle")
-                    .foregroundStyle(partial ? Color.orange : Color.secondary)
+                StatusBadge(label: receipt, symbol: partial ? "exclamationmark.circle" : "checkmark.circle",
+                            tone: partial ? .warning : .success)
+                    .font(.callout)
                     .accessibilityIdentifier("maintenance-market-receipt")
             }
             switch surface {
@@ -455,6 +458,7 @@ struct MarketQuoteInspector: View {
             }
             if let draftError {
                 Label(draftError, systemImage: "exclamationmark.circle")
+                    .font(.callout)
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("maintenance-market-form-error")
@@ -467,29 +471,47 @@ struct MarketQuoteInspector: View {
     }
 
     @ViewBuilder private var history: some View {
-        if let quote = detail?.instrumentQuote ?? detail?.fxQuote ?? catalogQuote {
-            widthAwareFact(strings.maintenance("market.latest"), latestValue(quote))
-                .accessibilityIdentifier("maintenance-market-latest")
-            widthAwareFact(strings.maintenance("market.provenance"),
-                           MarketPresentation.source(quote.sourceKind, key: quote.sourceKey, strings: strings))
-            if let date = quote.effectiveDate, !date.isEmpty {
-                widthAwareFact(strings.maintenance("market.effectiveDate"), strings.civilDate(date))
+        SectionPanel(style: .inset) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(strings.maintenance("market.latest"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if let quote = detail?.instrumentQuote ?? detail?.fxQuote ?? catalogQuote {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(latestValue(quote))
+                            .font(.financialAmount(.title2))
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("maintenance-market-latest")
+                        Spacer(minLength: 6)
+                        if quote.delayed {
+                            StatusBadge(label: strings.investment("delayed"), symbol: "clock", tone: .neutral)
+                                .font(.caption)
+                        }
+                    }
+                    let meta = [
+                        MarketPresentation.source(quote.sourceKind, key: quote.sourceKey, strings: strings),
+                        quote.effectiveDate.flatMap { $0.isEmpty ? nil : strings.civilDate($0) },
+                        strings.historyTime(quote.quotedAt, timezone: catalog.timezone)
+                    ].compactMap { $0 }.joined(separator: " · ")
+                    Text(meta)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                } else {
+                    Text(strings.maintenance("market.noQuote"))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("maintenance-market-no-quote")
+                }
             }
-            widthAwareFact(strings.maintenance("market.observedAt"), strings.historyTime(quote.quotedAt, timezone: catalog.timezone))
-            if quote.delayed {
-                Label(strings.investment("delayed"), systemImage: "clock").font(.callout).foregroundStyle(.secondary)
-            }
-        } else {
-            Text(strings.maintenance("market.noQuote")).foregroundStyle(.secondary)
-                .accessibilityIdentifier("maintenance-market-no-quote")
         }
         if !canManage {
             let key = instrument?.managedProductId != nil ? "market.managed" :
                 instrument?.archivedAt != nil ? "market.readOnly" : "market.unavailable"
-            Text(strings.maintenance(key)).foregroundStyle(.secondary)
+            Text(strings.maintenance(key)).font(.callout).foregroundStyle(.secondary)
         }
         if let availability = detail?.fxAvailability { fxStatus(availability) }
-        Divider()
+        Divider().opacity(0.6)
         historyControls
         historyResults
     }
@@ -533,9 +555,19 @@ struct MarketQuoteInspector: View {
     }
 
     private var historyControls: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            ChartHeader(title: strings.maintenance("market.quotes")) { customPeriodControl }
-            periodControl.fixedSize()
+        VStack(alignment: .leading, spacing: 8) {
+            ChartHeader(title: strings.maintenance("market.quotes")) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        periodControl
+                        customPeriodControl
+                    }
+                    VStack(alignment: .trailing, spacing: 6) {
+                        periodControl
+                        customPeriodControl
+                    }
+                }
+            }
             HStack {
                 Picker(strings.maintenance(target.isFX ? "market.historySourceFilter" : "market.source"), selection: $sourceFilter) {
                     Text(strings.maintenance("market.allSources")).tag("all")
@@ -543,6 +575,7 @@ struct MarketQuoteInspector: View {
                         Text(MarketPresentation.configuredSource(source, strings: strings)).tag(source)
                     }
                 }
+                .fixedSize()
                 .accessibilityIdentifier("maintenance-market-history-source")
                 if case let .fx(base, quote) = target {
                     Spacer()
@@ -557,18 +590,13 @@ struct MarketQuoteInspector: View {
     }
 
     private var periodControl: some View {
-        Picker(strings.maintenance("market.range"), selection: Binding(
-            get: { customRange == nil ? preset : "custom" },
-            set: { next in if next != "custom" { preset = next; customRange = nil } }
-        )) {
-            ForEach(["30d", "ytd", "1y", "all"], id: \.self) { item in
-                if item == "ytd" { Text(strings.maintenance("market.yearToDate")).tag(item) }
-                else { Text(strings.investment("range." + item)).tag(item) }
-            }
-            if customRange != nil { Text(strings.maintenance("market.custom")).tag("custom") }
+        let presets = ["30d", "ytd", "1y", "all"]
+        return GlassSegmentedPicker(title: strings.maintenance("market.range"), selection: Binding(
+            get: { customRange == nil ? preset : "" },
+            set: { next in if !next.isEmpty { preset = next; customRange = nil } }
+        ), options: presets, accessibilityID: "maintenance-market-history-range") { item in
+            item == "ytd" ? strings.maintenance("market.yearToDate") : strings.investment("range." + item)
         }
-        .pickerStyle(.menu)
-        .accessibilityIdentifier("maintenance-market-history-range")
     }
 
     @ViewBuilder private var customPeriodControl: some View {
@@ -697,8 +725,7 @@ struct MarketQuoteInspector: View {
                                     .monospacedDigit()
                                 Spacer(minLength: 8)
                                 Text(marketValue(point.value, currency: units))
-                                    .font(.callout.weight(.semibold))
-                                    .monospacedDigit()
+                                    .font(.financialAmount(.callout))
                                     .textSelection(.enabled)
                                     .help(point.value)
                             }
@@ -779,7 +806,6 @@ struct MarketQuoteInspector: View {
                     Toggle(strings.investment("delayed"), isOn: $delayed)
                         .accessibilityIdentifier("maintenance-market-manual-delayed")
                 }
-                Text(strings.maintenance("market.manualSourceHelp")).font(.callout).foregroundStyle(.secondary)
             }
         }
     }

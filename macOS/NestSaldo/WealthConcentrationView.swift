@@ -42,18 +42,21 @@ struct WealthConcentrationView: View {
         let entries = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
         let shares = ChartDataColumn(title: strings.catalog("catalog.overview.composition.share"),
                                      values: entries.compactMapValues { $0.shareRatio.map { MoneyText.ratio($0, strings: strings) } })
-        return ChartPanel(title: copy("title"), subtitle: strings.civilDate(day.date), rows: rows, strings: strings,
+        return ChartPanel(title: copy("title"), rows: rows, strings: strings,
                           suppliedSelection: $selected, dataColumns: [shares], headerControls: AnyView(picker)) { _ in
             VStack(alignment: .leading, spacing: 8) {
                 coverage(data)
                 if let branch {
-                    HStack {
+                    HStack(spacing: 6) {
                         Button(copy("back")) { changeBranch(nil) }
+                            .buttonStyle(.link)
+                        Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.secondary)
                         Text(groupTitle(branch, leaves: leaves)).font(.callout.weight(.semibold))
                     }
                 }
                 if rows.contains(where: { ($0.coordinate ?? 0) > 0 }) {
-                    treemap(rows, classes: classes, entries: entries)
+                    treemap(rows, classes: classes, entries: entries,
+                            drillableIDs: branch == nil ? Set(groups.map(\.id)) : [])
                 } else {
                     Text(copy("empty")).foregroundStyle(.secondary).padding(.vertical, 8)
                 }
@@ -78,7 +81,7 @@ struct WealthConcentrationView: View {
     }
 
     private func treemap(_ rows: [FinancialChartRow], classes: [String: String],
-                         entries: [String: FinancialChartRow]) -> some View {
+                         entries: [String: FinancialChartRow], drillableIDs: Set<String>) -> some View {
         GeometryReader { geometry in
             let layout = AssetTreemapLayout(values: rows.compactMap { row in
                 row.coordinate.map { (row.id, $0) }
@@ -100,7 +103,11 @@ struct WealthConcentrationView: View {
                     }
                     .gesture(SpatialTapGesture().onEnded { event in
                         let id = layout.hit(at: event.location)
-                        selected = id == selected ? nil : id
+                        if let id, selected == id, drillableIDs.contains(id) {
+                            changeBranch(id)
+                        } else {
+                            selected = id == selected ? nil : id
+                        }
                     })
             }
             .chartHoverCard(hover)
@@ -115,13 +122,16 @@ struct WealthConcentrationView: View {
         let highlighted = (hover?.detail.id ?? selected) == row.id
         let tint = palette.donutSeries(AllocationClassStyle.index(classKey))
         let normal = palette.scheme == .dark ? 0.30 : 0.36
-        let emphasis = palette.scheme == .dark ? 0.36 : 0.54
+        let emphasis = palette.scheme == .dark ? 0.38 : 0.54
         let fill = palette.increasedContrast ? 0.24 : highlighted ? emphasis : normal
+        let insetWidth = max(1, bounds.width - 3)
+        let insetHeight = max(1, bounds.height - 3)
+        let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
         return ZStack(alignment: .topLeading) {
-            Rectangle().fill(palette.panelSurface)
-            Rectangle().fill(tint.opacity(fill))
-            Rectangle().strokeBorder(highlighted ? palette.chartText : tint, lineWidth: highlighted ? 2 : 0.8)
-            if let metrics = AssetTreemapLabelMetrics(tile: bounds.size) {
+            shape.fill(palette.panelSurface)
+            shape.fill(tint.opacity(fill))
+            shape.strokeBorder(highlighted ? palette.selectionOutline : tint.opacity(0.65), lineWidth: highlighted ? 1.8 : 0.75)
+            if let metrics = AssetTreemapLabelMetrics(tile: CGSize(width: insetWidth, height: insetHeight)) {
                 AssetTreemapTileLabel(name: row.label,
                                       share: row.shareRatio.map { MoneyText.ratio($0, strings: strings) },
                                       metrics: metrics)
@@ -130,15 +140,14 @@ struct WealthConcentrationView: View {
                     .allowsHitTesting(false)
             }
         }
-        .frame(width: bounds.width, height: bounds.height)
-        .clipped()
+        .frame(width: insetWidth, height: insetHeight)
+        .clipShape(shape)
         .position(x: bounds.midX, y: bounds.midY)
     }
 
     @ViewBuilder private func coverage(_ data: WealthHistoryConcentration) -> some View {
         let notes = [
             data.missingCount > 0 ? coverageMessage("missing", count: data.missingCount) : nil,
-            data.provisionalCount > 0 ? coverageMessage("provisional", count: data.provisionalCount) : nil,
             data.negative != "0" ? strings.history("concentration.negative",
                 MoneyText.format(data.negative, currency: day.currency, strings: strings)) : nil,
         ].compactMap { $0 }
@@ -186,8 +195,9 @@ struct WealthConcentrationView: View {
 
     private func detail(_ row: FinancialChartRow) -> ChartHoverDetail {
         let share = row.shareRatio.map { MoneyText.ratio($0, strings: strings) }
+        let quality = row.state == .verified ? nil : row.qualityText(strings)
         return .init(id: row.id, title: row.label,
-                     lines: [row.hoverValue(strings), share, row.qualityText(strings)].compactMap { $0 })
+                     lines: [row.hoverValue(strings), share, quality].compactMap { $0 })
     }
 
     private func copy(_ key: String) -> String { strings.history("concentration." + key) }

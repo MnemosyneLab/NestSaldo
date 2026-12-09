@@ -11,6 +11,7 @@ struct AssetStructureView: View {
 
     @State private var display = Display.amount
     @State private var selected: String?
+    @State private var hoveredCategory: String?
     @State private var result: AssetStructureData?
     @State private var captured: Request?
     @State private var failure: Request?
@@ -32,7 +33,6 @@ struct AssetStructureView: View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 12) {
                 ChartHeader(title: copy("title")) { displayPicker }
-                Text(copy("purpose")).font(.caption).foregroundStyle(.secondary)
                 if captured == request, let result {
                     content(result)
                 } else if failure == request {
@@ -58,21 +58,13 @@ struct AssetStructureView: View {
     private func content(_ data: AssetStructureData) -> some View {
         let stack = AssetStructureStack(points: data.points, percentage: display == .percent)
         let active = data.points.first { $0.id == selected } ?? data.points.last(where: \.isPlottable) ?? data.points.last
-        let omitted = data.points.reduce(0) { $0 + $1.missingDays }
         return VStack(alignment: .leading, spacing: 10) {
-            Label(strings.asset("baseCurrency", data.currency), systemImage: "chart.xyaxis.line")
-                .font(.caption).foregroundStyle(.secondary)
-            if omitted > 0 {
-                Text(strings.asset("structure.gaps", strings.count(omitted))).font(.caption).foregroundStyle(.secondary)
-            }
-            if data.openingBasis == "missing" || data.openingBasis == "starting_point" {
-                Text(copy("opening." + data.openingBasis)).font(.caption).foregroundStyle(.secondary)
-            }
             if stack.bands.isEmpty {
                 Text(copy("empty")).foregroundStyle(.secondary).padding(.vertical, 18)
             } else {
                 AssetStructurePlot(points: data.points, stack: stack, currency: data.currency, range: query.range,
-                                   activeID: active?.id, percentage: display == .percent, strings: strings,
+                                   activeID: active?.id, hoveredCategory: hoveredCategory,
+                                   percentage: display == .percent, strings: strings,
                                    selected: $selected, detail: { detail($0, currency: data.currency) })
                 legend(stack.categories)
             }
@@ -90,6 +82,11 @@ struct AssetStructureView: View {
                         .frame(width: 8, height: 8).accessibilityHidden(true)
                 }
                 .font(.caption)
+                .opacity(hoveredCategory == nil || hoveredCategory == key ? 1 : 0.45)
+                .onHover { inside in
+                    if inside { hoveredCategory = key }
+                    else if hoveredCategory == key { hoveredCategory = nil }
+                }
             }
         }
     }
@@ -101,11 +98,15 @@ struct AssetStructureView: View {
                               state: asset.provisional ? .provisional : .verified,
                               percentage: display == .percent ? asset.percent : nil)
         }
+        let notes = sampleNotes(point, currency: data.currency)
         return VStack(alignment: .leading, spacing: 6) {
             Text(strings.civilDate(point.date)).font(.callout.weight(.semibold)).accessibilityAddTraits(.isHeader)
-            Text(sampleNotes(point, currency: data.currency).joined(separator: " · "))
-                .font(.caption).foregroundStyle(.secondary)
+            if !notes.isEmpty {
+                Text(notes.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if !rows.isEmpty {
+                Divider().opacity(0.6)
                 DisclosureGroup(copy("breakdown")) {
                     FinancialChartDataTable(rows: rows, strings: strings)
                 }
@@ -120,7 +121,12 @@ struct AssetStructureView: View {
     }
 
     private func sampleNotes(_ point: AssetStructureData.Point, currency: String) -> [String] {
-        var notes = [point.gapReason.map(gapLabel) ?? strings.text(state(point).label)]
+        var notes: [String] = []
+        if let gap = point.gapReason {
+            notes.append(gapLabel(gap))
+        } else if state(point) != .verified {
+            notes.append(strings.text(state(point).label))
+        }
         if let negative = point.negative, negative != "0" {
             notes.append(strings.asset("structure.negative", MoneyText.format(negative, currency: currency, strings: strings)))
         }
@@ -128,12 +134,17 @@ struct AssetStructureView: View {
     }
 
     private func detail(_ point: AssetStructureData.Point, currency: String) -> ChartHoverDetail {
-        let values = point.assets.map { asset in
+        var lines: [String] = []
+        if display == .amount, let positive = point.positive, point.gapReason == nil {
+            lines.append(MoneyText.format(positive, currency: currency, strings: strings))
+        }
+        lines.append(contentsOf: point.assets.map { asset in
             let value = display == .percent ? MoneyText.percentage(asset.percent, strings: strings)
                 : MoneyText.format(asset.amount, currency: currency, strings: strings)
             return strings.text(.labeledValue, strings.assetClass(asset.key), value)
-        }
-        return .init(id: point.id, title: strings.civilDate(point.date), lines: sampleNotes(point, currency: currency) + values)
+        })
+        lines.append(contentsOf: sampleNotes(point, currency: currency))
+        return .init(id: point.id, title: strings.civilDate(point.date), lines: lines)
     }
 
     private func gapLabel(_ reason: String) -> String { copy("gap." + reason) }
@@ -160,6 +171,7 @@ private struct AssetStructurePlot: View {
     let currency: String
     let range: WealthHistoryRange
     let activeID: String?
+    let hoveredCategory: String?
     let percentage: Bool
     let strings: AppLocalization
     @Binding var selected: String?
@@ -171,13 +183,14 @@ private struct AssetStructurePlot: View {
     private let hitIndex: ChartDateIndex<AssetStructureData.Point>
 
     init(points: [AssetStructureData.Point], stack: AssetStructureStack, currency: String, range: WealthHistoryRange,
-         activeID: String?, percentage: Bool, strings: AppLocalization, selected: Binding<String?>,
+         activeID: String?, hoveredCategory: String?, percentage: Bool, strings: AppLocalization, selected: Binding<String?>,
          detail: @escaping (AssetStructureData.Point) -> ChartHoverDetail) {
         self.points = points
         self.stack = stack
         self.currency = currency
         self.range = range
         self.activeID = activeID
+        self.hoveredCategory = hoveredCategory
         self.percentage = percentage
         self.strings = strings
         self.detail = detail
@@ -204,14 +217,15 @@ private struct AssetStructurePlot: View {
                     ForEach(stack.bands) { band in
                         if let date = byID[band.period] {
                             let tint = palette.categorySeries(AllocationClassStyle.index(band.key))
+                            let opacity = hoveredCategory == nil ? 0.72 : (hoveredCategory == band.key ? 0.88 : 0.22)
                             if stack.singleSampleRuns.contains(band.run) {
                                 BarMark(x: .value(xTitle, date), yStart: .value(yTitle, band.lower),
                                         yEnd: .value(yTitle, band.upper), width: .fixed(9))
-                                    .foregroundStyle(tint.opacity(0.72))
+                                    .foregroundStyle(tint.opacity(opacity))
                             } else {
                                 AreaMark(x: .value(xTitle, date), yStart: .value(yTitle, band.lower),
                                          yEnd: .value(yTitle, band.upper), series: .value(strings.text(.chartSegment), band.series))
-                                    .foregroundStyle(tint.opacity(0.72))
+                                    .foregroundStyle(tint.opacity(opacity))
                                     .interpolationMethod(.linear)
                             }
                         }
@@ -219,7 +233,9 @@ private struct AssetStructurePlot: View {
                     ForEach(points.filter { $0.quality == "provisional" }) { point in
                         if let date = byID[point.id], let top = tops[point.id] {
                             PointMark(x: .value(xTitle, date), y: .value(yTitle, top))
-                                .symbol(.diamond).symbolSize(35).foregroundStyle(palette.chartTone(.warning))
+                                .symbol(.circle).symbolSize(34).foregroundStyle(palette.panelSurface)
+                            PointMark(x: .value(xTitle, date), y: .value(yTitle, top))
+                                .symbol(.circle).symbolSize(24).foregroundStyle(palette.chartTone(.warning))
                         }
                     }
                     if let selectedDate {
@@ -231,23 +247,28 @@ private struct AssetStructurePlot: View {
                 .chartXScale(domain: domain)
                 .chartYScale(domain: 0...upper)
                 .chartXAxis {
+                    let monthDay = Date.FormatStyle(locale: strings.locale, calendar: ChartCivilDay.calendar,
+                                                    timeZone: ChartCivilDay.timeZone)
+                        .month(.abbreviated).day()
+                    let distinctYears = ChartCivilDay.calendar.component(.year, from: start) !=
+                        ChartCivilDay.calendar.component(.year, from: end)
+                    let format = distinctYears ? monthDay.year(.twoDigits) : monthDay
                     AxisMarks(values: ChartCivilDay.axisDates(in: start...end, maximumCount: 4)) { mark in
-                        AxisGridLine().foregroundStyle(palette.chartGrid)
-                        AxisValueLabel {
-                            if let date = mark.as(Date.self) {
-                                Text(strings.civilDate(LedgerCalendar(timeZone: ChartCivilDay.timeZone).label(date)))
-                                    .foregroundStyle(palette.chartText)
-                            }
-                        }
+                        AxisValueLabel(format: format, centered: false,
+                                       collisionResolution: .greedy(minimumSpacing: 8))
+                            .font(.caption2)
+                            .foregroundStyle(palette.increasedContrast ? palette.chartText : Color.secondary)
                     }
                 }
                 .chartYAxis {
                     AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { mark in
-                        AxisGridLine().foregroundStyle(palette.chartGrid)
+                        AxisGridLine().foregroundStyle(palette.chartGridSubtle)
                         AxisValueLabel {
                             if let value = mark.as(Double.self) {
                                 Text(MoneyText.axis(value, strings: strings, percentage: percentage))
-                                    .foregroundStyle(palette.chartText).monospacedDigit()
+                                    .font(.caption2)
+                                    .foregroundStyle(palette.increasedContrast ? palette.chartText : Color.secondary)
+                                    .monospacedDigit()
                             }
                         }
                     }

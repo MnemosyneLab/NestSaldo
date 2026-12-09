@@ -465,12 +465,10 @@ struct LedgerEntryEditor: View {
     private var kindField: some View {
         row(.kind) {
             if allowedKinds.count > 1 {
-                LabeledContent(strings.ledger("entry.kind")) {
-                    FormMenuPicker(title: strings.ledger("entry.kind"),
-                                   selection: Binding(get: { draft.kind }, set: changeKind),
-                                   options: allowedKinds, accessibilityID: "ledger-entry-kind", optionTitle: kindLabel)
+                FormPickerRow(title: strings.ledger("entry.kind"),
+                              selection: Binding(get: { draft.kind }, set: changeKind),
+                              options: allowedKinds, accessibilityID: "ledger-entry-kind", optionTitle: kindLabel)
                     .focused($focused, equals: .kind)
-                }
             } else {
                 LabeledContent(strings.ledger("entry.kind"), value: kindLabel(draft.kind))
                     .accessibilityIdentifier("ledger-entry-kind")
@@ -570,14 +568,12 @@ struct LedgerEntryEditor: View {
 
     private var reasonField: some View {
         row(.reason) {
-            LabeledContent(strings.ledger("entry.reason")) {
-                FormMenuPicker(title: strings.ledger("entry.reason"),
-                               selection: Binding(get: { selectedReason }, set: { draft.reason = $0 }),
-                               options: reasons, accessibilityID: "ledger-entry-reason") {
-                    strings.ledger("reason." + $0)
-                }
-                .focused($focused, equals: .reason)
+            FormPickerRow(title: strings.ledger("entry.reason"),
+                          selection: Binding(get: { selectedReason }, set: { draft.reason = $0 }),
+                          options: reasons, accessibilityID: "ledger-entry-reason") {
+                strings.ledger("reason." + $0)
             }
+            .focused($focused, equals: .reason)
         }
     }
 
@@ -612,7 +608,7 @@ struct LedgerEntryEditor: View {
                         ), precision: .second, strings: strings, accessibilityID: "ledger-entry-time")
                         .focused($focused, equals: .time)
                     }
-                    HStack {
+                    LabeledContent("") {
                         Button(strings.ledger("entry.clearDateTime")) { useNow() }
                             .buttonStyle(.link)
                             .accessibilityIdentifier("ledger-entry-now")
@@ -627,7 +623,7 @@ struct LedgerEntryEditor: View {
     private func accountPicker(_ key: String, choices: [LedgerAccountRecord], selection: Binding<String?>,
                                field: Field, identifier: String) -> some View {
         let label = strings.ledger(key)
-        let choices = choices.map { record in
+        let optionItems = choices.map { record in
             let account = record.account
             let detail = [record.institutionName, account.defaultCurrency,
                           account.archived ? strings.directory("archived") : nil].compactMap { $0 }.joined(separator: " · ")
@@ -639,10 +635,12 @@ struct LedgerEntryEditor: View {
                     .accessibilityIdentifier(identifier)
             } else {
                 LabeledContent(label) {
-                    EntitySearchPicker(title: label, options: choices, selection: selection, strings: strings,
-                                       accessibilityID: identifier)
+                    EntitySearchPicker(title: label, options: optionItems, selection: selection, strings: strings,
+                                       accessibilityID: identifier, optionArtwork: { option in
+                        choices.first { $0.account.id == option.id }.map { DirectoryIcons.accountArtwork($0) }
+                    })
                         .focused($focused, equals: field)
-                        .disabled(choices.isEmpty)
+                        .disabled(optionItems.isEmpty)
                 }
             }
         }
@@ -703,15 +701,15 @@ struct LedgerEntryEditor: View {
             }
             reviewFacts(preview)
             ForEach(Array((preview.review ?? []).enumerated()), id: \.offset) { _, endpoint in
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(endpoint.instrument ?? reviewAccountName(endpoint)).font(.subheadline.weight(.semibold))
-                    fact("entry.before", exact(endpoint.before, currency: endpoint.currency))
-                    fact("entry.delta", exact(endpoint.delta, currency: endpoint.currency))
-                    fact("entry.after", exact(endpoint.after, currency: endpoint.currency))
+                SectionPanel(style: .inset) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(endpoint.instrument ?? reviewAccountName(endpoint)).font(.subheadline.weight(.semibold))
+                        fact("entry.before", exact(endpoint.before, currency: endpoint.currency))
+                        fact("entry.delta", exact(endpoint.delta, currency: endpoint.currency),
+                             tone: MoneyText.changeTone(for: endpoint.delta))
+                        fact("entry.after", exact(endpoint.after, currency: endpoint.currency))
+                    }
                 }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 7))
             }
             if let note = preview.activity.note { LabeledContent(strings.ledger("entry.note"), value: note) }
         }
@@ -761,10 +759,11 @@ struct LedgerEntryEditor: View {
         if draft.kind.hasReason { fact("entry.reason", strings.ledger("reason." + preview.activity.reason)) }
     }
 
-    private func fact(_ key: String, _ value: String, identifier: String? = nil) -> some View {
+    private func fact(_ key: String, _ value: String, identifier: String? = nil, tone: ProductTone? = nil) -> some View {
         LabeledContent(strings.ledger(key)) {
             Text(value)
-                .monospacedDigit()
+                .font(.financialAmount(.callout))
+                .financialValueTone(tone)
                 .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
         }

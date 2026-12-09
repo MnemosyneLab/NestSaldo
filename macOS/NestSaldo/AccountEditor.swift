@@ -140,46 +140,36 @@ struct AccountEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            Text(strings.account(isCreating ? "edit.createTitle" : "edit.title"))
-                .font(.title2.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-            Divider()
-            ScrollViewReader { proxy in
-                ScrollView {
-                    ResponsiveFormRows(fillsControls: createReview == nil) {
-                        VStack(alignment: .leading, spacing: 15) {
-                            if let createReview {
-                                reviewFields(createReview)
-                            } else {
-                                basics
-                                Divider()
-                                owners
-                                Divider()
-                                extraOptions
-                            }
-                        }
-                        .padding(.vertical, 3)
-                        .padding(.trailing, 8)
-                        .disabled(busy)
+        EditorSheet(title: strings.account(isCreating ? "edit.createTitle" : "edit.title"),
+                    issueField: issue?.field, busy: busy, dismissLocked: busy,
+                    preferredWidth: 480, scrollHeight: 445) {
+            ResponsiveFormRows(fillsControls: createReview == nil) {
+                VStack(alignment: .leading, spacing: 15) {
+                    if let createReview {
+                        reviewFields(createReview)
+                    } else {
+                        basics
+                        Divider()
+                        owners
+                        Divider()
+                        extraOptions
                     }
                 }
-                .frame(maxHeight: 445)
-                .onChange(of: issue) { _, value in
-                    if let field = value?.field { proxy.scrollTo(field, anchor: .center) }
-                }
+                .padding(.vertical, 3)
+                .padding(.trailing, 8)
             }
+        } banner: {
             issueLabel(at: nil, identifier: "account-editor-error")
-            Divider()
+        } footer: {
             HStack {
-                if busy { ProgressView().controlSize(.small) }
-                Spacer()
                 Button(strings.directory("cancel")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("account-editor-cancel")
                 if createReview != nil && !createOutcomeUnknown {
                     Button(strings.reconciliation("back")) { createReview = nil }
                 }
+                Spacer()
+                if busy { ProgressView().controlSize(.small) }
                 if let createReview {
                     Button(strings.account("edit.create")) { confirmCreate(createReview) }
                         .buttonStyle(.borderedProminent)
@@ -195,9 +185,6 @@ struct AccountEditor: View {
             }
             .disabled(busy)
         }
-        .padding(20)
-        .frame(minWidth: 390, idealWidth: 480, maxWidth: 535)
-        .interactiveDismissDisabled(busy)
         .onChange(of: draft) { _, _ in issue = nil }
         .defaultFocus($focus, .name)
     }
@@ -214,27 +201,23 @@ struct AccountEditor: View {
             .id(Field.name)
             issueLabel(at: .name, identifier: "account-editor-name-error")
 
-            LabeledContent(strings.account("edit.type")) {
-                FormMenuPicker(title: strings.account("edit.type"),
-                               selection: Binding(get: { draft.accountType }, set: changeType), options: types,
-                               accessibilityID: "account-editor-type", optionImage: AccountTypeIcon.menuImage) {
-                    strings.account("type." + $0)
-                }
-                .focused($focus, equals: .type)
-                .id(Field.type)
+            FormPickerRow(title: strings.account("edit.type"),
+                          selection: Binding(get: { draft.accountType }, set: changeType), options: types,
+                          accessibilityID: "account-editor-type", optionImage: AccountTypeIcon.menuImage) {
+                strings.account("type." + $0)
             }
+            .focused($focus, equals: .type)
+            .id(Field.type)
             issueLabel(at: .type, identifier: "account-editor-type-error")
 
             let roleLabel = strings.account("edit.role")
             if isCreating && roles.count > 1 {
-                LabeledContent(roleLabel) {
-                    FormMenuPicker(title: roleLabel, selection: Binding(get: { draft.role }, set: changeRole),
-                                   options: roles, accessibilityID: "account-editor-role") {
-                        strings.account("role." + $0)
-                    }
-                    .focused($focus, equals: .role)
-                    .id(Field.role)
+                FormPickerRow(title: roleLabel, selection: Binding(get: { draft.role }, set: changeRole),
+                              options: roles, accessibilityID: "account-editor-role") {
+                    strings.account("role." + $0)
                 }
+                .focused($focus, equals: .role)
+                .id(Field.role)
             } else {
                 LabeledContent(roleLabel, value: strings.account("role." + draft.role))
                     .accessibilityIdentifier("account-editor-role")
@@ -244,12 +227,10 @@ struct AccountEditor: View {
 
             let trackingLabel = strings.account("edit.tracking")
             if isCreating && trackings.count > 1 {
-                LabeledContent(trackingLabel) {
-                    FormMenuPicker(title: trackingLabel, selection: $draft.tracking, options: trackings,
-                                   accessibilityID: "account-editor-tracking", optionTitle: trackingName)
+                FormPickerRow(title: trackingLabel, selection: $draft.tracking, options: trackings,
+                              accessibilityID: "account-editor-tracking", optionTitle: trackingName)
                     .focused($focus, equals: .tracking)
                     .id(Field.tracking)
-                }
             } else {
                 LabeledContent(trackingLabel, value: trackingName(draft.tracking))
                     .accessibilityIdentifier("account-editor-tracking")
@@ -257,9 +238,11 @@ struct AccountEditor: View {
             }
             issueLabel(at: .tracking, identifier: "account-editor-tracking-error")
             if isCreating {
-                let tracking = draft.tracking == "holdings" && draft.accountType == "cash_on_hand" ? "multiCurrencyCash" : draft.tracking
-                Text(strings.account("edit.trackingHelp." + tracking)).font(.caption).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if trackings.count > 1 {
+                    let tracking = draft.tracking == "holdings" && draft.accountType == "cash_on_hand" ? "multiCurrencyCash" : draft.tracking
+                    Text(strings.account("edit.trackingHelp." + tracking)).font(.caption).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 institution
                 issueLabel(at: .institution, identifier: "account-editor-institution-error")
             }
@@ -373,7 +356,6 @@ struct AccountEditor: View {
                     }
                 }
             }
-            Text(strings.account("edit.trackingFixed")).font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -495,20 +477,11 @@ struct AccountEditor: View {
 
     private func openingDate(calendar: LedgerCalendar, range: ClosedRange<Date>) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Toggle(strings.account("edit.chooseOpeningDate"), isOn: Binding(
-                get: { draft.openedOn != nil },
-                set: { draft.openedOn = $0 ? range.upperBound : nil }
-            ))
-            .toggleStyle(.checkbox)
-            .accessibilityIdentifier("account-editor-opening-date-toggle")
-            if draft.openedOn != nil {
-                LedgerDateField(title: strings.account("edit.openedOn"), date: Binding(
-                    get: { draft.openedOn ?? range.upperBound },
-                    set: { draft.openedOn = $0 }
-                ), bounds: range, dates: calendar, strings: strings, clock: { range.upperBound },
-                   accessibilityID: "account-editor-opening-date")
+            LedgerDateField(title: strings.account("edit.openedOn"), selection: $draft.openedOn,
+                            dates: calendar, strings: strings, clock: { range.upperBound },
+                            accessibilityID: "account-editor-opening-date",
+                            lowerBound: range.lowerBound, upperBound: range.upperBound, allowsClear: true)
                 .focused($focus, equals: .date)
-            }
             issueLabel(at: .date, identifier: "account-editor-opening-date-error")
         }
         .id(Field.date)

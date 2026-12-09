@@ -53,11 +53,6 @@ struct TasksChecksScreen: View {
                 guard let count = navigation.count(option), count > 0 else { return title }
                 return strings.checks("withCount", title, strings.count(count))
             }
-            if navigation.allClear {
-                Label(strings.checks("allClear"), systemImage: "checkmark.circle")
-                    .font(.callout).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("tasks-all-clear")
-            }
             if let paths {
                 switch navigation.route.section {
                 case .reconciliation:
@@ -96,7 +91,7 @@ struct TasksChecksScreen: View {
             }
             if navigation.route.section == .review {
                 reviewFilterButton
-                PageActionMenu(title: strings.checks("review"), symbol: "ellipsis", iconOnly: true) {
+                PageActionMenu(title: strings.review("rules"), symbol: "slider.horizontal.3") {
                     ForEach(ReviewSheetRoute.allCases) { destination in
                         Button(strings.review(destination.rawValue)) { reviewSheet = destination }
                     }
@@ -181,9 +176,8 @@ struct TasksChecksScreen: View {
         .popover(isPresented: $reviewFiltersOpen, arrowEdge: .bottom) {
             FilterPopover(strings: strings, width: 270,
                           cancel: { reviewFiltersOpen = false }, apply: applyReviewFilters) {
-                TextField(strings.review("search"), text: $reviewFilterDraft.query)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityIdentifier("review-search")
+                InlineSearchField(placeholder: strings.review("search"), text: $reviewFilterDraft.query,
+                                  clearLabel: strings.catalog("catalog.clear"), accessibilityID: "review-search")
                     .focused($reviewSearchFocused)
                     .onSubmit(applyReviewFilters)
                 ResponsiveFormRows {
@@ -251,10 +245,25 @@ struct ChecksReadPanel<Value, Content: View>: View {
             VStack(alignment: .leading, spacing: 12) {
                 switch read {
                 case .failed(let old):
-                    Label(strings.checks(old == nil ? "loadFailed" : "stale"), systemImage: "exclamationmark.circle")
-                    Button(strings.text(.retry), action: retry)
+                    if old == nil {
+                        ProductStateView(title: strings.checks("loadFailed"), symbol: "exclamationmark.triangle", detail: "") {
+                            Button(strings.text(.retry), action: retry)
+                        }
+                    } else {
+                        HStack(spacing: 8) {
+                            StatusBadge(label: strings.checks("stale"), symbol: "exclamationmark.circle", tone: .warning)
+                                .font(.caption)
+                            Button(strings.text(.retry), action: retry)
+                                .controlSize(.small)
+                        }
+                    }
                 case .idle, .loading:
-                    ProgressView(strings.text(.ledgerLoading)).controlSize(.small)
+                    if read.value == nil {
+                        ProgressView(strings.text(.ledgerLoading))
+                            .frame(maxWidth: .infinity, minHeight: 160)
+                    } else {
+                        ProgressView(strings.text(.ledgerLoading)).controlSize(.small)
+                    }
                 case .ready: EmptyView()
                 }
                 if let value = read.value { content(value) }

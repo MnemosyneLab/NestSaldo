@@ -44,32 +44,33 @@ struct ChecksReconciliation: View {
 
             SectionPanel {
                 DisclosureGroup(isExpanded: $historyOpen) {
-                    Picker(strings.checks("status"), selection: $navigation.sessionFilter) {
-                        Text(strings.checks("all")).tag(SessionFilter.all)
-                        ForEach(SessionFilter.allCases.dropFirst(), id: \.self) { status in
-                            Text(strings.reconciliation("status." + status.rawValue)).tag(status)
+                    VStack(alignment: .leading, spacing: 8) {
+                        GlassSegmentedPicker(title: strings.checks("status"), selection: $navigation.sessionFilter,
+                                             options: SessionFilter.allCases, accessibilityID: "tasks-session-status") { status in
+                            status == .all ? strings.checks("all") : strings.reconciliation("status." + status.rawValue)
+                        }
+                        .onChange(of: navigation.sessionFilter) { navigation.sessionPage = 0 }
+
+                        let filtered = scoped.filter {
+                            navigation.sessionFilter == .all || navigation.sessionFilter.rawValue == $0.status
+                        }
+                        let page = min(navigation.sessionPage, max(0, (filtered.count - 1) / 20))
+                        if filtered.isEmpty {
+                            Text(strings.reconciliation("empty")).foregroundStyle(.secondary)
+                        }
+                        ForEach(filtered.dropFirst(page * 20).prefix(20)) { row($0, historicalList: true) }
+                        if filtered.count > 20 {
+                            ChecksPager(strings: strings, previous: page > 0, next: (page + 1) * 20 < filtered.count,
+                                        pageNumber: page + 1,
+                                        moveBack: { navigation.sessionPage = page - 1 },
+                                        moveForward: { navigation.sessionPage = page + 1 })
                         }
                     }
-                    .fixedSize()
-                    .accessibilityIdentifier("tasks-session-status")
-                    .onChange(of: navigation.sessionFilter) { navigation.sessionPage = 0 }
-
-                    let filtered = scoped.filter {
-                        navigation.sessionFilter == .all || navigation.sessionFilter.rawValue == $0.status
-                    }
-                    let page = min(navigation.sessionPage, max(0, (filtered.count - 1) / 20))
-                    if filtered.isEmpty {
-                        Text(strings.reconciliation("empty")).foregroundStyle(.secondary)
-                    }
-                    ForEach(filtered.dropFirst(page * 20).prefix(20)) { row($0, historicalList: true) }
-                    if filtered.count > 20 {
-                        ChecksPager(strings: strings, previous: page > 0, next: (page + 1) * 20 < filtered.count,
-                                    moveBack: { navigation.sessionPage = page - 1 },
-                                    moveForward: { navigation.sessionPage = page + 1 })
-                    }
+                    .padding(.top, 4)
                 } label: {
                     heading(strings.reconciliation("history"))
                 }
+                .disclosureGroupStyle(FullWidthDisclosureStyle())
             }
         }
     }
@@ -197,8 +198,9 @@ private struct ChecksSessionDetail: View {
                     changeRows(other.filter { !$0.afterCompletion }, heading: strings.checks("duringSession"))
                     changeRows(other.filter(\.afterCompletion), heading: strings.checks("afterCompletion"))
                 } label: {
-                    Text(strings.checks("linkedChanges"))
+                    Text(strings.checks("linkedChanges")).font(.headline)
                 }
+                .disclosureGroupStyle(FullWidthDisclosureStyle())
                 .disclosureIdentifier("tasks-related-changes")
             }
             .id(account.accountId)
@@ -223,6 +225,12 @@ private struct ChecksSessionDetail: View {
                         accessibilityID: "tasks-linked-activity-" + link.operationId)
     }
 
+    private struct ChangeGroupRow: Identifiable {
+        let change: ReconciliationChange
+        let count: Int
+        var id: String { change.id }
+    }
+
     @ViewBuilder
     private func changeRows(_ changes: [ReconciliationChange], heading: String) -> some View {
         if !changes.isEmpty {
@@ -230,20 +238,22 @@ private struct ChecksSessionDetail: View {
             // Several effects of the same transaction can affect this account.
             let groups = Dictionary(grouping: changes) { changeActivityID($0) ?? $0.id }
             let rows = groups.values.compactMap { group in
-                (group.first { $0.evidence?.productName != nil } ?? group.first).map { (change: $0, count: group.count) }
+                (group.first { $0.evidence?.productName != nil } ?? group.first).map { ChangeGroupRow(change: $0, count: group.count) }
             }.sorted { ($0.change.effectiveAt, $0.change.id) > ($1.change.effectiveAt, $1.change.id) }
-            ForEach(rows, id: \.change.id) { row in
-                let change = row.change
-                let evidence = change.evidence
-                let activity = changeActivityID(change)
-                let presentation = activity.flatMap(activityPresentation)
-                let amount = if let presentation { presentation.accountChangeAmount(change.accountId) }
-                    else { row.count == 1 ? changeAmount(evidence) : nil }
-                let title = presentation?.title ?? (activity == nil ? changeTitle(change) : strings.text(.ledgerActivity))
-                let context = [evidence?.productName ?? evidence?.instrumentName, amount].compactMap { $0 }
-                let detail = context.isEmpty ? nil : context.joined(separator: " · ")
-                eventRow(title: title, date: change.effectiveAt, detail: detail,
-                         account: change.accountId, activity: activity, accessibilityID: "tasks-change-" + change.factId)
+            VStack(spacing: 2) {
+                AlternatingRows(rows, isInteractive: { changeActivityID($0.change) != nil }) { row in
+                    let change = row.change
+                    let evidence = change.evidence
+                    let activity = changeActivityID(change)
+                    let presentation = activity.flatMap(activityPresentation)
+                    let amount = if let presentation { presentation.accountChangeAmount(change.accountId) }
+                        else { row.count == 1 ? changeAmount(evidence) : nil }
+                    let title = presentation?.title ?? (activity == nil ? changeTitle(change) : strings.text(.ledgerActivity))
+                    let context = [evidence?.productName ?? evidence?.instrumentName, amount].compactMap { $0 }
+                    let detail = context.isEmpty ? nil : context.joined(separator: " · ")
+                    eventRow(title: title, date: change.effectiveAt, detail: detail,
+                             account: change.accountId, activity: activity, accessibilityID: "tasks-change-" + change.factId)
+                }
             }
         }
     }
@@ -353,6 +363,7 @@ struct ChecksReconciliationStart: View {
     let sessions: [ReconciliationSession]
     let didStart: (ReconciliationSession) -> Void
     @Environment(\.dismiss) private var dismiss
+    @AccessibilityFocusState private var issueFocused: Bool
     @State private var accounts: [ReconciliationAccountChoice]?
     @State private var selection: Set<String> = []
     @State private var note = ""
@@ -366,57 +377,67 @@ struct ChecksReconciliationStart: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(strings.reconciliation("start")).font(.title2.weight(.semibold))
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
+        EditorSheet(title: strings.reconciliation("start"), issueField: issue != nil ? "issue" : nil,
+                    busy: busy, dismissLocked: busy || uncertain, preferredWidth: 490, scrollHeight: 400) {
+            ResponsiveFormRows {
+                VStack(alignment: .leading, spacing: 11) {
                     if let preview {
                         Text(strings.checks("startReview")).font(.headline)
-                        ForEach(preview.result.accountWork, id: \.accountId) { account in
-                            let lastSuccess = account.priorSuccessfulAt.nonempty.map(strings.accountDate) ?? strings.reconciliation("never")
-                            LabeledContent {
-                                Text(lastSuccess)
-                            } label: {
-                                HStack(spacing: 8) {
-                                    EntityIcon(artwork: accounts?.first { $0.id == account.accountId }?.artwork
-                                               ?? DirectoryIcons.accountArtwork("", type: "", usesTypeIcon: false), size: 22)
-                                    Text(account.name)
+                        SectionPanel(style: .inset) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(preview.result.accountWork, id: \.accountId) { account in
+                                    let lastSuccess = account.priorSuccessfulAt.nonempty.map(strings.accountDate) ?? strings.reconciliation("never")
+                                    LabeledContent {
+                                        Text(lastSuccess).monospacedDigit()
+                                    } label: {
+                                        HStack(spacing: 8) {
+                                            EntityIcon(artwork: accounts?.first { $0.id == account.accountId }?.artwork
+                                                       ?? DirectoryIcons.accountArtwork("", type: "", usesTypeIcon: false), size: 22)
+                                            Text(account.name)
+                                        }
+                                    }
+                                    .accessibilityElement(children: .ignore)
+                                    .accessibilityLabel(account.name)
+                                    .accessibilityValue([strings.reconciliation("lastSuccess"), lastSuccess].joined(separator: ", "))
+                                    .accessibilityIdentifier("tasks-start-review-account-" + account.accountId)
                                 }
                             }
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(account.name)
-                            .accessibilityValue([strings.reconciliation("lastSuccess"), lastSuccess].joined(separator: ", "))
-                            .accessibilityIdentifier("tasks-start-review-account-" + account.accountId)
                         }
                     } else if let accounts {
                         Text(strings.checks(accounts.isEmpty ? "noEligibleAccounts" : "pickAccounts"))
                             .foregroundStyle(.secondary)
                         if !accounts.isEmpty {
-                            EntitySearchPicker(title: strings.text(.accounts), options: accounts.map {
-                                EntitySearchOption(id: $0.id, title: $0.name, detail: $0.subtitle(strings))
-                            }, selection: $selection, strings: strings, accessibilityID: "tasks-start-accounts",
-                                               searchPrompt: strings.checks("searchAccounts"), maximumSelections: 100,
-                                               optionArtwork: { option in
-                                accounts.first { $0.id == option.id }?.artwork
-                            })
+                            LabeledContent(strings.text(.accounts)) {
+                                EntitySearchPicker(title: strings.text(.accounts), options: accounts.map {
+                                    EntitySearchOption(id: $0.id, title: $0.name, detail: $0.subtitle(strings))
+                                }, selection: $selection, strings: strings, accessibilityID: "tasks-start-accounts",
+                                                   searchPrompt: strings.checks("searchAccounts"), maximumSelections: 100,
+                                                   optionArtwork: { option in
+                                    accounts.first { $0.id == option.id }?.artwork
+                                })
+                            }
                         }
-                        TextField(strings.reconciliation("note"), text: $note)
-                            .accessibilityIdentifier("tasks-start-note")
+                        LabeledContent(strings.reconciliation("note")) {
+                            TextField(strings.reconciliation("note"), text: $note)
+                                .labelsHidden()
+                                .accessibilityIdentifier("tasks-start-note")
+                        }
                     } else if busy {
                         ProgressView(strings.text(.ledgerLoading)).controlSize(.small)
                     }
                     if overlap {
-                        Label(strings.checks("overlap"), systemImage: "exclamationmark.triangle").font(.callout)
-                    }
-                    if let issue {
-                        Label(issue, systemImage: "exclamationmark.circle")
-                            .accessibilityIdentifier("tasks-start-error")
+                        StatusBadge(label: strings.checks("overlap"), symbol: "exclamationmark.triangle", tone: .warning)
+                            .font(.callout)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, 4)
             }
-            .disabled(busy)
-
+        } banner: {
+            if let issue {
+                FormIssueBanner(message: issue, id: "tasks-start-error", focus: $issueFocused)
+            }
+        } footer: {
             HStack {
                 Button(strings.catalog("catalog.cancel")) { dismiss() }
                     .keyboardShortcut(.cancelAction).disabled(busy || uncertain)
@@ -425,6 +446,7 @@ struct ChecksReconciliationStart: View {
                         .disabled(busy || uncertain)
                 }
                 Spacer()
+                if busy { ProgressView().controlSize(.small) }
                 if preview != nil {
                     Text(strings.catalog("catalog.inputSelectedCount", strings.count(selection.count)))
                         .font(.callout).foregroundStyle(.secondary)
@@ -441,9 +463,6 @@ struct ChecksReconciliationStart: View {
                 .accessibilityIdentifier(preview == nil ? "tasks-start-preview" : "tasks-start-confirm")
             }
         }
-        .padding(20)
-        .frame(minWidth: 350, idealWidth: 490, minHeight: 380, idealHeight: 475, alignment: .topLeading)
-        .interactiveDismissDisabled(busy || uncertain)
         .onAppear { load() }
     }
 
@@ -512,11 +531,18 @@ extension ReconciliationAccountChoice {
 struct ChecksPager: View {
     let strings: AppLocalization
     let previous, next: Bool
+    var pageNumber: Int? = nil
     let moveBack, moveForward: () -> Void
 
     var body: some View {
-        HStack {
+        HStack(spacing: 8) {
             Button(strings.checks("previous"), systemImage: "chevron.left", action: moveBack).disabled(!previous)
+            if let pageNumber {
+                Text(strings.count(pageNumber))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 4)
+            }
             Button(strings.checks("next"), systemImage: "chevron.right", action: moveForward).disabled(!next)
         }
     }

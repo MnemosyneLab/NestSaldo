@@ -36,30 +36,42 @@ struct QuoteAmountAssistant: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let reference = current?.quote {
-                Text(referenceLabel(reference))
-                    .font(.callout).monospacedDigit()
-                    .help(reference.value)
-                    .accessibilityIdentifier("entry-quote-reference")
+            HStack(alignment: .center, spacing: 8) {
+                if let reference = current?.quote {
+                    Text(referenceLabel(reference))
+                        .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .help(reference.value + " · " + strings.investment(request.kind == .fx ? "fill.fxBeforeFees" : "fill.tradeBeforeFees"))
+                        .accessibilityIdentifier("entry-quote-reference")
+                } else if let explanation {
+                    Text(explanation).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("entry-quote-status")
+                }
+                Spacer(minLength: 4)
+                if updating { ProgressView().controlSize(.small) }
+                if loadFailed {
+                    Button(strings.text(.retry)) { retry += 1 }
+                        .controlSize(.small)
+                }
+                if usable, sides.oneEmpty {
+                    Button(strings.investment(request.kind == .fx ? "fill.useRate" : "fill.usePrice"), action: calculate)
+                        .controlSize(.small)
+                        .disabled(updating)
+                        .help(strings.investment(request.kind == .fx ? "fill.fxBeforeFees" : "fill.tradeBeforeFees"))
+                        .accessibilityIdentifier("entry-quote-calculate")
+                }
             }
-            if let explanation {
+            if current?.quote != nil, let explanation {
                 Text(explanation).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("entry-quote-status")
             }
-            HStack(spacing: 8) {
-                Button(strings.investment(request.kind == .fx ? "fill.useRate" : "fill.usePrice"), action: calculate)
-                    .disabled(!usable || !sides.oneEmpty || updating)
-                    .accessibilityIdentifier("entry-quote-calculate")
-                if loadFailed {
-                    Button(strings.text(.retry)) { retry += 1 }
-                }
-                if updating { ProgressView().controlSize(.small) }
-            }
         }
-        .padding(9)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.3), in: .rect(cornerRadius: 8))
+        .background(.quaternary.opacity(0.25), in: .rect(cornerRadius: 8))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("entry-quote-assistant")
         .task(id: Load(request: request, retry: retry)) { await load() }
@@ -74,10 +86,7 @@ struct QuoteAmountAssistant: View {
         if let current, current.status != "ready" {
             return strings.investment("fill." + current.status)
         }
-        if current == nil { return strings.investment("fill.loading") }
-        if sides.firstEmpty && sides.secondEmpty { return strings.investment("fill.one") }
-        if !sides.oneEmpty { return strings.investment("fill.alreadyFilled") }
-        return strings.investment(request.kind == .fx ? "fill.fxBeforeFees" : "fill.tradeBeforeFees")
+        return nil
     }
 
     private func referenceLabel(_ reference: EntryQuoteResult.Reference) -> String {

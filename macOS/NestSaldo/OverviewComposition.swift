@@ -125,8 +125,10 @@ struct CompositionTable: View {
                 .accessibilityIdentifier(accessibilityPrefix + "-table")
             }
             .overlay(alignment: .topTrailing) { copyButton }
-            Text(data.strings.catalog("catalog.overview.composition.shareBasis"))
-                .font(.caption).foregroundStyle(.secondary)
+            if data.rows.contains(where: { $0.state == .missing || $0.state == .partial || $0.state == .knownSubtotal }) {
+                Text(data.strings.catalog("catalog.overview.composition.shareBasis"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 8)
@@ -221,7 +223,6 @@ struct OverviewAllocation: View {
         let data = AssetSankeyData(nodes: nodes, currency: overview.currency, disambiguateWithEntityID: false)
         let node = selected.flatMap { id in nodes.first { $0.id == id } }
         return VStack(alignment: .leading, spacing: 10) {
-            Text(strings.catalog("catalog.overview.flowHint")).font(.caption).foregroundStyle(.secondary)
             AssetSankeyChart(data: data, strings: strings, selection: $selected)
             if let node, node.level == .account {
                 HStack {
@@ -286,7 +287,7 @@ struct OverviewAllocation: View {
             .init(.init(strings.text(.genericAccount), text: { $0.accountName })),
             .init(.init(strings.catalog("catalog.sankey.class"), text: { strings.text($0.classLabel) })),
             .init(.init(strings.ledger("institution"), text: { institutionLabel($0.institutionName) })),
-            .init(.init(strings.catalog("catalog.overview.composition.amount"), numeric: true, cell: { path in
+            .init(.init(strings.catalog("catalog.overview.composition.amount"), numeric: true, financial: true, cell: { path in
                 .init(MoneyText.format(path.amount, currency: overview.currency, strings: strings),
                       help: path.amount + " " + overview.currency)
             })),

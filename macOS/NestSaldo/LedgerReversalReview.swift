@@ -7,33 +7,47 @@ struct LedgerReversalReview: View {
     let options: LedgerFormContext?
     let completed: (String) -> Void
     @Environment(\.dismiss) private var dismiss
+    @AccessibilityFocusState private var errorFocused: Bool
     @State private var plan: LedgerPlan?
     @State private var busy = false
     @State private var error: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(strings.ledger("undo.title")).font(.title2.weight(.semibold))
-            Text(strings.ledger("undo.detail")).foregroundStyle(.secondary)
-            if let plan {
-                ForEach(Array((plan.preview.review ?? []).enumerated()), id: \.offset) { _, change in
-                    let label = options?.disambiguatedAccount(change.accountId, fallback: change.accountName) ?? change.accountName
-                    let unit = change.currency.map { " " + $0 } ?? ""
-                    LabeledContent(label) {
-                        Text(strings.ledger("change", change.before + unit, change.after + unit)).monospacedDigit()
+        EditorSheet(title: strings.ledger("undo.title"), issueField: error != nil ? "error" : nil,
+                    busy: busy, dismissLocked: true, preferredWidth: 480, scrollHeight: 360) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(strings.ledger("undo.detail")).foregroundStyle(.secondary)
+                if let plan {
+                    SectionPanel(style: .inset) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(Array((plan.preview.review ?? []).enumerated()), id: \.offset) { _, change in
+                                let label = options?.disambiguatedAccount(change.accountId, fallback: change.accountName) ?? change.accountName
+                                let beforeText = change.currency.map { MoneyText.audit(Money(amount: change.before, currency: $0), strings: strings) }
+                                    ?? MoneyText.quantity(change.before, strings: strings)
+                                let afterText = change.currency.map { MoneyText.audit(Money(amount: change.after, currency: $0), strings: strings) }
+                                    ?? MoneyText.quantity(change.after, strings: strings)
+                                LabeledContent(label) {
+                                    Text(strings.ledger("change", beforeText, afterText))
+                                        .font(.financialAmount(.body))
+                                }
+                            }
+                        }
                     }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } banner: {
             if let error {
-                StatusBadge(label: error, symbol: "exclamationmark.circle", tone: .loss)
-                    .accessibilityIdentifier("ledger-undo-error")
+                FormIssueBanner(message: error, id: "ledger-undo-error", focus: $errorFocused)
             }
+        } footer: {
             HStack {
                 Button(strings.catalog("catalog.cancel"), action: cancel).keyboardShortcut(.cancelAction)
                 Spacer()
                 if busy { ProgressView().controlSize(.small) }
                 if let plan {
                     Button(strings.ledger("undo.confirm"), role: .destructive) { confirm(plan) }
+                        .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("ledger-undo-confirm")
                 } else if error != nil {
                     Button(strings.text(.retry)) { Task { await load() } }
@@ -41,9 +55,6 @@ struct LedgerReversalReview: View {
             }
             .disabled(busy)
         }
-        .padding(20)
-        .frame(minWidth: 360, idealWidth: 480)
-        .interactiveDismissDisabled()
         .task { await load() }
     }
 

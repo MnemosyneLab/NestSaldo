@@ -369,7 +369,9 @@ struct InvestmentEntryEditor: View {
                                    chooseInstrument(nil)
                                }
                            }
-                       ), field: .account, id: "investment-entry-account")
+                       ), field: .account, id: "investment-entry-account", artwork: { option in
+                    sourceAccounts.first { $0.account.id == option.id }.map { DirectoryIcons.accountArtwork($0) }
+                })
                 entity(strings.investment("entry.instrument"),
                        options: instrumentOptions.map {
                            let title = $0.preferredName
@@ -377,7 +379,9 @@ struct InvestmentEntryEditor: View {
                                .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
                            return EntitySearchOption(id: $0.id, title: title, detail: detail, searchTerms: [$0.name])
                        }, selection: Binding(get: { draft.instrumentID }, set: chooseInstrument),
-                       field: .instrument, id: "investment-entry-instrument")
+                       field: .instrument, id: "investment-entry-instrument", artwork: { option in
+                    instrumentOptions.first { $0.id == option.id }?.type.map(DirectoryIcons.instrumentTypeArtwork)
+                })
                 if instrumentOptions.isEmpty {
                     Text(strings.investment("entry.noInstruments")).font(.callout).foregroundStyle(.secondary)
                 }
@@ -386,7 +390,11 @@ struct InvestmentEntryEditor: View {
                        options: holdingOptions.compactMap(holdingOption), selection: Binding(
                            get: { draft.holdingID },
                            set: chooseHolding
-                       ), field: .holding, id: "investment-entry-holding")
+                       ), field: .holding, id: "investment-entry-holding", artwork: { option in
+                    holdingOptions.first { $0.id == option.id }.flatMap { holding in
+                        instrumentOptions.first { $0.id == holding.instrumentId }?.type.map(DirectoryIcons.instrumentTypeArtwork)
+                    }
+                })
                 if let selected = selection {
                     if draft.operation == .sell || draft.operation == .dividend {
                         LabeledContent(draft.operation == .sell ? strings.investment("entry.settlementAccount") : strings.ledger("entry.cashAccount"),
@@ -404,7 +412,9 @@ struct InvestmentEntryEditor: View {
                 }
                 if draft.operation == .transfer {
                     entity(strings.ledger("entry.toAccount"), options: accountOptions(destinations),
-                           selection: $draft.destinationID, field: .destination, id: "investment-entry-destination")
+                           selection: $draft.destinationID, field: .destination, id: "investment-entry-destination", artwork: { option in
+                        destinations.first { $0.account.id == option.id }.map { DirectoryIcons.accountArtwork($0) }
+                    })
                 }
             }
         }
@@ -463,11 +473,11 @@ struct InvestmentEntryEditor: View {
                        focus: $costFocused, field: .cost, id: "investment-entry-cost")
                 if draft.operation == .adjust {
                     Text(strings.investment("entry.adjustUnitCostHint"))
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
             if !draft.operation.movesCash {
-                Text(strings.investment("entry.nonCash")).font(.callout).foregroundStyle(.secondary)
+                Text(strings.investment("entry.nonCash")).font(.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -505,7 +515,7 @@ struct InvestmentEntryEditor: View {
                     ), precision: .second, strings: strings, accessibilityID: "investment-entry-time")
                     .focused($focus, equals: .time)
                 }
-                HStack {
+                LabeledContent("") {
                     Button(strings.ledger("entry.clearDateTime")) {
                         let now = Date()
                         draft.date = now
@@ -537,7 +547,7 @@ struct InvestmentEntryEditor: View {
     }
 
     private func entity(_ title: String, options: [EntitySearchOption], selection: Binding<String?>,
-                        field: Field, id: String) -> some View {
+                        field: Field, id: String, artwork: ((EntitySearchOption) -> EntityIcon.Artwork?)? = nil) -> some View {
         row(field) {
             let lock: String? = switch field {
             case .account: accountID
@@ -551,7 +561,7 @@ struct InvestmentEntryEditor: View {
             } else {
                 LabeledContent(title) {
                     EntitySearchPicker(title: title, options: options, selection: selection, strings: strings,
-                                       accessibilityID: id)
+                                       accessibilityID: id, optionArtwork: artwork)
                         .focused($focus, equals: field)
                         .disabled(options.isEmpty)
                 }
@@ -604,16 +614,16 @@ struct InvestmentEntryEditor: View {
                     ? strings.ledger("entry.cashAccount") : strings.investment("entry.holding")
                 let heading = account.isEmpty ? endpointLabel : strings.text(.joinedDetails, account, endpointLabel)
                 let currency = endpoint.currency
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(heading)
-                        .font(.subheadline.weight(.semibold))
-                    fact(strings.ledger("entry.before"), amount(endpoint.before, currency: currency))
-                    fact(strings.ledger("entry.delta"), amount(endpoint.delta, currency: currency))
-                    fact(strings.ledger("entry.after"), amount(endpoint.after, currency: currency))
+                SectionPanel(style: .inset) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(heading)
+                            .font(.subheadline.weight(.semibold))
+                        fact(strings.ledger("entry.before"), amount(endpoint.before, currency: currency))
+                        fact(strings.ledger("entry.delta"), amount(endpoint.delta, currency: currency),
+                             tone: MoneyText.changeTone(for: endpoint.delta))
+                        fact(strings.ledger("entry.after"), amount(endpoint.after, currency: currency))
+                    }
                 }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 7))
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("investment-entry-review-" + endpoint.target)
             }
@@ -640,8 +650,6 @@ struct InvestmentEntryEditor: View {
             }
         } else if draft.operation == .dividend, let amount = preview.effects.first?.money {
             fact(strings.ledger("entry.amount"), MoneyText.format(amount.amount, currency: amount.currency, strings: strings), id: "investment-entry-review-gross")
-        } else {
-            Text(strings.investment("entry.nonCash")).font(.callout).foregroundStyle(.secondary)
         }
         if let price = preview.derivedUnitPrice {
             fact(strings.investment(draft.operation.isTrade ? "entry.unitPrice" : "entry.unitCost"),
@@ -649,10 +657,11 @@ struct InvestmentEntryEditor: View {
         }
     }
 
-    private func fact(_ title: String, _ value: String, id: String? = nil) -> some View {
+    private func fact(_ title: String, _ value: String, id: String? = nil, tone: ProductTone? = nil) -> some View {
         LabeledContent(title) {
             Text(value)
-                .monospacedDigit()
+                .font(.financialAmount(.callout))
+                .financialValueTone(tone)
                 .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
         }

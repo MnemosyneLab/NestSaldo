@@ -26,13 +26,18 @@ struct AccountProductsPanel: View {
         if !account.archived || products?.isEmpty == false || failed {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 9) {
-                    Text(strings.product("title")).font(.headline)
-                    if let products {
-                        if !account.archived {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(strings.product("title")).font(.headline)
+                        Spacer()
+                        if products != nil, !account.archived {
                             Button(strings.product("add"), systemImage: "plus") { request = Request(productID: nil) }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
                                 .accessibilityIdentifier("account-product-add")
                         }
-                        AlternatingRows(products) { detail in
+                    }
+                    if let products {
+                        AlternatingRows(products, interactive: true) { detail in
                             Button {
                                 request = Request(productID: detail.id)
                             } label: {
@@ -46,8 +51,8 @@ struct AccountProductsPanel: View {
                                     }
                                     Spacer()
                                     Text(detail.product.currentValue?.display(strings) ?? strings.text(.unavailable))
-                                        .monospacedDigit()
-                                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                                        .font(.financialAmount(.callout))
+                                    Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                             .buttonStyle(.plain)
@@ -153,6 +158,8 @@ struct AccountProductSheet: View {
     @State private var busy = false
     @State private var uncertain = false
     @State private var issue: String?
+    @AccessibilityFocusState private var issueFocused: Bool
+    @FocusState private var amountFocused: Bool
 
     init(paths: LedgerPaths, account: LedgerAccount, options: AccountFormContext, selectedID: String?,
          strings: AppLocalization, reconciliation: ReconciliationAdjustment.Link? = nil, beginReceipt: Bool = false,
@@ -169,35 +176,30 @@ struct AccountProductSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(detail?.product.name ?? strings.product(selectedID == nil ? "add" : "title"))
-                .font(.title2.weight(.semibold))
-            Text(account.name).foregroundStyle(.secondary)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 13) {
-                    if let review {
-                        reviewed(review)
-                    } else if selectedID == nil || action != nil {
-                        editor
-                    } else if let detail {
-                        facts(detail)
-                    } else if busy {
-                        ProgressView().controlSize(.small)
-                    }
-                    if let issue {
-                        Label(issue, systemImage: "exclamationmark.circle")
-                            .foregroundStyle(.secondary).accessibilityIdentifier("account-product-error")
-                    }
+        EditorSheet(title: detail?.product.name ?? strings.product(selectedID == nil ? "add" : "title"),
+                    issueField: issue != nil ? "issue" : nil, busy: busy, dismissLocked: busy || uncertain,
+                    preferredWidth: 540, scrollHeight: 480) {
+            VStack(alignment: .leading, spacing: 13) {
+                Text(account.name).font(.callout).foregroundStyle(.secondary)
+                if let review {
+                    reviewed(review)
+                } else if selectedID == nil || action != nil {
+                    editor
+                } else if let detail {
+                    facts(detail)
+                } else if busy {
+                    ProgressView().controlSize(.small)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.trailing, 5)
             }
-            Divider()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.trailing, 5)
+        } banner: {
+            if let issue {
+                FormIssueBanner(message: issue, id: "account-product-error", focus: $issueFocused)
+            }
+        } footer: {
             footer
         }
-        .padding(20)
-        .frame(minWidth: 360, idealWidth: 540, minHeight: 430, idealHeight: 590, alignment: .topLeading)
-        .interactiveDismissDisabled(busy || uncertain)
         .task {
             if let selectedID { await load(selectedID) }
         }
@@ -282,10 +284,10 @@ struct AccountProductSheet: View {
                         }, selection: Binding(get: { draft.currency }, set: { draft.currency = $0 ?? account.defaultCurrency }),
                         strings: strings, accessibilityID: "account-product-currency", allowsClearing: false)
                     }
-                    text("principal", $draft.principal)
+                    moneyField("principal", $draft.principal)
                     if draft.method == "record_existing" {
-                        text("currentValue", $draft.amount)
-                        text("cost", $draft.cost)
+                        moneyField("currentValue", $draft.amount)
+                        moneyField("cost", $draft.cost)
                         Toggle(strings.product("cashExcludes"), isOn: $draft.cashExcludesProduct)
                             .accessibilityIdentifier("account-product-cash-excludes")
                     }
@@ -317,10 +319,10 @@ struct AccountProductSheet: View {
                         if let rate = draft.originalRate {
                             LabeledContent(strings.product("currentRate"), value: MoneyText.ratio(rate, strings: strings))
                         }
-                        text("annualRate", $draft.annualRate)
+                        rateField("annualRate", $draft.annualRate)
                         if action == .terms { date("paidThrough", $draft.paidThroughOn) }
                     }
-                    if draft.interestMode == "manual_maturity_amount" { text("maturityInterest", $draft.interest) }
+                    if draft.interestMode == "manual_maturity_amount" { moneyField("maturityInterest", $draft.interest) }
                 }
                 DisclosureGroup(strings.product("rules")) { policyFields }
             } else {
@@ -364,18 +366,18 @@ struct AccountProductSheet: View {
             termsFields
         case .settle:
             let isDeposit = detail.product.kind == "term_deposit"
-            text(isDeposit ? "returnedPrincipal" : "gross", $draft.amount,
-                 title: beginReceipt && !isDeposit ? strings.checks("actualGross") : nil)
-            if detail.product.kind == "term_deposit" { text("receivedInterest", $draft.interest) }
-            text("fee", $draft.fee, title: beginReceipt ? strings.checks("actualFee") : nil)
+            moneyField(isDeposit ? "returnedPrincipal" : "gross", $draft.amount,
+                       title: beginReceipt && !isDeposit ? strings.checks("actualGross") : nil)
+            if detail.product.kind == "term_deposit" { moneyField("receivedInterest", $draft.interest) }
+            moneyField("fee", $draft.fee, title: beginReceipt ? strings.checks("actualFee") : nil)
             transactionFieldsWithoutFee
         case .interest:
-            text("receivedInterest", $draft.amount)
+            moneyField("receivedInterest", $draft.amount)
             if detail.product.interestMode.hasPrefix("simple_") { date("paidThrough", $draft.paidThroughOn) }
-            if detail.product.interestMode == "manual_maturity_amount" { text("remaining", $draft.interest) }
+            if detail.product.interestMode == "manual_maturity_amount" { moneyField("remaining", $draft.interest) }
             transactionFieldsWithoutFee
         case .valuation:
-            text("currentValue", $draft.amount)
+            moneyField("currentValue", $draft.amount)
         case .undo:
             if let previous = history?.undo.operation {
                 Text(strings.product("operation." + previous.kind))
@@ -386,7 +388,7 @@ struct AccountProductSheet: View {
 
     private var transactionFields: some View {
         Group {
-            text("fee", $draft.fee)
+            moneyField("fee", $draft.fee)
             transactionFieldsWithoutFee
         }
     }
@@ -409,6 +411,24 @@ struct AccountProductSheet: View {
         return LabeledContent(label) {
             TextField(label, text: field).labelsHidden().accessibilityIdentifier("account-product-field-" + key)
         }
+    }
+
+    private func moneyField(_ key: String, _ field: Binding<String>, title: String? = nil) -> some View {
+        let label = title ?? strings.product(key)
+        let fractionDigits = (draft.currency == "JPY" || draft.currency == "KRW") ? 0 : 2
+        return ExactAmountField(title: label, draft: field, currency: draft.currency,
+                                rules: DecimalDraftRules(allowsNegative: false, integerDigits: 12, fractionDigits: 4),
+                                displayFractionDigits: fractionDigits, showError: false,
+                                focus: $amountFocused, strings: strings,
+                                accessibilityID: "account-product-field-" + key)
+    }
+
+    private func rateField(_ key: String, _ field: Binding<String>) -> some View {
+        ExactAmountField(title: strings.product(key), draft: field, currency: "%",
+                         rules: DecimalDraftRules(allowsNegative: false, integerDigits: 4, fractionDigits: 8),
+                         displayFractionDigits: 4, showError: false,
+                         focus: $amountFocused, strings: strings,
+                         accessibilityID: "account-product-field-" + key)
     }
 
     private func picker(_ field: String, choice: Binding<String>, choices: [String]) -> some View {
@@ -445,8 +465,11 @@ struct AccountProductSheet: View {
     }
 
     private func money(_ key: String, _ value: Money?) -> some View {
-        LabeledContent(strings.product(key), value: value?.display(strings) ?? strings.text(.unavailable))
-            .monospacedDigit().help(value?.exactDescription ?? strings.text(.unavailable))
+        LabeledContent(strings.product(key)) {
+            Text(value?.display(strings) ?? strings.text(.unavailable))
+                .font(.financialAmount(.body))
+                .help(value?.exactDescription ?? strings.text(.unavailable))
+        }
     }
 
     @ViewBuilder private func reviewed(_ review: Review) -> some View {
@@ -454,30 +477,51 @@ struct AccountProductSheet: View {
         switch review {
         case .operation(_, let preview):
             Text(strings.civilDate(preview.localDate)).foregroundStyle(.secondary)
-            if !preview.cashBefore.isEmpty || !preview.cashAfter.isEmpty {
-                moneyList("cashBefore", preview.cashBefore)
-                moneyList("cashAfter", preview.cashAfter)
+            SectionPanel(style: .inset) {
+                VStack(alignment: .leading, spacing: 8) {
+                    if !preview.cashBefore.isEmpty || !preview.cashAfter.isEmpty {
+                        moneyList("cashBefore", preview.cashBefore)
+                        moneyList("cashAfter", preview.cashAfter)
+                    }
+                    money("before", preview.productBefore)
+                    money("after", preview.productAfter)
+                    money("netWorth", preview.netWorthDelta)
+                }
             }
-            money("before", preview.productBefore)
-            money("after", preview.productAfter)
-            money("netWorth", preview.netWorthDelta)
-            if preview.warnings?.isEmpty == false || preview.assumptions?.isEmpty == false {
-                Label(strings.product("reviewWarnings"), systemImage: "exclamationmark.triangle")
+            let notices = (preview.warnings ?? []) + (preview.assumptions ?? [])
+            if !notices.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    StatusBadge(label: strings.product("reviewWarnings"), symbol: "exclamationmark.triangle", tone: .warning)
+                    ForEach(notices, id: \.self) { note in
+                        Text(note).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
             }
-            if preview.missingFields?.isEmpty == false {
-                Text(strings.product("reviewMissing")).foregroundStyle(.secondary)
+            if let missing = preview.missingFields, !missing.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(strings.product("reviewMissing")).font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                    Text(missing.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                }
             }
         case .valuation(_, let preview):
-            money("before", preview.currentValueBefore)
-            money("after", preview.currentValueAfter)
-            money("netWorth", preview.netWorthDelta)
-        case .terms(let request):
-            LabeledContent(strings.product("name"), value: request.terms.name)
-            LabeledContent(strings.product("start"), value: strings.civilDate(request.terms.startOn))
-            if let maturity = request.terms.maturityOn {
-                LabeledContent(strings.product("maturity"), value: strings.civilDate(maturity))
+            SectionPanel(style: .inset) {
+                VStack(alignment: .leading, spacing: 8) {
+                    money("before", preview.currentValueBefore)
+                    money("after", preview.currentValueAfter)
+                    money("netWorth", preview.netWorthDelta)
+                }
             }
-            Text(strings.product("reviewTerms")).foregroundStyle(.secondary)
+        case .terms(let request):
+            SectionPanel(style: .inset) {
+                VStack(alignment: .leading, spacing: 8) {
+                    LabeledContent(strings.product("name"), value: request.terms.name)
+                    LabeledContent(strings.product("start"), value: strings.civilDate(request.terms.startOn))
+                    if let maturity = request.terms.maturityOn {
+                        LabeledContent(strings.product("maturity"), value: strings.civilDate(maturity))
+                    }
+                }
+            }
+            Text(strings.product("reviewTerms")).font(.callout).foregroundStyle(.secondary)
         }
     }
 
@@ -485,14 +529,15 @@ struct AccountProductSheet: View {
         VStack(alignment: .leading, spacing: 5) {
             Text(strings.product(key)).font(.subheadline.weight(.semibold))
             ForEach(values, id: \.currency) { value in
-                Text(value.display(strings)).monospacedDigit().help(value.exactDescription)
+                Text(value.display(strings)).font(.financialAmount(.body)).help(value.exactDescription)
             }
         }
     }
 
     private var footer: some View {
-        HStack {
-            Button(strings.catalog("catalog.cancel")) { dismiss() }
+        let isEditing = review != nil || selectedID == nil || action != nil
+        return HStack {
+            Button(isEditing ? strings.catalog("catalog.cancel") : strings.catalog("catalog.ledger.done")) { dismiss() }
                 .keyboardShortcut(.cancelAction).disabled(busy || uncertain)
                 .accessibilityIdentifier("account-product-close")
             if !uncertain && (review != nil || (!beginReceipt && action != nil)) {

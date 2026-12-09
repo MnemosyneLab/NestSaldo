@@ -483,7 +483,7 @@
 "catalog.mcp.permission" = "Agent 权限";
 "catalog.mcp.readOnly" = "只读";
 "catalog.mcp.readWrite" = "读写";
-"catalog.mcp.writeHelp" = "允许 Agent 编辑账户等资料、记账和对账、导入行情和汇率、管理投资复核及启动数据修复。记账变更需先预览再提交。应用不会逐次确认写入。";
+"catalog.mcp.writeHelp" = "允许编辑资料、记账与对账、导入行情汇率及执行数据修复。";
 "catalog.mcp.readHelp" = "允许查询基础资料、当前估值、活动历史及已收盘日期的期间分析，不能修改数据。";
 "catalog.mcp.secretHelp" = "配置包含访问凭据，复制到本地 Agent 即可，请勿分享。";
 "catalog.mcp.connectionLabel" = "MCP 连接配置";
@@ -602,7 +602,7 @@
 
 /* Local backup, restore and snapshot rebuild. */
 "catalog.localData.backupTitle" = "本地备份";
-"catalog.localData.backupDetail" = "备份包含家庭财务记录、已保存的行情服务密钥和外部 MCP 设置。请保存在自己管理的私密位置。";
+"catalog.localData.backupDetail" = "包含家庭账本记录、行情服务密钥和 MCP 设置。";
 "catalog.localData.backup" = "创建备份…";
 "catalog.localData.save" = "保存";
 "catalog.localData.restore" = "从备份恢复…";
@@ -615,7 +615,7 @@
 "catalog.localData.none" = "此账本尚无备份记录。";
 "catalog.localData.statusError" = "无法读取上次备份记录。";
 "catalog.localData.rebuildTitle" = "派生数据";
-"catalog.localData.rebuildDetail" = "根据账本记录重算历史快照。缺少价格或汇率的日期仍可能不完整。";
+"catalog.localData.rebuildDetail" = "根据账本记录重算历史快照。";
 "catalog.localData.rebuild" = "重建快照";
 "catalog.localData.rebuilding" = "正在重建快照…";
 "catalog.localData.rebuilt" = "%1$@ 至 %2$@ · 已重建 %3$@ 天快照，%4$@ 天不完整";
@@ -1826,7 +1826,7 @@
 "catalog.overview.refresh" = "刷新概览";
 "catalog.overview.todayEstimate" = "今日估算";
 "catalog.overview.valuationReadAt" = "估值读取时间 %@";
-"catalog.overview.carriedFrom" = "部分估值输入沿用自 %@。";
+"catalog.overview.carriedFrom" = "部分净值沿用自 %@";
 "catalog.overview.periodChange" = "净资产变动";
 "catalog.overview.estimatedChange" = "估算变动";
 "catalog.overview.missingBoundary" = "区间端点缺少已核实估值。";
@@ -2054,9 +2054,9 @@
 "catalog.tasks.review.preview" = "预览";
 "catalog.tasks.review.previewInstrument" = "预览标的";
 "catalog.tasks.review.previewReadOnly" = "预览使用现有数据，不保存规则或创建提醒。";
-"catalog.tasks.review.priority.p0" = "P0 · 最高";
-"catalog.tasks.review.priority.p1" = "P1 · 高";
-"catalog.tasks.review.priority.p2" = "P2 · 普通";
+"catalog.tasks.review.priority.p0" = "最高";
+"catalog.tasks.review.priority.p1" = "高";
+"catalog.tasks.review.priority.p2" = "普通";
 "catalog.tasks.review.projection.partial" = "部分完成";
 "catalog.tasks.review.projection.pending" = "待计算";
 "catalog.tasks.review.projection.stale" = "已过期";
@@ -2133,7 +2133,7 @@
 "catalog.tasks.review.value" = "数值";
 "catalog.tasks.review.viewHoldings" = "查看持仓";
 "catalog.tasks.review.viewPerformance" = "查看表现";
-"catalog.tasks.review.votes" = "命中 %1$@ · 未命中 %2$@ · 未知 %3$@";
+"catalog.tasks.review.votes" = "已命中 %1$@/%2$@ 天";
 "catalog.tasks.review.conditionTrue" = "命中";
 "catalog.tasks.review.conditionFalse" = "未命中";
 "catalog.tasks.review.conditionUnknown" = "未知";
@@ -2209,7 +2209,7 @@
 "catalog.investment.instrument.restoreTitle" = "恢复此标的？";
 "catalog.investment.instrument.closure" = "声明停止报价日期";
 "catalog.investment.instrument.closedDate" = "停止报价日期";
-"catalog.investment.instrument.closureHint" = "标记该标的未发布报价的一天。适用时，历史估值将采用该停报记录。日期时区为 %@。";
+"catalog.investment.instrument.closureHint" = "标记未发布报价的日期（%@）。";
 "catalog.investment.instrument.closedSaved" = "已记录停止报价日期。";
 "catalog.investment.instrument.closedPending" = "日期已记录，历史估值待更新。";
 "catalog.investment.instrument.closureError" = "无法记录日期。请检查后重试。";

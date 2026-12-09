@@ -358,13 +358,8 @@ struct ReturnAnalysisScreen: View {
         let query = navigation.query
         return VStack(alignment: .leading, spacing: 5) {
             if !query.from.isEmpty {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(strings.assetPeriod(query.range)).font(.headline)
-                        .accessibilityIdentifier("return-analysis-period")
-                    Spacer(minLength: 5)
-                    Text(strings.asset("closedPeriod"))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+                Text(strings.assetPeriod(query.range)).font(.headline)
+                    .accessibilityIdentifier("return-analysis-period")
             }
             Text(scopeDescription(query, catalog: catalog)).font(.callout).foregroundStyle(.secondary)
                 .accessibilityIdentifier("return-analysis-scope")
@@ -473,16 +468,20 @@ struct ReturnAnalysisScreen: View {
                                       tone: MoneyText.changeTone(summary.returnAmount))
                     }
                 }
-                HStack(spacing: 6) {
-                    Text(strings.performanceCoverage(summary.ratedDays, summary.totalDays))
-                    Spacer(minLength: 6)
-                    if !result.currency.isEmpty {
-                        Text(strings.performance(result.valuation == "native" ? "nativeValuation" : "baseValuation", result.currency))
+                if summary.ratedDays < summary.totalDays || result.valuationForced != nil || result.valuation == "native" {
+                    HStack(spacing: 6) {
+                        if summary.ratedDays < summary.totalDays {
+                            Text(strings.performanceCoverage(summary.ratedDays, summary.totalDays))
+                        }
+                        Spacer(minLength: 6)
+                        if !result.currency.isEmpty, result.valuationForced != nil || result.valuation == "native" {
+                            Text(strings.performance(result.valuation == "native" ? "nativeValuation" : "baseValuation", result.currency))
+                        }
                     }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("return-analysis-coverage")
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("return-analysis-coverage")
                 if let days = summary.amountWithoutRateDays, days > 0 {
                     Text(strings.performance("unratedDays", strings.count(days)))
                         .font(.caption).foregroundStyle(.secondary)
@@ -490,33 +489,24 @@ struct ReturnAnalysisScreen: View {
                 if result.valuationForced != nil {
                     Text(strings.performance("forcedValuation")).font(.caption).foregroundStyle(.secondary)
                 }
-                let insetShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .center, spacing: 14) {
-                        investedValueCell(strings.performance("beginning"),
-                                          money: summary.beginningInvestedValue,
-                                          provisional: false,
-                                          id: "return-analysis-invested-beginning")
-                        Divider().frame(height: 16)
-                        endingInvestedValueCell(summary)
+                SectionPanel(style: .inset) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .center, spacing: 14) {
+                            investedValueCell(strings.performance("beginning"),
+                                              money: summary.beginningInvestedValue,
+                                              provisional: false,
+                                              id: "return-analysis-invested-beginning")
+                            Divider().frame(height: 16)
+                            endingInvestedValueCell(summary)
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            investedValueCell(strings.performance("beginning"),
+                                              money: summary.beginningInvestedValue,
+                                              provisional: false,
+                                              id: "return-analysis-invested-beginning")
+                            endingInvestedValueCell(summary)
+                        }
                     }
-                    VStack(alignment: .leading, spacing: 6) {
-                        investedValueCell(strings.performance("beginning"),
-                                          money: summary.beginningInvestedValue,
-                                          provisional: false,
-                                          id: "return-analysis-invested-beginning")
-                        endingInvestedValueCell(summary)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(palette.insetSurface, in: insetShape)
-                .overlay {
-                    insetShape.strokeBorder(palette.increasedContrast ? Color.secondary : palette.panelBorder,
-                                            lineWidth: palette.increasedContrast ? 1 : 0.5)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
                 }
             }
         }
@@ -524,10 +514,13 @@ struct ReturnAnalysisScreen: View {
         .accessibilityIdentifier("return-analysis-summary")
     }
 
+    @ViewBuilder
     private func coverageBadge(_ status: String, tone: ProductTone) -> some View {
-        StatusBadge(label: strings.performance("status." + status),
-                    symbol: status == "ok" ? "checkmark.circle" : "exclamationmark.circle", tone: tone)
-            .font(.caption)
+        if status != "ok" {
+            StatusBadge(label: strings.performance("status." + status),
+                        symbol: "exclamationmark.circle", tone: tone)
+                .font(.caption)
+        }
     }
 
     @ViewBuilder
@@ -562,7 +555,7 @@ struct ReturnAnalysisScreen: View {
             }
         }
         .help(help ?? detail ?? name)
-        return SectionPanel(style: .inset) {
+        return SectionPanel(style: .inset, fillHeight: true) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(name)
                     .font(.caption.weight(.medium))
@@ -588,7 +581,7 @@ struct ReturnAnalysisScreen: View {
     private func compactMetric(_ name: String, _ value: String, help: String?, detail: String?, id: String,
                                tone: ProductTone? = nil) -> some View {
         LabeledContent {
-            Text(value).font(.headline).monospacedDigit().financialValueTone(tone).help(help ?? detail ?? name)
+            Text(value).font(.financialAmount(.headline)).financialValueTone(tone).help(help ?? detail ?? name)
         } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(name)

@@ -190,15 +190,11 @@ struct LedgerScreen: View {
     }
 
     private func recordsMessage(failed: Bool) -> some View {
-        SectionPanel {
-            VStack(alignment: .leading, spacing: 8) {
-                Label(strings.ledger(failed ? "failed" : "empty"),
-                      systemImage: failed ? "exclamationmark.triangle" : "list.bullet")
-                    .font(.headline)
-                    .accessibilityIdentifier(failed ? "ledger-load-error" : "ledger-empty")
-                Text(strings.ledger(failed ? "failed.detail" : "empty.detail")).foregroundStyle(.secondary)
-                if failed { Button(strings.text(.retry)) { revision += 1 } }
-            }
+        ProductStateView(title: strings.ledger(failed ? "failed" : "empty"),
+                         symbol: failed ? "exclamationmark.triangle" : "list.bullet",
+                         detail: strings.ledger(failed ? "failed.detail" : "empty.detail"),
+                         titleID: failed ? "ledger-load-error" : "ledger-empty") {
+            if failed { Button(strings.text(.retry)) { revision += 1 } }
         }
     }
 
@@ -229,6 +225,7 @@ struct LedgerScreen: View {
             filterDatesOpen = false
             filtersOpen = true
         }
+        .disabled(options == nil)
         .popover(isPresented: $filtersOpen, arrowEdge: .bottom) {
             FilterPopover(strings: strings, width: filterWidth,
                           scrollsWhenNeeded: !filterDatesOpen,
@@ -429,10 +426,10 @@ struct LedgerScreen: View {
         let information = presentation.listInformation
         let values = presentation.listValues
         let time = strings.withTimeZone(ledgerTimeZone).accountTime(activity.effectiveAt)
-        let detail = [presentation.reason, presentation.listFee, activity.note].compactMap { $0 }
+        let detail = [presentation.reason, activity.note].compactMap { $0 }
             .filter { !$0.isEmpty }.joined(separator: " · ")
         let date = strings.civilDate(activity.effectiveLocalDate)
-        let labelParts = [title, information] + values.map(\.value) + [detail, date, time]
+        let labelParts = [title, information] + values.map(\.value) + [presentation.listFee ?? "", detail, date, time]
         let label = labelParts.filter { !$0.isEmpty }.joined(separator: ", ")
         let selected = navigation.selection == activity.id
         return Button { selectActivity(activity.id) } label: {
@@ -445,7 +442,7 @@ struct LedgerScreen: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     VStack(alignment: .trailing, spacing: 3) {
-                        activityValues(values)
+                        activityValues(values, fee: presentation.listFee)
                         activityTime(time)
                     }
                     .frame(width: 126, alignment: .trailing)
@@ -458,7 +455,7 @@ struct LedgerScreen: View {
                     .frame(width: Self.listTypeWidth, alignment: .leading)
                     activityInformation(information, detail: detail)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    activityValues(values)
+                    activityValues(values, fee: presentation.listFee)
                         .frame(width: Self.listAmountWidth, alignment: .trailing)
                     activityTime(time).frame(width: Self.listTimeWidth, alignment: .trailing)
                 }
@@ -487,7 +484,7 @@ struct LedgerScreen: View {
         }
     }
 
-    private func activityValues(_ values: [LedgerDataCell]) -> some View {
+    private func activityValues(_ values: [LedgerDataCell], fee: String?) -> some View {
         VStack(alignment: .trailing, spacing: 3) {
             if values.isEmpty {
                 Text(strings.text(.notAvailableMark)).foregroundStyle(.secondary)
@@ -501,8 +498,14 @@ struct LedgerScreen: View {
                         .help(value.help ?? value.value)
                 }
             }
+            if let fee {
+                Text(fee)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
         }
-        .font(.callout.weight(.semibold).monospacedDigit())
+        .font(.financialAmount(.callout))
     }
 
     private func activityTime(_ time: String) -> some View {
@@ -595,15 +598,20 @@ struct LedgerScreen: View {
                 .accessibilityIdentifier("ledger-actions")
             }
         }
-        if let id = activity.reversesActivityId {
-            Button(strings.ledger("original")) { selectActivity(id) }
-                .buttonStyle(.link)
-        }
-        if let id = selection.reversedById {
-            Button(strings.ledger("reversal")) { selectActivity(id) }.buttonStyle(.link)
-        }
-        if activity.correctionGroupId != nil {
-            StatusBadge(label: strings.ledger("correction"), symbol: "arrow.trianglehead.clockwise", tone: .neutral)
+        if activity.reversesActivityId != nil || selection.reversedById != nil || activity.correctionGroupId != nil {
+            HStack(spacing: 10) {
+                if let id = activity.reversesActivityId {
+                    Button(strings.ledger("original")) { selectActivity(id) }
+                        .buttonStyle(.link)
+                }
+                if let id = selection.reversedById {
+                    Button(strings.ledger("reversal")) { selectActivity(id) }
+                        .buttonStyle(.link)
+                }
+                if activity.correctionGroupId != nil {
+                    StatusBadge(label: strings.ledger("correction"), symbol: "arrow.trianglehead.clockwise", tone: .neutral)
+                }
+            }
         }
         SectionPanel {
             VStack(alignment: .leading, spacing: 9) {
@@ -670,18 +678,25 @@ struct LedgerScreen: View {
     }
 
     private func effectRow(_ effect: LedgerEffect, presentation: LedgerActivityPresentation) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let amount = presentation.effectAmount(effect)
+        let quantity = effect.quantity
+        let cost = effect.costUnitPrice
+        return VStack(alignment: .leading, spacing: 6) {
             if !["amount", "quantity", "cost"].contains(effect.role) {
                 Text(strings.ledgerLabel("role", effect.role)).font(.callout.weight(.semibold))
             }
-            if let amount = presentation.effectAmount(effect) {
-                changeValueRow(strings.ledger("role.amount"), amount.value, raw: amount.exact)
-            }
-            if let quantity = effect.quantity {
-                changeValueRow(strings.ledger("role.quantity"), MoneyText.quantity(quantity, strings: strings), raw: quantity)
-            }
-            if let cost = effect.costUnitPrice {
-                changeValueRow(strings.ledger("detail.unitCost"), MoneyText.quantity(cost, strings: strings), raw: cost)
+            if amount != nil || quantity != nil || cost != nil {
+                LedgerDetailValueRows {
+                    if let amount {
+                        detailValueCells(strings.ledger("role.amount"), amount.value, raw: amount.exact)
+                    }
+                    if let quantity {
+                        detailValueCells(strings.ledger("role.quantity"), MoneyText.quantity(quantity, strings: strings), raw: quantity)
+                    }
+                    if let cost {
+                        detailValueCells(strings.ledger("detail.unitCost"), MoneyText.quantity(cost, strings: strings), raw: cost)
+                    }
+                }
             }
             let holder = effect.holdingId.flatMap { id in options?.holdings?.first(where: { $0.id == id }) }
             if let id = effect.accountId ?? holder?.accountId, let name = options?.accountName(id) {
@@ -716,12 +731,6 @@ struct LedgerScreen: View {
         }
     }
 
-    private func changeValueRow(_ title: String, _ value: String, raw: String) -> some View {
-        LedgerDetailValueRows {
-            detailValueCells(title, value, raw: raw)
-        }
-    }
-
     @ViewBuilder
     private func detailValueCells(_ title: String, _ value: String, raw: String) -> some View {
         Text(title)
@@ -731,7 +740,7 @@ struct LedgerScreen: View {
     }
 
     private func exactValue(_ value: String, raw: String) -> some View {
-        Text(value).monospacedDigit()
+        Text(value).font(.financialAmount(.body))
             .multilineTextAlignment(.trailing)
             .textSelection(.enabled)
             .help(raw)

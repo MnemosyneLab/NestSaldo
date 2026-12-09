@@ -30,6 +30,7 @@ struct InstrumentPerformancePanel: View {
                         strings.investment("performance.period." + $0.rawValue)
                     }
                 }
+                .help(strings.investment("performance.method"))
                 if let series {
                     seriesContents(series)
                 } else if failedPeriod == period {
@@ -38,26 +39,43 @@ struct InstrumentPerformancePanel: View {
                 } else {
                     ProgressView(strings.investment("loading"))
                 }
-                Text(strings.investment("performance.method")).font(.caption).foregroundStyle(.secondary)
-                DisclosureGroup(strings.investment("performance.compare"), isExpanded: $showReports) {
-                    comparisons
-                }
-                .disclosureIdentifier("investment-performance-compare")
+                comparisonsStrip
             }
         }
         .task(id: [instrument.id, period.rawValue, String(revision), String(retry)]) { await load() }
-        .task(id: [instrument.id, String(revision), String(showReports), String(retryReports)]) {
-            if showReports { await loadComparisons() }
+        .task(id: [instrument.id, String(revision), String(retryReports)]) {
+            await loadComparisons()
         }
     }
 
     @ViewBuilder private func seriesContents(_ series: InstrumentPerformanceSeries) -> some View {
         if let item = series.item {
             let value = MoneyText.percentage(item.periodPercent, strings: strings, signed: true)
-            Text(value).font(.financialAmount(size: 28, weight: .semibold))
-                .financialValueTone(MoneyText.changeTone(for: item.periodPercent))
-                .help(item.periodPercent + "%")
-                .accessibilityIdentifier("investment-performance-return")
+            let latest = series.points.last
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 14) {
+                    if let latest {
+                        Text(observationValue(Money(amount: latest.value, currency: latest.currency)))
+                            .font(.financialAmount(size: 28, weight: .semibold))
+                            .help(latest.value)
+                    }
+                    Text(value).font(.financialAmount(size: latest == nil ? 28 : 20, weight: .semibold))
+                        .financialValueTone(MoneyText.changeTone(for: item.periodPercent))
+                        .help(item.periodPercent + "%")
+                        .accessibilityIdentifier("investment-performance-return")
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    if let latest {
+                        Text(observationValue(Money(amount: latest.value, currency: latest.currency)))
+                            .font(.financialAmount(size: 28, weight: .semibold))
+                            .help(latest.value)
+                    }
+                    Text(value).font(.financialAmount(size: latest == nil ? 28 : 20, weight: .semibold))
+                        .financialValueTone(MoneyText.changeTone(for: item.periodPercent))
+                        .help(item.periodPercent + "%")
+                        .accessibilityIdentifier("investment-performance-return")
+                }
+            }
             Text(dates(item.baselineOn, item.latestOn)).foregroundStyle(.secondary).monospacedDigit()
         } else {
             Text(strings.investment("performance.reason." + (series.unavailableReason ?? "insufficient_daily_history")))
@@ -93,29 +111,38 @@ struct InstrumentPerformancePanel: View {
         }
     }
 
-    @ViewBuilder private var comparisons: some View {
+    @ViewBuilder private var comparisonsStrip: some View {
         if let reports, !reports.items.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
+            Divider().opacity(0.6)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84, maximum: 140), spacing: 8)], alignment: .leading, spacing: 8) {
                 ForEach(reports.items, id: \.windowDays) { item in
                     if let interval = InstrumentPerformancePeriod.allCases.first(where: { $0.days == item.windowDays }) {
-                        DetailFactRow(label: strings.investment("performance.period." + interval.rawValue)) {
-                            Text(MoneyText.percentage(item.periodPercent, strings: strings, signed: true))
-                                .monospacedDigit()
-                                .financialValueTone(MoneyText.changeTone(for: item.periodPercent))
-                                .help(dates(item.baselineOn, item.latestOn))
+                        Button {
+                            period = interval
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(strings.investment("performance.period." + interval.rawValue))
+                                    .font(.caption).foregroundStyle(.secondary)
+                                Text(MoneyText.percentage(item.periodPercent, strings: strings, signed: true))
+                                    .font(.financialAmount(.callout))
+                                    .financialValueTone(MoneyText.changeTone(for: item.periodPercent))
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .interactiveRow(cornerRadius: 7)
+                            .themedSelection(period == interval, cornerRadius: 7)
                         }
+                        .buttonStyle(.plain)
+                        .help(dates(item.baselineOn, item.latestOn))
                     }
                 }
             }
-            .padding(.top, 6)
-        } else if let reports {
-            Text(strings.investment("performance.reason." + (reports.unavailableReason ?? "insufficient_daily_history")))
-                .foregroundStyle(.secondary)
         } else if reportsFailed {
-            Text(strings.investment("performance.failed")).foregroundStyle(.secondary)
-            Button(strings.text(.retry)) { retryReports += 1 }
-        } else {
-            ProgressView().controlSize(.small)
+            HStack {
+                Text(strings.investment("performance.failed")).font(.caption).foregroundStyle(.secondary)
+                Button(strings.text(.retry)) { retryReports += 1 }.controlSize(.small)
+            }
         }
     }
 

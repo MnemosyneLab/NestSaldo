@@ -70,19 +70,23 @@ struct NativeSettingsScreen: View {
                                 case .diagnostics: diagnostics
                                 case .about: about
                                 }
-                                if let notice {
-                                    StatusBadge(label: strings.preference(notice), symbol: problem ? "exclamationmark.circle" : "checkmark.circle",
-                                                tone: problem ? .loss : .success)
-                                        .accessibilityIdentifier("settings-notice")
-                                }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 1)
                         }
                         .accessibilityIdentifier("settings-scroll")
-                        if [.general, .market, .diagnostics].contains(section) || !changes.isEmpty {
+                        if notice != nil || [.general, .market, .diagnostics].contains(section) || !changes.isEmpty {
                             Divider().opacity(0.6)
-                            actions(paths)
+                            VStack(alignment: .leading, spacing: 8) {
+                                if let notice {
+                                    StatusBadge(label: strings.preference(notice), symbol: problem ? "exclamationmark.circle" : "checkmark.circle",
+                                                tone: problem ? .loss : .success)
+                                        .accessibilityIdentifier("settings-notice")
+                                }
+                                if [.general, .market, .diagnostics].contains(section) || !changes.isEmpty {
+                                    actions(paths)
+                                }
+                            }
                         }
                     }
                 }
@@ -140,31 +144,27 @@ struct NativeSettingsScreen: View {
     private func general(_ paths: LedgerPaths) -> some View {
         VStack(spacing: 14) {
             SectionPanel {
-                let appearance = preferences.appearanceOverride ?? AppAppearance(rawValue: value("appearance", \.appearance)) ?? .system
-                AppearancePicker(selection: appearance, strings: strings) { next in
-                    guard next != appearance else { return }
-                    preferences.shortcut(paths: paths, field: "appearance", value: next.rawValue)
-                }
-                .disabled(preferences.savingShortcut)
-            }
-            SectionPanel {
-                let accent = value("accent", \.accent)
-                ThemePicker(selection: accent, strings: strings) { next in
-                    guard next != accent else { return }
-                    preferences.shortcut(paths: paths, field: "accent", value: next)
-                }
-                .disabled(preferences.savingShortcut)
-            }
-            SectionPanel {
-                ResponsiveFormRows {
-                    picker("language", \.language, AppLanguage.allCases.map(\.rawValue)) {
-                        AppLanguage(rawValue: $0).map { strings.text($0.menuKey) } ?? $0
+                VStack(alignment: .leading, spacing: 12) {
+                    let appearance = preferences.appearanceOverride ?? AppAppearance(rawValue: value("appearance", \.appearance)) ?? .system
+                    AppearancePicker(selection: appearance, strings: strings) { next in
+                        guard next != appearance else { return }
+                        preferences.shortcut(paths: paths, field: "appearance", value: next.rawValue)
+                    }
+                    Divider().opacity(0.6)
+                    let accent = value("accent", \.accent)
+                    ThemePicker(selection: accent, strings: strings) { next in
+                        guard next != accent else { return }
+                        preferences.shortcut(paths: paths, field: "accent", value: next)
                     }
                 }
+                .disabled(preferences.savingShortcut)
             }
             SectionPanel {
                 ResponsiveFormRows {
                     VStack(alignment: .leading, spacing: 10) {
+                        picker("language", \.language, AppLanguage.allCases.map(\.rawValue)) {
+                            AppLanguage(rawValue: $0).map { strings.text($0.menuKey) } ?? $0
+                        }
                         LabeledContent(strings.preference("timezone")) {
                             Text(snapshot?.historyTimezone ?? strings.text(.notAvailableMark))
                                 .accessibilityIdentifier("settings-timezone")
@@ -186,8 +186,10 @@ struct NativeSettingsScreen: View {
                                                                time: value("timeFormat", \.timeFormat))
                                 VStack(alignment: .trailing) {
                                     Text(MoneyText.format("12345.67", currency: snapshot?.baseCurrency ?? "CNY", strings: format))
+                                        .font(.financialAmount(.body))
                                     Text(format.timestamp(Date())).font(.caption).foregroundStyle(.secondary)
-                                }.monospacedDigit().accessibilityIdentifier("settings-format-preview")
+                                        .monospacedDigit()
+                                }.accessibilityIdentifier("settings-format-preview")
                             }
                         }
                     }
@@ -209,9 +211,11 @@ struct NativeSettingsScreen: View {
     private func market(_ paths: LedgerPaths) -> some View {
         VStack(spacing: 14) {
             SectionPanel {
-                Form {
-                    picker("fxProvider", \.fxProvider, snapshot?.fxProviders ?? []) { $0 == "frankfurter" ? "Frankfurter" : $0 }
-                    picker("quoteCacheTTL", \.quoteCacheTTL, ["1h", "3h", "12h", "24h"]) { strings.preference("ttl." + $0) }
+                ResponsiveFormRows {
+                    VStack(alignment: .leading, spacing: 10) {
+                        picker("fxProvider", \.fxProvider, snapshot?.fxProviders ?? []) { $0 == "frankfurter" ? "Frankfurter" : $0 }
+                        picker("quoteCacheTTL", \.quoteCacheTTL, ["1h", "3h", "12h", "24h"]) { strings.preference("ttl." + $0) }
+                    }
                 }
             }
             SectionPanel {
@@ -249,15 +253,17 @@ struct NativeSettingsScreen: View {
 
     private var diagnostics: some View {
         SectionPanel {
-            Form {
-                picker("logLevel", \.logLevel, ["off", "error", "warn", "info", "debug"]) { strings.preference("log." + $0) }
-                if let path = snapshot?.preferences.logFilePath, !path.isEmpty {
-                    LabeledContent(strings.preference("logPath")) { Text(path).font(.caption).textSelection(.enabled) }
-                    Button(strings.preference(copied ? "copied" : "copyPath")) {
-                        let board = NSPasteboard.general
-                        board.clearContents()
-                        copied = board.setString(path, forType: .string)
-                    }.accessibilityIdentifier("settings-copy-log-path")
+            ResponsiveFormRows {
+                VStack(alignment: .leading, spacing: 10) {
+                    picker("logLevel", \.logLevel, ["off", "error", "warn", "info", "debug"]) { strings.preference("log." + $0) }
+                    if let path = snapshot?.preferences.logFilePath, !path.isEmpty {
+                        LabeledContent(strings.preference("logPath")) { Text(path).font(.caption).textSelection(.enabled) }
+                        Button(strings.preference(copied ? "copied" : "copyPath")) {
+                            let board = NSPasteboard.general
+                            board.clearContents()
+                            copied = board.setString(path, forType: .string)
+                        }.accessibilityIdentifier("settings-copy-log-path")
+                    }
                 }
             }
         }.disabled(busy)

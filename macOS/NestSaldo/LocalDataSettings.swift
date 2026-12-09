@@ -125,8 +125,8 @@ struct SettingsLocalDataView: View {
                 if last.available, let name = last.backupFileName {
                     Text(verbatim: name).textSelection(.enabled)
                     let date = last.createdAt.map(strings.backupDate) ?? "—"
-                    Text(strings.localData("statusSummary", date, last.schemaVersion.map(strings.count) ?? "—",
-                                           strings.localData(last.verificationResult == "ok" ? "verified" : "unverified")))
+                    let verification = strings.localData(last.verificationResult == "ok" ? "verified" : "unverified")
+                    Text(date + " · " + verification)
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
                     Text(strings.localData("none")).foregroundStyle(.secondary)
@@ -304,42 +304,39 @@ struct RestoreReview: View {
     @State private var format = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(strings.localData("review")).font(.title2.weight(.semibold))
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(verbatim: preview.fileName).font(.headline)
-                    Text(strings.backupDate(preview.createdAt)).foregroundStyle(.secondary)
-                    Divider()
-                    if !firstRun {
-                        comparison("current", preview.currentHousehold, preview.currentCurrency,
-                                   preview.currentAccounts, preview.currentHoldings, preview.currentActivities)
-                    }
-                    comparison("candidate", preview.backupHousehold, preview.backupCurrency,
-                               preview.backupAccounts, preview.backupHoldings, preview.backupActivities)
-                    Divider()
-                    ResponsiveFormRows {
-                        VStack(alignment: .leading, spacing: 9) {
-                            if preview.settingsReadable {
-                                Text(strings.localData("include")).font(.headline)
-                                Toggle(strings.localData("chrome"), isOn: $chrome)
-                                Toggle(strings.localData("format"), isOn: $format)
-                            }
-                            Text(firstRun ? strings.text(.onboardingRestoreConsequence) : strings.localData("consequence"))
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Toggle(firstRun ? strings.text(.onboardingRestoreAck) : strings.localData("ack"), isOn: $acknowledged)
-                                .accessibilityIdentifier("settings-restore-ack")
-                            LabeledContent(strings.localData("type")) {
-                                TextField(strings.localData("type"), text: $word)
-                                    .labelsHidden().accessibilityIdentifier("settings-restore-word")
-                            }
+        EditorSheet(title: strings.localData("review"), issueField: Optional<String>.none,
+                    busy: busy, dismissLocked: true, preferredWidth: 480, scrollHeight: 400) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: preview.fileName).font(.headline)
+                Text(strings.backupDate(preview.createdAt)).font(.callout).foregroundStyle(.secondary)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 10) { comparisonCards }
+                    VStack(alignment: .leading, spacing: 10) { comparisonCards }
+                }
+                ResponsiveFormRows {
+                    VStack(alignment: .leading, spacing: 9) {
+                        if preview.settingsReadable {
+                            Text(strings.localData("include")).font(.headline)
+                            Toggle(strings.localData("chrome"), isOn: $chrome)
+                            Toggle(strings.localData("format"), isOn: $format)
+                        }
+                        Text(firstRun ? strings.text(.onboardingRestoreConsequence) : strings.localData("consequence"))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Toggle(firstRun ? strings.text(.onboardingRestoreAck) : strings.localData("ack"), isOn: $acknowledged)
+                            .accessibilityIdentifier("settings-restore-ack")
+                        LabeledContent(strings.localData("type")) {
+                            TextField(strings.localData("type"), text: $word)
+                                .labelsHidden().accessibilityIdentifier("settings-restore-word")
                         }
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Divider()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 2)
+        } banner: {
+            EmptyView()
+        } footer: {
             HStack {
                 Button(strings.catalog("catalog.cancel"), action: cancel)
                     .keyboardShortcut(.cancelAction)
@@ -348,22 +345,32 @@ struct RestoreReview: View {
                 if busy { ProgressView().controlSize(.small) }
                 Button(firstRun ? strings.text(.onboardingInstallBackup) : strings.localData("install"),
                        role: firstRun ? nil : .destructive) { install(word, acknowledged, chrome, format) }
-                    .disabled(!acknowledged || word.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare("RESTORE") != .orderedSame)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(busy || !acknowledged || word.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare("RESTORE") != .orderedSame)
                     .accessibilityIdentifier("settings-restore-confirm")
             }
         }
-        .disabled(busy)
-        .padding(20)
-        .frame(minWidth: 330, idealWidth: 460, maxWidth: 510, minHeight: 330, idealHeight: 490, alignment: .topLeading)
+    }
+
+    @ViewBuilder private var comparisonCards: some View {
+        if !firstRun {
+            comparison("current", preview.currentHousehold, preview.currentCurrency,
+                       preview.currentAccounts, preview.currentHoldings, preview.currentActivities)
+        }
+        comparison("candidate", preview.backupHousehold, preview.backupCurrency,
+                   preview.backupAccounts, preview.backupHoldings, preview.backupActivities)
     }
 
     private func comparison(_ key: String, _ household: String?, _ currency: String?,
                             _ accounts: Int, _ holdings: Int, _ activities: Int) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(strings.localData(key)).font(.subheadline.weight(.semibold))
-            Text([household ?? "—", currency].compactMap { $0 }.joined(separator: " · "))
-            Text(strings.localData("counts", strings.count(accounts), strings.count(holdings), strings.count(activities)))
-                .font(.callout).foregroundStyle(.secondary)
+        SectionPanel(style: .inset) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(strings.localData(key)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text([household ?? "—", currency].compactMap { $0 }.joined(separator: " · "))
+                    .font(.callout.weight(.medium))
+                Text(strings.localData("counts", strings.count(accounts), strings.count(holdings), strings.count(activities)))
+                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            }
         }
     }
 }

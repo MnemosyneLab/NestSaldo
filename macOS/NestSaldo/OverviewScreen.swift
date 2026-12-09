@@ -465,7 +465,10 @@ struct OverviewScreen: View {
     }
 
     private func completeness(_ overview: Overview) -> some View {
-        ValuationQualityView(quality: overview.displayValuation.netWorth.quality, complete: overview.complete, strings: strings) {
+        ValuationQualityView(quality: overview.displayValuation.netWorth.quality,
+                             complete: overview.complete,
+                             carriedDate: overview.oldestCarriedMarketDate,
+                             strings: strings) {
             openMaintenance(nil, nil)
         }
     }
@@ -603,24 +606,29 @@ struct OverviewScreen: View {
                     let hasGaps = points.contains { $0.row.coordinate == nil } || zip(points, points.dropFirst()).contains {
                         ChartCivilDay.calendar.date(byAdding: .day, value: 1, to: $0.date) != $1.date
                     }
-                    let captions = Text(hasGaps ? copy("trendUnavailableGaps") : copy("valuesInCurrency", overview.currency))
-                        .font(.caption).foregroundStyle(.secondary)
-                        .accessibilityIdentifier("trend-caption")
                     let hasActions = result.dayGap(selection: selection.wrappedValue) != nil || result.periodGaps != nil
-                    if hasActions {
+                    if hasGaps && hasActions {
                         ViewThatFits(in: .horizontal) {
                             HStack(alignment: .center, spacing: 12) {
-                                captions
+                                Text(copy("trendUnavailableGaps"))
+                                    .font(.caption).foregroundStyle(.secondary)
+                                    .accessibilityIdentifier("trend-caption")
                                 Spacer(minLength: 8)
                                 trendActions(result, selection: selection)
                             }
                             VStack(alignment: .leading, spacing: 8) {
-                                captions
+                                Text(copy("trendUnavailableGaps"))
+                                    .font(.caption).foregroundStyle(.secondary)
+                                    .accessibilityIdentifier("trend-caption")
                                 trendActions(result, selection: selection)
                             }
                         }
-                    } else {
-                        captions
+                    } else if hasGaps {
+                        Text(copy("trendUnavailableGaps"))
+                            .font(.caption).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("trend-caption")
+                    } else if hasActions {
+                        trendActions(result, selection: selection)
                     }
                 } else {
                     trendActions(result, selection: selection)
