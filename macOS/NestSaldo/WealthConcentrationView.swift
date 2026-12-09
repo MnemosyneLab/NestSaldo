@@ -45,8 +45,6 @@ struct WealthConcentrationView: View {
         return ChartPanel(title: copy("title"), subtitle: strings.civilDate(day.date), rows: rows, strings: strings,
                           suppliedSelection: $selected, dataColumns: [shares], headerControls: AnyView(picker)) { _ in
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.history("concentration.basis", MoneyText.format(data.positive, currency: day.currency, strings: strings)))
-                    .font(.caption).foregroundStyle(.secondary)
                 coverage(data)
                 if let branch {
                     HStack {

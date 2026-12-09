@@ -357,6 +357,7 @@ struct ChangeText: View {
     let value: Money
     let strings: AppLocalization
     var pill: Bool = false
+    var style: MoneyText.Style = .full
     @Environment(\.themePalette) private var palette
 
     var body: some View {
@@ -365,7 +366,7 @@ struct ChangeText: View {
         let symbol = direction > 0 ? "arrow.up.right" : direction < 0 ? "arrow.down.right" : "minus"
         let description = strings.catalog(direction > 0 ? "catalog.change.up" : direction < 0 ? "catalog.change.down" : "catalog.change.flat")
         let label = Label {
-            Text(value.display(strings)).monospacedDigit()
+            Text(value.display(strings, style: style)).monospacedDigit()
         } icon: {
             Image(systemName: symbol)
         }
