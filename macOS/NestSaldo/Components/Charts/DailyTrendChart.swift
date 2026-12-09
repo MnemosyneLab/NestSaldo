@@ -267,15 +267,10 @@ struct TrendQualityLegend: View {
     let strings: AppLocalization
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if points.contains(where: { $0.row.state == .provisional && $0.row.coordinate != nil }) {
-                Label(strings.catalog("catalog.charts.provisionalLegend"), systemImage: "diamond.fill")
-            }
-            if points.contains(where: { $0.row.coordinate == nil }) {
-                Label(strings.text(.trendGaps), systemImage: "line.3.horizontal.decrease")
-            }
+        if points.contains(where: { $0.row.coordinate == nil }) {
+            Label(strings.text(.trendGaps), systemImage: "line.3.horizontal.decrease")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
-        .font(.caption)
-        .foregroundStyle(.secondary)
     }
 }

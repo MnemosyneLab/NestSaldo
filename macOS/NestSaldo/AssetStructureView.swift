@@ -76,10 +76,6 @@ struct AssetStructureView: View {
                                    activeID: active?.id, percentage: display == .percent, strings: strings,
                                    selected: $selected, detail: { detail($0, currency: data.currency) })
                 legend(stack.categories)
-                if data.points.contains(where: { $0.quality == "provisional" }) {
-                    Label(strings.asset("trendEstimateLegend"), systemImage: "diamond.fill")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
             }
             if let active { sampleDetail(active, data: data) }
             if !data.points.isEmpty { samplesTable(data) }

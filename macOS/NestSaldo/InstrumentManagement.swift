@@ -93,7 +93,7 @@ struct InstrumentCatalogView<Actions: View>: View {
         let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let matcher = SearchMatcher(search, locale: strings.locale, mode: .systemPhrase)
         let items = catalog.instruments.filter { item in
-            (showArchived || item.archivedAt == nil) && matcher.matches(
+            item.managedProductId == nil && (showArchived || item.archivedAt == nil) && matcher.matches(
                 [item.name, item.shortName, item.symbol, item.isin, item.marketCode, item.providerSymbol, item.quoteCurrency]
                     .compactMap { $0 })
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }

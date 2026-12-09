@@ -108,13 +108,6 @@ struct AssetChangesTrendView: View {
                 .frame(maxWidth: .infinity, minHeight: 110)
                 .accessibilityIdentifier("asset-trend-empty")
         }
-        if timeline.plot.contains(where: { $0.row.state == .provisional }) {
-            Label(strings.catalog("catalog.overview.trendProvisionalLinks"), systemImage: "diamond.fill")
-                .font(.caption).foregroundStyle(.secondary)
-        } else if timeline.plot.contains(where: { $0.row.state == .partial }) {
-            Label(strings.asset("trendEstimateLegend"), systemImage: "diamond.fill")
-                .font(.caption).foregroundStyle(.secondary)
-        }
         if timeline.gaps > 0 {
             VStack(alignment: .leading, spacing: 5) {
                 Label(strings.asset("trendGapCount", strings.count(timeline.gaps)), systemImage: "line.3.horizontal.decrease")

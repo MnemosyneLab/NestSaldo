@@ -604,6 +604,7 @@ struct AccountsScreen: View {
                     .id("account-reconciliation-" + account.id)
             }
         }
+        detailsPanel(detail)
         if let composition = detail.valuation?.composition, composition.status != "unsupported" {
             AccountCompositionPanel(composition: composition, chart: detail.compositionChart,
                                     valuationDate: detail.valuationDate, strings: strings)
@@ -645,7 +646,11 @@ struct AccountsScreen: View {
             }
         }
         cashHistoryPanel(account)
-        SectionPanel {
+    }
+
+    private func detailsPanel(_ detail: LedgerAccountDetail) -> some View {
+        let account = detail.record.account
+        return SectionPanel {
             VStack(alignment: .leading, spacing: 10) {
                 Text(strings.account("details")).font(.headline)
                 LabeledContent(strings.account("tracking"), value: strings.accountTracking(account.trackingMode, type: account.accountType))

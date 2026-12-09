@@ -104,16 +104,11 @@ struct WealthHistoryTrend<RangeControl: View>: View {
     }
 
     @ViewBuilder private func legend(_ points: [DailyChartPoint], hasBreaks: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if points.contains(where: { $0.row.state == .provisional && $0.row.coordinate != nil }) {
-                Label(strings.catalog("catalog.overview.trendProvisionalLinks"), systemImage: "diamond.fill")
-            }
-            if hasBreaks {
-                Label(strings.history("trendMissing"), systemImage: "line.3.horizontal.decrease")
-            }
+        if hasBreaks {
+            Label(strings.history("trendMissing"), systemImage: "line.3.horizontal.decrease")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
-        .font(.caption)
-        .foregroundStyle(.secondary)
     }
 
     private func dayStatus(_ day: Day) -> String {
