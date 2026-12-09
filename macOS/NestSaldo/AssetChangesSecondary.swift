@@ -374,11 +374,8 @@ struct AssetChangesCategoriesView: View {
     private func name(_ row: AssetChangeDimension) -> String {
         if let id = row.accountId, !id.isEmpty {
             guard let record = context.accounts.first(where: { $0.id == id }) else { return strings.asset("unknownAccount") }
-            if let institution = record.institutionName, !institution.isEmpty,
-               context.accounts.contains(where: { $0.id != id && $0.name == record.name }) {
-                return record.name + " · " + institution
-            }
-            return record.name
+            let duplicate = context.accounts.contains { $0.id != id && $0.name == record.name }
+            return disambiguatedAccountName(record.name, institution: record.institutionName, hasDuplicateName: duplicate)
         }
         if let id = row.instrumentId, !id.isEmpty {
             return context.instrumentName(id) ?? strings.asset("unknownInstrument")

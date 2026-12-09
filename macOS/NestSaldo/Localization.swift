@@ -9,6 +9,17 @@ func compactInstrumentName(shortName: String?, name: String?, symbol: String?, p
     }.first
 }
 
+func disambiguatedAccountName(_ name: String, institution: String?, group: String? = nil, hasDuplicateName: Bool) -> String {
+    guard hasDuplicateName else { return name }
+    if let institution = institution?.trimmingCharacters(in: .whitespacesAndNewlines), !institution.isEmpty {
+        return name + " · " + institution
+    }
+    if let group = group?.trimmingCharacters(in: .whitespacesAndNewlines), !group.isEmpty {
+        return name + " · " + group
+    }
+    return name
+}
+
 enum AppLanguage: String, CaseIterable {
     case system
     case english = "en"

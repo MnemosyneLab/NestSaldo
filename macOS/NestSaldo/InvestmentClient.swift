@@ -105,6 +105,10 @@ struct LedgerInstrument: Decodable, Identifiable, Sendable {
     let iconKey: String
     let usesTypeIcon: Bool?
     let sortOrder: Int
+
+    var displayName: String {
+        compactInstrumentName(shortName: shortName, name: name, symbol: symbol, providerSymbol: providerSymbol) ?? name
+    }
 }
 
 struct InvestmentQuote: Decodable, Sendable {

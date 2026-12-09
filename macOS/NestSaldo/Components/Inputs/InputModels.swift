@@ -612,6 +612,7 @@ struct EntitySearchOption: Identifiable, Equatable {
     let id: String
     let title: String
     let detail: String
+    var searchTerms: [String] = []
     var disabledReason: String? = nil
     var currencyCode: String? = nil
 
@@ -638,7 +639,7 @@ struct EntitySearchOption: Identifiable, Equatable {
 
     static func matches(_ query: String, in options: [Self], locale: Locale) -> [Self] {
         let matcher = SearchMatcher(query, locale: locale, mode: .entityTerms, ignoresWidth: true)
-        return options.filter { matcher.matches([$0.title, $0.detail]) }
+        return options.filter { matcher.matches([$0.title, $0.detail] + $0.searchTerms) }
     }
 }
 

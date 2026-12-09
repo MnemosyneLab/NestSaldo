@@ -1,7 +1,68 @@
 import SwiftUI
 
+struct AccountHistoryRow: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let artwork: String
+    let note: String
+    let effectiveAt: String
+    let createdAt: String
+    let activityId: String?
+    let change: Money?
+    let balance: Money?
+
+    init(observation: AccountCashObservation, strings: AppLocalization) {
+        self.id = observation.id
+        self.title = observation.title(strings)
+        self.artwork = LedgerActivityArtwork.assetName(forKind: observation.activityKind ?? "cash_balance")
+        self.note = observation.activityNote ?? ""
+        self.effectiveAt = observation.effectiveAt
+        self.createdAt = observation.createdAt
+        self.activityId = observation.activityId
+        self.change = observation.change
+        self.balance = observation.amount
+    }
+
+    init(activity: LedgerActivity, account: LedgerAccount, names: LedgerActivityNames, strings: AppLocalization) {
+        let presentation = LedgerActivityPresentation(activity: activity, names: names, strings: strings)
+        self.id = activity.id
+        self.title = presentation.title
+        self.artwork = presentation.artwork
+        self.note = activity.note ?? ""
+        self.effectiveAt = activity.effectiveAt
+        self.createdAt = activity.createdAt
+        self.activityId = activity.id
+        self.change = Self.accountChange(for: activity, account: account)
+        self.balance = (activity.resulting ?? []).first {
+            $0.accountId == account.id && ($0.target == "account_value" || $0.target == "account_cash")
+        }.flatMap { presentation.resultingBalance($0) }
+    }
+
+    private static func accountChange(for activity: LedgerActivity, account: LedgerAccount) -> Money? {
+        let matching = activity.effects.filter { $0.accountId == account.id && $0.money != nil }
+        guard !matching.isEmpty else { return nil }
+        let signedValues = matching.compactMap { effect -> Money? in
+            guard let money = effect.money else { return nil }
+            let isPositive = account.liability ? effect.direction == "removed" : effect.direction == "added"
+            let raw = money.amount.hasPrefix("-") || money.amount.hasPrefix("+") ? String(money.amount.dropFirst()) : money.amount
+            return Money(amount: isPositive ? raw : "-" + raw, currency: money.currency)
+        }
+        if signedValues.count == 1 { return signedValues.first }
+        let currency = account.defaultCurrency
+        let sameCurrency = signedValues.filter { $0.currency == currency }
+        if !sameCurrency.isEmpty {
+            let locale = Locale(identifier: "en_US_POSIX")
+            let total = sameCurrency.reduce(Decimal.zero) { sum, item in
+                sum + (Decimal(string: item.amount, locale: locale) ?? .zero)
+            }
+            return Money(amount: NSDecimalNumber(decimal: total).stringValue, currency: currency)
+        }
+        return signedValues.first
+    }
+}
+
 struct AccountCashHistoryList: View {
-    let rows: [AccountCashObservation]
+    let rows: [AccountHistoryRow]
     let strings: AppLocalization
     let openActivity: (String) -> Void
 
@@ -37,14 +98,14 @@ struct AccountCashHistoryList: View {
         .accessibilityIdentifier("account-cash-history-list")
     }
 
-    @ViewBuilder private func record(_ row: AccountCashObservation) -> some View {
-        let title = row.title(strings)
-        let note = row.activityNote ?? ""
+    @ViewBuilder private func record(_ row: AccountHistoryRow) -> some View {
+        let title = row.title
+        let note = row.note
         let date = strings.accountDate(row.effectiveAt)
         let change = row.change.map { MoneyText.audit($0, strings: strings, signed: true) }
-        let balance = MoneyText.audit(row.amount, strings: strings)
+        let balance = row.balance.map { MoneyText.audit($0, strings: strings) }
         let label = [title, note, dateLabel + " " + date, changeLabel + " " + (change ?? strings.text(.unavailable)),
-                     balanceLabel + " " + balance].filter { !$0.isEmpty }.joined(separator: ", ")
+                     balanceLabel + " " + (balance ?? strings.text(.unavailable))].filter { !$0.isEmpty }.joined(separator: ", ")
         let content = recordContent(row, title: title, note: note, date: date, change: change, balance: balance)
             .padding(.horizontal, 10)
             .padding(.vertical, 9)
@@ -62,8 +123,8 @@ struct AccountCashHistoryList: View {
         }
     }
 
-    private func recordContent(_ row: AccountCashObservation, title: String, note: String, date: String,
-                               change: String?, balance: String) -> some View {
+    private func recordContent(_ row: AccountHistoryRow, title: String, note: String, date: String,
+                               change: String?, balance: String?) -> some View {
         let linked = row.activityId != nil
         let dateText = Text(date)
             .font(.caption.monospacedDigit())
@@ -73,11 +134,11 @@ struct AccountCashHistoryList: View {
             .help(strings.account("lastRecordedAt", strings.accountDate(row.createdAt)))
         let changeText = amount(change ?? strings.text(.notAvailableMark), value: row.change,
                                 tone: MoneyText.changeTone(row.change))
-        let balanceText = amount(balance, value: row.amount)
+        let balanceText = amount(balance ?? strings.text(.notAvailableMark), value: row.balance)
         return Group {
             if compact {
                 HStack(spacing: 10) {
-                    LedgerActivityIcon(artwork: LedgerActivityArtwork.assetName(forKind: row.activityKind ?? "cash_balance"))
+                    LedgerActivityIcon(artwork: row.artwork)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(title).font(.callout.weight(.semibold))
                         dateText
@@ -94,7 +155,7 @@ struct AccountCashHistoryList: View {
             } else {
                 columns(linked: linked) {
                     HStack(spacing: 8) {
-                        LedgerActivityIcon(artwork: LedgerActivityArtwork.assetName(forKind: row.activityKind ?? "cash_balance"))
+                        LedgerActivityIcon(artwork: row.artwork)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(title).font(.callout.weight(.semibold))
                             noteText(note)

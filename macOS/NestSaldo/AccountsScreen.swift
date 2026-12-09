@@ -70,7 +70,9 @@ struct AccountsScreen: View {
     @State private var posting: LedgerPostingRequest?
     @State private var postingOptions: LedgerFormContext?
     @State private var postingOptionsFailed = false
-    @State private var cashHistory: [AccountCashObservation]?
+    private static let cashHistoryLimit = 10
+    @State private var cashHistory: [AccountHistoryRow]?
+    @State private var cashHistoryHasMore = false
     @State private var cashHistoryFailed = false
     @State private var positions: [InvestmentRow]?
     @State private var positionsFailed = false
@@ -107,7 +109,7 @@ struct AccountsScreen: View {
     }
 
     private var cashHistoryQuery: DetailQuery {
-        DetailQuery(id: navigation.cashHistoryOpen && selection?.record.account.holdings == true ? navigation.selectedID : nil,
+        DetailQuery(id: navigation.cashHistoryOpen ? navigation.selectedID : nil,
                     revision: revision)
     }
 
@@ -642,7 +644,7 @@ struct AccountsScreen: View {
                     .id("account-products-" + account.id)
             }
         }
-        if account.holdings { cashHistoryPanel(account) }
+        cashHistoryPanel(account)
         SectionPanel {
             VStack(alignment: .leading, spacing: 10) {
                 Text(strings.account("details")).font(.headline)
@@ -845,6 +847,11 @@ struct AccountsScreen: View {
                             AccountCashHistoryList(rows: cashHistory, strings: strings) { id in
                                 openLedger(account.id, id)
                             }
+                            if cashHistoryHasMore {
+                                Button(strings.text(.ledgerActivity)) { openLedger(account.id, nil) }
+                                    .buttonStyle(.link)
+                                    .accessibilityIdentifier("account-cash-history-more")
+                            }
                         }
                     } else {
                         ProgressView().controlSize(.small)
@@ -852,7 +859,7 @@ struct AccountsScreen: View {
                 }
                 .padding(.top, 5)
             } label: {
-                Text(strings.account("cashHistory")).font(.headline)
+                Text(account.holdings ? strings.account("cashHistory") : strings.text(.ledgerActivity)).font(.headline)
             }
             .disclosureIdentifier("account-cash-history")
         }
@@ -895,12 +902,27 @@ struct AccountsScreen: View {
 
     private func readCashHistory(_ paths: LedgerPaths, query: DetailQuery) async {
         cashHistory = nil
+        cashHistoryHasMore = false
         cashHistoryFailed = false
-        guard let id = query.id else { return }
+        guard let id = query.id, let account = selection?.record.account else { return }
         do {
-            let result = try await AccountClient.cashHistory(paths, id: id)
+            let rows: [AccountHistoryRow]
+            let hasMore: Bool
+            if account.holdings {
+                let result = try await AccountClient.cashHistory(paths, id: id)
+                rows = result.prefix(Self.cashHistoryLimit).map { AccountHistoryRow(observation: $0, strings: strings) }
+                hasMore = result.count > Self.cashHistoryLimit
+            } else {
+                let page = try await LedgerClient.page(paths, filter: LedgerFilter(accountId: id, limit: Self.cashHistoryLimit + 1))
+                let names = LedgerActivityNames(postingOptions)
+                rows = page.activities.prefix(Self.cashHistoryLimit).map {
+                    AccountHistoryRow(activity: $0, account: account, names: names, strings: strings)
+                }
+                hasMore = page.hasMore || page.activities.count > Self.cashHistoryLimit
+            }
             guard !Task.isCancelled, cashHistoryQuery == query else { return }
-            cashHistory = result
+            cashHistory = rows
+            cashHistoryHasMore = hasMore
         } catch {
             guard !Task.isCancelled, cashHistoryQuery == query else { return }
             cashHistoryFailed = true

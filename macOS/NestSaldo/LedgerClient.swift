@@ -167,6 +167,10 @@ struct LedgerFormContext: Decodable, Sendable {
         var displayName: String? {
             compactInstrumentName(shortName: shortName, name: fullName ?? name, symbol: symbol, providerSymbol: providerSymbol)
         }
+
+        var preferredName: String {
+            displayName ?? name
+        }
     }
 
     struct Holding: Decodable, Identifiable, Sendable {
@@ -190,7 +194,9 @@ struct LedgerFormContext: Decodable, Sendable {
 
     func disambiguatedAccount(_ id: String?, fallback: String) -> String {
         guard let id, let record = accounts.first(where: { $0.account.id == id }) else { return fallback }
-        return [record.account.name, record.institutionName].compactMap { $0 }.joined(separator: " · ")
+        let duplicate = accounts.contains { $0.account.id != id && $0.account.name == record.account.name }
+        return disambiguatedAccountName(record.account.name, institution: record.institutionName,
+                                        group: record.groupName, hasDuplicateName: duplicate)
     }
 }
 

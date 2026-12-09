@@ -722,15 +722,7 @@ struct LedgerEntryEditor: View {
     }
 
     private func reviewAccountName(_ endpoint: LedgerReview) -> String {
-        guard let record = account(id: endpoint.accountId) else { return endpoint.accountName }
-        if let institution = record.institutionName, !institution.isEmpty {
-            return strings.text(.joinedDetails, endpoint.accountName, institution)
-        }
-        if let group = record.groupName, !group.isEmpty,
-           options.accounts.contains(where: { $0.account.id != record.account.id && $0.account.name == record.account.name }) {
-            return strings.text(.joinedDetails, endpoint.accountName, group)
-        }
-        return endpoint.accountName
+        options.disambiguatedAccount(endpoint.accountId, fallback: endpoint.accountName)
     }
 
     @ViewBuilder private func reviewFacts(_ preview: LedgerPreview) -> some View {

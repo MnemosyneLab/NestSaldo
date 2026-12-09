@@ -659,8 +659,9 @@ struct InvestmentsScreen: View {
             HStack(spacing: 8) {
                 EntityIcon(artwork: DirectoryIcons.instrumentArtwork(instrument.iconKey,
                     type: instrument.type, id: instrument.id, usesTypeIcon: instrument.usesTypeIcon))
-                Text(instrument.name)
+                Text(instrument.displayName)
                     .font(.title2.weight(.semibold))
+                    .help(instrument.name)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                     .accessibilityAddTraits(.isHeader)

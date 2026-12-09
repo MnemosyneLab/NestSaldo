@@ -120,7 +120,7 @@ struct InstrumentCatalogView<Actions: View>: View {
                                                     EntityIcon(artwork: DirectoryIcons.instrumentArtwork(item.iconKey,
                                                         type: item.type, id: item.id, usesTypeIcon: item.usesTypeIcon))
                                                     VStack(alignment: .leading, spacing: 3) {
-                                                        Text(item.shortName ?? item.name).font(.body.weight(.medium))
+                                                        Text(item.displayName).font(.body.weight(.medium))
                                                         Text([item.symbol, item.quoteCurrency,
                                                               strings.investmentLabel("quote", item.quoteSource)].compactMap { $0 }
                                                             .joined(separator: " · "))
