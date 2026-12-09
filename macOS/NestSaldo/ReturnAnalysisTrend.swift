@@ -71,9 +71,6 @@ struct ReturnAnalysisTrend: View {
                             strings: strings, selection: $selectedDay, accessibilityID: "return-trend-chart",
                             percentageAxis: rate, connections: DailyChartConnection.make(daily: data, shown: data),
                             amountStyle: .compact)
-            Text(rate ? strings.performance("dailyRateExplanation") :
-                strings.performance("trendMonetaryAxis", result.amount?.currency ?? data.first?.row.amount?.currency ?? ""))
-                .font(.caption).foregroundStyle(.secondary)
         } else {
             Label(strings.performance("trendEmpty"), systemImage: "chart.xyaxis.line")
                 .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 125)

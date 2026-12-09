@@ -74,6 +74,7 @@ struct AssetWaterfallChart: View {
 
     private func detail(_ bar: AssetWaterfallPlot.Bar) -> ChartHoverDetail {
         let row = bar.step.row
+        let quality = row.state == .verified ? nil : strings.text(row.state.label)
         let lines: [String]
         if bar.step.showsChange {
             let opening = plot.bars.first { $0.step.kind == .opening }?.step.row.amount
@@ -82,10 +83,10 @@ struct AssetWaterfallChart: View {
                 strings.text(.labeledValue, strings.asset("beginning"), strings.assetAmount(opening)),
                 strings.text(.labeledValue, strings.asset("change"), strings.assetAmount(row.amount, signed: true, style: changeAmountStyle)),
                 strings.text(.labeledValue, strings.asset("ending"), strings.assetAmount(closing)),
-                strings.text(row.state.label)
-            ]
+                quality
+            ].compactMap { $0 }
         } else {
-            lines = [row.hoverValue(strings), strings.text(row.state.label)]
+            lines = [row.hoverValue(strings), quality].compactMap { $0 }
         }
         return .init(id: bar.id, title: row.label, lines: lines)
     }

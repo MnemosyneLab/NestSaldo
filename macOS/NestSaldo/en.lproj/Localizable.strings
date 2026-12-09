@@ -483,7 +483,7 @@
 "catalog.mcp.permission" = "Agent permissions";
 "catalog.mcp.readOnly" = "Read only";
 "catalog.mcp.readWrite" = "Read & write";
-"catalog.mcp.writeHelp" = "Allows the agent to edit accounts and other records, record and reconcile activity, import prices and exchange rates, manage investment reviews, and start data repair. Ledger changes require a preview before commit. The app does not ask for confirmation for each write.";
+"catalog.mcp.writeHelp" = "Allows editing records, posting activity, importing market data, and running repairs.";
 "catalog.mcp.readHelp" = "Allows directory, current valuation, activity history and closed-day period analysis queries. The agent cannot change data.";
 "catalog.mcp.secretHelp" = "Contains an access token. Copy this configuration to your local agent and keep it private.";
 "catalog.mcp.connectionLabel" = "MCP connection configuration";
@@ -602,7 +602,7 @@
 
 /* Local backup, restore and snapshot rebuild. */
 "catalog.localData.backupTitle" = "Local backups";
-"catalog.localData.backupDetail" = "Backups contain household records, saved provider keys and external MCP settings. Choose a private location you control.";
+"catalog.localData.backupDetail" = "Includes ledger records, saved provider keys, and MCP settings.";
 "catalog.localData.backup" = "Create Backup…";
 "catalog.localData.save" = "Save";
 "catalog.localData.restore" = "Restore from Backup…";
@@ -615,7 +615,7 @@
 "catalog.localData.none" = "No backup recorded for this ledger.";
 "catalog.localData.statusError" = "Couldn’t read the last backup.";
 "catalog.localData.rebuildTitle" = "Derived data";
-"catalog.localData.rebuildDetail" = "Recalculate historical snapshots from ledger records. Days with missing prices or exchange rates may remain incomplete.";
+"catalog.localData.rebuildDetail" = "Recalculate historical snapshots from ledger records.";
 "catalog.localData.rebuild" = "Rebuild Snapshots";
 "catalog.localData.rebuilding" = "Rebuilding snapshots…";
 "catalog.localData.rebuilt" = "%1$@ – %2$@ · %3$@ snapshot days · %4$@ incomplete days";
@@ -1826,7 +1826,7 @@
 "catalog.overview.refresh" = "Refresh Overview";
 "catalog.overview.todayEstimate" = "Today’s estimate";
 "catalog.overview.valuationReadAt" = "Valuation read at %@";
-"catalog.overview.carriedFrom" = "Some inputs are carried forward from %@.";
+"catalog.overview.carriedFrom" = "Carried from %@";
 "catalog.overview.periodChange" = "Net worth change";
 "catalog.overview.estimatedChange" = "Estimated change";
 "catalog.overview.missingBoundary" = "A period endpoint has no verified valuation.";
@@ -2209,7 +2209,7 @@
 "catalog.investment.instrument.restoreTitle" = "Restore this instrument?";
 "catalog.investment.instrument.closure" = "Declare No-Quote Date";
 "catalog.investment.instrument.closedDate" = "No-quote date";
-"catalog.investment.instrument.closureHint" = "Mark one date on which this instrument published no quote. Historical valuation will use the recorded closure when applicable. Date basis: %@.";
+"catalog.investment.instrument.closureHint" = "Mark a date with no published quote (%@).";
 "catalog.investment.instrument.closedSaved" = "No-quote date recorded.";
 "catalog.investment.instrument.closedPending" = "Date recorded. Historical valuations are pending.";
 "catalog.investment.instrument.closureError" = "The date could not be recorded. Check the date and try again.";

@@ -460,15 +460,10 @@ struct WealthHistoryScreen: View {
 
     private func dayHeading(_ day: WealthHistoryDay, result: WealthHistoryOverview) -> some View {
         let date = day.date
-        return VStack(alignment: .leading, spacing: 2) {
-            Text(strings.history(day.current ? "currentTitle" : "closedTitle", strings.civilDate(date)))
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-            Text(strings.historyTime(day.cutoffAt, timezone: result.timezone))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier(day.current ? "history-current-cutoff" : "history-closed-cutoff")
-        }
+        return Text(strings.history(day.current ? "currentTitle" : "closedTitle", strings.civilDate(date)))
+            .font(.headline)
+            .accessibilityAddTraits(.isHeader)
+            .help(strings.historyTime(day.cutoffAt, timezone: result.timezone))
     }
 
     @ViewBuilder
@@ -614,8 +609,8 @@ struct WealthHistoryScreen: View {
                         .padding(.vertical, 5)
                     }
                 }
-                if !value.reasons.isEmpty {
-                    Text(strings.history(value.status == "partial" ? "explanationPartial" : "explanationUnavailable"))
+                if !value.reasons.isEmpty, value.status != "partial" {
+                    Text(strings.history("explanationUnavailable"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -702,9 +697,6 @@ struct WealthHistoryScreen: View {
                 } else {
                     let day = result.left
                     let allocations = (navigation.dimension == .byClass ? day.byClass : day.byCurrency) ?? []
-                    if !day.complete {
-                        Text(strings.history("compositionPartial")).foregroundStyle(.secondary).font(.callout)
-                    }
                     if allocations.isEmpty { noComposition }
                     AlternatingRows(allocations, interactive: true) { allocation in
                         categoryButton(name: categoryName(allocation.key), key: allocation.key, role: "asset",
@@ -782,7 +774,6 @@ struct WealthHistoryScreen: View {
                             .accessibilityIdentifier("history-clear-category")
                     }
                     .font(.callout)
-                    Text(strings.history("filterHint")).font(.caption).foregroundStyle(.secondary)
                 }
                 if accounts.isEmpty {
                     Text(strings.history("noAccounts")).foregroundStyle(.secondary).font(.callout)
@@ -870,16 +861,10 @@ struct WealthHistoryScreen: View {
                 EntityIcon(artwork: artwork)
             }
             HStack(alignment: .firstTextBaseline, spacing: 9) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(rowLabel(row)).fontWeight(child ? .regular : .semibold)
-                    if !child {
-                        Text(strings.history(liability ? "roleLiability" : "roleAsset"))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .help(rowLabel(row))
+                Text(rowLabel(row)).fontWeight(child ? .regular : .semibold)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(rowLabel(row))
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 3) {
                     let left = cellValue(row.left, currency: result.left.currency, liability: liability)
@@ -1058,28 +1043,32 @@ struct WealthHistoryScreen: View {
         value.chartState == .provisional
     }
 
+    @ViewBuilder
     private func coverageBadge(_ value: Valuation, current: Bool) -> some View {
         let missing = value.quality.unpricedCount
-        let quality: (label: String, symbol: String, tone: ProductTone)
         if missing > 0 {
-            quality = (strings.history("coverageMissing", strings.count(missing)), "exclamationmark.circle", .warning)
+            StatusBadge(label: strings.history("coverageMissing", strings.count(missing)),
+                        symbol: "exclamationmark.circle", tone: .warning)
+                .font(.caption)
+                .accessibilityIdentifier("history-coverage")
         } else if value.total == nil {
-            quality = (strings.history("coverageUnavailable"), "exclamationmark.circle", .warning)
+            StatusBadge(label: strings.history("coverageUnavailable"),
+                        symbol: "exclamationmark.circle", tone: .warning)
+                .font(.caption)
+                .accessibilityIdentifier("history-coverage")
         } else if current || isEstimated(value) {
-            quality = (strings.history("estimate"), "clock", .neutral)
-        } else {
-            quality = (strings.history("coverageComplete"), "checkmark.circle", .success)
+            StatusBadge(label: strings.history("estimate"),
+                        symbol: "clock", tone: .neutral)
+                .font(.caption)
+                .accessibilityIdentifier("history-coverage")
         }
-        return StatusBadge(label: quality.label, symbol: quality.symbol, tone: quality.tone)
-            .font(.caption)
-            .accessibilityIdentifier("history-coverage")
     }
 
     private func cellValue(_ cell: WealthHistoryCell?, currency: String, liability: Bool) -> String {
         guard let cell else { return strings.history("status.absent") }
         guard let valuation = cell.displayValuation else { return formatted(cell.baseAmount, currency: currency, liability: liability, style: .compact) }
         let amount = historyAmount(cell.baseAmount, valuation: valuation, currency: currency, liability: liability, style: .compact)
-        if let marker = qualifier(valuation, metric: .assets) {
+        if valuation.chartState != .provisional, let marker = qualifier(valuation, metric: .assets) {
             return strings.history("qualifiedAmount", amount, marker)
         }
         return amount

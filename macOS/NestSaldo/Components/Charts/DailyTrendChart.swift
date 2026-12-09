@@ -148,7 +148,9 @@ struct DailyTrendChart: View {
                 let id = civil.label(day)
                 let matched = byDay[day] ?? []
                 let lines = matched.map { point in
-                    let readout = strings.text(.joinedDetails, readoutValue(point), point.row.qualityText(strings))
+                    let value = readoutValue(point)
+                    let readout = point.row.state == .verified ? value
+                        : strings.text(.joinedDetails, value, point.row.qualityText(strings))
                     return matched.count == 1 ? readout : strings.text(.labeledValue, point.row.label, readout)
                 }
                 return ChartHoverDetail(id: id, title: strings.civilDate(id),
@@ -259,14 +261,5 @@ private extension View {
         } else {
             chartYScale(domain: .automatic(includesZero: false))
         }
-    }
-}
-
-struct TrendQualityLegend: View {
-    let points: [DailyChartPoint]
-    let strings: AppLocalization
-
-    var body: some View {
-        EmptyView()
     }
 }

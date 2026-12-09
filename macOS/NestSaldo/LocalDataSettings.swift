@@ -125,8 +125,8 @@ struct SettingsLocalDataView: View {
                 if last.available, let name = last.backupFileName {
                     Text(verbatim: name).textSelection(.enabled)
                     let date = last.createdAt.map(strings.backupDate) ?? "—"
-                    Text(strings.localData("statusSummary", date, last.schemaVersion.map(strings.count) ?? "—",
-                                           strings.localData(last.verificationResult == "ok" ? "verified" : "unverified")))
+                    let verification = strings.localData(last.verificationResult == "ok" ? "verified" : "unverified")
+                    Text(date + " · " + verification)
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
                     Text(strings.localData("none")).foregroundStyle(.secondary)

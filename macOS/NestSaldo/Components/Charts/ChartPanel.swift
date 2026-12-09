@@ -127,11 +127,12 @@ struct FinancialChartDataTable: View {
                 .init(row.hoverValue(strings, style: amountStyle(row)), help: row.exactDisplayValue,
                       tone: colorBySign(row) ? MoneyText.changeTone(for: row.percentage ?? row.amount?.amount) : nil)
             }), export: { $0.exactDisplayValue ?? $0.hoverValue(strings) })
+        let showsQuality = rows.contains { $0.state != .verified }
         let columns = [label, measure] + dataColumns.map { column in
             .init(.init(column.title, numeric: true, wideOnly: true, text: {
                 column.values[$0.id] ?? strings.text(.notAvailableMark)
             }), export: { column.values[$0.id] ?? "" })
-        } + [.init(.init(quality, text: { $0.qualityText(strings) }))]
+        } + (showsQuality ? [.init(.init(quality, text: { $0.qualityText(strings) }))] : [])
 
         LedgerDataTable(rows: rows, columns: columns.map(\.tableColumn), selection: selection,
                         accessibilityID: "chart-data-table", rowIdentifier: { "chart-row-" + $0.id },
@@ -162,7 +163,8 @@ extension FinancialChartRow {
     }
 
     func hoverDetail(_ strings: AppLocalization) -> ChartHoverDetail {
-        .init(id: id, title: label, lines: [hoverValue(strings), qualityText(strings)])
+        let lines = state == .verified ? [hoverValue(strings)] : [hoverValue(strings), qualityText(strings)]
+        return .init(id: id, title: label, lines: lines)
     }
 }
 

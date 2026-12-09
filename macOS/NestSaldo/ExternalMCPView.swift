@@ -100,8 +100,8 @@ struct SettingsMCPView: View {
                     }
                     .pickerStyle(.menu)
                     .accessibilityIdentifier("mcp-permission")
-                    Text(t(status.mode == .readOnly ? "readHelp" : "writeHelp")).foregroundStyle(.secondary)
-                    Text(t("permissionKeepsToken")).font(.callout).foregroundStyle(.secondary)
+                    Text(t(status.mode == .readOnly ? "readHelp" : "writeHelp"))
+                        .font(.callout).foregroundStyle(.secondary)
                     HStack {
                         Button(t("regenerate")) { confirmedAction = .regenerate }
                             .accessibilityIdentifier("mcp-regenerate-authorization")
@@ -136,12 +136,6 @@ struct SettingsMCPView: View {
                 }
                 if status.enabled && !status.running {
                     Button(strings.text(.retry)) { manage(.service(true)) }
-                }
-                if status.running {
-                    Text(t(status.authorized ? "keepOpen" : "serviceWithoutAuthorization"))
-                        .font(.callout).foregroundStyle(.secondary)
-                } else if status.configurationAvailable {
-                    Text(t("serviceKeepsToken")).font(.callout).foregroundStyle(.secondary)
                 }
             }
         }
@@ -198,7 +192,7 @@ struct SettingsMCPView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                        Text(t("secretHelp")).font(.callout).foregroundStyle(.secondary)
+                        .help(t("secretHelp"))
                     } else if !status.configurationAvailable {
                         Text(t(status.authorized ? "configurationNeedsStart" : "configurationNeedsAuthorization"))
                             .foregroundStyle(.secondary)

@@ -19,7 +19,6 @@ struct TrendChartExample: View {
                                         valueTitle: strings.text(.netWorth),
                                         accessibilityTitle: strings.text(.trendCurrency, "CNY"),
                                         strings: strings, selection: selected)
-                        TrendQualityLegend(points: points, strings: strings)
                     }
                 }
             }

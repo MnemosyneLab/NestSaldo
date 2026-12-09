@@ -268,9 +268,6 @@ struct MaintenanceScreen: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                Text(strings.maintenance(state.next))
-                    .font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .accessibilityIdentifier("maintenance-summary")

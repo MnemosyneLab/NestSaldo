@@ -42,7 +42,7 @@ struct WealthConcentrationView: View {
         let entries = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
         let shares = ChartDataColumn(title: strings.catalog("catalog.overview.composition.share"),
                                      values: entries.compactMapValues { $0.shareRatio.map { MoneyText.ratio($0, strings: strings) } })
-        return ChartPanel(title: copy("title"), subtitle: strings.civilDate(day.date), rows: rows, strings: strings,
+        return ChartPanel(title: copy("title"), rows: rows, strings: strings,
                           suppliedSelection: $selected, dataColumns: [shares], headerControls: AnyView(picker)) { _ in
             VStack(alignment: .leading, spacing: 8) {
                 coverage(data)
@@ -138,7 +138,6 @@ struct WealthConcentrationView: View {
     @ViewBuilder private func coverage(_ data: WealthHistoryConcentration) -> some View {
         let notes = [
             data.missingCount > 0 ? coverageMessage("missing", count: data.missingCount) : nil,
-            data.provisionalCount > 0 ? coverageMessage("provisional", count: data.provisionalCount) : nil,
             data.negative != "0" ? strings.history("concentration.negative",
                 MoneyText.format(data.negative, currency: day.currency, strings: strings)) : nil,
         ].compactMap { $0 }
@@ -186,8 +185,9 @@ struct WealthConcentrationView: View {
 
     private func detail(_ row: FinancialChartRow) -> ChartHoverDetail {
         let share = row.shareRatio.map { MoneyText.ratio($0, strings: strings) }
+        let quality = row.state == .verified ? nil : row.qualityText(strings)
         return .init(id: row.id, title: row.label,
-                     lines: [row.hoverValue(strings), share, row.qualityText(strings)].compactMap { $0 })
+                     lines: [row.hoverValue(strings), share, quality].compactMap { $0 })
     }
 
     private func copy(_ key: String) -> String { strings.history("concentration." + key) }

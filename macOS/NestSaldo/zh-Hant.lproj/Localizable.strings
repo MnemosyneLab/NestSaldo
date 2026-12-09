@@ -483,7 +483,7 @@
 "catalog.mcp.permission" = "Agent 權限";
 "catalog.mcp.readOnly" = "唯讀";
 "catalog.mcp.readWrite" = "讀寫";
-"catalog.mcp.writeHelp" = "允許 Agent 編輯帳戶等資料、記帳和對帳、匯入行情和匯率、管理投資複核及啟動資料修復。記帳變更需先預覽再提交。應用程式不會逐次確認寫入。";
+"catalog.mcp.writeHelp" = "允許編輯資料、記帳與對帳、匯入行情匯率及執行資料修復。";
 "catalog.mcp.readHelp" = "允許查詢基本資料、目前估值、活動歷史及已收盤日期的期間分析，不能修改資料。";
 "catalog.mcp.secretHelp" = "設定包含存取憑證，複製到本機 Agent 即可，請勿分享。";
 "catalog.mcp.connectionLabel" = "MCP 連接設定";
@@ -602,7 +602,7 @@
 
 /* Local backup, restore and snapshot rebuild. */
 "catalog.localData.backupTitle" = "本機備份";
-"catalog.localData.backupDetail" = "備份包含家庭財務紀錄、已儲存的行情服務金鑰與外部 MCP 設定。請儲存在自己管理的私人位置。";
+"catalog.localData.backupDetail" = "包含家庭帳本紀錄、行情服務金鑰和 MCP 設定。";
 "catalog.localData.backup" = "建立備份…";
 "catalog.localData.save" = "儲存";
 "catalog.localData.restore" = "從備份還原…";
@@ -615,7 +615,7 @@
 "catalog.localData.none" = "此帳本還沒有備份紀錄。";
 "catalog.localData.statusError" = "無法讀取上次備份紀錄。";
 "catalog.localData.rebuildTitle" = "衍生資料";
-"catalog.localData.rebuildDetail" = "依帳本紀錄重新計算歷史快照。缺少價格或匯率的日期仍可能不完整。";
+"catalog.localData.rebuildDetail" = "依帳本紀錄重新計算歷史快照。";
 "catalog.localData.rebuild" = "重建快照";
 "catalog.localData.rebuilding" = "正在重建快照…";
 "catalog.localData.rebuilt" = "%1$@ 至 %2$@ · 已重建 %3$@ 天快照，%4$@ 天不完整";
@@ -1826,7 +1826,7 @@
 "catalog.overview.refresh" = "重新整理概覽";
 "catalog.overview.todayEstimate" = "今日估算";
 "catalog.overview.valuationReadAt" = "估值讀取時間 %@";
-"catalog.overview.carriedFrom" = "部分估值輸入沿用自 %@。";
+"catalog.overview.carriedFrom" = "部分淨值沿用自 %@";
 "catalog.overview.periodChange" = "淨資產變動";
 "catalog.overview.estimatedChange" = "估算變動";
 "catalog.overview.missingBoundary" = "區間端點缺少已核實估值。";
@@ -2209,7 +2209,7 @@
 "catalog.investment.instrument.restoreTitle" = "還原此標的？";
 "catalog.investment.instrument.closure" = "宣告停止報價日期";
 "catalog.investment.instrument.closedDate" = "停止報價日期";
-"catalog.investment.instrument.closureHint" = "標記該標的未發布報價的一天。適用時，歷史估值將採用該停報記錄。日期時區為 %@。";
+"catalog.investment.instrument.closureHint" = "標記未發布報價的日期（%@）。";
 "catalog.investment.instrument.closedSaved" = "已記錄停止報價日期。";
 "catalog.investment.instrument.closedPending" = "日期已記錄，歷史估值待更新。";
 "catalog.investment.instrument.closureError" = "無法記錄日期。請檢查後再試。";

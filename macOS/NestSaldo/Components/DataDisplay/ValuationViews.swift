@@ -52,13 +52,17 @@ struct MetricCard: View {
 struct ValuationQualityView: View {
     let quality: Valuation.Quality
     let complete: Bool
+    var carriedDate: String? = nil
     let strings: AppLocalization
     let openDataHealth: () -> Void
 
     var body: some View {
         let missing = quality.unpricedCount
         let verified = complete && quality.coverage == "verified"
-        let status = strings.text(verified ? .complete : (missing > 0 || !complete ? .partial : .provisional))
+        let provisionalOnly = complete && missing == 0 && !verified
+        let status = strings.text(verified ? .complete : (provisionalOnly ? .provisional : .partial))
+        let symbol = verified ? "checkmark.circle.fill" : (provisionalOnly ? "clock" : "exclamationmark.circle.fill")
+        let tone: ProductTone = verified ? .success : (provisionalOnly ? .neutral : .warning)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
                 Text(strings.text(.completeness))
@@ -79,8 +83,8 @@ struct ValuationQualityView: View {
                 .accessibilityIdentifier("overview-data-health")
             }
             StatusBadge(label: status,
-                        symbol: verified ? "checkmark.circle.fill" : "exclamationmark.circle.fill",
-                        tone: verified ? .success : .warning)
+                        symbol: symbol,
+                        tone: tone)
                 .font(.callout.weight(.semibold))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(status)
@@ -92,6 +96,13 @@ struct ValuationQualityView: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(missingLabel)
                     .accessibilityIdentifier("missing-values")
+            } else if provisionalOnly, let carriedDate, !carriedDate.isEmpty {
+                let carriedLabel = strings.catalog("catalog.overview.carriedFrom", strings.civilDate(carriedDate))
+                Text(carriedLabel)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(carriedLabel)
+                    .accessibilityIdentifier("carried-values")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

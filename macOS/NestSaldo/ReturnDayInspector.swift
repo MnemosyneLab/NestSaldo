@@ -71,14 +71,13 @@ struct ReturnDayInspector: View {
             Text(strings.performanceRateReason(day.rateMissingReason, rated: day.ratedDays, total: day.totalDays))
                 .font(.caption).foregroundStyle(.secondary)
         }
-        Text(strings.performanceCoverage(day.ratedDays, day.totalDays))
-            .font(.caption).foregroundStyle(.secondary)
-        if !day.currency.isEmpty {
-            Text(strings.performance(day.valuation == "native" ? "nativeValuation" : "baseValuation", day.currency))
+        if day.ratedDays < day.totalDays {
+            Text(strings.performanceCoverage(day.ratedDays, day.totalDays))
                 .font(.caption).foregroundStyle(.secondary)
         }
-        if day.valuationForced != nil {
-            Text(strings.performance("forcedValuation")).font(.caption).foregroundStyle(.secondary)
+        if !day.currency.isEmpty, day.valuation == "native" {
+            Text(strings.performance("nativeValuation", day.currency))
+                .font(.caption).foregroundStyle(.secondary)
         }
         Divider()
         Group {

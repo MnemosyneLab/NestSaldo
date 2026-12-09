@@ -214,7 +214,7 @@ struct ChecksReview: View {
                         }
                         HStack(spacing: 8) {
                             Button(strings.review("dailyEvidence")) { evidence = rule }
-                                .disclosureIdentifier("review-evidence-" + rule.id)
+                                .accessibilityIdentifier("review-evidence-" + rule.id)
                             if rule.actionable {
                                 Button(strings.review("acknowledge")) {
                                     confirmation = .acknowledge(rule, .init(episodeId: rule.episodeId, expectedRevision: rule.episodeRevision))

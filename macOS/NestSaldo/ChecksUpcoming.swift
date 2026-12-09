@@ -47,16 +47,11 @@ struct ChecksUpcoming: View {
 
     private func header(_ report: UpcomingItems) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(strings.checks("upcomingWindow", strings.civilDate(report.windowStartOn),
-                                strings.civilDate(report.windowEndOn), report.timezone))
+            Text(strings.text(.dateRange, strings.civilDate(report.windowStartOn), strings.civilDate(report.windowEndOn)))
                 .font(.subheadline)
-            Text(strings.checks("upcomingReadAt", strings.historyTime(report.asOf, timezone: report.timezone)))
-                .font(.caption).foregroundStyle(.secondary)
+                .help(strings.checks("upcomingReadAt", strings.historyTime(report.asOf, timezone: report.timezone)))
             if report.completeness != "complete" {
                 StatusBadge(label: strings.text(.partial), symbol: "exclamationmark.circle", tone: .warning)
-            }
-            ForEach(report.scopeWarnings, id: \.self) { warning in
-                Text(reason(warning)).font(.caption).foregroundStyle(.secondary)
             }
             Picker(strings.checks("upcoming"), selection: $navigation.route.upcomingFilter) {
                 ForEach(UpcomingFilter.allCases, id: \.self) { option in
@@ -139,22 +134,17 @@ struct ChecksUpcoming: View {
             if let day = item.eligibilityOn { dated("eligibilityDate", day) }
             if let day = item.estimatedReceiptOn {
                 dated("estimatedReceipt", day)
-                let label = strings.checks("receiptBasis." + item.receiptBasis)
-                if label != "catalog.tasks.receiptBasis." + item.receiptBasis {
-                    Text(label).font(.caption).foregroundStyle(.secondary)
-                }
+                    .help(item.assumptions.contains("weekdays_no_holidays") ? strings.checks("weekdays") : "")
             }
-            if item.phase == "receipt_due" { Text(strings.checks("notActual")).font(.callout) }
+            let amountHelp = item.phase == "receipt_due" ? strings.checks("notActual") : ""
             LabeledContent(strings.checks("estimatedAmount"), value: item.amount?.display(strings) ?? strings.text(.unavailable))
                 .monospacedDigit()
+                .help(amountHelp)
             if item.amountStatus == "partial" {
                 Text(strings.text(.partial)).font(.caption).foregroundStyle(.secondary)
             }
             ForEach(item.reasonCodes, id: \.self) { code in
                 Label(reason(code), systemImage: "exclamationmark.circle").font(.caption)
-            }
-            if item.assumptions.contains("weekdays_no_holidays") {
-                Text(strings.checks("weekdays")).font(.caption).foregroundStyle(.secondary)
             }
             if item.productId != nil || ([item.primaryTarget] + item.targets).contains(where: { $0.kind == "data_health" }) || !item.reasonCodes.isEmpty {
                 HStack(spacing: 10) {

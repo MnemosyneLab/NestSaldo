@@ -80,15 +80,16 @@ struct InvestmentPortfolioView: View {
     }
 
     private func scope(_ page: PortfolioAllocationPage) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(strings.investment("portfolio.asOf", strings.civilDate(page.calendar.today)))
+        let state = page.allocation.displayValuation.chartState
+        let dateText = strings.civilDate(page.calendar.today)
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(state == .verified ? dateText : strings.investment("portfolio.asOf", dateText))
                 .font(.callout.weight(.medium)).accessibilityIdentifier("investment-portfolio-date")
             let unpriced = page.allocation.displayValuation.quality.unpricedCount
             if unpriced > 0 {
                 StatusBadge(label: strings.text(unpriced == 1 ? .missingValue : .missingValues, strings.count(unpriced)),
                             symbol: "exclamationmark.circle", tone: .warning)
             }
-            Text(strings.investment("portfolio.scope")).font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -107,7 +108,9 @@ struct InvestmentPortfolioView: View {
                 if rows.isEmpty {
                     Text(strings.investment("portfolio.noAllocation")).foregroundStyle(.secondary)
                 } else {
-                    Text(strings.investment("portfolio.shareBasis")).font(.caption).foregroundStyle(.secondary)
+                    if valuation.quality.unpricedCount > 0 {
+                        Text(strings.investment("portfolio.shareBasis")).font(.caption).foregroundStyle(.secondary)
+                    }
                     CategoryDonutChart(rows: rows, side: .assets, strings: strings, selection: $category,
                                        showsProvisionalQuality: false, sideBySideAtWidth: 520,
                                        categoryArtwork: DirectoryIcons.instrumentTypeArtwork)
@@ -184,7 +187,6 @@ struct InvestmentPortfolioView: View {
                             accessibilityTitle: strings.investment("portfolio.trend"), strings: strings,
                             selection: $navigation.portfolioDay, accessibilityID: "investment-portfolio-trend-chart",
                             connections: DailyChartConnection.make(daily: plot, shown: plot))
-            TrendQualityLegend(points: plot, strings: strings)
         } else {
             Label(strings.investment("portfolio.noTrend"), systemImage: "chart.xyaxis.line").foregroundStyle(.secondary)
         }

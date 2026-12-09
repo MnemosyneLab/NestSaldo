@@ -91,12 +91,11 @@ struct AssetChangesTrendView: View {
         let isLevel = Self.levelMetrics.contains(metric)
         let amountStyle: MoneyText.Style = isLevel ? .full : .compact
 
-        AssetSecondaryCoverage(status: result.status, forced: result.valuationForced, strings: strings)
+        AssetSecondaryCoverage(status: result.status, forced: nil, strings: strings)
         if let dateDomain = timeline.domain, timeline.plot.contains(where: { $0.row.coordinate != nil }) {
             let currency = timeline.plot.lazy.compactMap { $0.row.amount?.currency }.first
             let title = metric == "return_rate" ? strings.asset("trendRateAxis")
                 : [metricName(metric), currency].compactMap { $0 }.joined(separator: " · ")
-            Text(title).font(.caption.weight(.medium)).foregroundStyle(.secondary)
             DailyTrendChart(points: timeline.plot, dates: dateDomain, valueTitle: title,
                             accessibilityTitle: title, strings: strings,
                             selection: $selectedPeriod, accessibilityID: "asset-trend-chart",
@@ -314,7 +313,7 @@ struct AssetChangesCategoriesView: View {
     }
 
     @ViewBuilder private func contents(_ result: AssetChangesCategories) -> some View {
-        AssetSecondaryCoverage(status: result.status, forced: result.valuationForced, strings: strings)
+        AssetSecondaryCoverage(status: result.status, forced: nil, strings: strings)
         if let money = result.total {
             LabeledContent(strings.asset("categoryTotal")) { strings.signedChangeAmount(money) }
                 .font(.headline)

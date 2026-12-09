@@ -240,9 +240,9 @@ struct CategoryDonutChart: View {
             guard let slice = slice(at: location, proxy: proxy, in: slices, total: total) else { return nil }
             let row = slice.row
             let share = row.shareText(strings)
+            let quality = row.state == .verified ? nil : row.qualityText(strings, showsProvisional: showsProvisionalQuality)
             return .init(id: row.id, title: row.label,
-                         lines: [row.hoverValue(strings), share,
-                                 row.qualityText(strings, showsProvisional: showsProvisionalQuality)].compactMap { $0 })
+                         lines: [row.hoverValue(strings), share, quality].compactMap { $0 })
         }) { proxy, location in
             if let slice = slice(at: location, proxy: proxy, in: slices, total: total) { selection = slice.id }
         }

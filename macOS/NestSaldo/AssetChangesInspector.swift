@@ -87,8 +87,6 @@ struct AssetChangesInspector: View {
     private func details(_ result: Result) -> some View {
         switch result {
         case let .driver(detail):
-            driverHelp(detail.driverKey)
-            warning(status: detail.status, forced: detail.valuationForced != nil)
             dimensions("byAccount", rows: detail.byAccount)
             dimensions("byInstrument", rows: detail.byInstrument)
             links("records", detail.activityRefs, kind: .activity)
@@ -99,27 +97,11 @@ struct AssetChangesInspector: View {
                 empty
             }
         case let .category(detail):
-            warning(status: detail.status, forced: detail.valuationForced != nil)
             dimensions("categoryBreakdown", rows: detail.children)
             links("records", detail.activityRefs, kind: .activity)
             if detail.children?.isEmpty != false && detail.activityRefs?.isEmpty != false {
                 empty
             }
-        }
-    }
-
-    @ViewBuilder
-    private func driverHelp(_ key: String) -> some View {
-        let help = strings.assetLabel("detail", key, fallback: "")
-        if !help.isEmpty {
-            Text(help).foregroundStyle(.secondary).font(.callout)
-        }
-    }
-
-    @ViewBuilder
-    private func warning(status: String, forced: Bool) -> some View {
-        if forced {
-            Text(strings.asset("forcedBase", context.baseCurrency)).font(.callout).foregroundStyle(.secondary)
         }
     }
 

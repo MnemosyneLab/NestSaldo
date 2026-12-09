@@ -32,7 +32,6 @@ struct AssetStructureView: View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 12) {
                 ChartHeader(title: copy("title")) { displayPicker }
-                Text(copy("purpose")).font(.caption).foregroundStyle(.secondary)
                 if captured == request, let result {
                     content(result)
                 } else if failure == request {
@@ -58,16 +57,7 @@ struct AssetStructureView: View {
     private func content(_ data: AssetStructureData) -> some View {
         let stack = AssetStructureStack(points: data.points, percentage: display == .percent)
         let active = data.points.first { $0.id == selected } ?? data.points.last(where: \.isPlottable) ?? data.points.last
-        let omitted = data.points.reduce(0) { $0 + $1.missingDays }
         return VStack(alignment: .leading, spacing: 10) {
-            Label(strings.asset("baseCurrency", data.currency), systemImage: "chart.xyaxis.line")
-                .font(.caption).foregroundStyle(.secondary)
-            if omitted > 0 {
-                Text(strings.asset("structure.gaps", strings.count(omitted))).font(.caption).foregroundStyle(.secondary)
-            }
-            if data.openingBasis == "missing" || data.openingBasis == "starting_point" {
-                Text(copy("opening." + data.openingBasis)).font(.caption).foregroundStyle(.secondary)
-            }
             if stack.bands.isEmpty {
                 Text(copy("empty")).foregroundStyle(.secondary).padding(.vertical, 18)
             } else {
@@ -101,10 +91,13 @@ struct AssetStructureView: View {
                               state: asset.provisional ? .provisional : .verified,
                               percentage: display == .percent ? asset.percent : nil)
         }
+        let notes = sampleNotes(point, currency: data.currency)
         return VStack(alignment: .leading, spacing: 6) {
             Text(strings.civilDate(point.date)).font(.callout.weight(.semibold)).accessibilityAddTraits(.isHeader)
-            Text(sampleNotes(point, currency: data.currency).joined(separator: " · "))
-                .font(.caption).foregroundStyle(.secondary)
+            if !notes.isEmpty {
+                Text(notes.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if !rows.isEmpty {
                 DisclosureGroup(copy("breakdown")) {
                     FinancialChartDataTable(rows: rows, strings: strings)
@@ -120,7 +113,12 @@ struct AssetStructureView: View {
     }
 
     private func sampleNotes(_ point: AssetStructureData.Point, currency: String) -> [String] {
-        var notes = [point.gapReason.map(gapLabel) ?? strings.text(state(point).label)]
+        var notes: [String] = []
+        if let gap = point.gapReason {
+            notes.append(gapLabel(gap))
+        } else if state(point) != .verified {
+            notes.append(strings.text(state(point).label))
+        }
         if let negative = point.negative, negative != "0" {
             notes.append(strings.asset("structure.negative", MoneyText.format(negative, currency: currency, strings: strings)))
         }
@@ -128,12 +126,17 @@ struct AssetStructureView: View {
     }
 
     private func detail(_ point: AssetStructureData.Point, currency: String) -> ChartHoverDetail {
-        let values = point.assets.map { asset in
+        var lines: [String] = []
+        if display == .amount, let positive = point.positive, point.gapReason == nil {
+            lines.append(MoneyText.format(positive, currency: currency, strings: strings))
+        }
+        lines.append(contentsOf: point.assets.map { asset in
             let value = display == .percent ? MoneyText.percentage(asset.percent, strings: strings)
                 : MoneyText.format(asset.amount, currency: currency, strings: strings)
             return strings.text(.labeledValue, strings.assetClass(asset.key), value)
-        }
-        return .init(id: point.id, title: strings.civilDate(point.date), lines: sampleNotes(point, currency: currency) + values)
+        })
+        lines.append(contentsOf: sampleNotes(point, currency: currency))
+        return .init(id: point.id, title: strings.civilDate(point.date), lines: lines)
     }
 
     private func gapLabel(_ reason: String) -> String { copy("gap." + reason) }

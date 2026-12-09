@@ -358,13 +358,8 @@ struct ReturnAnalysisScreen: View {
         let query = navigation.query
         return VStack(alignment: .leading, spacing: 5) {
             if !query.from.isEmpty {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(strings.assetPeriod(query.range)).font(.headline)
-                        .accessibilityIdentifier("return-analysis-period")
-                    Spacer(minLength: 5)
-                    Text(strings.asset("closedPeriod"))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+                Text(strings.assetPeriod(query.range)).font(.headline)
+                    .accessibilityIdentifier("return-analysis-period")
             }
             Text(scopeDescription(query, catalog: catalog)).font(.callout).foregroundStyle(.secondary)
                 .accessibilityIdentifier("return-analysis-scope")
@@ -473,16 +468,20 @@ struct ReturnAnalysisScreen: View {
                                       tone: MoneyText.changeTone(summary.returnAmount))
                     }
                 }
-                HStack(spacing: 6) {
-                    Text(strings.performanceCoverage(summary.ratedDays, summary.totalDays))
-                    Spacer(minLength: 6)
-                    if !result.currency.isEmpty {
-                        Text(strings.performance(result.valuation == "native" ? "nativeValuation" : "baseValuation", result.currency))
+                if summary.ratedDays < summary.totalDays || result.valuationForced != nil || result.valuation == "native" {
+                    HStack(spacing: 6) {
+                        if summary.ratedDays < summary.totalDays {
+                            Text(strings.performanceCoverage(summary.ratedDays, summary.totalDays))
+                        }
+                        Spacer(minLength: 6)
+                        if !result.currency.isEmpty, result.valuationForced != nil || result.valuation == "native" {
+                            Text(strings.performance(result.valuation == "native" ? "nativeValuation" : "baseValuation", result.currency))
+                        }
                     }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("return-analysis-coverage")
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("return-analysis-coverage")
                 if let days = summary.amountWithoutRateDays, days > 0 {
                     Text(strings.performance("unratedDays", strings.count(days)))
                         .font(.caption).foregroundStyle(.secondary)
@@ -524,10 +523,13 @@ struct ReturnAnalysisScreen: View {
         .accessibilityIdentifier("return-analysis-summary")
     }
 
+    @ViewBuilder
     private func coverageBadge(_ status: String, tone: ProductTone) -> some View {
-        StatusBadge(label: strings.performance("status." + status),
-                    symbol: status == "ok" ? "checkmark.circle" : "exclamationmark.circle", tone: tone)
-            .font(.caption)
+        if status != "ok" {
+            StatusBadge(label: strings.performance("status." + status),
+                        symbol: "exclamationmark.circle", tone: tone)
+                .font(.caption)
+        }
     }
 
     @ViewBuilder

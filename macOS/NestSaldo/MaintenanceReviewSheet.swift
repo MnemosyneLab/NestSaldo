@@ -140,9 +140,6 @@ struct MaintenanceReviewSheet: View {
                 LabeledContent(strings.maintenance("affectedDates"), value: dates)
             }
             LabeledContent(strings.maintenance("plannedSnapshotDays"), value: strings.count(plan.dayCount))
-            LabeledContent(strings.maintenance("batchCount"), value: strings.count(plan.chunks.count))
-            Text(strings.maintenance("snapshotLocal")).foregroundStyle(.secondary)
-            Text(strings.maintenance("snapshotRescan")).foregroundStyle(.secondary)
         }
     }
 

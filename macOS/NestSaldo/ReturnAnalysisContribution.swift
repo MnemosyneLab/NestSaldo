@@ -166,9 +166,6 @@ struct ReturnAnalysisContribution: View {
             Label(strings.performance("realizedMemberUnavailable"), systemImage: "exclamationmark.circle")
                 .font(.callout).foregroundStyle(.secondary)
         }
-        if result.valuationForced != nil {
-            Text(strings.performance("forcedValuation")).font(.caption).foregroundStyle(.secondary)
-        }
         SectionPanel(style: .inset) {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 16) {
@@ -229,7 +226,7 @@ struct ReturnAnalysisContribution: View {
             }
             .font(.caption).monospacedDigit().foregroundStyle(.secondary)
         }
-        if selection.returnType == "total_return" {
+        if selection.returnType == "total_return", result.ratedDays < result.totalDays {
             Text(strings.performanceCoverage(result.ratedDays, result.totalDays))
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -428,14 +425,12 @@ private struct ReturnContributionInspector: View {
             }
             if let detail, !detail.historyHint.from.isEmpty, !detail.historyHint.to.isEmpty {
                 Divider().opacity(0.6)
-                VStack(alignment: .leading, spacing: 5) {
-                    if query.assetClass != nil || query.currency != nil || query.memberId != nil || group == "currency" || group == "asset_class" {
-                        Text(strings.performance("relatedLedgerWarning")).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Button(strings.performance("relatedLedger")) { openLedger(detail.historyHint) }
-                        .accessibilityIdentifier("return-contribution-open-ledger")
-                }
-                .padding(16)
+                let warning = (query.assetClass != nil || query.currency != nil || query.memberId != nil || group == "currency" || group == "asset_class")
+                    ? strings.performance("relatedLedgerWarning") : ""
+                Button(strings.performance("relatedLedger")) { openLedger(detail.historyHint) }
+                    .help(warning)
+                    .accessibilityIdentifier("return-contribution-open-ledger")
+                    .padding(16)
             }
         }
         .frame(minWidth: 345, idealWidth: 515, maxWidth: 565,
@@ -453,8 +448,10 @@ private struct ReturnContributionInspector: View {
                     Text(strings.performanceRate(item.rate)).financialValueTone(MoneyText.changeTone(for: item.rate))
                 }
                 .help(item.rate ?? strings.text(.unavailable))
-                Text(strings.performanceCoverage(item.ratedDays, item.totalDays))
-                    .font(.caption).foregroundStyle(.secondary)
+                if item.ratedDays < item.totalDays {
+                    Text(strings.performanceCoverage(item.ratedDays, item.totalDays))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 if item.rate == nil {
                     Text(strings.performanceRateReason(item.rateMissingReason, rated: item.ratedDays, total: item.totalDays))
                         .font(.caption).foregroundStyle(.secondary)

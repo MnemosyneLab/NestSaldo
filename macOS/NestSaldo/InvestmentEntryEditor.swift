@@ -463,11 +463,11 @@ struct InvestmentEntryEditor: View {
                        focus: $costFocused, field: .cost, id: "investment-entry-cost")
                 if draft.operation == .adjust {
                     Text(strings.investment("entry.adjustUnitCostHint"))
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
             if !draft.operation.movesCash {
-                Text(strings.investment("entry.nonCash")).font(.callout).foregroundStyle(.secondary)
+                Text(strings.investment("entry.nonCash")).font(.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -640,8 +640,6 @@ struct InvestmentEntryEditor: View {
             }
         } else if draft.operation == .dividend, let amount = preview.effects.first?.money {
             fact(strings.ledger("entry.amount"), MoneyText.format(amount.amount, currency: amount.currency, strings: strings), id: "investment-entry-review-gross")
-        } else {
-            Text(strings.investment("entry.nonCash")).font(.callout).foregroundStyle(.secondary)
         }
         if let price = preview.derivedUnitPrice {
             fact(strings.investment(draft.operation.isTrade ? "entry.unitPrice" : "entry.unitCost"),

@@ -142,7 +142,6 @@ struct DirectoryScreen: View {
 
     private func listSurface(_ paths: LedgerPaths) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(strings.directory("description")).font(.subheadline).foregroundStyle(.secondary)
             GlassSegmentedPicker(title: strings.text(.directory), selection: $navigation.kind,
                                  options: DirectoryKind.allCases, accessibilityID: "directory-kind") {
                 strings.directory("kind." + $0.rawValue)
@@ -291,9 +290,7 @@ struct DirectoryScreen: View {
                         if let type = entry.institutionType {
                             LabeledContent(strings.directory("institutionType"), value: strings.directory("type." + type))
                         }
-                        if entry.archived { archivedBadge } else {
-                            StatusBadge(label: strings.directory("active"), symbol: "checkmark.circle", tone: .success)
-                        }
+                        if entry.archived { archivedBadge }
                         ViewThatFits(in: .horizontal) {
                             HStack { actions(entry, paths: paths, showDetails: false) }
                             VStack(alignment: .leading) { actions(entry, paths: paths, showDetails: false) }

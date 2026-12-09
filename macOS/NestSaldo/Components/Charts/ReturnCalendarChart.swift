@@ -259,11 +259,13 @@ struct ReturnCalendarGrid: View {
         }
         let amount = value.row(id: id, metric: .amount)
         let rate = value.row(id: id, metric: .rate)
+        let quality: String? = value.isEstimatedRate ? strings.catalog("catalog.calendar.estimatedRate")
+            : (amount.state == .verified ? nil : strings.text(amount.state.label))
         return .init(id: id, title: title, lines: [
             strings.text(.labeledValue, strings.catalog("catalog.calendar.amount"), amount.hoverValue(strings, style: amountStyle)),
             strings.text(.labeledValue, strings.catalog("catalog.calendar.rate"), rate.hoverValue(strings)),
-            value.isEstimatedRate ? strings.catalog("catalog.calendar.estimatedRate") : strings.text(amount.state.label)
-        ])
+            quality
+        ].compactMap { $0 })
     }
 
     private func cellDescription(_ id: String, value: ReturnCalendarValue?) -> String {

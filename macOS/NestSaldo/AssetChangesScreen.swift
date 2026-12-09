@@ -337,38 +337,35 @@ struct AssetChangesScreen: View {
     }
 
     private func heading(_ context: AssetChangesContext, query: AssetChangesQuery) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .firstTextBaseline) {
-                if !query.from.isEmpty {
-                    Text(strings.assetPeriod(query.range))
-                        .font(.headline)
-                        .accessibilityIdentifier("asset-changes-period")
-                }
-                Spacer(minLength: 6)
-                Text(strings.asset("closedPeriod"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        let scopeText = scopeDescription(query, context: context)
+        return VStack(alignment: .leading, spacing: 5) {
+            if !query.from.isEmpty {
+                Text(strings.assetPeriod(query.range))
+                    .font(.headline)
+                    .accessibilityIdentifier("asset-changes-period")
             }
-            Text(scopeDescription(query, context: context))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("asset-changes-scope")
+            if !scopeText.isEmpty {
+                Text(scopeText)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("asset-changes-scope")
+            }
         }
         .id("asset-changes-heading")
     }
 
     private func scopeDescription(_ query: AssetChangesQuery, context: AssetChangesContext) -> String {
-        let scope = switch query.scopeKind {
+        let scope: String? = switch query.scopeKind {
         case "account": query.scopeId.flatMap(context.accountName) ?? strings.asset("scope.account")
         case "instrument": query.scopeId.flatMap(context.instrumentName) ?? strings.asset("scope.instrument")
-        default: strings.asset("scope.household")
+        default: nil
         }
         let account = query.accountId.flatMap(context.accountName)
         let instrument = query.instrumentId.flatMap(context.instrumentName)
         let member = context.members.first(where: { $0.id == query.memberId })?.name
         let values = [
             scope,
-            query.valuation == "base" ? strings.asset("baseCurrency", context.baseCurrency) : strings.asset("nativeCurrency"),
+            query.valuation == "base" ? nil : strings.asset("nativeCurrency"),
             navigation.mode == .structure ? strings.asset(query.includeCash ? "structure.cashIncluded" : "structure.cashExcluded") :
                 navigation.mode == .trend && navigation.metric == "return_rate"
                     ? strings.asset(query.includeCash ? "cashIncluded" : "cashExcluded") : nil,
@@ -533,12 +530,15 @@ struct AssetChangesScreen: View {
         .accessibilityIdentifier("asset-changes-total-" + id)
     }
 
+    @ViewBuilder
     private func coverage(_ status: String) -> some View {
-        StatusBadge(label: strings.assetLabel("status", status, fallback: strings.text(.unavailable)),
-                    symbol: status == "ok" ? "checkmark.circle" : "exclamationmark.circle",
-                    tone: status == "ok" ? .success : .warning)
-            .font(.callout)
-            .accessibilityIdentifier("asset-changes-coverage")
+        if status != "ok" {
+            StatusBadge(label: strings.assetLabel("status", status, fallback: strings.text(.unavailable)),
+                        symbol: "exclamationmark.circle",
+                        tone: .warning)
+                .font(.callout)
+                .accessibilityIdentifier("asset-changes-coverage")
+        }
     }
 
     @ViewBuilder
@@ -577,7 +577,7 @@ struct AssetChangesScreen: View {
         let rows = report.waterfall ?? []
         return SectionPanel {
             VStack(alignment: .leading, spacing: 12) {
-                Text(strings.asset("attribution")).font(.headline).accessibilityAddTraits(.isHeader)
+                Text(strings.asset("mode.drivers")).font(.headline).accessibilityAddTraits(.isHeader)
                 if rows.isEmpty {
                     let verifiedZero = report.waterfallReconciles && report.summary.change.map { MoneyText.direction(of: $0.amount) == 0 } == true
                     Text(strings.asset(verifiedZero ? "noChange" : "noDrivers"))
@@ -608,13 +608,8 @@ struct AssetChangesScreen: View {
                     driverTotal(strings.asset("attributedTotal"), amount: attributed, id: "asset-changes-attributed-total")
                 }
                 if let gap = report.attributionGap, shouldShowAttributionGap(gap) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        driverTotal(strings.asset("attributionGap"), amount: gap, id: "asset-changes-unexplained-gap")
-                        Text(strings.asset("attributionGapHint"))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    .padding(8)
-                    .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 7))
+                    driverTotal(strings.asset("attributionGap"), amount: gap, id: "asset-changes-unexplained-gap")
+                        .help(strings.asset("attributionGapHint"))
                 }
             }
         }

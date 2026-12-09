@@ -412,8 +412,10 @@ struct ReviewManagementSheet: View {
                     }
                     pager(page.nextCursor)
                 }
-            } else if !rules.isReady {
+            } else if case .failed = rules {
                 Button(strings.text(.retry)) { version += 1 }
+            } else if case .loading = rules {
+                ProgressView().controlSize(.small)
             }
         }
     }

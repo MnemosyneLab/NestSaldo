@@ -154,14 +154,6 @@ struct ReturnAnalysisCalendar: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("return-calendar-grid")
 
-            if let result = page.grid, !result.currency.isEmpty {
-                Text(strings.performance("calendarValuedIn", result.currency))
-                    .font(.caption).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("return-calendar-valuation")
-                if result.valuationForced != nil {
-                    Text(strings.asset("forcedBase", result.currency)).font(.caption).foregroundStyle(.secondary)
-                }
-            }
             if page.gridQuery == nil {
                 Text(strings.performance("calendarNoClosed"))
                     .font(.callout).foregroundStyle(.secondary)

@@ -161,7 +161,7 @@ final class OverviewUITests: XCTestCase {
         label(app, "data-completeness", contains: "Complete")
         label(app, "valuation-date", contains: result.valuationReadDate)
         label(app, "fx-date", contains: result.fxReferenceDates.oldest)
-        label(app, "trend-caption", contains: "Observed values in CNY")
+        XCTAssertFalse(app.staticTexts["trend-caption"].exists)
         assertTrendDays(app, match: evidence.trend)
         let range = app.buttons["overview-range"]
         let chart = app.descendants(matching: .any)["net-worth-chart"].firstMatch

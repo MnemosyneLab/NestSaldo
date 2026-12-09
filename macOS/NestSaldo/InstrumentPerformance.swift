@@ -30,6 +30,7 @@ struct InstrumentPerformancePanel: View {
                         strings.investment("performance.period." + $0.rawValue)
                     }
                 }
+                .help(strings.investment("performance.method"))
                 if let series {
                     seriesContents(series)
                 } else if failedPeriod == period {
@@ -38,7 +39,6 @@ struct InstrumentPerformancePanel: View {
                 } else {
                     ProgressView(strings.investment("loading"))
                 }
-                Text(strings.investment("performance.method")).font(.caption).foregroundStyle(.secondary)
                 DisclosureGroup(strings.investment("performance.compare"), isExpanded: $showReports) {
                     comparisons
                 }

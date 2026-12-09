@@ -135,14 +135,16 @@ struct AssetSankeyChart: View {
             return mark.rect.contains(point) || labelBounds.contains(point)
         }
         if let mark, let row = data.rowsByID[mark.id] {
+            let quality = row.state == .verified ? nil : strings.text(row.state.label)
             return .init(id: "node-" + mark.id, title: data.labels[mark.id] ?? mark.node.label,
-                         lines: [row.hoverValue(strings), strings.text(row.state.label)])
+                         lines: [row.hoverValue(strings), quality].compactMap { $0 })
         }
         guard let ribbon = layout.ribbons.first(where: { $0.path.contains(point) }),
               let row = data.rowsByID[ribbon.id],
               let source = data.labels[ribbon.sourceID], let target = data.labels[ribbon.id] else { return nil }
+        let quality = row.state == .verified ? nil : strings.text(row.state.label)
         return .init(id: "ribbon-" + ribbon.id, title: source + " → " + target,
-                     lines: [row.hoverValue(strings), strings.text(row.state.label)])
+                     lines: [row.hoverValue(strings), quality].compactMap { $0 })
     }
 
     private func branchColors(_ layout: AssetSankeyLayout) -> [String: Color] {

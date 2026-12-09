@@ -483,7 +483,7 @@
 "catalog.mcp.permission" = "エージェントの権限";
 "catalog.mcp.readOnly" = "読み取り専用";
 "catalog.mcp.readWrite" = "読み取りと書き込み";
-"catalog.mcp.writeHelp" = "エージェントは口座やその他の記録の編集、取引の記録と照合、価格や為替レートの取り込み、投資の確認、データ修復の開始ができます。台帳の変更には確定前のプレビューが必要です。アプリは書き込みごとに確認を求めません。";
+"catalog.mcp.writeHelp" = "記録の編集、仕訳・照合、市場データの取り込み、修復の実行を許可します。";
 "catalog.mcp.readHelp" = "管理情報、現在の評価額、取引履歴、確定済みの日を対象とした期間分析を照会できます。エージェントはデータを変更できません。";
 "catalog.mcp.secretHelp" = "アクセストークンが含まれています。この設定をローカルエージェントにコピーし、他人に公開しないでください。";
 "catalog.mcp.connectionLabel" = "MCP接続構成";
@@ -602,7 +602,7 @@
 
 /* Local backup, restore and snapshot rebuild. */
 "catalog.localData.backupTitle" = "ローカルバックアップ";
-"catalog.localData.backupDetail" = "バックアップには世帯の財務記録、保存済みの相場情報サービスのキー、外部 MCP の設定が含まれます。ご自身が管理する安全な場所に保存してください。";
+"catalog.localData.backupDetail" = "世帯の台帳データ、相場APIキー、MCP設定を含みます。";
 "catalog.localData.backup" = "バックアップを作成…";
 "catalog.localData.save" = "保存";
 "catalog.localData.restore" = "バックアップから復元…";
@@ -615,7 +615,7 @@
 "catalog.localData.none" = "この帳簿にはバックアップの記録がありません。";
 "catalog.localData.statusError" = "前回のバックアップを読み取れませんでした。";
 "catalog.localData.rebuildTitle" = "集計データ";
-"catalog.localData.rebuildDetail" = "帳簿の記録から過去のスナップショットを再計算します。価格や為替レートのない日は不完全なままの場合があります。";
+"catalog.localData.rebuildDetail" = "台帳データから過去の評価スナップショットを再計算します。";
 "catalog.localData.rebuild" = "スナップショットを再計算";
 "catalog.localData.rebuilding" = "スナップショットを再計算中…";
 "catalog.localData.rebuilt" = "%1$@ ～ %2$@ · スナップショット %3$@ 日、不完全 %4$@ 日";
@@ -1823,7 +1823,7 @@
 "catalog.overview.refresh" = "概要を更新";
 "catalog.overview.todayEstimate" = "本日の概算";
 "catalog.overview.valuationReadAt" = "評価の読取時刻 %@";
-"catalog.overview.carriedFrom" = "一部の評価データは %@ の値を繰り越しています。";
+"catalog.overview.carriedFrom" = "一部 %@ の評価値を使用";
 "catalog.overview.periodChange" = "純資産の変動";
 "catalog.overview.estimatedChange" = "変動の概算";
 "catalog.overview.missingBoundary" = "期間の開始日または終了日の評価が未確認です。";
@@ -2206,7 +2206,7 @@
 "catalog.investment.instrument.restoreTitle" = "この銘柄を復元しますか？";
 "catalog.investment.instrument.closure" = "価格未公表日を登録";
 "catalog.investment.instrument.closedDate" = "価格未公表日";
-"catalog.investment.instrument.closureHint" = "この銘柄の価格が公表されなかった日を1日登録します。該当する場合、過去の評価に反映されます。日付の基準は %@ です。";
+"catalog.investment.instrument.closureHint" = "価格が公表されなかった日を登録します（%@）。";
 "catalog.investment.instrument.closedSaved" = "価格未公表日を記録しました。";
 "catalog.investment.instrument.closedPending" = "日付を記録しました。過去の評価は更新待ちです。";
 "catalog.investment.instrument.closureError" = "日付を記録できませんでした。日付を確認して再試行してください。";
