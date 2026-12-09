@@ -39,6 +39,7 @@ const (
 	ErrCashBalanceTimeConflict      ErrorCode = "cash_balance_time_conflict"
 	ErrNoChange                     ErrorCode = "no_change"
 	ErrInsufficientBalance          ErrorCode = "insufficient_balance"
+	ErrCardOverpaymentExceeded      ErrorCode = "card_overpayment_exceeded"
 	ErrInsufficientQuantity         ErrorCode = "insufficient_quantity"
 	ErrAlreadyUndone                ErrorCode = "already_undone"
 	ErrArchivedTradeCorrectionScope ErrorCode = "archived_trade_correction_scope"

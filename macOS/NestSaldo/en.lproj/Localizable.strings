@@ -1107,6 +1107,7 @@
 "catalog.ledger.entry.reviewInterestFee" = "Interest or fee";
 "catalog.ledger.entry.targetCashBalance" = "Target cash balance";
 "catalog.ledger.entry.insufficientFunds" = "The selected account does not have enough funds.";
+"catalog.ledger.entry.cardOverpaymentExceeded" = "The return amount exceeds the available overpayment.";
 
 "catalog.investment.missingCount" = "Missing valuations: %@";
 "catalog.investment.other" = "Other";

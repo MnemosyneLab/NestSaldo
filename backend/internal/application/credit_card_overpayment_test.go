@@ -132,7 +132,7 @@ func TestCreditCardOverpaymentLedgerAndValuation(t *testing.T) {
 	post(pay(card, "200", "0"), "895", "-200", "1095", "0", "1095")
 	post(purchase("250"), "895", "50", "895", "50", "845")
 	post(refund("150"), "895", "-100", "995", "0", "995")
-	reject(returnCredit("101", "0"), domain.ErrInsufficientBalance)
+	reject(returnCredit("101", "0"), domain.ErrCardOverpaymentExceeded)
 	post(returnCredit("40", "2"), "933", "-60", "993", "0", "993")
 	post(returnCredit("60", "0"), "993", "0", "993", "0", "993")
 

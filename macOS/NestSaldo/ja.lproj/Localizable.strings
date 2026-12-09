@@ -1107,6 +1107,7 @@
 "catalog.ledger.entry.reviewInterestFee" = "利息・手数料";
 "catalog.ledger.entry.targetCashBalance" = "照合後の現金残高";
 "catalog.ledger.entry.insufficientFunds" = "選択した口座の残高が不足しています。";
+"catalog.ledger.entry.cardOverpaymentExceeded" = "返金額が利用可能な過払い金を超えています。";
 
 "catalog.investment.missingCount" = "評価額の欠落：%@ 件";
 "catalog.investment.other" = "その他";

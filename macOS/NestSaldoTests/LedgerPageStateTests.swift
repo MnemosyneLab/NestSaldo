@@ -443,6 +443,32 @@ final class LedgerPageStateTests: XCTestCase {
         XCTAssertEqual(loan.resulting?.first.flatMap(presentation.resultingBalance)?.amount, "-23.0012")
     }
 
+    @MainActor
+    func testCardOverpaymentFundingErrorsUseDistinctMessagesAndFields() throws {
+        let overLimit = try XCTUnwrap(LedgerEntryEditor.fundingIssue(code: "card_overpayment_exceeded", field: "principal"))
+        XCTAssertEqual(overLimit.field, .amount)
+        let messages: [(AppLanguage, String)] = [
+            (.english, "The return amount exceeds the available overpayment."),
+            (.simplifiedChinese, "转回金额超过可用溢缴款。"),
+            (.traditionalChinese, "轉回金額超過可用溢繳款。"),
+            (.japanese, "返金額が利用可能な過払い金を超えています。"),
+        ]
+        for (language, expected) in messages {
+            let strings = AppLocalization(language)
+            XCTAssertEqual(strings.ledger(overLimit.key), expected)
+            let fields: [(String, LedgerEntryEditor.Field)] = [
+                ("amount", .amount), ("principal", .amount), ("fee", .fee), ("interestOrFee", .fee),
+            ]
+            for (field, focus) in fields {
+                let issue = try XCTUnwrap(LedgerEntryEditor.fundingIssue(code: "insufficient_balance", field: field))
+                XCTAssertEqual(strings.ledger(issue.key), strings.ledger("entry.insufficientFunds"))
+                XCTAssertNotEqual(strings.ledger(issue.key), expected)
+                XCTAssertEqual(issue.field, focus)
+            }
+        }
+        XCTAssertNil(LedgerEntryEditor.fundingIssue(code: "validation", field: "principal"))
+    }
+
     func testCardOverpaymentPaymentAndReturnUseSignedBalancesAndDistinctActions() throws {
         var names = LedgerActivityNames()
         names.accounts = ["card": "QA Card", "bank": "QA Bank"]

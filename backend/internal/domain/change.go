@@ -1638,7 +1638,7 @@ func validateCardOverpaymentReturn(card ChangeAccountState, principal Money) err
 		return changeError(ErrInvalidChange, "debtAccountId", "an overpayment return requires a credit card")
 	}
 	if principal.Amount().GreaterThan(card.Current.Amount().Neg()) {
-		return changeError(ErrInsufficientBalance, "principal", "principal exceeds the available credit card overpayment")
+		return changeError(ErrCardOverpaymentExceeded, "principal", "principal exceeds the available credit card overpayment")
 	}
 	return nil
 }

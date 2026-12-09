@@ -4,7 +4,10 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apierror"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 	"github.com/google/uuid"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func TestCreditCardOverpaymentThroughMCP(t *testing.T) {
@@ -29,10 +32,39 @@ func TestCreditCardOverpaymentThroughMCP(t *testing.T) {
 
 	returnRequest := map[string]any{"kind": "card_overpayment_return", "debtAccountId": fx.debt, "cashAccountId": fx.checking,
 		"principal": "201", "principalCurrency": "USD", "fee": "2", "feeCurrency": "USD", "effectiveAt": "2026-09-22T12:00:00Z"}
-	if code := ledgerErrorCode(t, client, "preview_batch", singleLedgerInput(returnRequest)); code != "insufficient_balance" {
-		t.Fatalf("over-return error: %s", code)
+	reject := func(command map[string]any, code, field string) {
+		t.Helper()
+		result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "preview_batch", Arguments: singleLedgerInput(command)})
+		if err != nil || !result.IsError || len(result.Content) != 1 {
+			t.Fatalf("expected preview refusal: %+v, %v", result, err)
+		}
+		content, ok := result.Content[0].(*mcp.TextContent)
+		if !ok {
+			t.Fatalf("missing text error: %+v", result.Content)
+		}
+		failure, ok := apierror.Parse(content.Text)
+		if !ok || failure.Code != code || failure.Field != "commands[0]."+field {
+			t.Fatalf("preview diagnostic: %s", content.Text)
+		}
+		raw, err := jsoncodec.Marshal(result.Meta[recoveryMeta])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var diagnostic ErrorRecoveryResult
+		if err := jsoncodec.Unmarshal(raw, &diagnostic); err != nil || diagnostic.Error != *failure ||
+			diagnostic.Recovery.Action != "inspect_current_state" || diagnostic.Recovery.AutomaticRetry {
+			t.Fatalf("preview recovery: %s (%v)", raw, err)
+		}
 	}
-	returnRequest["principal"] = "75"
+	reject(returnRequest, "card_overpayment_exceeded", "principal")
+	repayment := map[string]any{"kind": "debt_payment", "debtAccountId": fx.debt, "cashAccountId": fx.checking,
+		"principal": "1001", "principalCurrency": "USD", "effectiveAt": "2026-09-22T12:00:00Z"}
+	reject(repayment, "insufficient_balance", "amount")
+	repayment["principal"], repayment["interestOrFee"], repayment["interestOrFeeCurrency"] = "1000", "1", "USD"
+	reject(repayment, "insufficient_balance", "interestOrFee")
+	returnRequest["principal"], returnRequest["fee"] = "200", "1201"
+	reject(returnRequest, "insufficient_balance", "fee")
+	returnRequest["principal"], returnRequest["fee"] = "75", "2"
 	result := post(returnRequest)
 	activityID := ledgerActivityID(t, result)
 	read := call(t, client, "get_activity", map[string]any{"id": activityID}, false)["data"].(map[string]any)

@@ -1,6 +1,6 @@
 """Exercise the exported C bridge against a temporary synthetic ledger."""
 import ctypes as c
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import sys
@@ -36,7 +36,7 @@ def run(lib, run_dir):
     abi = c.c_uint32(lib.nestsaldo_abi_version())
     db, settings = text(str(run_dir / "ledger.sqlite3")), text(str(run_dir / "preferences.json"))
     session = c.c_uint64()
-    started = (datetime.now(UTC).date() - timedelta(days=2)).isoformat()
+    started = (datetime.now(timezone.utc).date() - timedelta(days=2)).isoformat()
     invoke("open_startup", abi, db, settings, text("UTC"), c.byref(session))
     try:
         invoke("complete_onboarding", session, text({
@@ -73,7 +73,7 @@ def run(lib, run_dir):
                 "operation": "record",
                 "command": {"kind": kind, "debtAccountId": card, "cashAccountId": bank,
                             "principal": principal, "principalCurrency": "USD",
-                            "effectiveAt": datetime.now(UTC).isoformat(), **extra},
+                            "effectiveAt": datetime.now(timezone.utc).isoformat(), **extra},
             }), expect=expect)
 
         balances("2000", "800", "2000", "800", "1200")
@@ -84,7 +84,16 @@ def run(lib, run_dir):
         assert committed["resulting"] == payment["preview"]["resulting"], committed
         balances("1000", "-200", "1200", "0", "1200")
 
-        preview("card_overpayment_return", "201", expect=1)
+        for kind, principal, extra, code, field in (
+            ("card_overpayment_return", "201", {}, "card_overpayment_exceeded", "principal"),
+            ("debt_payment", "1001", {}, "insufficient_balance", "amount"),
+            ("debt_payment", "1000", {"interestOrFee": "1", "interestOrFeeCurrency": "USD"},
+             "insufficient_balance", "interestOrFee"),
+            ("card_overpayment_return", "200", {"fee": "1201", "feeCurrency": "USD"},
+             "insufficient_balance", "fee"),
+        ):
+            failure = preview(kind, principal, expect=1, **extra)
+            assert (failure["code"], failure["field"]) == (code, field), failure
         balances("1000", "-200", "1200", "0", "1200")
         returned = preview("card_overpayment_return", "200", fee="2", feeCurrency="USD")
         saved = invoke("ledger_confirm", session, text(returned["planId"]))

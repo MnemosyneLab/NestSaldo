@@ -1107,6 +1107,7 @@
 "catalog.ledger.entry.reviewInterestFee" = "利息或費用";
 "catalog.ledger.entry.targetCashBalance" = "目標現金餘額";
 "catalog.ledger.entry.insufficientFunds" = "所選帳戶資金不足。";
+"catalog.ledger.entry.cardOverpaymentExceeded" = "轉回金額超過可用溢繳款。";
 
 "catalog.investment.missingCount" = "估值缺口：%@ 項";
 "catalog.investment.other" = "其他";
