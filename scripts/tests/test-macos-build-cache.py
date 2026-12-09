@@ -55,6 +55,7 @@ class PackagingCacheTests(unittest.TestCase):
                 import sys
 
                 args = sys.argv[1:]
+                Path(os.environ["ARGS_CAPTURE"]).write_text("\\n".join(args))
                 derived = Path(args[args.index("-derivedDataPath") + 1])
                 subprocess.run(["scripts/build/build-native-bridge", str(derived / "bridge")], check=True)
                 name = next(arg.split("=", 1)[1] for arg in args if arg.startswith("PRODUCT_NAME="))
@@ -81,13 +82,15 @@ class PackagingCacheTests(unittest.TestCase):
 
             capture = Path(directory) / "cache.json"
             derived_capture = Path(directory) / "derived.txt"
-            for qa, build_cache, mod_cache, fresh in itertools.product((False, True), repeat=4):
-                with self.subTest(qa=qa, build_cache=build_cache, mod_cache=mod_cache, fresh=fresh):
+            args_capture = Path(directory) / "args.txt"
+            for qa, build_cache, mod_cache, fresh, fast in itertools.product((False, True), repeat=5):
+                with self.subTest(qa=qa, build_cache=build_cache, mod_cache=mod_cache, fresh=fresh, fast=fast):
                     env = {key: value for key, value in os.environ.items() if key not in CACHE_NAMES}
                     env.update(
                         PATH=str(tools) + os.pathsep + env["PATH"], GO_EXECUTABLE=str(tools / "go"),
                         SDKROOT=directory, CACHE_CAPTURE=str(capture),
                         DERIVED_CAPTURE=str(derived_capture),
+                        ARGS_CAPTURE=str(args_capture),
                     )
                     expected = dict.fromkeys(CACHE_NAMES)
                     for name, enabled in zip(CACHE_NAMES, (build_cache, mod_cache)):
@@ -98,13 +101,19 @@ class PackagingCacheTests(unittest.TestCase):
                         command.append("--qa")
                     if fresh:
                         command.append("--fresh")
+                    if fast:
+                        command.append("--fast")
                     result = subprocess.run(command, env=env, capture_output=True, text=True)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(json.loads(capture.read_text()), expected)
                     derived = Path(derived_capture.read_text())
-                    cache = project / ".build" / ("macos-release-qa" if qa else "macos-release")
+                    cache = project / ".build" / (("macos-fast" if fast else "macos-release") + ("-qa" if qa else ""))
                     name = "NestSaldo QA.app" if qa else "NestSaldo.app"
-                    self.assertTrue((cache / "Build/Products/Release" / name).is_dir())
+                    args = args_capture.read_text().splitlines()
+                    self.assertEqual("SWIFT_COMPILATION_MODE=incremental" in args, fast)
+                    self.assertEqual("SWIFT_OPTIMIZATION_LEVEL=-Onone" in args, fast)
+                    if not fresh:
+                        self.assertTrue((cache / "Build/Products/Release" / name).is_dir())
                     self.assertTrue((project / "dist" / name).is_dir())
                     if fresh:
                         self.assertNotEqual(derived, cache)

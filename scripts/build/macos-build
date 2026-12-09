@@ -56,7 +56,7 @@ def build_lines(log, finished):
         yield line.rstrip()
 
 
-def build_app(app_name, bundle_id, derived, staging, env):
+def build_app(app_name, bundle_id, derived, staging, env, fast):
     command = [
         "xcodebuild",
         "-project", str(ROOT / "macOS/NestSaldo.xcodeproj"),
@@ -64,8 +64,10 @@ def build_app(app_name, bundle_id, derived, staging, env):
         "-destination", "platform=macOS,arch=arm64",
         "-derivedDataPath", str(derived),
         f"PRODUCT_NAME={app_name}", f"PRODUCT_BUNDLE_IDENTIFIER={bundle_id}",
-        "build",
     ]
+    if fast:
+        command.extend(["SWIFT_COMPILATION_MODE=incremental", "SWIFT_OPTIMIZATION_LEVEL=-Onone"])
+    command.append("build")
     go_path = staging / "go-build.log"
     xcode_path = staging / "xcode-build.log"
     go_path.touch()
@@ -114,7 +116,7 @@ def build_app(app_name, bundle_id, derived, staging, env):
         raise RuntimeError(f"Xcode build exited with status {status}. Last reported stage: {stage}. Logs: {logs}")
 
 
-def package(qa, fresh):
+def package(qa, fresh, fast):
     app_name = "NestSaldo QA" if qa else DISPLAY_NAME
     bundle_id = "com.mnemosynelab.nestsaldo.qa" if qa else "com.mnemosynelab.nestsaldo"
     if DIST.is_symlink():
@@ -124,7 +126,7 @@ def package(qa, fresh):
     if destination.is_symlink() or (destination.exists() and not destination.is_dir()):
         raise RuntimeError(f"Expected an app bundle at {destination}")
 
-    progress(f"Packaging {destination.name} (Release, arm64)")
+    progress(f"Packaging {destination.name} ({'fast test' if fast else 'Release'}, arm64)")
     env = os.environ.copy()
     with tempfile.TemporaryDirectory(prefix="macos-package.", dir=BUILD) as directory:
         staging = Path(directory)
@@ -132,11 +134,13 @@ def package(qa, fresh):
             derived = staging / "DerivedData"
             progress("Using fresh Xcode DerivedData.")
         else:
-            derived = BUILD / ("macos-release-qa" if qa else "macos-release")
+            derived = BUILD / ("macos-fast" if fast else "macos-release")
+            if qa:
+                derived = derived.with_name(derived.name + "-qa")
             if derived.is_symlink() or (derived.exists() and not derived.is_dir()):
                 raise RuntimeError(f"Expected a local Xcode build directory at {derived}")
             progress(f"Using Xcode build cache at {derived}.")
-        build_app(app_name, bundle_id, derived, staging, env)
+        build_app(app_name, bundle_id, derived, staging, env, fast)
         product = derived / "Build/Products/Release" / destination.name
         staged_app = staging / destination.name
         if fresh:
@@ -262,6 +266,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     packaging = commands.add_parser("package", help="build the Release app into dist/")
     packaging.add_argument("--qa", action="store_true", help=f"build NestSaldo QA.app instead of {DISPLAY_NAME}.app")
+    packaging.add_argument("--fast", action="store_true", help="build an unoptimized incremental version for local testing")
     packaging.add_argument("--fresh", action="store_true", help="build once with fresh Xcode DerivedData")
     skill = commands.add_parser("package-skill", help="package the tracked NestSaldo Skill into dist/")
     skill.add_argument("--ref", default="HEAD", help="Git revision to package (default: HEAD)")
@@ -287,7 +292,7 @@ def main():
         except BlockingIOError:
             raise RuntimeError("Another macos-build command is active.") from None
         if args.command == "package":
-            package(args.qa, args.fresh)
+            package(args.qa, args.fresh, args.fast)
         else:
             clean(args.apply, args.all)
 

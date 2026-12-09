@@ -23,6 +23,8 @@ From the repository root, run:
 export GO_EXECUTABLE="$(command -v go)"
 scripts/build/macos-build package
 scripts/build/macos-build package --qa
+scripts/build/macos-build package --fast
+scripts/build/macos-build package --fast --qa
 scripts/build/macos-build package --fresh
 ```
 
@@ -40,6 +42,14 @@ Packaging reuses Xcode DerivedData in `.build/macos-release` for the standard
 app and `.build/macos-release-qa` for the QA app. Add `--fresh` to either
 command to build once in temporary DerivedData. This preserves the reusable
 Xcode directories and the Go caches.
+
+For local testing, `--fast` keeps the Release configuration but disables Swift
+optimization and uses incremental Swift compilation. Its first build populates
+separate `.build/macos-fast` or `.build/macos-fast-qa` DerivedData; later builds
+can reuse it. `--qa` selects the QA name and bundle ID in either mode, and
+`--fresh` also works with `--fast`. Fast builds replace the same selected app
+in `dist/` as regular builds and are not release candidates. Use the ordinary
+Release build for distribution.
 
 Run `python3 scripts/tests/test-macos-build-cache.py` on Linux or macOS to
 check Xcode cache selection and Go cache forwarding with synthetic build
