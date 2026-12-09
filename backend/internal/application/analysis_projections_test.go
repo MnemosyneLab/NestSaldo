@@ -998,7 +998,7 @@ func TestAssetLevelChangeSeparatesAssetsAndLiabilitiesAndRejectsMissingBoundary(
 	}
 }
 
-func TestIncompleteBoundaryDoesNotBecomePartialNetWorth(t *testing.T) {
+func TestIncompleteBoundaryRetainsAvailableNetWorth(t *testing.T) {
 	t.Parallel()
 	query := domain.AnalysisQuery{From: "2026-09-18", To: "2026-09-19"}
 	known := analysisTestDay(t, query.To, domain.NewAccountID(), "33711.56", nil)
@@ -1006,12 +1006,76 @@ func TestIncompleteBoundaryDoesNotBecomePartialNetWorth(t *testing.T) {
 	missing := domain.ComponentDay{Date: query.To, Status: domain.CompletenessPartial}
 	result := domain.PeriodAnalysisResult{Query: query, Days: []domain.ComponentDay{known, missing}}
 	summary := foldAssetChange(result, "").Summary
-	if summary.EndingValue != nil || summary.Change != nil || summary.ChangeRate != nil {
-		t.Fatalf("incomplete holdings exposed as net worth: %+v", summary)
+	if summary.EndingValue == nil || summary.EndingValue.Amount().String() != "33711.56" {
+		t.Fatalf("available ending value = %+v, want 33711.56", summary.EndingValue)
+	}
+	if summary.ChangeRate != nil || summary.ChangeRateMissingReason != "incomplete" {
+		t.Fatalf("incomplete rate = %+v, want nil/incomplete", summary)
 	}
 	result.Query.From = query.To
 	summary = foldAssetChange(result, "").Summary
-	if summary.BeginningValue != nil {
-		t.Fatal("incomplete opening value exposed as total")
+	if summary.BeginningValue == nil || summary.BeginningValue.Amount().String() != "33711.56" {
+		t.Fatalf("available beginning value = %+v, want 33711.56", summary.BeginningValue)
+	}
+}
+
+func TestAssetLevelBoundariesIncludeCarriedValuations(t *testing.T) {
+	t.Parallel()
+	householdID := domain.NewHouseholdID()
+	account := analysisAccount(householdID, "CNY", domain.TrackingBalance, domain.RoleAsset)
+	broker := analysisAccount(householdID, "CNY", domain.TrackingHoldings, domain.RoleAsset)
+	instrumentID, holdingID := domain.NewInstrumentID(), domain.NewHoldingID()
+	instrument := domain.Instrument{ID: instrumentID, HouseholdID: householdID, Type: domain.InstrumentMutualFund, QuoteCurrency: "CNY"}
+	quote := domain.InstrumentQuote{ID: domain.NewInstrumentQuoteID(), InstrumentID: instrumentID, UnitPrice: mustUnitPrice(t, "2"),
+		Currency: "CNY", SourceKind: domain.QuoteSourceAgent, ObservationKind: string(InstrumentObservationClose), EffectiveDate: "2026-08-01",
+		QuotedAt: time.Date(2026, 8, 1, 7, 0, 0, 0, time.UTC)}
+	position := analysisItem(t, broker.ID, "CNY", "200", "200", &holdingID, &instrumentID, quote.ID.String(), "")
+	state := reviewChangeState(t, householdID, reviewAccountState(t, account, "50"))
+	withdrawal := reviewApplyChange(t, &state, domain.MoneyRemovedInput{
+		HouseholdID: householdID, AccountID: account.ID, Amount: mustMoney(t, "2", "CNY"), Reason: domain.ReasonExpense, EffectiveAt: state.Now,
+	})
+	for _, tt := range []struct {
+		name                 string
+		openingOK, closingOK bool
+	}{
+		{"provisional opening", false, true},
+		{"provisional closing", true, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			openingPosition, closingPosition := position, position
+			openingPosition.Complete, closingPosition.Complete = tt.openingOK, tt.closingOK
+			reason := snapshotHistoryCoverageMissingReason
+			if !tt.openingOK {
+				openingPosition.MissingReason = &reason
+			}
+			if !tt.closingOK {
+				closingPosition.MissingReason = &reason
+			}
+			opening := analysisSnapshot("2026-08-01", analysisItem(t, account.ID, "CNY", "50", "50", nil, nil, "", ""), openingPosition)
+			closing := analysisSnapshot("2026-08-02", analysisItem(t, account.ID, "CNY", "48", "48", nil, nil, "", ""), closingPosition)
+			opening.Complete, closing.Complete = tt.openingOK, tt.closingOK
+			input := AnalysisInputs{Origin: analysisOrigin(t, householdID, "UTC"), Portfolio: domain.PortfolioSnapshot{
+				Household: &domain.Household{ID: householdID, BaseCurrency: "CNY"}, Accounts: []domain.AccountRecord{{Account: account}, {Account: broker}},
+				Instruments: []domain.Instrument{instrument}, Holdings: []domain.Holding{{ID: holdingID, AccountID: broker.ID, InstrumentID: instrumentID}},
+			}, Snapshots: []domain.DailyValuationSnapshot{opening, closing}, InstrumentQuotes: []domain.InstrumentQuote{quote}, Activities: []domain.Activity{withdrawal}}
+			result, err := ComputeAnalysis(input, analysisBaseQuery(domain.ValuationBase))
+			if err != nil {
+				t.Fatal(err)
+			}
+			report := foldAssetChange(result, "")
+			trend, err := foldAssetTrend(result, "", TrendDay, TrendNetWorth)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, summary := range []*AssetChangeSummary{&report.Summary, trend.ValueChange} {
+				if summary.BeginningValue == nil || summary.BeginningValue.CanonicalAmount() != "250" ||
+					summary.EndingValue == nil || summary.EndingValue.CanonicalAmount() != "248" || summary.Change == nil || summary.Change.CanonicalAmount() != "-2" {
+					t.Fatalf("boundary summary = %+v, want 250 -> 248 with change -2", summary)
+				}
+			}
+			if len(report.Waterfall) != 1 || report.Waterfall[0].Bucket != domain.BucketSpending || !report.Waterfall[0].Amount.Amount().Equal(report.Summary.Change.Amount()) {
+				t.Fatalf("waterfall = %+v, want spending -2 with no attribution gap", report.Waterfall)
+			}
+		})
 	}
 }

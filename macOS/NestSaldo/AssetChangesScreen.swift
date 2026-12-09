@@ -424,10 +424,6 @@ struct AssetChangesScreen: View {
                     Label(strings.asset("forcedBase", context.baseCurrency), systemImage: "arrow.left.arrow.right")
                         .font(.callout).foregroundStyle(.secondary)
                 }
-                if report.status != "ok" {
-                    Label(strings.asset("coverageMissingHint"), systemImage: "info.circle")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
                 if report.residualIssueCount > 0 {
                     Label(strings.asset("residualCount", strings.count(report.residualIssueCount)), systemImage: "exclamationmark.circle")
                         .font(.callout).foregroundStyle(.secondary)
@@ -565,8 +561,7 @@ struct AssetChangesScreen: View {
                                   openWealthDay: { openWealthHistory($0, query.range) },
                                   openMaintenance: { openMaintenance(query.range) })
         case .structure:
-            AssetStructureView(paths: paths, query: query, strings: strings, revision: reportRevision,
-                               openWealthDay: { openWealthHistory($0, query.range) })
+            AssetStructureView(paths: paths, query: query, strings: strings, revision: reportRevision)
         case .categories:
             AssetChangesCategoriesView(paths: paths, query: query, strings: strings, context: context, revision: reportRevision,
                                        categoryType: $navigation.categoryType, selectedCategory: $navigation.selectedCategory,
@@ -583,10 +578,6 @@ struct AssetChangesScreen: View {
         return SectionPanel {
             VStack(alignment: .leading, spacing: 12) {
                 Text(strings.asset("attribution")).font(.headline).accessibilityAddTraits(.isHeader)
-                if report.status != "ok" {
-                    Text(strings.asset("knownContributions"))
-                        .font(.callout).foregroundStyle(.secondary)
-                }
                 if rows.isEmpty {
                     let verifiedZero = report.waterfallReconciles && report.summary.change.map { MoneyText.direction(of: $0.amount) == 0 } == true
                     Text(strings.asset(verifiedZero ? "noChange" : "noDrivers"))

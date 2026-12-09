@@ -8,7 +8,6 @@ struct AssetStructureView: View {
     let query: AssetChangesQuery
     let strings: AppLocalization
     let revision: Int
-    let openWealthDay: (String) -> Void
 
     @State private var display = Display.amount
     @State private var selected: String?
@@ -76,13 +75,8 @@ struct AssetStructureView: View {
                                    activeID: active?.id, percentage: display == .percent, strings: strings,
                                    selected: $selected, detail: { detail($0, currency: data.currency) })
                 legend(stack.categories)
-                if data.points.contains(where: { $0.quality == "provisional" }) {
-                    Label(strings.asset("trendEstimateLegend"), systemImage: "diamond.fill")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
             }
             if let active { sampleDetail(active, data: data) }
-            if !data.points.isEmpty { samplesTable(data) }
         }
     }
 
@@ -115,21 +109,7 @@ struct AssetStructureView: View {
                 DisclosureGroup(copy("breakdown")) {
                     FinancialChartDataTable(rows: rows, strings: strings)
                 }
-                Button(strings.asset("openWealthDay")) { openWealthDay(point.date) }
             }
-        }
-    }
-
-    private func samplesTable(_ data: AssetStructureData) -> some View {
-        let rows = data.points.map { point in
-            let date = strings.civilDate(point.date)
-            let label = point.gapReason.map { strings.text(.joinedDetails, date, gapLabel($0)) } ?? date
-            return FinancialChartRow(id: point.id, label: label,
-                                     amount: point.positive.map { Money(amount: $0, currency: data.currency) }, state: state(point))
-        }
-        return DisclosureGroup(copy("samples")) {
-            FinancialChartDataTable(rows: rows, strings: strings, suppliedSelection: $selected,
-                                    itemHeading: strings.text(.chartDate), amountHeading: copy("positiveTotal"))
         }
     }
 

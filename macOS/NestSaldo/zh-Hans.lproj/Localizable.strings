@@ -1774,7 +1774,7 @@
 "catalog.returnAnalysis.trendGaps" = "缺少计算数据或数据不足的日期会断开连线。";
 "catalog.returnAnalysis.trendMonetaryAxis" = "金额（%@）";
 "catalog.returnAnalysis.dailyRate" = "每日收益率";
-"catalog.returnAnalysis.dailyRateExplanation" = "每日收益率采用修正迪茨法。上方的期间收益率按符合条件的日期连乘。";
+"catalog.returnAnalysis.dailyRateExplanation" = "每日收益率采用修正迪茨法。从空仓开始且当天只有买入时，按全额买入成本计算。期间收益率由符合条件的每日收益率连乘得出。";
 "catalog.returnAnalysis.inspectDay" = "查看当天明细";
 "catalog.returnAnalysis.sources" = "收益来源";
 "catalog.returnAnalysis.display.cumulative_amount" = "累计收益金额";

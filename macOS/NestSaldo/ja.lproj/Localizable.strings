@@ -1782,7 +1782,7 @@
 "catalog.returnAnalysis.trendGaps" = "評価データがない日や、収益率の算出に必要なデータが不足する日で線が途切れます。";
 "catalog.returnAnalysis.trendMonetaryAxis" = "金額（%@）";
 "catalog.returnAnalysis.dailyRate" = "日次収益率";
-"catalog.returnAnalysis.dailyRateExplanation" = "日次収益率は修正ディーツ法で算出します。期間の収益率は、算出できた日次収益率を連結した値です。";
+"catalog.returnAnalysis.dailyRateExplanation" = "日次収益率は修正ディーツ法で算出します。保有がゼロから始まり、当日の取引が買付のみの場合は取得費用の全額を使います。期間の収益率は、算出できた日次収益率を連結した値です。";
 "catalog.returnAnalysis.inspectDay" = "この日の詳細を表示";
 "catalog.returnAnalysis.sources" = "収益の要因";
 "catalog.returnAnalysis.display.cumulative_amount" = "累積収益額";

@@ -108,22 +108,9 @@ struct AssetChangesTrendView: View {
                 .frame(maxWidth: .infinity, minHeight: 110)
                 .accessibilityIdentifier("asset-trend-empty")
         }
-        if timeline.plot.contains(where: { $0.row.state == .provisional }) {
-            Label(strings.catalog("catalog.overview.trendProvisionalLinks"), systemImage: "diamond.fill")
-                .font(.caption).foregroundStyle(.secondary)
-        } else if timeline.plot.contains(where: { $0.row.state == .partial }) {
-            Label(strings.asset("trendEstimateLegend"), systemImage: "diamond.fill")
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        if timeline.gaps > 0 {
-            VStack(alignment: .leading, spacing: 5) {
-                Label(strings.asset("trendGapCount", strings.count(timeline.gaps)), systemImage: "line.3.horizontal.decrease")
-                    .font(.caption).foregroundStyle(.secondary)
-                if metric != "return_rate" {
-                    Button(strings.asset("periodGaps"), action: openMaintenance)
-                        .accessibilityIdentifier("asset-trend-period-gaps")
-                }
-            }
+        if timeline.gaps > 0, metric != "return_rate" {
+            Button(strings.asset("periodGaps"), action: openMaintenance)
+                .accessibilityIdentifier("asset-trend-period-gaps")
         }
         if granularity == "day", let id = selectedPeriod, context.calendar?.day(id) != nil,
            timeline.entries.contains(where: { $0.id == id && $0.point?.available == true }) {
@@ -374,11 +361,8 @@ struct AssetChangesCategoriesView: View {
     private func name(_ row: AssetChangeDimension) -> String {
         if let id = row.accountId, !id.isEmpty {
             guard let record = context.accounts.first(where: { $0.id == id }) else { return strings.asset("unknownAccount") }
-            if let institution = record.institutionName, !institution.isEmpty,
-               context.accounts.contains(where: { $0.id != id && $0.name == record.name }) {
-                return record.name + " · " + institution
-            }
-            return record.name
+            let duplicate = context.accounts.contains { $0.id != id && $0.name == record.name }
+            return disambiguatedAccountName(record.name, institution: record.institutionName, hasDuplicateName: duplicate)
         }
         if let id = row.instrumentId, !id.isEmpty {
             return context.instrumentName(id) ?? strings.asset("unknownInstrument")

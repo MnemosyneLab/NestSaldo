@@ -436,11 +436,6 @@ struct OverviewScreen: View {
                         }
                     }
                 }
-                if let date = overview.oldestCarriedMarketDate {
-                    Label(copy("carriedFrom", strings.civilDate(date)), systemImage: "clock.arrow.circlepath")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
                 Divider().opacity(0.6)
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 14) { dates(overview) }
@@ -508,8 +503,6 @@ struct OverviewScreen: View {
         }
         ReferenceDateLabel(label: copy("todayEstimate"), value: day, id: "valuation-date", strings: strings)
             .help(tooltip ?? day)
-        ReferenceDateLabel(label: strings.text(.priceDate), value: overview.priceReferenceDates?.label(strings) ?? strings.text(.notAvailableMark),
-                           id: "price-date", strings: strings)
         ReferenceDateLabel(label: strings.text(.fxDate), value: overview.fxReferenceDates?.label(strings) ?? strings.text(.notAvailableMark),
                            id: "fx-date", strings: strings)
     }
@@ -610,15 +603,9 @@ struct OverviewScreen: View {
                     let hasGaps = points.contains { $0.row.coordinate == nil } || zip(points, points.dropFirst()).contains {
                         ChartCivilDay.calendar.date(byAdding: .day, value: 1, to: $0.date) != $1.date
                     }
-                    let captions = VStack(alignment: .leading, spacing: 4) {
-                        Text(hasGaps ? copy("trendUnavailableGaps") : copy("valuesInCurrency", overview.currency))
-                            .font(.caption).foregroundStyle(.secondary)
-                            .accessibilityIdentifier("trend-caption")
-                        if points.contains(where: { $0.row.state == .provisional && $0.row.coordinate != nil }) {
-                            Label(copy("trendProvisionalLinks"), systemImage: "diamond.fill")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
+                    let captions = Text(hasGaps ? copy("trendUnavailableGaps") : copy("valuesInCurrency", overview.currency))
+                        .font(.caption).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("trend-caption")
                     let hasActions = result.dayGap(selection: selection.wrappedValue) != nil || result.periodGaps != nil
                     if hasActions {
                         ViewThatFits(in: .horizontal) {
@@ -849,7 +836,7 @@ struct OverviewScreen: View {
         let unavailable = strings.text(.notAvailableMark)
         let amount = hasValue ? MoneyText.format(item.amount, currency: currency, strings: strings) : unavailable
         let share = MoneyText.basisPoints(item.shareBps, strings: strings)
-        let qualifier: AppText? = !hasValue ? .unavailable : (item.missingCount ?? 0) > 0 ? .knownAmount : nil
+        let qualifier: AppText? = !hasValue ? .unavailable : nil
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
                 EntityIcon(artwork: artwork, size: 24)

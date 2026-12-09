@@ -164,12 +164,12 @@ func TestAnalysisReturnDSTWeightUsesOriginLocalDayLength(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		start, end := localDayBounds(localDate, location)
+		start, end := analysisReturnDayBounds(testCase.date, location.String())
 		if got := end.Sub(start).Hours(); got != decimal.RequireFromString(testCase.hours).InexactFloat64() {
 			t.Fatalf("%s day length = %v, want %s", testCase.date, got, testCase.hours)
 		}
 		noon := time.Date(localDate.Year(), localDate.Month(), localDate.Day(), 12, 0, 0, 0, location)
-		weight := analysisDayFlowWeight(testCase.date, location.String(), noon)
+		weight := dietzFlowWeight(noon, start, end)
 		want := decimal.NewFromInt(12).Div(decimal.RequireFromString(testCase.hours))
 		if !weight.Equal(want) {
 			t.Fatalf("%s noon weight = %s, want %s", testCase.date, weight, want)
@@ -410,8 +410,11 @@ func TestAnalysisReturnCases04To07And18TradePath(t *testing.T) {
 			if len(result.DailyReturns) != 1 || result.DailyReturns[0].Rate == nil || result.DailyReturns[0].Status != domain.CompletenessOK {
 				t.Fatalf("trade-path daily rate is unavailable: %+v", result.DailyReturns)
 			}
-			if testCase.name == "case18_zero_beginning" && !result.DailyReturns[0].Rate.Equal(decimal.NewFromInt(1).Div(decimal.NewFromInt(5))) {
-				t.Fatalf("case 18 daily rate = %s, want 20%%", *result.DailyReturns[0].Rate)
+			if testCase.name == "case18_zero_beginning" {
+				day := result.DailyReturns[0]
+				if day.InvestedCapital == nil || day.InvestedCapital.CanonicalAmount() != "100" || !day.Rate.Equal(decimal.RequireFromString("0.1")) {
+					t.Fatalf("case 18 daily rate = %s on capital %v, want 10%% on the full purchase cost of 100 USD", *day.Rate, day.InvestedCapital)
+				}
 			}
 			reviewAssertPeriodIdentity(t, result, testCase.wantEnding)
 		})

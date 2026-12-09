@@ -73,7 +73,7 @@ func TestNativeDisplayRetainsUnverifiedNAVWhenFXMissing(t *testing.T) {
 	evidence := newSnapshotDisplayEvidence(domain.HistoricalSnapshotBatch{Portfolio: p, InstrumentQuoteFacts: []domain.InstrumentQuote{{ID: qid, InstrumentID: id, SourceKind: domain.QuoteSourceAgent, EffectiveDate: "2026-10-09", QuotedAt: at, ValueEffectiveAt: at}}}, at.AddDate(0, 0, 3), 12*time.Hour)
 	item := domain.DailyValuationSnapshotItem{AccountID: account.ID, InstrumentID: &id, NativeCurrency: "USD", NativeAmount: "200", QuoteID: &qs, MissingReason: &reason}
 	for _, basis := range []domain.Valuation{domain.ValuationBase, domain.ValuationNative} {
-		v, exact, err := analysisDisplayEnding(item, true, account, AnalysisInputs{Portfolio: p}, domain.AnalysisQuery{Valuation: basis}, evidence, "2026-10-12")
+		v, exact, err := analysisDisplayLevel(item, true, account, AnalysisInputs{Portfolio: p}, domain.AnalysisQuery{Valuation: basis}, evidence, "2026-10-12")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -313,13 +313,13 @@ func TestAnalysisBalanceDisplayMemoRetainsExactAndIsolatesCopies(t *testing.T) {
 	p := domain.PortfolioSnapshot{Origin: &domain.HistoryOrigin{Timezone: "UTC"}, Household: &domain.Household{BaseCurrency: "CNY"}}
 	e := snapshotDisplayEvidence{balances: map[balanceDisplayKey]balanceDisplayValue{}}
 	item := domain.DailyValuationSnapshotItem{AccountID: a.ID, NativeCurrency: "CNY", NativeAmount: "0.00006", BaseAmountExact: "0.00006", Complete: true}
-	first, exact, err := analysisDisplayEnding(item, true, a, AnalysisInputs{Portfolio: p}, domain.AnalysisQuery{Valuation: domain.ValuationBase}, e, "2026-10-12")
+	first, exact, err := analysisDisplayLevel(item, true, a, AnalysisInputs{Portfolio: p}, domain.AnalysisQuery{Valuation: domain.ValuationBase}, e, "2026-10-12")
 	if err != nil {
 		t.Fatal(err)
 	}
 	first.Total = nil
 	first.Quality.Coverage = domain.CoverageProvisional
-	next, nextExact, err := analysisDisplayEnding(item, true, a, AnalysisInputs{Portfolio: p}, domain.AnalysisQuery{Valuation: domain.ValuationBase}, e, "2026-10-13")
+	next, nextExact, err := analysisDisplayLevel(item, true, a, AnalysisInputs{Portfolio: p}, domain.AnalysisQuery{Valuation: domain.ValuationBase}, e, "2026-10-13")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -327,7 +327,7 @@ func TestAnalysisBalanceDisplayMemoRetainsExactAndIsolatesCopies(t *testing.T) {
 		t.Fatalf("memo lost exact value or leaked mutation: %+v %v %v", next, exact, nextExact)
 	}
 	a.BalanceSheetRole = domain.RoleLiability
-	liability, signed, err := analysisDisplayEnding(item, true, a, AnalysisInputs{Portfolio: p}, domain.AnalysisQuery{Valuation: domain.ValuationBase}, e, "2026-10-13")
+	liability, signed, err := analysisDisplayLevel(item, true, a, AnalysisInputs{Portfolio: p}, domain.AnalysisQuery{Valuation: domain.ValuationBase}, e, "2026-10-13")
 	if err != nil || len(e.balances) != 2 || liability.Total.Amount != "-0.0001" || signed.String() != "-0.00006" {
 		t.Fatalf("memo leaked sign: %+v %v", liability, err)
 	}

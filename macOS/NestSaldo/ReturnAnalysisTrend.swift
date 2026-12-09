@@ -74,10 +74,6 @@ struct ReturnAnalysisTrend: View {
             Text(rate ? strings.performance("dailyRateExplanation") :
                 strings.performance("trendMonetaryAxis", result.amount?.currency ?? data.first?.row.amount?.currency ?? ""))
                 .font(.caption).foregroundStyle(.secondary)
-            if data.contains(where: { $0.row.state != .verified }) {
-                Label(strings.performance("trendGaps"), systemImage: "line.3.horizontal.decrease")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
         } else {
             Label(strings.performance("trendEmpty"), systemImage: "chart.xyaxis.line")
                 .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 125)
@@ -140,8 +136,8 @@ struct ReturnAnalysisTrend: View {
         let rate = display == "linked_rate"
         let amount = rate ? nil : (display == "cumulative_amount" ? point.value : point.amount)
         let percentage = rate ? ReturnCalendarValue.percentage(point.rate) : nil
-        let usable = point.valuationMissing != true && (rate ? percentage != nil : point.amount != nil)
-        let state: ChartValueState = !usable ? .missing : point.status == "ok" ? .verified : .partial
+        let usable = rate ? percentage != nil : amount != nil
+        let state: ChartValueState = !usable ? .missing : (point.status == "ok" && point.valuationMissing != true) ? .verified : .partial
         let reason = point.valuationMissing == true || (rate && point.rate == nil)
             ? strings.performanceRateReason(point.rateMissingReason, rated: point.ratedDays, total: point.totalDays) : nil
         return FinancialChartRow(id: point.date, label: point.date, amount: usable ? amount : nil,

@@ -118,10 +118,6 @@ struct AssetChangesInspector: View {
 
     @ViewBuilder
     private func warning(status: String, forced: Bool) -> some View {
-        if status != "ok" {
-            Label(strings.asset("coverageMissingHint"), systemImage: "exclamationmark.circle")
-                .font(.callout).foregroundStyle(.secondary)
-        }
         if forced {
             Text(strings.asset("forcedBase", context.baseCurrency)).font(.callout).foregroundStyle(.secondary)
         }

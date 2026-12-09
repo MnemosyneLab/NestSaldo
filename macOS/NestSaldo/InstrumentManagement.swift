@@ -93,7 +93,7 @@ struct InstrumentCatalogView<Actions: View>: View {
         let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let matcher = SearchMatcher(search, locale: strings.locale, mode: .systemPhrase)
         let items = catalog.instruments.filter { item in
-            (showArchived || item.archivedAt == nil) && matcher.matches(
+            item.managedProductId == nil && (showArchived || item.archivedAt == nil) && matcher.matches(
                 [item.name, item.shortName, item.symbol, item.isin, item.marketCode, item.providerSymbol, item.quoteCurrency]
                     .compactMap { $0 })
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -120,7 +120,7 @@ struct InstrumentCatalogView<Actions: View>: View {
                                                     EntityIcon(artwork: DirectoryIcons.instrumentArtwork(item.iconKey,
                                                         type: item.type, id: item.id, usesTypeIcon: item.usesTypeIcon))
                                                     VStack(alignment: .leading, spacing: 3) {
-                                                        Text(item.shortName ?? item.name).font(.body.weight(.medium))
+                                                        Text(item.displayName).font(.body.weight(.medium))
                                                         Text([item.symbol, item.quoteCurrency,
                                                               strings.investmentLabel("quote", item.quoteSource)].compactMap { $0 }
                                                             .joined(separator: " · "))

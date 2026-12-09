@@ -186,4 +186,72 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(AppAppearance.light.colorScheme, .light)
         XCTAssertEqual(AppAppearance.dark.colorScheme, .dark)
     }
+
+    func testDisambiguatedAccountNameAndInstrumentPreferredName() throws {
+        XCTAssertEqual(disambiguatedAccountName("招行储蓄 · Walt", institution: "招商银行股份有限公司", hasDuplicateName: false), "招行储蓄 · Walt")
+        XCTAssertEqual(disambiguatedAccountName("Savings", institution: "Bank B", hasDuplicateName: true), "Savings · Bank B")
+        XCTAssertEqual(disambiguatedAccountName("Wallet", institution: nil, group: "Cash", hasDuplicateName: true), "Wallet · Cash")
+
+        let json = """
+            {
+              "accounts": [
+                {"account":{"id":"a1","name":"招行储蓄 · Walt","accountType":"bank_account","balanceSheetRole":"asset","trackingMode":"balance","defaultCurrency":"CNY","iconKey":"bank","includeInNetWorth":true},"displayIconKey":"bank","ownership":[],"institutionName":"招商银行股份有限公司","groupName":null},
+                {"account":{"id":"a2","name":"Savings","accountType":"bank_account","balanceSheetRole":"asset","trackingMode":"balance","defaultCurrency":"USD","iconKey":"bank","includeInNetWorth":true},"displayIconKey":"bank","ownership":[],"institutionName":"Bank B","groupName":null},
+                {"account":{"id":"a3","name":"Savings","accountType":"brokerage","balanceSheetRole":"asset","trackingMode":"holdings","defaultCurrency":"USD","iconKey":"broker","includeInNetWorth":true},"displayIconKey":"broker","ownership":[],"institutionName":"Broker A","groupName":null}
+              ],
+              "instruments": [
+                {"id":"i1","name":"朝朝盈2号 · 朝朝盈2号 (整体估值) · CNY","fullName":"朝朝盈2号 (整体估值)","shortName":"朝朝盈2号","symbol":null,"quoteCurrency":"CNY"}
+              ],
+              "currencies":["CNY"],"activityKinds":[],"commandKinds":[],"moneyInReasons":[],"moneyOutReasons":[],"valueUpdateReasons":[],
+              "baseCurrency":"CNY","timezone":"Asia/Shanghai","historyStartDate":"2026-01-01","today":"2026-12-09"
+            }
+            """
+        let context = try JSONDecoder().decode(LedgerFormContext.self, from: Data(json.utf8))
+        XCTAssertEqual(context.disambiguatedAccount("a1", fallback: "—"), "招行储蓄 · Walt")
+        XCTAssertEqual(context.disambiguatedAccount("a2", fallback: "—"), "Savings · Bank B")
+        XCTAssertEqual(context.disambiguatedAccount("a3", fallback: "—"), "Savings · Broker A")
+        XCTAssertEqual(context.instruments?.first?.preferredName, "朝朝盈2号")
+
+        let option = EntitySearchOption(id: "i1", title: "朝朝盈2号", detail: "CNY", searchTerms: ["朝朝盈2号 (整体估值)"])
+        XCTAssertEqual(EntitySearchOption.matches("整体估值", in: [option], locale: Locale(identifier: "zh-CN")).map(\.id), ["i1"])
+    }
+
+    func testAccountHistoryRowMappingForNonHoldingsAndCreditCard() throws {
+        let strings = AppLocalization(.simplifiedChinese)
+        let cardAccount = try JSONDecoder().decode(LedgerAccount.self, from: Data("""
+            {"id":"cc1","name":"招行信用卡","accountType":"credit_card","balanceSheetRole":"liability","trackingMode":"balance","defaultCurrency":"CNY","iconKey":"card","includeInNetWorth":true}
+            """.utf8))
+        let activity = try JSONDecoder().decode(LedgerActivity.self, from: Data("""
+            {
+              "id":"act1","kind":"debt_draw","reason":"card_purchase","effectiveAt":"2026-12-09T10:00:00+08:00",
+              "effectiveLocalDate":"2026-12-09","createdAt":"2026-12-09T10:00:00+08:00","note":"午餐",
+              "repeatEligible":true,"repeatIneligibleReason":"",
+              "effects":[{"id":"e1","role":"debt","direction":"added","target":"account_value","classification":"principal","accountId":"cc1","money":{"amount":"35.00","currency":"CNY"}}],
+              "resulting":[{"target":"account_value","name":"招行信用卡","accountId":"cc1","amount":"535.00","currency":"CNY"}]
+            }
+            """.utf8))
+        var names = LedgerActivityNames()
+        names.accounts = ["cc1": "招行信用卡"]
+        names.accountDetails = ["cc1": cardAccount]
+        names.liabilities = ["cc1"]
+        names.creditCards = ["cc1"]
+        let row = AccountHistoryRow(activity: activity, account: cardAccount, names: names, strings: strings)
+        XCTAssertEqual(row.change, Money(amount: "-35.00", currency: "CNY"))
+        XCTAssertEqual(row.balance, Money(amount: "-535.00", currency: "CNY"))
+        XCTAssertEqual(row.note, "午餐")
+    }
+
+    func testDailyChartConnectionConnectsVerifiedToPartialAndProvisionalWithDashedEdge() {
+        let d1 = ChartCivilDay.date("2026-12-07")!
+        let d2 = ChartCivilDay.date("2026-12-08")!
+        let d3 = ChartCivilDay.date("2026-12-09")!
+        let p1 = DailyChartPoint(date: d1, row: FinancialChartRow(id: "2026-12-07", label: "2026-12-07", amount: Money(amount: "100", currency: "CNY"), state: .verified), segment: 0)
+        let p2 = DailyChartPoint(date: d2, row: FinancialChartRow(id: "2026-12-08", label: "2026-12-08", amount: Money(amount: "110", currency: "CNY"), state: .partial), segment: 0)
+        let p3 = DailyChartPoint(date: d3, row: FinancialChartRow(id: "2026-12-09", label: "2026-12-09", amount: Money(amount: "120", currency: "CNY"), state: .provisional), segment: 0)
+
+        let edges = DailyChartConnection.make(daily: [p1, p2, p3], shown: [p1, p2, p3])
+        XCTAssertEqual(edges.count, 2)
+        XCTAssertTrue(edges[0].provisional)
+        XCTAssertTrue(edges[1].provisional)
+    }
 }

@@ -174,6 +174,10 @@ const (
 type DietzCapitalFlow struct {
 	Amount      SignedMoney
 	EffectiveAt time.Time
+	// Weight overrides the civil-day weight with the holding's valuation window.
+	Weight *decimal.Decimal `json:"-"`
+	// PurchaseCost is the full cash cost, including commission, of a buy leg.
+	PurchaseCost *decimal.Decimal `json:"-"`
 }
 
 // AttributedEffect keeps the three projections of one economic event
@@ -207,12 +211,14 @@ type Residual struct {
 }
 
 type ComponentDay struct {
-	DisplayEnding      *ValuationAmount
-	DisplayEndingExact *decimal.Decimal `json:"-"`
-	DisplayLiability   bool
-	Date               LocalDate
-	Component          ComponentID
-	AssetBuckets       map[AttributionBucket]SignedMoney
+	DisplayBeginning      *ValuationAmount
+	DisplayBeginningExact *decimal.Decimal `json:"-"`
+	DisplayEnding         *ValuationAmount
+	DisplayEndingExact    *decimal.Decimal `json:"-"`
+	DisplayLiability      bool
+	Date                  LocalDate
+	Component             ComponentID
+	AssetBuckets          map[AttributionBucket]SignedMoney
 	// AssetBucketExact preserves the pre-serialization attribution values for
 	// projections that aggregate several days. AssetBuckets remains the
 	// four-decimal public/domain view; aggregating that rounded view can create

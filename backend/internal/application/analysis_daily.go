@@ -133,18 +133,18 @@ func computeAnalysisForValuationUniverseContext(ctx context.Context, input Analy
 		}
 		for _, component := range valuationComponents {
 			key := component.Key()
-			day, err := buildComponentDay(localDate, component, previousItems[key], endItems[key], previousSnapshot, daySnapshot, hasPrevious, hasDay, effectsByComponent[key], input, query, universe)
+			day, err := buildComponentDay(localDate, component, previousItems[key], endItems[key], previousSnapshot, daySnapshot, hasPrevious, hasDay, effectsByComponent[key], input, query, universe, investmentOnly)
 			if err != nil {
 				return domain.PeriodAnalysisResult{}, err
 			}
 			if day.Status == domain.CompletenessOK && (universe.hasUnknownAccount(localDate) || universe.hasUnknownAccount(previousDate)) {
 				day.Status = domain.CompletenessPartial
 			}
-			if universe.hasUnknownAccount(localDate) && day.DisplayEnding != nil {
-				day.DisplayEnding.Total = nil
-				day.DisplayEnding.Quality.Availability = domain.ValuationPartial
-				day.DisplayEnding.Quality.Coverage = domain.CoverageProvisional
-				day.DisplayEnding.Quality.Reasons = append(day.DisplayEnding.Quality.Reasons, domain.ReasonEvidenceUnavailable)
+			if universe.hasUnknownAccount(previousDate) {
+				markDisplayEvidenceUnavailable(day.DisplayBeginning)
+			}
+			if universe.hasUnknownAccount(localDate) {
+				markDisplayEvidenceUnavailable(day.DisplayEnding)
 			}
 			result.Days = append(result.Days, day)
 		}
@@ -159,6 +159,16 @@ func computeAnalysisForValuationUniverseContext(ctx context.Context, input Analy
 		return domain.PeriodAnalysisResult{}, err
 	}
 	return result, nil
+}
+
+func markDisplayEvidenceUnavailable(value *domain.ValuationAmount) {
+	if value == nil {
+		return
+	}
+	value.Total = nil
+	value.Quality.Availability = domain.ValuationPartial
+	value.Quality.Coverage = domain.CoverageProvisional
+	value.Quality.Reasons = append(value.Quality.Reasons, domain.ReasonEvidenceUnavailable)
 }
 
 func (u *analysisUniverse) indexStampedQuotes(input AnalysisInputs) {
@@ -207,7 +217,7 @@ func snapshotItemsByComponent(snapshot domain.DailyValuationSnapshot, accounts m
 	return result
 }
 
-func buildComponentDay(date string, component domain.ComponentID, previous, current domain.DailyValuationSnapshotItem, previousSnapshot, currentSnapshot domain.DailyValuationSnapshot, hasPrevious, hasCurrent bool, effects []classifiedAnalysisEffect, input AnalysisInputs, query domain.AnalysisQuery, universe analysisUniverse) (day domain.ComponentDay, err error) {
+func buildComponentDay(date string, component domain.ComponentID, previous, current domain.DailyValuationSnapshotItem, previousSnapshot, currentSnapshot domain.DailyValuationSnapshot, hasPrevious, hasCurrent bool, effects []classifiedAnalysisEffect, input AnalysisInputs, query domain.AnalysisQuery, universe analysisUniverse, investmentOnly bool) (day domain.ComponentDay, err error) {
 	day = domain.ComponentDay{Date: domain.LocalDate(date), Component: component, AssetBuckets: make(map[domain.AttributionBucket]domain.SignedMoney), AssetBucketExact: make(map[domain.AttributionBucket]decimal.Decimal), ReturnComponents: make(map[domain.ReturnComponent]domain.SignedMoney), DietzCapitalFlows: make([]domain.DietzCapitalFlow, 0), AttributedEffects: make([]domain.AttributedEffect, 0), Status: domain.CompletenessOK}
 	defer func() {
 		if err != nil {
@@ -253,7 +263,14 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 		}
 	}
 	// Independent level projection precedes the strict-return guard.
-	display, displayExact, displayErr := analysisDisplayEnding(current, hasCurrent, account, input, query, universe.displayEvidence, date)
+	if day.Date == query.From || investmentOnly {
+		display, exact, displayErr := analysisDisplayLevel(previous, hasPrevious, account, input, query, universe.displayEvidence, previousSnapshot.LocalDate)
+		if displayErr != nil {
+			return domain.ComponentDay{}, displayErr
+		}
+		day.DisplayBeginning, day.DisplayBeginningExact = &display, exact
+	}
+	display, displayExact, displayErr := analysisDisplayLevel(current, hasCurrent, account, input, query, universe.displayEvidence, date)
 	if displayErr != nil {
 		return domain.ComponentDay{}, displayErr
 	}
@@ -312,6 +329,9 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 	delta := ending.Sub(begin)
 	directTotal := decimal.Zero
 	neutralTotal := decimal.Zero
+	var capital dailyReturnCapital
+	capital.addBeginning(day.BeginningValue.Amount())
+	var capitalStart, capitalEnd, marketStart, marketEnd time.Time
 	for _, effect := range effects {
 		if effect.amountKnown {
 			if effect.bucket != nil {
@@ -329,33 +349,39 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 				return domain.ComponentDay{}, err
 			}
 		}
-		var flow domain.SignedMoney
-		if effect.dietzKnown {
-			var flowErr error
-			flow, flowErr = newSigned(effect.dietzAmount, valueCurrency(current, query.Valuation, baseCurrency))
+		var dietzFlow, potentialDietzFlow *domain.DietzCapitalFlow
+		if effect.dietzKnown || effect.potentialDietzKnown {
+			if capitalEnd.IsZero() {
+				capitalStart, capitalEnd = analysisReturnDayBounds(date, input.Origin.Timezone)
+				marketStart, marketEnd = universe.returnValuationWindow(capitalStart, capitalEnd, previous, current, previousSnapshot, currentSnapshot, input.InstrumentQuotes)
+			}
+			amount := effect.potentialDietzAmount
+			if effect.dietzKnown {
+				amount = effect.dietzAmount
+			}
+			money, flowErr := newSigned(amount, valueCurrency(current, query.Valuation, baseCurrency))
 			if flowErr != nil {
 				return domain.ComponentDay{}, flowErr
 			}
-			day.DietzCapitalFlows = append(day.DietzCapitalFlows, domain.DietzCapitalFlow{Amount: flow, EffectiveAt: effect.activity.EffectiveAt})
-			weighted := effect.dietzAmount.Mul(analysisDayFlowWeight(date, input.Origin.Timezone, effect.activity.EffectiveAt))
-			weightedFlow, flowErr := newSigned(weighted, valueCurrency(current, query.Valuation, baseCurrency))
-			if flowErr != nil {
-				return domain.ComponentDay{}, flowErr
+			purchaseCost, costErr := universe.returnPurchaseCost(effect, money.Amount(), input, query)
+			if costErr != nil {
+				return domain.ComponentDay{}, costErr
 			}
-			day.DietzFlow, flowErr = addSignedValues(day.DietzFlow, weightedFlow, valueCurrency(current, query.Valuation, baseCurrency))
-			if flowErr != nil {
-				return domain.ComponentDay{}, flowErr
+			flow := domain.DietzCapitalFlow{Amount: money, EffectiveAt: effect.activity.EffectiveAt, PurchaseCost: purchaseCost}
+			if effect.effect.Classification == domain.ClassificationTradePrincipal && effect.effect.Target == domain.EffectTargetHoldingQuantity &&
+				(!marketStart.Equal(capitalStart) || !marketEnd.Equal(capitalEnd)) {
+				weight := dietzFlowWeight(flow.EffectiveAt, marketStart, marketEnd)
+				flow.Weight = &weight
+			}
+			if effect.dietzKnown {
+				dietzFlow = &flow
+				day.DietzCapitalFlows = append(day.DietzCapitalFlows, flow)
+				capital.addFlow(flow, capitalStart, capitalEnd)
+			} else {
+				potentialDietzFlow = &flow
 			}
 		}
-		var potentialDietzFlow *domain.DietzCapitalFlow
-		if effect.potentialDietzKnown && !effect.dietzKnown {
-			potentialMoney, potentialErr := newSigned(effect.potentialDietzAmount, valueCurrency(current, query.Valuation, baseCurrency))
-			if potentialErr != nil {
-				return domain.ComponentDay{}, potentialErr
-			}
-			potentialDietzFlow = &domain.DietzCapitalFlow{Amount: potentialMoney, EffectiveAt: effect.activity.EffectiveAt}
-		}
-		if effect.bucket != nil || effect.returnComponent != nil || effect.dietzKnown || potentialDietzFlow != nil {
+		if effect.bucket != nil || effect.returnComponent != nil || dietzFlow != nil || potentialDietzFlow != nil {
 			projectionAmount := effect.amount
 			if effect.returnComponent != nil && effect.returnKnown {
 				projectionAmount = effect.returnAmount
@@ -363,11 +389,6 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 			attributedAmount, amountErr := newSigned(projectionAmount, valueCurrency(current, query.Valuation, baseCurrency))
 			if amountErr != nil {
 				return domain.ComponentDay{}, amountErr
-			}
-			var dietzFlow *domain.DietzCapitalFlow
-			if effect.dietzKnown {
-				flowCopy := domain.DietzCapitalFlow{Amount: flow, EffectiveAt: effect.activity.EffectiveAt}
-				dietzFlow = &flowCopy
 			}
 			day.AttributedEffects = append(day.AttributedEffects, domain.AttributedEffect{
 				AssetBucket: effect.bucket, ReturnComponent: effect.returnComponent,
@@ -517,12 +538,21 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 		return domain.ComponentDay{}, returnErr
 	}
 	day.ReturnAmount = &returnMoney
-	if invested, investedErr := addSignedValues(day.BeginningValue, day.DietzFlow, valueCurrency(current, query.Valuation, baseCurrency)); investedErr == nil {
-		day.InvestedCapital = &invested
-		if day.Status == domain.CompletenessOK && invested.Amount().IsPositive() && day.ReturnAmount != nil {
-			rate := day.ReturnAmount.Amount().Div(invested.Amount())
-			day.ReturnRate = &rate
+	if len(day.DietzCapitalFlows) > 0 {
+		day.DietzFlow, err = newSigned(capital.weightedFlows, currency)
+		if err != nil {
+			return domain.ComponentDay{}, err
 		}
+	}
+	denominator := capital.amount()
+	invested, err := newSigned(denominator, currency)
+	if err != nil {
+		return domain.ComponentDay{}, err
+	}
+	day.InvestedCapital = &invested
+	if day.Status == domain.CompletenessOK && denominator.IsPositive() {
+		rate := day.ReturnAmount.Amount().Div(denominator)
+		day.ReturnRate = &rate
 	}
 	return day, nil
 }
@@ -739,10 +769,6 @@ func addReturn(components map[domain.ReturnComponent]domain.SignedMoney, compone
 	}
 	components[component] = value
 	return nil
-}
-
-func addSignedValues(left, right domain.SignedMoney, currency domain.CurrencyCode) (domain.SignedMoney, error) {
-	return newSigned(left.Amount().Add(right.Amount()), currency)
 }
 
 func sumReturnComponents(components map[domain.ReturnComponent]domain.SignedMoney) (domain.SignedMoney, error) {
@@ -1239,7 +1265,7 @@ func inferredQuantity(item domain.DailyValuationSnapshotItem, quote *domain.Inst
 	return value.Div(quote.UnitPrice.Decimal()), nil
 }
 
-func analysisDisplayEnding(item domain.DailyValuationSnapshotItem, present bool, account domain.Account, input AnalysisInputs, query domain.AnalysisQuery, e snapshotDisplayEvidence, date string) (domain.ValuationAmount, *decimal.Decimal, error) {
+func analysisDisplayLevel(item domain.DailyValuationSnapshotItem, present bool, account domain.Account, input AnalysisInputs, query domain.AnalysisQuery, e snapshotDisplayEvidence, date string) (domain.ValuationAmount, *decimal.Decimal, error) {
 	// Unquoted complete balances have no date-dependent market quality. Reuse
 	// their immutable projection within this capture instead of parsing, rounding
 	// and allocating the same value for every component/day. Quoted and

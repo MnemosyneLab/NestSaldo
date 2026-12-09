@@ -57,8 +57,8 @@ struct ReturnDayInspector: View {
                 .accessibilityIdentifier("return-day-amount")
         }
         .padding(.horizontal, 5)
-        if day.amountStatus != "complete" {
-            Text(strings.performanceAmountStatus(day.amountStatus)).font(.caption).foregroundStyle(.secondary)
+        if day.returnAmount == nil {
+            Text(strings.text(.unavailable)).font(.caption).foregroundStyle(.secondary)
         }
         DetailFactRow(label: strings.performance("dailyRate")) {
             Text(strings.performanceRate(day.returnRate)).monospacedDigit()

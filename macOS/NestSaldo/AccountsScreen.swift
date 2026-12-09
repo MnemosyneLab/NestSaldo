@@ -70,7 +70,9 @@ struct AccountsScreen: View {
     @State private var posting: LedgerPostingRequest?
     @State private var postingOptions: LedgerFormContext?
     @State private var postingOptionsFailed = false
-    @State private var cashHistory: [AccountCashObservation]?
+    private static let cashHistoryLimit = 10
+    @State private var cashHistory: [AccountHistoryRow]?
+    @State private var cashHistoryHasMore = false
     @State private var cashHistoryFailed = false
     @State private var positions: [InvestmentRow]?
     @State private var positionsFailed = false
@@ -107,7 +109,7 @@ struct AccountsScreen: View {
     }
 
     private var cashHistoryQuery: DetailQuery {
-        DetailQuery(id: navigation.cashHistoryOpen && selection?.record.account.holdings == true ? navigation.selectedID : nil,
+        DetailQuery(id: navigation.cashHistoryOpen ? navigation.selectedID : nil,
                     revision: revision)
     }
 
@@ -602,6 +604,7 @@ struct AccountsScreen: View {
                     .id("account-reconciliation-" + account.id)
             }
         }
+        detailsPanel(detail)
         if let composition = detail.valuation?.composition, composition.status != "unsupported" {
             AccountCompositionPanel(composition: composition, chart: detail.compositionChart,
                                     valuationDate: detail.valuationDate, strings: strings)
@@ -642,31 +645,69 @@ struct AccountsScreen: View {
                     .id("account-products-" + account.id)
             }
         }
-        if account.holdings { cashHistoryPanel(account) }
-        SectionPanel {
+        cashHistoryPanel(account)
+    }
+
+    private func detailsPanel(_ detail: LedgerAccountDetail) -> some View {
+        let account = detail.record.account
+        let columns = [GridItem(.adaptive(minimum: 120, maximum: 220), spacing: 16, alignment: .topLeading)]
+        return SectionPanel {
             VStack(alignment: .leading, spacing: 10) {
-                Text(strings.account("details")).font(.headline)
-                LabeledContent(strings.account("tracking"), value: strings.accountTracking(account.trackingMode, type: account.accountType))
-                LabeledContent(strings.account("currency")) {
-                    CurrencyCodeLabel(code: account.defaultCurrency, locale: strings.locale)
-                }
-                if let name = detail.record.groupName { LabeledContent(strings.account("group"), value: name) }
-                if let day = account.openedOn { LabeledContent(strings.account("opened"), value: strings.civilDate(day)) }
-                if let day = account.closedOn { LabeledContent(strings.account("closed"), value: strings.civilDate(day)) }
-                ForEach(detail.record.ownership) { share in
-                    if let name = ownerName(share.memberId) {
-                        let text = MoneyText.basisPoints(share.shareBps, strings: strings)
-                        LabeledContent(name, value: text).monospacedDigit()
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(strings.account("details")).font(.headline)
+                    Spacer(minLength: 8)
+                    if !account.includeInNetWorth {
+                        Text(strings.account("excluded"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
-                if !account.includeInNetWorth { Text(strings.account("excluded")).foregroundStyle(.secondary) }
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
+                    detailFact(strings.account("tracking")) {
+                        Text(strings.accountTracking(account.trackingMode, type: account.accountType))
+                    }
+                    detailFact(strings.account("currency")) {
+                        CurrencyCodeLabel(code: account.defaultCurrency, locale: strings.locale)
+                    }
+                    if let name = detail.record.groupName {
+                        detailFact(strings.account("group")) { Text(name) }
+                    }
+                    if let day = account.openedOn {
+                        detailFact(strings.account("opened")) { Text(strings.civilDate(day)).monospacedDigit() }
+                    }
+                    if let day = account.closedOn {
+                        detailFact(strings.account("closed")) { Text(strings.civilDate(day)).monospacedDigit() }
+                    }
+                    ForEach(detail.record.ownership) { share in
+                        if let name = ownerName(share.memberId) {
+                            detailFact(name) {
+                                Text(MoneyText.basisPoints(share.shareBps, strings: strings)).monospacedDigit()
+                            }
+                        }
+                    }
+                }
                 if let note = account.note, !note.isEmpty {
-                    Divider()
-                    Text(note).textSelection(.enabled)
+                    Divider().opacity(0.6)
+                    Text(note)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
                 }
             }
         }
         .id("account-info")
+    }
+
+    private func detailFact<Content: View>(_ label: String, @ViewBuilder value: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            value()
+                .font(.callout.weight(.medium))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func valuePanel(_ detail: LedgerAccountDetail) -> some View {
@@ -749,15 +790,10 @@ struct AccountsScreen: View {
 
     private func amountRow(_ title: String, amount: Money?, partial: Bool = false, id: String = "") -> some View {
         DetailFactRow(label: title) {
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(amount?.display(strings) ?? strings.text(.unavailable))
-                    .monospacedDigit()
-                    .help(amount?.exactDescription ?? strings.text(.unavailable))
-                    .accessibilityIdentifier(id)
-                if partial && amount != nil {
-                    Text(strings.text(.knownAmount)).font(.caption).foregroundStyle(.secondary)
-                }
-            }
+            Text(amount?.display(strings) ?? strings.text(.unavailable))
+                .monospacedDigit()
+                .help(amount?.exactDescription ?? strings.text(.unavailable))
+                .accessibilityIdentifier(id)
         }
     }
 
@@ -845,6 +881,11 @@ struct AccountsScreen: View {
                             AccountCashHistoryList(rows: cashHistory, strings: strings) { id in
                                 openLedger(account.id, id)
                             }
+                            if cashHistoryHasMore {
+                                Button(strings.text(.ledgerActivity)) { openLedger(account.id, nil) }
+                                    .buttonStyle(.link)
+                                    .accessibilityIdentifier("account-cash-history-more")
+                            }
                         }
                     } else {
                         ProgressView().controlSize(.small)
@@ -852,7 +893,7 @@ struct AccountsScreen: View {
                 }
                 .padding(.top, 5)
             } label: {
-                Text(strings.account("cashHistory")).font(.headline)
+                Text(account.holdings ? strings.account("cashHistory") : strings.text(.ledgerActivity)).font(.headline)
             }
             .disclosureIdentifier("account-cash-history")
         }
@@ -895,12 +936,27 @@ struct AccountsScreen: View {
 
     private func readCashHistory(_ paths: LedgerPaths, query: DetailQuery) async {
         cashHistory = nil
+        cashHistoryHasMore = false
         cashHistoryFailed = false
-        guard let id = query.id else { return }
+        guard let id = query.id, let account = selection?.record.account else { return }
         do {
-            let result = try await AccountClient.cashHistory(paths, id: id)
+            let rows: [AccountHistoryRow]
+            let hasMore: Bool
+            if account.holdings {
+                let result = try await AccountClient.cashHistory(paths, id: id)
+                rows = result.prefix(Self.cashHistoryLimit).map { AccountHistoryRow(observation: $0, strings: strings) }
+                hasMore = result.count > Self.cashHistoryLimit
+            } else {
+                let page = try await LedgerClient.page(paths, filter: LedgerFilter(accountId: id, limit: Self.cashHistoryLimit + 1))
+                let names = LedgerActivityNames(postingOptions)
+                rows = page.activities.prefix(Self.cashHistoryLimit).map {
+                    AccountHistoryRow(activity: $0, account: account, names: names, strings: strings)
+                }
+                hasMore = page.hasMore || page.activities.count > Self.cashHistoryLimit
+            }
             guard !Task.isCancelled, cashHistoryQuery == query else { return }
-            cashHistory = result
+            cashHistory = rows
+            cashHistoryHasMore = hasMore
         } catch {
             guard !Task.isCancelled, cashHistoryQuery == query else { return }
             cashHistoryFailed = true

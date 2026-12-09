@@ -1774,7 +1774,7 @@
 "catalog.returnAnalysis.trendGaps" = "Breaks mark days with missing inputs or insufficient coverage.";
 "catalog.returnAnalysis.trendMonetaryAxis" = "Amount in %@";
 "catalog.returnAnalysis.dailyRate" = "Daily return rate";
-"catalog.returnAnalysis.dailyRateExplanation" = "Daily Modified Dietz rates. The period rate links the eligible days above.";
+"catalog.returnAnalysis.dailyRateExplanation" = "Daily rates use Modified Dietz. When opening from zero with purchases only, the rate uses the full purchase cost. The period rate links eligible days.";
 "catalog.returnAnalysis.inspectDay" = "Inspect Day";
 "catalog.returnAnalysis.sources" = "Return sources";
 "catalog.returnAnalysis.display.cumulative_amount" = "Cumulative return amount";

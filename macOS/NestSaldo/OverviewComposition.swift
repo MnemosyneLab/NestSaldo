@@ -264,11 +264,8 @@ struct OverviewAllocation: View {
                 level = .account
                 let name = item.label ?? strings.text(.genericAccount)
                 let accountIDs = Set((pathsByAccountName[name] ?? []).map(\.accountId))
-                if accountIDs.count > 1, let institution = item.parentId.flatMap({ institutionNames[$0] }) {
-                    label = strings.text(.joinedDetails, name, institution)
-                } else {
-                    label = name
-                }
+                label = disambiguatedAccountName(name, institution: item.parentId.flatMap { institutionNames[$0] },
+                                                 hasDuplicateName: accountIDs.count > 1)
             default:
                 return nil
             }
