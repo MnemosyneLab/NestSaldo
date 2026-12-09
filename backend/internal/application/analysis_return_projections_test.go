@@ -836,27 +836,60 @@ func TestReturnSummaryOmitsIncompleteEndingInvestment(t *testing.T) {
 	known := domain.ComponentDay{Date: "2026-09-19", Component: component, EndingValue: testReturnMoney(t, "33711.56"), Status: domain.CompletenessOK}
 	unknown := domain.ComponentDay{Date: "2026-09-19", Component: component, Status: domain.CompletenessPartial}
 	result := domain.PeriodAnalysisResult{Query: testReturnQuery("2026-09-18", "2026-09-19"), Days: []domain.ComponentDay{known, unknown}, DailyReturns: []domain.DailyReturn{{Date: "2026-09-19", Status: domain.CompletenessPartial}}}
-	if got := periodEndingValue(result); got != nil {
-		t.Fatalf("partial component sum exposed as ending investment: %s", got.Amount())
+	calendar, err := projectReturnCalendar(result, "", "")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := periodEstimatedEndingValue(result); got == nil || got.Amount().String() != "33711.56" {
-		t.Fatalf("estimated ending lost known component: %+v", got)
+	if calendar.Summary.EndingInvestedValue != nil || calendar.Summary.EstimatedEndingInvestedValue == nil ||
+		calendar.Summary.EstimatedEndingInvestedValue.CanonicalAmount() != "33711.56" {
+		t.Fatalf("ending with an unpriced component = %+v, want only an estimated subtotal of 33711.56", calendar.Summary)
 	}
-	exact := decimal.RequireFromString("100.25")
-	provisional := domain.ComponentDay{
-		Date:               "2026-09-19",
-		Component:          component,
-		Status:             domain.CompletenessUnavailable,
-		DisplayEnding:      &domain.ValuationAmount{Currency: "USD", KnownSubtotal: &domain.MoneyView{Amount: "100.25", Currency: "USD"}},
-		DisplayEndingExact: &exact,
-	}
-	result.Days = []domain.ComponentDay{known, provisional}
-	if got := periodEstimatedEndingValue(result); got == nil || got.Amount().String() != "33811.81" {
-		t.Fatalf("estimated ending with provisional display value = %+v, want 33811.81", got)
-	}
-	result.Days = []domain.ComponentDay{known}
-	if got := periodEndingValue(result); got == nil || got.Amount().String() != "33711.56" {
-		t.Fatalf("known ending lost: %+v", got)
+}
+
+func TestReturnValuationIncludesCarriedOpeningAndClosingWithCash(t *testing.T) {
+	t.Parallel()
+	householdID := domain.NewHouseholdID()
+	broker := analysisAccount(householdID, "CNY", domain.TrackingHoldings, domain.RoleAsset)
+	instrumentID, holdingID := domain.NewInstrumentID(), domain.NewHoldingID()
+	instrument := domain.Instrument{ID: instrumentID, HouseholdID: householdID, Type: domain.InstrumentMutualFund, QuoteCurrency: "CNY"}
+	quote := domain.InstrumentQuote{ID: domain.NewInstrumentQuoteID(), InstrumentID: instrumentID, UnitPrice: mustUnitPrice(t, "2"),
+		Currency: "CNY", SourceKind: domain.QuoteSourceAgent, ObservationKind: string(InstrumentObservationClose), EffectiveDate: "2026-08-01",
+		QuotedAt: time.Date(2026, 8, 1, 7, 0, 0, 0, time.UTC)}
+	confirmed := analysisItem(t, broker.ID, "CNY", "200", "200", &holdingID, &instrumentID, quote.ID.String(), "")
+	carried := confirmed
+	carried.Complete = false
+	reason := snapshotHistoryCoverageMissingReason
+	carried.MissingReason = &reason
+	balance := analysisItem(t, broker.ID, "CNY", "50", "50", nil, nil, "", "")
+	opening := analysisSnapshot("2026-08-01", balance, confirmed)
+	middle := analysisSnapshot("2026-08-02", balance, carried)
+	closing := analysisSnapshot("2026-08-03", balance, carried)
+	middle.Complete, closing.Complete = false, false
+	input := AnalysisInputs{Origin: analysisOrigin(t, householdID, "UTC"), Portfolio: domain.PortfolioSnapshot{
+		Household: &domain.Household{ID: householdID, BaseCurrency: "CNY"}, Accounts: []domain.AccountRecord{{Account: broker}},
+		Instruments: []domain.Instrument{instrument}, Holdings: []domain.Holding{{ID: holdingID, AccountID: broker.ID, InstrumentID: instrumentID}},
+	}, Snapshots: []domain.DailyValuationSnapshot{opening, middle, closing}, InstrumentQuotes: []domain.InstrumentQuote{quote}}
+	query := analysisBaseQuery(domain.ValuationBase)
+	query.To = "2026-08-03"
+	for _, from := range []domain.LocalDate{"2026-08-02", "2026-08-03"} {
+		query.From = from
+		result, err := computeAnalysisForValuationUniverse(input, query, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		calendar, err := projectReturnCalendar(result, "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		lastDay := calendar.Days[len(calendar.Days)-1]
+		for _, value := range []*domain.SignedMoney{calendar.Summary.BeginningInvestedValue, calendar.Summary.EndingInvestedValue, lastDay.BeginningInvestedValue, lastDay.EndingInvestedValue} {
+			if value == nil || value.CanonicalAmount() != "250" || value.Currency() != "CNY" {
+				t.Fatalf("query starting %s: investment boundary = %+v, want 250 CNY including cash and the carried fund", from, value)
+			}
+		}
+		if calendar.Summary.EstimatedEndingInvestedValue != nil || lastDay.ReturnRate != nil || lastDay.Coverage.RatedDays != 0 {
+			t.Fatalf("query starting %s: carried valuation changed rate coverage or used a partial ending field", from)
+		}
 	}
 }
 

@@ -610,9 +610,28 @@ func projectReturnCalendar(result domain.PeriodAnalysisResult, forced, cursor st
 	}
 	amountStatus := returnAmountStatus(result)
 	calendar.Summary = ReturnCalendarSummary{BeginningInvestedValue: result.InvestedCapital, ReturnAmount: result.ReturnAmount, AmountStatus: amountStatus, ReturnRate: result.ReturnRate, Coverage: result.Coverage, ReturnDayCoverage: returnDayCoverage(result.DailyReturns)}
-	calendar.Summary.EndingInvestedValue = periodEndingValue(result)
-	if calendar.Summary.EndingInvestedValue == nil {
-		calendar.Summary.EstimatedEndingInvestedValue = periodEstimatedEndingValue(result)
+	if len(result.DailyReturns) > 0 {
+		var opening, closing returnInvestmentValue
+		lastDate := result.DailyReturns[len(result.DailyReturns)-1].Date
+		for _, day := range result.Days {
+			if !returnEligibleComponent(day.Component, result.Query.IncludeCash) {
+				continue
+			}
+			if day.Date == result.Query.From {
+				opening.add(day.DisplayBeginning, day.DisplayBeginningExact, day.BeginningValue)
+			}
+			if day.Date == lastDate {
+				closing.add(day.DisplayEnding, day.DisplayEndingExact, day.EndingValue)
+			}
+		}
+		if !opening.incomplete && opening.currency != "" {
+			calendar.Summary.BeginningInvestedValue = opening.money()
+		}
+		if closing.incomplete {
+			calendar.Summary.EstimatedEndingInvestedValue = closing.money()
+		} else {
+			calendar.Summary.EndingInvestedValue = closing.money()
+		}
 	}
 	return calendar, nil
 }
@@ -750,18 +769,11 @@ func projectReturnDays(result domain.PeriodAnalysisResult, forced string) []Retu
 	}
 	days := make([]ReturnDayResult, 0, len(result.DailyReturns))
 	for _, daily := range result.DailyReturns {
-		var beginning, ending decimal.Decimal
-		hasBeginning, hasEnding := false, false
+		var beginning, ending returnInvestmentValue
 		components := map[domain.ReturnComponent]decimal.Decimal{}
 		for _, day := range byDate[daily.Date] {
-			if day.BeginningValue.Currency() != "" {
-				beginning = beginning.Add(day.BeginningValue.Amount())
-				hasBeginning = true
-			}
-			if day.EndingValue.Currency() != "" {
-				ending = ending.Add(day.EndingValue.Amount())
-				hasEnding = true
-			}
+			beginning.add(day.DisplayBeginning, day.DisplayBeginningExact, day.BeginningValue)
+			ending.add(day.DisplayEnding, day.DisplayEndingExact, day.EndingValue)
 			for component, value := range day.ReturnComponents {
 				if value.Currency() == "" {
 					continue
@@ -772,11 +784,8 @@ func projectReturnDays(result domain.PeriodAnalysisResult, forced string) []Retu
 		currency := resultCurrency(result)
 		coverage := dailyCoverage(daily)
 		var beginningValue, endingValue *domain.SignedMoney
-		if hasBeginning {
-			beginningValue = signedPointer(beginning, currency)
-		}
-		if hasEnding {
-			endingValue = signedPointer(ending, currency)
+		if daily.Status != domain.CompletenessUnavailable || !beginning.incomplete && !ending.incomplete {
+			beginningValue, endingValue = beginning.money(), ending.money()
 		}
 		amountStatus := ReturnAmountUnavailable
 		if daily.Amount != nil {
@@ -1201,63 +1210,41 @@ func resultCurrency(result domain.PeriodAnalysisResult) domain.CurrencyCode {
 	}
 	return ""
 }
-func periodEndingValue(result domain.PeriodAnalysisResult) *domain.SignedMoney {
-	if len(result.DailyReturns) == 0 {
-		return nil
-	}
-	date := result.DailyReturns[len(result.DailyReturns)-1].Date
-	total := decimal.Zero
-	hasEnding := false
-	for _, day := range result.Days {
-		if day.Date != date || !returnEligibleComponent(day.Component, result.Query.IncludeCash) {
-			continue
-		}
-		if day.EndingValue.Currency() == "" || day.Status == domain.CompletenessUnavailable {
-			return nil
-		}
-		total = total.Add(day.EndingValue.Amount())
-		hasEnding = true
-	}
-	if !hasEnding || resultCurrency(result) == "" {
-		return nil
-	}
-	return signedPointer(total, resultCurrency(result))
+
+// A carried valuation can price an entire position without confirming its
+// performance. Keep these totals separate from the Dietz and return inputs.
+type returnInvestmentValue struct {
+	amount     decimal.Decimal
+	currency   domain.CurrencyCode
+	incomplete bool
 }
-func periodEstimatedEndingValue(result domain.PeriodAnalysisResult) *domain.SignedMoney {
-	if len(result.DailyReturns) == 0 {
-		return nil
-	}
-	currency := resultCurrency(result)
-	if currency == "" {
-		return nil
-	}
-	date := result.DailyReturns[len(result.DailyReturns)-1].Date
-	total := decimal.Zero
-	hasEnding := false
-	for _, day := range result.Days {
-		if day.Date != date || !returnEligibleComponent(day.Component, result.Query.IncludeCash) {
-			continue
-		}
-		if day.DisplayEnding != nil && day.DisplayEnding.KnownSubtotal != nil {
-			if day.DisplayEndingExact != nil {
-				total = total.Add(*day.DisplayEndingExact)
-			} else {
-				parsed, err := decimal.NewFromString(day.DisplayEnding.KnownSubtotal.Amount)
-				if err != nil {
-					return nil
-				}
-				total = total.Add(parsed)
+
+func (v *returnInvestmentValue) add(display *domain.ValuationAmount, exact *decimal.Decimal, strict domain.SignedMoney) {
+	if display != nil && display.KnownSubtotal != nil {
+		amount := exact
+		if amount == nil {
+			parsed, err := decimal.NewFromString(display.KnownSubtotal.Amount)
+			if err != nil {
+				v.incomplete = true
+				return
 			}
-			hasEnding = true
-		} else if day.EndingValue.Currency() != "" {
-			total = total.Add(day.EndingValue.Amount())
-			hasEnding = true
+			amount = &parsed
 		}
+		v.amount = v.amount.Add(*amount)
+		v.currency = display.KnownSubtotal.Currency
+		v.incomplete = v.incomplete || display.Total == nil
+		return
 	}
-	if !hasEnding {
-		return nil
+	if strict.Currency() == "" {
+		v.incomplete = true
+		return
 	}
-	return signedPointer(total, currency)
+	v.amount = v.amount.Add(strict.Amount())
+	v.currency = strict.Currency()
+}
+
+func (v returnInvestmentValue) money() *domain.SignedMoney {
+	return signedPointerIf(v.amount, v.currency)
 }
 func realizedSelector(query domain.AnalysisQuery) (domain.RealizedGainSelector, bool) {
 	selector := domain.RealizedGainSelector{}

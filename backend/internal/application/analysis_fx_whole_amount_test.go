@@ -297,7 +297,7 @@ func TestBuildComponentDayProjectsCashBridgeFromExactFXForBucketsReturnsAndEffec
 				},
 				FXQuotes: quotes,
 			}
-			day, err := buildComponentDay("2026-08-02", component, previous, current, previousSnapshot, currentSnapshot, true, true, activityEffects, input, analysisBaseQuery(domain.ValuationBase), universe)
+			day, err := buildComponentDay("2026-08-02", component, previous, current, previousSnapshot, currentSnapshot, true, true, activityEffects, input, analysisBaseQuery(domain.ValuationBase), universe, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -336,7 +336,7 @@ func TestBuildComponentDayReconcilesNonFXResidualOnDecimalPath(t *testing.T) {
 		Origin:    analysisOrigin(t, householdID, "UTC"),
 		Portfolio: domain.PortfolioSnapshot{Origin: &domain.HistoryOrigin{Timezone: "UTC"}, Household: &domain.Household{ID: householdID, BaseCurrency: "CNY"}},
 	}
-	day, err := buildComponentDay("2026-08-02", component, previous, current, previousSnapshot, currentSnapshot, true, true, nil, input, analysisBaseQuery(domain.ValuationBase), universe)
+	day, err := buildComponentDay("2026-08-02", component, previous, current, previousSnapshot, currentSnapshot, true, true, nil, input, analysisBaseQuery(domain.ValuationBase), universe, false)
 	if err != nil {
 		t.Fatal(err)
 	}

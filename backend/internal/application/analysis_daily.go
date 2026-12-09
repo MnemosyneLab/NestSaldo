@@ -133,18 +133,18 @@ func computeAnalysisForValuationUniverseContext(ctx context.Context, input Analy
 		}
 		for _, component := range valuationComponents {
 			key := component.Key()
-			day, err := buildComponentDay(localDate, component, previousItems[key], endItems[key], previousSnapshot, daySnapshot, hasPrevious, hasDay, effectsByComponent[key], input, query, universe)
+			day, err := buildComponentDay(localDate, component, previousItems[key], endItems[key], previousSnapshot, daySnapshot, hasPrevious, hasDay, effectsByComponent[key], input, query, universe, investmentOnly)
 			if err != nil {
 				return domain.PeriodAnalysisResult{}, err
 			}
 			if day.Status == domain.CompletenessOK && (universe.hasUnknownAccount(localDate) || universe.hasUnknownAccount(previousDate)) {
 				day.Status = domain.CompletenessPartial
 			}
-			if universe.hasUnknownAccount(localDate) && day.DisplayEnding != nil {
-				day.DisplayEnding.Total = nil
-				day.DisplayEnding.Quality.Availability = domain.ValuationPartial
-				day.DisplayEnding.Quality.Coverage = domain.CoverageProvisional
-				day.DisplayEnding.Quality.Reasons = append(day.DisplayEnding.Quality.Reasons, domain.ReasonEvidenceUnavailable)
+			if universe.hasUnknownAccount(previousDate) {
+				markDisplayEvidenceUnavailable(day.DisplayBeginning)
+			}
+			if universe.hasUnknownAccount(localDate) {
+				markDisplayEvidenceUnavailable(day.DisplayEnding)
 			}
 			result.Days = append(result.Days, day)
 		}
@@ -159,6 +159,16 @@ func computeAnalysisForValuationUniverseContext(ctx context.Context, input Analy
 		return domain.PeriodAnalysisResult{}, err
 	}
 	return result, nil
+}
+
+func markDisplayEvidenceUnavailable(value *domain.ValuationAmount) {
+	if value == nil {
+		return
+	}
+	value.Total = nil
+	value.Quality.Availability = domain.ValuationPartial
+	value.Quality.Coverage = domain.CoverageProvisional
+	value.Quality.Reasons = append(value.Quality.Reasons, domain.ReasonEvidenceUnavailable)
 }
 
 func (u *analysisUniverse) indexStampedQuotes(input AnalysisInputs) {
@@ -207,7 +217,7 @@ func snapshotItemsByComponent(snapshot domain.DailyValuationSnapshot, accounts m
 	return result
 }
 
-func buildComponentDay(date string, component domain.ComponentID, previous, current domain.DailyValuationSnapshotItem, previousSnapshot, currentSnapshot domain.DailyValuationSnapshot, hasPrevious, hasCurrent bool, effects []classifiedAnalysisEffect, input AnalysisInputs, query domain.AnalysisQuery, universe analysisUniverse) (day domain.ComponentDay, err error) {
+func buildComponentDay(date string, component domain.ComponentID, previous, current domain.DailyValuationSnapshotItem, previousSnapshot, currentSnapshot domain.DailyValuationSnapshot, hasPrevious, hasCurrent bool, effects []classifiedAnalysisEffect, input AnalysisInputs, query domain.AnalysisQuery, universe analysisUniverse, investmentOnly bool) (day domain.ComponentDay, err error) {
 	day = domain.ComponentDay{Date: domain.LocalDate(date), Component: component, AssetBuckets: make(map[domain.AttributionBucket]domain.SignedMoney), AssetBucketExact: make(map[domain.AttributionBucket]decimal.Decimal), ReturnComponents: make(map[domain.ReturnComponent]domain.SignedMoney), DietzCapitalFlows: make([]domain.DietzCapitalFlow, 0), AttributedEffects: make([]domain.AttributedEffect, 0), Status: domain.CompletenessOK}
 	defer func() {
 		if err != nil {
@@ -253,7 +263,7 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 		}
 	}
 	// Independent level projection precedes the strict-return guard.
-	if day.Date == query.From {
+	if day.Date == query.From || investmentOnly {
 		display, exact, displayErr := analysisDisplayLevel(previous, hasPrevious, account, input, query, universe.displayEvidence, previousSnapshot.LocalDate)
 		if displayErr != nil {
 			return domain.ComponentDay{}, displayErr
