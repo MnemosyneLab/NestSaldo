@@ -91,10 +91,12 @@ func addLedgerSchema(item *jsonschema.Schema, correction bool) {
 		{"position_transfer", []string{"fromHoldingId", "quantity"}},
 		{"trade", []string{"settlementAccountId", "instrumentId", "side", "quantity", "gross", "grossCurrency"}},
 		{"debt_draw", []string{"debtAccountId", "cashAccountId", "principal", "principalCurrency"}},
+		{"card_overpayment_return", []string{"debtAccountId", "cashAccountId", "principal", "principalCurrency"}},
 		{"debt_payment", []string{"debtAccountId", "cashAccountId", "principal", "principalCurrency"}},
 	}
+	item.Required = []string{"kind"}
 	for _, v := range variants {
-		branch := &jsonschema.Schema{Properties: map[string]*jsonschema.Schema{"kind": {Enum: []any{v.kind}}}, Required: append([]string{"kind"}, v.required...)}
+		branch := &jsonschema.Schema{Properties: map[string]*jsonschema.Schema{"kind": {Enum: []any{v.kind}}}, Required: v.required}
 		if correction && v.kind == "position_import" {
 			continue
 		}
@@ -103,10 +105,11 @@ func addLedgerSchema(item *jsonschema.Schema, correction bool) {
 		}
 		allowed := strings.Fields("kind note " + ledgerFields[history.ChangeCommandKind(v.kind)])
 		if !correction {
-			allowed = append(allowed, "effectiveAt", "effectiveLocalDate", "effectiveLocalTime")
+			allowed = append(allowed, "effective(?:At|Local(?:Date|Time))")
 		}
-		branch.PropertyNames = &jsonschema.Schema{}
-		setSchemaEnum(branch.PropertyNames, allowed)
+		// The outer schema enumerates every field name. A compact pattern
+		// restricts those known names for this particular command.
+		branch.PropertyNames = &jsonschema.Schema{Pattern: "^(?:" + strings.Join(allowed, "|") + ")$"}
 		if v.kind == "position_transfer" {
 			branch.OneOf = []*jsonschema.Schema{{Required: []string{"toHoldingId"}}, {Required: []string{"toAccountId"}}}
 		}

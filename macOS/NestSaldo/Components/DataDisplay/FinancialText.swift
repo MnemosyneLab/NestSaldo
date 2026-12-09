@@ -138,6 +138,15 @@ enum MoneyText {
         }
     }
 
+    // Accepts an account balance on the user's signed display basis.
+    static func cardBalanceKey(_ amount: String) -> String {
+        switch direction(of: amount) {
+        case 1: "card.overpayment"
+        case -1: "card.owed"
+        default: "card.settled"
+        }
+    }
+
     static func changeTone(_ amount: Money?) -> ProductTone? {
         changeTone(for: amount?.amount)
     }

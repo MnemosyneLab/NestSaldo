@@ -138,6 +138,7 @@ struct LedgerEntryEditor: View {
         case cashBalance = "cash_balance"
         case draw = "debt_draw"
         case cashAdvance = "cash_advance"
+        case overpaymentReturn = "card_overpayment_return"
         case payment = "debt_payment"
 
         var id: Self { self }
@@ -152,17 +153,17 @@ struct LedgerEntryEditor: View {
             }
         }
 
-        var isDebt: Bool { self == .draw || self == .cashAdvance || self == .payment }
+        var isDebt: Bool { self == .draw || self == .cashAdvance || self == .payment || self == .overpaymentReturn }
         var hasPeer: Bool { self == .transfer || isDebt }
         var hasTwoCurrencies: Bool { self == .transfer || self == .conversion }
-        var hasFee: Bool { hasTwoCurrencies || self == .payment }
+        var hasFee: Bool { hasTwoCurrencies || self == .payment || self == .overpaymentReturn }
         var hasReason: Bool { command == Kind.moneyIn.rawValue || command == Kind.moneyOut.rawValue || command == Kind.value.rawValue }
         var cardReason: String? { self == .cardPurchase || self == .cardRefund ? rawValue : nil }
 
         func label(_ strings: AppLocalization) -> String {
             if let cardReason { return strings.ledger("reason." + cardReason) }
             switch self {
-            case .liabilityIncrease, .liabilityDecrease, .cashAdvance, .debtBalance:
+            case .liabilityIncrease, .liabilityDecrease, .cashAdvance, .debtBalance, .overpaymentReturn:
                 return strings.ledger("action." + rawValue)
             default:
                 return strings.ledger("kind." + rawValue)
@@ -184,7 +185,7 @@ struct LedgerEntryEditor: View {
 
             switch self {
             case .moneyIn, .moneyOut, .transfer: return !account.liability
-            case .cardPurchase, .cardRefund, .cashAdvance: return card
+            case .cardPurchase, .cardRefund, .cashAdvance, .overpaymentReturn: return card
             case .liabilityIncrease, .liabilityDecrease, .draw: return debt && !card
             case .conversion, .cashBalance: return !account.liability && account.holdings
             case .value: return !account.liability && !account.holdings
@@ -247,6 +248,7 @@ struct LedgerEntryEditor: View {
     }
 
     private static let rules = DecimalDraftRules(allowsNegative: false, integerDigits: 12, fractionDigits: 4)
+    private static let signedRules = DecimalDraftRules(allowsNegative: true, integerDigits: 12, fractionDigits: 4)
 
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Field?
@@ -276,7 +278,7 @@ struct LedgerEntryEditor: View {
         let sourceKind = intent.draft.flatMap { Kind.from(command: $0.kind, reason: $0.reason, account: sourceAccount) }
         let context = options.accounts.first { $0.id == accountID }?.account
         let explicitKind = accountAction.flatMap { Kind.from(command: $0.rawValue, reason: nil, account: context) }
-        self.accountAction = explicitKind ?? (sourceKind?.cardReason == nil ? nil : sourceKind)
+        self.accountAction = explicitKind ?? (sourceKind?.cardReason != nil || sourceKind == .overpaymentReturn ? sourceKind : nil)
         self.strings = strings
         self.didSave = didSave
         self.reconciliation = reconciliation
@@ -319,6 +321,10 @@ struct LedgerEntryEditor: View {
         }
         return effectiveCurrency(draft.peerCurrency, account: account(id: draft.peerID)?.account)
     }
+    private var isCreditCard: Bool { account(id: draft.accountID)?.account.accountType == "credit_card" }
+    private var allowsSignedAmount: Bool { draft.kind == .debtBalance && isCreditCard }
+    private var feeKey: String { draft.kind == .payment && !isCreditCard ? "entry.interestFee" : "entry.fee" }
+
     private var hasReceived: Bool {
         draft.kind == .conversion || (draft.kind == .transfer && currency != otherCurrency)
     }
@@ -488,7 +494,8 @@ struct LedgerEntryEditor: View {
                     .focused($focused, equals: .direction)
                 }
             }
-            let key = draft.kind.isDebt ? "entry.debtAccount" : draft.kind == .transfer ? "entry.fromAccount" : "entry.account"
+            let key = draft.kind == .overpaymentReturn ? "entry.fromAccount"
+                : draft.kind.isDebt ? "entry.debtAccount" : draft.kind == .transfer ? "entry.fromAccount" : "entry.account"
             accountPicker(key, choices: primaryAccounts, selection: Binding(
                 get: { draft.accountID },
                 set: { id in
@@ -500,7 +507,8 @@ struct LedgerEntryEditor: View {
                 }
             ), field: .account, identifier: "ledger-entry-account")
             if draft.kind.hasPeer {
-                accountPicker(draft.kind.isDebt ? "entry.cashAccount" : "entry.toAccount", choices: peerAccounts,
+                let peerKey = draft.kind.isDebt && draft.kind != .overpaymentReturn ? "entry.cashAccount" : "entry.toAccount"
+                accountPicker(peerKey, choices: peerAccounts,
                               selection: Binding(get: { draft.peerID }, set: { id in
                                   updateCurrencies {
                                       draft.peerID = id
@@ -548,7 +556,7 @@ struct LedgerEntryEditor: View {
                                      amountB: $draft.received, strings: strings)
             }
             if kind.hasFee {
-                amountField(kind == .payment ? "entry.interestFee" : "entry.fee", value: $draft.fee, currency: currency,
+                amountField(feeKey, value: $draft.fee, currency: currency,
                             focus: $feeFocused, field: .fee, identifier: "ledger-entry-fee")
             }
         }
@@ -558,8 +566,9 @@ struct LedgerEntryEditor: View {
         switch draft.kind {
         case .transfer: "entry.sent"
         case .conversion: "entry.sold"
-        case .draw, .cashAdvance, .payment: "entry.principal"
-        case .debtBalance: "entry.owed"
+        case .draw, .cashAdvance, .overpaymentReturn: "entry.principal"
+        case .payment: isCreditCard ? "entry.cardPaymentAmount" : "entry.principal"
+        case .debtBalance: isCreditCard ? "entry.cardDebtBasis" : "entry.owed"
         case .value: "entry.newValue"
         case .cashBalance: "entry.targetCashBalance"
         case .moneyIn, .moneyOut, .cardPurchase, .cardRefund, .liabilityIncrease, .liabilityDecrease: "entry.amount"
@@ -665,7 +674,7 @@ struct LedgerEntryEditor: View {
                              field: Field, identifier: String) -> some View {
         row(field) {
             ExactAmountField(title: strings.ledger(key), draft: value, currency: currency,
-                             rules: Self.rules, displayFractionDigits: currency == "JPY" || currency == "KRW" ? 0 : 2,
+                             rules: field == .amount && allowsSignedAmount ? Self.signedRules : Self.rules, displayFractionDigits: currency == "JPY" || currency == "KRW" ? 0 : 2,
                              showError: false, focus: focus, strings: strings, accessibilityID: identifier)
         }
     }
@@ -707,7 +716,18 @@ struct LedgerEntryEditor: View {
                         fact("entry.before", exact(endpoint.before, currency: endpoint.currency))
                         fact("entry.delta", exact(endpoint.delta, currency: endpoint.currency),
                              tone: MoneyText.changeTone(for: endpoint.delta))
-                        fact("entry.after", exact(endpoint.after, currency: endpoint.currency))
+                        if let account = account(id: endpoint.accountId)?.account, account.accountType == "credit_card",
+                           endpoint.target == "account_value" {
+                            if draft.kind == .payment && MoneyText.direction(of: endpoint.before) < 0 &&
+                                MoneyText.direction(of: endpoint.after) >= 0 {
+                                Text(strings.ledger("card.paidOff")).font(.callout.weight(.medium))
+                                    .accessibilityIdentifier("ledger-entry-card-paid-off")
+                            }
+                            fact(MoneyText.cardBalanceKey(endpoint.after), exact(endpoint.after, currency: endpoint.currency),
+                                 identifier: "ledger-entry-card-balance")
+                        } else {
+                            fact("entry.after", exact(endpoint.after, currency: endpoint.currency))
+                        }
                     }
                 }
             }
@@ -744,9 +764,9 @@ struct LedgerEntryEditor: View {
                      identifier: "ledger-entry-review-rate")
             }
         } else if let principal = preview.effects.first(where: { $0.role == "principal" })?.money {
-            fact("entry.principal", exact(principal.amount, currency: principal.currency))
+            fact(primaryAmountKey, exact(principal.amount, currency: principal.currency))
             if let fee = preview.effects.first(where: { $0.role == "fee" })?.money {
-                fact("entry.reviewInterestFee", exact(fee.amount, currency: fee.currency))
+                fact(feeKey, exact(fee.amount, currency: fee.currency))
             }
         } else if draft.kind.cardReason != nil, let effect = preview.effects.first,
                   let amount = LedgerActivityPresentation(activity: preview.activity, names: LedgerActivityNames(options),
@@ -775,7 +795,10 @@ struct LedgerEntryEditor: View {
             ?? MoneyText.quantity(value, strings: strings)
     }
 
-    private func kindLabel(_ kind: Kind) -> String { kind.label(strings) }
+    private func kindLabel(_ kind: Kind) -> String {
+        kind == .payment && (isCreditCard || context?.accountType == "credit_card")
+            ? strings.ledger("action.card_payment") : kind.label(strings)
+    }
 
     private func account(id: String?) -> LedgerAccountRecord? {
         options.accounts.first { $0.account.id == id }
@@ -812,11 +835,11 @@ struct LedgerEntryEditor: View {
             initial.accountID = source.accountId
             initial.currency = source.newValueCurrency
             raw = (source.newValue, nil, nil)
-        case .draw, .cashAdvance, .payment:
+        case .draw, .cashAdvance, .payment, .overpaymentReturn:
             initial.accountID = source.debtAccountId
             initial.peerID = source.cashAccountId
             initial.currency = source.principalCurrency
-            raw = (source.principal, nil, source.interestOrFee)
+            raw = (source.principal, nil, source.interestOrFee ?? source.fee)
         }
         initial.amount = localizedDraft(raw.amount, strings: strings)
         initial.received = localizedDraft(raw.received, strings: strings)
@@ -898,7 +921,8 @@ struct LedgerEntryEditor: View {
     }
 
     private func parseAmount(_ raw: String, at field: Field, allowZero: Bool = false) -> String? {
-        guard case .success(let value) = Self.rules.parse(raw, locale: strings.locale),
+        let rules = field == .amount && allowsSignedAmount ? Self.signedRules : Self.rules
+        guard case .success(let value) = rules.parse(raw, locale: strings.locale),
               allowZero || MoneyText.direction(of: value) > 0 else {
             show("entry.invalidAmount", at: field)
             return nil
@@ -957,7 +981,7 @@ struct LedgerEntryEditor: View {
             request.accountId = first
             request.newValue = amount
             request.newValueCurrency = currency
-        case .draw, .cashAdvance, .payment:
+        case .draw, .cashAdvance, .payment, .overpaymentReturn:
             request.debtAccountId = first
             request.cashAccountId = draft.peerID
             request.principal = amount

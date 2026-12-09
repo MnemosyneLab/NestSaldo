@@ -63,10 +63,7 @@ func (s *Service) GroupAccountViews(ctx context.Context, filter domain.AccountFi
 		}
 		amount := view.baseExact
 		magnitudes[account.ID] = amount.Abs()
-		if account.IsLiability() {
-			amount = amount.Neg()
-		}
-		group.exact = group.exact.Add(amount)
+		group.exact = group.exact.Add(account.ProjectBalance(amount).Net)
 		group.hasValue = true
 	}
 	ordered := make([]*institutionAccounts, 0, len(groups))

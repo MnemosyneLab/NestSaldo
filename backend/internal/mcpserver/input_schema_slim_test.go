@@ -22,8 +22,8 @@ func TestSlimSchemasKeepKindRequirementsAndShrink(t *testing.T) {
 		t.Fatal("ledger schema compression regressed")
 	}
 
-	if len(mustSchemaJSON(t, change.Properties["commands"].Items)) >= 5000 {
-		t.Fatalf("preview_batch schema is %d bytes; bounded enum/variant contract budget is 5000", len(changeRaw))
+	if itemBytes := len(mustSchemaJSON(t, change.Properties["commands"].Items)); itemBytes >= 5000 {
+		t.Fatalf("preview_batch command schema is %d bytes; bounded enum/variant contract budget is 5000", itemBytes)
 	}
 	if strings.Contains(mustSchemaJSON(t, change.Properties["commands"].Items), `"description"`) || strings.Contains(changeRaw, "newValue") || strings.Contains(changeRaw, "mutationId") {
 		t.Fatalf("preview_batch schema still publishes removed prose or handler-rejected fields: %s", changeRaw)

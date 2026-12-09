@@ -103,7 +103,7 @@ final class LedgerPageStateTests: XCTestCase {
         for (index, row) in combinations.enumerated() {
             var expected: Set<LedgerPostingAction>
             if row.type == "credit_card" {
-                expected = [.ledger(.cardPurchase), .ledger(.cardRefund), .ledger(.debtBalance), .ledger(.cashAdvance), .ledger(.payment)]
+                expected = [.ledger(.cardPurchase), .ledger(.cardRefund), .ledger(.debtBalance), .ledger(.cashAdvance), .ledger(.payment), .ledger(.overpaymentReturn)]
             } else if row.role == "liability" {
                 expected = [.ledger(.liabilityIncrease), .ledger(.liabilityDecrease), .ledger(.debtBalance), .ledger(.draw), .ledger(.payment)]
             } else {
@@ -117,7 +117,7 @@ final class LedgerPageStateTests: XCTestCase {
                     expected.insert(.ledger(.value))
                 }
                 if row.mode != "manual_value" {
-                    expected.formUnion([.ledger(.draw), .ledger(.cashAdvance), .ledger(.payment)])
+                    expected.formUnion([.ledger(.draw), .ledger(.cashAdvance), .ledger(.payment), .ledger(.overpaymentReturn)])
                 }
             }
             let actual = LedgerPostingAction.available(in: options, accountID: "account-\(index)")
@@ -270,7 +270,7 @@ final class LedgerPageStateTests: XCTestCase {
             """)
         let presentation = LedgerActivityPresentation(activity: record, names: .init(options), strings: .init(.english))
         let rows = presentation.resultingRows
-        XCTAssertEqual(rows.map(\.label), ["Cash balance", "Holding quantity", "Liability balance", "Account value", "Unit Cost"])
+        XCTAssertEqual(rows.map(\.label), ["Cash balance", "Holding quantity", "Amount owed", "Account value", "Unit Cost"])
         XCTAssertEqual(rows.map(\.account), ["Brokerage", "Brokerage", "Card", "Property", nil])
         XCTAssertEqual(rows.map(\.instrument), [nil, "Synthetic Stock", nil, nil, "Synthetic ETF"])
         XCTAssertEqual(rows.map(\.exact), ["957.1234", "0", "-24.125", "800", "3.125"])
@@ -441,6 +441,49 @@ final class LedgerPageStateTests: XCTestCase {
         XCTAssertEqual(presentation.title, "Debt increased")
         XCTAssertEqual(presentation.effectAmount(loan.effects[0])?.exact, "-2.0012 USD")
         XCTAssertEqual(loan.resulting?.first.flatMap(presentation.resultingBalance)?.amount, "-23.0012")
+    }
+
+    func testCardOverpaymentPaymentAndReturnUseSignedBalancesAndDistinctActions() throws {
+        var names = LedgerActivityNames()
+        names.accounts = ["card": "QA Card", "bank": "QA Bank"]
+        names.liabilities = ["card"]
+        names.creditCards = ["card"]
+        let strings = AppLocalization(.english)
+        let payment = try activity("payment", date: "2026-12-04", kind: "debt_payment", reason: "principal", effects: """
+            [
+              {"id":"debt","role":"debt","direction":"removed","target":"account_value","classification":"debt_principal",
+               "accountId":"card","money":{"amount":"1000","currency":"USD"}},
+              {"id":"principal","role":"principal","direction":"removed","target":"account_value","classification":"debt_principal",
+               "accountId":"bank","money":{"amount":"1000","currency":"USD"}}
+            ]
+            """, resulting: """
+            [{"target":"account_value","name":"QA Card","accountId":"card","amount":"-200","currency":"USD"}]
+            """)
+        let paid = LedgerActivityPresentation(activity: payment, names: names, strings: strings)
+        XCTAssertEqual(paid.title, "Credit Card Payment")
+        XCTAssertTrue(paid.sentence.contains("Debt paid off"))
+        XCTAssertEqual(paid.listInformation, "QA Bank → QA Card")
+        XCTAssertEqual(paid.resultingRows.map(\.label), ["Overpayment"])
+        XCTAssertEqual(paid.resultingRows.map(\.exact), ["200"])
+
+        let returned = try activity("return", date: "2026-12-05", kind: "debt_draw", reason: "principal", effects: """
+            [
+              {"id":"debt","role":"debt","direction":"added","target":"account_value","classification":"internal_transfer",
+               "accountId":"card","money":{"amount":"200","currency":"USD"}},
+              {"id":"principal","role":"principal","direction":"added","target":"account_value","classification":"internal_transfer",
+               "accountId":"bank","money":{"amount":"200","currency":"USD"}},
+              {"id":"fee","role":"fee","direction":"removed","target":"account_value","classification":"fee",
+               "accountId":"bank","money":{"amount":"2","currency":"USD"}}
+            ]
+            """, resulting: """
+            [{"target":"account_value","name":"QA Card","accountId":"card","amount":"0","currency":"USD"}]
+            """)
+        let result = LedgerActivityPresentation(activity: returned, names: names, strings: strings)
+        XCTAssertEqual(result.title, "Return Card Overpayment")
+        XCTAssertEqual(result.listInformation, "QA Card → QA Bank")
+        XCTAssertEqual(result.resultingRows.map(\.label), ["Settled"])
+        XCTAssertEqual(result.effectAmount(returned.effects[0])?.exact, "-200 USD")
+        XCTAssertEqual(result.effectAmount(returned.effects[2])?.exact, "-2 USD")
     }
 
     func testDebtDrawNamesLoanAndReceivingAccountByRole() throws {

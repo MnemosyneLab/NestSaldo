@@ -452,7 +452,7 @@ func assetBucketFor(activity domain.Activity, effect domain.ActivityEffect, comp
 		bucket := domain.BucketSpending
 		return &bucket
 	}
-	if activity.Kind == domain.ActivityDebtPayment && effect.Role == domain.EffectRoleFee {
+	if activity.Kind == domain.ActivityDebtPayment && effect.Role == domain.EffectRoleFee && !hasCreditCardDebtLeg(activity, accounts) {
 		// DebtPaymentInput stores InterestOrFee as a fee-role cash leg while
 		// keeping the activity reason at principal for the paired repayment.
 		// The product contract treats that leg as loan interest paid in cash,
@@ -485,11 +485,20 @@ func assetBucketFor(activity domain.Activity, effect domain.ActivityEffect, comp
 		bucket := domain.BucketExternalFlow
 		return &bucket
 	}
-	if account.IsLiability() && effect.Target == domain.EffectTargetAccountValue && effect.Classification != domain.ClassificationDebtPrincipal {
+	if account.IsLiability() && effect.Target == domain.EffectTargetAccountValue && effect.Classification != domain.ClassificationDebtPrincipal && effect.Classification != domain.ClassificationInternalTransfer {
 		bucket := domain.BucketLiabilityImpact
 		return &bucket
 	}
 	return nil
+}
+
+func hasCreditCardDebtLeg(activity domain.Activity, accounts map[domain.AccountID]domain.Account) bool {
+	for _, leg := range activity.Effects {
+		if leg.Role == domain.EffectRoleDebt && leg.AccountID != nil {
+			return accounts[*leg.AccountID].AccountType == domain.TypeCreditCard
+		}
+	}
+	return false
 }
 
 func endpointsInUniverse(endpoints []domain.ComponentID, universe analysisUniverse) bool {

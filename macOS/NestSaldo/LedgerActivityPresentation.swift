@@ -73,12 +73,22 @@ struct LedgerActivityPresentation {
         return LiabilityChange(effect: effect, delta: delta, isCreditCard: names.creditCards.contains(id))
     }
 
+    private var isOverpaymentReturn: Bool {
+        activity.kind == "debt_draw" && effect("debt")?.classification == "internal_transfer"
+    }
+
+    private var isCardPayment: Bool {
+        activity.kind == "debt_payment" && names.creditCards.contains(effect("debt")?.accountId ?? "")
+    }
+
     var title: String {
         if let product = activity.productContext,
            let action = activity.isReversal ? .productReversed : product.action {
             return action.title(strings)
         }
         if let card = activity.cardTransaction { return strings.ledgerLabel("reason", card.rawValue) }
+        if isOverpaymentReturn { return strings.ledger("action.card_overpayment_return") }
+        if isCardPayment { return strings.ledger("action.card_payment") }
         if activity.kind == "debt_draw", let id = effect("debt")?.accountId, names.creditCards.contains(id) {
             return strings.ledger("action.cash_advance")
         }
@@ -202,6 +212,9 @@ struct LedgerActivityPresentation {
         } else if let card = activity.cardTransaction, effect.target == "account_value",
                   ["amount", "debt"].contains(effect.role) {
             delta = amount.signedAccountValue(liability: card == .purchase)
+        } else if let debt = self.effect("debt"), names.creditCards.contains(debt.accountId ?? ""),
+                  ["debt", "principal", "fee"].contains(effect.role) {
+            delta = amount.signedAccountValue(liability: decreasesValue(effect))
         } else {
             return (amount.display(strings), amount.exactDescription)
         }
@@ -230,6 +243,8 @@ struct LedgerActivityPresentation {
                 let label: String
                 if endpoint.target == "account_cash" {
                     label = strings.reconciliation("kind.cash")
+                } else if names.creditCards.contains(accountID ?? "") {
+                    label = strings.ledger(MoneyText.cardBalanceKey(balance.amount))
                 } else if account?.liability == true {
                     label = strings.ledger("detail.debtBalance")
                 } else if account?.trackingMode == "manual_value" {
@@ -261,7 +276,7 @@ struct LedgerActivityPresentation {
         }
         let core = productSentence ?? activitySentence
         let fee = activity.tradeDetail?.fee ?? effect("fee")?.money
-        return fee.map { copy(activity.kind == "debt_payment" ? "withDebtFee" : "withFee", core, money($0)) } ?? core
+        return fee.map { copy(activity.kind == "debt_payment" && !isCardPayment ? "withDebtFee" : "withFee", core, money($0)) } ?? core
     }
 
     var reason: String? {
@@ -356,8 +371,20 @@ struct LedgerActivityPresentation {
         let debt = effect("debt")
         let cash = effect("principal")
         guard let principal = debt?.money ?? cash?.money else { return strings.ledgerLabel("kind", activity.kind) }
+        if isOverpaymentReturn {
+            return copy("returnedCardOverpayment", money(principal), account(debt), account(cash))
+        }
         if activity.kind == "debt_draw" {
             return copy("drewDebt", money(principal), account(debt), account(cash))
+        }
+        if isCardPayment {
+            let payment = copy("paidCard", money(principal), account(cash), account(debt))
+            if let endpoint = activity.resulting?.first(where: { $0.accountId == debt?.accountId }),
+               let after = resultingBalance(endpoint), MoneyText.direction(of: after.amount) >= 0,
+               let balance = Decimal(string: after.amount), let paid = Decimal(string: principal.amount), paid > balance {
+                return payment + " · " + strings.ledger("card.paidOff")
+            }
+            return payment
         }
         return copy("paidDebt", money(principal), account(cash), account(debt))
     }
@@ -374,6 +401,10 @@ struct LedgerActivityPresentation {
         if let amount = effect.money {
             if effect.role == "fee" {
                 return copy(added ? "reversalFeeReturned" : "reversalFeeRemoved", money(amount), destination)
+            }
+            if names.creditCards.contains(effect.accountId ?? "") {
+                let delta = amount.signedAccountValue(liability: added)
+                return copy("reversalCardBalance", destination, MoneyText.audit(delta, strings: strings, signed: true))
             }
             if effect.role == "debt" || names.liabilities.contains(effect.accountId ?? "") {
                 return copy(added ? "reversalDebtIncreased" : "reversalDebtDecreased", destination, money(amount))

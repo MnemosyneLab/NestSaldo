@@ -19,7 +19,7 @@ var skillSchemaExamples = map[string]map[string][]string{
 	"accounts-and-instruments": {"get_account_valuations": {"account-summary", "account-holdings"}, "get_read_item": {"account-evidence"}, "create_account": {"create-brokerage"}, "create_instrument": {"create-fund"}, "update_institution": {"institution-icon"}, "update_account": {"account-clear-note"}},
 	"positions-and-trades":     {"preview_batch": {"import-position", "buy", "sell"}, "commit_plan": {"commit"}},
 	"cash-and-debt": {
-		"preview_batch":      {"income", "expense", "fx-conversion", "debt-payment", "card-purchase", "card-refund"},
+		"preview_batch":      {"income", "expense", "fx-conversion", "debt-payment", "card-overpayment", "card-overpayment-return", "card-purchase", "card-refund"},
 		"preview_correction": {"card-purchase-fix"},
 	},
 	"market-data": {"import_market_data": {"fund-nav", "fx-reference", "withdraw-quote"}, "set_fx_source": {"fx-source"}},
@@ -36,7 +36,7 @@ var skillSchemaExamples = map[string]map[string][]string{
 		"get_products": {"scale-products"}, "get_read_item": {"scale-product-item"},
 	},
 	"reconciliation-and-corrections": {
-		"preview_reconciliation": {"balance-target", "cost-target", "session-linked-target", "two-account-correction"}, "preview_batch": {"session-linked-income"}, "preview_reconciliation_session": {"session-start", "session-explicit-check", "session-partial-finish"},
+		"preview_reconciliation": {"balance-target", "card-overpayment-target", "cost-target", "session-linked-target", "two-account-correction"}, "preview_batch": {"session-linked-income"}, "preview_reconciliation_session": {"session-start", "session-explicit-check", "session-partial-finish"},
 		"preview_reconciliation_attestations": {"session-batch-attestation"},
 		"commit_plan":                         {"session-commit"}, "get_reconciliation_session_page": {"session-items"},
 	},

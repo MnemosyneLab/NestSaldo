@@ -422,7 +422,7 @@ func findAccount(state ChangeState, name string) AccountID {
 	return ""
 }
 
-func TestLiabilityPurchaseAndRefundKeepPositiveDebtAndEconomicClassification(t *testing.T) {
+func TestCardPurchaseAndRefundKeepEconomicClassificationAcrossZero(t *testing.T) {
 	state, asset, _, _, _ := changeTestState(t)
 	debt := NewAccountID()
 	zero, _ := ParseMoney("0", "CNY")
@@ -437,8 +437,17 @@ func TestLiabilityPurchaseAndRefundKeepPositiveDebtAndEconomicClassification(t *
 		t.Fatalf("purchase: %+v", preview)
 	}
 	refund := MoneyRemovedInput{HouseholdID: state.HouseholdID, AccountID: debt, Amount: amount, Reason: ReasonCardRefund}
-	if _, err = PreviewChange(state, refund); err == nil {
-		t.Fatal("refund created a credit balance")
+	preview, err = PreviewChange(state, refund)
+	if err != nil || preview.Resulting[0].Amount != "-100" || preview.Effects[0].Classification != ClassificationExternalInflow {
+		t.Fatalf("refund from settled card: %+v, %v", preview, err)
+	}
+	state, _, err = ApplyEffects(state, preview.Effects)
+	if err != nil || state.Accounts[debt].Current.CanonicalAmount() != "-100" {
+		t.Fatalf("replayed overpayment: %v, %v", state.Accounts[debt], err)
+	}
+	preview, err = PreviewChange(state, purchase)
+	if err != nil || preview.Resulting[0].Amount != "0" {
+		t.Fatalf("purchase consumes overpayment: %+v, %v", preview, err)
 	}
 	account := state.Accounts[debt]
 	account.Current = amount

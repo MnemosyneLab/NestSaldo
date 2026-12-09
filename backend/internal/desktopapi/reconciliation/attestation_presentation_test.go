@@ -144,16 +144,56 @@ func TestDesktopReconciliationLiabilityReferencesAndTargetsUseOwedBasis(t *testi
 		SessionID: session.ID, AccountID: id, ItemID: "balance",
 		ExpectedRevision: session.Revision, FinancialRevision: session.Accounts[0].FinancialRevision,
 	}}
-	if _, err := service.PreviewAdjustment(ctx, request); err == nil {
-		t.Fatal("negative target was accepted as ledger debt")
+	overpayment, err := service.PreviewAdjustment(ctx, request)
+	if err != nil || len(overpayment.Changes) != 1 || len(overpayment.Changes[0].Review) != 1 ||
+		overpayment.Changes[0].Review[0].After != "5.25" || overpayment.Changes[0].Resulting[0].Amount != "-5.25" {
+		t.Fatalf("negative card debt target: %+v, %v", overpayment, err)
 	}
+	if _, err := service.CommitAdjustment(ctx, overpayment.PlanID); err != nil {
+		t.Fatal(err)
+	}
+	session, err = service.Get(ctx, session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quickConfirm := func(want string) {
+		t.Helper()
+		quick := check
+		quick.Action, quick.ReferenceValue, quick.ReferenceComparable = "check_today", "", false
+		quick.ExpectedRevision, quick.FinancialRevision = session.Revision, session.Accounts[0].FinancialRevision
+		quick.Note = ""
+		preview, err := service.Preview(ctx, quick)
+		if err != nil {
+			t.Fatal(err)
+		}
+		session, err = service.Commit(ctx, preview.PlanID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		item := session.Accounts[0].Items[0]
+		if item.Outcome != "confirmed" || item.Value != want {
+			t.Fatalf("quick confirmation readback: %+v", item)
+		}
+	}
+	quickConfirm("-5.25")
+	check.ExpectedRevision, check.FinancialRevision = session.Revision, session.Accounts[0].FinancialRevision
+	check.Note = ""
+	matched, err := service.Preview(ctx, check)
+	if err != nil || matched.Comparison == nil || *matched.Comparison != (CheckComparison{"-5.25", "-5.25", "0"}) {
+		t.Fatalf("matched overpayment reference: %+v, %v", matched, err)
+	}
+	session, err = service.Commit(ctx, matched.PlanID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Link.ExpectedRevision, request.Link.FinancialRevision = session.Revision, session.Accounts[0].FinancialRevision
 	request.Balance = "0"
 	zero, err := service.PreviewAdjustment(ctx, request)
 	if err != nil || len(zero.Changes) != 1 || len(zero.Changes[0].Review) != 1 {
 		t.Fatalf("missing liability before/after/delta: %+v, %v", zero, err)
 	}
 	review := zero.Changes[0].Review[0]
-	if review.Before != "-100.125" || review.After != "0" || review.Delta != "100.125" {
+	if review.Before != "5.25" || review.After != "0" || review.Delta != "-5.25" {
 		t.Fatalf("wrong signed display projection before adapting to owed: %+v", review)
 	}
 	if _, err := service.CommitAdjustment(ctx, zero.PlanID); err != nil {
@@ -165,7 +205,8 @@ func TestDesktopReconciliationLiabilityReferencesAndTargetsUseOwedBasis(t *testi
 	}
 	row := session.Accounts[0].Items[0]
 	if row.ID != "balance" || row.Value != "0" || row.Outcome != "pending" || !row.RecheckRequired ||
-		len(row.Attempts) != 2 || row.Attempts[0].ReferenceValue != "100.1250" || row.Attempts[1].ReferenceValue != "-5.25" {
+		len(row.Attempts) != 4 || row.Attempts[0].ReferenceValue != "100.1250" || row.Attempts[1].ReferenceValue != "-5.25" || row.Attempts[3].Value != "-5.25" {
 		t.Fatalf("ledger correction altered or confirmed frozen owed evidence: %+v", row)
 	}
+	quickConfirm("0")
 }

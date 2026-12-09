@@ -213,9 +213,10 @@ type Residual struct {
 type ComponentDay struct {
 	DisplayBeginning      *ValuationAmount
 	DisplayBeginningExact *decimal.Decimal `json:"-"`
+	DisplayBeginningRole  BalanceSheetRole `json:"-"`
 	DisplayEnding         *ValuationAmount
 	DisplayEndingExact    *decimal.Decimal `json:"-"`
-	DisplayLiability      bool
+	DisplayLiability      bool             // Closing balance-sheet side.
 	Date                  LocalDate
 	Component             ComponentID
 	AssetBuckets          map[AttributionBucket]SignedMoney

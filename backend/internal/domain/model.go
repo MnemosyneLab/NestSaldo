@@ -283,16 +283,15 @@ func ParseSupportedCurrency(value string) (CurrencyCode, error) {
 
 var moneySyntax = regexp.MustCompile(`^(0|[1-9][0-9]{0,11})(\.[0-9]{1,4})?$`)
 
-// Money is a non-negative exact decimal amount in one currency.
+// Money is an exact decimal in one currency. Transaction magnitudes and cash
+// use the non-negative constructors. Account values and their targets can use
+// the signed constructors below for the credit-card debt basis.
 type Money struct {
 	amount   decimal.Decimal
 	currency CurrencyCode
 }
 
-// SignedMoney is a local exact amount used by gain/loss read models. The
-// existing Money type intentionally remains non-negative because it models
-// balances and persisted cash/value facts; realized gains can be losses and
-// therefore need this separate signed representation.
+// SignedMoney is an exact signed amount used by gain/loss read models.
 type SignedMoney struct {
 	amount   decimal.Decimal
 	currency CurrencyCode
@@ -358,6 +357,30 @@ func NewMoney(value decimal.Decimal, currency CurrencyCode) (Money, error) {
 	}
 	value = value.RoundBank(4)
 	return ParseMoney(value.StringFixed(4), currency)
+}
+
+// ParseBalanceTarget parses a balance target before its account is resolved.
+// The account must validate the sign before applying or storing the target.
+func ParseBalanceTarget(amount string, currency CurrencyCode) (Money, error) {
+	value, err := ParseSignedMoney(amount, currency)
+	return Money{amount: value.amount, currency: value.currency}, err
+}
+
+// ParseAccountAmount parses an account value on its storage basis. For a
+// credit card only, negative debt represents an overpayment.
+func ParseAccountAmount(amount string, currency CurrencyCode, accountType AccountType) (Money, error) {
+	if accountType == TypeCreditCard {
+		return ParseBalanceTarget(amount, currency)
+	}
+	return ParseMoney(amount, currency)
+}
+
+func NewAccountAmount(value decimal.Decimal, currency CurrencyCode, accountType AccountType) (Money, error) {
+	if accountType == TypeCreditCard {
+		signed, err := NewSignedMoney(value, currency)
+		return Money{amount: signed.amount, currency: signed.currency}, err
+	}
+	return NewMoney(value, currency)
 }
 
 func (m Money) Amount() decimal.Decimal { return m.amount }
@@ -594,6 +617,25 @@ type Account struct {
 
 func (a Account) IsLiability() bool { return a.BalanceSheetRole.IsLiability() }
 
+// ProjectBalance assigns a stored balance to the balance sheet at the
+// valuation instant. Account metadata and the storage basis remain fixed.
+func (a Account) ProjectBalance(stored decimal.Decimal) BalanceProjection {
+	if a.AccountType == TypeCreditCard && stored.IsNegative() {
+		return BalanceProjection{Role: RoleAsset, Magnitude: stored.Neg(), Net: stored.Neg()}
+	}
+	net := stored
+	if a.IsLiability() {
+		net = stored.Neg()
+	}
+	return BalanceProjection{Role: a.BalanceSheetRole, Magnitude: stored, Net: net}
+}
+
+type BalanceProjection struct {
+	Role      BalanceSheetRole
+	Magnitude decimal.Decimal
+	Net       decimal.Decimal
+}
+
 func NewAccount(input AccountInput, now time.Time) (Account, Ownership, *Money, error) {
 	name, err := validateName("name", input.Name)
 	if err != nil {
@@ -636,7 +678,7 @@ func NewAccount(input AccountInput, now time.Time) (Account, Ownership, *Money, 
 			return Account{}, Ownership{}, nil, validation("initialAmount", "must be empty for Holdings accounts")
 		}
 	} else if input.InitialAmount != "" {
-		value, parseErr := ParseMoney(input.InitialAmount, canonicalCurrency)
+		value, parseErr := ParseAccountAmount(input.InitialAmount, canonicalCurrency, input.AccountType)
 		if parseErr != nil {
 			return Account{}, Ownership{}, nil, parseErr
 		}
@@ -688,9 +730,11 @@ type AccountInput struct {
 }
 
 type AccountValue struct {
-	ID          AccountValueID
-	AccountID   AccountID
-	ValueKind   TrackingMode
+	ID        AccountValueID
+	AccountID AccountID
+	ValueKind TrackingMode
+	// Amount is on the storage basis: positive debt and negative overpayment
+	// for a credit card. Display uses the opposite sign for debt accounts.
 	Amount      Money
 	EffectiveAt time.Time
 	CreatedAt   time.Time
@@ -702,6 +746,9 @@ func NewAccountValue(account Account, amount Money, effectiveAt, createdAt time.
 	}
 	if amount.Currency() != account.DefaultCurrency {
 		return AccountValue{}, validation("amount", "currency must match account currency")
+	}
+	if amount.Amount().IsNegative() && account.AccountType != TypeCreditCard {
+		return AccountValue{}, validation("amount", "only credit card debt may be negative")
 	}
 	return AccountValue{ID: NewAccountValueID(), AccountID: account.ID, ValueKind: account.TrackingMode, Amount: amount, EffectiveAt: normalizeTime(effectiveAt), CreatedAt: normalizeTime(createdAt)}, nil
 }
@@ -720,10 +767,7 @@ func (a Account) SignedAmount(value Money) (decimal.Decimal, error) {
 	if !AccountEligibleForNetWorth(a) {
 		return decimal.Zero, nil
 	}
-	if a.IsLiability() {
-		return value.Amount().Neg(), nil
-	}
-	return value.Amount(), nil
+	return a.ProjectBalance(value.Amount()).Net, nil
 }
 
 // AccountRecord combines an Account with the immutable ownership and latest

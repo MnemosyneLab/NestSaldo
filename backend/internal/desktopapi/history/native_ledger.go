@@ -16,7 +16,7 @@ const changeCashBalance ChangeCommandKind = "cash_balance"
 
 var nativeCommandKinds = []ChangeCommandKind{
 	ChangeMoneyAdded, ChangeMoneyRemoved, ChangeCashTransfer, ChangeFXConversion,
-	ChangeValueUpdate, changeCashBalance, ChangeDebtDraw, ChangeDebtPayment,
+	ChangeValueUpdate, changeCashBalance, ChangeDebtDraw, ChangeDebtPayment, ChangeCardOverpaymentReturn,
 	ChangeTrade, ChangeCashDividend, ChangePositionImport, ChangePositionTransfer, ChangePositionAdjustment,
 }
 

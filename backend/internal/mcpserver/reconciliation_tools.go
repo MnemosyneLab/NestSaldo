@@ -73,7 +73,7 @@ type ReconciliationPlanPreview struct {
 }
 
 func (s *Service) reconciliationTools(server *toolSet) {
-	readTool(server, "preview_reconciliation", "Preview 1-100 current balance or holding targets as exact ledger adjustments; nothing posts. Account target: accountId, targetBalance, currency. For a liability, targetBalance is the nonnegative amount owed. Holding target: targetQuantity and/or totalCost (cost of the whole remaining position, in the instrument currency; omit targetQuantity for a cost-only correction). A quantity increase without totalCost needs unitCost for the added units; never combine unitCost with totalCost. Targets must differ from current values, and quantity plus cost can expand to two commands (plan limit 100). Inspect every resolved command, then commit_plan.", s.previewReconciliation)
+	readTool(server, "preview_reconciliation", "Preview 1-100 current balance or holding targets as exact ledger adjustments; nothing posts. Account target: accountId, targetBalance, currency. For liabilities, targetBalance is on the debt basis: positive is owed, zero is settled, and only credit cards accept negative values for overpayment. Holding target: targetQuantity and/or totalCost (cost of the whole remaining position, in the instrument currency; omit targetQuantity for a cost-only correction). A quantity increase without totalCost needs unitCost for the added units; never combine unitCost with totalCost. Targets must differ from current values, and quantity plus cost can expand to two commands (plan limit 100). Inspect every resolved command, then commit_plan.", s.previewReconciliation)
 }
 
 func targetInputError(index int, err error) error {
@@ -103,7 +103,7 @@ func parseReconciliationTargets(input []ReconciliationTargetInput) ([]applicatio
 			if err != nil {
 				return nil, targetInputError(i, err)
 			}
-			balance, err := domain.ParseMoney(in.TargetBalance, currency)
+			balance, err := domain.ParseBalanceTarget(in.TargetBalance, currency)
 			if err != nil {
 				return nil, targetInputError(i, err)
 			}

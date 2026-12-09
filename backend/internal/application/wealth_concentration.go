@@ -62,7 +62,10 @@ func projectWealthConcentration(rows []HistoricalOverviewRow) (*WealthConcentrat
 	positive, negative := decimal.Zero, decimal.Zero
 	for _, row := range rows {
 		cell := row.Left
-		if row.ParentKey == "" || row.Role != string(domain.RoleAsset) || cell == nil || !cell.Included {
+		if row.ParentKey == "" || cell == nil || !cell.Included {
+			continue
+		}
+		if historicalCellRole(row, cell) != string(domain.RoleAsset) {
 			continue
 		}
 		if cell.Complete && cell.BaseAmount != nil && *cell.BaseAmount == "0" {
@@ -85,6 +88,8 @@ func projectWealthConcentration(rows []HistoricalOverviewRow) (*WealthConcentrat
 			if err != nil {
 				return nil, err
 			}
+			amount = historicalCellMagnitude(row, cell, amount)
+			leaf.Amount = historicalString(amount.String())
 			leaf.Provisional = cell.DisplayValuation.Quality.Coverage != domain.CoverageVerified
 			if leaf.Provisional {
 				result.ProvisionalCount++

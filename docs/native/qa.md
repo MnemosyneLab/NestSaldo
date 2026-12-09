@@ -261,7 +261,7 @@ scripts/qa/native-accounts-qa readback "$qa_run" reconciliation-partial partial-
    Close the app at the end of the first case.
 3. On **reconciliation-reopen**, open the same session from the list. Verify the
    saved counts, attempts and completed badge. Confirm the remaining checks.
-   Cross-check the card's positive **Ledger amount owed** against the signed
+   Cross-check the card's positive **Ledger card debt** against the signed
    balance in Accounts. Verify Finish stays reachable when scrolled, becomes
    prominent once every account is checked, and opens an operation-specific
    **Confirm Finish** review with the names, results and confirmed totals of
@@ -280,9 +280,10 @@ scripts/qa/native-accounts-qa readback "$qa_run" reconciliation-partial partial-
 5. On an isolated rerun, use Details to confirm by date only, then check optional
    reference and ledger-local time on another item. An unequal current-day
    statement value needs an explanation. For the card, review a negative
-   overpayment reference and verify that a negative adjustment target is refused.
-   Preview a zero target, inspect its delta and cancel. Confirm one synthetic
-   direct adjustment and verify it adds exactly one activity and leaves the
+   overpayment reference and preview a negative target. Confirm the adjustment,
+   verify that the negative reference now matches exactly, and confirm the check.
+   Preview a zero target, inspect its delta and cancel. Verify that the
+   confirmed adjustment added exactly one activity and left the
    corrected item open for review. Pause and resume and inspect earlier attempts
    after the recheck. For history recheck state, make a bookkeeping change after
    a full finish and reopen that session. Its frozen checks remain readable and
@@ -687,3 +688,72 @@ scripts/qa/native-accounts-qa run \
   in headers, the calendar and tables. Repeat with Chinese or Japanese and
   with a decimal comma. Verify the Overview net worth still shows the full
   ending value and that rates and shares retain their existing displays.
+
+## Credit card overpayment
+
+In the QA app, create a new USD household in an isolated run. Use a bank
+account with 3,000 USD, a credit card with 800 USD owed, and a loan with
+zero owed. Choose posting dates after the Starting point. Use separate
+closed days for the two rows around the first overpayment so they can be
+compared in Wealth History. The Go test uses September 25, 2026 as its
+Starting point and advances the synthetic clock after each posted row.
+
+| Record | Bank | Signed card balance | Assets | Liabilities | Net worth |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Starting balances | 3,000 | −800 | 3,000 | 800 | 2,200 |
+| Pay 100 | 2,900 | −700 | 2,900 | 700 | 2,200 |
+| Pay 700 | 2,200 | 0 | 2,200 | 0 | 2,200 |
+| Card purchase 800 | 2,200 | −800 | 2,200 | 800 | 1,400 |
+| Pay 1,000 | 1,200 | +200 | 1,400 | 0 | 1,400 |
+| Pay 100 with a fee of 5 | 1,095 | +300 | 1,395 | 0 | 1,395 |
+| Card purchase 300 | 1,095 | 0 | 1,095 | 0 | 1,095 |
+| Pay 200 | 895 | +200 | 1,095 | 0 | 1,095 |
+| Card purchase 250 | 895 | −50 | 895 | 50 | 845 |
+| Merchant refund 150 | 895 | +100 | 995 | 0 | 995 |
+| Return 40 with a fee of 2 | 933 | +60 | 993 | 0 | 993 |
+| Return 60 | 993 | 0 | 993 | 0 | 993 |
+
+1. Open Ledger → Record and repeat representative records from Accounts →
+   the card → Record. When paying 1,000, check the full payment and the
+   separate card and bank changes in the review. Verify **Debt paid off**
+   and **Overpayment**. Confirm, then open the recorded item and check the
+   source → destination direction, both resulting balances and the card
+   state. On a zero balance look for **Settled** in account and ledger
+   details. Repeat the menu, preview, and detail checks in Simplified Chinese.
+2. With 100 in overpayment, attempt to return 101 and inspect the error.
+   Verify all balances and the activity count before retrying with 40.
+   At bank balance 1,200, try a card payment of 1,200 plus a fee of 1.
+   Also try paying the zero-balance loan and selecting a different-currency
+   bank. Verify that each rejected action leaves balances and history intact.
+3. In Wealth History compare the last debt day with the first overpayment
+   day. The card moves from the liability category into the asset category
+   and concentration without changing household net worth. Under Asset
+   Changes, repayments and returns leave principal out of income and
+   investment return. Merchant refunds offset spending and fees remain separate.
+4. In a card reconciliation, with 60 overpaid, try **Confirm as matched**.
+   In Details, verify that entering a statement debt of `-60` matches
+   without an explanation. Enter a negative target as a direct adjustment,
+   verify the signed account preview, then check the refreshed item and
+   preserved earlier attempts. Restore the target to zero and quick-confirm
+   it. Finish the session and verify its saved evidence and edit protection.
+5. After the full return, try adding a card purchase dated between the
+   two returns. The purchase must be rejected if it leaves the second return
+   underfunded. Use a separate fresh run to verify ordinary cash advances:
+   a 250 draw against a 200 overpayment creates 50 owed and deposits 250.
+   Reverse it and verify both balances. Close the QA instance and verify exit.
+
+The focused Linux checks use separate synthetic fixtures. The closed-day
+trend regression starts with assets of ¥2,000 and debt of ¥800. Paying ¥1,000
+with no fee closes at assets of ¥1,200, debt of ¥0 and unchanged net worth of
+¥1,200. Buying ¥250 on the following day closes at ¥1,000 of assets and ¥50
+of debt, for net worth of ¥950.
+
+```sh
+(cd backend && go test -short -run 'TestCreditCardOverpayment|TestCardPurchaseAndRefund|TestDesktopReconciliationLiability' ./internal/...)
+(cd backend && go build -buildmode=c-shared -o /tmp/libnestsaldo-card.so ./cmd/nestsaldo-bridge)
+python3 scripts/tests/test-credit-card-overpayment-bridge.py /tmp/libnestsaldo-card.so
+```
+
+On the Mini, the `ledger-entry` scope of `scripts/tests/test-native-overview`
+also runs the Swift presentation and picker tests. Use the existing
+[native QA setup](../development.md#build-the-debug-qa-app).

@@ -222,7 +222,7 @@ func assetStructureClose(input AnalysisInputs, snapshot domain.DailyValuationSna
 			point.GapReason = "incomplete"
 			return point, nil
 		}
-		if record.Account.IsLiability() {
+		if valuationBalanceRole(record.Account, item.NativeAmount, snapshotItemBaseAmountString(item)).IsLiability() {
 			continue
 		}
 		if member := query.Filters.MemberID; member != nil {

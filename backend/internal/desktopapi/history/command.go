@@ -14,18 +14,19 @@ import (
 type ChangeCommandKind string
 
 const (
-	ChangePositionImport     ChangeCommandKind = "position_import"
-	ChangeMoneyAdded         ChangeCommandKind = "money_added"
-	ChangeMoneyRemoved       ChangeCommandKind = "money_removed"
-	ChangeCashDividend       ChangeCommandKind = "cash_dividend"
-	ChangeCashTransfer       ChangeCommandKind = "cash_transfer"
-	ChangeFXConversion       ChangeCommandKind = "fx_conversion"
-	ChangePositionTransfer   ChangeCommandKind = "position_transfer"
-	ChangePositionAdjustment ChangeCommandKind = "position_adjustment"
-	ChangeTrade              ChangeCommandKind = "trade"
-	ChangeValueUpdate        ChangeCommandKind = "value_update"
-	ChangeDebtDraw           ChangeCommandKind = "debt_draw"
-	ChangeDebtPayment        ChangeCommandKind = "debt_payment"
+	ChangePositionImport        ChangeCommandKind = "position_import"
+	ChangeMoneyAdded            ChangeCommandKind = "money_added"
+	ChangeMoneyRemoved          ChangeCommandKind = "money_removed"
+	ChangeCashDividend          ChangeCommandKind = "cash_dividend"
+	ChangeCashTransfer          ChangeCommandKind = "cash_transfer"
+	ChangeFXConversion          ChangeCommandKind = "fx_conversion"
+	ChangePositionTransfer      ChangeCommandKind = "position_transfer"
+	ChangePositionAdjustment    ChangeCommandKind = "position_adjustment"
+	ChangeTrade                 ChangeCommandKind = "trade"
+	ChangeValueUpdate           ChangeCommandKind = "value_update"
+	ChangeDebtDraw              ChangeCommandKind = "debt_draw"
+	ChangeCardOverpaymentReturn ChangeCommandKind = "card_overpayment_return"
+	ChangeDebtPayment           ChangeCommandKind = "debt_payment"
 )
 
 // ChangeCommandRequest is the tagged union the frontend submits for every
@@ -73,6 +74,7 @@ type ChangeCommandRequest struct {
 	Fee           string `json:"fee,omitempty"`
 	FeeCurrency   string `json:"feeCurrency,omitempty"`
 
+	// NewValue uses the account storage basis. Credit cards accept negative debt.
 	NewValue         string `json:"newValue,omitempty"`
 	NewValueCurrency string `json:"newValueCurrency,omitempty"`
 
@@ -366,7 +368,11 @@ func (r ChangeCommandRequest) ToCommand(householdID domain.HouseholdID, originTi
 		if err != nil {
 			return nil, err
 		}
-		newValue, err := parseMoneyField(r.NewValue, r.NewValueCurrency)
+		currency, err := domain.ParseSupportedCurrency(r.NewValueCurrency)
+		if err != nil {
+			return nil, err
+		}
+		newValue, err := domain.ParseBalanceTarget(r.NewValue, currency)
 		if err != nil {
 			return nil, err
 		}
@@ -376,7 +382,7 @@ func (r ChangeCommandRequest) ToCommand(householdID domain.HouseholdID, originTi
 		}
 		return domain.ValueUpdateInput{HouseholdID: householdID, AccountID: accountID, NewValue: newValue, Reason: reason, EffectiveAt: effectiveAt, Note: r.Note}, nil
 
-	case ChangeDebtDraw:
+	case ChangeDebtDraw, ChangeCardOverpaymentReturn:
 		debtID, err := domain.ParseAccountID(r.DebtAccountID)
 		if err != nil {
 			return nil, err
@@ -389,7 +395,17 @@ func (r ChangeCommandRequest) ToCommand(householdID domain.HouseholdID, originTi
 		if err != nil {
 			return nil, err
 		}
-		return domain.DebtDrawInput{HouseholdID: householdID, DebtAccountID: debtID, CashAccountID: cashID, Principal: principal, EffectiveAt: effectiveAt, Note: r.Note}, nil
+		var fee *domain.Money
+		if r.Kind == ChangeCardOverpaymentReturn {
+			if (r.Fee == "") != (r.FeeCurrency == "") {
+				return nil, &domain.Error{Code: domain.ErrValidation, Field: "fee", Message: "fee requires both amount and currency"}
+			}
+			fee, err = parseOptionalMoneyField(r.Fee, r.FeeCurrency)
+			if err != nil {
+				return nil, err
+			}
+		}
+		return domain.DebtDrawInput{HouseholdID: householdID, DebtAccountID: debtID, CashAccountID: cashID, Principal: principal, OverpaymentReturn: r.Kind == ChangeCardOverpaymentReturn, Fee: fee, EffectiveAt: effectiveAt, Note: r.Note}, nil
 
 	case ChangeDebtPayment:
 		debtID, err := domain.ParseAccountID(r.DebtAccountID)

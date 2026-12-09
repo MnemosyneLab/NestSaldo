@@ -385,6 +385,10 @@ struct AccountsScreen: View {
                 Text(headline?.display(strings) ?? strings.text(.notAvailableMark))
                     .font(.financialAmount(size: 13.5, weight: .medium))
                     .financialValueTone(liability ? MoneyText.changeTone(headline) : nil)
+                if row.account.accountType == "credit_card", let headline {
+                    Text(strings.ledger(MoneyText.cardBalanceKey(headline.amount)))
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
                 if let base, let native, base.currency != native.currency {
                     Text(base.display(strings)).font(.financialAmount(size: 11, weight: .regular)).foregroundStyle(.secondary)
                 }
@@ -713,7 +717,8 @@ struct AccountsScreen: View {
                 let header = account.archived ? "recordedValue"
                     : account.trackingMode == "balance" ? "value" : "marketValue"
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(strings.account(header))
+                    Text(account.accountType == "credit_card" && mainAmount != nil
+                         ? strings.ledger(MoneyText.cardBalanceKey(mainAmount?.amount ?? "0")) : strings.account(header))
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 4)

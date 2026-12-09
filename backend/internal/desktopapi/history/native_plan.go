@@ -182,6 +182,9 @@ func (s *Service) ensureNativeSource(ctx context.Context, id domain.ActivityID, 
 	if replacement != nil && undoOnly {
 		return &domain.Error{Code: domain.ErrCannotFixChange, Field: "activityId", Message: "use a balance correction to reconcile the card again"}
 	}
+	if replacement != nil && (draft.Kind == ChangeCardOverpaymentReturn || replacement.Kind == ChangeCardOverpaymentReturn) && replacement.Kind != draft.Kind {
+		return &domain.Error{Code: domain.ErrInvalidChange, Field: "kind", Message: "an overpayment return must be corrected as an overpayment return"}
+	}
 	if replacement != nil && (isCardReason(draft.Reason) || isCardReason(replacement.Reason)) &&
 		(replacement.Kind != draft.Kind || replacement.Reason != draft.Reason || replacement.AccountID != draft.AccountID) {
 		return &domain.Error{Code: domain.ErrValidation, Field: "reason", Message: "a card correction must keep the original action and card"}
