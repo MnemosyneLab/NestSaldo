@@ -53,12 +53,13 @@ const (
 
 type ReturnCalendarSummary struct {
 	ReturnDayCoverage
-	BeginningInvestedValue *domain.SignedMoney
-	EndingInvestedValue    *domain.SignedMoney
-	ReturnAmount           *domain.SignedMoney
-	AmountStatus           string
-	ReturnRate             *decimal.Decimal
-	Coverage               domain.RateCoverage
+	BeginningInvestedValue       *domain.SignedMoney
+	EndingInvestedValue          *domain.SignedMoney
+	EstimatedEndingInvestedValue *domain.SignedMoney
+	ReturnAmount                 *domain.SignedMoney
+	AmountStatus                 string
+	ReturnRate                   *decimal.Decimal
+	Coverage                     domain.RateCoverage
 }
 
 // ReturnCalendarMonthResult is the backend's monthly fold of its authoritative
@@ -610,6 +611,9 @@ func projectReturnCalendar(result domain.PeriodAnalysisResult, forced, cursor st
 	amountStatus := returnAmountStatus(result)
 	calendar.Summary = ReturnCalendarSummary{BeginningInvestedValue: result.InvestedCapital, ReturnAmount: result.ReturnAmount, AmountStatus: amountStatus, ReturnRate: result.ReturnRate, Coverage: result.Coverage, ReturnDayCoverage: returnDayCoverage(result.DailyReturns)}
 	calendar.Summary.EndingInvestedValue = periodEndingValue(result)
+	if calendar.Summary.EndingInvestedValue == nil {
+		calendar.Summary.EstimatedEndingInvestedValue = periodEstimatedEndingValue(result)
+	}
 	return calendar, nil
 }
 
@@ -1216,6 +1220,42 @@ func periodEndingValue(result domain.PeriodAnalysisResult) *domain.SignedMoney {
 		return nil
 	}
 	return signedPointer(total, resultCurrency(result))
+}
+func periodEstimatedEndingValue(result domain.PeriodAnalysisResult) *domain.SignedMoney {
+	if len(result.DailyReturns) == 0 {
+		return nil
+	}
+	currency := resultCurrency(result)
+	if currency == "" {
+		return nil
+	}
+	date := result.DailyReturns[len(result.DailyReturns)-1].Date
+	total := decimal.Zero
+	hasEnding := false
+	for _, day := range result.Days {
+		if day.Date != date || !returnEligibleComponent(day.Component, result.Query.IncludeCash) {
+			continue
+		}
+		if day.DisplayEnding != nil && day.DisplayEnding.KnownSubtotal != nil {
+			if day.DisplayEndingExact != nil {
+				total = total.Add(*day.DisplayEndingExact)
+			} else {
+				parsed, err := decimal.NewFromString(day.DisplayEnding.KnownSubtotal.Amount)
+				if err != nil {
+					return nil
+				}
+				total = total.Add(parsed)
+			}
+			hasEnding = true
+		} else if day.EndingValue.Currency() != "" {
+			total = total.Add(day.EndingValue.Amount())
+			hasEnding = true
+		}
+	}
+	if !hasEnding {
+		return nil
+	}
+	return signedPointer(total, currency)
 }
 func realizedSelector(query domain.AnalysisQuery) (domain.RealizedGainSelector, bool) {
 	selector := domain.RealizedGainSelector{}
