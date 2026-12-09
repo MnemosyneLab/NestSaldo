@@ -17,7 +17,7 @@ final class AccountsNavigation: ObservableObject {
     @Published var selectedID: String?
     @Published var firstVisibleID: String?
     @Published var detailScrollID: String?
-    @Published var cashHistoryOpen = false
+    @Published var cashHistoryOpen = true
     @Published var query = ""
     @Published var filter = LedgerAccountFilter()
     @Published var groupByInstitution = true
@@ -26,7 +26,7 @@ final class AccountsNavigation: ObservableObject {
     func open(_ id: String, directly: Bool = false) {
         if selectedID != id {
             detailScrollID = nil
-            cashHistoryOpen = false
+            cashHistoryOpen = true
         }
         selectedID = id
         openedDirectly = directly
@@ -86,7 +86,6 @@ struct AccountsScreen: View {
     @State private var revision = 0
     @State private var filtersOpen = false
     @State private var filterDraft = LedgerAccountFilter()
-    @State private var searchDraft = ""
     @State private var editor: Editor?
     @State private var archiveTarget: LedgerAccount?
     @State private var archiving = false
@@ -186,7 +185,6 @@ struct AccountsScreen: View {
             if paths != nil {
                 PageFilterButton(strings: strings, count: appliedFilters.count, id: "accounts-filters") {
                     filterDraft = navigation.filter
-                    searchDraft = navigation.query
                     filtersOpen = true
                 }
                 .popover(isPresented: $filtersOpen, arrowEdge: .bottom) { filterPane }
@@ -289,8 +287,10 @@ struct AccountsScreen: View {
                                 }
                             }
                         } else {
-                            ForEach(visibleRows) { row in
-                                accountRow(row).id(row.id)
+                            SectionPanel {
+                                AlternatingRows(visibleRows) { row in
+                                    accountRow(row).id(row.id)
+                                }
                             }
                         }
                     }
@@ -446,15 +446,10 @@ struct AccountsScreen: View {
         FilterPopover(strings: strings, width: 290,
                       cancel: { filtersOpen = false }, apply: {
             navigation.filter = filterDraft
-            navigation.query = searchDraft
             filtersOpen = false
         }) {
             ResponsiveFormRows {
                 VStack(alignment: .leading, spacing: 9) {
-                    LabeledContent(strings.account("search")) {
-                        TextField(strings.account("search"), text: $searchDraft)
-                            .labelsHidden().accessibilityIdentifier("accounts-search")
-                    }
                     Toggle(strings.account("showArchived"), isOn: $filterDraft.includeArchived)
                         .labeledContentStyle(.automatic)
                         .accessibilityIdentifier("accounts-show-archived")
@@ -656,9 +651,8 @@ struct AccountsScreen: View {
                     Text(strings.account("details")).font(.headline)
                     Spacer(minLength: 8)
                     if !account.includeInNetWorth {
-                        Text(strings.account("excluded"))
+                        StatusBadge(label: strings.account("excluded"), symbol: "eye.slash", tone: .neutral)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
                     }
                 }
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
@@ -677,11 +671,13 @@ struct AccountsScreen: View {
                     if let day = account.closedOn {
                         detailFact(strings.account("closed")) { Text(strings.civilDate(day)).monospacedDigit() }
                     }
-                    ForEach(detail.record.ownership) { share in
-                        if let name = ownerName(share.memberId) {
-                            detailFact(name) {
-                                Text(MoneyText.basisPoints(share.shareBps, strings: strings)).monospacedDigit()
-                            }
+                    let ownersText = detail.record.ownership.compactMap { share -> String? in
+                        guard let name = ownerName(share.memberId) else { return nil }
+                        return "\(name) \(MoneyText.basisPoints(share.shareBps, strings: strings))"
+                    }.joined(separator: " · ")
+                    if !ownersText.isEmpty {
+                        detailFact(strings.account("ownership")) {
+                            Text(ownersText).monospacedDigit()
                         }
                     }
                 }
@@ -761,7 +757,6 @@ struct AccountsScreen: View {
                     guard let base = val.baseValue else { return false }
                     return base.currency != native?.currency || val.displayValue?.complete != val.complete
                 } ?? false
-                let hasRecorded = last != nil && (mainAmount != nil && mainAmount != last?.amount.signedAccountValue(liability: account.liability))
 
                 if hasConverted || last != nil {
                     Divider().opacity(0.6)
@@ -770,7 +765,7 @@ struct AccountsScreen: View {
                 if let valuation, let base = valuation.baseValue,
                    base.currency != native?.currency || valuation.displayValue?.complete != valuation.complete {
                     amountRow(strings.account("convertedValue"), amount: base.signedAccountValue(liability: account.liability),
-                              partial: !valuation.complete, id: "account-converted-value")
+                              id: "account-converted-value")
                 }
                 if let last {
                     let lastBalance = last.amount.signedAccountValue(liability: account.liability)
@@ -787,7 +782,7 @@ struct AccountsScreen: View {
         }
     }
 
-    private func amountRow(_ title: String, amount: Money?, partial: Bool = false, id: String = "") -> some View {
+    private func amountRow(_ title: String, amount: Money?, id: String = "") -> some View {
         DetailFactRow(label: title) {
             Text(amount?.display(strings) ?? strings.text(.unavailable))
                 .font(.financialAmount(.callout))
@@ -851,7 +846,7 @@ struct AccountsScreen: View {
                                     Text(row.amounts.currentValue?.display(strings) ?? strings.text(.unavailable))
                                         .font(.financialAmount(.callout))
                                         .help(row.amounts.currentValue?.exactDescription ?? strings.text(.unavailable))
-                                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                                    Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
                                 }
                                 .contentShape(.rect)
                             }
@@ -868,34 +863,36 @@ struct AccountsScreen: View {
 
     private func cashHistoryPanel(_ account: LedgerAccount) -> some View {
         SectionPanel {
-            DisclosureGroup(isExpanded: $navigation.cashHistoryOpen) {
-                VStack(alignment: .leading, spacing: 10) {
-                    if cashHistoryFailed {
-                        Button(strings.text(.retry), systemImage: "arrow.clockwise") { revision += 1 }
-                            .help(strings.account("activityLoadFailed"))
-                    } else if let cashHistory {
-                        if cashHistory.isEmpty {
-                            Text(strings.account("cashHistoryEmpty")).foregroundStyle(.secondary)
-                        } else {
-                            AccountCashHistoryList(rows: cashHistory, strings: strings) { id in
-                                openLedger(account.id, id)
-                            }
-                            if cashHistoryHasMore {
-                                Button(strings.text(.ledgerActivity)) { openLedger(account.id, nil) }
-                                    .buttonStyle(.link)
-                                    .accessibilityIdentifier("account-cash-history-more")
-                            }
-                        }
-                    } else {
-                        ProgressView().controlSize(.small)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(account.holdings ? strings.account("cashHistory") : strings.text(.ledgerActivity))
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    if cashHistoryHasMore {
+                        Button(strings.text(.ledgerActivity)) { openLedger(account.id, nil) }
+                            .buttonStyle(.link)
+                            .controlSize(.small)
+                            .accessibilityIdentifier("account-cash-history-more")
                     }
                 }
-                .padding(.top, 5)
-            } label: {
-                Text(account.holdings ? strings.account("cashHistory") : strings.text(.ledgerActivity)).font(.headline)
+                if cashHistoryFailed {
+                    Button(strings.text(.retry), systemImage: "arrow.clockwise") { revision += 1 }
+                        .help(strings.account("activityLoadFailed"))
+                } else if let cashHistory {
+                    if cashHistory.isEmpty {
+                        Text(strings.account("cashHistoryEmpty")).foregroundStyle(.secondary)
+                    } else {
+                        AccountCashHistoryList(rows: cashHistory, strings: strings) { id in
+                            openLedger(account.id, id)
+                        }
+                    }
+                } else {
+                    ProgressView().controlSize(.small)
+                }
             }
-            .disclosureIdentifier("account-cash-history")
         }
+        .accessibilityIdentifier("account-cash-history")
         .id("account-cash-history")
     }
 

@@ -109,6 +109,7 @@ struct AccountCashHistoryList: View {
         let content = recordContent(row, title: title, note: note, date: date, change: change, balance: balance)
             .padding(.horizontal, 10)
             .padding(.vertical, 9)
+            .interactiveRow(cornerRadius: 6, enabled: row.activityId != nil)
             .contentShape(.rect)
 
         if let id = row.activityId {
@@ -147,7 +148,6 @@ struct AccountCashHistoryList: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     VStack(alignment: .trailing, spacing: 3) {
                         changeText
-                        Text(balanceLabel).font(.caption2).foregroundStyle(.secondary)
                         balanceText
                     }
                     rowAccessory(linked)
@@ -236,14 +236,10 @@ struct AccountCompositionPanel: View {
                    rows: rows, strings: strings,
                    suppliedSelection: $selection, dataColumns: columns(items), headerControls: AnyView(picker)) { selection in
             VStack(alignment: .leading, spacing: 10) {
-                if let total = composition.totalExact {
-                    LabeledContent(strings.account("convertedValue"), value: MoneyText.format(total, currency: composition.currency, strings: strings))
-                        .font(.callout.weight(.medium)).monospacedDigit()
-                }
                 if composition.missingCount > 0 {
-                    Label(strings.account("composition.missing", strings.count(composition.missingCount)),
-                          systemImage: "exclamationmark.circle")
-                        .font(.caption).foregroundStyle(.secondary)
+                    StatusBadge(label: strings.account("composition.missing", strings.count(composition.missingCount)),
+                                symbol: "exclamationmark.circle", tone: .warning)
+                        .font(.caption)
                 }
                 if composition.canPlot {
                     CategoryDonutChart(rows: plottedRows, side: .assets, strings: strings, selection: Binding {

@@ -66,6 +66,11 @@ struct InvestmentRow: Decodable, Identifiable, Sendable {
 
     var id: String { instrumentId }
     var displayName: String { compactInstrumentName(shortName: shortName, name: name, symbol: symbol) ?? name }
+    var sortQuantity: Double { Double(amounts.quantity) ?? -.greatestFiniteMagnitude }
+    var sortCost: Double { amounts.totalCost.flatMap { Double($0.amount) } ?? -.greatestFiniteMagnitude }
+    var sortValue: Double { amounts.currentValue.flatMap { Double($0.amount) } ?? -.greatestFiniteMagnitude }
+    var sortGain: Double { amounts.unrealizedGain.flatMap { Double($0.amount) } ?? -.greatestFiniteMagnitude }
+    var sortWeight: Int { weightBps ?? Int.min }
 }
 
 enum InvestmentSort: String, CaseIterable {

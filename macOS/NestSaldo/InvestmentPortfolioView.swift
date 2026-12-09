@@ -41,7 +41,6 @@ struct InvestmentPortfolioView: View {
                         accounts(page.allocation.accounts).id("accounts")
                     }
                     .scrollTargetLayout()
-                    .padding(.trailing, 9)
                     .padding(.bottom, MainPageLayout.inset)
                 }
                 .scrollPosition(id: $navigation.portfolioScrollID)
@@ -150,7 +149,7 @@ struct InvestmentPortfolioView: View {
                                     Text(row.baseValue?.display(strings) ?? strings.text(.unavailable))
                                         .font(.financialAmount(.callout))
                                         .fixedSize(horizontal: true, vertical: false)
-                                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                                    Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
                                 }
                                 .padding(.vertical, 4).contentShape(Rectangle())
                             }

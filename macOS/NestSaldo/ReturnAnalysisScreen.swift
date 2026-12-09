@@ -489,33 +489,24 @@ struct ReturnAnalysisScreen: View {
                 if result.valuationForced != nil {
                     Text(strings.performance("forcedValuation")).font(.caption).foregroundStyle(.secondary)
                 }
-                let insetShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .center, spacing: 14) {
-                        investedValueCell(strings.performance("beginning"),
-                                          money: summary.beginningInvestedValue,
-                                          provisional: false,
-                                          id: "return-analysis-invested-beginning")
-                        Divider().frame(height: 16)
-                        endingInvestedValueCell(summary)
+                SectionPanel(style: .inset) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .center, spacing: 14) {
+                            investedValueCell(strings.performance("beginning"),
+                                              money: summary.beginningInvestedValue,
+                                              provisional: false,
+                                              id: "return-analysis-invested-beginning")
+                            Divider().frame(height: 16)
+                            endingInvestedValueCell(summary)
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            investedValueCell(strings.performance("beginning"),
+                                              money: summary.beginningInvestedValue,
+                                              provisional: false,
+                                              id: "return-analysis-invested-beginning")
+                            endingInvestedValueCell(summary)
+                        }
                     }
-                    VStack(alignment: .leading, spacing: 6) {
-                        investedValueCell(strings.performance("beginning"),
-                                          money: summary.beginningInvestedValue,
-                                          provisional: false,
-                                          id: "return-analysis-invested-beginning")
-                        endingInvestedValueCell(summary)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(palette.insetSurface, in: insetShape)
-                .overlay {
-                    insetShape.strokeBorder(palette.increasedContrast ? Color.secondary : palette.panelBorder,
-                                            lineWidth: palette.increasedContrast ? 1 : 0.5)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
                 }
             }
         }
@@ -564,7 +555,7 @@ struct ReturnAnalysisScreen: View {
             }
         }
         .help(help ?? detail ?? name)
-        return SectionPanel(style: .inset) {
+        return SectionPanel(style: .inset, fillHeight: true) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(name)
                     .font(.caption.weight(.medium))

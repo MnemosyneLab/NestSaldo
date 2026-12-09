@@ -136,31 +136,41 @@ struct AssetChangesInspector: View {
 
     private enum LinkKind { case activity, component }
 
+    private struct IndexedLink: Identifiable {
+        let index: Int
+        let record: AssetChangeDayLink
+        var id: Int { index }
+    }
+
     @ViewBuilder
     private func links(_ title: String, _ records: [AssetChangeDayLink]?, kind: LinkKind) -> some View {
         if let records, !records.isEmpty {
+            let items = records.enumerated().map { IndexedLink(index: $0.offset, record: $0.element) }
             Text(strings.asset(title)).font(.headline).accessibilityAddTraits(.isHeader)
-            ForEach(records.indices, id: \.self) { index in
-                let record = records[index]
-                let name = linkName(record, fallback: strings.asset(kind == .activity ? "activity" : "valuationDay"))
-                HStack(spacing: 9) {
-                    Button {
-                        openLedger(record)
-                    } label: {
-                        rowLabel(name, subtitle: strings.civilDate(record.date), amount: record.amount, action: "arrow.up.right")
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(strings.asset("openLedger"))
-                    .accessibilityIdentifier("asset-change-link-" + (record.activityId ?? record.id))
-                    if kind == .component {
+            VStack(spacing: 2) {
+                AlternatingRows(items, interactive: true) { item in
+                    let record = item.record
+                    let name = linkName(record, fallback: strings.asset(kind == .activity ? "activity" : "valuationDay"))
+                    HStack(spacing: 9) {
                         Button {
-                            openWealthHistory(record.date)
+                            openLedger(record)
                         } label: {
-                            Image(systemName: "calendar")
+                            rowLabel(name, subtitle: strings.civilDate(record.date), amount: record.amount, action: "arrow.up.right")
                         }
-                        .help(strings.asset("openWealthDay"))
-                        .accessibilityLabel(strings.asset("openWealthDay"))
-                        .accessibilityIdentifier("asset-change-day-" + record.date)
+                        .buttonStyle(.plain)
+                        .accessibilityHint(strings.asset("openLedger"))
+                        .accessibilityIdentifier("asset-change-link-" + (record.activityId ?? record.id))
+                        if kind == .component {
+                            Button {
+                                openWealthHistory(record.date)
+                            } label: {
+                                Image(systemName: "calendar")
+                            }
+                            .buttonStyle(.borderless)
+                            .help(strings.asset("openWealthDay"))
+                            .accessibilityLabel(strings.asset("openWealthDay"))
+                            .accessibilityIdentifier("asset-change-day-" + record.date)
+                        }
                     }
                 }
             }

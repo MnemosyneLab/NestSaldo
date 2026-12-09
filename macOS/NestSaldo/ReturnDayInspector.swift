@@ -22,7 +22,7 @@ struct ReturnDayInspector: View {
                     .accessibilityIdentifier("return-day-close")
             }
             .padding(16)
-            Divider()
+            Divider().opacity(0.6)
             ScrollView {
                 VStack(alignment: .leading, spacing: 11) {
                     if let day {
@@ -36,7 +36,7 @@ struct ReturnDayInspector: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
             }
-            Divider()
+            Divider().opacity(0.6)
             Button(action: openChanges) {
                 Label(strings.performance("viewDayChanges"), systemImage: "arrow.left.arrow.right")
             }
@@ -52,21 +52,31 @@ struct ReturnDayInspector: View {
 
     @ViewBuilder
     private func evidence(_ day: ReturnAnalysisDay) -> some View {
-        DetailFactRow(label: strings.performance("returnAmount")) {
-            strings.signedChangeAmount(day.returnAmount)
-                .accessibilityIdentifier("return-day-amount")
+        HStack(alignment: .top, spacing: 10) {
+            SectionPanel(style: .inset, fillHeight: true) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(strings.performance("returnAmount"))
+                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    strings.signedChangeAmount(day.returnAmount, font: .financialAmount(.title3))
+                        .accessibilityIdentifier("return-day-amount")
+                    if day.returnAmount == nil {
+                        Text(strings.text(.unavailable)).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            SectionPanel(style: .inset, fillHeight: true) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(strings.performance("dailyRate"))
+                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    Text(strings.performanceRate(day.returnRate))
+                        .font(.financialAmount(.title3))
+                        .financialValueTone(MoneyText.changeTone(for: day.returnRate))
+                        .help(day.returnRate ?? strings.text(.unavailable))
+                        .accessibilityIdentifier("return-day-rate")
+                }
+            }
         }
-        .padding(.horizontal, 5)
-        if day.returnAmount == nil {
-            Text(strings.text(.unavailable)).font(.caption).foregroundStyle(.secondary)
-        }
-        DetailFactRow(label: strings.performance("dailyRate")) {
-            Text(strings.performanceRate(day.returnRate)).monospacedDigit()
-                .financialValueTone(MoneyText.changeTone(for: day.returnRate))
-                .help(day.returnRate ?? strings.text(.unavailable))
-                .accessibilityIdentifier("return-day-rate")
-        }
-        .padding(.horizontal, 5)
+        .fixedSize(horizontal: false, vertical: true)
         if day.returnRate == nil {
             Text(strings.performanceRateReason(day.rateMissingReason, rated: day.ratedDays, total: day.totalDays))
                 .font(.caption).foregroundStyle(.secondary)
@@ -79,7 +89,7 @@ struct ReturnDayInspector: View {
             Text(strings.performance("nativeValuation", day.currency))
                 .font(.caption).foregroundStyle(.secondary)
         }
-        Divider()
+        Divider().opacity(0.6)
         Group {
             DetailFactRow(label: strings.performance("beginning")) {
                 Text(strings.assetAmount(day.beginningInvestedValue))

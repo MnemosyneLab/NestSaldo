@@ -26,13 +26,18 @@ struct AccountProductsPanel: View {
         if !account.archived || products?.isEmpty == false || failed {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 9) {
-                    Text(strings.product("title")).font(.headline)
-                    if let products {
-                        if !account.archived {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(strings.product("title")).font(.headline)
+                        Spacer()
+                        if products != nil, !account.archived {
                             Button(strings.product("add"), systemImage: "plus") { request = Request(productID: nil) }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
                                 .accessibilityIdentifier("account-product-add")
                         }
-                        AlternatingRows(products) { detail in
+                    }
+                    if let products {
+                        AlternatingRows(products, interactive: true) { detail in
                             Button {
                                 request = Request(productID: detail.id)
                             } label: {
@@ -47,7 +52,7 @@ struct AccountProductsPanel: View {
                                     Spacer()
                                     Text(detail.product.currentValue?.display(strings) ?? strings.text(.unavailable))
                                         .font(.financialAmount(.callout))
-                                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                                    Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                             .buttonStyle(.plain)

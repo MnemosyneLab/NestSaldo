@@ -285,7 +285,11 @@ struct ReturnAnalysisContribution: View {
 
     private func rankingValues(_ row: ReturnAnalysisContributionRow) -> some View {
         let label = contributionName(row.key, label: row.label, group: selection.groupBy, catalog: catalog, strings: strings)
-        return HStack(alignment: .firstTextBaseline, spacing: 7) {
+        let artwork = rowArtwork(row)
+        return HStack(alignment: .center, spacing: 8) {
+            if let artwork {
+                EntityIcon(artwork: artwork, size: selection.groupBy == "currency" ? 20 : 24)
+            }
             Text(label).lineLimit(2).help(label)
             Spacer(minLength: 7)
             VStack(alignment: .trailing, spacing: 3) {
@@ -297,10 +301,31 @@ struct ReturnAnalysisContribution: View {
                         .help(row.rate ?? strings.performanceRateReason(row.rateMissingReason, rated: row.ratedDays, total: row.totalDays))
                 }
             }
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+            Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
+    }
+
+    private func rowArtwork(_ row: ReturnAnalysisContributionRow) -> EntityIcon.Artwork? {
+        switch selection.groupBy {
+        case "asset_class":
+            return DirectoryIcons.assetClassArtwork(row.key)
+        case "currency":
+            return DirectoryIcons.currencyArtwork(row.key)
+        case "account":
+            if let type = catalog.accounts.first(where: { $0.id == row.key })?.type {
+                return DirectoryIcons.accountArtwork("", type: type, usesTypeIcon: true)
+            }
+            return .symbol("building.columns")
+        case "instrument":
+            if let type = catalog.instruments.first(where: { $0.id == row.key })?.type {
+                return DirectoryIcons.instrumentTypeArtwork(type)
+            }
+            return .symbol("chart.line.uptrend.xyaxis")
+        default:
+            return nil
+        }
     }
 
     private func contributionTable(_ rows: [ReturnAnalysisContributionRow]) -> some View {
@@ -475,12 +500,29 @@ private struct ReturnContributionInspector: View {
 
     private func display(_ item: ReturnAnalysisContributionItem) -> some View {
         Group {
-            LabeledContent(strings.performance("returnAmount")) { strings.signedChangeAmount(item.amount) }
-            if type == "total_return" {
-                LabeledContent(strings.performance("returnRate")) {
-                    Text(strings.performanceRate(item.rate)).financialValueTone(MoneyText.changeTone(for: item.rate))
+            HStack(alignment: .top, spacing: 10) {
+                SectionPanel(style: .inset, fillHeight: true) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(strings.performance("returnAmount"))
+                            .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        strings.signedChangeAmount(item.amount, font: .financialAmount(.title3))
+                    }
                 }
-                .help(item.rate ?? strings.text(.unavailable))
+                if type == "total_return" {
+                    SectionPanel(style: .inset, fillHeight: true) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(strings.performance("returnRate"))
+                                .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                            Text(strings.performanceRate(item.rate))
+                                .font(.financialAmount(.title3))
+                                .financialValueTone(MoneyText.changeTone(for: item.rate))
+                                .help(item.rate ?? strings.text(.unavailable))
+                        }
+                    }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            if type == "total_return" {
                 if item.ratedDays < item.totalDays {
                     Text(strings.performanceCoverage(item.ratedDays, item.totalDays))
                         .font(.caption).foregroundStyle(.secondary)

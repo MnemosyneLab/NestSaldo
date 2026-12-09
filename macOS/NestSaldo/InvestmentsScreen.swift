@@ -105,6 +105,7 @@ struct InvestmentsScreen: View {
     @State private var catalogMessage: String?
     @State private var catalogWriteFailed = false
     @State private var entry: Entry?
+    @State private var tableSortOrder: [KeyPathComparator<InvestmentRow>] = []
 
     private var query: InvestmentHoldingsQuery {
         .init(accountID: navigation.accountID, includeClosed: navigation.includeClosed, revision: revision)
@@ -128,7 +129,7 @@ struct InvestmentsScreen: View {
                         InvestmentPortfolioView(paths: paths, navigation: navigation, revision: revision,
                                                 strings: strings, openAccount: openAccount)
                             .padding(.horizontal, MainPageLayout.inset)
-                            .padding(.top, MainPageLayout.inset)
+                            .padding(.top, 12)
                     } else {
                         ListDetailView(layout: .workspace, accessibilityID: "investment-detail") { width in
                             if navigation.viewTab == .holdings {
@@ -148,6 +149,11 @@ struct InvestmentsScreen: View {
                     if navigation.detailTab == .activity, let id = navigation.selectedID { await loadActivity(paths, instrumentID: id) }
                 }
                 .onLedgerInvalidation(paths, scope: [.investments, .activity]) { revision += 1 }
+                .task(id: catalogMessage) {
+                    guard catalogMessage != nil, !catalogWriteFailed else { return }
+                    try? await Task.sleep(for: .seconds(3.5))
+                    if !Task.isCancelled { catalogMessage = nil }
+                }
                 .sheet(item: $entry) { request in
                     if let options {
                         InvestmentEntryEditor(paths: paths, options: options, accountID: request.accountID,
@@ -230,7 +236,8 @@ struct InvestmentsScreen: View {
 
     private var instrumentCatalog: some View {
         InstrumentCatalogView(catalog: catalog, failed: catalogFailed, feedback: catalogMessage,
-                              writeFailed: catalogWriteFailed, query: $navigation.catalogSearch,
+                              writeFailed: catalogWriteFailed, dismissFeedback: { catalogMessage = nil },
+                              query: $navigation.catalogSearch,
                               showArchived: $navigation.showArchivedInstruments, selectedID: navigation.selectedID, strings: strings,
                               retry: { revision += 1 }, open: showInstrument) { item in
             if item.managedProductId == nil {
@@ -246,7 +253,9 @@ struct InvestmentsScreen: View {
                 .accessibilityIdentifier("instrument-row-actions")
             }
         }
-        .padding(MainPageLayout.inset)
+        .padding(.horizontal, MainPageLayout.inset)
+        .padding(.bottom, MainPageLayout.inset)
+        .padding(.top, 12)
     }
 
     @ViewBuilder
@@ -315,7 +324,9 @@ struct InvestmentsScreen: View {
                 ProgressView(strings.investment("loading")).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .padding(MainPageLayout.inset)
+        .padding(.horizontal, MainPageLayout.inset)
+        .padding(.bottom, MainPageLayout.inset)
+        .padding(.top, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 #if DEBUG
         .task { await QAWindowCapture.captureIfRequested(suffix: "investments") }
@@ -367,15 +378,16 @@ struct InvestmentsScreen: View {
         .popover(isPresented: $filtersOpen, arrowEdge: .bottom) {
             FilterPopover(strings: strings, width: 270,
                           cancel: { filtersOpen = false }, apply: {
-                navigation.search = filterDraft.search
                 navigation.accountID = filterDraft.accountID
                 navigation.includeClosed = filterDraft.includeClosed
-                navigation.sort = filterDraft.sort
+                if navigation.sort != filterDraft.sort {
+                    navigation.sort = filterDraft.sort
+                    tableSortOrder = []
+                }
                 filtersOpen = false
             }) {
                 ResponsiveFormRows {
                     VStack(alignment: .leading, spacing: 9) {
-                        LabeledContent(strings.investment("search")) { search.labelsHidden() }
                         if let options {
                             LabeledContent(strings.ledger("account")) {
                                 EntitySearchPicker(title: strings.ledger("account"), options: options.accounts.filter { $0.account.holdings }.map { $0.searchOption(strings: strings) }, selection: $filterDraft.accountID, strings: strings, accessibilityID: "investments-account-filter",
@@ -429,6 +441,9 @@ struct InvestmentsScreen: View {
         let matcher = SearchMatcher(navigation.search, locale: strings.locale)
         let rows = (page?.holdings ?? []).filter { row in
             matcher.matches([row.name, row.shortName ?? "", row.symbol] + row.holdings.map(\.accountName))
+        }
+        if !tableSortOrder.isEmpty {
+            return rows.sorted(using: tableSortOrder)
         }
         return navigation.sort.ordered(rows)
     }
@@ -503,18 +518,18 @@ struct InvestmentsScreen: View {
     }
 
     private func table(_ widths: [CGFloat]) -> some View {
-        Table(filtered, selection: tableSelection) {
-            TableColumn(strings.investment("instrument")) { row in instrumentCell(row) }
+        Table(filtered, selection: tableSelection, sortOrder: $tableSortOrder) {
+            TableColumn(strings.investment("instrument"), value: \.displayName) { row in instrumentCell(row) }
                 .width(min: widths[0], ideal: widths[0])
-            TableColumn(strings.investment("quantity")) { row in numberCell(MoneyText.quantity(row.amounts.quantity, strings: strings)).help(row.amounts.quantity) }
+            TableColumn(strings.investment("quantity"), value: \.sortQuantity) { row in numberCell(MoneyText.quantity(row.amounts.quantity, strings: strings)).help(row.amounts.quantity) }
                 .width(min: widths[1], ideal: widths[1])
-            TableColumn(strings.investment("cost")) { row in moneyCell(row.amounts.totalCost) }
+            TableColumn(strings.investment("cost"), value: \.sortCost) { row in moneyCell(row.amounts.totalCost) }
                 .width(min: widths[2], ideal: widths[2])
-            TableColumn(strings.investment("marketValue")) { row in moneyCell(row.amounts.currentValue) }
+            TableColumn(strings.investment("marketValue"), value: \.sortValue) { row in moneyCell(row.amounts.currentValue) }
                 .width(min: widths[3], ideal: widths[3])
-            TableColumn(strings.investment("gain")) { row in signedMoneyCell(row.amounts.unrealizedGain, style: .compact) }
+            TableColumn(strings.investment("gain"), value: \.sortGain) { row in signedMoneyCell(row.amounts.unrealizedGain, style: .compact) }
                 .width(min: widths[4], ideal: widths[4])
-            TableColumn(strings.investment("weight")) { row in numberCell(weight(row)) }
+            TableColumn(strings.investment("weight"), value: \.sortWeight) { row in numberCell(weight(row)) }
                 .width(min: widths[5], ideal: widths[5])
         }
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -658,21 +673,11 @@ struct InvestmentsScreen: View {
     private func detailHeader(_ detail: InvestmentDetail) -> some View {
         let instrument = detail.instrument
         let subtitle = [instrument.symbol, instrument.quoteCurrency].compactMap { $0 }.joined(separator: " · ")
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                EntityIcon(artwork: DirectoryIcons.instrumentArtwork(instrument.iconKey,
-                    type: instrument.type, id: instrument.id, usesTypeIcon: instrument.usesTypeIcon))
-                Text(instrument.displayName)
-                    .font(.title2.weight(.semibold))
-                    .help(instrument.name)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("investment-detail-name")
-            }
-            Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
+        let artwork = DirectoryIcons.instrumentArtwork(instrument.iconKey, type: instrument.type,
+                                                       id: instrument.id, usesTypeIcon: instrument.usesTypeIcon)
+        return PageHeader(title: instrument.displayName, subtitle: subtitle.isEmpty ? nil : subtitle, artwork: artwork) {}
+            .help(instrument.name)
+            .accessibilityIdentifier("investment-detail-name")
     }
 
     @ViewBuilder
@@ -716,7 +721,6 @@ struct InvestmentsScreen: View {
                     numberCell(MoneyText.quantity(row.amounts.quantity, strings: strings)).help(row.amounts.quantity)
                 }
                 DetailFactRow(label: strings.investment("cost")) { moneyCell(row.amounts.totalCost) }
-                DetailFactRow(label: strings.investment("marketValue")) { moneyCell(row.amounts.currentValue) }
                 DetailFactRow(label: strings.investment("gain")) { signedMoneyCell(row.amounts.unrealizedGain) }
                 if row.amounts.valueMissingReason != nil {
                     StatusBadge(label: strings.investment(row.priceEvidence == nil ? "noQuote" : "valueUnavailable"),
@@ -741,15 +745,23 @@ struct InvestmentsScreen: View {
             ForEach(row.holdings) { holding in
                 SectionPanel {
                     VStack(alignment: .leading, spacing: 9) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        HStack(alignment: .center, spacing: 8) {
+                            let accountRecord = options?.accounts.first { $0.id == holding.accountId }
+                            if let accountRecord {
+                                EntityIcon(artwork: DirectoryIcons.accountArtwork(accountRecord), size: 22)
+                            }
                             Button {
                                 openAccount(holding.accountId)
                             } label: {
-                                Text(options?.disambiguatedAccount(holding.accountId, fallback: holding.accountName) ?? holding.accountName)
-                                    .multilineTextAlignment(.leading)
-                                    .fixedSize(horizontal: false, vertical: true)
+                                HStack(spacing: 4) {
+                                    Text(options?.disambiguatedAccount(holding.accountId, fallback: holding.accountName) ?? holding.accountName)
+                                        .fontWeight(.medium)
+                                        .multilineTextAlignment(.leading)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.secondary)
+                                }
                             }
-                            .buttonStyle(.link)
+                            .buttonStyle(.plain)
                             .accessibilityIdentifier("investment-account-" + holding.accountId)
                             Spacer(minLength: 0)
                             if detail.instrument.managedProductId == nil && detail.instrument.archivedAt == nil,
@@ -772,7 +784,9 @@ struct InvestmentsScreen: View {
                         DetailFactRow(label: strings.investment("quantity")) {
                             numberCell(MoneyText.quantity(holding.amounts.quantity, strings: strings)).help(holding.amounts.quantity)
                         }
+                        DetailFactRow(label: strings.investment("cost")) { moneyCell(holding.amounts.totalCost) }
                         DetailFactRow(label: strings.investment("marketValue")) { moneyCell(holding.amounts.currentValue) }
+                        DetailFactRow(label: strings.investment("gain")) { signedMoneyCell(holding.amounts.unrealizedGain) }
                     }
                 }
             }
@@ -793,18 +807,20 @@ struct InvestmentsScreen: View {
                                            period: $navigation.performancePeriod, strings: strings)
                     .id(detail.instrument.id)
             }
-            DisclosureGroup(strings.investment("performance.raw"), isExpanded: $rawPricesOpen) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 14) {
-                        latestQuote(detail).frame(minWidth: 300, maxWidth: MainPageLayout.factsWidth)
-                        quoteHistory(detail).frame(minWidth: 300)
+            SectionPanel {
+                DisclosureGroup(strings.investment("performance.raw"), isExpanded: $rawPricesOpen) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: 14) {
+                            latestQuote(detail).frame(minWidth: 300, maxWidth: MainPageLayout.factsWidth)
+                            quoteHistory(detail).frame(minWidth: 300)
+                        }
+                        VStack(alignment: .leading, spacing: 14) {
+                            latestQuote(detail)
+                            quoteHistory(detail)
+                        }
                     }
-                    VStack(alignment: .leading, spacing: 14) {
-                        latestQuote(detail)
-                        quoteHistory(detail)
-                    }
+                    .padding(.top, 8)
                 }
-                .padding(.top, 8)
             }
         }
     }
@@ -865,9 +881,14 @@ struct InvestmentsScreen: View {
     private func related(_ instrumentID: String) -> some View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 11) {
-                Button(strings.investment("openLedger")) { openLedger(instrumentID, nil) }
-                    .buttonStyle(.link)
-                    .accessibilityIdentifier("investment-open-ledger")
+                HStack(alignment: .firstTextBaseline) {
+                    Text(strings.text(.ledgerActivity)).font(.headline).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button(strings.investment("openLedger")) { openLedger(instrumentID, nil) }
+                        .buttonStyle(.link)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("investment-open-ledger")
+                }
                 if activityFailed {
                     Text(strings.investment("failed")).foregroundStyle(.secondary)
                     Button(strings.text(.retry)) { activityRevision += 1 }

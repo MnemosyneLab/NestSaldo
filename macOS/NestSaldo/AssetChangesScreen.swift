@@ -390,21 +390,30 @@ struct AssetChangesScreen: View {
         return SectionPanel(style: .prominent) {
             VStack(alignment: .leading, spacing: 11) {
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(strings.asset("summary")).font(.headline).accessibilityAddTraits(.isHeader)
-                        Spacer(minLength: 5)
-                        coverage(report.status)
+                    HStack(alignment: .center, spacing: 10) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(strings.asset("summary")).font(.headline).accessibilityAddTraits(.isHeader)
+                            coverage(report.status)
+                        }
+                        Spacer(minLength: 8)
+                        HStack(spacing: 6) { summaryActions(report, query: query, ending: ending) }
+                            .controlSize(.small)
                     }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(strings.asset("summary")).font(.headline).accessibilityAddTraits(.isHeader)
-                        coverage(report.status)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(strings.asset("summary")).font(.headline).accessibilityAddTraits(.isHeader)
+                            Spacer(minLength: 8)
+                            coverage(report.status)
+                        }
+                        HStack(spacing: 6) { summaryActions(report, query: query, ending: ending) }
+                            .controlSize(.small)
                     }
                 }
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: 10) {
                         metric(strings.asset("beginning"), change.beginningValue, subtitle: basis, id: "beginning")
                         metric(strings.asset("ending"), change.endingValue, subtitle: strings.civilDate(ending), id: "ending")
-                        metric(strings.asset("change"), change.change, showsChange: true, id: "change") {
+                        metric(strings.asset("change"), change.change, showsChange: true, prominent: true, id: "change") {
                             changeRateSubtitle(change)
                         }
                     }
@@ -426,11 +435,6 @@ struct AssetChangesScreen: View {
                         .font(.callout).foregroundStyle(.secondary)
                         .accessibilityIdentifier("asset-changes-residual-count")
                 }
-                ViewThatFits(in: .horizontal) {
-                    HStack { summaryActions(report, query: query, ending: ending) }
-                    VStack(alignment: .leading, spacing: 7) { summaryActions(report, query: query, ending: ending) }
-                }
-                .controlSize(.small)
             }
         }
         .id("asset-changes-summary")

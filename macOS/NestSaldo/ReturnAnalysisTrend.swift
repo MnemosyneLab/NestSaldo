@@ -48,12 +48,10 @@ struct ReturnAnalysisTrend: View {
     }
 
     private var modePicker: some View {
-        Picker(strings.performance("trendMetric"), selection: $display) {
-            ForEach(displays, id: \.self) { code in
-                Text(strings.performance("display." + code)).tag(code)
-            }
+        GlassSegmentedPicker(title: strings.performance("trendMetric"), selection: $display,
+                             options: displays, accessibilityID: "return-trend-display") { code in
+            strings.performance("display." + code)
         }
-        .accessibilityIdentifier("return-trend-display")
     }
 
     @ViewBuilder

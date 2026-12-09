@@ -41,6 +41,7 @@ struct InstrumentCatalogView<Actions: View>: View {
     let failed: Bool
     let feedback: String?
     let writeFailed: Bool
+    var dismissFeedback: (() -> Void)? = nil
     @Binding var query: String
     @Binding var showArchived: Bool
     let selectedID: String?
@@ -56,8 +57,19 @@ struct InstrumentCatalogView<Actions: View>: View {
                 VStack(alignment: .leading) { search; archived }
             }
             if let feedback {
-                StatusBadge(label: feedback, symbol: writeFailed ? "exclamationmark.circle" : "checkmark.circle",
-                            tone: writeFailed ? .loss : .success)
+                HStack(spacing: 6) {
+                    StatusBadge(label: feedback, symbol: writeFailed ? "exclamationmark.circle" : "checkmark.circle",
+                                tone: writeFailed ? .loss : .success)
+                    if let dismissFeedback {
+                        Button(action: dismissFeedback) {
+                            Image(systemName: "xmark")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(strings.catalog("catalog.clear"))
+                    }
+                }
             }
             if let catalog {
                 if failed {
@@ -107,43 +119,43 @@ struct InstrumentCatalogView<Actions: View>: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 13) {
                         ForEach(groups) { group in
-                            VStack(alignment: .leading, spacing: 6) {
+                            GroupedSectionCard {
                                 HStack(spacing: 6) {
                                     EntityIcon(artwork: DirectoryIcons.instrumentTypeArtwork(group.id), size: 18)
                                     Text(group.title).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
                                 }
-                                VStack(spacing: 2) {
-                                    AlternatingRows(group.items, isSelected: { $0.id == selectedID }, interactive: true) { item in
-                                        HStack(spacing: 8) {
-                                            Button { open(item.id) } label: {
-                                                HStack(spacing: 10) {
-                                                    EntityIcon(artwork: DirectoryIcons.instrumentArtwork(item.iconKey,
-                                                        type: item.type, id: item.id, usesTypeIcon: item.usesTypeIcon))
-                                                    VStack(alignment: .leading, spacing: 3) {
-                                                        Text(item.displayName).font(.body.weight(.medium))
-                                                        Text([item.symbol, item.quoteCurrency,
-                                                              strings.investmentLabel("quote", item.quoteSource)].compactMap { $0 }
-                                                            .joined(separator: " · "))
-                                                            .font(.caption).foregroundStyle(.secondary)
-                                                        if item.archivedAt != nil {
-                                                            Text(strings.directory("archived")).font(.caption).foregroundStyle(.secondary)
-                                                        }
+                            } content: {
+                                AlternatingRows(group.items, isSelected: { $0.id == selectedID }, interactive: true) { item in
+                                    HStack(spacing: 8) {
+                                        Button { open(item.id) } label: {
+                                            HStack(spacing: 10) {
+                                                EntityIcon(artwork: DirectoryIcons.instrumentArtwork(item.iconKey,
+                                                    type: item.type, id: item.id, usesTypeIcon: item.usesTypeIcon))
+                                                VStack(alignment: .leading, spacing: 3) {
+                                                    Text(item.displayName).font(.body.weight(.medium))
+                                                    Text([item.symbol, item.quoteCurrency,
+                                                          strings.investmentLabel("quote", item.quoteSource)].compactMap { $0 }
+                                                        .joined(separator: " · "))
+                                                        .font(.caption).foregroundStyle(.secondary)
+                                                    if item.archivedAt != nil {
+                                                        Text(strings.directory("archived")).font(.caption).foregroundStyle(.secondary)
                                                     }
-                                                    Spacer(minLength: 0)
-                                                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
                                                 }
-                                                .multilineTextAlignment(.leading)
-                                                .contentShape(Rectangle())
+                                                Spacer(minLength: 0)
+                                                Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
                                             }
-                                            .buttonStyle(.plain)
-                                            .accessibilityAddTraits(selectedID == item.id ? .isSelected : [])
-                                            .help(item.name)
-                                            .accessibilityIdentifier("instrument-catalog-row")
-                                            actions(item)
+                                            .multilineTextAlignment(.leading)
+                                            .contentShape(Rectangle())
                                         }
-                                        .padding(.horizontal, 2)
-                                        .padding(.vertical, 6)
+                                        .buttonStyle(.plain)
+                                        .contextMenu { actions(item) }
+                                        .accessibilityAddTraits(selectedID == item.id ? .isSelected : [])
+                                        .help(item.name)
+                                        .accessibilityIdentifier("instrument-catalog-row")
+                                        actions(item)
                                     }
+                                    .padding(.horizontal, 2)
+                                    .padding(.vertical, 6)
                                 }
                             }
                         }
@@ -196,8 +208,10 @@ struct InstrumentEditor: View {
                 ResponsiveFormRows {
                     VStack(alignment: .leading, spacing: 12) {
                         identityFields
-                        Divider()
-                        instrumentIdentity
+                        if !metal {
+                            Divider()
+                            instrumentIdentity
+                        }
                         Divider()
                         quoteFields
                     }
@@ -302,7 +316,8 @@ struct InstrumentEditor: View {
             Text(strings.investment("instrument.quotes")).font(.headline).accessibilityAddTraits(.isHeader)
             LabeledContent(strings.ledger("entry.currency")) {
                 if instrument != nil {
-                    Text(input.quoteCurrency).help(strings.investment("instrument.currencyFixed"))
+                    CurrencyCodeLabel(code: input.quoteCurrency, locale: strings.locale)
+                        .help(strings.investment("instrument.currencyFixed"))
                 } else {
                     EntitySearchPicker(title: strings.ledger("entry.currency"), options: options.currencies.map {
                         EntitySearchOption.currency($0, locale: strings.locale)
