@@ -159,6 +159,9 @@ private struct LedgerClockDial: View {
         GeometryReader { geometry in
             let diameter = geometry.size.width
             dial(diameter: diameter)
+                .id(draft.mode)
+                .transition(.opacity)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: draft.mode)
                 .contentShape(Circle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .updating($pointerValue) { gesture, value, _ in
@@ -209,6 +212,7 @@ private struct LedgerClockDial: View {
             ? CGPoint(x: center.x + (mark.x - center.x) * 0.90, y: center.y + (mark.y - center.y) * 0.90)
             : mark
         let indicatorSize: CGFloat = selectsUnlabeledTick ? 9 : 28
+        let isSecond = draft.mode == .second
         let isInnerSelection = draft.mode == .hour && !draft.usesTwelveHourClock && (selection == 0 || selection > 12)
         let ringDiameter = indicatorSize + (isInnerSelection ? -2 : 0)
         return ZStack {
@@ -222,13 +226,32 @@ private struct LedgerClockDial: View {
                 Circle()
                     .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.75)
                     .frame(width: diameter * 0.678, height: diameter * 0.678)
+            } else if isSecond {
+                Circle()
+                    .strokeBorder(Color.secondary.opacity(0.18), style: StrokeStyle(lineWidth: 0.75, dash: [2, 3]))
+                    .frame(width: diameter * 0.70, height: diameter * 0.70)
             }
             bezelTicks(center: center, diameter: diameter)
+            if draft.mode != .hour {
+                Text(label)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(isSecond ? palette.accent : Color.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2.5)
+                    .background(palette.panelSurface.opacity(0.92), in: Capsule())
+                    .overlay {
+                        Capsule()
+                            .strokeBorder(isSecond ? palette.accent.opacity(0.3) : palette.panelBorder, lineWidth: 0.5)
+                    }
+                    .position(x: center.x, y: center.y + diameter * 0.16)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             Path { path in
                 path.move(to: center)
                 path.addLine(to: tip)
             }
-            .stroke(palette.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            .stroke(palette.accent, style: StrokeStyle(lineWidth: isSecond ? 1.4 : 2.1, lineCap: .round))
             if selectsUnlabeledTick {
                 Circle()
                     .fill(palette.accent.opacity(0.20))
@@ -259,7 +282,6 @@ private struct LedgerClockDial: View {
                     .position(position(for: value, diameter: diameter))
             }
         }
-        .animation(reduceMotion || pointerValue != nil ? nil : .easeOut(duration: 0.14), value: draft.mode)
     }
 
     private func bezelTicks(center: CGPoint, diameter: CGFloat) -> some View {
