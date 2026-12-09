@@ -189,6 +189,43 @@ struct SectionPanel<Content: View>: View {
     }
 }
 
+/// Card container with a tinted header band and crisp divider for grouped lists.
+struct GroupedSectionCard<Header: View, Content: View>: View {
+    @Environment(\.themePalette) private var palette
+    @ViewBuilder var header: () -> Header
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        VStack(alignment: .leading, spacing: 0) {
+            header()
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(palette.insetSurface)
+            Rectangle()
+                .fill(palette.panelBorder)
+                .frame(height: palette.increasedContrast ? 1 : 0.5)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                content()
+            }
+            .padding(6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(palette.panelSurface, in: shape)
+        .clipShape(shape)
+        .shadow(color: palette.panelShadow, radius: 5, x: 0, y: 2)
+        .overlay {
+            shape.strokeBorder(palette.increasedContrast ? Color.secondary : palette.panelBorder,
+                               lineWidth: palette.increasedContrast ? 1 : 0.5)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .contain)
+    }
+}
+
 struct StatusBadge: View {
     enum Style { case pill, inline }
 

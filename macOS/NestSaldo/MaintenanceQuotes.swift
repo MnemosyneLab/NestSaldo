@@ -118,23 +118,29 @@ struct MaintenanceQuotes<Intro: View>: View {
             )
             .accessibilityIdentifier("maintenance-market-empty")
         } else if !showsFX {
-            ForEach(groups) { group in
-                Section {
-                    ForEach(group.items.enumerated(), id: \.element.id) { index, instrument in
-                        instrumentRow(instrument, timezone: catalog.timezone)
-                            .alternatingDataRow(index)
-                            .id(MarketTarget.instrument(instrument.id).id)
-                    }
-                } header: {
-                    HStack(spacing: 6) {
-                        EntityIcon(artwork: DirectoryIcons.instrumentTypeArtwork(group.id), size: 20)
-                        Text(group.title).font(.headline)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(groups) { group in
+                    GroupedSectionCard {
+                        HStack(alignment: .center, spacing: 8) {
+                            EntityIcon(artwork: DirectoryIcons.instrumentTypeArtwork(group.id), size: 18)
+                            Text(group.title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Spacer(minLength: 8)
+                            Text(strings.count(group.items.count))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("maintenance-market-group-" + group.id)
+                    } content: {
+                        ForEach(group.items.enumerated(), id: \.element.id) { index, instrument in
+                            instrumentRow(instrument, timezone: catalog.timezone)
+                                .interactiveRow(cornerRadius: 6)
+                                .alternatingDataRow(index)
+                                .id(MarketTarget.instrument(instrument.id).id)
+                        }
+                    }
                 }
             }
         } else {
