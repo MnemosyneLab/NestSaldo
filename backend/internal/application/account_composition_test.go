@@ -147,8 +147,8 @@ func TestAccountCompositionAvailabilityZeroAndInvalid(t *testing.T) {
 	}{
 		{"partial", "partial", []string{"10", ""}, 1, 1},
 		{"all missing", "unavailable", []string{"", ""}, 0, 2},
-		{"zero", "empty", []string{"0", "0"}, 2, 0},
-		{"zero and missing", "empty", []string{"0", ""}, 1, 1},
+		{"zero", "empty", []string{"0", "0"}, 0, 0},
+		{"zero and missing", "unavailable", []string{"0", ""}, 0, 1},
 		{"negative positive total", "invalid", []string{"100", "-1"}, 2, 0},
 		{"negative zero total", "invalid", []string{"1", "-1"}, 2, 0},
 		{"negative total", "invalid", []string{"-1"}, 1, 0},

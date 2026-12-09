@@ -153,7 +153,13 @@ func TestNativeOverviewBreakdownDistinguishesUnavailableZeroAndKnownSubtotal(t *
 		}
 	}
 	assertCoverage(find(decoded.ByInstitution, unavailableID), "0", false, 1)
-	assertCoverage(find(decoded.ByInstitution, zeroID), "0", true, 0)
+	for _, rows := range [][]portfolio.OverviewBreakdownDTO{decoded.ByInstitution, decoded.ByGroup} {
+		for _, row := range rows {
+			if row.Key == zeroID || row.Key == groupID {
+				t.Fatalf("zero-only breakdown included: %+v", row)
+			}
+		}
+	}
 	assertCoverage(find(decoded.ByInstitution, mixedID), "100", true, 1)
 	assertCoverage(find(decoded.ByGroup, "unassigned"), "1100", true, 2)
 	assertCoverage(find(decoded.ByMember, memberID), "1100", true, 2)
@@ -161,7 +167,6 @@ func TestNativeOverviewBreakdownDistinguishesUnavailableZeroAndKnownSubtotal(t *
 	for _, check := range []struct{ actual, expected string }{
 		{find(decoded.ByInstitution, mixedID).IconKey, "bank-logo:standard-chartered"},
 		{find(decoded.ByMember, memberID).IconKey, memberIcon},
-		{find(decoded.ByGroup, groupID).IconKey, "home"},
 		{find(decoded.ByAccountType, "bank_account").IconKey, "bank"},
 	} {
 		if check.actual != check.expected {

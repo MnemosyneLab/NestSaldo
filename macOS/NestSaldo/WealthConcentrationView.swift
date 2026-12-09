@@ -45,8 +45,6 @@ struct WealthConcentrationView: View {
         return ChartPanel(title: copy("title"), subtitle: strings.civilDate(day.date), rows: rows, strings: strings,
                           suppliedSelection: $selected, dataColumns: [shares], headerControls: AnyView(picker)) { _ in
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.history("concentration.basis", MoneyText.format(data.positive, currency: day.currency, strings: strings)))
-                    .font(.caption).foregroundStyle(.secondary)
                 coverage(data)
                 if let branch {
                     HStack {
@@ -141,7 +139,6 @@ struct WealthConcentrationView: View {
         let notes = [
             data.missingCount > 0 ? coverageMessage("missing", count: data.missingCount) : nil,
             data.provisionalCount > 0 ? coverageMessage("provisional", count: data.provisionalCount) : nil,
-            data.zeroCount > 0 ? coverageMessage("zero", count: data.zeroCount) : nil,
             data.negative != "0" ? strings.history("concentration.negative",
                 MoneyText.format(data.negative, currency: day.currency, strings: strings)) : nil,
         ].compactMap { $0 }

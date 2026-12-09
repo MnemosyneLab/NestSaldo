@@ -245,7 +245,7 @@
 "catalog.charts.liabilitiesSubtitle" = "扇形の大きさは残高の絶対値で、詳細には負債の符号を表示します。";
 "catalog.charts.compositionSample" = "内訳サンプル";
 "catalog.charts.crowded" = "資産の分類を展開";
-"catalog.charts.compositionExcluded" = "残高ゼロ %1$@ 件 · 表示可能な残高なし %2$@ 件";
+"catalog.charts.compositionUnplotted" = "表示可能な残高なし %1$@ 件";
 "catalog.charts.noSlices" = "表示できる残高がありません";
 "catalog.charts.mortgage" = "住宅ローン";
 "catalog.charts.creditCard" = "クレジットカード";
@@ -1740,6 +1740,7 @@
 "catalog.returnAnalysis.linkedRatedDays" = "算出できた日次収益率を連結";
 "catalog.returnAnalysis.rateReason.insufficient_rate_coverage" = "収益率を算出できる日が不足しています。";
 "catalog.returnAnalysis.rateReason.valuation_missing" = "価格または為替レートが不足しています。";
+"catalog.returnAnalysis.rateReason.valuation_awaiting_confirmation" = "評価額はありますが、一部の価格または為替レートは確認待ちです。";
 "catalog.returnAnalysis.rateReason.unrated_amount" = "収益額は確認済みです。収益率を算出できる日はありません。";
 "catalog.returnAnalysis.rateReason.no_return_data" = "この日付範囲に収益計算の対象データがありません。";
 "catalog.returnAnalysis.rateReason.nonpositive_capital" = "投下資本がゼロまたはマイナスです。";

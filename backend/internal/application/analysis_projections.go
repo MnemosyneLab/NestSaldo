@@ -1303,8 +1303,6 @@ func foldDisplayAssetLevels(result domain.PeriodAnalysisResult, forced string, g
 	type level struct {
 		a        displayAccumulator
 		currency domain.CurrencyCode
-		strict   decimal.Decimal
-		complete bool
 	}
 	dates := map[string]*level{}
 	lastByPeriod := map[string]string{}
@@ -1320,7 +1318,7 @@ func foldDisplayAssetLevels(result domain.PeriodAnalysisResult, forced string, g
 		}
 		l := dates[date]
 		if l == nil {
-			l = &level{complete: true}
+			l = &level{}
 			dates[date] = l
 		}
 		if metric == TrendAssets && day.DisplayLiability || metric == TrendLiabilities && !day.DisplayLiability {
@@ -1328,7 +1326,7 @@ func foldDisplayAssetLevels(result domain.PeriodAnalysisResult, forced string, g
 		}
 		v := day.DisplayEnding
 		if v == nil {
-			l.complete = false
+			l.a.omitUnknown()
 			continue
 		}
 		l.currency = v.Currency
@@ -1368,20 +1366,15 @@ func foldDisplayAssetLevels(result domain.PeriodAnalysisResult, forced string, g
 			l.a.sum = l.a.sum.Add(value)
 			l.currency = v.KnownSubtotal.Currency
 		}
-		l.complete = l.complete && day.Status == domain.CompletenessOK
-		if strict, ok := trendDayValue(day, metric); ok {
-			l.strict = l.strict.Add(strict.Amount())
-			if l.currency == "" {
-				l.currency = strict.Currency()
-			}
-		}
 	}
 	periods := make([]string, 0, len(lastByPeriod))
 	for p := range lastByPeriod {
 		periods = append(periods, p)
 	}
 	sort.Strings(periods)
-	view := AssetTrendResult{AnalysisAvailability: availability(result, forced), Coverage: result.Coverage, Points: []AssetTrendPoint{}}
+	view := AssetTrendResult{AnalysisAvailability: AnalysisAvailability{ValuationForced: forcedPointer(forced)},
+		Coverage: result.Coverage, Points: make([]AssetTrendPoint, 0, len(periods))}
+	allVerified := len(periods) > 0
 	for _, p := range periods {
 		l := dates[lastByPeriod[p]]
 		if l.currency == "" {
@@ -1397,16 +1390,32 @@ func foldDisplayAssetLevels(result domain.PeriodAnalysisResult, forced string, g
 			return view, err
 		}
 		point := AssetTrendPoint{Period: p, DisplayValuation: &v, AnalysisAvailability: AnalysisAvailability{Available: v.KnownSubtotal != nil, Status: domain.CompletenessPartial, ValuationForced: forcedPointer(forced)}}
-		if l.complete {
+		switch {
+		case !point.Available:
+			point.Status = domain.CompletenessUnavailable
+			point.MissingReason = "no valuation is available for this period"
+		case v.Total != nil && v.Quality.Coverage == domain.CoverageVerified:
 			point.Status = domain.CompletenessOK
-			point.Value = signedPointer(l.strict, l.currency)
+			point.Value = signedPointer(l.a.sum, l.currency)
+		case v.Total != nil:
+			point.MissingReason = "valuation awaiting confirmation"
+		default:
+			point.MissingReason = "one or more valuation inputs are missing"
 		}
-		if v.Quality.Coverage != domain.CoverageVerified {
-			point.MissingReason = "valuation available; return pending"
-		}
+		allVerified = allVerified && point.Status == domain.CompletenessOK
 		view.Available = view.Available || point.Available
 		view.Points = append(view.Points, point)
 		view.Summary = point.Value
+	}
+	switch {
+	case allVerified:
+		view.Status = domain.CompletenessOK
+	case view.Available:
+		view.Status = domain.CompletenessPartial
+		view.MissingReason = "one or more closing valuations are incomplete or awaiting confirmation"
+	default:
+		view.Status = domain.CompletenessUnavailable
+		view.MissingReason = "no closing valuations are available"
 	}
 	// Endpoint change remains the existing strict financial projection.
 	currency := domain.CurrencyCode("")

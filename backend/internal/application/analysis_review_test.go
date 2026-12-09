@@ -143,7 +143,7 @@ func TestReviewF02UnknownAmountsStayNilAndKnownZeroIsKept(t *testing.T) {
 		}
 	})
 
-	t.Run("complete-non-positive-capital", func(t *testing.T) {
+	t.Run("no exposure or activity", func(t *testing.T) {
 		zeroQuery := query
 		zeroQuery.To = "2026-08-01"
 		input := AnalysisInputs{
@@ -156,8 +156,8 @@ func TestReviewF02UnknownAmountsStayNilAndKnownZeroIsKept(t *testing.T) {
 			t.Fatal(err)
 		}
 		daily := result.DailyReturns[0]
-		if daily.Amount == nil || !daily.Amount.Amount().IsZero() || daily.Rate != nil || daily.Status != domain.CompletenessOK {
-			t.Fatalf("non-positive capital = %+v, want known zero amount and no rate", daily)
+		if len(result.Days) != 0 || daily.Amount != nil || daily.Rate != nil || daily.ValuationMissing {
+			t.Fatalf("inactive zero balance produced a return or a valuation gap: %+v", daily)
 		}
 	})
 }

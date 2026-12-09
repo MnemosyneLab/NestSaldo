@@ -31,9 +31,7 @@ extension AppLocalization {
     }
 
     func assetClass(_ key: String) -> String {
-        let path = AssetComposition.Path(assetClass: key, institutionId: "", institutionName: "",
-                                         accountId: "", accountName: "", amount: "")
-        return assetLabel("class", key, fallback: text(path.classLabel))
+        return assetLabel("class", key, fallback: text(AssetComposition.classLabel(key)))
     }
 }
 
@@ -409,19 +407,18 @@ struct AssetChangesScreen: View {
                     HStack(alignment: .top, spacing: 10) {
                         metric(strings.asset("beginning"), change.beginningValue, subtitle: basis, id: "beginning")
                         metric(strings.asset("ending"), change.endingValue, subtitle: strings.civilDate(ending), id: "ending")
-                        metric(strings.asset("change"), change.change, showsChange: true, prominent: true, id: "change")
+                        metric(strings.asset("change"), change.change, showsChange: true, id: "change") {
+                            changeRateSubtitle(change)
+                        }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                     VStack(alignment: .leading, spacing: 9) {
                         compactMetric(strings.asset("beginning"), change.beginningValue, subtitle: basis, id: "beginning")
                         compactMetric(strings.asset("ending"), change.endingValue, subtitle: strings.civilDate(ending), id: "ending")
-                        compactMetric(strings.asset("change"), change.change, showsChange: true, id: "change")
+                        compactMetric(strings.asset("change"), change.change, showsChange: true, id: "change") {
+                            changeRateSubtitle(change)
+                        }
                     }
-                }
-                periodRate(change)
-                if let currency = change.change?.currency ?? change.endingValue?.currency ?? change.beginningValue?.currency {
-                    Text(strings.asset("valuedIn", currency))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
                 if report.valuationForced != nil {
                     Label(strings.asset("forcedBase", context.baseCurrency), systemImage: "arrow.left.arrow.right")
@@ -448,20 +445,22 @@ struct AssetChangesScreen: View {
     }
 
     @ViewBuilder
-    private func periodRate(_ change: AssetChangeSnapshot) -> some View {
+    private func changeRateSubtitle(_ change: AssetChangeSnapshot) -> some View {
         let percent = ReturnCalendarValue(amount: nil, amountStatus: .unavailable, ratio: change.changeRate,
                                           ratedDays: 0, totalDays: 0).percentage
         if let percent {
-            LabeledContent(strings.asset("trendChangeRate")) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(strings.asset("trendChangeRate"))
+                    .foregroundStyle(.secondary)
                 Text(MoneyText.percentage(percent, strings: strings))
                     .monospacedDigit()
                     .financialValueTone(MoneyText.changeTone(for: change.changeRate))
             }
-            .font(.callout)
+            .font(.caption)
         } else if let reason = change.changeRateMissingReason, !reason.isEmpty {
-            LabeledContent(strings.asset("trendChangeRate"),
-                           value: strings.assetLabel("rateReason", reason, fallback: strings.text(.unavailable)))
-                .font(.callout)
+            Text(strings.asset("trendChangeRate") + " · " + strings.assetLabel("rateReason", reason, fallback: strings.text(.unavailable)))
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -487,7 +486,13 @@ struct AssetChangesScreen: View {
 
     private func metric(_ label: String, _ amount: Money?, subtitle: String? = nil, showsChange: Bool = false,
                         prominent: Bool = false, id: String) -> some View {
-        SectionPanel(style: .inset) {
+        metric(label, amount, subtitle: subtitle, showsChange: showsChange, prominent: prominent, id: id) { EmptyView() }
+    }
+
+    private func metric<Subtitle: View>(_ label: String, _ amount: Money?, subtitle: String? = nil, showsChange: Bool = false,
+                                        prominent: Bool = false, id: String, @ViewBuilder extraSubtitle: () -> Subtitle) -> some View {
+        let extra = extraSubtitle()
+        return SectionPanel(style: .inset, fillHeight: true) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(label)
                     .font(.caption.weight(.medium))
@@ -501,6 +506,7 @@ struct AssetChangesScreen: View {
                 )
                 .exactAmountHelp(showsChange ? amount : nil)
                 if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+                extra
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -510,7 +516,13 @@ struct AssetChangesScreen: View {
 
     private func compactMetric(_ label: String, _ value: Money?, subtitle: String? = nil,
                                showsChange: Bool = false, id: String) -> some View {
-        LabeledContent {
+        compactMetric(label, value, subtitle: subtitle, showsChange: showsChange, id: id) { EmptyView() }
+    }
+
+    private func compactMetric<Subtitle: View>(_ label: String, _ value: Money?, subtitle: String? = nil,
+                                               showsChange: Bool = false, id: String, @ViewBuilder extraSubtitle: () -> Subtitle) -> some View {
+        let extra = extraSubtitle()
+        return LabeledContent {
             Text(strings.assetAmount(value, signed: showsChange, style: showsChange ? .compact : .full))
                 .font(.headline).monospacedDigit()
                 .financialValueTone(showsChange ? MoneyText.changeTone(value) : nil)
@@ -519,6 +531,7 @@ struct AssetChangesScreen: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label)
                 if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+                extra
             }
         }
         .accessibilityIdentifier("asset-changes-total-" + id)
@@ -603,7 +616,7 @@ struct AssetChangesScreen: View {
                     Divider().opacity(0.6)
                     driverTotal(strings.asset("attributedTotal"), amount: attributed, id: "asset-changes-attributed-total")
                 }
-                if let gap = report.attributionGap, MoneyText.direction(of: gap.amount) != 0 {
+                if let gap = report.attributionGap, shouldShowAttributionGap(gap) {
                     VStack(alignment: .leading, spacing: 5) {
                         driverTotal(strings.asset("attributionGap"), amount: gap, id: "asset-changes-unexplained-gap")
                         Text(strings.asset("attributionGapHint"))
@@ -615,6 +628,14 @@ struct AssetChangesScreen: View {
             }
         }
         .id("asset-changes-drivers")
+    }
+
+    private func shouldShowAttributionGap(_ gap: Money) -> Bool {
+        guard let value = Decimal(string: gap.amount) else {
+            return MoneyText.direction(of: gap.amount) != 0
+        }
+        let magnitude = value < 0 ? -value : value
+        return magnitude >= Decimal(string: "0.01")!
     }
 
     private func waterfallSteps(_ report: AssetChangesSummary, groups: [AssetChangeGroup]) -> [AssetWaterfallStep]? {

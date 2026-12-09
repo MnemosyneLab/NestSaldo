@@ -65,6 +65,9 @@ func projectWealthConcentration(rows []HistoricalOverviewRow) (*WealthConcentrat
 		if row.ParentKey == "" || row.Role != string(domain.RoleAsset) || cell == nil || !cell.Included {
 			continue
 		}
+		if cell.Complete && cell.BaseAmount != nil && *cell.BaseAmount == "0" {
+			continue
+		}
 		class := cell.AssetClass
 		if class == "" {
 			class = domain.BucketOtherAsset
@@ -91,8 +94,6 @@ func projectWealthConcentration(rows []HistoricalOverviewRow) (*WealthConcentrat
 				positive = positive.Add(amount)
 			case -1:
 				negative = negative.Add(amount)
-			case 0:
-				result.ZeroCount++
 			}
 		}
 		assetID := row.Key

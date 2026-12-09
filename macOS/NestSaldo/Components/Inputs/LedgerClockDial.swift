@@ -13,6 +13,7 @@ struct LedgerClockDialEditor: View {
     @State private var draft: LedgerClockDialDraft
     @FocusState private var dialFocused: Bool
     @Environment(\.themePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(title: String, time: Binding<LedgerLocalTime>, strings: AppLocalization,
          accessibilityID: String, focusOnAppear: Bool = false, onSecondEdit: (() -> Void)? = nil,
@@ -31,15 +32,29 @@ struct LedgerClockDialEditor: View {
     private var isTwelveHour: Bool { draft.usesTwelveHourClock }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                HStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 8) {
+                HStack(spacing: 2) {
                     ForEach(LedgerClockPart.allCases, id: \.self) { part in
-                        if part != .hour { Text(":").accessibilityHidden(true) }
+                        if part != .hour {
+                            Text(":")
+                                .foregroundStyle(.secondary)
+                                .baselineOffset(1)
+                                .accessibilityHidden(true)
+                        }
                         heading(for: part)
                     }
                 }
-                .font(.title.monospacedDigit().weight(.semibold))
+                .font(.system(size: 24, weight: .semibold, design: .rounded).monospacedDigit())
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .background(palette.insetSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(palette.panelBorder, lineWidth: palette.increasedContrast ? 1 : 0.5)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(title)
                 Spacer(minLength: 8)
@@ -56,7 +71,7 @@ struct LedgerClockDialEditor: View {
             LedgerClockDial(draft: $draft, strings: strings, label: modeLabel(draft.mode),
                             accessibilityID: accessibilityID + "-face", focus: $dialFocused,
                             focusOnAppear: focusOnAppear)
-                .frame(width: 230, height: 230)
+                .frame(width: 236, height: 236)
                 .frame(maxWidth: .infinity)
             Divider()
             HStack {
@@ -70,13 +85,14 @@ struct LedgerClockDialEditor: View {
                     if draft.editedSecond { onSecondEdit?() }
                     close()
                 }
+                .buttonStyle(.borderedProminent)
                 .keyboardShortcut(dialFocused ? nil : .defaultAction)
                 .accessibilityIdentifier(accessibilityID + "-apply")
                 .disabled(time != draft.original)
             }
         }
-        .padding(12)
-        .frame(width: 285)
+        .padding(14)
+        .frame(width: 292)
         .focusSection()
         .onExitCommand(perform: close)
     }
@@ -84,20 +100,22 @@ struct LedgerClockDialEditor: View {
     private func heading(for part: LedgerClockPart) -> some View {
         let value = draft.time.displayValue(for: part, usesTwelveHourClock: isTwelveHour)
         let number = String(format: part == .hour && isTwelveHour ? "%d" : "%02d", value)
+        let selected = draft.mode == part
         return Button {
             draft.mode = part
         } label: {
             Text(number)
-                .padding(.horizontal, 3)
-                .padding(.vertical, 2)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
-        .foregroundStyle(draft.mode == part ? palette.accent : .primary)
-        .background(draft.mode == part ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 5))
+        .foregroundStyle(selected ? palette.accent : .primary)
+        .background(selected ? palette.accent.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: draft.mode)
         .accessibilityLabel(modeLabel(part))
         .accessibilityValue(number)
-        .accessibilityAddTraits(draft.mode == part ? .isSelected : [])
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(accessibilityID + "-mode-" + part.rawValue)
     }
 
@@ -121,6 +139,7 @@ private struct LedgerClockDial: View {
 
     @Environment(\.themePalette) private var palette
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState private var pointerValue: Int?
 
     private var scale: LedgerClockDialScale {
@@ -140,6 +159,9 @@ private struct LedgerClockDial: View {
         GeometryReader { geometry in
             let diameter = geometry.size.width
             dial(diameter: diameter)
+                .id(draft.mode)
+                .transition(.opacity)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: draft.mode)
                 .contentShape(Circle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .updating($pointerValue) { gesture, value, _ in
@@ -187,46 +209,110 @@ private struct LedgerClockDial: View {
         let mark = position(for: selection, diameter: diameter)
         let selectsUnlabeledTick = draft.mode != .hour && selection % 5 != 0
         let tip = selectsUnlabeledTick
-            ? CGPoint(x: center.x + (mark.x - center.x) * 0.87, y: center.y + (mark.y - center.y) * 0.87)
+            ? CGPoint(x: center.x + (mark.x - center.x) * 0.90, y: center.y + (mark.y - center.y) * 0.90)
             : mark
-        let indicatorSize: CGFloat = selectsUnlabeledTick ? 10 : 25
+        let indicatorSize: CGFloat = selectsUnlabeledTick ? 9 : 28
+        let isSecond = draft.mode == .second
+        let isInnerSelection = draft.mode == .hour && !draft.usesTwelveHourClock && (selection == 0 || selection > 12)
+        let ringDiameter = indicatorSize + (isInnerSelection ? -2 : 0)
         return ZStack {
-            Circle().fill(reduceTransparency ? Color(nsColor: .controlBackgroundColor) : Color.primary.opacity(0.06))
-            Circle().strokeBorder(focus.wrappedValue ? palette.accent : .primary.opacity(0.15),
-                                  lineWidth: focus.wrappedValue ? 2 : 1)
+            Circle()
+                .fill(reduceTransparency ? Color(nsColor: .controlBackgroundColor) : palette.insetSurface)
+                .shadow(color: palette.panelShadow.opacity(0.6), radius: 6, x: 0, y: 2)
+            Circle()
+                .strokeBorder(focus.wrappedValue ? palette.accent : palette.panelBorder,
+                              lineWidth: focus.wrappedValue ? 1.75 : (palette.increasedContrast ? 1 : 0.75))
+            if draft.mode == .hour && !draft.usesTwelveHourClock {
+                Circle()
+                    .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.75)
+                    .frame(width: diameter * 0.678, height: diameter * 0.678)
+            } else if isSecond {
+                Circle()
+                    .strokeBorder(Color.secondary.opacity(0.18), style: StrokeStyle(lineWidth: 0.75, dash: [2, 3]))
+                    .frame(width: diameter * 0.70, height: diameter * 0.70)
+            }
+            bezelTicks(center: center, diameter: diameter)
             if draft.mode != .hour {
-                ticks(center: center, diameter: diameter)
+                Text(label)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(isSecond ? palette.accent : Color.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2.5)
+                    .background(palette.panelSurface.opacity(0.92), in: Capsule())
+                    .overlay {
+                        Capsule()
+                            .strokeBorder(isSecond ? palette.accent.opacity(0.3) : palette.panelBorder, lineWidth: 0.5)
+                    }
+                    .position(x: center.x, y: center.y + diameter * 0.16)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
             Path { path in
                 path.move(to: center)
                 path.addLine(to: tip)
             }
-            .stroke(palette.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-            Circle().fill(palette.accent).frame(width: 6, height: 6).position(center)
+            .stroke(palette.accent, style: StrokeStyle(lineWidth: isSecond ? 1.4 : 2.1, lineCap: .round))
+            if selectsUnlabeledTick {
+                Circle()
+                    .fill(palette.accent.opacity(0.20))
+                    .frame(width: 17, height: 17)
+                    .position(tip)
+            }
             Circle()
                 .fill(palette.primaryFill)
-                .frame(width: indicatorSize, height: indicatorSize)
+                .frame(width: ringDiameter, height: ringDiameter)
+                .shadow(color: palette.accent.opacity(0.28), radius: 4, x: 0, y: 1)
                 .position(tip)
+            Circle()
+                .fill(palette.accent)
+                .frame(width: 9, height: 9)
+                .position(center)
+            Circle()
+                .fill(palette.panelSurface)
+                .frame(width: 3.5, height: 3.5)
+                .position(center)
             ForEach(scale.labels, id: \.self) { value in
+                let isInner = draft.mode == .hour && !draft.usesTwelveHourClock && (value == 0 || value > 12)
+                let isSelected = value == selection
                 Text(numberLabel(value))
-                    .font(.system(size: 13, weight: value == selection ? .semibold : .regular).monospacedDigit())
-                    .foregroundStyle(value == selection ? palette.primaryText : Color.primary)
+                    .font(.system(size: isInner ? 11 : 13,
+                                  weight: isSelected ? .bold : (isInner ? .regular : .medium),
+                                  design: .rounded).monospacedDigit())
+                    .foregroundStyle(isSelected ? palette.primaryText : (isInner ? Color.secondary : Color.primary))
                     .position(position(for: value, diameter: diameter))
             }
         }
     }
 
-    private func ticks(center: CGPoint, diameter: CGFloat) -> some View {
-        Path { path in
-            for value in scale.values where value % 5 != 0 {
-                let point = position(for: value, diameter: diameter)
-                let dx = point.x - center.x
-                let dy = point.y - center.y
-                path.move(to: CGPoint(x: center.x + dx * 1.06, y: center.y + dy * 1.06))
-                path.addLine(to: CGPoint(x: center.x + dx * 1.12, y: center.y + dy * 1.12))
+    private func bezelTicks(center: CGPoint, diameter: CGFloat) -> some View {
+        let count = draft.mode == .hour ? 12 : 60
+        let outer = diameter * 0.486
+        let majorInner = diameter * 0.464
+        let minorInner = diameter * 0.474
+        return ZStack {
+            Path { path in
+                for index in 0..<count where draft.mode == .hour || index % 5 == 0 {
+                    let angle = CGFloat(index) * 2 * .pi / CGFloat(count)
+                    let sinA = sin(angle)
+                    let cosA = cos(angle)
+                    path.move(to: CGPoint(x: center.x + majorInner * sinA, y: center.y - majorInner * cosA))
+                    path.addLine(to: CGPoint(x: center.x + outer * sinA, y: center.y - outer * cosA))
+                }
+            }
+            .stroke(Color.secondary.opacity(0.45), style: StrokeStyle(lineWidth: 1.25, lineCap: .round))
+            if draft.mode != .hour {
+                Path { path in
+                    for index in 0..<count where index % 5 != 0 {
+                        let angle = CGFloat(index) * 2 * .pi / CGFloat(count)
+                        let sinA = sin(angle)
+                        let cosA = cos(angle)
+                        path.move(to: CGPoint(x: center.x + minorInner * sinA, y: center.y - minorInner * cosA))
+                        path.addLine(to: CGPoint(x: center.x + outer * sinA, y: center.y - outer * cosA))
+                    }
+                }
+                .stroke(Color.secondary.opacity(0.22), style: StrokeStyle(lineWidth: 0.9, lineCap: .round))
             }
         }
-        .stroke(.secondary, style: StrokeStyle(lineWidth: 1, lineCap: .round))
     }
 
     private func numberLabel(_ value: Int) -> String {

@@ -138,14 +138,15 @@ func fromReturnDayCoverage(value application.ReturnDayCoverage) wire.ReturnDayCo
 
 func fromReturnCalendarSummary(value application.ReturnCalendarSummary) wire.ReturnCalendarSummaryDTO {
 	return wire.ReturnCalendarSummaryDTO{
-		ReturnDayCoverageDTO:   fromReturnDayCoverage(value.ReturnDayCoverage),
-		BeginningInvestedValue: wire.FromSignedMoneyPtr(value.BeginningInvestedValue),
-		EndingInvestedValue:    wire.FromSignedMoneyPtr(value.EndingInvestedValue),
-		ReturnAmount:           wire.FromSignedMoneyPtr(value.ReturnAmount),
-		AmountStatus:           value.AmountStatus,
-		ReturnRate:             decimalStringPtr(value.ReturnRate),
-		RatedDays:              value.Coverage.RatedDays,
-		TotalDays:              value.Coverage.TotalDays,
+		ReturnDayCoverageDTO:         fromReturnDayCoverage(value.ReturnDayCoverage),
+		BeginningInvestedValue:       wire.FromSignedMoneyPtr(value.BeginningInvestedValue),
+		EndingInvestedValue:          wire.FromSignedMoneyPtr(value.EndingInvestedValue),
+		EstimatedEndingInvestedValue: wire.FromSignedMoneyPtr(value.EstimatedEndingInvestedValue),
+		ReturnAmount:                 wire.FromSignedMoneyPtr(value.ReturnAmount),
+		AmountStatus:                 value.AmountStatus,
+		ReturnRate:                   decimalStringPtr(value.ReturnRate),
+		RatedDays:                    value.Coverage.RatedDays,
+		TotalDays:                    value.Coverage.TotalDays,
 	}
 }
 

@@ -57,7 +57,8 @@ func TestAccountDisplayArchivedInstrumentRefreshTargets(t *testing.T) {
 					instrumentSkipped = target.skip && target.skipCode == domain.ErrUnavailable
 				}
 			}
-			if !reflect.DeepEqual(keys, test.wantFX) || !instrumentSkipped {
+			wantSkipped := test.quantity != "0" && !test.archivedAccount && !test.archivedHolding
+			if !reflect.DeepEqual(keys, test.wantFX) || instrumentSkipped != wantSkipped {
 				t.Fatalf("FX=%v want=%v archived price skipped=%v", keys, test.wantFX, instrumentSkipped)
 			}
 		})

@@ -181,9 +181,8 @@ struct CategoryDonutChart: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 10)
             }
-            if plot.zeroCount > 0 || plot.unplottedCount > 0 {
-                Text(strings.catalog("catalog.charts.compositionExcluded",
-                                     strings.count(plot.zeroCount), strings.count(plot.unplottedCount)))
+            if plot.unplottedCount > 0 {
+                Text(strings.catalog("catalog.charts.compositionUnplotted", strings.count(plot.unplottedCount)))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

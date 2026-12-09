@@ -390,8 +390,6 @@ func refreshTargetsForSnapshot(snapshot domain.PortfolioSnapshot) []refreshTarge
 	targetsByKey := make(map[string]refreshTarget, len(snapshot.Instruments))
 	for _, instrument := range snapshot.Instruments {
 		instruments[instrument.ID] = instrument
-		target := instrumentRefreshTarget(instrument)
-		targetsByKey[target.key] = target
 	}
 	requiredFX := make(map[string]refreshTarget)
 	addRequiredFXPair := func(currency, target domain.CurrencyCode) {
@@ -422,16 +420,15 @@ func refreshTargetsForSnapshot(snapshot domain.PortfolioSnapshot) []refreshTarge
 		addRequiredFX(account.DefaultCurrency)
 	}
 	for _, record := range snapshot.Accounts {
-		if record.Account.ArchivedAt != nil || record.LatestValue == nil {
+		if record.Account.ArchivedAt != nil || record.LatestValue == nil || record.LatestValue.Amount.IsZero() {
 			continue
 		}
 		addRequiredFX(record.LatestValue.Amount.Currency())
-		if !record.LatestValue.Amount.IsZero() {
-			addAccountDisplayFX(record.Account, record.LatestValue.Amount.Currency())
-		}
+		addAccountDisplayFX(record.Account, record.LatestValue.Amount.Currency())
 	}
+	active := make(map[domain.InstrumentID]bool)
 	for _, holding := range snapshot.Holdings {
-		if holding.ArchivedAt != nil {
+		if holding.ArchivedAt != nil || holding.Quantity.IsZero() {
 			continue
 		}
 		account, ok := accounts[holding.AccountID]
@@ -442,24 +439,23 @@ func refreshTargetsForSnapshot(snapshot domain.PortfolioSnapshot) []refreshTarge
 		// Archived instruments retain active nonzero holdings and their stored
 		// prices. Their FX dependencies remain required; instrumentRefreshTarget
 		// still independently skips archived instrument-price requests.
-		if ok && (instrument.ArchivedAt == nil || !holding.Quantity.IsZero()) {
+		if ok {
+			active[instrument.ID] = true
+			target := instrumentRefreshTarget(instrument)
+			targetsByKey[target.key] = target
 			addRequiredFX(instrument.QuoteCurrency)
-			if !holding.Quantity.IsZero() {
-				addAccountDisplayFX(account.Account, instrument.QuoteCurrency)
-			}
+			addAccountDisplayFX(account.Account, instrument.QuoteCurrency)
 		}
 	}
 	for _, cash := range snapshot.CashValues {
 		account, ok := accounts[cash.AccountID]
-		if ok && account.Account.ArchivedAt == nil && account.Account.TrackingMode == domain.TrackingHoldings {
+		if ok && account.Account.ArchivedAt == nil && account.Account.TrackingMode == domain.TrackingHoldings && !cash.Amount.IsZero() {
 			addRequiredFX(cash.Amount.Currency())
-			if !cash.Amount.IsZero() {
-				addAccountDisplayFX(account.Account, cash.Amount.Currency())
-			}
+			addAccountDisplayFX(account.Account, cash.Amount.Currency())
 		}
 	}
 	for _, instrument := range snapshot.Instruments {
-		if instrument.ArchivedAt != nil || !instrument.UsesMetalConversion() || instrument.QuoteSource != domain.QuoteSourceProvider || instrument.QuoteCurrency == "USD" {
+		if !active[instrument.ID] || instrument.ArchivedAt != nil || !instrument.UsesMetalConversion() || instrument.QuoteSource != domain.QuoteSourceProvider || instrument.QuoteCurrency == "USD" {
 			continue
 		}
 		a, b, err := domain.NormalizeFXPair("USD", instrument.QuoteCurrency)

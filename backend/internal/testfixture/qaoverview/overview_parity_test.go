@@ -42,7 +42,7 @@ func TestOverviewRemediationParity(t *testing.T) {
 		if value.Complete || value.Currency != "CNY" || value.AccountCount != 5 ||
 			value.Assets != assets || value.Liabilities != "5" || value.NetWorth != subtotal ||
 			net.Total != nil || net.KnownSubtotal == nil || net.KnownSubtotal.Amount != subtotal ||
-			len(value.MissingInputs) != missing || value.AssetComposition.ZeroCount != 1 || value.AssetComposition.MissingCount != missing {
+			len(value.MissingInputs) != missing || value.AssetComposition.ZeroCount != 0 || value.AssetComposition.MissingCount != missing {
 			t.Fatalf("incorrect known subtotal or completeness: %+v", value)
 		}
 	}
@@ -90,7 +90,7 @@ func TestOverviewRemediationParity(t *testing.T) {
 	total := after.DisplayValuation.NetWorth.Total
 	if !after.Complete || total == nil || total.Amount != "284.5936" ||
 		after.Assets != "289.5936" || after.Liabilities != "5" || len(after.MissingInputs) != 0 ||
-		after.AssetComposition.ZeroCount != 1 || after.AssetComposition.MissingCount != 0 {
+		after.AssetComposition.ZeroCount != 0 || after.AssetComposition.MissingCount != 0 {
 		t.Fatalf("manual repairs did not produce exact totals: %+v", after)
 	}
 	rebuilt, err := app.RebuildHistoricalSnapshots(ctx, "2026-11-19", "2026-11-30")

@@ -89,6 +89,15 @@ func TestAnalysisAccountBeforeCreationIsNotMissing(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if tc.name == "new zero account" {
+				if len(result.Days) != 0 {
+					t.Fatalf("inactive zero account included: %+v", result.Days)
+				}
+				return
+			}
+			if len(result.Days) != 1 {
+				t.Fatalf("active or unknown account omitted: %+v", result.Days)
+			}
 			if got := result.Days[0].Status == domain.CompletenessOK; got != tc.complete {
 				t.Fatalf("complete=%v want %v: %+v", got, tc.complete, result.Days[0])
 			}

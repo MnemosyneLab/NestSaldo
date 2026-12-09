@@ -60,7 +60,7 @@ for scenario in ("complete", "partial", "empty"):
         assert [path["amount"] for path in composition["paths"]] == ["60", "40", "20"]
         assert len({path["accountId"] for path in composition["paths"]}) == 2
         assert all(path["accountName"] == "Savings" for path in composition["paths"])
-        assert composition["zeroCount"] == 1
+        assert composition["zeroCount"] == 0
         assert actual["fxReferenceDates"]["newest"] < actual["priceReferenceDates"]["newest"] < actual["valuationReadDate"]
         if scenario == "partial":
             assert not actual["complete"] and composition["missingCount"] == 2
@@ -81,7 +81,7 @@ for scenario in ("complete", "partial", "empty"):
         assert scope["missingCount"] == (1 if scenario == "partial" else 0)
         concentration = history["left"]["assetConcentration"]
         assert history["left"]["date"] == final and history["right"]["date"] == previous
-        assert concentration["positive"] == "120" and concentration["zeroCount"] == 1
+        assert concentration["positive"] == "120" and concentration["zeroCount"] == 0
         assert sum(Decimal(asset["amount"]) for asset in concentration["assets"]) == 120
         assert concentration["missingCount"] == (2 if scenario == "partial" else 0)
         assert structure["currency"] == "CNY" and [point["date"] for point in structure["points"]] == [previous, final]

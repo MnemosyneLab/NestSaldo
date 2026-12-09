@@ -408,6 +408,8 @@ func TestScanMarketDataHealthReportsTypeAndMarketCoveragePrecisely(t *testing.T)
 	}
 
 	addSyncHoldings(t, service, etf, crypto, gold, unknown)
+	now := service.clock().AddDate(0, 0, 2)
+	service.setClock(func() time.Time { return now })
 	report, err := service.ScanMarketDataHealth(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -445,7 +447,7 @@ func TestScanMarketDataHealthVerifiesYahooCryptoRepairClearsGap(t *testing.T) {
 	cryptoInner := &syncFakeProvider{key: YahooFinanceProviderKey, history: func(_ context.Context, identity InstrumentMarketIdentity, rng DateRange, _ int) (MappingOutcome[InstrumentDailyObservation], error) {
 		out := mappedYahooClose("2026-09-04", "415.20")
 		if identity.InstrumentType == string(domain.InstrumentCrypto) || identity.ProviderSymbol == "BTC-USD" {
-			out = mappedYahooCryptoBar("2026-09-04", "64000")
+			out = mappedYahooCryptoBar("2026-09-10", "64000")
 		}
 		out.Batch.VerifiedRanges = []DateRange{rng}
 		return out, nil
@@ -459,6 +461,8 @@ func TestScanMarketDataHealthVerifiesYahooCryptoRepairClearsGap(t *testing.T) {
 		t.Fatal(err)
 	}
 	addSyncHoldings(t, service, crypto)
+	now := service.clock().AddDate(0, 0, 2)
+	service.setClock(func() time.Time { return now })
 	before, err := service.ScanMarketDataHealth(ctx)
 	if err != nil {
 		t.Fatal(err)

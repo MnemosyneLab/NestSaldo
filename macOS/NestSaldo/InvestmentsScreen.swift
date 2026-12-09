@@ -512,7 +512,7 @@ struct InvestmentsScreen: View {
                 .width(min: widths[2], ideal: widths[2])
             TableColumn(strings.investment("marketValue")) { row in moneyCell(row.amounts.currentValue) }
                 .width(min: widths[3], ideal: widths[3])
-            TableColumn(strings.investment("gain")) { row in signedMoneyCell(row.amounts.unrealizedGain) }
+            TableColumn(strings.investment("gain")) { row in signedMoneyCell(row.amounts.unrealizedGain, style: .compact) }
                 .width(min: widths[4], ideal: widths[4])
             TableColumn(strings.investment("weight")) { row in numberCell(weight(row)) }
                 .width(min: widths[5], ideal: widths[5])
@@ -553,9 +553,10 @@ struct InvestmentsScreen: View {
                             .help(row.amounts.quantity)
                             .foregroundStyle(.secondary)
                         if let gain = row.amounts.unrealizedGain {
-                            Text(gain.display(strings, signed: true))
+                            Text(gain.display(strings, style: .compact, signed: true))
                                 .monospacedDigit()
                                 .financialValueTone(MoneyText.changeTone(gain))
+                                .exactAmountHelp(gain)
                         }
                     }
                     .font(.caption)
@@ -599,8 +600,12 @@ struct InvestmentsScreen: View {
             .accessibilityLabel(value?.display(strings) ?? strings.text(.unavailable))
     }
 
-    private func signedMoneyCell(_ value: Money?) -> some View {
-        numberCell(value?.display(strings, signed: true) ?? strings.text(.notAvailableMark))
+    private func signedMoneyCell(_ value: Money?, style: MoneyText.Style = .full) -> some View {
+        let formatted = value?.display(strings, style: style, signed: true) ?? strings.text(.notAvailableMark)
+        return Text(formatted)
+            .monospacedDigit()
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .help(style == .compact ? (value?.exactDescription ?? formatted) : formatted)
             .financialValueTone(MoneyText.changeTone(value))
             .accessibilityLabel(value?.display(strings, signed: true) ?? strings.text(.unavailable))
     }

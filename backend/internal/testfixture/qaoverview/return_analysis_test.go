@@ -83,9 +83,8 @@ func TestNativeReturnReference(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !day.Available || !isMoney(day.ReturnAmount, "0", "USD") || day.AmountStatus != "complete" ||
-			day.ReturnRate != nil || day.RatedDays != 0 || day.TotalDays != 1 || len(day.Issues) != 0 {
-			t.Fatalf("known zero with no invested capital: %+v", day)
+		if day.Available || day.ReturnAmount != nil || day.ReturnRate != nil || day.RatedDays != 0 || day.TotalDays != 1 || len(day.Contributors) != 0 {
+			t.Fatalf("zero-only account should have no return: %+v", day)
 		}
 	})
 
@@ -96,10 +95,11 @@ func TestNativeReturnReference(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if result.Status != "partial" || result.Rate != nil || !isMoney(result.Amount, "3", "CNY") ||
-			result.RatedDays != 0 || result.TotalDays != 2 || result.MissingValuationDays != 1 ||
-			len(result.Points) != 2 || result.Points[1].Rate != nil || !result.Points[1].ValuationMissing {
-			t.Fatalf("partial return should preserve its supported amount and nil rate: %+v", result)
+		if result.Status != "partial" || result.Rate == nil || !isMoney(result.Amount, "3", "CNY") ||
+			result.RatedDays != 1 || result.TotalDays != 2 || result.MissingValuationDays != 1 ||
+			len(result.Points) != 2 || result.Points[0].Rate == nil || *result.Rate != *result.Points[0].Rate ||
+			result.Points[1].Rate != nil || !result.Points[1].ValuationMissing {
+			t.Fatalf("partial return should retain the supported day's rate and the later valuation gap: %+v", result)
 		}
 	})
 

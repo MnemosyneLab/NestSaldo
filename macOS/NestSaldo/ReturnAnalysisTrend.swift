@@ -59,13 +59,18 @@ struct ReturnAnalysisTrend: View {
     @ViewBuilder
     private func content(_ result: ReturnAnalysisTrendResult) -> some View {
         let days = result.points ?? []
-        let data = points(days)
         let rate = result.display == "linked_rate"
+        let rows = Dictionary(uniqueKeysWithValues: days.map { ($0.id, chartRow($0, display: result.display)) })
+        let data = days.compactMap { day -> DailyChartPoint? in
+            guard let date = ChartCivilDay.date(day.id), let row = rows[day.id] else { return nil }
+            return DailyChartPoint(date: date, row: row, segment: 0)
+        }
         let title = rate ? strings.performance("dailyRate") : strings.performance("display." + result.display)
         if let bounds = chartBounds, data.contains(where: { $0.row.coordinate != nil }) {
             DailyTrendChart(points: data, dates: bounds, valueTitle: title, accessibilityTitle: title,
                             strings: strings, selection: $selectedDay, accessibilityID: "return-trend-chart",
-                            percentageAxis: rate, amountStyle: .compact)
+                            percentageAxis: rate, connections: DailyChartConnection.make(daily: data, shown: data),
+                            amountStyle: .compact)
             Text(rate ? strings.performance("dailyRateExplanation") :
                 strings.performance("trendMonetaryAxis", result.amount?.currency ?? data.first?.row.amount?.currency ?? ""))
                 .font(.caption).foregroundStyle(.secondary)
@@ -91,20 +96,22 @@ struct ReturnAnalysisTrend: View {
                 LedgerDataTable(rows: days, columns: [
                     .init(strings.text(.chartDate), text: { strings.civilDate($0.date) }),
                     .init(title, numeric: true, cell: { point in
-                        let amount = trendAmount(point)
-                        return .init(rate ? strings.performanceRate(point.rate) : strings.assetAmount(amount, signed: true, style: .compact),
-                                     help: rate ? point.rate : amount?.exactDescription,
-                                     tone: MoneyText.changeTone(for: rate ? point.rate : amount?.amount))
+                        let row = rows[point.id]
+                        let amount = row?.amount
+                        let rateValue = row?.percentage == nil ? nil : point.rate
+                        return .init(rate ? strings.performanceRate(rateValue) : strings.assetAmount(amount, signed: true, style: .compact),
+                                     help: rate ? rateValue : amount?.exactDescription,
+                                     tone: MoneyText.changeTone(for: rate ? rateValue : amount?.amount))
                     }),
-                    .init(strings.catalog("catalog.charts.quality"), text: { quality($0, rate: rate) })
+                    .init(strings.catalog("catalog.charts.quality"), text: { rows[$0.id]?.qualityText(strings) ?? "" })
                 ], selection: $selectedDay, accessibilityID: "return-trend-data",
                    rowIdentifier: { "return-trend-day-" + $0.date })
                 .chartDataCopy(strings) {
                     days.map { point in
-                        [strings.civilDate(point.date), strings.performanceRate(point.rate),
-                         trendAmount(point)?.exactDescription ?? strings.text(.notAvailableMark),
-                         strings.text((point.valuationMissing == true ? ChartValueState.missing :
-                            point.status == "ok" ? .verified : .partial).label)]
+                        let row = rows[point.id]
+                        return [strings.civilDate(point.date), strings.performanceRate(row?.percentage == nil ? nil : point.rate),
+                                row?.amount?.exactDescription ?? strings.text(.notAvailableMark),
+                                row?.qualityText(strings) ?? ""]
                     }
                 }
             }
@@ -129,44 +136,16 @@ struct ReturnAnalysisTrend: View {
         }
     }
 
-    private func trendAmount(_ point: ReturnAnalysisTrendResult.Point) -> Money? {
-        guard point.valuationMissing != true else { return nil }
-        return display == "cumulative_amount" ? point.value : point.amount
-    }
-
-    private func quality(_ point: ReturnAnalysisTrendResult.Point, rate: Bool) -> String {
-        if point.valuationMissing == true { return strings.performance("rateReason.valuation_missing") }
-        if rate && point.rate == nil {
-            return strings.performanceRateReason(point.rateMissingReason, rated: point.ratedDays, total: point.totalDays)
-        }
-        return strings.text((point.status == "ok" ? ChartValueState.verified : .partial).label)
-    }
-
-    private func points(_ values: [ReturnAnalysisTrendResult.Point]) -> [DailyChartPoint] {
-        var segment = 0
-        var previous: Date?
-        return values.compactMap { point in
-            guard let date = ChartCivilDay.date(point.date) else {
-                segment += 1
-                previous = nil
-                return nil
-            }
-            if let previous, ChartCivilDay.calendar.date(byAdding: .day, value: 1, to: previous) != date {
-                segment += 1
-            }
-            previous = date
-            let rate = display == "linked_rate"
-            let usable = point.valuationMissing != true && (rate ? point.rate != nil : point.amount != nil)
-            let value = ReturnCalendarValue(amount: nil, amountStatus: .unavailable, ratio: point.rate,
-                                            ratedDays: point.ratedDays, totalDays: point.totalDays)
-            let state: ChartValueState = !usable ? .missing : point.status == "ok" ? .verified : .provisional
-            let row = FinancialChartRow(id: point.date, label: point.date,
-                                       amount: usable && !rate ? (display == "cumulative_amount" ? point.value : point.amount) : nil,
-                                       state: state, percentage: usable && rate ? value.percentage : nil)
-            let plotted = DailyChartPoint(date: date, row: row, segment: segment)
-            if row.coordinate == nil || state != .verified { segment += 1 }
-            return plotted
-        }
+    private func chartRow(_ point: ReturnAnalysisTrendResult.Point, display: String) -> FinancialChartRow {
+        let rate = display == "linked_rate"
+        let amount = rate ? nil : (display == "cumulative_amount" ? point.value : point.amount)
+        let percentage = rate ? ReturnCalendarValue.percentage(point.rate) : nil
+        let usable = point.valuationMissing != true && (rate ? percentage != nil : point.amount != nil)
+        let state: ChartValueState = !usable ? .missing : point.status == "ok" ? .verified : .partial
+        let reason = point.valuationMissing == true || (rate && point.rate == nil)
+            ? strings.performanceRateReason(point.rateMissingReason, rated: point.ratedDays, total: point.totalDays) : nil
+        return FinancialChartRow(id: point.date, label: point.date, amount: usable ? amount : nil,
+                                 state: state, percentage: usable ? percentage : nil, qualityDescription: reason)
     }
 
     private var chartBounds: ClosedRange<Date>? {

@@ -90,35 +90,28 @@ struct AssetChangesTrendView: View {
     @ViewBuilder private func contents(_ result: AssetChangesTrendResult, timeline: Timeline) -> some View {
         let isLevel = Self.levelMetrics.contains(metric)
         let amountStyle: MoneyText.Style = isLevel ? .full : .compact
-        if let change = result.valueChange {
-            levelSummary(change)
-        } else if metric == "return_rate", let rate = percentage(result.rate) {
-            LabeledContent(strings.asset("trendRate")) {
-                Text(MoneyText.percentage(rate, strings: strings))
-                    .monospacedDigit()
-                    .financialValueTone(MoneyText.changeTone(for: result.rate))
-            }
-        } else if let total = result.summary {
-            LabeledContent(strings.asset("trendPeriodTotal")) { strings.signedChangeAmount(total) }
-        }
 
         AssetSecondaryCoverage(status: result.status, forced: result.valuationForced, strings: strings)
-        if let dateDomain = timeline.domain, !timeline.plot.isEmpty {
-            let currency = timeline.plot.first?.row.amount?.currency
+        if let dateDomain = timeline.domain, timeline.plot.contains(where: { $0.row.coordinate != nil }) {
+            let currency = timeline.plot.lazy.compactMap { $0.row.amount?.currency }.first
             let title = metric == "return_rate" ? strings.asset("trendRateAxis")
                 : [metricName(metric), currency].compactMap { $0 }.joined(separator: " · ")
             Text(title).font(.caption.weight(.medium)).foregroundStyle(.secondary)
             DailyTrendChart(points: timeline.plot, dates: dateDomain, valueTitle: title,
                             accessibilityTitle: title, strings: strings,
                             selection: $selectedPeriod, accessibilityID: "asset-trend-chart",
-                            percentageAxis: metric == "return_rate", groupedDates: granularity != "day", amountStyle: amountStyle)
+                            percentageAxis: metric == "return_rate", groupedDates: granularity != "day",
+                            connections: timeline.connections, amountStyle: amountStyle)
         } else {
             Label(strings.asset("trendNoValues"), systemImage: "chart.xyaxis.line")
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 110)
                 .accessibilityIdentifier("asset-trend-empty")
         }
-        if timeline.plot.contains(where: { $0.row.state == .provisional || $0.row.state == .partial }) {
+        if timeline.plot.contains(where: { $0.row.state == .provisional }) {
+            Label(strings.catalog("catalog.overview.trendProvisionalLinks"), systemImage: "diamond.fill")
+                .font(.caption).foregroundStyle(.secondary)
+        } else if timeline.plot.contains(where: { $0.row.state == .partial }) {
             Label(strings.asset("trendEstimateLegend"), systemImage: "diamond.fill")
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -159,38 +152,6 @@ struct AssetChangesTrendView: View {
             }
             .disclosureIdentifier("asset-trend-data-toggle")
         }
-    }
-
-    private func levelSummary(_ change: AssetChangeSnapshot) -> some View {
-        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
-            GridRow {
-                Text(strings.asset("trendBegin"))
-                Text(strings.assetAmount(change.beginningValue))
-            }
-            GridRow {
-                Text(strings.asset("trendEnd"))
-                Text(strings.assetAmount(change.endingValue))
-            }
-            GridRow {
-                Text(strings.asset("trendChange"))
-                strings.signedChangeAmount(change.change)
-            }
-            if let rate = percentage(change.changeRate) {
-                GridRow {
-                    Text(strings.asset("trendChangeRate"))
-                    Text(MoneyText.percentage(rate, strings: strings))
-                        .financialValueTone(MoneyText.changeTone(for: change.changeRate))
-                }
-            } else if let reason = change.changeRateMissingReason, !reason.isEmpty {
-                GridRow {
-                    Text(strings.asset("trendChangeRate"))
-                    Text(strings.assetLabel("rateReason", reason, fallback: strings.text(.unavailable)))
-                }
-            }
-        }
-        .font(.callout)
-        .monospacedDigit()
-        .accessibilityIdentifier("asset-trend-summary")
     }
 
     private func entryQuality(_ entry: Timeline.Entry) -> String {
@@ -244,6 +205,7 @@ struct AssetChangesTrendView: View {
 
         let entries: [Entry]
         let plot: [DailyChartPoint]
+        let connections: [DailyChartConnection]
         let gaps: Int
         let domain: ClosedRange<Date>?
 
@@ -253,7 +215,7 @@ struct AssetChangesTrendView: View {
             let calendar = ChartCivilDay.calendar
             let dates = LedgerCalendar(timeZone: ChartCivilDay.timeZone)
             guard let from = dates.day(request.query.from), let to = dates.day(request.query.to), from <= to else {
-                entries = []; plot = []; gaps = 0; domain = nil
+                entries = []; plot = []; connections = []; gaps = 0; domain = nil
                 return
             }
             domain = from...(from == to ? to.addingTimeInterval(86_400) : to)
@@ -278,8 +240,6 @@ struct AssetChangesTrendView: View {
             let points = Dictionary((result.points ?? []).map { ($0.period, $0) }, uniquingKeysWith: { first, _ in first })
             var entries: [Entry] = []
             var plot: [DailyChartPoint] = []
-            var gaps = 0
-            var segment = 0
             var boundary = first
             while boundary <= to {
                 let label = dates.label(boundary)
@@ -288,15 +248,14 @@ struct AssetChangesTrendView: View {
                 let row = Self.row(key: key, point: point, metric: request.metric)
                 let date = max(from, boundary)
                 entries.append(Entry(date: date, row: row, point: point))
-                if row.coordinate != nil { plot.append(DailyChartPoint(date: date, row: row, segment: segment)) }
-                else { gaps += 1 }
-                if row.coordinate == nil || row.state != .verified { segment += 1 }
+                plot.append(DailyChartPoint(date: date, row: row, segment: 0))
                 guard let next = calendar.date(byAdding: unit, value: step, to: boundary) else { break }
                 boundary = next
             }
             self.entries = entries
             self.plot = plot
-            self.gaps = gaps
+            connections = DailyChartConnection.make(daily: plot, shown: plot, requiresConsecutiveDays: request.granularity == "day")
+            gaps = plot.filter { $0.row.coordinate == nil }.count
         }
 
         private static func row(key: String, point: AssetChangesTrendResult.Point?, metric: String) -> FinancialChartRow {
@@ -304,17 +263,11 @@ struct AssetChangesTrendView: View {
             guard let point, point.available else { return row }
             let validState: ChartValueState = point.status == "ok" ? .verified : .partial
             if metric == "return_rate" {
-                guard let rate = percentage(point.rate) else { return row }
+                guard let rate = ReturnCalendarValue.percentage(point.rate) else { return row }
                 row.percentage = rate
                 row.state = validState
             } else if let valuation = point.displayValuation {
-                if let total = valuation.total {
-                    let carried = (valuation.quality.carriedCount ?? 0) > 0 || valuation.quality.coverage != "verified"
-                    row = FinancialChartRow(id: key, label: key, amount: point.value ?? total,
-                                            state: carried ? .provisional : validState)
-                } else if let known = valuation.knownSubtotal {
-                    row = FinancialChartRow(id: key, label: key, amount: known, state: .knownSubtotal)
-                }
+                return valuation.chartRow(id: key, exactTotal: point.value)
             } else if let value = point.value {
                 row = FinancialChartRow(id: key, label: key, amount: value, state: validState)
             }
@@ -432,8 +385,7 @@ struct AssetChangesCategoriesView: View {
         }
         if row.key == "cash" { return strings.asset("cash") }
         if let key = row.assetClass, !key.isEmpty {
-            return strings.text(AssetComposition.Path(assetClass: key, institutionId: "", institutionName: "",
-                                                       accountId: "", accountName: "", amount: "").classLabel)
+            return strings.text(AssetComposition.classLabel(key))
         }
         return row.label
     }
@@ -489,8 +441,4 @@ private struct AssetSecondaryCoverage: View {
                 .font(.caption)
         }
     }
-}
-
-private func percentage(_ ratio: String?) -> String? {
-    ReturnCalendarValue(amount: nil, amountStatus: .unavailable, ratio: ratio, ratedDays: 0, totalDays: 0).percentage
 }

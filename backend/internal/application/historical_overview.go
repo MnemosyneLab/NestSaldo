@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"reflect"
+	"slices"
 	"sort"
 	"time"
 
@@ -217,15 +218,28 @@ func (s *Service) HistoricalOverview(ctx context.Context, date, compareTo string
 	if err := ctx.Err(); err != nil {
 		return HistoricalOverviewResult{}, err
 	}
-	result.Categories = historicalCategoryComparisons(result)
-	result.Reconciliation, err = historicalReconciliation(ctx, &batch, result)
-	if err != nil {
-		return HistoricalOverviewResult{}, err
-	}
-	if err := ctx.Err(); err != nil {
+	if err := finishHistoricalOverview(ctx, &batch, &result); err != nil {
 		return HistoricalOverviewResult{}, err
 	}
 	return result, nil
+}
+
+func finishHistoricalOverview(ctx context.Context, batch *domain.HistoricalSnapshotBatch, result *HistoricalOverviewResult) error {
+	reconciliation, err := historicalReconciliation(ctx, batch, *result)
+	if err != nil {
+		return err
+	}
+	result.Rows = visibleHistoricalOverviewRows(result.Rows, reconciliation)
+	if reconciliation != nil {
+		visible := make(map[string]bool, len(result.Rows))
+		for _, row := range result.Rows {
+			visible[row.Key] = true
+		}
+		reconciliation.Details = slices.DeleteFunc(reconciliation.Details, func(detail HistoricalReconciliationDetail) bool { return !visible[detail.Key] })
+	}
+	result.Reconciliation = reconciliation
+	result.Categories = historicalCategoryComparisons(*result)
+	return ctx.Err()
 }
 
 // historicalOverviewDayCutoff resolves the last instant belonging to a civil
@@ -450,7 +464,7 @@ func (s *Service) historicalOverviewPortfolioWithSelections(ctx context.Context,
 					if included {
 						if a.IsLiability() {
 							debts = debts.Add(amount)
-						} else {
+						} else if !cell.Complete || !amount.IsZero() {
 							assets = assets.Add(amount)
 							classes[cell.AssetClass] = classes[cell.AssetClass].Add(amount)
 							currencies[cell.Currency] = currencies[cell.Currency].Add(amount)
@@ -725,6 +739,35 @@ func alignHistoricalOverview(left, right []HistoricalOverviewRow, comparing bool
 		return a.Name < b.Name || (a.Name == b.Name && a.Key < b.Key)
 	})
 	return rows
+}
+
+func visibleHistoricalOverviewRows(rows []HistoricalOverviewRow, reconciliation *HistoricalReconciliation) []HistoricalOverviewRow {
+	visible := make(map[string]bool)
+	if reconciliation != nil {
+		for _, detail := range reconciliation.Details {
+			if len(detail.Records) > 0 {
+				visible[detail.Key] = true
+			}
+		}
+	}
+	hasValue := func(cell *HistoricalOverviewCell) bool { return cell != nil && !historicalCellHasKnownZero(cell) }
+	for _, row := range rows {
+		if visible[row.Key] || hasValue(row.Left) || hasValue(row.Right) {
+			visible[row.Key] = true
+			visible[row.ParentKey] = true
+		}
+	}
+	result := make([]HistoricalOverviewRow, 0, len(rows))
+	for _, row := range rows {
+		if visible[row.Key] {
+			result = append(result, row)
+		}
+	}
+	return result
+}
+
+func historicalCellHasKnownZero(cell *HistoricalOverviewCell) bool {
+	return cell.Complete && cell.BaseAmount != nil && *cell.BaseAmount == "0" && (cell.NativeAmount == nil || *cell.NativeAmount == "0")
 }
 
 func historicalDifference(left, right *string) *string {

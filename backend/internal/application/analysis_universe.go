@@ -61,6 +61,11 @@ func resolveAnalysisUniverse(input AnalysisInputs, query domain.AnalysisQuery) (
 	}
 
 	componentsByKey := make(map[string]domain.ComponentID)
+	type exposureEvidence struct {
+		nonzeroOrUnknown bool
+		zeroCloses       int
+	}
+	exposureByKey := make(map[string]exposureEvidence)
 	unknownAccountDates := make(map[string]struct{})
 	for _, snapshot := range input.Snapshots {
 		for _, item := range snapshot.Items {
@@ -83,11 +88,39 @@ func resolveAnalysisUniverse(input AnalysisInputs, query domain.AnalysisQuery) (
 			}
 			component := componentIDForItem(item, account)
 			component.AssetClass = itemAssetClass(account, instrument, item)
-			componentsByKey[component.Key()] = component
+			key := component.Key()
+			componentsByKey[key] = component
+			evidence := exposureByKey[key]
+			if !snapshotItemIsKnownZero(item) {
+				evidence.nonzeroOrUnknown = true
+			} else {
+				evidence.zeroCloses++
+			}
+			exposureByKey[key] = evidence
 		}
 	}
 	components := make(domain.Components, 0, len(componentsByKey))
-	for _, component := range componentsByKey {
+	_, _, days, err := analysisDateRange(query.From, query.To)
+	if err != nil {
+		return analysisUniverse{}, err
+	}
+	for key, component := range componentsByKey {
+		evidence := exposureByKey[key]
+		if len(input.Snapshots) == days+1 && !evidence.nonzeroOrUnknown {
+			knownCloses := evidence.zeroCloses
+			if knownCloses < len(input.Snapshots) {
+				// A complete close before the account existed is also known zero.
+				// For an existing account, absent evidence must stay visible.
+				for _, snapshot := range input.Snapshots {
+					if snapshot.Complete && accountAbsentBeforeCreation(accounts[component.AccountID], snapshot.CutoffAt, input) {
+						knownCloses++
+					}
+				}
+			}
+			if knownCloses == len(input.Snapshots) && !componentHasActivityInRange(component, input.Activities, query.From, query.To) {
+				continue
+			}
+		}
 		components = append(components, component)
 	}
 	sort.Slice(components, func(i, j int) bool { return components[i].Key() < components[j].Key() })

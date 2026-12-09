@@ -1382,6 +1382,9 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 			institutionLabels[valuation.Account.InstitutionID.String()] = valuation.InstitutionName
 		}
 		for _, component := range valuation.Components {
+			if knownZeroValuation(component) {
+				continue
+			}
 			var instrument *domain.Instrument
 			if component.InstrumentID != nil {
 				if found, ok := instruments[*component.InstrumentID]; ok {
@@ -1394,12 +1397,14 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 			if classErr != nil {
 				return domain.OverviewResult{}, classErr
 			}
+			provisional := false
 			if !class.MissingInstrument {
 				categories := assetCategories
 				if class.Role.IsLiability() {
 					categories = debtCategories
 				}
-				if err := categories.add(class.Bucket, component, result.ValuationReadDate, location); err != nil {
+				provisional, err = categories.add(class.Bucket, component, result.ValuationReadDate, location)
+				if err != nil {
 					return domain.OverviewResult{}, err
 				}
 			}
@@ -1416,7 +1421,7 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 				return domain.OverviewResult{}, &domain.Error{Code: domain.ErrIntegrity, Field: "amount", Message: "stored valuation amount is invalid"}
 			}
 			if isAsset {
-				composition.add(amount, class.Bucket, valuation.Account, institutionLabels)
+				composition.add(amount, class.Bucket, valuation.Account, institutionLabels, provisional)
 			}
 			if class.MissingInstrument {
 				result.Complete = false
@@ -1433,6 +1438,9 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 			continue
 		}
 		result.Assets = result.Assets.Add(value)
+		if value.IsZero() && valuation.Complete {
+			continue
+		}
 		for _, share := range valuation.Ownership.Shares() {
 			memberAmount := value.Mul(decimal.NewFromInt(int64(share.ShareBPS))).Div(decimal.NewFromInt(domain.TotalOwnershipBPS))
 			member.add(share.MemberID.String(), memberAmount, coverage)

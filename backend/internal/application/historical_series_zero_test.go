@@ -118,9 +118,10 @@ func (f seriesZeroFixture) capture(t *testing.T, from, to string) HistoricalOver
 			if err != nil {
 				t.Fatal(err)
 			}
-			cell := overviewRow(t, zero, f.account.Account.ID.String()+":holding:"+f.holding.ID.String()).Left
-			if cell == nil || cell.Price != nil || cell.FX != nil {
-				t.Fatalf("zero acquired invented valuation evidence: %+v", cell)
+			for _, row := range zero.Rows {
+				if row.HoldingID == f.holding.ID.String() {
+					t.Fatalf("zero holding included in a single close: %+v", row)
+				}
 			}
 		}
 	}
@@ -269,7 +270,7 @@ func TestHistoricalSeriesFirstExposureAfterOriginZero(t *testing.T) {
 			out := f.capture(t, "2026-08-01", "2026-08-02")
 			first, last := out.Points[0], out.Points[1]
 			wantOverviewAmount(t, first.Assets, "0")
-			if first.AssetCoverage.Included != 1 || last.ScopeChanged || last.BasisChanged || !last.ConnectAssets || !last.ConnectNetWorth {
+			if first.AssetCoverage.Included != 0 || last.ScopeChanged || last.BasisChanged || !last.ConnectAssets || !last.ConnectNetWorth {
 				t.Fatalf("origin zero invented an applied source: %+v", out.Points)
 			}
 		})

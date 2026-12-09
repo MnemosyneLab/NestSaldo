@@ -3,42 +3,38 @@ package application
 import (
 	"context"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"slices"
 	"testing"
 	"time"
 )
 
-func TestInstrumentHistoryStartUsesOwnershipAndCorrections(t *testing.T) {
+func TestInstrumentHistoryTracksOnlyExposedCloses(t *testing.T) {
 	t.Parallel()
-	origin := domain.HistoryOrigin{Timezone: "Asia/Singapore", StartedAt: time.Date(2024, 9, 14, 0, 0, 0, 0, time.UTC)}
-	initial := domain.NewInstrumentID()
-	later := domain.NewInstrumentID()
-	reversed := domain.NewInstrumentID()
+	origin := domain.HistoryOrigin{Timezone: "Asia/Singapore", StartedAt: time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)}
+	initial, roundTrip := domain.NewInstrumentID(), domain.NewInstrumentID()
 	qty, _ := domain.ParseQuantity("1")
-	zero, _ := domain.ParseQuantity("0")
-	effect := func(id domain.InstrumentID) []domain.ActivityEffect {
-		return []domain.ActivityEffect{{Target: domain.EffectTargetHoldingQuantity, Direction: domain.EffectAdded, InstrumentID: &id, Quantity: &qty}}
+	at := func(day int, instrument domain.InstrumentID, direction domain.EffectDirection) domain.Activity {
+		return domain.Activity{EffectiveAt: time.Date(2026, 9, day, 2, 0, 0, 0, time.UTC),
+			Effects: []domain.ActivityEffect{{Target: domain.EffectTargetHoldingQuantity, Direction: direction, InstrumentID: &instrument, Quantity: &qty}}}
 	}
-	removedID := domain.NewActivityID()
-	activities := []domain.Activity{
-		{ID: removedID, EffectiveAt: origin.StartedAt.AddDate(0, 1, 0), Effects: effect(reversed)},
-		{ID: domain.NewActivityID(), ReversesActivityID: &removedID, EffectiveAt: origin.StartedAt.AddDate(0, 1, 0)},
-		{ID: domain.NewActivityID(), EffectiveAt: time.Date(2026, 9, 18, 0, 0, 0, 0, time.UTC), Effects: effect(later)},
-		// Another account's backdated purchase determines the shared instrument start.
-		{ID: domain.NewActivityID(), EffectiveAt: time.Date(2026, 6, 1, 20, 0, 0, 0, time.UTC), Effects: effect(later)},
-	}
-	starts, err := instrumentHistoryStartDates(origin, []domain.HistoryOriginComponent{
+	exposure, err := instrumentExposureOnCloses(origin, []domain.HistoryOriginComponent{
 		{Kind: domain.HistoryOriginHoldingQuantity, InstrumentID: &initial, Quantity: &qty},
-		{Kind: domain.HistoryOriginHoldingQuantity, InstrumentID: &later, Quantity: &zero},
-	}, activities)
+	}, []domain.Activity{
+		at(3, initial, domain.EffectRemoved),
+		at(4, roundTrip, domain.EffectAdded),
+		at(4, roundTrip, domain.EffectRemoved),
+		at(7, initial, domain.EffectAdded),
+	}, nil, "2026-09-09")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if starts[initial] != "2024-09-14" || starts[later] != "2026-06-02" || starts[reversed] != "" {
-		t.Fatalf("starts = %+v", starts)
+	want := []DateRange{{Start: "2026-09-01", End: "2026-09-02"}, {Start: "2026-09-07", End: "2026-09-09"}}
+	if !exposure[initial].opening || !slices.Equal(exposure[initial].ranges, want) || len(exposure) != 1 {
+		t.Fatalf("exposure = %+v", exposure)
 	}
 }
 
-func TestUnusedInstrumentStartsSevenDaysBeforeCreation(t *testing.T) {
+func TestUnusedInstrumentHasNoRepairNeed(t *testing.T) {
 	t.Parallel()
 	service, _, _, _ := newSyncFixture(t, &syncFakeProvider{key: YahooFinanceProviderKey}, &syncFakeProvider{key: CoinGeckoProviderKey})
 	instrument, err := service.fixtureCreateInstrument(context.Background(), InstrumentInput{Name: "Unheld", Type: "stock", QuoteCurrency: "USD", QuoteSource: "provider", ProviderKey: YahooFinanceProviderKey, ProviderSymbol: "UNHELD", MarketCode: "US"})
@@ -51,13 +47,9 @@ func TestUnusedInstrumentStartsSevenDaysBeforeCreation(t *testing.T) {
 	}
 	for _, need := range plan.Instruments {
 		if need.InstrumentID == instrument.ID {
-			if need.LatestOnly || len(need.FetchRanges) == 0 || need.FetchRange.Start != "2026-09-03" {
-				t.Fatalf("unused need = %+v", need)
-			}
-			return
+			t.Fatalf("unused instrument needs repair: %+v", need)
 		}
 	}
-	t.Fatal("new instrument target missing")
 }
 
 func TestCoinGeckoHistoryPlanClipsOnlyUnavailableDates(t *testing.T) {
@@ -79,9 +71,9 @@ func TestCoinGeckoHistoryPlanClipsOnlyUnavailableDates(t *testing.T) {
 func TestCoinGeckoHistoryPersistsWithValuationPolicy(t *testing.T) {
 	t.Parallel()
 	cg := &syncFakeProvider{key: CoinGeckoProviderKey, history: func(_ context.Context, identity InstrumentMarketIdentity, rng DateRange, _ int) (MappingOutcome[InstrumentDailyObservation], error) {
-		stamp := time.Date(2026, 9, 8, 0, 0, 0, 0, time.UTC)
+		stamp := time.Date(2026, 9, 10, 0, 0, 0, 0, time.UTC)
 		return MappingOutcome[InstrumentDailyObservation]{Status: MappingMapped, Batch: HistoryBatch[InstrumentDailyObservation]{
-			Observations:   []InstrumentDailyObservation{{MarketDate: "2026-09-08", Value: "60000", Currency: "USD", ValueEffectiveAt: stamp, ProviderTimestamp: stamp, Kind: InstrumentObservationClose, PriceBasis: PriceBasis(domain.CoinGeckoDailyPriceBasis), TimestampBasis: TimestampBasisObservedPublication}},
+			Observations:   []InstrumentDailyObservation{{MarketDate: "2026-09-10", Value: "60000", Currency: "USD", ValueEffectiveAt: stamp, ProviderTimestamp: stamp, Kind: InstrumentObservationClose, PriceBasis: PriceBasis(domain.CoinGeckoDailyPriceBasis), TimestampBasis: TimestampBasisObservedPublication}},
 			VerifiedRanges: []DateRange{rng}, Evidence: ResponseEvidence{Adapter: CoinGeckoProviderKey, SourcePolicy: domain.CoinGeckoDailyPriceBasis},
 		}}, nil
 	}}
@@ -95,6 +87,8 @@ func TestCoinGeckoHistoryPersistsWithValuationPolicy(t *testing.T) {
 		t.Fatalf("identity=%+v", instrument)
 	}
 	addSyncHoldings(t, service, instrument)
+	now := service.clock().AddDate(0, 0, 2)
+	service.setClock(func() time.Time { return now })
 	plan, err := service.PlanHistorySync(ctx, HistorySyncOptions{})
 	if err != nil {
 		t.Fatal(err)

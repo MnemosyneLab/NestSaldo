@@ -33,7 +33,17 @@ func (a *displayAccumulator) reason(r domain.ValuationReason) {
 	}
 	a.quality.Reasons = append(a.quality.Reasons, r)
 }
+
+// Valuation emits canonical amounts. An unavailable or provisional zero is not
+// evidence that the component has no exposure.
+func knownZeroValuation(c domain.ValuationComponent) bool {
+	return c.Available && c.NativeAmount == "0" && c.BaseAmountExact == "0" && len(c.MissingInputs) == 0
+}
+
 func (a *displayAccumulator) add(c domain.ValuationComponent, missing []domain.MissingInputView, target string, current bool) error {
+	if knownZeroValuation(c) && len(missing) == 0 {
+		return nil
+	}
 	a.quality.IncludedCount++
 	available := c.Available && c.BaseAmountExact != ""
 	provisional, carried, stale := false, false, false
@@ -320,7 +330,7 @@ type snapshotDisplayEvidence struct {
 	priceBasis, fxBasis map[string][]string
 	prices, fx          map[string]domain.QuoteEvidenceView
 	liabilities         map[domain.AccountID]bool
-	instruments         map[domain.InstrumentID]domain.InstrumentType
+	instruments         map[domain.InstrumentID]domain.Instrument
 	originPreferences   map[domain.InstrumentID]domain.QuoteSourceKind
 	preferences         map[domain.InstrumentPreferenceObservationID]domain.QuoteSourceKind
 	closures            []domain.InstrumentClosure
@@ -328,7 +338,7 @@ type snapshotDisplayEvidence struct {
 }
 
 func newSnapshotDisplayEvidence(b domain.HistoricalSnapshotBatch, now time.Time, ttl time.Duration) snapshotDisplayEvidence {
-	e := snapshotDisplayEvidence{priceBasis: map[string][]string{}, fxBasis: map[string][]string{}, prices: map[string]domain.QuoteEvidenceView{}, fx: map[string]domain.QuoteEvidenceView{}, liabilities: map[domain.AccountID]bool{}, instruments: map[domain.InstrumentID]domain.InstrumentType{}}
+	e := snapshotDisplayEvidence{priceBasis: map[string][]string{}, fxBasis: map[string][]string{}, prices: map[string]domain.QuoteEvidenceView{}, fx: map[string]domain.QuoteEvidenceView{}, liabilities: map[domain.AccountID]bool{}, instruments: map[domain.InstrumentID]domain.Instrument{}}
 	e.closures = b.Portfolio.InstrumentClosures
 	e.originPreferences = map[domain.InstrumentID]domain.QuoteSourceKind{}
 	for id, source := range b.Portfolio.OriginInstrumentSources {
@@ -345,7 +355,7 @@ func newSnapshotDisplayEvidence(b domain.HistoricalSnapshotBatch, now time.Time,
 		e.preferences[p.ID] = p.SourceKind
 	}
 	for _, i := range b.Portfolio.Instruments {
-		e.instruments[i.ID] = i.Type
+		e.instruments[i.ID] = i
 	}
 	for _, a := range b.Portfolio.Accounts {
 		e.liabilities[a.Account.ID] = a.Account.IsLiability()
@@ -370,8 +380,15 @@ func newSnapshotDisplayEvidence(b domain.HistoricalSnapshotBatch, now time.Time,
 }
 func snapshotDisplayItem(item domain.DailyValuationSnapshotItem, e snapshotDisplayEvidence) (domain.ValuationComponent, []domain.MissingInputView, bool) {
 	c := domain.ValuationComponent{AccountID: item.AccountID, HoldingID: item.HoldingID, InstrumentID: item.InstrumentID, NativeAmount: item.NativeAmount, NativeCurrency: item.NativeCurrency, BaseAmountExact: snapshotItemBaseAmountString(item), Available: snapshotItemBaseAmountString(item) != ""}
+	if snapshotItemIsKnownZero(item) {
+		c.Available, c.BaseAmountExact = true, "0"
+		return c, nil, false
+	}
+	var instrument domain.Instrument
 	if item.InstrumentID != nil {
-		c.InstrumentType = e.instruments[*item.InstrumentID]
+		instrument = e.instruments[*item.InstrumentID]
+		instrument.ID = *item.InstrumentID
+		c.InstrumentType = instrument.Type
 	}
 	hydrated := true
 	if item.QuoteID != nil {
@@ -384,15 +401,8 @@ func snapshotDisplayItem(item domain.DailyValuationSnapshotItem, e snapshotDispl
 			if item.PreferenceObservationID != nil {
 				preference = e.preferences[*item.PreferenceObservationID]
 			}
-			if preference == domain.QuoteSourceManual {
-				v.Freshness = domain.FreshnessManual
-			}
-			if item.InstrumentID != nil {
-				v.ClosedCarry = domain.InstrumentClosedCarry(domain.Instrument{ID: *item.InstrumentID, Type: c.InstrumentType}, v.EffectiveDate, e.marketDate, e.closures)
-				if v.ClosedCarry {
-					v.Freshness = domain.FreshnessFresh
-				}
-			}
+			// The snapshot records the selected closing quote and historical source.
+			v = closingQuoteEvidence(v, instrument, e.marketDate, e.closures, item.InstrumentID != nil, preference == domain.QuoteSourceManual)
 			c.PriceEvidence = &v
 		} else {
 			hydrated = false
@@ -401,10 +411,7 @@ func snapshotDisplayItem(item domain.DailyValuationSnapshotItem, e snapshotDispl
 	if item.FXQuoteID != nil {
 		v, ok := e.fx[*item.FXQuoteID]
 		if ok {
-			v.ClosedCarry = domain.InstrumentClosedCarry(domain.Instrument{Type: domain.InstrumentStock}, v.EffectiveDate, e.marketDate, nil)
-			if v.ClosedCarry {
-				v.Freshness = domain.FreshnessFresh
-			}
+			v = closingQuoteEvidence(v, domain.Instrument{Type: domain.InstrumentStock}, e.marketDate, nil, true, false)
 			c.FXEvidence = &v
 		} else {
 			hydrated = false

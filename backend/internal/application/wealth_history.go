@@ -139,7 +139,7 @@ func (s *Service) CurrentWealthHistory(ctx context.Context) (HistoricalOverviewR
 	}
 	return HistoricalOverviewResult{Timezone: calendar.Timezone, OriginDate: calendar.OriginDate, LastClosedDate: calendar.LastClosedDate,
 		CapturedAt: now.UTC().Format(time.RFC3339Nano), InputGeneration: batch.InputGeneration, ResolverPolicy: domain.MarketDataResolverPolicy,
-		Left: state, Rows: alignHistoricalOverview(rows, nil, false), Categories: []HistoricalCategoryComparison{}}, nil
+		Left: state, Rows: visibleHistoricalOverviewRows(alignHistoricalOverview(rows, nil, false), nil), Categories: []HistoricalCategoryComparison{}}, nil
 }
 
 // ReadWealthHistory reports any stored revisions independently of the replay.

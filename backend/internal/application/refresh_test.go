@@ -445,7 +445,7 @@ func TestRefreshAllRunsRequiredFXBeforeExtraProviderPairs(t *testing.T) {
 
 func TestRefreshSkipsManualTargetsAndStopsAfterRateLimit(t *testing.T) {
 	t.Parallel()
-	_, service, fake, _, instrument := newRefreshFixture(t)
+	_, service, fake, account, instrument := newRefreshFixture(t)
 	ctx := context.Background()
 	if err := service.fixtureSetInstrumentQuoteSource(ctx, instrument.ID, "manual"); err != nil {
 		t.Fatal(err)
@@ -466,6 +466,9 @@ func TestRefreshSkipsManualTargetsAndStopsAfterRateLimit(t *testing.T) {
 	first := instrument
 	second, err := service.fixtureCreateInstrument(ctx, InstrumentInput{Name: "ES3", Type: "stock", QuoteCurrency: "USD", QuoteSource: "provider", ProviderKey: "fake", ProviderSymbol: "ES3"})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.fixtureCreateHolding(ctx, HoldingInput{AccountID: account.Account.ID.String(), InstrumentID: second.ID.String(), Quantity: "1"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := service.fixtureSetInstrumentQuoteSource(ctx, first.ID, "provider"); err != nil {

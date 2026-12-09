@@ -34,9 +34,10 @@ func TestWealthHistoryFirstDayAndBookLocalCutoff(t *testing.T) {
 		t.Fatalf("opening current capture: %+v", current)
 	}
 	wantOverviewAmount(t, current.Left.NetWorth, "0")
-	accountRow := overviewRow(t, current, account.Account.ID.String())
-	if accountRow.AccountID != account.Account.ID.String() || accountRow.Left.Status != "zero" {
-		t.Fatalf("opening zero balance must remain inspectable: %+v", accountRow)
+	for _, row := range current.Rows {
+		if row.AccountID == account.Account.ID.String() {
+			t.Fatalf("opening zero balance included: %+v", row)
+		}
 	}
 
 	for _, change := range []struct{ effectiveAt, amount string }{

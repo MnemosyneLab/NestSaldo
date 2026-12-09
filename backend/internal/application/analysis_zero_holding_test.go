@@ -85,6 +85,12 @@ func TestAnalysisZeroHoldingDoesNotHideMissingValuationsOrTrading(t *testing.T) 
 				t.Fatal(err)
 			}
 			day := analysisFindDay(t, result, domain.ComponentID{AccountID: account.ID, HoldingID: &holdingID, InstrumentID: &instrument.ID, Currency: "CNY"})
+			if scenario == "same-day-trading" {
+				if day.Status != domain.CompletenessOK || day.ValuationMissing || len(day.AttributedEffects) != 2 || day.ReturnAmount == nil || !day.ReturnAmount.Amount().IsZero() {
+					t.Fatalf("round trip lost its transaction evidence: %+v", day)
+				}
+				return
+			}
 			if day.Status == domain.CompletenessOK || day.ReturnRate != nil {
 				t.Fatalf("missing valuation or trading evidence was hidden: %+v", day)
 			}

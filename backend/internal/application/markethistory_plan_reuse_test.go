@@ -232,22 +232,19 @@ func TestHistoryPlanReusePreservesReadErrors(t *testing.T) {
 
 type cancelAfterPlanningReadsRepository struct {
 	Repository
-	cancel          context.CancelFunc
-	instrumentReads int
+	cancel        context.CancelFunc
+	positionReads int
 }
 
-func (r *cancelAfterPlanningReadsRepository) ListInstruments(ctx context.Context, id domain.HouseholdID, archived bool) ([]domain.Instrument, error) {
-	instruments, err := r.Repository.ListInstruments(ctx, id, archived)
+func (r *cancelAfterPlanningReadsRepository) ReadPortfolioSnapshot(ctx context.Context, filter domain.AccountFilter) (domain.PortfolioSnapshot, error) {
+	portfolio, err := r.Repository.ReadPortfolioSnapshot(ctx, filter)
 	if err != nil {
-		return nil, err
+		return domain.PortfolioSnapshot{}, err
 	}
-	r.instrumentReads++
-	if r.instrumentReads == 2 {
-		// Agent dates read instruments first; history starts read them last.
-		// Cancel after that successful read, before initial CPU planning ends.
-		r.cancel()
-	}
-	return instruments, nil
+	r.positionReads++
+	// Cancel after the last successful read, before exposure planning finishes.
+	r.cancel()
+	return portfolio, nil
 }
 
 func TestHistoryPlanCancellationAfterInitialReads(t *testing.T) {
@@ -269,8 +266,8 @@ func TestHistoryPlanCancellationAfterInitialReads(t *testing.T) {
 				} else {
 					got, err = s.PlanHistorySync(ctx, opts)
 				}
-				if wrapped.instrumentReads != 2 || !errors.Is(ctx.Err(), context.Canceled) {
-					t.Fatalf("cancellation did not reach the CPU planning boundary: reads=%d err=%v", wrapped.instrumentReads, ctx.Err())
+				if wrapped.positionReads != 1 || !errors.Is(ctx.Err(), context.Canceled) {
+					t.Fatalf("cancellation did not reach the CPU planning boundary: reads=%d err=%v", wrapped.positionReads, ctx.Err())
 				}
 				if !errors.Is(err, context.Canceled) || !reflect.DeepEqual(got, HistoryRepairPlan{}) {
 					t.Fatalf("cancelled planning returned %+v, %v", got, err)

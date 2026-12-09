@@ -174,11 +174,6 @@ struct WealthHistoryScreen: View {
         let revision: Int
     }
 
-    private struct SeriesQuery: Equatable {
-        let range: WealthHistoryRange?
-        let revision: Int
-    }
-
     private struct Inspection: Identifiable {
         let row: WealthHistoryRow
         let result: WealthHistoryOverview
@@ -186,11 +181,9 @@ struct WealthHistoryScreen: View {
     }
 
     @State private var overviewRead = KeyedRead<WealthHistoryRequest, Int, WealthHistoryOverview>()
-    @State private var seriesRead = KeyedRead<WealthHistoryRange, Int, WealthHistorySeries>()
     @State private var contextError: Error?
     @State private var revision = 0
     @State private var detailRevision = 0
-    @State private var seriesRevision = 0
     @State private var inspection: Inspection?
     @State private var afterInspection: (() -> Void)?
     @State private var editingDate: DateOpening?
@@ -203,22 +196,13 @@ struct WealthHistoryScreen: View {
     }
 
     private var overviewQuery: OverviewQuery { .init(request: navigation.request, revision: detailRevision) }
-    private var seriesQuery: SeriesQuery { .init(range: navigation.range, revision: seriesRevision) }
 
     private var visibleOverview: WealthHistoryOverview? {
         navigation.request.flatMap { overviewRead.retainedValue(for: $0) }
     }
 
-    private var visibleSeries: WealthHistorySeries? {
-        navigation.range.flatMap { seriesRead.retainedValue(for: $0) }
-    }
-
     private var overviewError: (any Error)? {
         navigation.request.flatMap { overviewRead.error(for: $0, revision: detailRevision) }
-    }
-
-    private var seriesError: (any Error)? {
-        navigation.range.flatMap { seriesRead.error(for: $0, revision: seriesRevision) }
     }
 
     var body: some View {
@@ -228,9 +212,6 @@ struct WealthHistoryScreen: View {
                     .task(id: revision) { await loadContext(paths) }
                     .task(id: overviewQuery) {
                         await loadOverview(paths, overviewQuery)
-                    }
-                    .task(id: seriesQuery) {
-                        await loadSeries(paths, seriesQuery)
                     }
                     .onLedgerInvalidation(paths, scope: .reports) { revision += 1 }
                     .onChange(of: navigation.dimension) { navigation.category = nil }
@@ -276,14 +257,13 @@ struct WealthHistoryScreen: View {
                         Text(strings.history("noClosed")).font(.callout).foregroundStyle(.secondary)
                     }
                     summary.id("history-date-controls")
-                    trend(context)
                     if let visibleOverview {
+                        WealthConcentrationView(day: visibleOverview.left, strings: strings)
+                            .id("history-concentration")
                         if let value = visibleOverview.reconciliation, visibleOverview.right?.current == false {
                             reconciliation(value, currency: visibleOverview.left.currency)
                         }
                         composition(visibleOverview)
-                        WealthConcentrationView(day: visibleOverview.left, strings: strings)
-                            .id("history-concentration")
                         accounts(visibleOverview)
                     }
                 } else if contextError == nil {
@@ -395,7 +375,7 @@ struct WealthHistoryScreen: View {
 
     private struct WealthHistoryDatePopover: View {
         @Environment(\.dismiss) private var dismiss
-        @State var selection: Date
+        let selection: Date
         let bounds: ClosedRange<Date>
         let dates: LedgerCalendar
         let strings: AppLocalization
@@ -405,36 +385,25 @@ struct WealthHistoryScreen: View {
         let commit: (Date) -> Void
 
         var body: some View {
-            VStack(alignment: .leading, spacing: 9) {
-                LedgerDateField(title: strings.history(compare ? "compareDate" : "valuationDay"), date: $selection,
-                                bounds: bounds, dates: dates, strings: strings, clock: { today },
-                                accessibilityID: compare ? "history-comparison-picker" : "history-date-picker",
-                                presentation: .inlineCalendar)
-                HStack {
-                    Button(strings.history("firstDay")) { selection = bounds.lowerBound }
-                    Spacer()
-                    if let defaultDay {
-                        Button(strings.history("monthEnd")) { selection = defaultDay }
-                    }
-                    Button(strings.history("latestDay")) { selection = bounds.upperBound }
-                }
-                HStack {
-                    Spacer()
-                    Button(strings.catalog("catalog.cancel"), role: .cancel) { dismiss() }
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityIdentifier("history-date-cancel")
-                    Button(strings.history("done")) {
-                        commit(selection)
-                        dismiss()
-                    }
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("history-date-done")
-                }
+            var actions = [LedgerDateQuickAction(id: "history-date-first", title: strings.history("firstDay"), date: bounds.lowerBound)]
+            if let defaultDay {
+                actions.append(LedgerDateQuickAction(id: "history-date-default", title: strings.history("monthEnd"), date: defaultDay))
             }
-            .frame(width: 285)
-            .padding(14)
-            .environment(\.calendar, dates.calendar)
-            .environment(\.timeZone, dates.calendar.timeZone)
+            actions.append(LedgerDateQuickAction(id: "history-date-latest", title: strings.history("latestDay"), date: bounds.upperBound))
+
+            return LedgerSingleDatePopoverContent(
+                title: strings.history(compare ? "compareDate" : "valuationDay"),
+                selection: selection,
+                dates: dates,
+                strings: strings,
+                referenceDay: today,
+                lowerBound: bounds.lowerBound,
+                upperBound: bounds.upperBound,
+                accessibilityID: compare ? "history-comparison-picker" : "history-date-picker",
+                quickActions: actions,
+                onSelect: commit,
+                onClose: { dismiss() }
+            )
         }
     }
 
@@ -443,10 +412,10 @@ struct WealthHistoryScreen: View {
         if let result = visibleOverview {
             SectionPanel(style: .prominent) {
                 VStack(alignment: .leading, spacing: 12) {
-                    daySummary(result.left, snapshot: result.leftSnapshot, result: result)
+                    daySummary(result.left, result: result)
                     if let comparison = result.right {
                         Divider().opacity(0.6)
-                        daySummary(comparison, snapshot: result.rightSnapshot, result: result)
+                        daySummary(comparison, result: result)
                         if let change = result.change {
                             changes(change, estimated: result.estimatedChange, left: result.left, right: comparison)
                         }
@@ -465,7 +434,7 @@ struct WealthHistoryScreen: View {
         }
     }
 
-    private func daySummary(_ day: WealthHistoryDay, snapshot: WealthHistorySnapshot?, result: WealthHistoryOverview) -> some View {
+    private func daySummary(_ day: WealthHistoryDay, result: WealthHistoryOverview) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline) {
@@ -486,7 +455,6 @@ struct WealthHistoryScreen: View {
                     summaryMetrics(day, large: false)
                 }
             }
-            if let snapshot { snapshotDetails(snapshot, timezone: result.timezone) }
         }
     }
 
@@ -545,91 +513,157 @@ struct WealthHistoryScreen: View {
         }
     }
 
-    @ViewBuilder
-    private func trend(_ context: WealthHistoryContext) -> some View {
-        if let visibleSeries {
-            WealthHistoryTrend(series: visibleSeries, selectedDay: Binding {
-                navigation.day == "current" ? nil : navigation.day
-            } set: { day in
-                if let day { navigation.selectDay(day) }
-            }, strings: strings) {
-                trendRange(context)
-            }
-            .id("history-trend")
-            if let seriesError { failure(seriesError, title: "seriesError") { seriesRevision += 1 } }
-        } else {
-            ChartHeader(title: strings.text(.trend)) { trendRange(context) }
-            if let seriesError {
-                failure(seriesError, title: "seriesError") { seriesRevision += 1 }
-            } else if context.closedDays != nil {
-                ProgressView(strings.history("readingTrend")).frame(maxWidth: .infinity, minHeight: 160)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func trendRange(_ context: WealthHistoryContext) -> some View {
-        if let dates = context.dates, let bounds = calendarBounds(context, dates: dates) {
-            LedgerDateRangePicker(title: strings.history("trendRange"), selection: chartRange(dates), dates: dates,
-                                  referenceDay: bounds.upperBound, strings: strings, accessibilityID: "history-range",
-                                  allowedDays: bounds, rangeHint: strings.history("rangeLimit", strings.count(context.maxSeriesDays)),
-                                  maximumDays: context.maxSeriesDays, glass: true)
-        }
-    }
-
     private func changes(_ change: WealthHistoryTotals, estimated: WealthHistoryTotals?,
                          left: WealthHistoryDay, right: WealthHistoryDay) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(strings.history("difference")).font(.subheadline.weight(.semibold))
-            ForEach(WealthHistoryMetric.allCases) { metric in
-                let strictAmount = metric.amount(in: change)
-                let estimate = estimated.flatMap { metric.amount(in: $0) }
-                LabeledContent(strings.history(metric.titleKey)) {
-                    if let amount = strictAmount ?? estimate {
-                        HStack {
-                            if strictAmount == nil || left.current || right.current ||
-                                isEstimated(metric.coverage(in: left.displayValuation)) ||
-                                isEstimated(metric.coverage(in: right.displayValuation)) {
-                                Text(strings.text(.provisional)).font(.caption).foregroundStyle(.secondary)
-                            }
-                            if metric == .liabilities {
-                                Text(formatted(amount, currency: left.currency)).monospacedDigit()
-                            } else {
-                                ChangeText(value: Money(amount: amount, currency: left.currency), strings: strings)
-                            }
-                        }
-                    } else {
-                        Text(strings.text(.notAvailableMark)).accessibilityLabel(strings.text(.unavailable))
+        let insetShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(strings.history("difference"))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 14) {
+                    ForEach(Array(WealthHistoryMetric.allCases.enumerated()), id: \.element.id) { index, metric in
+                        if index > 0 { Divider().frame(height: 16) }
+                        differenceMetric(metric, change: change, estimated: estimated, left: left, right: right)
                     }
                 }
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(WealthHistoryMetric.allCases) { metric in
+                        differenceMetric(metric, change: change, estimated: estimated, left: left, right: right)
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(palette.insetSurface, in: insetShape)
+            .overlay {
+                insetShape.strokeBorder(palette.increasedContrast ? Color.secondary : palette.panelBorder,
+                                        lineWidth: palette.increasedContrast ? 1 : 0.5)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
         }
         .font(.callout)
         .accessibilityIdentifier("history-comparison-difference")
     }
 
-    private func reconciliation(_ value: WealthHistoryReconciliation, currency: String) -> some View {
-        SectionPanel {
-            DisclosureGroup(strings.history("explanation")) {
-                VStack(alignment: .leading, spacing: 7) {
-                    LabeledContent(strings.history("explained"), value: formatted(value.supported, currency: currency))
-                    LabeledContent(strings.history("unexplained"), value: formatted(value.residual, currency: currency))
-                    VStack(spacing: 2) {
-                        AlternatingRows(value.contributions) { item in
-                            LabeledContent(strings.historyLabel("contribution", item.key, fallback: "otherContribution"),
-                                           value: formatted(item.amount, currency: currency))
-                        }
+    private func differenceMetric(_ metric: WealthHistoryMetric, change: WealthHistoryTotals, estimated: WealthHistoryTotals?,
+                                  left: WealthHistoryDay, right: WealthHistoryDay) -> some View {
+        let strictAmount = metric.amount(in: change)
+        let estimate = estimated.flatMap { metric.amount(in: $0) }
+        return DetailFactRow(label: strings.history(metric.titleKey)) {
+            if let amount = strictAmount ?? estimate {
+                let money = Money(amount: amount, currency: left.currency)
+                HStack(spacing: 4) {
+                    if strictAmount == nil || left.current || right.current ||
+                        isEstimated(metric.coverage(in: left.displayValuation)) ||
+                        isEstimated(metric.coverage(in: right.displayValuation)) {
+                        Text(strings.text(.provisional)).font(.caption).foregroundStyle(.secondary)
                     }
-                    if !value.reasons.isEmpty {
-                        Text(strings.history(value.status == "partial" ? "explanationPartial" : "explanationUnavailable"))
-                            .font(.caption).foregroundStyle(.secondary)
+                    if metric == .liabilities {
+                        Text(formatted(amount, currency: left.currency, style: .compact, signed: true))
+                            .font(.callout.weight(.medium))
+                            .monospacedDigit()
+                            .financialValueTone(MoneyText.changeTone(for: amount))
+                            .exactAmountHelp(money)
+                    } else {
+                        ChangeText(value: money, strings: strings, style: .compact)
+                            .font(.callout.weight(.medium))
+                            .exactAmountHelp(money)
                     }
                 }
-                .padding(.top, 7)
+            } else {
+                Text(strings.text(.notAvailableMark)).accessibilityLabel(strings.text(.unavailable))
             }
-            .disclosureIdentifier("history-difference-explanation")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func reconciliation(_ value: WealthHistoryReconciliation, currency: String) -> some View {
+        let supportedMoney = value.supported.map { Money(amount: $0, currency: currency) }
+        let residualMoney = value.residual.map { Money(amount: $0, currency: currency) }
+        return SectionPanel {
+            VStack(alignment: .leading, spacing: 10) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(strings.history("explanation")).font(.headline).accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 8)
+                        reconciliationSummaryFacts(supported: supportedMoney, residual: residualMoney)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(strings.history("explanation")).font(.headline).accessibilityAddTraits(.isHeader)
+                        reconciliationSummaryFacts(supported: supportedMoney, residual: residualMoney)
+                    }
+                }
+                VStack(spacing: 2) {
+                    AlternatingRows(value.contributions) { item in
+                        let itemMoney = Money(amount: item.amount, currency: currency)
+                        HStack(spacing: 9) {
+                            EntityIcon(artwork: contributionArtwork(item.key), size: 22)
+                            Text(strings.historyLabel("contribution", item.key, fallback: "otherContribution"))
+                                .font(.callout)
+                            Spacer(minLength: 8)
+                            Text(itemMoney.display(strings, style: .compact, signed: true))
+                                .font(.callout.weight(.medium))
+                                .monospacedDigit()
+                                .financialValueTone(MoneyText.changeTone(itemMoney))
+                                .exactAmountHelp(itemMoney)
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 5)
+                    }
+                }
+                if !value.reasons.isEmpty {
+                    Text(strings.history(value.status == "partial" ? "explanationPartial" : "explanationUnavailable"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
         }
         .id("history-explanation")
+        .accessibilityIdentifier("history-difference-explanation")
+    }
+
+    private func reconciliationSummaryFacts(supported: Money?, residual: Money?) -> some View {
+        HStack(spacing: 12) {
+            reconciliationFact(strings.history("explained"), money: supported)
+            reconciliationFact(strings.history("unexplained"), money: residual)
+        }
+        .font(.caption)
+    }
+
+    private func reconciliationFact(_ label: String, money: Money?) -> some View {
+        HStack(spacing: 4) {
+            Text(label).foregroundStyle(.secondary)
+            if let money {
+                Text(money.display(strings, style: .compact, signed: true))
+                    .fontWeight(.medium)
+                    .monospacedDigit()
+                    .financialValueTone(MoneyText.changeTone(money))
+                    .exactAmountHelp(money)
+            } else {
+                Text(strings.text(.notAvailableMark))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func contributionArtwork(_ key: String) -> EntityIcon.Artwork {
+        let symbol: String = switch key {
+        case "income": "arrow.down.left.circle"
+        case "external_flow": "arrow.left.arrow.right.circle"
+        case "spending": "cart"
+        case "dividend_interest": "percent"
+        case "price_change": "chart.line.uptrend.xyaxis"
+        case "fx_impact": "dollarsign.arrow.circlepath"
+        case "fx_conversion_spread": "arrow.triangle.2.circlepath"
+        case "fee": "receipt"
+        case "liability_impact": "creditcard"
+        case "adjustment": "slider.horizontal.3"
+        case "residual": "ellipsis.circle"
+        default: "circle.grid.2x2"
+        }
+        return .symbol(symbol)
     }
 
     private func composition(_ result: WealthHistoryOverview) -> some View {
@@ -655,10 +689,11 @@ struct WealthHistoryScreen: View {
                         let name = categoryName(item.key)
                         let before = categoryValue(item.left, currency: result.left.currency)
                         let after = categoryValue(item.right, currency: result.right?.currency ?? result.left.currency)
-                        let change = item.amountChange.map { strings.history("amountDifference", formatted($0, currency: result.left.currency)) }
+                        let change = item.amountChange.map { strings.history("amountDifference", formatted($0, currency: result.left.currency, style: .compact, signed: true)) }
                         let shares = item.shareChangePp.map { strings.history("percentagePoints", $0) }
                         categoryButton(name: name, key: item.key, role: item.role, detail: strings.history("twoValues", before, after),
-                                       secondary: [change, shares].compactMap { $0 }.joined(separator: " · "))
+                                       secondary: [change, shares].compactMap { $0 }.joined(separator: " · "),
+                                       secondaryTone: item.amountChange.flatMap { MoneyText.changeTone(for: $0) })
                             .padding(.horizontal, 5)
                             .padding(.vertical, 2)
                             .interactiveRow(cornerRadius: 6)
@@ -673,7 +708,7 @@ struct WealthHistoryScreen: View {
                     if allocations.isEmpty { noComposition }
                     AlternatingRows(allocations, interactive: true) { allocation in
                         categoryButton(name: categoryName(allocation.key), key: allocation.key, role: "asset",
-                                       detail: formatted(allocation.amount, currency: day.currency),
+                                       detail: formatted(allocation.amount, currency: day.currency, style: .compact),
                                        secondary: MoneyText.percentage(allocation.share, strings: strings))
                     }
                 }
@@ -686,7 +721,7 @@ struct WealthHistoryScreen: View {
         Text(strings.history("noComposition")).font(.callout).foregroundStyle(.secondary)
     }
 
-    private func categoryButton(name: String, key: String, role: String, detail: String, secondary: String) -> some View {
+    private func categoryButton(name: String, key: String, role: String, detail: String, secondary: String, secondaryTone: ProductTone? = nil) -> some View {
         let filter = WealthHistoryNavigation.Category(dimension: navigation.dimension, role: role, key: key)
         let selected = navigation.category == filter
         let artwork = navigation.dimension == .byClass ? DirectoryIcons.assetClassArtwork(key) : DirectoryIcons.currencyArtwork(key)
@@ -704,7 +739,10 @@ struct WealthHistoryScreen: View {
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(detail).monospacedDigit()
                     if !secondary.isEmpty {
-                        Text(secondary).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        Text(secondary)
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(secondaryTone.map { palette.textTone($0) } ?? .secondary)
                     }
                 }
                 Image(systemName: selected ? "checkmark" : "chevron.right")
@@ -849,9 +887,13 @@ struct WealthHistoryScreen: View {
                     Text(right.map { strings.history("twoValues", left, $0) } ?? left)
                         .monospacedDigit()
                     if let change = row.baseChange ?? row.estimatedBaseChange {
-                        let exact = formatted(change, currency: result.left.currency, liability: liability)
-                        Text(row.baseChange == nil ? strings.history("estimatedDifference", exact) : strings.history("amountDifference", exact))
-                            .foregroundStyle(.secondary).font(.caption).monospacedDigit()
+                        let changeMoney = Money(amount: change, currency: result.left.currency).signedAccountValue(liability: liability)
+                        let compactChange = changeMoney.display(strings, style: .compact, signed: true)
+                        Text(row.baseChange == nil ? strings.history("estimatedDifference", compactChange) : strings.history("amountDifference", compactChange))
+                            .foregroundStyle(MoneyText.changeTone(changeMoney).map { palette.textTone($0) } ?? .secondary)
+                            .font(.caption)
+                            .monospacedDigit()
+                            .exactAmountHelp(changeMoney)
                     }
                 }
             }
@@ -1000,29 +1042,9 @@ struct WealthHistoryScreen: View {
         }
     }
 
-    private func snapshotDetails(_ snapshot: WealthHistorySnapshot, timezone: String) -> some View {
-        DisclosureGroup(strings.history("snapshot")) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(strings.history(snapshot.status == "needs_rebuild" ? "snapshotDirty" : "snapshotReady"))
-                    .foregroundStyle(.secondary)
-                LabeledContent(strings.history("snapshotRevision"), value: strings.count(snapshot.revision))
-                LabeledContent(strings.history("snapshotCalculated"), value: strings.historyTime(snapshot.calculatedAt, timezone: timezone))
-                LabeledContent(strings.history("snapshotMissing"), value: strings.count(snapshot.missingCount))
-                ForEach(WealthHistoryMetric.allCases) { metric in
-                    LabeledContent(strings.history(metric.titleKey), value: formatted(metric.amount(in: snapshot.totals), currency: snapshot.currency))
-                        .monospacedDigit()
-                }
-            }
-            .font(.callout)
-            .padding(.top, 6)
-        }
-        .font(.caption)
-        .disclosureIdentifier("history-stored-snapshot")
-    }
-
-    private func historyAmount(_ strict: String?, valuation: Valuation, currency: String, liability: Bool = false) -> String {
+    private func historyAmount(_ strict: String?, valuation: Valuation, currency: String, liability: Bool = false, style: MoneyText.Style = .full) -> String {
         let amount = valuation.total.map { strict ?? $0.amount } ?? valuation.knownSubtotal?.amount
-        return formatted(amount, currency: currency, liability: liability)
+        return formatted(amount, currency: currency, liability: liability, style: style)
     }
 
     private func qualifier(_ value: Valuation, metric: WealthHistoryMetric) -> String? {
@@ -1033,7 +1055,7 @@ struct WealthHistoryScreen: View {
     }
 
     private func isEstimated(_ value: Valuation) -> Bool {
-        value.quality.coverage != "verified" || (value.quality.carriedCount ?? 0) > 0
+        value.chartState == .provisional
     }
 
     private func coverageBadge(_ value: Valuation, current: Bool) -> some View {
@@ -1055,8 +1077,8 @@ struct WealthHistoryScreen: View {
 
     private func cellValue(_ cell: WealthHistoryCell?, currency: String, liability: Bool) -> String {
         guard let cell else { return strings.history("status.absent") }
-        guard let valuation = cell.displayValuation else { return formatted(cell.baseAmount, currency: currency, liability: liability) }
-        let amount = historyAmount(cell.baseAmount, valuation: valuation, currency: currency, liability: liability)
+        guard let valuation = cell.displayValuation else { return formatted(cell.baseAmount, currency: currency, liability: liability, style: .compact) }
+        let amount = historyAmount(cell.baseAmount, valuation: valuation, currency: currency, liability: liability, style: .compact)
         if let marker = qualifier(valuation, metric: .assets) {
             return strings.history("qualifiedAmount", amount, marker)
         }
@@ -1074,25 +1096,24 @@ struct WealthHistoryScreen: View {
         case "credit_card", "loan", "other_liability":
             return strings.historyLabel("category", key)
         default:
-            return strings.text(AssetComposition.Path(assetClass: key, institutionId: "", institutionName: "",
-                                                      accountId: "", accountName: "", amount: "").classLabel)
+            return strings.text(AssetComposition.classLabel(key))
         }
     }
 
     private func categoryValue(_ value: WealthHistoryCategory.Cell, currency: String) -> String {
         if let amount = value.amount {
-            let valueText = formatted(amount, currency: currency)
+            let valueText = formatted(amount, currency: currency, style: .compact)
             return value.share.map { strings.history("qualifiedAmount", valueText, MoneyText.percentage($0, strings: strings)) } ?? valueText
         }
         if let known = value.knownAmount {
-            return strings.history("qualifiedAmount", formatted(known, currency: currency), strings.text(.knownAmount))
+            return strings.history("qualifiedAmount", formatted(known, currency: currency, style: .compact), strings.text(.knownAmount))
         }
         return strings.historyLabel("status", value.status)
     }
 
-    private func formatted(_ amount: String?, currency: String, liability: Bool = false) -> String {
+    private func formatted(_ amount: String?, currency: String, liability: Bool = false, style: MoneyText.Style = .full, signed: Bool = false) -> String {
         guard let amount else { return strings.text(.notAvailableMark) }
-        return Money(amount: amount, currency: currency).signedAccountValue(liability: liability).display(strings)
+        return Money(amount: amount, currency: currency).signedAccountValue(liability: liability).display(strings, style: style, signed: signed)
     }
 
     private func gapLabel(_ gap: WealthHistoryMissing, row: WealthHistoryRow) -> String {
@@ -1157,20 +1178,6 @@ struct WealthHistoryScreen: View {
         return start...end
     }
 
-    private func chartRange(_ dates: LedgerCalendar) -> Binding<LedgerDayRange?> {
-        Binding {
-            guard let chosen = navigation.range,
-                  let from = dates.day(chosen.from), let to = dates.day(chosen.to) else { return nil }
-            return dates.range(start: from, end: to)
-        } set: { chosen in
-            if let chosen {
-                navigation.range = .init(from: dates.label(chosen.start), to: dates.label(chosen.end))
-            } else {
-                navigation.range = navigation.context?.defaultRange
-            }
-        }
-    }
-
     private func failure(_ error: Error, title: String, retry: @escaping () -> Void) -> some View {
         let code: String?
         if case let LedgerFailure.backend(problem) = error { code = problem }
@@ -1200,7 +1207,6 @@ struct WealthHistoryScreen: View {
             try Task.checkCancellation()
             navigation.setContext(context)
             detailRevision += 1
-            seriesRevision += 1
         } catch {
             if !Task.isCancelled { contextError = error }
         }
@@ -1216,19 +1222,6 @@ struct WealthHistoryScreen: View {
         } catch {
             guard !Task.isCancelled, query == overviewQuery else { return }
             overviewRead.fail(ticket, error: error)
-        }
-    }
-
-    private func loadSeries(_ paths: LedgerPaths, _ query: SeriesQuery) async {
-        guard let range = query.range, navigation.context != nil, query == seriesQuery, !Task.isCancelled else { return }
-        let ticket = seriesRead.begin(range, revision: query.revision, retainingValue: true)
-        do {
-            let result = try await WealthHistoryClient.series(paths, range)
-            guard !Task.isCancelled, query == seriesQuery else { return }
-            seriesRead.finish(ticket, value: result)
-        } catch {
-            guard !Task.isCancelled, query == seriesQuery else { return }
-            seriesRead.fail(ticket, error: error)
         }
     }
 }

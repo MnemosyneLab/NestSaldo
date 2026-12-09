@@ -233,6 +233,7 @@ struct ReturnAnalysisScreen: View {
         var id: String { date }
     }
 
+    @Environment(\.themePalette) private var palette
     @State private var contextFailed = false
     @State private var summaryRead = KeyedRead<AssetChangesQuery, Int, ReturnAnalysisCalendarResult>()
     @State private var revision = 0
@@ -434,14 +435,23 @@ struct ReturnAnalysisScreen: View {
         return SectionPanel(style: .prominent) {
             VStack(alignment: .leading, spacing: 11) {
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(strings.performance("periodResult")).font(.headline).accessibilityAddTraits(.isHeader)
+                    HStack(alignment: .center, spacing: 8) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(strings.performance("periodResult")).font(.headline).accessibilityAddTraits(.isHeader)
+                            coverageBadge(statusCode, tone: tone)
+                        }
                         Spacer(minLength: 8)
-                        coverageBadge(statusCode, tone: tone)
+                        HStack(spacing: 6) { summaryActions(result, query: query) }
+                            .controlSize(.small)
                     }
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(strings.performance("periodResult")).font(.headline).accessibilityAddTraits(.isHeader)
-                        coverageBadge(statusCode, tone: tone)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(strings.performance("periodResult")).font(.headline).accessibilityAddTraits(.isHeader)
+                            Spacer(minLength: 8)
+                            coverageBadge(statusCode, tone: tone)
+                        }
+                        HStack(spacing: 6) { summaryActions(result, query: query) }
+                            .controlSize(.small)
                     }
                 }
                 ViewThatFits(in: .horizontal) {
@@ -473,10 +483,6 @@ struct ReturnAnalysisScreen: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("return-analysis-coverage")
-                if let days = summary.missingValuationDays, days > 0 {
-                    Label(strings.performance("missingDays", strings.count(days)), systemImage: "exclamationmark.circle")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
                 if let days = summary.amountWithoutRateDays, days > 0 {
                     Text(strings.performance("unratedDays", strings.count(days)))
                         .font(.caption).foregroundStyle(.secondary)
@@ -484,38 +490,34 @@ struct ReturnAnalysisScreen: View {
                 if result.valuationForced != nil {
                     Text(strings.performance("forcedValuation")).font(.caption).foregroundStyle(.secondary)
                 }
-                Divider().opacity(0.6)
-                DisclosureGroup(strings.performance("openingAndClosing")) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        LabeledContent(strings.performance("beginning"), value: strings.assetAmount(summary.beginningInvestedValue))
-                            .accessibilityIdentifier("return-analysis-invested-beginning")
-                        LabeledContent(strings.performance("ending"), value: strings.assetAmount(summary.endingInvestedValue))
-                            .accessibilityIdentifier("return-analysis-invested-ending")
-                    }
-                    .font(.callout).monospacedDigit()
-                    .padding(.top, 5)
-                }
-                .font(.callout)
-                .disclosureIdentifier("return-analysis-invested-values")
-                if navigation.mode == .calendar, let contributors = result.topContributors, !contributors.isEmpty {
-                    DisclosureGroup(strings.performance("contributors")) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            AlternatingRows(contributors) { contributor in
-                                let label = navigation.context?.catalog.instrumentName(contributor.key) ??
-                                    (contributor.key == "cash" ? strings.asset("cash") : contributor.label)
-                                DetailFactRow(label: label) { strings.signedChangeAmount(contributor.amount) }
-                            }
-                        }
-                        .font(.callout).monospacedDigit()
-                        .padding(.top, 5)
-                    }
-                    .font(.callout)
-                }
+                let insetShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
                 ViewThatFits(in: .horizontal) {
-                    HStack { summaryActions(result, query: query) }
-                    VStack(alignment: .leading, spacing: 6) { summaryActions(result, query: query) }
+                    HStack(alignment: .center, spacing: 14) {
+                        investedValueCell(strings.performance("beginning"),
+                                          money: summary.beginningInvestedValue,
+                                          provisional: false,
+                                          id: "return-analysis-invested-beginning")
+                        Divider().frame(height: 16)
+                        endingInvestedValueCell(summary)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        investedValueCell(strings.performance("beginning"),
+                                          money: summary.beginningInvestedValue,
+                                          provisional: false,
+                                          id: "return-analysis-invested-beginning")
+                        endingInvestedValueCell(summary)
+                    }
                 }
-                .controlSize(.small)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(palette.insetSurface, in: insetShape)
+                .overlay {
+                    insetShape.strokeBorder(palette.increasedContrast ? Color.secondary : palette.panelBorder,
+                                            lineWidth: palette.increasedContrast ? 1 : 0.5)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             }
         }
         .id("return-analysis-summary")
@@ -594,6 +596,35 @@ struct ReturnAnalysisScreen: View {
             }
         }
         .accessibilityIdentifier("return-analysis-" + id)
+    }
+
+    private func endingInvestedValueCell(_ summary: ReturnAnalysisSummary) -> some View {
+        let value = summary.endingInvestedValue ?? summary.estimatedEndingInvestedValue
+        let provisional = summary.endingInvestedValue == nil && summary.estimatedEndingInvestedValue != nil
+        return investedValueCell(strings.performance("ending"),
+                                 money: value,
+                                 provisional: provisional,
+                                 id: "return-analysis-invested-ending")
+    }
+
+    private func investedValueCell(_ label: String, money: Money?, provisional: Bool, id: String) -> some View {
+        DetailFactRow(label: label) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if provisional {
+                    Text(strings.text(.provisional))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Text(strings.assetAmount(money))
+                    .font(.callout.weight(.medium))
+                    .monospacedDigit()
+                    .textSelection(.enabled)
+            }
+        }
+        .font(.callout)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(id)
     }
 
     private func empty(_ catalog: AssetChangesContext) -> some View {

@@ -207,10 +207,29 @@ struct AccountsScreen: View {
 
     private var searchMatcher: SearchMatcher { SearchMatcher(navigation.query, locale: strings.locale) }
 
+    private var orderedRows: [LedgerAccountRow] {
+        guard let list else { return rows }
+        let byID = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
+        var ordered: [LedgerAccountRow] = []
+        var seen = Set<String>()
+        for group in list.groups {
+            for id in group.accountIds {
+                if let row = byID[id], seen.insert(id).inserted {
+                    ordered.append(row)
+                }
+            }
+        }
+        for row in rows where seen.insert(row.id).inserted {
+            ordered.append(row)
+        }
+        return ordered
+    }
+
     private var visibleRows: [LedgerAccountRow] {
+        let source = orderedRows
         let matcher = searchMatcher
-        guard !matcher.terms.isEmpty else { return rows }
-        return rows.filter { row in
+        guard !matcher.terms.isEmpty else { return source }
+        return source.filter { row in
             let owners = row.ownership.compactMap { ownerName($0.memberId) }
             let words = [row.account.name, row.institutionName, row.groupName,
                          strings.account("type." + row.account.accountType), row.account.defaultCurrency]
@@ -252,13 +271,19 @@ struct AccountsScreen: View {
                 ) {}
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 2) {
+                    LazyVStack(spacing: navigation.groupByInstitution ? 12 : 2) {
                         if navigation.groupByInstitution, let displayedList {
                             let byID = Dictionary(uniqueKeysWithValues: displayedList.rows.map { ($0.id, $0) })
                             ForEach(displayedList.groups) { group in
-                                groupHeading(group)
-                                ForEach(group.accountIds.compactMap { byID[$0] }) { row in
-                                    accountRow(row).id(row.id)
+                                let members = group.accountIds.compactMap { byID[$0] }
+                                if !members.isEmpty {
+                                    GroupedSectionCard {
+                                        groupHeading(group)
+                                    } content: {
+                                        ForEach(members) { row in
+                                            accountRow(row).id(row.id)
+                                        }
+                                    }
                                 }
                             }
                         } else {
@@ -281,22 +306,22 @@ struct AccountsScreen: View {
     }
 
     private func groupHeading(_ group: LedgerAccountGroup) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 7) {
+        HStack(alignment: .center, spacing: 8) {
             let name = group.institutionName ?? strings.account("noInstitution")
             if let options, let artwork = DirectoryIcons.institutionOptionArtwork(group.institutionId, in: options.institutions) {
-                EntityIcon(artwork: artwork, size: 16)
+                EntityIcon(artwork: artwork, size: 18)
             }
             Text(name)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
                 .lineLimit(1)
                 .help(name)
                 .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 4)
+            Spacer(minLength: 8)
             if group.activeCount > 0 {
                 VStack(alignment: .trailing, spacing: 1) {
                     Text((group.total ?? group.knownSubtotal)?.display(strings) ?? strings.text(.unavailable))
-                        .font(.caption.weight(.semibold))
+                        .font(.callout.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                     if group.missingCount > 0 {
@@ -309,9 +334,6 @@ struct AccountsScreen: View {
                 Text(strings.account("archived")).font(.caption2).foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 6)
-        .padding(.top, 10)
-        .padding(.bottom, 3)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("account-institution-" + group.id)
     }
@@ -620,7 +642,7 @@ struct AccountsScreen: View {
                     .id("account-products-" + account.id)
             }
         }
-        if account.holdings && (!detail.cashBalances.isEmpty || navigation.cashHistoryOpen) { cashHistoryPanel(account) }
+        if account.holdings { cashHistoryPanel(account) }
         SectionPanel {
             VStack(alignment: .leading, spacing: 10) {
                 Text(strings.account("details")).font(.headline)

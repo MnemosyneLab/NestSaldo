@@ -386,6 +386,9 @@ func (s *AnalysisService) loadInputs(ctx context.Context, query domain.AnalysisQ
 	if err != nil {
 		return AnalysisInputs{}, err
 	}
+	for index := range snapshots {
+		normalizeSnapshotZeroCash(&snapshots[index])
+	}
 	fxQuotes, err := s.repository.ListFXQuotes(ctx, portfolio.Household.ID)
 	if err != nil {
 		return AnalysisInputs{}, err

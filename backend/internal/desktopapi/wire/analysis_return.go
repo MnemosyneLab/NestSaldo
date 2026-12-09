@@ -58,13 +58,14 @@ type ReturnDayCoverageDTO struct {
 
 type ReturnCalendarSummaryDTO struct {
 	ReturnDayCoverageDTO
-	BeginningInvestedValue *SignedMoneyView `json:"beginningInvestedValue,omitempty"`
-	EndingInvestedValue    *SignedMoneyView `json:"endingInvestedValue,omitempty"`
-	ReturnAmount           *SignedMoneyView `json:"returnAmount,omitempty"`
-	AmountStatus           string           `json:"amountStatus"`
-	ReturnRate             *string          `json:"returnRate"`
-	RatedDays              int              `json:"ratedDays"`
-	TotalDays              int              `json:"totalDays"`
+	BeginningInvestedValue       *SignedMoneyView `json:"beginningInvestedValue,omitempty"`
+	EndingInvestedValue          *SignedMoneyView `json:"endingInvestedValue,omitempty"`
+	EstimatedEndingInvestedValue *SignedMoneyView `json:"estimatedEndingInvestedValue,omitempty"`
+	ReturnAmount                 *SignedMoneyView `json:"returnAmount,omitempty"`
+	AmountStatus                 string           `json:"amountStatus"`
+	ReturnRate                   *string          `json:"returnRate"`
+	RatedDays                    int              `json:"ratedDays"`
+	TotalDays                    int              `json:"totalDays"`
 }
 
 type ReturnCalendarMonthDTO struct {

@@ -41,7 +41,7 @@ final class DirectoryNavigation: ObservableObject {
 
     func open(_ entry: DirectoryEntry?) {
         details[kind] = entry.map { Detail(id: $0.id, archived: $0.archived) }
-        if let entry { selection[kind] = entry.id }
+        selection[kind] = entry?.id
     }
 
     func validateDetail(kind: DirectoryKind, entries: [DirectoryEntry]) {
@@ -67,6 +67,8 @@ struct DirectoryScreen: View {
     @State private var pendingExternalRefresh = false
     private var editing: Bool { form != nil || archiveTarget != nil || mutating }
 
+    private static let detailLayout = ListDetailLayout.detailSidebar(width: 400, minimumListWidth: 460)
+
     private var scope: DirectoryQuery {
         DirectoryQuery(scope: DirectoryScope(kind: navigation.kind, includeArchived: navigation.archiveFilters[navigation.kind] ?? false),
                        revision: revision)
@@ -78,37 +80,15 @@ struct DirectoryScreen: View {
     private var includeArchived: Binding<Bool> {
         Binding(get: { navigation.archiveFilters[navigation.kind] ?? false }, set: { navigation.archiveFilters[navigation.kind] = $0 })
     }
-    private var selected: Binding<String?> {
-        Binding(get: { navigation.selection[navigation.kind] }, set: { navigation.selection[navigation.kind] = $0 })
-    }
 
     var body: some View {
         Group {
             if let paths {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(strings.directory("description")).font(.subheadline).foregroundStyle(.secondary)
-                    GlassSegmentedPicker(title: strings.text(.directory), selection: $navigation.kind,
-                                         options: DirectoryKind.allCases, accessibilityID: "directory-kind") {
-                        strings.directory("kind." + $0.rawValue)
-                    }
-                    .disabled(mutating)
-                    feedback
-                    if let data = currentData {
-                        if let route = navigation.details[navigation.kind], let entry = data.entries.first(where: route.matches) {
-                            detail(entry: entry, paths: paths)
-                        } else {
-                            list(data, paths: paths)
-                        }
-                    } else if read.failed(for: scope.scope, revision: revision) {
-                        ProductStateView(title: strings.directory("loadError"), symbol: "exclamationmark.triangle",
-                                         detail: strings.directory("retryHint"), titleID: "directory-load-error") {
-                            Button(strings.text(.retry)) { revision += 1 }
-                        }
-                    } else {
-                        ProgressView(strings.text(.ledgerLoading)).frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
+                ListDetailView(layout: Self.detailLayout, accessibilityID: "directory-detail") { _ in
+                    listSurface(paths)
+                } detail: { compact in
+                    detailSurface(paths: paths, compact: compact)
                 }
-                .padding(MainPageLayout.inset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .task(id: scope) { [scope] in await load(paths: paths, scope: scope) }
                 .onLedgerInvalidation(paths, scope: .directory) {
@@ -150,9 +130,48 @@ struct DirectoryScreen: View {
     }
 
     private var detailBack: PageBackAction? {
-        guard navigation.details[navigation.kind] != nil else { return nil }
-        return PageBackAction(title: strings.directory("back." + navigation.kind.rawValue), id: "directory-back") {
+        guard let data = currentData,
+              let route = navigation.details[navigation.kind],
+              data.entries.contains(where: route.matches) else { return nil }
+        return PageBackAction(title: strings.directory("back." + navigation.kind.rawValue), id: "directory-back",
+                              belowWidth: Self.detailLayout.splitWidth, closesOnEscape: true,
+                              replacesPageActions: true, splitCloseID: "directory-detail-close") {
             visitDetail(nil)
+        }
+    }
+
+    private func listSurface(_ paths: LedgerPaths) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(strings.directory("description")).font(.subheadline).foregroundStyle(.secondary)
+            GlassSegmentedPicker(title: strings.text(.directory), selection: $navigation.kind,
+                                 options: DirectoryKind.allCases, accessibilityID: "directory-kind") {
+                strings.directory("kind." + $0.rawValue)
+            }
+            .disabled(mutating)
+            feedback
+            if let data = currentData {
+                list(data, paths: paths)
+            } else if read.failed(for: scope.scope, revision: revision) {
+                ProductStateView(title: strings.directory("loadError"), symbol: "exclamationmark.triangle",
+                                 detail: strings.directory("retryHint"), titleID: "directory-load-error") {
+                    Button(strings.text(.retry)) { revision += 1 }
+                }
+            } else {
+                ProgressView(strings.text(.ledgerLoading)).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .padding(MainPageLayout.inset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    @ViewBuilder
+    private func detailSurface(paths: LedgerPaths, compact _: Bool) -> some View {
+        if let data = currentData,
+           let route = navigation.details[navigation.kind],
+           let entry = data.entries.first(where: route.matches) {
+            detail(entry: entry, paths: paths)
+                .padding(MainPageLayout.inset)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
@@ -173,7 +192,6 @@ struct DirectoryScreen: View {
         let matcher = SearchMatcher(navigation.queries[navigation.kind] ?? "", locale: strings.locale,
                                     mode: .phrase, ignoresWidth: true)
         let rows = data.entries.filter { matcher.matches([$0.name]) }
-        let active = rows.first { $0.id == selected.wrappedValue }
         return VStack(alignment: .leading, spacing: 10) {
             ViewThatFits(in: .horizontal) {
                 HStack { search.frame(minWidth: 175); archiveFilter; addButton.fixedSize() }
@@ -194,55 +212,52 @@ struct DirectoryScreen: View {
                 }
                 .frame(maxHeight: .infinity)
             } else {
-                List(rows, selection: selected) { entry in
-                    let isSelected = entry.id == active?.id
-                    HStack(spacing: 9) {
-                        EntityIcon(artwork: DirectoryIcons.directoryArtwork(entry, kind: navigation.kind))
-                        Text(entry.name).lineLimit(2)
-                        Spacer()
-                        if let type = entry.institutionType {
-                            Text(strings.directory("type." + type)).foregroundStyle(.secondary).font(.callout)
-                        }
-                        if entry.archived { archivedBadge }
-                    }
-                    .contentShape(Rectangle())
-                    .padding(.vertical, 5)
-                    .padding(.horizontal, 6)
-                    .themedSelection(isSelected)
-                    .background {
-                        if isSelected {
-                            DirectorySelectionAppearance().accessibilityHidden(true).allowsHitTesting(false)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, entry in
+                            directoryRow(entry, index: index, paths: paths)
                         }
                     }
-                    .tag(entry.id)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("directory-row-" + entry.id)
-                }
-                .listStyle(.inset)
-                // Match the empty stripes to a standard icon row, including its insets.
-                .environment(\.defaultMinListRowHeight, 44)
-                .alternatingRowBackgrounds(.enabled)
-                .contextMenu(forSelectionType: String.self) { ids in
-                    if let entry = rows.first(where: { ids.contains($0.id) }) {
-                        actions(entry, paths: paths, showDetails: true)
-                    }
-                } primaryAction: { ids in
-                    if let entry = rows.first(where: { ids.contains($0.id) }) { visitDetail(entry) }
+                    .padding(.vertical, 2)
                 }
                 .accessibilityIdentifier("directory-list")
-                HStack {
-                    Button(strings.directory("details")) { if let active { visitDetail(active) } }
-                        .accessibilityIdentifier("directory-details")
-                    Button(strings.directory("edit")) { if let active { form = DirectoryForm(existing: active) } }
-                        .accessibilityIdentifier("directory-edit")
-                    Button(strings.directory(active?.archived == true ? "restore" : "archive")) {
-                        if let active { archiveOrRestore(active, paths: paths) }
-                    }
-                    .accessibilityIdentifier("directory-archive-restore")
-                }
-                .disabled(active == nil || mutating)
             }
         }
+    }
+
+    private func directoryRow(_ entry: DirectoryEntry, index: Int, paths: LedgerPaths) -> some View {
+        let isSelected = navigation.details[navigation.kind]?.matches(entry) == true
+        return Button {
+            visitDetail(entry)
+        } label: {
+            HStack(spacing: 9) {
+                EntityIcon(artwork: DirectoryIcons.directoryArtwork(entry, kind: navigation.kind))
+                Text(entry.name).lineLimit(2)
+                Spacer(minLength: 8)
+                if let type = entry.institutionType {
+                    Text(strings.directory("type." + type)).foregroundStyle(.secondary).font(.callout)
+                }
+                if entry.archived { archivedBadge }
+                Image(systemName: "chevron.forward")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .interactiveRow(cornerRadius: 6)
+            .themedSelection(isSelected, cornerRadius: 6)
+            .alternatingDataRow(index)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            actions(entry, paths: paths, showDetails: true)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("directory-row-" + entry.id)
     }
 
     private var search: some View {
@@ -345,31 +360,6 @@ struct DirectoryScreen: View {
         } catch {
             guard !Task.isCancelled, scope == request else { return }
             read.finish(ticket, value: nil)
-        }
-    }
-}
-
-// Keep the native table's selection, keyboard navigation and menu actions.
-// Supply the selection drawing in the row so it follows the app palette.
-private struct DirectorySelectionAppearance: NSViewRepresentable {
-    func makeNSView(context: Context) -> SelectionView { SelectionView() }
-    func updateNSView(_ view: SelectionView, context: Context) { view.applyToTable() }
-
-    final class SelectionView: NSView {
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            applyToTable()
-        }
-
-        func applyToTable() {
-            var ancestor = superview
-            while let view = ancestor {
-                if let table = view as? NSTableView {
-                    table.selectionHighlightStyle = .none
-                    return
-                }
-                ancestor = view.superview
-            }
         }
     }
 }

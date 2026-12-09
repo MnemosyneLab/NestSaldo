@@ -20,6 +20,7 @@ type OverviewAssetPath struct {
 	AccountID       string
 	AccountName     string
 	Amount          decimal.Decimal
+	Provisional     bool
 }
 
 // OverviewAssetNode identifies a real branch of the exact allocation tree.
@@ -28,4 +29,5 @@ type OverviewAssetNode struct {
 	ID, ParentID, Kind, Key string
 	Amount                  decimal.Decimal
 	Label                   string `json:"-"`
+	Provisional             bool
 }

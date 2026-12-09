@@ -14,11 +14,19 @@ struct Valuation: Decodable, Sendable {
     let quality: Quality
 
     var amount: Money? { total ?? knownSubtotal }
-    var qualifier: AppText? {
-        if amount == nil { return .unavailable }
-        if total == nil { return .knownAmount }
-        if quality.coverage != "verified" { return .provisional }
-        return nil
+
+    var chartState: ChartValueState {
+        if amount == nil { return .missing }
+        if total == nil { return .knownSubtotal }
+        return quality.coverage == "verified" ? .verified : .provisional
+    }
+
+    var qualifier: AppText? { chartState == .verified ? nil : chartState.label }
+
+    func chartRow(id: String, exactTotal: Money? = nil, current: Bool = false) -> FinancialChartRow {
+        let state: ChartValueState = current && chartState == .verified ? .provisional : chartState
+        return FinancialChartRow(id: id, label: id, amount: total == nil ? knownSubtotal : exactTotal ?? total,
+                                 state: state)
     }
 }
 
@@ -42,6 +50,7 @@ struct AssetComposition: Decodable, Sendable {
     struct Node: Decodable, Sendable {
         let id, kind, key, amount: String
         let parentId, label: String?
+        let provisional: Bool?
     }
 
     struct Path: Decodable, Identifiable, Sendable {
@@ -57,6 +66,7 @@ struct AssetComposition: Decodable, Sendable {
         let accountId: String
         let accountName: String
         let amount: String
+        let provisional: Bool?
 
         var id: ID { ID(assetClass: assetClass, institution: institutionId, account: accountId) }
 
@@ -244,11 +254,12 @@ struct NetWorthTrend: Decodable, Sendable {
         let current: Bool?
         let cutoffAt: String?
 
-        var verifiedAmount: Double? {
-            guard current != true, complete, status == "complete", displayValuation.netWorth.quality.coverage == "verified",
-                  let amount = netWorth?.amount, let value = Double(amount), value.isFinite else { return nil }
-            return value
+        var chartRow: FinancialChartRow {
+            if status == "missing" { return FinancialChartRow(id: localDate, label: localDate, amount: nil, state: .missing) }
+            return displayValuation.netWorth.chartRow(id: localDate, exactTotal: netWorth, current: current == true)
         }
+
+        var verifiedAmount: Double? { chartRow.state == .verified ? chartRow.coordinate : nil }
     }
 
     struct Sample: Identifiable {
@@ -295,18 +306,8 @@ struct OverviewOperatingSummary: Decodable, Sendable {
 extension NetWorthTrend {
     var chartPoints: [DailyChartPoint] {
         DailyChartPoint.make(points.map { point in
-            let valuation = point.displayValuation.netWorth
-            if point.verifiedAmount != nil {
-                return .init(day: point.localDate, amount: point.netWorth, state: .verified)
-            }
-            if let total = valuation.total, point.status != "missing" {
-                return .init(day: point.localDate, amount: total, state: .provisional)
-            }
-            if let known = valuation.knownSubtotal, point.status != "missing" {
-                // A known subtotal does not describe the missing part of the net worth series.
-                return .init(day: point.localDate, amount: known, state: .knownSubtotal)
-            }
-            return .init(day: point.localDate, amount: nil, state: .missing)
+            let row = point.chartRow
+            return .init(day: point.localDate, amount: row.amount, state: row.state)
         })
     }
 }

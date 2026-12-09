@@ -45,6 +45,9 @@ func TestPreciousMetalSyncedHistoryHasPeriodPerformance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	addSyncHoldings(t, service, metal)
+	now := service.clock().AddDate(0, 0, 6)
+	service.setClock(func() time.Time { return now })
 	if _, err := service.StartMarketDataSync(ctx, SyncRequest{Scope: SyncScopeInstrument, InstrumentID: metal.ID.String()}); err != nil {
 		t.Fatal(err)
 	}

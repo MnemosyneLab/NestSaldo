@@ -26,6 +26,15 @@ The first native macOS release is in preparation. See the
 
 ### Changed during native development
 
+- Asset reports omit known-zero balances and holdings. Period reports keep
+  transactions and exposure changes, and market-data maintenance requests
+  historical prices only for dates needed to value held positions.
+
+- Overview, Wealth History, Investment Assets and Asset Changes use consistent
+  valuation states. Exchange closures no longer mark complete balances as
+  provisional, full estimates connect with dashed lines, and Return Analysis
+  distinguishes valuations awaiting confirmation from missing inputs.
+
 - All editable time fields offer the clock dial alongside exact keyboard
   entry, including investment, reconciliation and product transaction forms.
   The dial advances from hours to minutes to optional seconds and keeps the

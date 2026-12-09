@@ -245,7 +245,7 @@
 "catalog.charts.liabilitiesSubtitle" = "环形面积使用余额绝对值，明细保留负债符号。";
 "catalog.charts.compositionSample" = "构成样例";
 "catalog.charts.crowded" = "展开资产类别";
-"catalog.charts.compositionExcluded" = "%1$@ 个零余额 · %2$@ 个暂无可绘制余额";
+"catalog.charts.compositionUnplotted" = "%1$@ 个暂无可绘制余额";
 "catalog.charts.noSlices" = "没有可绘制的余额";
 "catalog.charts.mortgage" = "房贷";
 "catalog.charts.creditCard" = "信用卡";
@@ -1732,6 +1732,7 @@
 "catalog.returnAnalysis.linkedRatedDays" = "按有可用收益率的日期连乘";
 "catalog.returnAnalysis.rateReason.insufficient_rate_coverage" = "收益率可用的天数不足。";
 "catalog.returnAnalysis.rateReason.valuation_missing" = "缺少价格或汇率数据。";
+"catalog.returnAnalysis.rateReason.valuation_awaiting_confirmation" = "已估值，部分价格或汇率仍待确认。";
 "catalog.returnAnalysis.rateReason.unrated_amount" = "收益金额已知，但没有收益率可用的日期。";
 "catalog.returnAnalysis.rateReason.no_return_data" = "这些日期没有符合条件的收益数据。";
 "catalog.returnAnalysis.rateReason.nonpositive_capital" = "投入资本为零或负数。";

@@ -839,6 +839,21 @@ func TestReturnSummaryOmitsIncompleteEndingInvestment(t *testing.T) {
 	if got := periodEndingValue(result); got != nil {
 		t.Fatalf("partial component sum exposed as ending investment: %s", got.Amount())
 	}
+	if got := periodEstimatedEndingValue(result); got == nil || got.Amount().String() != "33711.56" {
+		t.Fatalf("estimated ending lost known component: %+v", got)
+	}
+	exact := decimal.RequireFromString("100.25")
+	provisional := domain.ComponentDay{
+		Date:               "2026-09-19",
+		Component:          component,
+		Status:             domain.CompletenessUnavailable,
+		DisplayEnding:      &domain.ValuationAmount{Currency: "USD", KnownSubtotal: &domain.MoneyView{Amount: "100.25", Currency: "USD"}},
+		DisplayEndingExact: &exact,
+	}
+	result.Days = []domain.ComponentDay{known, provisional}
+	if got := periodEstimatedEndingValue(result); got == nil || got.Amount().String() != "33811.81" {
+		t.Fatalf("estimated ending with provisional display value = %+v, want 33811.81", got)
+	}
 	result.Days = []domain.ComponentDay{known}
 	if got := periodEndingValue(result); got == nil || got.Amount().String() != "33711.56" {
 		t.Fatalf("known ending lost: %+v", got)

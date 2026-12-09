@@ -32,7 +32,7 @@ func TestWealthConcentrationSeparatesDatesAndUnpricedLeaves(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.Positive != "50" || first.Negative != "-7" || first.MissingCount != 1 || first.ZeroCount != 1 || len(first.Leaves) != 7 || len(first.Classes) != 3 {
+	if first.Positive != "50" || first.Negative != "-7" || first.MissingCount != 1 || first.ZeroCount != 0 || len(first.Leaves) != 6 || len(first.Classes) != 3 {
 		t.Fatalf("bad eligible-leaf denominator or coverage: %+v", first)
 	}
 	stock := first.Assets[0]

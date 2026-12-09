@@ -13,6 +13,9 @@ func (v *ValuationService) projectAccountDisplayValue(snapshot domain.PortfolioS
 	total := decimal.Zero
 	seenEvidence := map[string]bool{}
 	for _, component := range account.Components {
+		if knownZeroValuation(component) {
+			continue
+		}
 		if component.NativeAmount == "" {
 			result.MissingCount++
 			// Preserve reasons why the native value itself is unavailable,
