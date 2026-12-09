@@ -83,10 +83,13 @@ final class OverviewTests: XCTestCase {
     }
 
     func testIncompleteDaysSeparateVerifiedChartSegments() throws {
-        let valuation = #"{"total":null,"knownSubtotal":null,"quality":{"availability":"full","coverage":"verified","unpricedCount":0,"provisionalCount":0}}"#
-        let display = #"{"assets":\#(valuation),"liabilities":\#(valuation),"netWorth":\#(valuation)}"#
         func point(_ day: String, status: String, money: String) -> String {
-            #"{"localDate":"\#(day)","status":"\#(status)","complete":\#(status == "complete"),"netWorth":\#(money),"displayValuation":\#(display)}"#
+            let complete = status == "complete"
+            let availability = complete ? "full" : "none"
+            let coverage = complete ? "verified" : "unavailable"
+            let valuation = #"{"total":\#(money),"knownSubtotal":\#(money),"quality":{"availability":"\#(availability)","coverage":"\#(coverage)","unpricedCount":\#(complete ? 0 : 1),"provisionalCount":0}}"#
+            let display = #"{"assets":\#(valuation),"liabilities":\#(valuation),"netWorth":\#(valuation)}"#
+            return #"{"localDate":"\#(day)","status":"\#(status)","complete":\#(complete),"netWorth":\#(money),"displayValuation":\#(display)}"#
         }
         let values = [
             point("2026-11-27", status: "complete", money: #"{"amount":"0","currency":"CNY"}"#),
