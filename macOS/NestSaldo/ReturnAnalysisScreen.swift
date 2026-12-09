@@ -233,6 +233,7 @@ struct ReturnAnalysisScreen: View {
         var id: String { date }
     }
 
+    @Environment(\.themePalette) private var palette
     @State private var contextFailed = false
     @State private var summaryRead = KeyedRead<AssetChangesQuery, Int, ReturnAnalysisCalendarResult>()
     @State private var revision = 0
@@ -482,10 +483,6 @@ struct ReturnAnalysisScreen: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("return-analysis-coverage")
-                if let days = summary.missingValuationDays, days > 0 {
-                    Label(strings.performance("missingDays", strings.count(days)), systemImage: "exclamationmark.circle")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
                 if let days = summary.amountWithoutRateDays, days > 0 {
                     Text(strings.performance("unratedDays", strings.count(days)))
                         .font(.caption).foregroundStyle(.secondary)
@@ -493,31 +490,33 @@ struct ReturnAnalysisScreen: View {
                 if result.valuationForced != nil {
                     Text(strings.performance("forcedValuation")).font(.caption).foregroundStyle(.secondary)
                 }
-                SectionPanel(style: .inset) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(strings.performance("openingAndClosing"))
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
-                        ViewThatFits(in: .horizontal) {
-                            HStack(alignment: .firstTextBaseline, spacing: 16) {
-                                investedValueCell(strings.performance("beginning"),
-                                                  value: strings.assetAmount(summary.beginningInvestedValue),
-                                                  id: "return-analysis-invested-beginning")
-                                Divider().frame(height: 20)
-                                investedValueCell(strings.performance("ending"),
-                                                  value: strings.assetAmount(summary.endingInvestedValue),
-                                                  id: "return-analysis-invested-ending")
-                            }
-                            VStack(alignment: .leading, spacing: 6) {
-                                investedValueCell(strings.performance("beginning"),
-                                                  value: strings.assetAmount(summary.beginningInvestedValue),
-                                                  id: "return-analysis-invested-beginning")
-                                investedValueCell(strings.performance("ending"),
-                                                  value: strings.assetAmount(summary.endingInvestedValue),
-                                                  id: "return-analysis-invested-ending")
-                            }
-                        }
+                let insetShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 14) {
+                        investedValueCell(strings.performance("beginning"),
+                                          money: summary.beginningInvestedValue,
+                                          provisional: false,
+                                          id: "return-analysis-invested-beginning")
+                        Divider().frame(height: 16)
+                        endingInvestedValueCell(summary)
                     }
+                    VStack(alignment: .leading, spacing: 6) {
+                        investedValueCell(strings.performance("beginning"),
+                                          money: summary.beginningInvestedValue,
+                                          provisional: false,
+                                          id: "return-analysis-invested-beginning")
+                        endingInvestedValueCell(summary)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(palette.insetSurface, in: insetShape)
+                .overlay {
+                    insetShape.strokeBorder(palette.increasedContrast ? Color.secondary : palette.panelBorder,
+                                            lineWidth: palette.increasedContrast ? 1 : 0.5)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
             }
         }
@@ -599,9 +598,28 @@ struct ReturnAnalysisScreen: View {
         .accessibilityIdentifier("return-analysis-" + id)
     }
 
-    private func investedValueCell(_ label: String, value: String, id: String) -> some View {
+    private func endingInvestedValueCell(_ summary: ReturnAnalysisSummary) -> some View {
+        let value = summary.endingInvestedValue ?? summary.estimatedEndingInvestedValue
+        let provisional = summary.endingInvestedValue == nil && summary.estimatedEndingInvestedValue != nil
+        return investedValueCell(strings.performance("ending"),
+                                 money: value,
+                                 provisional: provisional,
+                                 id: "return-analysis-invested-ending")
+    }
+
+    private func investedValueCell(_ label: String, money: Money?, provisional: Bool, id: String) -> some View {
         DetailFactRow(label: label) {
-            Text(value).font(.callout.weight(.medium)).monospacedDigit().textSelection(.enabled)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if provisional {
+                    Text(strings.text(.provisional))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Text(strings.assetAmount(money))
+                    .font(.callout.weight(.medium))
+                    .monospacedDigit()
+                    .textSelection(.enabled)
+            }
         }
         .font(.callout)
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -73,7 +73,7 @@ struct ReturnAnalysisDay: Decodable, Identifiable, ReturnAnalysisObservation {
 }
 
 struct ReturnAnalysisSummary: Decodable, ReturnAnalysisObservation {
-    let beginningInvestedValue, endingInvestedValue, returnAmount: Money?
+    let beginningInvestedValue, endingInvestedValue, estimatedEndingInvestedValue, returnAmount: Money?
     let returnRate, rateMissingReason: String?
     let amountStatus: String
     let ratedDays, totalDays: Int

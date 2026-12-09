@@ -675,26 +675,53 @@ struct MarketQuoteInspector: View {
         VStack(alignment: .leading, spacing: 9) {
             Text(strings.maintenance("market.observations"))
                 .font(.headline).accessibilityAddTraits(.isHeader)
-            LazyVStack(alignment: .leading, spacing: 2) {
-                ForEach(Array(observations.reversed().enumerated()), id: \.offset) { index, point in
-                    let date = MarketPresentation.displayDate(point.effectiveDate, quotedAt: point.quotedAt, timezone: catalog.timezone, strings: strings)
-                    let label = MarketPresentation.source(point.sourceKind, key: point.sourceKey, strings: strings)
-                    let units = point.currency ?? instrument?.quoteCurrency ?? target.quoteCurrency
-                    VStack(alignment: .leading, spacing: 5) {
-                        widthAwareFact(date, marketValue(point.value, currency: units)).help(point.value)
-                        Text([label, point.delayed ? strings.investment("delayed") : nil,
-                              point.effectiveDate == nil ? nil : strings.historyTime(point.quotedAt, timezone: catalog.timezone)]
-                            .compactMap { $0 }.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(.secondary)
+            SectionPanel(style: .inset) {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(observations.reversed().enumerated()), id: \.offset) { index, point in
+                        let date = MarketPresentation.displayDate(point.effectiveDate, quotedAt: point.quotedAt, timezone: catalog.timezone, strings: strings)
+                        let label = MarketPresentation.source(point.sourceKind, key: point.sourceKey, strings: strings)
+                        let units = point.currency ?? instrument?.quoteCurrency ?? target.quoteCurrency
+                        let sourceLine = [label, point.delayed ? strings.investment("delayed") : nil]
+                            .compactMap { $0 }
+                            .joined(separator: " · ")
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(date)
+                                    .font(.callout.weight(.medium))
+                                    .monospacedDigit()
+                                Spacer(minLength: 8)
+                                Text(marketValue(point.value, currency: units))
+                                    .font(.callout.weight(.semibold))
+                                    .monospacedDigit()
+                                    .textSelection(.enabled)
+                                    .help(point.value)
+                            }
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(sourceLine)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                Spacer(minLength: 8)
+                                if point.effectiveDate != nil {
+                                    Text(strings.historyTime(point.quotedAt, timezone: catalog.timezone))
+                                        .font(.caption)
+                                        .foregroundStyle(.tertiary)
+                                        .monospacedDigit()
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .combine)
+                        .alternatingDataRow(index)
+                        .accessibilityIdentifier("maintenance-market-observation-" + String(index))
                     }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 5)
-                    .accessibilityElement(children: .combine)
-                    .alternatingDataRow(index)
-                    .accessibilityIdentifier("maintenance-market-observation-" + String(index))
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier("maintenance-market-observations")
         .chartDataCopy(strings) {
             observations.reversed().map { point in

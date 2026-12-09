@@ -46,14 +46,19 @@ final class DirectoryUITests: XCTestCase {
     }
 
     @MainActor private func row(_ name: String, in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .tableRow).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", name, name)).firstMatch
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'directory-row-' AND (label CONTAINS %@ OR value CONTAINS %@)", name, name)).firstMatch
     }
 
     @MainActor private func select(_ name: String, in app: XCUIApplication) {
         let item = row(name, in: app)
         XCTAssertTrue(item.waitForExistence(timeout: 6), "Missing directory row \(name)")
         item.click()
-        XCTAssertTrue(app.buttons["directory-edit"].isEnabled)
+        XCTAssertTrue(app.buttons["directory-detail-edit"].waitForExistence(timeout: 6))
+    }
+
+    @MainActor private func closeDetail(in app: XCUIApplication) {
+        let close = app.buttons["directory-detail-close"]
+        if close.exists { close.click() } else { app.buttons["directory-back"].click() }
     }
 
     @MainActor private func replace(_ input: XCUIElement, with value: String) {
@@ -100,7 +105,7 @@ final class DirectoryUITests: XCTestCase {
         replace(field, with: name)
         app.buttons["directory-save"].click()
         select(name, in: app)
-        app.buttons["directory-edit"].click()
+        app.buttons["directory-detail-edit"].click()
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, name)
         if kind == "institution" { XCTAssertFalse(app.popUpButtons["directory-institution-type"].exists) }
@@ -111,7 +116,7 @@ final class DirectoryUITests: XCTestCase {
     }
 
     @MainActor private func confirmArchive(in app: XCUIApplication) {
-        app.buttons["directory-archive-restore"].click()
+        app.buttons["directory-detail-archive-restore"].click()
         let confirmation = app.buttons["directory-confirm-archive"]
         XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
         confirmation.click()
@@ -124,7 +129,7 @@ final class DirectoryUITests: XCTestCase {
         try base.write(to: runDirectory().appending(path: "directory-case.txt"), atomically: true, encoding: .utf8)
         try edit("member", base: base, icon: "home", in: app)
         select("Synthetic owner", in: app)
-        app.buttons["directory-archive-restore"].click()
+        app.buttons["directory-detail-archive-restore"].click()
         XCTAssertTrue(app.buttons["directory-confirm-archive"].waitForExistence(timeout: 5))
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertFalse(app.descendants(matching: .any)["directory-action-error"].exists)
@@ -138,8 +143,6 @@ final class DirectoryUITests: XCTestCase {
 
         let member = base + " member revised"
         select(member, in: app)
-        app.buttons["directory-details"].click()
-        XCTAssertTrue(app.buttons["directory-back"].waitForExistence(timeout: 6))
         app.buttons["sidebar-overview"].click()
         app.buttons["navigation-back"].click()
         let archive = app.buttons["directory-detail-archive-restore"]
@@ -150,8 +153,8 @@ final class DirectoryUITests: XCTestCase {
         XCTAssertTrue(row(member, in: app).waitForNonExistence(timeout: 6))
         app.checkBoxes["directory-show-archived"].click()
         select(member, in: app)
-        app.buttons["directory-archive-restore"].click()
-        let restored = app.buttons["directory-archive-restore"]
+        app.buttons["directory-detail-archive-restore"].click()
+        let restored = app.buttons["directory-detail-archive-restore"]
         let matcher = NSPredicate(format: "exists == true AND label IN %@", try labels("archive"))
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: matcher, object: restored)], timeout: 6), .completed)
         app.checkBoxes["directory-show-archived"].click()
@@ -165,17 +168,15 @@ final class DirectoryUITests: XCTestCase {
 
         try edit("institution", base: base, icon: "bank", in: app)
         select("Bank B", in: app)
-        app.buttons["directory-details"].click()
         XCTAssertTrue(app.staticTexts["Savings"].firstMatch.waitForExistence(timeout: 6))
         app.buttons["sidebar-overview"].click()
         app.buttons["navigation-back"].click()
         XCTAssertTrue(app.staticTexts["Savings"].firstMatch.waitForExistence(timeout: 6))
         try capture(app, as: "directory-institution-accounts")
-        app.buttons["directory-back"].click()
+        closeDetail(in: app)
         try edit("group", base: base, icon: "gem", in: app)
         try capture(app, as: "directory-groups")
         select(base + " group revised", in: app)
-        app.buttons["directory-details"].click()
         app.buttons["sidebar-overview"].click()
         app.buttons["navigation-back"].click()
         XCTAssertTrue(app.buttons["directory-detail-edit"].waitForExistence(timeout: 6))
@@ -189,7 +190,7 @@ final class DirectoryUITests: XCTestCase {
             try pickKind(kind, in: app)
             let name = "\(base) \(kind) revised"
             select(name, in: app)
-            app.buttons["directory-edit"].click()
+            app.buttons["directory-detail-edit"].click()
             let field = app.textFields["directory-name"]
             XCTAssertTrue(field.waitForExistence(timeout: 5))
             XCTAssertEqual(field.value as? String, name)
