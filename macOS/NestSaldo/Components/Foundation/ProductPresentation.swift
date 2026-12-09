@@ -148,6 +148,7 @@ enum SectionPanelStyle {
 
 struct SectionPanel<Content: View>: View {
     var style: SectionPanelStyle = .standard
+    var fillHeight = false
     @Environment(\.themePalette) private var palette
     @ViewBuilder var content: () -> Content
 
@@ -176,7 +177,7 @@ struct SectionPanel<Content: View>: View {
         let panel = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content()
             .padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: fillHeight ? .infinity : nil, alignment: .topLeading)
             .background(fill, in: panel)
             .shadow(color: style == .inset ? .clear : palette.panelShadow, radius: shadowRadius, x: 0, y: shadowY)
             .accessibilityElement(children: .contain)

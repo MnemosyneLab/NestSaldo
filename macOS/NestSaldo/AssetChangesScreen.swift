@@ -409,10 +409,11 @@ struct AssetChangesScreen: View {
                     HStack(alignment: .top, spacing: 10) {
                         metric(strings.asset("beginning"), change.beginningValue, subtitle: basis, id: "beginning")
                         metric(strings.asset("ending"), change.endingValue, subtitle: strings.civilDate(ending), id: "ending")
-                        metric(strings.asset("change"), change.change, showsChange: true, prominent: true, id: "change") {
+                        metric(strings.asset("change"), change.change, showsChange: true, id: "change") {
                             changeRateSubtitle(change)
                         }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                     VStack(alignment: .leading, spacing: 9) {
                         compactMetric(strings.asset("beginning"), change.beginningValue, subtitle: basis, id: "beginning")
                         compactMetric(strings.asset("ending"), change.endingValue, subtitle: strings.civilDate(ending), id: "ending")
@@ -493,7 +494,7 @@ struct AssetChangesScreen: View {
     private func metric<Subtitle: View>(_ label: String, _ amount: Money?, subtitle: String? = nil, showsChange: Bool = false,
                                         prominent: Bool = false, id: String, @ViewBuilder extraSubtitle: () -> Subtitle) -> some View {
         let extra = extraSubtitle()
-        return SectionPanel(style: .inset) {
+        return SectionPanel(style: .inset, fillHeight: true) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(label)
                     .font(.caption.weight(.medium))

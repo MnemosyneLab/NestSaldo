@@ -90,17 +90,6 @@ struct AssetChangesTrendView: View {
     @ViewBuilder private func contents(_ result: AssetChangesTrendResult, timeline: Timeline) -> some View {
         let isLevel = Self.levelMetrics.contains(metric)
         let amountStyle: MoneyText.Style = isLevel ? .full : .compact
-        if let change = result.valueChange {
-            levelSummary(change)
-        } else if metric == "return_rate", let rate = percentage(result.rate) {
-            LabeledContent(strings.asset("trendRate")) {
-                Text(MoneyText.percentage(rate, strings: strings))
-                    .monospacedDigit()
-                    .financialValueTone(MoneyText.changeTone(for: result.rate))
-            }
-        } else if let total = result.summary {
-            LabeledContent(strings.asset("trendPeriodTotal")) { strings.signedChangeAmount(total) }
-        }
 
         AssetSecondaryCoverage(status: result.status, forced: result.valuationForced, strings: strings)
         if let dateDomain = timeline.domain, !timeline.plot.isEmpty {
@@ -159,38 +148,6 @@ struct AssetChangesTrendView: View {
             }
             .disclosureIdentifier("asset-trend-data-toggle")
         }
-    }
-
-    private func levelSummary(_ change: AssetChangeSnapshot) -> some View {
-        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
-            GridRow {
-                Text(strings.asset("trendBegin"))
-                Text(strings.assetAmount(change.beginningValue))
-            }
-            GridRow {
-                Text(strings.asset("trendEnd"))
-                Text(strings.assetAmount(change.endingValue))
-            }
-            GridRow {
-                Text(strings.asset("trendChange"))
-                strings.signedChangeAmount(change.change)
-            }
-            if let rate = percentage(change.changeRate) {
-                GridRow {
-                    Text(strings.asset("trendChangeRate"))
-                    Text(MoneyText.percentage(rate, strings: strings))
-                        .financialValueTone(MoneyText.changeTone(for: change.changeRate))
-                }
-            } else if let reason = change.changeRateMissingReason, !reason.isEmpty {
-                GridRow {
-                    Text(strings.asset("trendChangeRate"))
-                    Text(strings.assetLabel("rateReason", reason, fallback: strings.text(.unavailable)))
-                }
-            }
-        }
-        .font(.callout)
-        .monospacedDigit()
-        .accessibilityIdentifier("asset-trend-summary")
     }
 
     private func entryQuality(_ entry: Timeline.Entry) -> String {

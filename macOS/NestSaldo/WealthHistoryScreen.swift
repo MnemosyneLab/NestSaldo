@@ -423,10 +423,10 @@ struct WealthHistoryScreen: View {
         if let result = visibleOverview {
             SectionPanel(style: .prominent) {
                 VStack(alignment: .leading, spacing: 12) {
-                    daySummary(result.left, snapshot: result.leftSnapshot, result: result)
+                    daySummary(result.left, result: result)
                     if let comparison = result.right {
                         Divider().opacity(0.6)
-                        daySummary(comparison, snapshot: result.rightSnapshot, result: result)
+                        daySummary(comparison, result: result)
                         if let change = result.change {
                             changes(change, estimated: result.estimatedChange, left: result.left, right: comparison)
                         }
@@ -445,7 +445,7 @@ struct WealthHistoryScreen: View {
         }
     }
 
-    private func daySummary(_ day: WealthHistoryDay, snapshot: WealthHistorySnapshot?, result: WealthHistoryOverview) -> some View {
+    private func daySummary(_ day: WealthHistoryDay, result: WealthHistoryOverview) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline) {
@@ -466,7 +466,6 @@ struct WealthHistoryScreen: View {
                     summaryMetrics(day, large: false)
                 }
             }
-            if let snapshot { snapshotDetails(snapshot, timezone: result.timezone) }
         }
     }
 
@@ -946,26 +945,6 @@ struct WealthHistoryScreen: View {
             }
             .accessibilityIdentifier("wealth-history-account-changes")
         }
-    }
-
-    private func snapshotDetails(_ snapshot: WealthHistorySnapshot, timezone: String) -> some View {
-        DisclosureGroup(strings.history("snapshot")) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(strings.history(snapshot.status == "needs_rebuild" ? "snapshotDirty" : "snapshotReady"))
-                    .foregroundStyle(.secondary)
-                LabeledContent(strings.history("snapshotRevision"), value: strings.count(snapshot.revision))
-                LabeledContent(strings.history("snapshotCalculated"), value: strings.historyTime(snapshot.calculatedAt, timezone: timezone))
-                LabeledContent(strings.history("snapshotMissing"), value: strings.count(snapshot.missingCount))
-                ForEach(WealthHistoryMetric.allCases) { metric in
-                    LabeledContent(strings.history(metric.titleKey), value: formatted(metric.amount(in: snapshot.totals), currency: snapshot.currency))
-                        .monospacedDigit()
-                }
-            }
-            .font(.callout)
-            .padding(.top, 6)
-        }
-        .font(.caption)
-        .disclosureIdentifier("history-stored-snapshot")
     }
 
     private func historyAmount(_ strict: String?, valuation: Valuation, currency: String, liability: Bool = false) -> String {
