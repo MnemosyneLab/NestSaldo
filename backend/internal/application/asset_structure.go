@@ -245,7 +245,7 @@ func assetStructureClose(input AnalysisInputs, snapshot domain.DailyValuationSna
 		if class == domain.BucketCash && !query.IncludeCash {
 			continue
 		}
-		valuation, exact, err := analysisDisplayEnding(item, true, record.Account, input, query, evidence, label)
+		valuation, exact, err := analysisDisplayLevel(item, true, record.Account, input, query, evidence, label)
 		if err != nil {
 			return point, err
 		}

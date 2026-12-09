@@ -253,7 +253,14 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 		}
 	}
 	// Independent level projection precedes the strict-return guard.
-	display, displayExact, displayErr := analysisDisplayEnding(current, hasCurrent, account, input, query, universe.displayEvidence, date)
+	if day.Date == query.From {
+		display, exact, displayErr := analysisDisplayLevel(previous, hasPrevious, account, input, query, universe.displayEvidence, previousSnapshot.LocalDate)
+		if displayErr != nil {
+			return domain.ComponentDay{}, displayErr
+		}
+		day.DisplayBeginning, day.DisplayBeginningExact = &display, exact
+	}
+	display, displayExact, displayErr := analysisDisplayLevel(current, hasCurrent, account, input, query, universe.displayEvidence, date)
 	if displayErr != nil {
 		return domain.ComponentDay{}, displayErr
 	}
@@ -1248,7 +1255,7 @@ func inferredQuantity(item domain.DailyValuationSnapshotItem, quote *domain.Inst
 	return value.Div(quote.UnitPrice.Decimal()), nil
 }
 
-func analysisDisplayEnding(item domain.DailyValuationSnapshotItem, present bool, account domain.Account, input AnalysisInputs, query domain.AnalysisQuery, e snapshotDisplayEvidence, date string) (domain.ValuationAmount, *decimal.Decimal, error) {
+func analysisDisplayLevel(item domain.DailyValuationSnapshotItem, present bool, account domain.Account, input AnalysisInputs, query domain.AnalysisQuery, e snapshotDisplayEvidence, date string) (domain.ValuationAmount, *decimal.Decimal, error) {
 	// Unquoted complete balances have no date-dependent market quality. Reuse
 	// their immutable projection within this capture instead of parsing, rounding
 	// and allocating the same value for every component/day. Quoted and

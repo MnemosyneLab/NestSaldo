@@ -453,13 +453,8 @@ func foldAssetDriverDetail(result domain.PeriodAnalysisResult, forced, driverKey
 	residualDetails := make([]AssetResidualDetail, 0)
 	var currency domain.CurrencyCode
 	waterfall, waterfallCurrency := aggregateAssetWaterfall(result)
-	beginning, beginningOK := periodBeginning(result)
-	ending, endingOK := periodEnding(result)
-	var summaryChange *domain.SignedMoney
-	if beginningOK && endingOK {
-		summaryChange = signedPointer(ending.Sub(beginning), waterfallCurrency)
-	}
-	roundedWaterfall := reconcileAssetWaterfall(waterfall, summaryChange)
+	summary := assetLevelSummary(result, TrendNetWorth, waterfallCurrency)
+	roundedWaterfall := reconcileAssetWaterfall(waterfall, summary.Change)
 	for _, day := range result.Days {
 		amount, amountCurrency, ok := assetBucketAmount(day, bucket)
 		if !ok {
@@ -921,47 +916,6 @@ func categoryActivityRef(day domain.ComponentDay, attributed domain.AttributedEf
 	return ref
 }
 
-func periodBeginning(result domain.PeriodAnalysisResult) (decimal.Decimal, bool) {
-	amount := decimal.Zero
-	has := false
-	for _, day := range result.Days {
-		if day.Date != result.Query.From {
-			continue
-		}
-		if day.Status == domain.CompletenessUnavailable || day.BeginningValue.Currency() == "" {
-			continue
-		}
-		amount = amount.Add(day.BeginningValue.Amount())
-		has = true
-	}
-	return amount, has
-}
-
-func periodEnding(result domain.PeriodAnalysisResult) (decimal.Decimal, bool) {
-	amount := decimal.Zero
-	has := false
-	for _, day := range result.Days {
-		if day.Date != result.Query.To {
-			continue
-		}
-		if day.Status == domain.CompletenessUnavailable || (day.EndingValue.Currency() == "" && day.BeginningValue.Currency() == "") {
-			continue
-		}
-		value := day.EndingValue.Amount()
-		if day.EndingValue.Currency() == "" {
-			// Compatibility for deterministic callers that construct the
-			// original analysis kernel shape by hand.
-			value = day.BeginningValue.Amount()
-			for _, bucket := range day.AssetBuckets {
-				value = value.Add(bucket.Amount())
-			}
-		}
-		amount = amount.Add(value)
-		has = true
-	}
-	return amount, has
-}
-
 func trendDayValue(day domain.ComponentDay, metric AssetTrendMetric) (domain.SignedMoney, bool) {
 	if isTrendLevel(metric) {
 		value := day.EndingValue.Amount()
@@ -1242,37 +1196,15 @@ func validateCategoryType(categoryType AnalysisCategoryType) error {
 // assetLevelSummary compares actual period boundaries, never the first and last
 // sampled chart points. Deposits/withdrawals are included; this is not a return.
 func assetLevelSummary(result domain.PeriodAnalysisResult, metric AssetTrendMetric, currency domain.CurrencyCode) AssetChangeSummary {
-	beginning, beginningOK := periodBeginning(result)
-	ending, endingOK := periodEnding(result)
-	if metric != TrendNetWorth {
-		beginning, ending = decimal.Zero, decimal.Zero
-		beginningOK, endingOK = false, false
-		level := func(value decimal.Decimal) decimal.Decimal {
-			if metric == TrendAssets && value.IsPositive() {
-				return value
-			}
-			if metric == TrendLiabilities && value.IsNegative() {
-				return value.Neg()
-			}
-			return decimal.Zero
-		}
-		for _, day := range result.Days {
-			if day.Status == domain.CompletenessUnavailable {
-				continue
-			}
-			if day.Date == result.Query.From && day.BeginningValue.Currency() != "" {
-				beginning = beginning.Add(level(day.BeginningValue.Amount()))
-				beginningOK = true
-			}
-			if day.Date == result.Query.To {
-				value, ok := trendDayValue(day, TrendNetWorth)
-				if ok {
-					ending = ending.Add(level(value.Amount()))
-					endingOK = true
-				}
-			}
+	beginning, openingCurrency := assetLevelBoundary(result, metric, result.Query.From, true)
+	ending, closingCurrency := assetLevelBoundary(result, metric, result.Query.To, false)
+	if currency == "" {
+		currency = openingCurrency
+		if currency == "" {
+			currency = closingCurrency
 		}
 	}
+	beginningOK, endingOK := openingCurrency != "", closingCurrency != ""
 	summary := AssetChangeSummary{}
 	if beginningOK {
 		summary.BeginningValue = signedPointer(beginning, currency)
@@ -1295,6 +1227,62 @@ func assetLevelSummary(result domain.PeriodAnalysisResult, metric AssetTrendMetr
 		summary.ChangeRate = &rate
 	}
 	return summary
+}
+
+// Include priced components independently of the completeness of attribution.
+// Historical Overview likewise includes carried valuations in its known subtotal.
+func assetLevelBoundary(result domain.PeriodAnalysisResult, metric AssetTrendMetric, date domain.LocalDate, opening bool) (decimal.Decimal, domain.CurrencyCode) {
+	total := decimal.Zero
+	var currency domain.CurrencyCode
+	for _, day := range result.Days {
+		if day.Date != date {
+			continue
+		}
+		display, exact := day.DisplayEnding, day.DisplayEndingExact
+		if opening {
+			display, exact = day.DisplayBeginning, day.DisplayBeginningExact
+		}
+		var value decimal.Decimal
+		var unit domain.CurrencyCode
+		liability := day.DisplayLiability
+		if display != nil {
+			if display.KnownSubtotal == nil {
+				continue
+			}
+			unit = display.KnownSubtotal.Currency
+			if exact != nil {
+				value = *exact
+			} else {
+				var err error
+				value, err = decimal.NewFromString(display.KnownSubtotal.Amount)
+				if err != nil {
+					continue
+				}
+			}
+		} else {
+			// Manually constructed results may provide only strict values.
+			if day.Status == domain.CompletenessUnavailable {
+				continue
+			}
+			money := day.BeginningValue
+			if !opening {
+				money, _ = trendDayValue(day, TrendNetWorth)
+			}
+			value, unit = money.Amount(), money.Currency()
+			liability = value.IsNegative()
+		}
+		if unit == "" {
+			continue
+		}
+		currency = unit
+		switch {
+		case metric == TrendNetWorth || metric == TrendAssets && !liability:
+			total = total.Add(value)
+		case metric == TrendLiabilities && liability:
+			total = total.Sub(value)
+		}
+	}
+	return total, currency
 }
 
 // Levels use the actual final requested day of each bucket. Missing final
@@ -1417,7 +1405,6 @@ func foldDisplayAssetLevels(result domain.PeriodAnalysisResult, forced string, g
 		view.Status = domain.CompletenessUnavailable
 		view.MissingReason = "no closing valuations are available"
 	}
-	// Endpoint change remains the existing strict financial projection.
 	currency := domain.CurrencyCode("")
 	if view.Summary != nil {
 		currency = view.Summary.Currency()
