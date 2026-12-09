@@ -232,6 +232,26 @@ struct LedgerActivityDetail: Decodable, Sendable {
     }
 }
 
+enum LedgerFundingIssue: Equatable {
+    case overpaymentLimit, amount, fee
+
+    init?(_ error: any Error) {
+        switch AccountService.code(error) {
+        case "card_overpayment_exceeded":
+            self = .overpaymentLimit
+        case "insufficient_balance":
+            let field = (error as? LedgerFieldFailure)?.field
+            self = field == "fee" || field == "interestOrFee" ? .fee : .amount
+        default:
+            return nil
+        }
+    }
+
+    var key: String {
+        self == .overpaymentLimit ? "entry.cardOverpaymentExceeded" : "entry.insufficientFunds"
+    }
+}
+
 enum LedgerClient {
     private struct PreviewInput: Encodable, Sendable {
         let operation: String

@@ -445,8 +445,9 @@ final class LedgerPageStateTests: XCTestCase {
 
     @MainActor
     func testCardOverpaymentFundingErrorsUseDistinctMessagesAndFields() throws {
-        let overLimit = try XCTUnwrap(LedgerEntryEditor.fundingIssue(code: "card_overpayment_exceeded", field: "principal"))
-        XCTAssertEqual(overLimit.field, .amount)
+        let overLimit = try XCTUnwrap(LedgerFundingIssue(LedgerFieldFailure(
+            code: "card_overpayment_exceeded", field: "principal", maxLength: nil)))
+        XCTAssertEqual(overLimit, .overpaymentLimit)
         let messages: [(AppLanguage, String)] = [
             (.english, "The return amount exceeds the available overpayment."),
             (.simplifiedChinese, "转回金额超过可用溢缴款。"),
@@ -456,17 +457,19 @@ final class LedgerPageStateTests: XCTestCase {
         for (language, expected) in messages {
             let strings = AppLocalization(language)
             XCTAssertEqual(strings.ledger(overLimit.key), expected)
-            let fields: [(String, LedgerEntryEditor.Field)] = [
+            let fields: [(String, LedgerFundingIssue)] = [
                 ("amount", .amount), ("principal", .amount), ("fee", .fee), ("interestOrFee", .fee),
             ]
-            for (field, focus) in fields {
-                let issue = try XCTUnwrap(LedgerEntryEditor.fundingIssue(code: "insufficient_balance", field: field))
+            for (field, expectedIssue) in fields {
+                let issue = try XCTUnwrap(LedgerFundingIssue(LedgerFieldFailure(
+                    code: "insufficient_balance", field: field, maxLength: nil)))
                 XCTAssertEqual(strings.ledger(issue.key), strings.ledger("entry.insufficientFunds"))
                 XCTAssertNotEqual(strings.ledger(issue.key), expected)
-                XCTAssertEqual(issue.field, focus)
+                XCTAssertEqual(issue, expectedIssue)
             }
         }
-        XCTAssertNil(LedgerEntryEditor.fundingIssue(code: "validation", field: "principal"))
+        XCTAssertEqual(LedgerFundingIssue(LedgerFailure.backend("insufficient_balance")), .amount)
+        XCTAssertNil(LedgerFundingIssue(LedgerFieldFailure(code: "validation", field: "principal", maxLength: nil)))
     }
 
     func testCardOverpaymentPaymentAndReturnUseSignedBalancesAndDistinctActions() throws {

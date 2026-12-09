@@ -326,6 +326,12 @@ persistence verification.
 scripts/tests/test-native-ledger-activity
 ```
 
+For the focused credit card error check, run
+`scripts/tests/test-native-management-client activity-errors`. It uses a
+synthetic USD bank balance of 1,038 and card overpayment of 100. The check
+asserts the error field decoded by the production Swift bridge client and
+the corresponding ledger editor route for each rejected preview.
+
 For real-window checks, reuse the fixed QA bundle and the Accounts runner
 with a fresh run label:
 

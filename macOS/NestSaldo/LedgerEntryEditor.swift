@@ -223,7 +223,7 @@ struct LedgerEntryEditor: View {
         }
     }
 
-    enum Field: Hashable {
+    private enum Field: Hashable {
         case kind, direction, account, peer, currency, peerCurrency, amount, received, fee, reason, date, time, note
     }
 
@@ -1075,24 +1075,12 @@ struct LedgerEntryEditor: View {
         }
     }
 
-    static func fundingIssue(code: String?, field: String?) -> (key: String, field: Field)? {
-        switch code {
-        case "card_overpayment_exceeded":
-            return ("entry.cardOverpaymentExceeded", .amount)
-        case "insufficient_balance":
-            return ("entry.insufficientFunds", field == "fee" || field == "interestOrFee" ? .fee : .amount)
-        default:
-            return nil
-        }
-    }
-
     private func showPreviewError(_ error: Error) {
-        let failure = error as? LedgerFieldFailure
-        if let issue = Self.fundingIssue(code: failureCode(error), field: failure?.field) {
-            show(issue.key, at: issue.field)
+        if let issue = LedgerFundingIssue(error) {
+            show(issue.key, at: issue == .fee ? .fee : .amount)
             return
         }
-        guard let failure else {
+        guard let failure = error as? LedgerFieldFailure else {
             show("entry.previewError")
             return
         }
