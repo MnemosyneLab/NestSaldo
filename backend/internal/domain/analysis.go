@@ -174,6 +174,10 @@ const (
 type DietzCapitalFlow struct {
 	Amount      SignedMoney
 	EffectiveAt time.Time
+	// Weight overrides the civil-day weight with the holding's valuation window.
+	Weight *decimal.Decimal `json:"-"`
+	// PurchaseCost is the full cash cost, including commission, of a buy leg.
+	PurchaseCost *decimal.Decimal `json:"-"`
 }
 
 // AttributedEffect keeps the three projections of one economic event

@@ -312,6 +312,9 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 	delta := ending.Sub(begin)
 	directTotal := decimal.Zero
 	neutralTotal := decimal.Zero
+	var capital dailyReturnCapital
+	capital.addBeginning(day.BeginningValue.Amount())
+	var capitalStart, capitalEnd, marketStart, marketEnd time.Time
 	for _, effect := range effects {
 		if effect.amountKnown {
 			if effect.bucket != nil {
@@ -329,33 +332,39 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 				return domain.ComponentDay{}, err
 			}
 		}
-		var flow domain.SignedMoney
-		if effect.dietzKnown {
-			var flowErr error
-			flow, flowErr = newSigned(effect.dietzAmount, valueCurrency(current, query.Valuation, baseCurrency))
+		var dietzFlow, potentialDietzFlow *domain.DietzCapitalFlow
+		if effect.dietzKnown || effect.potentialDietzKnown {
+			if capitalEnd.IsZero() {
+				capitalStart, capitalEnd = analysisReturnDayBounds(date, input.Origin.Timezone)
+				marketStart, marketEnd = universe.returnValuationWindow(capitalStart, capitalEnd, previous, current, previousSnapshot, currentSnapshot, input.InstrumentQuotes)
+			}
+			amount := effect.potentialDietzAmount
+			if effect.dietzKnown {
+				amount = effect.dietzAmount
+			}
+			money, flowErr := newSigned(amount, valueCurrency(current, query.Valuation, baseCurrency))
 			if flowErr != nil {
 				return domain.ComponentDay{}, flowErr
 			}
-			day.DietzCapitalFlows = append(day.DietzCapitalFlows, domain.DietzCapitalFlow{Amount: flow, EffectiveAt: effect.activity.EffectiveAt})
-			weighted := effect.dietzAmount.Mul(analysisDayFlowWeight(date, input.Origin.Timezone, effect.activity.EffectiveAt))
-			weightedFlow, flowErr := newSigned(weighted, valueCurrency(current, query.Valuation, baseCurrency))
-			if flowErr != nil {
-				return domain.ComponentDay{}, flowErr
+			purchaseCost, costErr := universe.returnPurchaseCost(effect, money.Amount(), input, query)
+			if costErr != nil {
+				return domain.ComponentDay{}, costErr
 			}
-			day.DietzFlow, flowErr = addSignedValues(day.DietzFlow, weightedFlow, valueCurrency(current, query.Valuation, baseCurrency))
-			if flowErr != nil {
-				return domain.ComponentDay{}, flowErr
+			flow := domain.DietzCapitalFlow{Amount: money, EffectiveAt: effect.activity.EffectiveAt, PurchaseCost: purchaseCost}
+			if effect.effect.Classification == domain.ClassificationTradePrincipal && effect.effect.Target == domain.EffectTargetHoldingQuantity &&
+				(!marketStart.Equal(capitalStart) || !marketEnd.Equal(capitalEnd)) {
+				weight := dietzFlowWeight(flow.EffectiveAt, marketStart, marketEnd)
+				flow.Weight = &weight
+			}
+			if effect.dietzKnown {
+				dietzFlow = &flow
+				day.DietzCapitalFlows = append(day.DietzCapitalFlows, flow)
+				capital.addFlow(flow, capitalStart, capitalEnd)
+			} else {
+				potentialDietzFlow = &flow
 			}
 		}
-		var potentialDietzFlow *domain.DietzCapitalFlow
-		if effect.potentialDietzKnown && !effect.dietzKnown {
-			potentialMoney, potentialErr := newSigned(effect.potentialDietzAmount, valueCurrency(current, query.Valuation, baseCurrency))
-			if potentialErr != nil {
-				return domain.ComponentDay{}, potentialErr
-			}
-			potentialDietzFlow = &domain.DietzCapitalFlow{Amount: potentialMoney, EffectiveAt: effect.activity.EffectiveAt}
-		}
-		if effect.bucket != nil || effect.returnComponent != nil || effect.dietzKnown || potentialDietzFlow != nil {
+		if effect.bucket != nil || effect.returnComponent != nil || dietzFlow != nil || potentialDietzFlow != nil {
 			projectionAmount := effect.amount
 			if effect.returnComponent != nil && effect.returnKnown {
 				projectionAmount = effect.returnAmount
@@ -363,11 +372,6 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 			attributedAmount, amountErr := newSigned(projectionAmount, valueCurrency(current, query.Valuation, baseCurrency))
 			if amountErr != nil {
 				return domain.ComponentDay{}, amountErr
-			}
-			var dietzFlow *domain.DietzCapitalFlow
-			if effect.dietzKnown {
-				flowCopy := domain.DietzCapitalFlow{Amount: flow, EffectiveAt: effect.activity.EffectiveAt}
-				dietzFlow = &flowCopy
 			}
 			day.AttributedEffects = append(day.AttributedEffects, domain.AttributedEffect{
 				AssetBucket: effect.bucket, ReturnComponent: effect.returnComponent,
@@ -517,12 +521,21 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 		return domain.ComponentDay{}, returnErr
 	}
 	day.ReturnAmount = &returnMoney
-	if invested, investedErr := addSignedValues(day.BeginningValue, day.DietzFlow, valueCurrency(current, query.Valuation, baseCurrency)); investedErr == nil {
-		day.InvestedCapital = &invested
-		if day.Status == domain.CompletenessOK && invested.Amount().IsPositive() && day.ReturnAmount != nil {
-			rate := day.ReturnAmount.Amount().Div(invested.Amount())
-			day.ReturnRate = &rate
+	if len(day.DietzCapitalFlows) > 0 {
+		day.DietzFlow, err = newSigned(capital.weightedFlows, currency)
+		if err != nil {
+			return domain.ComponentDay{}, err
 		}
+	}
+	denominator := capital.amount()
+	invested, err := newSigned(denominator, currency)
+	if err != nil {
+		return domain.ComponentDay{}, err
+	}
+	day.InvestedCapital = &invested
+	if day.Status == domain.CompletenessOK && denominator.IsPositive() {
+		rate := day.ReturnAmount.Amount().Div(denominator)
+		day.ReturnRate = &rate
 	}
 	return day, nil
 }
@@ -739,10 +752,6 @@ func addReturn(components map[domain.ReturnComponent]domain.SignedMoney, compone
 	}
 	components[component] = value
 	return nil
-}
-
-func addSignedValues(left, right domain.SignedMoney, currency domain.CurrencyCode) (domain.SignedMoney, error) {
-	return newSigned(left.Amount().Add(right.Amount()), currency)
 }
 
 func sumReturnComponents(components map[domain.ReturnComponent]domain.SignedMoney) (domain.SignedMoney, error) {

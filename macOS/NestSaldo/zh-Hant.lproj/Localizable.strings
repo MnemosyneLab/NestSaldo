@@ -1774,7 +1774,7 @@
 "catalog.returnAnalysis.trendGaps" = "缺少計算資料或資料不足的日期會中斷連線。";
 "catalog.returnAnalysis.trendMonetaryAxis" = "金額（%@）";
 "catalog.returnAnalysis.dailyRate" = "每日報酬率";
-"catalog.returnAnalysis.dailyRateExplanation" = "每日報酬率採用修正迪茲法。上方的期間報酬率按符合條件的日期連乘。";
+"catalog.returnAnalysis.dailyRateExplanation" = "每日報酬率採用修正迪茲法。從空倉開始且當天只有買入時，按全額買入成本計算。期間報酬率由符合條件的每日報酬率連乘得出。";
 "catalog.returnAnalysis.inspectDay" = "查看當天明細";
 "catalog.returnAnalysis.sources" = "收益來源";
 "catalog.returnAnalysis.display.cumulative_amount" = "累計收益金額";

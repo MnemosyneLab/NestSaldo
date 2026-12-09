@@ -96,7 +96,7 @@ type ReturnTrendPointDTO struct {
 	ValuationMissing bool             `json:"valuationMissing,omitempty"`
 	Date             string           `json:"date"`
 	Amount           *SignedMoneyView `json:"amount,omitempty"`
-	// Rate is the daily Modified Dietz rate. The period-linked rate is on the
+	// Rate is the daily return rate. The period-linked rate is on the
 	// parent ReturnTrendDTO; Value stays empty for linked_rate.
 	Rate            *string          `json:"rate"`
 	Value           *SignedMoneyView `json:"value,omitempty"`

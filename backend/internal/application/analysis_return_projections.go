@@ -117,7 +117,7 @@ type ReturnTrendPoint struct {
 	RateMissingReason string
 	Date              domain.LocalDate
 	Amount            *domain.SignedMoney
-	// Rate is the daily Modified Dietz rate. Value is intentionally empty for
+	// Rate is the daily return rate. Value is intentionally empty for
 	// linked_rate; the period-linked rate lives on ReturnTrendResult.Rate.
 	Rate     *decimal.Decimal
 	Value    *domain.SignedMoney

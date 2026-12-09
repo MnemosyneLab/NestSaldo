@@ -28,7 +28,7 @@ func aggregateDailyReturnRate(dailyReturns []domain.DailyReturn) (*decimal.Decim
 }
 
 // finalizeAnalysisReturns turns the component-level orthogonal projections
-// into one daily Modified Dietz series and a geometrically linked period rate.
+// into one daily return series and a geometrically linked period rate.
 // AssetBuckets are intentionally not read here: return amount and Dietz
 // capital are independent projections of the same classified effects.
 func finalizeAnalysisReturns(ctx context.Context, result *domain.PeriodAnalysisResult, universe analysisUniverse, input AnalysisInputs, query domain.AnalysisQuery) error {
@@ -85,8 +85,8 @@ func finalizeAnalysisReturns(ctx context.Context, result *domain.PeriodAnalysisR
 			continue
 		}
 		amount := decimal.Zero
-		capital := decimal.Zero
-		coveredAmount, coveredCapital := decimal.Zero, decimal.Zero
+		var capital, coveredCapital dailyReturnCapital
+		coveredAmount := decimal.Zero
 		complete := len(componentDays) > 0
 		hasKnownAmount := false
 		hasKnownBeginning := false
@@ -102,24 +102,29 @@ func finalizeAnalysisReturns(ctx context.Context, result *domain.PeriodAnalysisR
 				hasKnownAmount = true
 				hasPeriodCurrency = true
 			}
-			componentCapital := decimal.Zero
 			knownBeginning := componentDay.BeginningValue.Currency() != ""
+			covered := componentDay.Status == domain.CompletenessOK && knownBeginning && componentDay.ReturnAmount != nil
 			if knownBeginning {
-				componentCapital = componentDay.BeginningValue.Amount()
+				beginning := componentDay.BeginningValue.Amount()
+				capital.addBeginning(beginning)
+				if covered {
+					coveredCapital.addBeginning(beginning)
+				}
 				hasKnownBeginning = true
 				if localDate == query.From {
-					periodBeginning = periodBeginning.Add(componentDay.BeginningValue.Amount())
+					periodBeginning = periodBeginning.Add(beginning)
 					hasPeriodBeginning = true
 				}
 				hasPeriodCurrency = true
 			}
 			for _, flow := range componentDay.DietzCapitalFlows {
-				componentCapital = componentCapital.Add(flow.Amount.Amount().Mul(dietzFlowWeight(flow.EffectiveAt, dayStart, dayEnd)))
+				capital.addFlow(flow, dayStart, dayEnd)
+				if covered {
+					coveredCapital.addFlow(flow, dayStart, dayEnd)
+				}
 			}
-			capital = capital.Add(componentCapital)
-			if componentDay.Status == domain.CompletenessOK && knownBeginning && componentDay.ReturnAmount != nil {
+			if covered {
 				coveredAmount = coveredAmount.Add(componentDay.ReturnAmount.Amount())
-				coveredCapital = coveredCapital.Add(componentCapital)
 			}
 		}
 		daily.ValuationAwaitingConfirmation = daily.ValuationMissing && !missingValue
@@ -140,20 +145,23 @@ func finalizeAnalysisReturns(ctx context.Context, result *domain.PeriodAnalysisR
 		}
 
 		if hasKnownBeginning {
-			capitalMoney, moneyErr := newSigned(capital, valuationCurrency)
+			invested := capital.amount()
+			capitalMoney, moneyErr := newSigned(invested, valuationCurrency)
 			if moneyErr != nil {
 				return moneyErr
 			}
 			daily.InvestedCapital = &capitalMoney
-			if complete && capital.IsPositive() {
-				rate := amount.Div(capital)
+			if complete && invested.IsPositive() {
+				rate := amount.Div(invested)
 				daily.Rate = &rate
 				daily.Status = domain.CompletenessOK
 			}
 		}
-		if daily.Status == domain.CompletenessPartial && coveredCapital.IsPositive() && !hasInternalDietzFlows(componentDays) {
-			rate := coveredAmount.Div(coveredCapital)
-			daily.PartialRate = &rate
+		if daily.Status == domain.CompletenessPartial && !hasInternalDietzFlows(componentDays) {
+			if invested := coveredCapital.amount(); invested.IsPositive() {
+				rate := coveredAmount.Div(invested)
+				daily.PartialRate = &rate
+			}
 		}
 		result.DailyReturns = append(result.DailyReturns, daily)
 	}
@@ -232,17 +240,61 @@ func localDayBounds(date time.Time, location *time.Location) (time.Time, time.Ti
 	return start, end
 }
 
-func analysisDayFlowWeight(date, timezone string, effectiveAt time.Time) decimal.Decimal {
+func analysisReturnDayBounds(date, timezone string) (time.Time, time.Time) {
 	location, err := time.LoadLocation(timezone)
 	if err != nil {
-		return decimal.Zero
+		return time.Time{}, time.Time{}
 	}
 	localDate, err := time.Parse(time.DateOnly, date)
 	if err != nil {
-		return decimal.Zero
+		return time.Time{}, time.Time{}
 	}
-	dayStart, dayEnd := localDayBounds(localDate, location)
-	return dietzFlowWeight(effectiveAt, dayStart, dayEnd)
+	return localDayBounds(localDate, location)
+}
+
+// A session close stamped on a valuation can occur after ledger midnight.
+// Move a civil boundary only when its valuation uses that date's verified
+// session close. A carried quote does not move the boundary again.
+func (u analysisUniverse) returnValuationWindow(start, end time.Time, previous, current domain.DailyValuationSnapshotItem, previousSnapshot, currentSnapshot domain.DailyValuationSnapshot, quotes []domain.InstrumentQuote) (time.Time, time.Time) {
+	if close := u.stampedSessionClose(current, currentSnapshot, quotes); close.After(end) {
+		end = close
+	}
+	if close := u.stampedSessionClose(previous, previousSnapshot, quotes); close.After(start) && close.Before(end) {
+		start = close
+	}
+	return start, end
+}
+
+func (u analysisUniverse) stampedSessionClose(item domain.DailyValuationSnapshotItem, snapshot domain.DailyValuationSnapshot, quotes []domain.InstrumentQuote) time.Time {
+	if item.QuoteID == nil {
+		return time.Time{}
+	}
+	quote := u.quoteForItem(item, quotes, snapshot.CutoffAt)
+	if quote == nil || quote.ObservationKind != string(InstrumentObservationClose) ||
+		quote.TimestampBasis != string(TimestampBasisSessionClose) || quote.EffectiveDate != snapshot.LocalDate {
+		return time.Time{}
+	}
+	if !quote.ValueEffectiveAt.IsZero() {
+		return quote.ValueEffectiveAt
+	}
+	return quote.QuotedAt
+}
+
+func (u analysisUniverse) returnPurchaseCost(effect classifiedAnalysisEffect, principal decimal.Decimal, input AnalysisInputs, query domain.AnalysisQuery) (*decimal.Decimal, error) {
+	trade := effect.activity.TradeDetail
+	if trade == nil || trade.Side != domain.TradeBuy || effect.activity.ReversesActivityID != nil ||
+		effect.effect.Target != domain.EffectTargetHoldingQuantity || !principal.IsPositive() {
+		return nil, nil
+	}
+	cost := principal
+	if trade.Fee != nil {
+		fee, known, err := u.convertValuationAmount(trade.Fee.Amount(), trade.Fee.Currency(), effect.activity.EffectiveAt, input, query, effect.component.Currency)
+		if err != nil || !known {
+			return nil, err
+		}
+		cost = cost.Add(fee.RoundBank(exactMoneyScale))
+	}
+	return &cost, nil
 }
 
 func dietzFlowWeight(effectiveAt, dayStart, dayEnd time.Time) decimal.Decimal {
@@ -260,9 +312,50 @@ func dietzFlowWeight(effectiveAt, dayStart, dayEnd time.Time) decimal.Decimal {
 	return decimal.NewFromInt(remaining.Nanoseconds()).Div(decimal.NewFromInt(dayLength.Nanoseconds()))
 }
 
-// GeometricLink is exported for deterministic callers and group-folding
-// tests. Rates are already daily Modified Dietz rates; no zero-rate is
-// substituted for an omitted day.
+type dailyReturnCapital struct {
+	beginning     decimal.Decimal
+	weightedFlows decimal.Decimal
+	purchaseCost  decimal.Decimal
+	hasExposure   bool
+	hasOtherFlows bool
+}
+
+func (c *dailyReturnCapital) addBeginning(amount decimal.Decimal) {
+	c.beginning = c.beginning.Add(amount)
+	c.hasExposure = c.hasExposure || !amount.IsZero()
+}
+
+func (c *dailyReturnCapital) addFlow(flow domain.DietzCapitalFlow, dayStart, dayEnd time.Time) {
+	amount := flow.Amount.Amount()
+	if amount.IsZero() {
+		return
+	}
+	var weight decimal.Decimal
+	if flow.Weight != nil {
+		weight = *flow.Weight
+	} else {
+		weight = dietzFlowWeight(flow.EffectiveAt, dayStart, dayEnd)
+	}
+	c.weightedFlows = c.weightedFlows.Add(amount.Mul(weight))
+	if flow.PurchaseCost == nil {
+		c.hasOtherFlows = true
+	} else {
+		c.purchaseCost = c.purchaseCost.Add(*flow.PurchaseCost)
+	}
+}
+
+func (c dailyReturnCapital) amount() decimal.Decimal {
+	// With no opening exposure and only purchases, performance starts when
+	// capital is deployed. Use the actual outlay instead of weighting it over
+	// the part of the day when the position did not yet exist.
+	if !c.hasExposure && !c.hasOtherFlows && c.purchaseCost.IsPositive() {
+		return c.purchaseCost
+	}
+	return c.beginning.Add(c.weightedFlows)
+}
+
+// GeometricLink links the supplied daily return rates. Omitted days do not
+// contribute a rate.
 func GeometricLink(rates []decimal.Decimal) decimal.Decimal {
 	linked := decimal.NewFromInt(1)
 	for _, rate := range rates {
@@ -271,7 +364,7 @@ func GeometricLink(rates []decimal.Decimal) decimal.Decimal {
 	return linked.Sub(decimal.NewFromInt(1))
 }
 
-// ModifiedDietzRate applies the same event-time weighting used by the kernel.
+// ModifiedDietzRate applies event-time weights within the supplied window.
 // It returns false when invested capital is not positive; callers must not
 // report that day as a synthetic 0% day.
 func ModifiedDietzRate(beginning, returnAmount decimal.Decimal, flows []domain.DietzCapitalFlow, dayStart, dayEnd time.Time) (decimal.Decimal, bool) {
@@ -313,14 +406,18 @@ func FoldReturnGroups(result domain.PeriodAnalysisResult, by AnalysisGroupBy) ([
 	if canFoldReturnGroupsChronologically(result) {
 		return foldReturnGroupsChronologically(result, by)
 	}
+	type groupFlow struct {
+		flow       domain.DietzCapitalFlow
+		activityID domain.ActivityID
+	}
 	type groupDay struct {
-		amount        decimal.Decimal
-		beginning     decimal.Decimal
-		legacyCapital decimal.Decimal
-		flows         []domain.DietzCapitalFlow
-		complete      bool
-		usable        bool
-		known         bool
+		amount   decimal.Decimal
+		capital  dailyReturnCapital
+		flows    []groupFlow
+		cashLegs map[domain.ActivityID]bool
+		complete bool
+		usable   bool
+		known    bool
 	}
 	type groupDateKey struct {
 		group string
@@ -364,9 +461,9 @@ func FoldReturnGroups(result domain.PeriodAnalysisResult, by AnalysisGroupBy) ([
 		if len(day.AttributedEffects) == 0 && day.InvestedCapital != nil {
 			// Preserve compatibility with callers that construct ComponentDay
 			// values by hand without the effect-level flow metadata.
-			bucket.legacyCapital = bucket.legacyCapital.Add(day.InvestedCapital.Amount())
+			bucket.capital.addBeginning(day.InvestedCapital.Amount())
 		} else {
-			bucket.beginning = bucket.beginning.Add(day.BeginningValue.Amount())
+			bucket.capital.addBeginning(day.BeginningValue.Amount())
 		}
 		for _, attributed := range day.AttributedEffects {
 			flow := attributed.PotentialDietzCapitalFlow
@@ -377,7 +474,14 @@ func FoldReturnGroups(result domain.PeriodAnalysisResult, by AnalysisGroupBy) ([
 				continue
 			}
 			hasFlowMetadata = true
-			bucket.flows = append(bucket.flows, *flow)
+			source := attributed.SourceEffect
+			if result.Query.IncludeCash && source.ActivityID != "" && source.Target == domain.EffectTargetAccountCash && source.Classification == domain.ClassificationTradePrincipal {
+				if bucket.cashLegs == nil {
+					bucket.cashLegs = make(map[domain.ActivityID]bool)
+				}
+				bucket.cashLegs[source.ActivityID] = true
+			}
+			bucket.flows = append(bucket.flows, groupFlow{flow: *flow, activityID: source.ActivityID})
 		}
 		buckets[bucketKey] = bucket
 	}
@@ -417,18 +521,24 @@ func FoldReturnGroups(result domain.PeriodAnalysisResult, by AnalysisGroupBy) ([
 			}
 			group.ReturnAmount = group.ReturnAmount.Add(daily.amount)
 			group.AmountKnown = group.AmountKnown || daily.known
-			capital := daily.beginning.Add(daily.legacyCapital)
 			if len(daily.flows) > 0 {
 				localDate, err := time.Parse(time.DateOnly, string(date))
 				if err != nil {
 					return nil, err
 				}
 				dayStart, dayEnd := localDayBounds(localDate, location)
-				for _, flow := range daily.flows {
-					capital = capital.Add(flow.Amount.Amount().Mul(dietzFlowWeight(flow.EffectiveAt, dayStart, dayEnd)))
+				for _, leg := range daily.flows {
+					flow := leg.flow
+					// A trade entirely inside the group cannot add or remove
+					// invested capital. Pair its cash and holding legs on the
+					// same clock so their time-weighted amounts cancel.
+					if flow.Weight != nil && daily.cashLegs[leg.activityID] {
+						flow.Weight = nil
+					}
+					daily.capital.addFlow(flow, dayStart, dayEnd)
 				}
 			}
-			if daily.complete && capital.IsPositive() {
+			if capital := daily.capital.amount(); daily.complete && capital.IsPositive() {
 				rates = append(rates, daily.amount.Div(capital))
 			}
 		}
