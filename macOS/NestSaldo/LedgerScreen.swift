@@ -502,7 +502,7 @@ struct LedgerScreen: View {
                 }
             }
         }
-        .font(.callout.weight(.semibold).monospacedDigit())
+        .font(.financialAmount(.callout))
     }
 
     private func activityTime(_ time: String) -> some View {
@@ -731,7 +731,7 @@ struct LedgerScreen: View {
     }
 
     private func exactValue(_ value: String, raw: String) -> some View {
-        Text(value).monospacedDigit()
+        Text(value).font(.financialAmount(.body))
             .multilineTextAlignment(.trailing)
             .textSelection(.enabled)
             .help(raw)

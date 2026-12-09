@@ -596,14 +596,17 @@ struct InvestmentsScreen: View {
     }
 
     private func moneyCell(_ value: Money?) -> some View {
-        numberCell(value?.display(strings) ?? strings.text(.notAvailableMark))
+        Text(value?.display(strings) ?? strings.text(.notAvailableMark))
+            .font(.financialAmount(.body))
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .help(value?.exactDescription ?? strings.text(.unavailable))
             .accessibilityLabel(value?.display(strings) ?? strings.text(.unavailable))
     }
 
     private func signedMoneyCell(_ value: Money?, style: MoneyText.Style = .full) -> some View {
         let formatted = value?.display(strings, style: style, signed: true) ?? strings.text(.notAvailableMark)
         return Text(formatted)
-            .monospacedDigit()
+            .font(.financialAmount(.body))
             .frame(maxWidth: .infinity, alignment: .trailing)
             .help(style == .compact ? (value?.exactDescription ?? formatted) : formatted)
             .financialValueTone(MoneyText.changeTone(value))

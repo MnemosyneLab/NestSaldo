@@ -287,7 +287,7 @@ struct OverviewAllocation: View {
             .init(.init(strings.text(.genericAccount), text: { $0.accountName })),
             .init(.init(strings.catalog("catalog.sankey.class"), text: { strings.text($0.classLabel) })),
             .init(.init(strings.ledger("institution"), text: { institutionLabel($0.institutionName) })),
-            .init(.init(strings.catalog("catalog.overview.composition.amount"), numeric: true, cell: { path in
+            .init(.init(strings.catalog("catalog.overview.composition.amount"), numeric: true, financial: true, cell: { path in
                 .init(MoneyText.format(path.amount, currency: overview.currency, strings: strings),
                       help: path.amount + " " + overview.currency)
             })),

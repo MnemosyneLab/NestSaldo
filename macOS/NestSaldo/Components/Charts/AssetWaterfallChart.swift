@@ -25,48 +25,58 @@ struct AssetWaterfallChart: View {
                 if bar.step.kind == .closing { Divider().padding(.vertical, 3) }
                 Group {
                     if selectable(bar.step) {
-                        Button { selection = bar.id } label: { rowContent(bar, compact: compact) }
+                        Button { selection = bar.id } label: { rowContent(bar, compact: compact, isSelectable: true) }
                             .buttonStyle(.plain)
                             .accessibilityLabel(bar.step.row.label)
                             .accessibilityValue(accessibleAmount(bar) + " · " + strings.text(bar.step.row.state.label))
                             .accessibilityAddTraits(selection == bar.id ? .isSelected : [])
+                            .chartItemHover(detail(bar), in: hoverSpace, hover: $hover)
                     } else {
-                        rowContent(bar, compact: compact).accessibilityElement(children: .combine)
+                        rowContent(bar, compact: compact, isSelectable: false)
+                            .accessibilityElement(children: .combine)
+                            .chartItemHover(detail(bar), in: hoverSpace, hover: $hover)
                     }
                 }
                 .accessibilityIdentifier("waterfall-step-" + bar.id)
-                .chartItemHover(detail(bar), in: hoverSpace, hover: $hover)
             }
         }
     }
 
-    private func rowContent(_ bar: AssetWaterfallPlot.Bar, compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 7) {
-                Image(systemName: symbol(bar))
-                    .frame(width: 16)
-                    .foregroundStyle(tint(bar))
-                    .accessibilityHidden(true)
+    private func rowContent(_ bar: AssetWaterfallPlot.Bar, compact: Bool, isSelectable: Bool) -> some View {
+        let isHighlighted = isSelectable && (hover?.detail.id ?? selection) == bar.id
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
                 Text(bar.step.row.label)
                     .fontWeight(bar.step.kind == .change ? .regular : .semibold)
-                    .frame(width: compact ? nil : 124, alignment: .leading)
+                    .padding(.leading, bar.step.kind == .change ? 8 : 0)
+                    .frame(width: compact ? nil : 162, alignment: .leading)
                 if compact { Spacer(minLength: 4) }
                 else { track(bar) }
                 Text(amount(bar))
-                    .monospacedDigit()
+                    .font(.financialAmount(.callout))
                     .frame(width: compact ? nil : 120, alignment: .trailing)
                     .financialValueTone(bar.step.showsChange ? MoneyText.changeTone(bar.step.row.amount) : nil)
                     .accessibilityLabel(accessibleAmount(bar))
+                if !compact {
+                    Image(systemName: "chevron.forward")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .opacity(isSelectable ? 0.7 : 0)
+                        .frame(width: 10)
+                        .accessibilityHidden(true)
+                }
             }
             if compact { track(bar) }
         }
         .font(.callout)
-        .padding(.horizontal, 5)
-        .padding(.vertical, compact ? 5 : 3)
+        .padding(.horizontal, 6)
+        .padding(.vertical, compact ? 5 : 3.5)
         .frame(maxWidth: .infinity)
         .background {
-            if (hover?.detail.id ?? selection) == bar.id {
-                RoundedRectangle(cornerRadius: 5).fill(palette.selectionFill)
+            if isHighlighted {
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(palette.selectionFill)
+            } else if hover?.detail.id == bar.id {
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(palette.rowHover)
             }
         }
         .contentShape(Rectangle())
@@ -77,14 +87,13 @@ struct AssetWaterfallChart: View {
         let quality = row.state == .verified ? nil : strings.text(row.state.label)
         let lines: [String]
         if bar.step.showsChange {
-            let opening = plot.bars.first { $0.step.kind == .opening }?.step.row.amount
-            let closing = plot.bars.first { $0.step.kind == .closing }?.step.row.amount
-            lines = [
-                strings.text(.labeledValue, strings.asset("beginning"), strings.assetAmount(opening)),
-                strings.text(.labeledValue, strings.asset("change"), strings.assetAmount(row.amount, signed: true, style: changeAmountStyle)),
-                strings.text(.labeledValue, strings.asset("ending"), strings.assetAmount(closing)),
-                quality
-            ].compactMap { $0 }
+            let formattedAmount = strings.assetAmount(row.amount, signed: true, style: changeAmountStyle)
+            let cumulative = bar.end.map {
+                let canonical = String(format: "%.2f", $0)
+                return strings.text(.labeledValue, strings.asset("ending"),
+                                    MoneyText.format(canonical, currency: plot.currency, strings: strings))
+            }
+            lines = [formattedAmount, cumulative, quality].compactMap { $0 }
         } else {
             lines = [row.hoverValue(strings), quality].compactMap { $0 }
         }
@@ -135,21 +144,6 @@ struct AssetWaterfallChart: View {
     private func accessibleAmount(_ bar: AssetWaterfallPlot.Bar) -> String {
         let exact = bar.step.showsChange && changeAmountStyle == .compact ? bar.step.row.amount?.exactDescription : nil
         return exact ?? amount(bar)
-    }
-
-    private func symbol(_ bar: AssetWaterfallPlot.Bar) -> String {
-        guard let amount = bar.step.row.amount else { return "questionmark.circle" }
-        switch bar.step.kind {
-        case .opening: return "circle"
-        case .closing: return "circle.inset.filled"
-        case .groupSubtotal: return "sum"
-        case .change:
-            switch MoneyText.direction(of: amount.amount) {
-            case 1: return "plus"
-            case -1: return "minus"
-            default: return "equal"
-            }
-        }
     }
 
     private func tint(_ bar: AssetWaterfallPlot.Bar) -> Color {

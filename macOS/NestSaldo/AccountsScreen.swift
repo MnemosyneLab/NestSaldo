@@ -323,9 +323,8 @@ struct AccountsScreen: View {
             if group.activeCount > 0 {
                 VStack(alignment: .trailing, spacing: 1) {
                     Text((group.total ?? group.knownSubtotal)?.display(strings) ?? strings.text(.unavailable))
-                        .font(.callout.weight(.semibold))
+                        .font(.financialAmount(.callout))
                         .foregroundStyle(.secondary)
-                        .monospacedDigit()
                     if group.missingCount > 0 {
                         Text(strings.account("coverage", strings.count(group.activeCount - group.missingCount),
                                              strings.count(group.activeCount)))
@@ -387,10 +386,10 @@ struct AccountsScreen: View {
                 let base = row.baseValue?.signedAccountValue(liability: liability)
                 let headline = native ?? base
                 Text(headline?.display(strings) ?? strings.text(.notAvailableMark))
-                    .font(.callout.weight(.medium).monospacedDigit())
+                    .font(.financialAmount(size: 13.5, weight: .medium))
                     .financialValueTone(liability ? MoneyText.changeTone(headline) : nil)
                 if let base, let native, base.currency != native.currency {
-                    Text(base.display(strings)).font(.caption2).monospacedDigit().foregroundStyle(.secondary)
+                    Text(base.display(strings)).font(.financialAmount(size: 11, weight: .regular)).foregroundStyle(.secondary)
                 }
                 if !row.complete {
                     Text(strings.text(headline == nil ? .unavailable : .partial))
@@ -627,7 +626,7 @@ struct AccountsScreen: View {
                                 }
                                 Spacer(minLength: 8)
                                 Text(balance.amount.display(strings))
-                                    .font(.callout.weight(.medium).monospacedDigit())
+                                    .font(.financialAmount(.callout))
                                     .exactAmountHelp(balance.amount)
                             }
                             .padding(.vertical, 3)
@@ -791,7 +790,7 @@ struct AccountsScreen: View {
     private func amountRow(_ title: String, amount: Money?, partial: Bool = false, id: String = "") -> some View {
         DetailFactRow(label: title) {
             Text(amount?.display(strings) ?? strings.text(.unavailable))
-                .monospacedDigit()
+                .font(.financialAmount(.callout))
                 .help(amount?.exactDescription ?? strings.text(.unavailable))
                 .accessibilityIdentifier(id)
         }
@@ -850,7 +849,7 @@ struct AccountsScreen: View {
                                     }
                                     Spacer()
                                     Text(row.amounts.currentValue?.display(strings) ?? strings.text(.unavailable))
-                                        .monospacedDigit()
+                                        .font(.financialAmount(.callout))
                                         .help(row.amounts.currentValue?.exactDescription ?? strings.text(.unavailable))
                                     Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                                 }

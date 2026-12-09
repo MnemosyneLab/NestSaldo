@@ -88,7 +88,7 @@ struct ReturnCalendarChart: View {
     private func amountDetail(_ value: ReturnCalendarValue) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(strings.catalog("catalog.calendar.amount")).font(.caption).foregroundStyle(.secondary)
-            Text(verbatim: exact(value, .amount)).font(.headline).monospacedDigit()
+            Text(verbatim: exact(value, .amount)).font(.financialAmount(.headline))
             Text(strings.text(value.row(id: "", metric: .amount).state.label)).font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -96,7 +96,7 @@ struct ReturnCalendarChart: View {
     private func rateDetail(_ value: ReturnCalendarValue) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(strings.catalog("catalog.calendar.rate")).font(.caption).foregroundStyle(.secondary)
-            Text(verbatim: exact(value, .rate)).font(.headline).monospacedDigit()
+            Text(verbatim: exact(value, .rate)).font(.financialAmount(.headline))
             Text(coverage(value)).font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -184,6 +184,25 @@ struct ReturnCalendarGrid: View {
         }
     }
 
+    private var maxMagnitude: Double {
+        values.values.compactMap {
+            ($0.amount.flatMap { Double($0.amount) } ?? $0.ratio.flatMap(Double.init)).map(abs)
+        }.filter(\.isFinite).max() ?? 0
+    }
+
+    private func heatmapOpacity(for value: ReturnCalendarValue?) -> Double {
+        guard let value else { return 0.03 }
+        let magnitude = (value.amount.flatMap { Double($0.amount) } ?? value.ratio.flatMap(Double.init)).map(abs) ?? 0
+        guard maxMagnitude > 0 else { return 0.14 }
+        let ratio = min(1, magnitude / maxMagnitude)
+        switch ratio {
+        case ..<0.25: return 0.08
+        case ..<0.55: return 0.15
+        case ..<0.82: return 0.22
+        default: return 0.30
+        }
+    }
+
     private func cell(_ id: String, label: String, dimmed: Bool, height: CGFloat) -> some View {
         let value = values[id]
         let amount = value?.row(id: id, metric: .amount)
@@ -197,11 +216,13 @@ struct ReturnCalendarGrid: View {
         let shape = RoundedRectangle(cornerRadius: 6)
         let contents = VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 1) {
-                Text(label).lineLimit(1).foregroundStyle(dimmed ? palette.chartText : Color.primary)
+                Text(label).lineLimit(1).foregroundStyle(dimmed ? Color.secondary : Color.primary)
                 Spacer(minLength: 0)
-                if open { Image(systemName: "clock").imageScale(.small).foregroundStyle(palette.chartText) }
+                if open { Image(systemName: "clock").imageScale(.small).foregroundStyle(.secondary) }
                 else if amount?.state == .partial || rate?.state == .partial || rate?.state == .provisional {
                     Image(systemName: "circle.lefthalf.filled")
+                        .imageScale(.small)
+                        .foregroundStyle(.secondary)
                 }
             }
             .font(.caption)
@@ -214,13 +235,17 @@ struct ReturnCalendarGrid: View {
         .padding(.horizontal, 7)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
-        .background(palette.chartTone(tone).opacity(value == nil ? 0.04 : 0.16), in: shape)
+        .background(palette.chartTone(tone).opacity(heatmapOpacity(for: value)), in: shape)
         .overlay {
-            if isHovered || isSelected || inRange {
-                shape.strokeBorder(palette.selectionOutline.opacity(isHovered || isSelected ? 1 : 0.32),
-                                   lineWidth: isHovered || isSelected ? 2 : 1)
+            if isHovered || isSelected {
+                shape.strokeBorder(palette.selectionOutline, lineWidth: 2)
+            } else if inRange {
+                shape.strokeBorder(palette.selectionOutline.opacity(0.45), lineWidth: 1)
+            } else {
+                shape.strokeBorder(palette.panelBorder, lineWidth: 0.5)
             }
         }
+        .opacity(dimmed ? 0.45 : 1.0)
         .contentShape(shape)
         return Group {
             if canOpen(id) {

@@ -101,9 +101,14 @@ struct DailyTrendChart: View {
                                 .symbolSize(showRoutineDots ? 20 : 0)
                             accessible(mark, point)
                         } else {
+                            PointMark(x: .value(strings.text(.chartDate), point.date), y: .value(valueTitle, value))
+                                .symbol(.circle)
+                                .symbolSize(34)
+                                .foregroundStyle(palette.panelSurface)
+                                .accessibilityHidden(true)
                             let mark = PointMark(x: .value(strings.text(.chartDate), point.date), y: .value(valueTitle, value))
-                                .symbol(.diamond)
-                                .symbolSize(56)
+                                .symbol(.circle)
+                                .symbolSize(26)
                                 .foregroundStyle(palette.chartTone(.warning))
                             accessible(mark, point)
                         }
@@ -166,7 +171,6 @@ struct DailyTrendChart: View {
                     case ticks.count - 1: .topTrailing
                     default: .top
                     }
-                    AxisGridLine().foregroundStyle(palette.chartGridSubtle)
                     AxisValueLabel(format: format, centered: false, anchor: anchor,
                                    collisionResolution: .greedy(minimumSpacing: 8))
                         .font(.caption2)

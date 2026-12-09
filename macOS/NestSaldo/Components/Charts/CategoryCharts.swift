@@ -70,7 +70,7 @@ struct CategoryBarChart: View {
                     RuleMark(y: .value(amount, 0.0))
                 }
             }
-            .foregroundStyle(palette.chartNeutral)
+            .foregroundStyle(palette.chartGridSubtle)
             .accessibilityHidden(true)
 
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
@@ -78,14 +78,6 @@ struct CategoryBarChart: View {
                     Plot { mark(row, value: value) }
                         .foregroundStyle(CategoryChartStyle.tint(row, color: palette.categorySeries(index),
                                                                  selection: hover?.detail.id ?? selection))
-                        .annotation(position: .overlay) {
-                            if row.state == .provisional {
-                                Image(systemName: "clock.fill")
-                                    .font(.caption)
-                                    .foregroundStyle(.primary)
-                                    .accessibilityHidden(true)
-                            }
-                        }
                         .accessibilityLabel(row.label)
                         .accessibilityValue(CategoryChartStyle.valueLabel(row, strings: strings))
                 }
@@ -129,7 +121,7 @@ struct CategoryBarChart: View {
                     Text(label)
                         .lineLimit(1)
                         .foregroundStyle(palette.chartText)
-                        .frame(maxWidth: orientation == .horizontal ? 116 : 74)
+                        .frame(maxWidth: orientation == .horizontal ? 148 : 92)
                         .help(label)
                 }
             }
@@ -146,10 +138,12 @@ struct CategoryDonutChart: View {
     var sideBySideAtWidth: CGFloat? = nil
     var categoryArtwork: ((String) -> EntityIcon.Artwork)? = nil
     @Environment(\.themePalette) private var palette
-    @State private var hover: ChartHover?
+    @State private var hoveredSliceID: String?
+    @State private var hoveredLegendID: String?
     @State private var containerWidth: CGFloat = 0
 
     private typealias Slice = CategoryDonutPlot.Slice
+    private var activeHoverID: String? { hoveredSliceID ?? hoveredLegendID }
 
     var body: some View {
         let plot = CategoryDonutPlot(rows: rows, side: side)
@@ -162,7 +156,7 @@ struct CategoryDonutChart: View {
                 let maxLegend = max(180, containerWidth - donutSize - 32)
                 let legendWidth = min(maxLegend, min(320, max(236, containerWidth * 0.36)))
                 let remaining = max(0, containerWidth - donutSize - legendWidth)
-                let spacing = min(136, max(32, remaining * 0.38))
+                let spacing = min(64, max(28, remaining * 0.32))
                 HStack(alignment: .center, spacing: spacing) {
                     sectors(plot.slices, size: donutSize)
                         .frame(width: donutSize, height: donutSize)
@@ -199,7 +193,7 @@ struct CategoryDonutChart: View {
                        innerRadius: .ratio(0.64), angularInset: inset)
                 .cornerRadius(min(4, inset * 4))
                 .foregroundStyle(CategoryChartStyle.tint(slice.row, color: palette.donutSeries(index),
-                                                         selection: hover?.detail.id ?? selection,
+                                                         selection: activeHoverID ?? selection,
                                                          showsProvisional: showsProvisionalQuality))
                 .accessibilityLabel(slice.row.label)
                 .accessibilityValue(CategoryChartStyle.valueLabel(slice.row, strings: strings,
@@ -222,7 +216,7 @@ struct CategoryDonutChart: View {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
                         }
-                        if hover != nil || selection != nil {
+                        if activeHoverID != nil || selection != nil {
                             Text(focused.row.hoverValue(strings, style: .compact))
                                 .font(.caption2.monospacedDigit())
                                 .foregroundStyle(.secondary)
@@ -236,21 +230,39 @@ struct CategoryDonutChart: View {
                 }
             }
         }
-        .chartPlotInteractions(hover: $hover, detail: { proxy, location in
-            guard let slice = slice(at: location, proxy: proxy, in: slices, total: total) else { return nil }
-            let row = slice.row
-            let share = row.shareText(strings)
-            let quality = row.state == .verified ? nil : row.qualityText(strings, showsProvisional: showsProvisionalQuality)
-            return .init(id: row.id, title: row.label,
-                         lines: [row.hoverValue(strings), share, quality].compactMap { $0 })
-        }) { proxy, location in
-            if let slice = slice(at: location, proxy: proxy, in: slices, total: total) { selection = slice.id }
+        .chartOverlay { proxy in
+            GeometryReader { geometry in
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(SpatialTapGesture().onEnded { tap in
+                        guard let plot = proxy.plotFrame else { return }
+                        let bounds = geometry[plot]
+                        guard bounds.contains(tap.location) else { return }
+                        let point = CGPoint(x: tap.location.x - bounds.minX, y: tap.location.y - bounds.minY)
+                        if let slice = slice(at: point, proxy: proxy, in: slices, total: total) {
+                            selection = selection == slice.id ? nil : slice.id
+                        }
+                    })
+                    .onContinuousHover { phase in
+                        guard case .active(let location) = phase, let plot = proxy.plotFrame else {
+                            hoveredSliceID = nil
+                            return
+                        }
+                        let bounds = geometry[plot]
+                        let point = CGPoint(x: location.x - bounds.minX, y: location.y - bounds.minY)
+                        hoveredSliceID = bounds.contains(location)
+                            ? slice(at: point, proxy: proxy, in: slices, total: total)?.id
+                            : nil
+                    }
+                    .accessibilityHidden(true)
+            }
         }
+        .onDisappear { hoveredSliceID = nil }
         .accessibilityIdentifier("catalog-category-donut-chart")
     }
 
     private func focusedSlice(in slices: [Slice]) -> Slice? {
-        if let activeID = hover?.detail.id ?? selection,
+        if let activeID = activeHoverID ?? selection,
            let matched = slices.first(where: { $0.id == activeID }) {
             return matched
         }
@@ -312,6 +324,10 @@ struct CategoryDonutChart: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .onHover { hovering in
+                if hovering { hoveredLegendID = slice.id }
+                else if hoveredLegendID == slice.id { hoveredLegendID = nil }
+            }
             .help(legendDetail(slice.row))
             .accessibilityLabel(slice.row.label)
             .accessibilityValue(legendDetail(slice.row))
@@ -363,6 +379,10 @@ struct CategoryDonutChart: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .onHover { hovering in
+                if hovering { hoveredLegendID = slice.id }
+                else if hoveredLegendID == slice.id { hoveredLegendID = nil }
+            }
             .help(legendDetail(slice.row))
             .accessibilityLabel(slice.row.label)
             .accessibilityValue(legendDetail(slice.row))

@@ -46,7 +46,7 @@ struct AccountProductsPanel: View {
                                     }
                                     Spacer()
                                     Text(detail.product.currentValue?.display(strings) ?? strings.text(.unavailable))
-                                        .monospacedDigit()
+                                        .font(.financialAmount(.callout))
                                     Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                                 }
                             }
@@ -445,8 +445,11 @@ struct AccountProductSheet: View {
     }
 
     private func money(_ key: String, _ value: Money?) -> some View {
-        LabeledContent(strings.product(key), value: value?.display(strings) ?? strings.text(.unavailable))
-            .monospacedDigit().help(value?.exactDescription ?? strings.text(.unavailable))
+        LabeledContent(strings.product(key)) {
+            Text(value?.display(strings) ?? strings.text(.unavailable))
+                .font(.financialAmount(.body))
+                .help(value?.exactDescription ?? strings.text(.unavailable))
+        }
     }
 
     @ViewBuilder private func reviewed(_ review: Review) -> some View {

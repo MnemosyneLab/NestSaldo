@@ -27,13 +27,10 @@ struct AssetSankeyChart: View {
             ScrollView(.horizontal) {
                 ZStack(alignment: .topLeading) {
                     Canvas { context, _ in
+                        let highlightedEdges = highlightedRibbonIDs(in: layout)
                         for ribbon in layout.ribbons {
                             let path = ribbon.path
-                            let selected = if let hit = hover?.detail.id {
-                                hit == "ribbon-" + ribbon.id || hit == "node-" + ribbon.id || hit == "node-" + ribbon.sourceID
-                            } else {
-                                selection == ribbon.id
-                            }
+                            let selected = highlightedEdges.contains(ribbon.id)
                             let tint = branches[ribbon.branch] ?? palette.chartNeutral
                             context.fill(path, with: .color(tint.opacity(selected ? 0.6 : hover == nil ? 0.20 : 0.11)))
                             if selected {
@@ -41,7 +38,8 @@ struct AssetSankeyChart: View {
                             }
                         }
                         for mark in layout.marks {
-                            context.fill(Path(mark.rect), with: .color(branches[mark.branch] ?? palette.chartNeutral))
+                            let nodeRect = Path(roundedRect: mark.rect, cornerRadius: 2)
+                            context.fill(nodeRect, with: .color(branches[mark.branch] ?? palette.chartNeutral))
                         }
                     }
                     .accessibilityHidden(true)
@@ -109,11 +107,13 @@ struct AssetSankeyChart: View {
                 Text(verbatim: label).lineLimit(1)
             }
             .font(.caption.weight(selected ? .bold : .medium))
-                .padding(.horizontal, 4)
-                .padding(.vertical, 2)
-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 3))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2.5)
+                .background(palette.panelSurface.opacity(0.88), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                 .overlay {
-                    if highlighted { RoundedRectangle(cornerRadius: 3).strokeBorder(palette.selectionOutline, lineWidth: 1) }
+                    if highlighted {
+                        RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(palette.selectionOutline, lineWidth: 1)
+                    }
                 }
         }
         .buttonStyle(.plain)
@@ -136,15 +136,49 @@ struct AssetSankeyChart: View {
         }
         if let mark, let row = data.rowsByID[mark.id] {
             let quality = row.state == .verified ? nil : strings.text(row.state.label)
+            let share = totalShareText(for: row)
             return .init(id: "node-" + mark.id, title: data.labels[mark.id] ?? mark.node.label,
-                         lines: [row.hoverValue(strings), quality].compactMap { $0 })
+                         lines: [row.hoverValue(strings), share, quality].compactMap { $0 })
         }
         guard let ribbon = layout.ribbons.first(where: { $0.path.contains(point) }),
               let row = data.rowsByID[ribbon.id],
               let source = data.labels[ribbon.sourceID], let target = data.labels[ribbon.id] else { return nil }
         let quality = row.state == .verified ? nil : strings.text(row.state.label)
+        let share = totalShareText(for: row)
         return .init(id: "ribbon-" + ribbon.id, title: source + " → " + target,
-                     lines: [row.hoverValue(strings), quality].compactMap { $0 })
+                     lines: [row.hoverValue(strings), share, quality].compactMap { $0 })
+    }
+
+    private func totalShareText(for row: FinancialChartRow) -> String? {
+        guard let rootAmount = data.nodes.first(where: { $0.level == .total })?.amount.flatMap(Double.init),
+              rootAmount > 0, let value = row.coordinate, value > 0, value < rootAmount else { return nil }
+        let pct = String(format: "%.2f", (value / rootAmount) * 100)
+        return MoneyText.percentage(pct, strings: strings)
+    }
+
+    private func highlightedRibbonIDs(in layout: AssetSankeyLayout) -> Set<String> {
+        guard let hit = hover?.detail.id else {
+            return selection.map { [$0] } ?? []
+        }
+        let targetID: String
+        if hit.hasPrefix("node-") {
+            targetID = String(hit.dropFirst("node-".count))
+        } else if hit.hasPrefix("ribbon-") {
+            targetID = String(hit.dropFirst("ribbon-".count))
+        } else {
+            return []
+        }
+        let byID = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, $0) })
+        var result: Set<String> = [targetID]
+        var current = byID[targetID]
+        while let parentID = current?.parentID {
+            result.insert(parentID)
+            current = byID[parentID]
+        }
+        for ribbon in layout.ribbons where ribbon.sourceID == targetID {
+            result.insert(ribbon.id)
+        }
+        return result
     }
 
     private func branchColors(_ layout: AssetSankeyLayout) -> [String: Color] {

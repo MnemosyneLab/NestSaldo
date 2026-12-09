@@ -231,7 +231,7 @@ struct MaintenanceQuotes<Intro: View>: View {
 
     private func rowLatest(_ latest: String, quote: MarketQuote?, source: String, date: String?) -> some View {
         VStack(alignment: .trailing, spacing: 4) {
-            Text(latest).monospacedDigit().multilineTextAlignment(.trailing)
+            Text(latest).font(.financialAmount(.callout)).multilineTextAlignment(.trailing)
                 .foregroundStyle(quote == nil ? .secondary : .primary)
             Text([source, date, quote?.delayed == true ? strings.investment("delayed") : nil]
                 .compactMap { $0 }.joined(separator: " · "))
@@ -697,8 +697,7 @@ struct MarketQuoteInspector: View {
                                     .monospacedDigit()
                                 Spacer(minLength: 8)
                                 Text(marketValue(point.value, currency: units))
-                                    .font(.callout.weight(.semibold))
-                                    .monospacedDigit()
+                                    .font(.financialAmount(.callout))
                                     .textSelection(.enabled)
                                     .help(point.value)
                             }

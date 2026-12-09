@@ -202,7 +202,7 @@ struct AccountCashHistoryList: View {
 
     private func amount(_ text: String, value: Money?, tone: ProductTone? = nil) -> some View {
         Text(text)
-            .font(.callout.weight(.semibold).monospacedDigit())
+            .font(.financialAmount(.callout))
             .financialValueTone(tone)
             .lineLimit(1)
             .minimumScaleFactor(0.65)

@@ -497,7 +497,7 @@ struct WealthHistoryScreen: View {
             } else {
                 LabeledContent(strings.history(metric.titleKey)) {
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(amount).font(.headline.monospacedDigit()).financialValueTone(tone)
+                        Text(amount).font(.financialAmount(.headline)).financialValueTone(tone)
                         if let qualifier = qualifier(value, metric: metric) {
                             Text(qualifier).font(.caption).foregroundStyle(.secondary)
                         }

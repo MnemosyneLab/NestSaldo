@@ -15,21 +15,23 @@ struct LedgerDataCell {
 struct LedgerDataColumn<Row> {
     let title: String
     let numeric: Bool
+    let financial: Bool
     let wideOnly: Bool
     let identifierPrefix: String?
     let cell: (Row) -> LedgerDataCell
 
-    init(_ title: String, numeric: Bool = false, wideOnly: Bool = false, identifierPrefix: String? = nil,
+    init(_ title: String, numeric: Bool = false, financial: Bool = false, wideOnly: Bool = false, identifierPrefix: String? = nil,
          cell: @escaping (Row) -> LedgerDataCell) {
         self.title = title
         self.numeric = numeric
+        self.financial = financial
         self.wideOnly = wideOnly
         self.identifierPrefix = identifierPrefix
         self.cell = cell
     }
 
-    init(_ title: String, numeric: Bool = false, wideOnly: Bool = false, text: @escaping (Row) -> String) {
-        self.init(title, numeric: numeric, wideOnly: wideOnly, cell: { LedgerDataCell(text($0)) })
+    init(_ title: String, numeric: Bool = false, financial: Bool = false, wideOnly: Bool = false, text: @escaping (Row) -> String) {
+        self.init(title, numeric: numeric, financial: financial, wideOnly: wideOnly, cell: { LedgerDataCell(text($0)) })
     }
 }
 
@@ -94,7 +96,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
         let identifier = leading ? rowIdentifier?(row) : column.identifierPrefix.map { $0 + String(describing: row.id) }
         let text = Text(value.value)
             .lineLimit(1)
-            .font(column.numeric ? .body.monospacedDigit() : .body)
+            .font(column.financial ? .financialAmount(.body) : (column.numeric ? .body.monospacedDigit() : .body))
             .frame(maxWidth: .infinity, alignment: column.numeric ? .trailing : .leading)
             .financialValueTone(value.tone)
             .help(value.help ?? value.value)

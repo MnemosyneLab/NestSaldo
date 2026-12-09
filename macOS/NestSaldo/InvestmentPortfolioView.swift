@@ -148,7 +148,8 @@ struct InvestmentPortfolioView: View {
                                     }.multilineTextAlignment(.leading)
                                     Spacer(minLength: 5)
                                     Text(row.baseValue?.display(strings) ?? strings.text(.unavailable))
-                                        .monospacedDigit().fixedSize(horizontal: true, vertical: false)
+                                        .font(.financialAmount(.callout))
+                                        .fixedSize(horizontal: true, vertical: false)
                                     Image(systemName: "chevron.right").foregroundStyle(.secondary)
                                 }
                                 .padding(.vertical, 4).contentShape(Rectangle())
@@ -220,8 +221,11 @@ struct InvestmentPortfolioView: View {
         let row = point.chartRow
         return DetailFactRow(label: strings.civilDate(point.id)) {
             VStack(alignment: .trailing, spacing: 3) {
-                Text(row.amount?.display(strings) ?? strings.text(.notAvailableMark)).monospacedDigit()
-                Text(strings.text(row.state.label)).font(.caption).foregroundStyle(.secondary)
+                Text(row.amount?.display(strings) ?? strings.text(.notAvailableMark))
+                    .font(.financialAmount(.callout))
+                if row.state != .verified {
+                    Text(strings.text(row.state.label)).font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
     }

@@ -130,10 +130,13 @@ struct AssetChangesTrendView: View {
                 ], selection: $selectedPeriod, accessibilityID: "asset-trend-data",
                    rowIdentifier: { "asset-trend-row-" + $0.id })
                 .chartDataCopy(strings) {
-                    timeline.entries.map { entry in
+                    let header = [granularity == "day" ? strings.text(.chartDate) : strings.asset("period"),
+                                  metricName(metric), strings.catalog("catalog.charts.quality")]
+                    let body = timeline.entries.map { entry in
                         let exact = isLevel ? nil : entry.row.amount?.exactDescription
                         return [entry.row.label, exact ?? entry.row.hoverValue(strings), strings.text(entry.row.state.label)]
                     }
+                    return [header] + body
                 }
             }
             .disclosureIdentifier("asset-trend-data-toggle")

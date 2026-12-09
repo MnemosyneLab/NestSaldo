@@ -137,9 +137,11 @@ struct ChecksUpcoming: View {
                     .help(item.assumptions.contains("weekdays_no_holidays") ? strings.checks("weekdays") : "")
             }
             let amountHelp = item.phase == "receipt_due" ? strings.checks("notActual") : ""
-            LabeledContent(strings.checks("estimatedAmount"), value: item.amount?.display(strings) ?? strings.text(.unavailable))
-                .monospacedDigit()
-                .help(amountHelp)
+            LabeledContent(strings.checks("estimatedAmount")) {
+                Text(item.amount?.display(strings) ?? strings.text(.unavailable))
+                    .font(.financialAmount(.callout))
+            }
+            .help(amountHelp)
             if item.amountStatus == "partial" {
                 Text(strings.text(.partial)).font(.caption).foregroundStyle(.secondary)
             }

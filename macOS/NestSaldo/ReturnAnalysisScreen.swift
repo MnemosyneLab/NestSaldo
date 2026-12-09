@@ -590,7 +590,7 @@ struct ReturnAnalysisScreen: View {
     private func compactMetric(_ name: String, _ value: String, help: String?, detail: String?, id: String,
                                tone: ProductTone? = nil) -> some View {
         LabeledContent {
-            Text(value).font(.headline).monospacedDigit().financialValueTone(tone).help(help ?? detail ?? name)
+            Text(value).font(.financialAmount(.headline)).financialValueTone(tone).help(help ?? detail ?? name)
         } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(name)

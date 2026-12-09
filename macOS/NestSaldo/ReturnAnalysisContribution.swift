@@ -159,8 +159,15 @@ struct ReturnAnalysisContribution: View {
         let orderedRanks = rankedRows(rows.filter(directionMatches))
         let ranked = orderedRanks.prefix(selection.limit == 0 ? orderedRanks.count : selection.limit)
         let table = rows.filter(searchMatches)
-        let scale = ranked.compactMap { $0.amount.flatMap { Double($0.amount) } }
-            .filter(\.isFinite).map(abs).max() ?? 0
+        let amounts = ranked.compactMap { $0.amount.flatMap { Double($0.amount) } }.filter(\.isFinite)
+        let scale = amounts.map(abs).max() ?? 0
+        let barAnchoring: ContributionBar.Anchor = if amounts.allSatisfy({ $0 >= 0 }) {
+            .leading
+        } else if amounts.allSatisfy({ $0 <= 0 }) {
+            .trailing
+        } else {
+            .center
+        }
 
         if selection.returnType == "realized" && query.memberId != nil {
             Label(strings.performance("realizedMemberUnavailable"), systemImage: "exclamationmark.circle")
@@ -183,7 +190,7 @@ struct ReturnAnalysisContribution: View {
         if !ranked.isEmpty {
             VStack(spacing: 5) {
                 ForEach(ranked) { row in
-                    rankingRow(row, scale: scale)
+                    rankingRow(row, scale: scale, anchor: barAnchoring)
                 }
             }
             .accessibilityIdentifier("return-contribution-ranking")
@@ -217,14 +224,14 @@ struct ReturnAnalysisContribution: View {
             HStack(spacing: 12) {
                 HStack(spacing: 4) {
                     Text(strings.performance("direction.positive"))
-                    strings.signedChangeAmount(positive)
+                    strings.signedChangeAmount(positive, font: .financialAmount(.caption))
                 }
                 HStack(spacing: 4) {
                     Text(strings.performance("direction.negative"))
-                    strings.signedChangeAmount(negative)
+                    strings.signedChangeAmount(negative, font: .financialAmount(.caption))
                 }
             }
-            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            .font(.caption).foregroundStyle(.secondary)
         }
         if selection.returnType == "total_return", result.ratedDays < result.totalDays {
             Text(strings.performanceCoverage(result.ratedDays, result.totalDays))
@@ -257,12 +264,12 @@ struct ReturnAnalysisContribution: View {
         }
     }
 
-    private func rankingRow(_ row: ReturnAnalysisContributionRow, scale: Double) -> some View {
+    private func rankingRow(_ row: ReturnAnalysisContributionRow, scale: Double, anchor: ContributionBar.Anchor) -> some View {
         Button { open(row) } label: {
             VStack(alignment: .leading, spacing: 5) {
                 rankingValues(row)
                 if let amount = row.amount, let number = Double(amount.amount), number.isFinite && scale > 0 {
-                    ContributionBar(value: number, scale: scale)
+                    ContributionBar(value: number, scale: scale, anchor: anchor)
                         .accessibilityHidden(true)
                 }
             }
@@ -317,6 +324,18 @@ struct ReturnAnalysisContribution: View {
         return LedgerDataTable(rows: rows, columns: columns, selection: selected,
                                accessibilityID: "return-contribution-data",
                                rowIdentifier: { "return-contribution-table-" + $0.id }, openRow: open)
+        .chartDataCopy(strings) {
+            let header = columns.map(\.title)
+            let body = rows.map { row in
+                let label = contributionName(row.key, label: row.label, group: selection.groupBy, catalog: catalog, strings: strings)
+                let amount = row.amount?.exactDescription ?? strings.text(.unavailable)
+                if selection.returnType == "total_return" {
+                    return [label, amount, row.rate ?? strings.text(.unavailable)]
+                }
+                return [label, amount]
+            }
+            return [header] + body
+        }
     }
 
     private func rankedRows(_ rows: [ReturnAnalysisContributionRow]) -> [ReturnAnalysisContributionRow] {
@@ -369,18 +388,32 @@ struct ReturnAnalysisContribution: View {
 }
 
 private struct ContributionBar: View {
+    enum Anchor { case leading, center, trailing }
+
     let value, scale: Double
+    var anchor: Anchor = .center
     @Environment(\.themePalette) private var palette
 
     var body: some View {
         GeometryReader { geometry in
-            let half = geometry.size.width / 2
-            let width = CGFloat(abs(value) / scale) * half
+            let totalWidth = geometry.size.width
             let tone: ProductTone = value < 0 ? .loss : value == 0 ? .neutral : .success
+            let zeroX: CGFloat = switch anchor {
+            case .leading: 0
+            case .center: totalWidth / 2
+            case .trailing: totalWidth
+            }
+            let maxExtent = anchor == .center ? totalWidth / 2 : totalWidth
+            let width = max(2, CGFloat(abs(value) / scale) * maxExtent)
+            let barX = value < 0 ? max(0, zeroX - width) : min(totalWidth - width, zeroX)
             ZStack(alignment: .leading) {
-                Rectangle().fill(.secondary.opacity(0.4)).frame(width: 1, height: 10).offset(x: half)
-                Capsule().fill(palette.textTone(tone)).frame(width: max(2, width), height: 5)
-                    .offset(x: value < 0 ? half - width : half)
+                if anchor == .center {
+                    Rectangle().fill(.secondary.opacity(0.35)).frame(width: 1, height: 10).offset(x: zeroX)
+                } else {
+                    Capsule().fill(.quaternary.opacity(0.6)).frame(width: totalWidth, height: 5)
+                }
+                Capsule().fill(palette.textTone(tone)).frame(width: width, height: 5)
+                    .offset(x: barX)
             }
         }
         .frame(height: 10)

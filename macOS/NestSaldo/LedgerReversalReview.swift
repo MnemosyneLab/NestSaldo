@@ -18,9 +18,13 @@ struct LedgerReversalReview: View {
             if let plan {
                 ForEach(Array((plan.preview.review ?? []).enumerated()), id: \.offset) { _, change in
                     let label = options?.disambiguatedAccount(change.accountId, fallback: change.accountName) ?? change.accountName
-                    let unit = change.currency.map { " " + $0 } ?? ""
+                    let beforeText = change.currency.map { MoneyText.audit(Money(amount: change.before, currency: $0), strings: strings) }
+                        ?? MoneyText.quantity(change.before, strings: strings)
+                    let afterText = change.currency.map { MoneyText.audit(Money(amount: change.after, currency: $0), strings: strings) }
+                        ?? MoneyText.quantity(change.after, strings: strings)
                     LabeledContent(label) {
-                        Text(strings.ledger("change", change.before + unit, change.after + unit)).monospacedDigit()
+                        Text(strings.ledger("change", beforeText, afterText))
+                            .font(.financialAmount(.body))
                     }
                 }
             }

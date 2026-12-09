@@ -17,9 +17,9 @@ extension AppLocalization {
     }
 
     @MainActor
-    func signedChangeAmount(_ amount: Money?) -> some View {
+    func signedChangeAmount(_ amount: Money?, font: Font = .financialAmount(.callout)) -> some View {
         Text(assetAmount(amount, signed: true, style: .compact))
-            .monospacedDigit()
+            .font(font)
             .financialValueTone(MoneyText.changeTone(amount))
             .help(amount?.exactDescription ?? text(.unavailable))
     }
@@ -517,7 +517,7 @@ struct AssetChangesScreen: View {
         let extra = extraSubtitle()
         return LabeledContent {
             Text(strings.assetAmount(value, signed: showsChange, style: showsChange ? .compact : .full))
-                .font(.headline).monospacedDigit()
+                .font(.financialAmount(.headline))
                 .financialValueTone(showsChange ? MoneyText.changeTone(value) : nil)
                 .exactAmountHelp(showsChange ? value : nil)
         } label: {

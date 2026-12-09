@@ -563,8 +563,7 @@ struct ReconciliationWorkbench: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Text(display(item.value, item: item))
-                            .font(.callout.weight(.medium))
-                            .monospacedDigit()
+                            .font(.financialAmount(.callout))
                     }
                 }
                 itemOutcomeBadge(item)
@@ -582,8 +581,7 @@ struct ReconciliationWorkbench: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Text(display(item.value, item: item))
-                            .font(.callout.weight(.medium))
-                            .monospacedDigit()
+                            .font(.financialAmount(.callout))
                     }
                 }
             }

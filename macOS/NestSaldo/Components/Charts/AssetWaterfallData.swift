@@ -18,10 +18,12 @@ struct AssetWaterfallPlot {
 
     let bars: [Bar]
     let domain: ClosedRange<Double>
+    let currency: String
 
     // Steps retain the supplied waterfall order, with each supplied group subtotal
     // immediately after its members. Running coordinates only position the marks.
     init(steps: [AssetWaterfallStep], currency: String) {
+        self.currency = currency
         var running: Double?
         var groupStart: Double?
         var bars: [Bar] = []

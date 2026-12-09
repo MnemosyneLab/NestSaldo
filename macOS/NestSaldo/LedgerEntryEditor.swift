@@ -764,7 +764,7 @@ struct LedgerEntryEditor: View {
     private func fact(_ key: String, _ value: String, identifier: String? = nil) -> some View {
         LabeledContent(strings.ledger(key)) {
             Text(value)
-                .monospacedDigit()
+                .font(.financialAmount(.body))
                 .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
         }

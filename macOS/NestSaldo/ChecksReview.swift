@@ -318,8 +318,16 @@ struct ReviewAssessmentDetails: View {
             ForEach(Array((value.leaves ?? []).enumerated()), id: \.offset) { _, leaf in
                 Divider()
                 Text(strings.review("metrics." + leaf.metric) + " · " + truth(leaf.truth)).fontWeight(.medium)
-                if let actual = leaf.actual { LabeledContent(strings.review("observedValue"), value: display(actual, leaf: leaf)) }
-                if let threshold = leaf.threshold { LabeledContent(strings.review("value"), value: display(threshold, leaf: leaf)) }
+                if let actual = leaf.actual {
+                    LabeledContent(strings.review("observedValue")) {
+                        Text(display(actual, leaf: leaf)).font(.financialAmount(.callout))
+                    }
+                }
+                if let threshold = leaf.threshold {
+                    LabeledContent(strings.review("value")) {
+                        Text(display(threshold, leaf: leaf)).font(.financialAmount(.callout))
+                    }
+                }
                 if let on = leaf.effectiveOn { Text(strings.civilDate(on)).foregroundStyle(.secondary) }
                 if let baseline = leaf.baselineOn { Text(strings.review("baseline", strings.civilDate(baseline))) }
                 if let fx = leaf.fx {

@@ -186,8 +186,10 @@ struct NativeSettingsScreen: View {
                                                                time: value("timeFormat", \.timeFormat))
                                 VStack(alignment: .trailing) {
                                     Text(MoneyText.format("12345.67", currency: snapshot?.baseCurrency ?? "CNY", strings: format))
+                                        .font(.financialAmount(.body))
                                     Text(format.timestamp(Date())).font(.caption).foregroundStyle(.secondary)
-                                }.monospacedDigit().accessibilityIdentifier("settings-format-preview")
+                                        .monospacedDigit()
+                                }.accessibilityIdentifier("settings-format-preview")
                             }
                         }
                     }
