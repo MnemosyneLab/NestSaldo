@@ -11,13 +11,12 @@ final class AccountsNavigation: ObservableObject {
     func captureVisit() -> NavigationVisit {
         return NavigationVisit(.accounts(self.selectedID, self.filter),
             owner: self, snapshot: VisitSnapshot(self, \.selectedID, \.firstVisibleID, \.query,
-                                        \.filter, \.groupByInstitution, \.openedDirectly, \.detailScrollID, \.cashHistoryOpen))
+                                        \.filter, \.groupByInstitution, \.openedDirectly, \.detailScrollID))
     }
 
     @Published var selectedID: String?
     @Published var firstVisibleID: String?
     @Published var detailScrollID: String?
-    @Published var cashHistoryOpen = true
     @Published var query = ""
     @Published var filter = LedgerAccountFilter()
     @Published var groupByInstitution = true
@@ -26,7 +25,6 @@ final class AccountsNavigation: ObservableObject {
     func open(_ id: String, directly: Bool = false) {
         if selectedID != id {
             detailScrollID = nil
-            cashHistoryOpen = true
         }
         selectedID = id
         openedDirectly = directly
@@ -108,8 +106,7 @@ struct AccountsScreen: View {
     }
 
     private var cashHistoryQuery: DetailQuery {
-        DetailQuery(id: navigation.cashHistoryOpen ? navigation.selectedID : nil,
-                    revision: revision)
+        DetailQuery(id: selection?.record.account.id, revision: revision)
     }
 
     private var groupQuery: GroupQuery? {

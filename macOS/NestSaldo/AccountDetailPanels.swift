@@ -24,7 +24,12 @@ struct AccountHistoryRow: Identifiable, Equatable {
     }
 
     init(activity: LedgerActivity, account: LedgerAccount, names: LedgerActivityNames, strings: AppLocalization) {
-        let presentation = LedgerActivityPresentation(activity: activity, names: names, strings: strings)
+        var resolvedNames = names
+        resolvedNames.accounts[account.id] = resolvedNames.accounts[account.id] ?? account.name
+        resolvedNames.accountDetails[account.id] = resolvedNames.accountDetails[account.id] ?? account
+        if account.liability { resolvedNames.liabilities.insert(account.id) }
+        if account.accountType == "credit_card" { resolvedNames.creditCards.insert(account.id) }
+        let presentation = LedgerActivityPresentation(activity: activity, names: resolvedNames, strings: strings)
         self.id = activity.id
         self.title = presentation.title
         self.artwork = presentation.artwork
