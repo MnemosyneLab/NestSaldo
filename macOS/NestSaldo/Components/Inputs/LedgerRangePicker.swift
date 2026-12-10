@@ -142,8 +142,12 @@ private struct LedgerDateRangeEditor: View {
             }
 
             HStack(spacing: 6) {
-                shiftButton(forward: false)
-                shiftButton(forward: true)
+                GlassEffectContainer(spacing: 6) {
+                    HStack(spacing: 6) {
+                        shiftButton(forward: false)
+                        shiftButton(forward: true)
+                    }
+                }
                 if let selectedRange { summary(selectedRange) }
             }
             if let issue {
@@ -156,29 +160,33 @@ private struct LedgerDateRangeEditor: View {
                 Text(rangeHint).font(.caption).foregroundStyle(.secondary)
             }
             Divider()
-            HStack(spacing: 6) {
-                if allowsClearing {
-                    Button(strings.catalog("catalog.inputClear")) {
-                        selectedShortcut?.wrappedValue = nil
-                        self.selection = nil
-                        close()
+            GlassEffectContainer(spacing: 6) {
+                HStack(spacing: 6) {
+                    if allowsClearing {
+                        Button(strings.catalog("catalog.inputClear")) {
+                            selectedShortcut?.wrappedValue = nil
+                            self.selection = nil
+                            close()
+                        }
+                        .ledgerCalendarGlassButton()
+                        .accessibilityIdentifier(accessibilityID + "-clear")
                     }
-                    .accessibilityIdentifier(accessibilityID + "-clear")
-                }
-                Spacer(minLength: 0)
-                Button(strings.catalog("catalog.cancel"), role: .cancel, action: close)
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier(accessibilityID + "-cancel")
-                Button(strings.catalog("catalog.inputApply")) {
-                    if issue == nil, case .success(let range) = validation {
-                        self.selection = range
-                        selectedShortcut?.wrappedValue = draft.shortcut
-                        close()
+                    Spacer(minLength: 0)
+                    Button(strings.catalog("catalog.cancel"), role: .cancel, action: close)
+                        .ledgerCalendarGlassButton()
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier(accessibilityID + "-cancel")
+                    Button(strings.catalog("catalog.inputApply")) {
+                        if issue == nil, case .success(let range) = validation {
+                            self.selection = range
+                            selectedShortcut?.wrappedValue = draft.shortcut
+                            close()
+                        }
                     }
+                    .ledgerCalendarGlassButton(prominent: true)
+                    .accessibilityIdentifier(accessibilityID + "-apply")
+                    .disabled(issue != nil)
                 }
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier(accessibilityID + "-apply")
-                .disabled(issue != nil)
             }
         }
         .background {
@@ -228,10 +236,10 @@ private struct LedgerDateRangeEditor: View {
             endpoint: endpoint, browsingDay: browse, focus: $focusedField, strings: strings, identifier: identifier,
             preview: preview, nativeFocus: popover == nil ? nil : nativeFocused && activeEndpoint == endpoint,
             requestedFocus: activeEndpoint == endpoint ? calendarFocusRequest : nil,
-            onPreview: { day, inside in
-                if inside {
+            onPreview: { day in
+                if let day {
                     previewTarget = (endpoint, day)
-                } else if previewTarget?.endpoint == endpoint && previewTarget?.day == day {
+                } else if previewTarget?.endpoint == endpoint {
                     previewTarget = nil
                 }
             },
@@ -279,8 +287,18 @@ private struct LedgerDateRangeEditor: View {
             .accessibilityAddTraits(active ? .isSelected : [])
             .accessibilityIdentifier(accessibilityID + "-endpoint-" + endpoint.rawValue)
             TextField(title, text: text)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
                 .monospacedDigit()
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(.quaternary.opacity(0.45), in: Capsule())
+                .overlay {
+                    let fieldFocused = focusedField == .day(endpoint)
+                    Capsule()
+                        .strokeBorder(fieldFocused || active ? palette.selectionOutline : .primary.opacity(0.1),
+                                      lineWidth: fieldFocused ? 1.5 : (active ? 1 : 0.5))
+                        .allowsHitTesting(false)
+                }
                 .help(strings.catalog("catalog.inputRangeDateEntryHelp"))
                 .accessibilityIdentifier(identifier + "-input")
                 .focused($focusedField, equals: .day(endpoint))
@@ -321,44 +339,42 @@ private struct LedgerDateRangeEditor: View {
 
     private func presetRow(_ visible: [LedgerDateRangePicker.Shortcut],
                            more: [LedgerDateRangePicker.Shortcut]) -> some View {
-        HStack(spacing: 5) {
-            ForEach(visible) { shortcut in
-                let selected = draft.shortcut == shortcut.id
-                Button {
-                    show(shortcut.range, shortcut: shortcut.id)
-                } label: {
-                    Text(shortcut.title).font(.callout.weight(selected ? .semibold : .regular))
-                }
-                .buttonStyle(.bordered)
-                .overlay {
-                    if selected {
-                        RoundedRectangle(cornerRadius: 5).strokeBorder(palette.selectionOutline)
-                            .allowsHitTesting(false)
+        GlassEffectContainer(spacing: 5) {
+            HStack(spacing: 5) {
+                ForEach(visible) { shortcut in
+                    let selected = draft.shortcut == shortcut.id
+                    Button {
+                        show(shortcut.range, shortcut: shortcut.id)
+                    } label: {
+                        Text(shortcut.title).font(.callout.weight(selected ? .semibold : .regular))
                     }
+                    .ledgerCalendarGlassButton(prominent: selected)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier(accessibilityID + "-preset-" + shortcut.id)
                 }
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityIdentifier(accessibilityID + "-preset-" + shortcut.id)
-            }
-            if !more.isEmpty {
-                Menu {
-                    ForEach(more) { shortcut in
-                        Button {
-                            show(shortcut.range, shortcut: shortcut.id)
-                        } label: {
-                            if draft.shortcut == shortcut.id {
-                                Label(shortcut.title, systemImage: "checkmark")
-                            } else {
-                                Text(shortcut.title)
+                if !more.isEmpty {
+                    Menu {
+                        ForEach(more) { shortcut in
+                            Button {
+                                show(shortcut.range, shortcut: shortcut.id)
+                            } label: {
+                                if draft.shortcut == shortcut.id {
+                                    Label(shortcut.title, systemImage: "checkmark")
+                                } else {
+                                    Text(shortcut.title)
+                                }
                             }
                         }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
                     }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
+                    .menuStyle(.button)
+                    .menuIndicator(.hidden)
+                    .ledgerCalendarGlassButton()
+                    .help(strings.catalog("catalog.inputQuickRanges"))
+                    .accessibilityLabel(strings.catalog("catalog.inputQuickRanges"))
+                    .accessibilityIdentifier(accessibilityID + "-shortcuts")
                 }
-                .menuIndicator(.hidden)
-                .help(strings.catalog("catalog.inputQuickRanges"))
-                .accessibilityLabel(strings.catalog("catalog.inputQuickRanges"))
-                .accessibilityIdentifier(accessibilityID + "-shortcuts")
             }
         }
         .fixedSize(horizontal: true, vertical: false)
@@ -467,6 +483,7 @@ private struct LedgerDateRangeEditor: View {
             Label(title, systemImage: forward ? "chevron.right" : "chevron.left")
                 .labelStyle(.iconOnly)
         }
+        .ledgerCalendarGlassButton()
         .help(title)
         .accessibilityLabel(title)
         .disabled(next == nil)

@@ -134,6 +134,7 @@
 "assetCollectible" = "Collectibles";
 "assetOther" = "Other assets";
 "assetPension" = "Pensions";
+"assetCreditCard" = "Credit card";
 "notAvailableMark" = "—";
 
 "catalog.clear" = "Clear Search";

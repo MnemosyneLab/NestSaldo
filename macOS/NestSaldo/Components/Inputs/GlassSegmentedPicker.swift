@@ -13,6 +13,7 @@ struct GlassSegmentedPicker<Value: Hashable>: View {
     @GestureState private var pointer: DragGesture.Value?
     @State private var frames: [Value: CGRect] = [:]
     @State private var hoveredOption: Value?
+    @Environment(\.themePalette) private var palette
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.layoutDirection) private var layoutDirection
@@ -49,55 +50,63 @@ struct GlassSegmentedPicker<Value: Hashable>: View {
 
     private var glassStrip: some View {
         let space = stripSpace
+        let activeTarget = activeOption
         return HStack(spacing: 1) {
             ForEach(options, id: \.self) { option in
+                let selected = selection == option
                 Text(label(option))
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(.primary)
+                    .font(.callout.weight(selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? palette.accent : Color.primary)
                     .fixedSize()
                     .padding(.horizontal, 12)
                     .frame(minWidth: 40, minHeight: 28)
-                    .background {
-                        if isEnabled && pointer == nil && hoveredOption == option && selection != option {
-                            Capsule().fill(.primary.opacity(0.08)).allowsHitTesting(false)
-                        }
-                    }
                     .contentShape(.capsule)
                     .onHover { hovering in
-                        if hovering { hoveredOption = option }
-                        else if hoveredOption == option { hoveredOption = nil }
+                        if hovering { setHoveredOption(option) }
                     }
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: {
                         frames[option] = $0
                     }
-                    .accessibilityAddTraits(selection == option ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
                     .accessibilityIdentifier(accessibilityID + "-" + optionID(option))
                     .accessibilityAction { selection = option }
             }
         }
         .padding(3)
         .background(alignment: layoutDirection == .leftToRight ? .topLeading : .topTrailing) {
-            let source = pointer.flatMap { option(at: $0.startLocation) } ?? selection
-            if let frame = frames[source] {
+            if let target = activeTarget, let frame = frames[target] {
                 let left = frames.values.map(\.minX).min() ?? frame.minX
                 let right = frames.values.map(\.maxX).max() ?? frame.maxX
                 let x = min(right - frame.width, max(left, frame.minX + (pointer?.translation.width ?? 0)))
+                let lifted = pointer != nil
+                let hovering = isEnabled && !lifted && hoveredOption == target
+                let settle: Animation? = reduceMotion || lifted ? nil : .spring(duration: 0.24, bounce: 0.20)
                 Capsule()
-                    .fill(.primary.opacity(isEnabled && hoveredOption == source ? 0.15 : 0.08))
+                    .fill(.primary.opacity(hovering ? 0.12 : 0.08))
                     .glassEffect(.regular.interactive(), in: .capsule)
                     .overlay {
                         if keyboardFocused || contrast == .increased {
-                            Capsule().strokeBorder(.primary.opacity(0.45))
+                            Capsule().strokeBorder(contrast == .increased ? Color.primary.opacity(0.45) : palette.selectionOutline,
+                                                   lineWidth: contrast == .increased ? 1.25 : 1)
                         }
                     }
+                    .shadow(color: hovering ? .black.opacity(0.08) : .clear, radius: 3, y: 1)
                     .frame(width: frame.width, height: frame.height)
-                    .scaleEffect(pointer != nil && !reduceMotion ? 1.07 : 1)
+                    .scaleEffect(x: reduceMotion ? 1 : lifted ? 1.07 : (hovering ? 1.04 : 1),
+                                 y: reduceMotion ? 1 : lifted ? 1.07 : (hovering ? 1.06 : 1))
                     .offset(x: x, y: frame.minY)
-                    .animation(reduceMotion || pointer != nil ? nil : .spring(duration: 0.24), value: x)
+                    .animation(settle, value: target)
+                    .animation(settle, value: hovering)
+                    .animation(settle, value: lifted)
+                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
                     .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
         }
         .coordinateSpace(.named(stripSpace))
+        .onHover { inside in
+            if !inside { clearHoveredOption() }
+        }
         .background(.quaternary.opacity(0.5), in: .capsule)
         .opacity(isEnabled ? 1 : 0.55)
         .contentShape(.capsule)
@@ -131,6 +140,34 @@ struct GlassSegmentedPicker<Value: Hashable>: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
         .accessibilityIdentifier(accessibilityID)
+    }
+
+    private var activeOption: Value? {
+        if let pointer { return option(at: pointer.startLocation) ?? (options.contains(selection) ? selection : nil) }
+        if isEnabled, let hoveredOption, options.contains(hoveredOption) { return hoveredOption }
+        return options.contains(selection) ? selection : nil
+    }
+
+    private func setHoveredOption(_ option: Value) {
+        guard hoveredOption != option else { return }
+        if hoveredOption == nil && !options.contains(selection) {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
+                hoveredOption = option
+            }
+        } else {
+            hoveredOption = option
+        }
+    }
+
+    private func clearHoveredOption() {
+        guard hoveredOption != nil else { return }
+        if !options.contains(selection) {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
+                hoveredOption = nil
+            }
+        } else {
+            hoveredOption = nil
+        }
     }
 
     private func optionID(_ option: Value) -> String {

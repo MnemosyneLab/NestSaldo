@@ -198,7 +198,7 @@ struct InvestmentPortfolioView: View {
             DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsDailyValues) {
                 LedgerDataTable(rows: Array(trend.points.reversed()), columns: [
                     .init(strings.text(.chartDate), text: { strings.civilDate($0.id) }),
-                    .init(strings.investment("portfolio.value"), numeric: true, cell: { point in
+                    .init(strings.investment("portfolio.value"), numeric: true, financial: true, cell: { point in
                         let amount = point.chartRow.amount
                         return .init(amount?.display(strings) ?? strings.text(.notAvailableMark),
                                      help: amount?.exactDescription)

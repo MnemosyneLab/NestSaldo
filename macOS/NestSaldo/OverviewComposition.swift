@@ -80,7 +80,7 @@ struct CompositionTable: View {
                             .padding(.leading, categoryInset)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         number(row.hoverValue(data.strings), heading: data.headings[1], id: "amount-" + row.id,
-                               help: row.amount?.exactDescription)
+                               financial: true, help: row.amount?.exactDescription)
                         number(data.share(row), heading: data.headings[2], id: "share-" + row.id)
                     }
                     .padding(.vertical, 6)
@@ -179,14 +179,21 @@ struct CompositionTable: View {
         }
     }
 
-    private func number(_ value: String, heading: String, id: String, help: String? = nil) -> some View {
-        Text(value)
-            .monospacedDigit()
-            .fixedSize(horizontal: true, vertical: false)
-            .help(help ?? value)
-            .accessibilityLabel(heading)
-            .accessibilityValue(value)
-            .accessibilityIdentifier(accessibilityPrefix + "-" + id)
+    private func number(_ value: String, heading: String, id: String, financial: Bool = false,
+                        help: String? = nil) -> some View {
+        Group {
+            if financial {
+                FinancialValueText(value, role: .body, help: help ?? value)
+            } else {
+                Text(value)
+                    .monospacedDigit()
+                    .help(help ?? value)
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityLabel(heading)
+        .accessibilityValue(value)
+        .accessibilityIdentifier(accessibilityPrefix + "-" + id)
     }
 }
 

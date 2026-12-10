@@ -19,8 +19,9 @@ distribution changes, consult the [first-release checklist](docs/release.md).
   and keep the action row outside scrollable content.
 - For a user-editable date, date range, wall time or combined instant, reuse
   `LedgerDateField`, `LedgerDateRangePicker`, `LedgerLocalTimeField` or
-  `LedgerDateTimeField`, respectively. The shared wall-time editor provides the
-  clock dial and exact keyboard segments, including inside the combined field.
+  `LedgerDateTimeField`, respectively. The shared wall-time editor uses a
+  unified picker button that opens the clock dial, including inside the
+  combined field.
   Use the shared two-calendar editor for every custom inclusive interval,
   including filters, trends and reports. Use single-day fields for independent
   dates and snapshot comparison. Keep native picker controls, input parsing and

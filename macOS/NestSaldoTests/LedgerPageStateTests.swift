@@ -513,6 +513,16 @@ final class LedgerPageStateTests: XCTestCase {
         XCTAssertEqual(result.resultingRows.map(\.label), ["Settled"])
         XCTAssertEqual(result.effectAmount(returned.effects[0])?.exact, "-200 USD")
         XCTAssertEqual(result.effectAmount(returned.effects[2])?.exact, "-2 USD")
+
+        let zhHans = AppLocalization(.simplifiedChinese)
+        let zhResult = LedgerActivityPresentation(activity: returned, names: names, strings: zhHans)
+        XCTAssertTrue(zhResult.sentence.hasPrefix("转回 "), zhResult.sentence)
+        XCTAssertTrue(zhResult.sentence.contains("溢缴款：QA Card → QA Bank"), zhResult.sentence)
+
+        XCTAssertEqual(AssetComposition.classLabel("credit_card"), .assetCreditCard)
+        let category = OverviewCategory(key: "credit_card", amount: "200", shareRatio: "0.2", missingCount: 0, provisionalCount: 0)
+        XCTAssertEqual(category.row(side: .assets, currency: "USD", strings: strings).label, "Credit card")
+        XCTAssertEqual(category.row(side: .assets, currency: "USD", strings: zhHans).label, "信用卡")
     }
 
     func testDebtDrawNamesLoanAndReceivingAccountByRole() throws {

@@ -47,13 +47,16 @@ struct LedgerSingleDatePopoverContent: View {
 
             if !quickActions.isEmpty {
                 Divider().opacity(0.6)
-                HStack(spacing: 6) {
-                    ForEach(quickActions) { action in
-                        Button(action.title) {
-                            onSelect(action.date)
-                            onClose()
+                GlassEffectContainer(spacing: 6) {
+                    HStack(spacing: 6) {
+                        ForEach(quickActions) { action in
+                            Button(action.title) {
+                                onSelect(action.date)
+                                onClose()
+                            }
+                            .ledgerCalendarGlassButton()
+                            .accessibilityIdentifier(action.id)
                         }
-                        .accessibilityIdentifier(action.id)
                     }
                 }
                 .controlSize(.small)
@@ -65,6 +68,7 @@ struct LedgerSingleDatePopoverContent: View {
                     onClear()
                     onClose()
                 }
+                .ledgerCalendarGlassButton()
                 .accessibilityIdentifier(accessibilityID + "-clear")
             }
         }
@@ -165,183 +169,40 @@ struct LedgerLocalTimeField: View {
 
     @FocusState private var dialTriggerFocused: Bool
 
-    var body: some View {
-        LabeledContent(title) {
-            HStack(spacing: 3) {
-                segment(.hour, label: "catalog.inputClockHour", suffix: "hour")
-                separator
-                segment(.minute, label: "catalog.inputClockMinute", suffix: "minute")
-                if precision == .second {
-                    separator
-                    segment(.second, label: "catalog.inputClockSecond", suffix: "second")
-                }
-                if strings.usesTwelveHourClock {
-                    let periods = strings.clockPeriods
-                    Picker(strings.catalog("catalog.inputClockPeriod"), selection: Binding(
-                        get: { time.isAfternoon },
-                        set: { time = time.settingAfternoon($0) }
-                    )) {
-                        Text(periods.morning).tag(false)
-                        Text(periods.afternoon).tag(true)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
-                    .accessibilityIdentifier(accessibilityID + "-period")
-                }
-                dialTrigger
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier(accessibilityID)
-        }
+    private var display: String {
+        let hour = time.displayValue(for: .hour, usesTwelveHourClock: strings.usesTwelveHourClock)
+        let base = precision == .second
+            ? String(format: strings.usesTwelveHourClock ? "%d:%02d:%02d" : "%02d:%02d:%02d",
+                     hour, time.minute, time.second)
+            : String(format: strings.usesTwelveHourClock ? "%d:%02d" : "%02d:%02d",
+                     hour, time.minute)
+        guard strings.usesTwelveHourClock else { return base }
+        let periods = strings.clockPeriods
+        return base + " " + (time.isAfternoon ? periods.afternoon : periods.morning)
     }
 
-    @ViewBuilder private var dialTrigger: some View {
-        let identifier = accessibilityID + "-dial"
-        let label = strings.catalog("catalog.inputChooseTime")
+    var body: some View {
+        LabeledContent(title) { trigger }
+    }
+
+    @ViewBuilder private var trigger: some View {
+        let help = strings.catalog("catalog.inputChooseTime")
         if let embeddedDialOpen {
-            LedgerPickerTrigger(title: "", label: label, value: "", accessibilityID: identifier,
-                                symbol: "clock", appearance: .form,
+            LedgerPickerTrigger(title: display, label: title, value: display, accessibilityID: accessibilityID,
+                                symbol: "clock", help: help, appearance: .form,
                                 presentation: .action { embeddedDialOpen.wrappedValue = true })
-                .help(label)
-                .environment(\.fillsFormControlColumn, false)
+                .help(help)
                 .focused($dialTriggerFocused)
                 .onChange(of: embeddedDialOpen.wrappedValue) { wasOpen, isOpen in
                     if wasOpen && !isOpen { dialTriggerFocused = true }
                 }
         } else {
-            LedgerPickerTrigger(title: "", label: label, value: "", accessibilityID: identifier,
-                                symbol: "clock", help: label, appearance: .form, presentation: .popover { popover in
+            LedgerPickerTrigger(title: display, label: title, value: display, accessibilityID: accessibilityID,
+                                symbol: "clock", help: help, appearance: .form, presentation: .popover { popover in
                 AnyView(LedgerClockDialEditor(title: title, time: $time, strings: strings,
-                                             accessibilityID: identifier, onSecondEdit: onSecondEdit,
+                                             accessibilityID: accessibilityID + "-dial", onSecondEdit: onSecondEdit,
                                              close: popover.close))
             })
-            .environment(\.fillsFormControlColumn, false)
-        }
-    }
-
-    private var separator: some View {
-        Text(":").accessibilityHidden(true)
-    }
-
-    private func segment(_ part: LedgerClockPart, label: String, suffix: String) -> some View {
-        NativeLedgerClockPartField(
-            time: $time, part: part, usesTwelveHourClock: strings.usesTwelveHourClock,
-            locale: strings.locale, label: strings.catalog(label), identifier: accessibilityID + "-" + suffix,
-            onCancel: onCancel, onEdit: part == .second ? onSecondEdit : nil
-        )
-        .frame(width: 32)
-    }
-}
-
-// Each clock segment keeps its own AppKit field editor. A value change in one
-// segment does not replace the field editor or move the window's first responder.
-private struct NativeLedgerClockPartField: NSViewRepresentable {
-    @Binding var time: LedgerLocalTime
-    let part: LedgerClockPart
-    let usesTwelveHourClock: Bool
-    let locale: Locale
-    let label: String
-    let identifier: String
-    let onCancel: (() -> Void)?
-    let onEdit: (() -> Void)?
-
-    func makeCoordinator() -> Coordinator { Coordinator(owner: self) }
-
-    func makeNSView(context: Context) -> NSTextField {
-        let field = NSTextField(frame: .zero)
-        field.isEditable = true
-        field.isSelectable = true
-        field.alignment = .center
-        field.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        field.delegate = context.coordinator
-        field.setAccessibilityIdentifier(identifier)
-        return field
-    }
-
-    func updateNSView(_ field: NSTextField, context: Context) {
-        context.coordinator.owner = self
-        context.coordinator.render(field)
-        if field.isEnabled != context.environment.isEnabled { field.isEnabled = context.environment.isEnabled }
-        field.setAccessibilityLabel(label)
-    }
-
-    @MainActor
-    final class Coordinator: NSObject, NSTextFieldDelegate {
-        var owner: NativeLedgerClockPartField
-        private var renderedValue: Int?
-        private var isRendering = false
-
-        init(owner: NativeLedgerClockPartField) { self.owner = owner }
-
-        private var value: Int {
-            owner.time.displayValue(for: owner.part, usesTwelveHourClock: owner.usesTwelveHourClock)
-        }
-
-        private var formattedValue: String { String(format: "%02d", value) }
-
-        func render(_ field: NSTextField) {
-            guard renderedValue != value else { return }
-            if let editor = field.currentEditor() as? NSTextView {
-                guard !editor.hasMarkedText() else { return }
-                replaceText(in: editor)
-            } else {
-                field.stringValue = formattedValue
-            }
-            renderedValue = value
-        }
-
-        func controlTextDidChange(_ notification: Notification) {
-            guard !isRendering, let field = notification.object as? NSTextField,
-                  let editor = field.currentEditor() as? NSTextView, !editor.hasMarkedText() else { return }
-            let input = editor.string.folding(options: .widthInsensitive, locale: owner.locale)
-            if input.isEmpty || (input == "0" && owner.part == .hour && owner.usesTwelveHourClock) { return }
-            guard input.utf8.count <= 2, input.utf8.allSatisfy({ (48...57).contains($0) }),
-                  let number = Int(input),
-                  let updated = owner.time.setting(owner.part, to: number, usesTwelveHourClock: owner.usesTwelveHourClock)
-            else {
-                replaceText(in: editor)
-                return
-            }
-            renderedValue = number
-            if updated != owner.time { owner.time = updated }
-            owner.onEdit?()
-        }
-
-        func controlTextDidEndEditing(_ notification: Notification) {
-            guard let field = notification.object as? NSTextField else { return }
-            field.stringValue = formattedValue
-            renderedValue = value
-        }
-
-        func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-            guard !textView.hasMarkedText() else { return false }
-            let offset: Int
-            switch commandSelector {
-            case #selector(NSResponder.moveUp(_:)): offset = 1
-            case #selector(NSResponder.moveDown(_:)): offset = -1
-            case #selector(NSResponder.cancelOperation(_:)):
-                guard let cancel = owner.onCancel else { return false }
-                cancel()
-                return true
-            default: return false
-            }
-            owner.time = owner.time.stepping(owner.part, by: offset, usesTwelveHourClock: owner.usesTwelveHourClock)
-            owner.onEdit?()
-            renderedValue = value
-            replaceText(in: textView)
-            return true
-        }
-
-        private func replaceText(in editor: NSTextView) {
-            let display = formattedValue
-            if editor.string != display {
-                isRendering = true
-                defer { isRendering = false }
-                editor.string = display
-                editor.didChangeText()
-            }
-            editor.setSelectedRange(NSRange(location: 0, length: display.utf16.count))
         }
     }
 }
@@ -490,29 +351,33 @@ struct LedgerDateTimeField: View {
                         .accessibilityIdentifier(accessibilityID + "-error")
                 }
                 Divider()
-                HStack {
-                    Button(strings.catalog("catalog.cancel"), role: .cancel, action: close)
-                        .keyboardShortcut(.cancelAction)
-                    Spacer()
-                    if allowsClear, draft.original != nil {
-                        Button(strings.catalog("catalog.inputClear")) {
-                            if draft.original == selection {
-                                selection = nil
+                GlassEffectContainer(spacing: 6) {
+                    HStack {
+                        Button(strings.catalog("catalog.cancel"), role: .cancel, action: close)
+                            .ledgerCalendarGlassButton()
+                            .keyboardShortcut(.cancelAction)
+                        Spacer()
+                        if allowsClear, draft.original != nil {
+                            Button(strings.catalog("catalog.inputClear")) {
+                                if draft.original == selection {
+                                    selection = nil
+                                    close()
+                                }
+                            }
+                            .ledgerCalendarGlassButton()
+                            .accessibilityIdentifier(accessibilityID + "-clear")
+                            .disabled(draft.original != selection)
+                        }
+                        Button(strings.catalog("catalog.inputApply")) {
+                            if draft.original == selection, let instant = self.result.instant {
+                                selection = instant
                                 close()
                             }
                         }
-                        .accessibilityIdentifier(accessibilityID + "-clear")
-                        .disabled(draft.original != selection)
+                        .ledgerCalendarGlassButton(prominent: true)
+                        .accessibilityIdentifier(accessibilityID + "-apply")
+                        .disabled(result.instant == nil || draft.original != selection)
                     }
-                    Button(strings.catalog("catalog.inputApply")) {
-                        if draft.original == selection, let instant = self.result.instant {
-                            selection = instant
-                            close()
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier(accessibilityID + "-apply")
-                    .disabled(result.instant == nil || draft.original != selection)
                 }
             }
             .padding(12)

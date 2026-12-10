@@ -191,11 +191,18 @@ struct AppSidebar: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         brand(expansion: expansion, labelOpacity: labelOpacity)
+                            .onHover { inside in
+                                if inside { clearHoveredPage() }
+                            }
                         rows([.overview, .accounts, .investments], labelOpacity: labelOpacity, badgeOpacity: badgeOpacity)
                         group(.activity, pages: [.reviews, .transactions], labelOpacity: labelOpacity, badgeOpacity: badgeOpacity)
                         group(.insights, pages: [.assetHistory, .returns, .assetChanges], labelOpacity: labelOpacity, badgeOpacity: badgeOpacity)
 
                         Spacer(minLength: 6)
+                            .contentShape(Rectangle())
+                            .onHover { inside in
+                                if inside { clearHoveredPage() }
+                            }
 
                         group(.manage, pages: [.directory, .maintenance, .settings], labelOpacity: labelOpacity, badgeOpacity: badgeOpacity)
                     }
@@ -204,16 +211,19 @@ struct AppSidebar: View {
                     .padding(.bottom, 6)
                     .frame(minHeight: viewport.size.height)
                     .background(alignment: .topLeading) {
-                        if (drag == nil || reduceTransparency), let frame = rowFrames[drag?.source ?? selection] {
-                            selectionGlass(in: frame)
+                        if (drag == nil || reduceTransparency), let frame = rowFrames[activeGlassPage] {
+                            selectionGlass(in: frame, target: activeGlassPage)
                         }
                     }
                     .overlay(alignment: .topLeading) {
                         if !reduceTransparency, let drag, let frame = rowFrames[drag.source] {
-                            selectionGlass(in: frame)
+                            selectionGlass(in: frame, target: drag.source)
                         }
                     }
                     .coordinateSpace(.named(navigationSpace))
+                    .onHover { inside in
+                        if !inside { clearHoveredPage() }
+                    }
                 }
                 .scrollIndicators(.never, axes: .vertical)
                 .scrollBounceBehavior(.basedOnSize)
@@ -231,12 +241,21 @@ struct AppSidebar: View {
         }
     }
 
-    private func selectionGlass(in frame: CGRect) -> some View {
+    private var activeGlassPage: SidebarPage {
+        drag?.source ?? (windowPreferences.interactionBusy ? nil : hoveredPage) ?? selection
+    }
+
+    private func selectionGlass(in frame: CGRect, target: SidebarPage) -> some View {
         let lifted = drag != nil
-        let expanded = lifted || pressedPage == selection
+        let hovering = !lifted && hoveredPage == target && !windowPreferences.interactionBusy
+        let pressed = !lifted && pressedPage == target
+        let expanded = lifted || pressed
         let translation = drag?.translation ?? .zero
-        let fill = reduceTransparency ? 0.16 : hoveredPage == (drag?.source ?? selection) ? 0.15 : 0.08
-        let settle: Animation? = reduceMotion || lifted ? nil : .spring(duration: 0.24, bounce: 0.12)
+        let fill = reduceTransparency ? (target == selection ? 0.16 : 0.10) : (hovering ? 0.12 : 0.08)
+        let settle: Animation? = reduceMotion || lifted ? nil : .spring(duration: 0.24, bounce: 0.20)
+        let isCompact = frame.width < 60
+        let scaleX: CGFloat = reduceMotion ? 1 : expanded ? (isCompact ? 1.08 : 1.025) : (hovering ? (isCompact ? 1.06 : 1.02) : 1)
+        let scaleY: CGFloat = reduceMotion ? 1 : expanded ? 1.07 : (hovering ? 1.05 : 1)
         return Capsule()
             .fill(.primary.opacity(fill))
             .glassEffect(reduceTransparency ? .identity : .regular.interactive(), in: .capsule)
@@ -245,15 +264,29 @@ struct AppSidebar: View {
                     Capsule().strokeBorder(.primary.opacity(0.45), lineWidth: 1.25)
                 }
             }
+            .shadow(color: reduceTransparency || !hovering ? .clear : .black.opacity(0.08), radius: 3, y: 1)
             .opacity(lifted && !reduceTransparency ? 0.62 : 1)
             .frame(width: frame.width, height: frame.height)
-            .scaleEffect(x: expanded && !reduceMotion ? 1.025 : 1, y: expanded && !reduceMotion ? 1.07 : 1)
+            .scaleEffect(x: scaleX, y: scaleY)
             .offset(x: frame.minX + min(7, max(-7, translation.width * 0.16)),
                     y: frame.minY + translation.height)
             .animation(settle, value: expanded)
-            .animation(settle, value: selection)
+            .animation(settle, value: hovering)
+            .animation(settle, value: target)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+
+    private func setHoveredPage(_ page: SidebarPage) {
+        if hoveredPage != page {
+            hoveredPage = page
+        }
+    }
+
+    private func clearHoveredPage() {
+        if hoveredPage != nil {
+            hoveredPage = nil
+        }
     }
 
     private func slideSelection(from page: SidebarPage) -> some Gesture {
@@ -568,6 +601,9 @@ struct AppSidebar: View {
                 .opacity(labelOpacity)
                 .accessibilityHidden(labelOpacity == 0)
                 .accessibilityAddTraits(.isHeader)
+                .onHover { inside in
+                    if inside { clearHoveredPage() }
+                }
             rows(pages, labelOpacity: labelOpacity, badgeOpacity: badgeOpacity)
         }
     }
@@ -625,14 +661,12 @@ struct AppSidebar: View {
                             }
                         }
                 }
-                .buttonStyle(SidebarRowFeedback(hovered: hoveredPage == page, selected: selected,
-                                                dragging: drag != nil, reduceMotion: reduceMotion) { pressed in
+                .buttonStyle(SidebarRowFeedback(dragging: drag != nil) { pressed in
                     if pressed { pressedPage = page }
                     else if pressedPage == page { pressedPage = nil }
                 })
                 .onHover { inside in
-                    if inside { hoveredPage = page }
-                    else if hoveredPage == page { hoveredPage = nil }
+                    if inside { setHoveredPage(page) }
                 }
                 .onGeometryChange(for: CGRect.self) { [navigationSpace] proxy in
                     proxy.frame(in: .named(navigationSpace))
@@ -734,28 +768,12 @@ private struct SidebarPresentation<Content: View>: View, Animatable {
 
 private struct SidebarRowFeedback: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
-    let hovered: Bool
-    let selected: Bool
     let dragging: Bool
-    let reduceMotion: Bool
     let onPressChanged: (Bool) -> Void
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = isEnabled && configuration.isPressed && !dragging
-        let hovering = isEnabled && hovered && !dragging
-        let opacity = selected ? 0 : pressed ? 0.15 : hovering ? 0.08 : 0
         return configuration.label
-            .background {
-                Capsule()
-                    .fill(.primary.opacity(opacity))
-                    .scaleEffect(x: pressed && !reduceMotion ? 1.025 : 1,
-                                 y: pressed && !reduceMotion ? 1.07 : 1)
-                    .animation(reduceMotion || dragging ? nil : .easeOut(duration: 0.13), value: pressed)
-                    .animation(reduceMotion || dragging ? nil : .easeOut(duration: 0.13), value: hovering)
-                    .transaction { if dragging { $0.animation = nil } }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
             .onChange(of: pressed) { _, pressed in onPressChanged(pressed) }
     }
 }

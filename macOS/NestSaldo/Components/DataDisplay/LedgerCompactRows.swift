@@ -24,11 +24,18 @@ struct LedgerCompactRows<Row: Identifiable>: View {
                         focusedRow = row.id
                     } label: {
                         DetailFactRow(label: item.value) {
-                            Text(amount.value)
-                                .monospacedDigit()
-                                .fixedSize(horizontal: false, vertical: true)
-                                .financialValueTone(amount.tone)
-                                .help(amount.help ?? amount.value)
+                            Group {
+                                if compact.value.financial {
+                                    FinancialValueText(amount.value, role: .row, tone: amount.tone,
+                                                       help: amount.help ?? amount.value)
+                                } else {
+                                    Text(amount.value)
+                                        .monospacedDigit()
+                                        .financialValueTone(amount.tone)
+                                        .help(amount.help ?? amount.value)
+                                }
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
                         }
                         .contentShape(Rectangle())
                     }
@@ -57,7 +64,7 @@ struct LedgerCompactRows<Row: Identifiable>: View {
     }
 
     private func columnDetails(_ row: Row, title: String, item: String) -> some View {
-        let values = columns.map { (title: $0.title, cell: $0.cell(row)) }
+        let values = columns.map { (title: $0.title, financial: $0.financial, numeric: $0.numeric, cell: $0.cell(row)) }
         return Button {
             detailID = row.id
         } label: {
@@ -73,11 +80,19 @@ struct LedgerCompactRows<Row: Identifiable>: View {
             VStack(alignment: .leading, spacing: 9) {
                 ForEach(Array(values.enumerated()), id: \.offset) { _, value in
                     LabeledContent(value.title) {
-                        Text(value.cell.value)
-                            .multilineTextAlignment(.trailing)
-                            .textSelection(.enabled)
-                            .financialValueTone(value.cell.tone)
-                            .help(value.cell.help ?? value.cell.value)
+                        Group {
+                            if value.financial {
+                                FinancialValueText(value.cell.value, role: .row, tone: value.cell.tone,
+                                                   help: value.cell.help ?? value.cell.value)
+                            } else {
+                                Text(value.cell.value)
+                                    .font(value.numeric ? .callout.monospacedDigit() : .callout)
+                                    .financialValueTone(value.cell.tone)
+                                    .help(value.cell.help ?? value.cell.value)
+                            }
+                        }
+                        .multilineTextAlignment(.trailing)
+                        .textSelection(.enabled)
                     }
                     .accessibilityElement(children: .combine)
                 }

@@ -621,11 +621,8 @@ struct WealthHistoryScreen: View {
                             Text(strings.historyLabel("contribution", item.key, fallback: "otherContribution"))
                                 .font(.callout)
                             Spacer(minLength: 8)
-                            Text(itemMoney.display(strings, style: .compact, signed: true))
-                                .font(.callout.weight(.medium))
-                                .monospacedDigit()
-                                .financialValueTone(MoneyText.changeTone(itemMoney))
-                                .exactAmountHelp(itemMoney)
+                            FinancialValueText(itemMoney, strings: strings, style: .compact, signed: true,
+                                               role: .rowMedium, colorBySign: true)
                         }
                         .padding(.horizontal, 6)
                         .padding(.vertical, 5)
@@ -653,11 +650,8 @@ struct WealthHistoryScreen: View {
         HStack(spacing: 4) {
             Text(label).foregroundStyle(.secondary)
             if let money {
-                Text(money.display(strings, style: .compact, signed: true))
-                    .fontWeight(.medium)
-                    .monospacedDigit()
-                    .financialValueTone(MoneyText.changeTone(money))
-                    .exactAmountHelp(money)
+                FinancialValueText(money, strings: strings, style: .compact, signed: true,
+                                   role: .caption, colorBySign: true)
             } else {
                 Text(strings.text(.notAvailableMark))
                     .foregroundStyle(.secondary)
@@ -902,16 +896,18 @@ struct WealthHistoryScreen: View {
                 VStack(alignment: .trailing, spacing: 3) {
                     let left = cellValue(row.left, currency: result.left.currency, liability: liability)
                     let right = result.right.map { cellValue(row.right, currency: $0.currency, liability: liability) }
-                    Text(right.map { strings.history("twoValues", left, $0) } ?? left)
-                        .monospacedDigit()
+                    FinancialValueText(right.map { strings.history("twoValues", left, $0) } ?? left, role: .row)
                     if let change = row.baseChange ?? row.estimatedBaseChange {
                         let changeMoney = Money(amount: change, currency: result.left.currency).signedAccountValue(liability: liability)
                         let compactChange = changeMoney.display(strings, style: .compact, signed: true)
-                        Text(row.baseChange == nil ? strings.history("estimatedDifference", compactChange) : strings.history("amountDifference", compactChange))
-                            .foregroundStyle(MoneyText.changeTone(changeMoney).map { palette.textTone($0) } ?? .secondary)
-                            .font(.caption)
-                            .monospacedDigit()
-                            .exactAmountHelp(changeMoney)
+                        FinancialValueText(
+                            row.baseChange == nil
+                                ? strings.history("estimatedDifference", compactChange)
+                                : strings.history("amountDifference", compactChange),
+                            role: .caption,
+                            tone: MoneyText.changeTone(changeMoney) ?? .neutral,
+                            help: changeMoney.exactDescription
+                        )
                     }
                 }
             }

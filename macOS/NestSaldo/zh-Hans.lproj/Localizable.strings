@@ -134,6 +134,7 @@
 "assetCollectible" = "收藏品";
 "assetOther" = "其他资产";
 "assetPension" = "养老金";
+"assetCreditCard" = "信用卡";
 "notAvailableMark" = "—";
 
 "catalog.clear" = "清除搜索";
@@ -2365,7 +2366,7 @@
 "catalog.ledger.card.owed" = "欠款";
 "catalog.ledger.card.settled" = "已结清";
 "catalog.ledger.card.overpayment" = "溢缴款";
-"catalog.ledger.sentence.returnedCardOverpayment" = "从 %@ 溢缴款转回：%@ → %@";
+"catalog.ledger.sentence.returnedCardOverpayment" = "转回 %@ 溢缴款：%@ → %@";
 "catalog.ledger.sentence.paidCard" = "还款 %@：%@ → 信用卡 %@";
 "catalog.account.reconcile.ledgerCardDebt" = "账面信用卡欠款";
 "catalog.account.reconcile.referenceCardDebt" = "账单信用卡欠款（可选）";

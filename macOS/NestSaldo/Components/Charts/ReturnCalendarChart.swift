@@ -270,8 +270,9 @@ struct ReturnCalendarGrid: View {
         } else {
             strings.text(.notAvailableMark)
         }
+        let isAmount = row?.percentage == nil && row?.amount != nil
         return Text(verbatim: shown)
-            .font(font).monospacedDigit()
+            .font(isAmount ? .financialAmount(.caption2, weight: .semibold) : font).monospacedDigit()
             .lineLimit(1).minimumScaleFactor(0.65)
             .foregroundStyle(tone.map { palette.textTone($0) } ?? palette.chartNeutral)
     }

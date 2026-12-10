@@ -9,7 +9,7 @@ time format, locale, theme and accent of the app.
 | --- | --- | --- |
 | `LedgerDateField` | `Date` or `Date?` carrying a civil day | Pass `dates`, `clock` and `strings`. Required dates take a closed bound. Optional dates can have one-sided bounds and `allowsClear`. Use the popover in forms. Use `.inlineCalendar` in an existing panel that owns its date draft and confirmation. |
 | `LedgerDateRangePicker` | `LedgerDayRange?` | Pass `dates` and an explicit `referenceDay` from the ledger context. Choose the start and end independently to form an inclusive range. The same day can be both endpoints. Apply is disabled while the end precedes the start. Apply commits the range and any selected preset. Cancel, Escape and outside dismissal discard the draft. Clear commits an empty range when enabled. |
-| `LedgerLocalTimeField` | `LedgerLocalTime` | Pass `strings` and choose `.minute` or `.second` for the native keyboard segments. The shared dial can edit hours, minutes and seconds. Both inputs follow the app's 12-hour or 24-hour format. |
+| `LedgerLocalTimeField` | `LedgerLocalTime` | Pass `strings` and choose `.minute` or `.second` for the displayed time precision. The field renders a unified form picker button that opens the shared clock dial for hours, minutes and seconds, following the app's 12-hour or 24-hour format. |
 | `LedgerDateTimeField` | `Date` or `Date?` as an absolute instant | Pass the ledger calendar, `clock`, `strings`, precision and any instant bounds. Its popover edits day and wall time together. The dial applies to the popover's draft. The combined Apply requires one valid instant inside the bounds. For optional instants, enable Clear when the user can return to the default. Existing matching instants can be retained, including a known side of a daylight-saving overlap. An edited ambiguous or missing time requires a different wall time. |
 
 Use the existing `LedgerCalendar` everywhere a date represents a day. An
@@ -33,14 +33,14 @@ ledger zone. Untouched defaults, Use the current time and historical corrections
 retain the existing exact-instant path. Go remains authoritative for validating
 and saving the request, including DST and the effective-time boundary.
 
-Every wall-time field includes a clock button beside its keyboard segments.
+Every wall-time field renders a unified picker button that opens the clock dial.
 Click the hour, minute or second in the heading to switch the dial directly.
 Click or release a drag on an hour to advance to minutes. Confirm a minute the
 same way to advance to seconds, including when choosing the current minute.
 With the dial focused, arrows adjust the current value. Press Return or Space
 to confirm that value. The seconds dial accepts 00–59 and stays open after
 selection. Apply commits the dial draft, and applying before editing seconds
-keeps the stored second. The native input segments still accept exact typing.
+keeps the stored second.
 
 Cancel and Escape discard the dial draft. Outside dismissal discards
 uncommitted edits in the popover. In a combined field, dial Apply updates the

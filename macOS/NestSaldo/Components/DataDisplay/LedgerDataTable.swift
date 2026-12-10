@@ -94,13 +94,19 @@ struct LedgerDataTable<Row: Identifiable>: View {
     private func cell(_ row: Row, column: LedgerDataColumn<Row>, leading: Bool) -> some View {
         let value = column.cell(row)
         let identifier = leading ? rowIdentifier?(row) : column.identifierPrefix.map { $0 + String(describing: row.id) }
-        let text = Text(value.value)
-            .lineLimit(1)
-            .font(column.financial ? .financialAmount(.body) : (column.numeric ? .body.monospacedDigit() : .body))
-            .frame(maxWidth: .infinity, alignment: column.numeric ? .trailing : .leading)
-            .financialValueTone(value.tone)
-            .help(value.help ?? value.value)
-            .background {
+        let text = Group {
+            if column.financial {
+                FinancialValueText(value.value, role: .body, tone: value.tone, help: value.help ?? value.value)
+            } else {
+                Text(value.value)
+                    .font(column.numeric ? .body.monospacedDigit() : .body)
+                    .financialValueTone(value.tone)
+                    .help(value.help ?? value.value)
+            }
+        }
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: column.numeric ? .trailing : .leading)
+        .background {
                 // The cell is hosted inside this table's AppKit scroll view.
                 if leading, row.id == rows.first?.id {
                     nativeTable.probe(rowCount: rows.count)

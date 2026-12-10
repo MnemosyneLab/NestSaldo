@@ -150,8 +150,7 @@ struct AccountCatalogDemo: View {
             LabeledContent(strings.text(.previewAccountName), value: item.name)
             LabeledContent(strings.catalog("catalog.accountEntity"), value: "\(item.entity.title) · \(item.entity.detail)")
             LabeledContent(strings.catalog("catalog.accountBalance")) {
-                Text(MoneyText.format(item.amount, currency: item.currency, strings: strings))
-                    .monospacedDigit()
+                FinancialValueText(MoneyText.format(item.amount, currency: item.currency, strings: strings), role: .body)
             }
             LabeledContent(strings.catalog("catalog.accountExactAmount")) {
                 Text("\(item.amount) \(item.currency)")

@@ -15,7 +15,7 @@ struct LedgerCalendarRangeNavigation {
     let preview: LedgerDayRange?
     let nativeFocus: Bool?
     let requestedFocus: UUID?
-    let onPreview: (Date, Bool) -> Void
+    let onPreview: (Date?) -> Void
     let onKeyboardPreview: (Date) -> Void
 }
 
@@ -33,13 +33,18 @@ struct LedgerCalendarMonthPicker: View {
     var popover: LedgerPickerPopoverSession? = nil
     var rangeNavigation: LedgerCalendarRangeNavigation? = nil
 
+    @Namespace private var gridSpace
     @State private var visibleDay: Date?
     @State private var yearText: String?
     @State private var nativeFocused = false
     @State private var requestedFocus: Date?
+    @State private var hoveredIndex: Int?
+    @State private var cellFrames: [Int: CGRect] = [:]
     @FocusState private var focusedDay: Date?
     @Environment(\.themePalette) private var palette
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private let columns = Array(repeating: GridItem(.flexible(minimum: 22), spacing: 2), count: 7)
     private var bounds: ClosedRange<Date>? { dates.dayBounds(allowedDays) }
@@ -58,18 +63,20 @@ struct LedgerCalendarMonthPicker: View {
         if let month = dates.month(containing: cursor, locale: locale) {
             let dayFormatter = formatter(template: "yMMMMEEEEd")
             VStack(spacing: 6) {
-                HStack(spacing: 4) {
-                    monthButton(month: month, offset: -1, title: previousMonthLabel)
-                    if let rangeNavigation, let navigationBounds {
-                        pageControls(rangeNavigation, month: month, bounds: navigationBounds)
-                    } else {
-                        Text(formatter(template: "yMMMM").string(from: month.start))
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityIdentifier("ledger-calendar-month")
+                GlassEffectContainer(spacing: 4) {
+                    HStack(spacing: 4) {
+                        monthButton(month: month, offset: -1, title: previousMonthLabel)
+                        if let rangeNavigation, let navigationBounds {
+                            pageControls(rangeNavigation, month: month, bounds: navigationBounds)
+                        } else {
+                            Text(formatter(template: "yMMMM").string(from: month.start))
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .accessibilityAddTraits(.isHeader)
+                                .accessibilityIdentifier("ledger-calendar-month")
+                        }
+                        monthButton(month: month, offset: 1, title: nextMonthLabel)
                     }
-                    monthButton(month: month, offset: 1, title: nextMonthLabel)
                 }
                 LazyVGrid(columns: columns, spacing: 2) {
                     ForEach(month.weekdaySymbols.indices, id: \.self) { index in
@@ -78,22 +85,40 @@ struct LedgerCalendarMonthPicker: View {
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity)
                             .accessibilityHidden(true)
+                            .onHover { inside in
+                                if inside { clearHover(in: month) }
+                            }
                     }
                     ForEach(month.days.indices, id: \.self) { index in
                         if let day = month.days[index] {
-                            dayButton(day, spokenDate: dayFormatter.string(from: day), cursor: cursor)
+                            dayButton(day, index: index, month: month, spokenDate: dayFormatter.string(from: day), cursor: cursor)
                         } else {
                             Color.clear
                                 .frame(height: 26)
                                 .accessibilityHidden(true)
+                                .onHover { inside in
+                                    if inside { clearHover(in: month) }
+                                }
                         }
                     }
+                }
+                .background(alignment: .topLeading) {
+                    activeGlassPill(for: month)
+                }
+                .coordinateSpace(.named(gridSpace))
+                .onHover { inside in
+                    if !inside { clearHover(in: month) }
+                }
+                .onChange(of: month.start) { _, _ in
+                    clearHover(in: month)
                 }
             }
             .defaultFocus($focusedDay, firstFocus)
             .onDisappear {
                 visibleDay = nil
                 requestedFocus = nil
+                hoveredIndex = nil
+                cellFrames = [:]
             }
             .onChange(of: initialDay) { _, day in
                 visibleDay = clampedDay(day)
@@ -128,7 +153,7 @@ struct LedgerCalendarMonthPicker: View {
     }
 
     @ViewBuilder
-    private func dayButton(_ day: Date, spokenDate: String, cursor: Date) -> some View {
+    private func dayButton(_ day: Date, index: Int, month: LedgerCalendarMonth, spokenDate: String, cursor: Date) -> some View {
         let preview = rangeNavigation?.preview
         let displayRange = preview ?? selection
         let isEndpoint = displayRange.map { day == $0.start || day == $0.end } ?? false
@@ -136,10 +161,16 @@ struct LedgerCalendarMonthPicker: View {
         let isInRange = selection.map { ($0.start...$0.end).contains(day) } ?? false
         let isReferenceDay = dates.calendar.isDate(day, inSameDayAs: referenceDay)
         let enabled = isEnabled && (bounds?.contains(day) ?? true)
-        let outline = RoundedRectangle(cornerRadius: 5)
+        let space = gridSpace
+        let shape = Capsule()
         let nativeFocus = rangeNavigation?.nativeFocus ?? popover.map { _ in nativeFocused }
         let focused = nativeFocus.map { $0 && cursor == day } ?? (focusedDay == day)
-        let filledEndpoint = preview == nil && isEndpoint && enabled
+        let isHovered = hoveredIndex == index
+        let filledEndpoint = isEndpoint && enabled && (preview == nil || !isHovered)
+        let glassIndex = activeGlassIndex(in: month)
+        let isGlassHost = glassIndex == index
+        let isSingleDaySelection = displayRange.map { $0.start == $0.end } ?? false
+        let glassMovedAwayFromSelected = filledEndpoint && !isGlassHost && isSingleDaySelection
         let button = Button {
             if let popover {
                 browse(day)
@@ -149,19 +180,19 @@ struct LedgerCalendarMonthPicker: View {
         } label: {
             Text(dates.calendar.component(.day, from: day), format: .number.locale(locale))
                 .font(.callout.monospacedDigit().weight(isEndpoint || isReferenceDay ? .semibold : .regular))
-                .foregroundStyle(dayTextColor(endpoint: filledEndpoint, enabled: enabled))
+                .foregroundStyle(dayTextColor(endpoint: filledEndpoint,
+                                              glassMovedAway: glassMovedAwayFromSelected,
+                                              enabled: enabled))
                 .frame(maxWidth: .infinity, minHeight: 26)
-                .background(filledEndpoint ? palette.primaryFill : isHighlighted
-                    ? palette.selectionFill.opacity(preview == nil ? 1 : 0.58) : .clear,
-                            in: outline)
+                .background(dayBackground(filledEndpoint: filledEndpoint,
+                                          isGlassHost: isGlassHost,
+                                          glassMovedAway: glassMovedAwayFromSelected,
+                                          isHighlighted: isHighlighted,
+                                          isHovered: isHovered),
+                            in: shape)
                 .overlay {
                     if (isReferenceDay && !isEndpoint && enabled) || focused {
-                        outline.strokeBorder(palette.selectionOutline, lineWidth: focused ? 2 : 1)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                    if preview != nil && isEndpoint && !focused {
-                        outline.strokeBorder(palette.selectionOutline, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                        shape.strokeBorder(palette.selectionOutline, lineWidth: focused ? 2 : 1)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
@@ -173,8 +204,18 @@ struct LedgerCalendarMonthPicker: View {
         .accessibilityLabel(spokenDate)
         .accessibilityIdentifier("ledger-calendar-day-" + dates.label(day))
         .accessibilityAddTraits(isInRange ? .isSelected : [])
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: { frame in
+            cellFrames[index] = frame
+        }
         .onHover { inside in
-            if enabled { rangeNavigation?.onPreview(day, inside) }
+            if enabled {
+                if inside {
+                    setHoveredIndex(index, in: month)
+                    rangeNavigation?.onPreview(day)
+                }
+            } else if inside {
+                clearHover(in: month)
+            }
         }
         if nativeFocus != nil {
             button.focusable(false)
@@ -202,9 +243,102 @@ struct LedgerCalendarMonthPicker: View {
         }
     }
 
-    private func dayTextColor(endpoint: Bool, enabled: Bool) -> Color {
+    private func dayTextColor(endpoint: Bool, glassMovedAway: Bool, enabled: Bool) -> Color {
         if !enabled { return Color(nsColor: .disabledControlTextColor) }
+        if glassMovedAway { return palette.accent }
         return endpoint ? palette.primaryText : .primary
+    }
+
+    private func singleSelectedIndex(in month: LedgerCalendarMonth) -> Int? {
+        guard rangeNavigation?.preview == nil, let selection else { return nil }
+        var match: Int?
+        for (index, day) in month.days.enumerated() {
+            guard let day else { continue }
+            let enabled = isEnabled && (bounds?.contains(day) ?? true)
+            guard enabled, day == selection.start || day == selection.end else { continue }
+            if match != nil { return nil }
+            match = index
+        }
+        return match
+    }
+
+    private func activeGlassIndex(in month: LedgerCalendarMonth) -> Int? {
+        if let hoveredIndex,
+           month.days.indices.contains(hoveredIndex),
+           month.days[hoveredIndex] != nil,
+           cellFrames[hoveredIndex] != nil {
+            return hoveredIndex
+        }
+        if let selectedIndex = singleSelectedIndex(in: month),
+           cellFrames[selectedIndex] != nil {
+            return selectedIndex
+        }
+        return nil
+    }
+
+    @ViewBuilder
+    private func activeGlassPill(for month: LedgerCalendarMonth) -> some View {
+        if let activeIndex = activeGlassIndex(in: month),
+           let day = month.days[activeIndex],
+           let frame = cellFrames[activeIndex] {
+            let isSelectedEndpoint = rangeNavigation?.preview == nil
+                && (selection.map { day == $0.start || day == $0.end } ?? false)
+            let isHovered = hoveredIndex == activeIndex
+            Capsule()
+                .fill(reduceTransparency
+                    ? (isSelectedEndpoint ? palette.primaryFill : Color.primary.opacity(0.08))
+                    : .clear)
+                .glassEffect(reduceTransparency
+                    ? .identity
+                    : (isSelectedEndpoint ? .regular.tint(palette.primaryFill).interactive() : .regular.interactive()),
+                    in: .capsule)
+                .shadow(color: reduceTransparency || !isHovered ? .clear : .black.opacity(0.08), radius: 3, y: 1)
+                .frame(width: frame.width, height: frame.height)
+                .scaleEffect(isHovered && !reduceMotion ? 1.08 : 1)
+                .offset(x: frame.minX, y: frame.minY)
+                .animation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.22), value: activeIndex)
+                .animation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.22), value: isHovered)
+                .transition(.opacity.combined(with: .scale(scale: 0.88)))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func setHoveredIndex(_ index: Int, in month: LedgerCalendarMonth) {
+        if hoveredIndex == nil && singleSelectedIndex(in: month) == nil {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
+                hoveredIndex = index
+            }
+        } else if hoveredIndex != index {
+            hoveredIndex = index
+        }
+    }
+
+    private func clearHover(in month: LedgerCalendarMonth) {
+        rangeNavigation?.onPreview(nil)
+        guard hoveredIndex != nil else { return }
+        if singleSelectedIndex(in: month) == nil {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
+                hoveredIndex = nil
+            }
+        } else {
+            hoveredIndex = nil
+        }
+    }
+
+    private func dayBackground(filledEndpoint: Bool, isGlassHost: Bool, glassMovedAway: Bool,
+                               isHighlighted: Bool, isHovered: Bool) -> Color {
+        if filledEndpoint {
+            if isGlassHost { return .clear }
+            return glassMovedAway ? palette.selectionFill : palette.primaryFill
+        }
+        if isHovered {
+            return .clear
+        }
+        if isHighlighted {
+            return palette.selectionFill
+        }
+        return .clear
     }
 
     private func monthButton(month: LedgerCalendarMonth, offset: Int, title: String) -> some View {
@@ -215,6 +349,7 @@ struct LedgerCalendarMonthPicker: View {
             Label(title, systemImage: offset < 0 ? "chevron.left" : "chevron.right")
                 .labelStyle(.iconOnly)
         }
+        .ledgerCalendarGlassButton()
         .help(title)
         .accessibilityLabel(title)
         .disabled(target == nil)
@@ -260,25 +395,54 @@ struct LedgerCalendarMonthPicker: View {
         let monthLabel = navigation.strings.catalog("catalog.calendar.month")
         let names = calendar.standaloneMonthSymbols
         return HStack(spacing: 4) {
-            Picker(monthLabel, selection: Binding(get: { monthNumber }, set: { value in
-                if let day = dates.browsingDay(year: year, month: value, within: bounds) { browse(day) }
-            })) {
+            Menu {
                 ForEach(1...12, id: \.self) { value in
-                    Text(names[value - 1])
-                        .tag(value)
-                        .disabled(dates.browsingDay(year: year, month: value, within: bounds) == nil)
-                        .accessibilityIdentifier(navigation.identifier + "-month-" + String(value))
+                    let available = dates.browsingDay(year: year, month: value, within: bounds) != nil
+                    Button {
+                        if let day = dates.browsingDay(year: year, month: value, within: bounds) { browse(day) }
+                    } label: {
+                        if value == monthNumber {
+                            Label(names[value - 1], systemImage: "checkmark")
+                        } else {
+                            Text(names[value - 1])
+                        }
+                    }
+                    .disabled(!available)
+                    .accessibilityIdentifier(navigation.identifier + "-month-" + String(value))
                 }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(names[monthNumber - 1])
+                        .lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
             }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .frame(maxWidth: .infinity)
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .ledgerCalendarGlassButton()
+            .help(monthLabel)
+            .accessibilityLabel(monthLabel)
+            .accessibilityValue(names[monthNumber - 1])
             .accessibilityIdentifier(navigation.identifier + "-month")
 
             TextField(yearLabel, text: Binding(get: { yearText ?? String(year) }, set: { yearText = $0 }))
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
                 .monospacedDigit()
-                .frame(width: 49)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .frame(width: 54)
+                .background(.quaternary.opacity(0.45), in: Capsule())
+                .overlay {
+                    let yearFocused = navigation.focus.wrappedValue == .year(navigation.endpoint)
+                    Capsule()
+                        .strokeBorder(yearFocused ? palette.selectionOutline : .primary.opacity(0.1),
+                                      lineWidth: yearFocused ? 1.5 : 0.5)
+                        .allowsHitTesting(false)
+                }
                 .help(yearLabel)
                 .accessibilityIdentifier(navigation.identifier + "-year")
                 .focused(navigation.focus, equals: .year(navigation.endpoint))
@@ -304,5 +468,21 @@ struct LedgerCalendarMonthPicker: View {
         formatter.timeZone = dates.calendar.timeZone
         formatter.setLocalizedDateFormatFromTemplate(template)
         return formatter
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func ledgerCalendarGlassButton(prominent: Bool = false) -> some View {
+        if prominent {
+            self
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+        } else {
+            self
+                .buttonStyle(.glass)
+                .tint(nil)
+                .buttonBorderShape(.capsule)
+        }
     }
 }

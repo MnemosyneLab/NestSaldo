@@ -200,7 +200,7 @@ struct ReturnAnalysisCalendar: View {
         let qualityHeading = strings.catalog("catalog.charts.quality")
         return LedgerDataTable(rows: rows, columns: [
             .init(dateHeading, text: { $0.date }),
-            .init(amountHeading, numeric: true, cell: { dataValue($0.amount) }),
+            .init(amountHeading, numeric: true, financial: true, cell: { dataValue($0.amount) }),
             .init(rateHeading, numeric: true, cell: { dataValue($0.rate) }),
             .init(qualityHeading, text: { strings.text($0.amount.state.label) })
         ], accessibilityID: "chart-data-table", rowIdentifier: { "chart-row-" + $0.id })

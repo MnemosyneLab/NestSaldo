@@ -830,8 +830,8 @@ struct InvestmentsScreen: View {
             VStack(alignment: .leading, spacing: 11) {
                 if let quote = detail.latestQuote {
                     DetailFactRow(label: strings.investment("latestQuote")) {
-                        Text(MoneyText.unitPrice(quote.unitPrice, currency: quote.currency, strings: strings))
-                            .help(quote.unitPrice).monospacedDigit()
+                        FinancialValueText(MoneyText.unitPrice(quote.unitPrice, currency: quote.currency, strings: strings),
+                                           role: .row, help: quote.unitPrice)
                     }
                     DetailFactRow(label: strings.investment("quotedOn")) {
                         Text(quote.effectiveDate.map(strings.civilDate) ?? strings.accountDate(quote.quotedAt))
@@ -864,8 +864,8 @@ struct InvestmentsScreen: View {
                         ForEach(Array(detail.quoteSeries.points.reversed().enumerated()), id: \.offset) { index, quote in
                             DetailFactRow(label: quote.effectiveDate.map(strings.civilDate) ?? strings.accountDate(quote.quotedAt)) {
                                 let currency = quote.currency ?? detail.instrument.quoteCurrency
-                                Text(MoneyText.unitPrice(quote.value, currency: currency, strings: strings))
-                                    .monospacedDigit().help(quote.value)
+                                FinancialValueText(MoneyText.unitPrice(quote.value, currency: currency, strings: strings),
+                                                   role: .row, help: quote.value)
                             }
                             .padding(.horizontal, 6)
                             .padding(.vertical, 5)

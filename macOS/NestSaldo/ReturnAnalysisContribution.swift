@@ -333,7 +333,7 @@ struct ReturnAnalysisContribution: View {
             .init(strings.performance("group." + selection.groupBy), text: { row in
                 contributionName(row.key, label: row.label, group: selection.groupBy, catalog: catalog, strings: strings)
             }),
-            .init(strings.performance("returnAmount"), numeric: true, cell: { row in
+            .init(strings.performance("returnAmount"), numeric: true, financial: true, cell: { row in
                 .init(strings.assetAmount(row.amount, signed: true, style: .compact), help: row.amount?.exactDescription,
                       tone: MoneyText.changeTone(row.amount))
             })

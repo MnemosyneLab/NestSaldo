@@ -5,6 +5,7 @@ import SwiftUI
 struct ChartDataColumn {
     let title: String
     let values: [String: String]
+    var financial: Bool = false
 }
 
 struct ChartColumnDescriptor<Row> {
@@ -128,7 +129,7 @@ struct FinancialChartDataTable: View {
             }), export: { $0.exactDisplayValue ?? $0.hoverValue(strings) })
         let showsQuality = rows.contains { $0.state != .verified }
         let columns = [label, measure] + dataColumns.map { column in
-            .init(.init(column.title, numeric: true, wideOnly: true, text: {
+            .init(.init(column.title, numeric: true, financial: column.financial, wideOnly: true, text: {
                 column.values[$0.id] ?? strings.text(.notAvailableMark)
             }), export: { column.values[$0.id] ?? "" })
         } + (showsQuality ? [.init(.init(quality, text: { $0.qualityText(strings) }))] : [])
