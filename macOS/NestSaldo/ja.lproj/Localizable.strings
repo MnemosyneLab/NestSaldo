@@ -134,6 +134,7 @@
 "assetCollectible" = "収集品";
 "assetOther" = "その他の資産";
 "assetPension" = "年金";
+"assetCreditCard" = "クレジットカード";
 "notAvailableMark" = "—";
 
 "catalog.clear" = "検索をクリア";

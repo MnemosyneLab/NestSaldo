@@ -90,6 +90,7 @@ struct AssetComposition: Decodable, Sendable {
             case "insurance": .assetInsurance
             case "collectible": .assetCollectible
             case "pension": .assetPension
+            case "credit_card": .assetCreditCard
             default: .assetOther
         }
     }

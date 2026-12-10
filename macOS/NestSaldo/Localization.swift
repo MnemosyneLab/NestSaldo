@@ -275,7 +275,7 @@ enum AppText: String, CaseIterable {
     case assetETF, assetFund, assetBond, assetBankProduct
     case assetMetal, assetCrypto, assetProperty, assetVehicle
     case assetReceivable, assetUnclassified, assetInsurance, assetCollectible
-    case assetOther, assetPension
+    case assetOther, assetPension, assetCreditCard
     case notAvailableMark
 }
 

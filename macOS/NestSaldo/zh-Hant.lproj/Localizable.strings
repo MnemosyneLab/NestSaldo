@@ -134,6 +134,7 @@
 "assetCollectible" = "收藏品";
 "assetOther" = "其他資產";
 "assetPension" = "退休金";
+"assetCreditCard" = "信用卡";
 "notAvailableMark" = "—";
 
 "catalog.clear" = "清除搜尋";
