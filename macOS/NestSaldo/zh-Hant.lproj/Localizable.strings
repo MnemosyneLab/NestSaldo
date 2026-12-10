@@ -72,6 +72,10 @@
 "ledgerEmptyDetail" = "沒有可在總覽中顯示的帳戶。";
 "ledgerOpenError" = "無法開啟帳本";
 "ledgerOpenDetail" = "請確認 NestSaldo 可以讀取帳本檔案，然後重試。";
+"ledgerInUse" = "帳本已開啟";
+"ledgerInUseDetail" = "請關閉正在使用此帳本的另一個 NestSaldo 執行個體，然後再試一次。";
+"ledgerCloseError" = "未能正常關閉帳本";
+"ledgerCloseDetail" = "請結束 NestSaldo 並重新開啟，然後繼續。";
 "preferencesError" = "無法讀取偏好設定";
 "preferencesErrorDetail" = "請確認所選偏好設定檔案可讀取，然後重試。";
 "abiError" = "後端版本不相符";

@@ -267,7 +267,7 @@ enum LedgerClient {
 
     static func entryQuote(_ paths: LedgerPaths, request: EntryQuoteRequest) async throws -> EntryQuoteResult {
         let payload = try json(request)
-        return try await BridgeClient.withManagement(paths: paths) { session in
+        return try await BridgeClient.withManagementRead(paths: paths) { session in
             try BridgeClient.withText(payload) { request in
                 try BridgeClient.read { nestsaldo_ledger_entry_quote(session, request, $0) }
             }

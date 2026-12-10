@@ -86,8 +86,8 @@ enum OverviewBridgeChecks {
         try require(pathsByAmount.map(\.amount) == ["20", "40", "60"] && pathIDs.count == 2 &&
                     pathsByAmount.allSatisfy { $0.accountName == "Savings" } &&
                     Set(accountNodes.map(\.key)) == pathIDs && accountNodes.allSatisfy { $0.label == "Savings" } &&
-                    overview.assetComposition.zeroCount == 1,
-                    "asset tree merged two identically named accounts or lost a true zero")
+                    excludesZeroFromComposition(overview),
+                    "asset tree merged names or treated an observed zero balance as a composition entry")
         try require(overview.priceReferenceDates?.newest == dates.closed &&
                     (overview.fxReferenceDates?.newest ?? dates.closed) < dates.closed,
                     "price and FX reference dates were replaced by the read date")
@@ -99,14 +99,22 @@ enum OverviewBridgeChecks {
                     "live reading and historical series were combined")
         let recent = try await BridgeClient.load(paths: paths, range: dates.closed...dates.read)
         let custom = try trendFrom(recent)
-        try require(custom.points.map(\.localDate) == [dates.closed, dates.read] &&
-                    custom.historicalCoverage?.totalDays == 1 && custom.points.first?.cutoffAt != nil &&
-                    custom.weeklyDates == [dates.closed] && custom.monthlyDates == [dates.closed],
-                    "custom period, coverage or sampled closed labels omitted")
+        try require(custom.startDate == dates.closed && custom.endDate == dates.read &&
+                    custom.points.map(\.localDate) == [dates.closed, dates.read] &&
+                    custom.historicalCoverage?.totalDays == 1 && custom.historicalCoverage?.valuedDays == 1 &&
+                    custom.points.first?.cutoffAt != nil && custom.points.last?.current == true,
+                    "custom date range, daily points or closed-day coverage changed")
         let failed = try await BridgeClient.load(paths: paths, range: "invalid"..."invalid")
         try require(failed.overview.displayValuation.netWorth.total == cny("115") && failed.trend == nil && failed.trendFailed,
                     "invalid chart request hid the otherwise valid overview")
         print("Complete: exact assets 120, liabilities 5, net 115, distinct same-name IDs, three reference clocks, custom range and isolated trend failure.")
+    }
+
+    private static func excludesZeroFromComposition(_ overview: Overview) -> Bool {
+        guard let zero = overview.accountLabels?.first(where: { $0.name == "Zero balance" }) else { return false }
+        return overview.assetComposition.zeroCount == 0 &&
+            !overview.assetComposition.paths.contains { $0.accountId == zero.id } &&
+            !overview.missingInputs.contains { $0.accountId == zero.id }
     }
 
     private static func pending(_ page: OverviewPage, subtotal: String, gapCount: Int) throws {
@@ -115,7 +123,7 @@ enum OverviewBridgeChecks {
                     overview.displayValuation.netWorth.total == nil &&
                     overview.displayValuation.netWorth.knownSubtotal == cny(subtotal) &&
                     overview.displayValuation.liabilities.total == cny("5") &&
-                    overview.assetComposition.missingCount == gapCount && overview.assetComposition.zeroCount == 1 &&
+                    overview.assetComposition.missingCount == gapCount && excludesZeroFromComposition(overview) &&
                     overview.missingInputs.count == gapCount &&
                     overview.missingInputs.contains { $0.kind == "fx_rate" && $0.accountName == "Foreign cash" &&
                         $0.accountId != nil && $0.baseCurrency == "CNY" && $0.quoteCurrency == "EUR" },

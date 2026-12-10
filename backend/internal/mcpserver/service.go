@@ -66,6 +66,7 @@ type Service struct {
 	contextGeneration       uint64
 	mu                      sync.Mutex
 	operationMu             sync.Mutex
+	requestMu               sync.RWMutex
 	app                     *application.Service
 	dir                     string
 	repository              settings.ConfigurationRepository
@@ -278,6 +279,7 @@ func (s *Service) installHandlerLocked() {
 		generation := s.contextGeneration
 		tools := s.buildToolSet(s.config.Mode, true)
 		server := tools.server
+		server.AddReceivingMiddleware(s.trackRequests(generation))
 		server.AddReceivingMiddleware(writeSchemaErrors(tools))
 		server.AddReceivingMiddleware(structuredRecovery())
 		stream := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
@@ -332,8 +334,30 @@ func (s *Service) startLocked(next Config) error {
 	return nil
 }
 
-// Close stops the listener without changing the user's persisted preference.
-func (s *Service) Close() { s.mu.Lock(); defer s.mu.Unlock(); s.closeLocked() }
+// Track the SDK method handler itself. Disconnecting HTTP does not guarantee
+// that an already dispatched tool has returned from its database call.
+func (s *Service) trackRequests(generation uint64) mcp.Middleware {
+	return func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, request mcp.Request) (mcp.Result, error) {
+			s.requestMu.RLock()
+			defer s.requestMu.RUnlock()
+			if !s.contexts.active(generation) {
+				return nil, fail("unauthorized", "connection authorization changed")
+			}
+			return next(ctx, method, request)
+		}
+	}
+}
+
+// Close stops the listener and waits for its admitted tools before the host
+// closes the ledger. Handlers release the read lock without the lifecycle lock.
+func (s *Service) Close() {
+	s.mu.Lock()
+	s.closeLocked()
+	s.mu.Unlock()
+	s.requestMu.Lock()
+	s.requestMu.Unlock()
+}
 func (s *Service) closeLocked() {
 	s.contexts.revoke()
 	if s.reads != nil {

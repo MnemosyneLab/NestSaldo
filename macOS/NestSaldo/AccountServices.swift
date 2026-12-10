@@ -11,12 +11,13 @@ enum AccountService {
         return try await BridgeClient.withManagement(paths: paths) { session in
             try BridgeClient.withText(operation) { verb in
                 try BridgeClient.withText(payload) { input in
-                    try BridgeClient.read { out in
-                        switch area {
-                        case .reconciliation: nestsaldo_account_reconciliation(session, verb, input, out)
-                        case .products: nestsaldo_account_products(session, verb, input, out)
-                        case .tasks: nestsaldo_tasks_and_checks(session, verb, input, out)
-                        }
+                    switch area {
+                    case .reconciliation:
+                        try BridgeClient.read(endpoint: "nestsaldo_account_reconciliation") { nestsaldo_account_reconciliation(session, verb, input, $0) }
+                    case .products:
+                        try BridgeClient.read(endpoint: "nestsaldo_account_products") { nestsaldo_account_products(session, verb, input, $0) }
+                    case .tasks:
+                        try BridgeClient.read(endpoint: "nestsaldo_tasks_and_checks") { nestsaldo_tasks_and_checks(session, verb, input, $0) }
                     }
                 }
             }

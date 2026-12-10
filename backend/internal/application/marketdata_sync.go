@@ -173,21 +173,31 @@ type SyncStartResult struct {
 }
 
 type syncJobState struct {
-	startedAt   time.Time
-	cancel      context.CancelFunc
-	epoch       uint64
-	workspace   string
-	snapshot    SyncJobSnapshot
-	committed   bool
-	blockers    int
-	rateLimited bool
-	rebuildErr  bool
+	startedAt     time.Time
+	cancel        context.CancelFunc
+	done          chan struct{}
+	epoch         uint64
+	workspace     string
+	snapshot      SyncJobSnapshot
+	committed     bool
+	latestChanged bool
+	blockers      int
+	rateLimited   bool
+	rebuildErr    bool
 }
 
 func (s *Service) SetMarketDataSyncListener(fn MarketDataSyncListener) {
 	s.syncMu.Lock()
 	s.syncListener = fn
 	s.syncMu.Unlock()
+}
+
+// SetMarketDataChangedListener installs a coalesced notification for jobs
+// that finished with newly persisted history, live quotes or snapshots.
+func (s *Service) SetMarketDataChangedListener(fn func()) {
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
+	s.syncDataChanged = fn
 }
 
 func (s *Service) SetHistoryPersister(persister HistoryPersister) {
@@ -693,6 +703,7 @@ func (s *Service) admitMarketDataSync(preview SyncPlanPreview, household domain.
 	job := &syncJobState{
 		startedAt: s.clock(),
 		cancel:    cancel,
+		done:      make(chan struct{}),
 		epoch:     epoch,
 		workspace: workspace,
 		snapshot: SyncJobSnapshot{
@@ -753,12 +764,14 @@ func (s *Service) CancelSyncJob(jobID string) (SyncJobSnapshot, bool) {
 		s.syncMu.Unlock()
 		return SyncJobSnapshot{}, false
 	}
-	cancel := job.cancel
+	cancel, done := job.cancel, job.done
 	s.syncMu.Unlock()
 	if cancel != nil {
 		cancel()
 	}
-	s.syncWG.Wait()
+	if done != nil {
+		<-done
+	}
 	return s.GetSyncJob(jobID)
 }
 
@@ -796,8 +809,11 @@ func (s *Service) publishSync(job *syncJobState, event string, mutate func()) {
 		}
 	}
 	job.snapshot.Sequence++
-	snap := job.snapshot.Clone()
+	snap := job.snapshot
 	listener := s.syncListener
+	if listener != nil {
+		snap = snap.Clone()
+	}
 	s.syncMu.Unlock()
 	if event == SyncEventStarted || event == SyncEventCompleted {
 		slog.Info("market data sync", "event", event, "phase", snap.Phase, "outcome", snap.Outcome, "requests", snap.CompletedRequests, "batches", snap.CommittedBatches, "snapshot_days", snap.SnapshotDaysRebuilt, "blockers", len(snap.Blockers))

@@ -9,10 +9,12 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apierror"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
 	"github.com/google/uuid"
 )
 
@@ -78,15 +80,14 @@ func (s *Service) GetOperation(id string) (Operation, error) {
 	return op, nil
 }
 
-type OperationSummary struct {
-	ID        string `json:"id"`
-	Tool      string `json:"tool"`
-	Status    string `json:"status"`
-	CreatedAt string `json:"createdAt"`
-}
+type OperationSummary = settings.MCPOperationSummary
 
 func (s *Service) RecentOperations() ([]OperationSummary, error) {
-	entries, err := s.operationFiles()
+	const limit = 20
+	if s.repository != nil {
+		return s.repository.RecentOperationSummaries(limit)
+	}
+	entries, err := os.ReadDir(filepath.Join(s.dir, "operations"))
 	if errors.Is(err, os.ErrNotExist) {
 		return []OperationSummary{}, nil
 	}
@@ -106,9 +107,15 @@ func (s *Service) RecentOperations() ([]OperationSummary, error) {
 		// The settings activity list contains metadata, never arguments or receipts.
 		ops = append(ops, OperationSummary{ID: op.ID, Tool: op.Tool, Status: op.Status, CreatedAt: op.CreatedAt})
 	}
-	sort.Slice(ops, func(i, j int) bool { return ops[i].CreatedAt > ops[j].CreatedAt })
-	if len(ops) > 20 {
-		ops = ops[:20]
+	sort.Slice(ops, func(i, j int) bool {
+		left, right := strings.TrimSuffix(ops[i].CreatedAt, "Z"), strings.TrimSuffix(ops[j].CreatedAt, "Z")
+		if left == right {
+			return ops[i].ID > ops[j].ID
+		}
+		return left > right
+	})
+	if len(ops) > limit {
+		ops = ops[:limit]
 	}
 	return ops, nil
 }

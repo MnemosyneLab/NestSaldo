@@ -28,8 +28,11 @@ implementation is in [backend/cmd/nestsaldo-bridge](../backend/cmd/nestsaldo-bri
   either finish or return `session_closed`. Reads on one session are
   serialized. Independent sessions can read concurrently. Use a separate
   response buffer for each concurrent call.
-- The original `nestsaldo_open` opens SQLite in read-only mode and reads the settings file without
-  attaching it to the ledger or persisting changes. Trend reads use
+- The original `nestsaldo_open` opens SQLite in read-only mode, validates the
+  presentation settings file and reads the ledger's FX provider and quote TTL.
+  The handle keeps the valuation settings from the time it opened. Reopen it
+  to pick up later preference changes. Ledgers without saved valuation settings
+  use the management defaults. Trend reads use
   published closed-day snapshots and leave dirty or unpublished days as
   gaps. No network server or market refresh starts when opening a session.
 - Amounts are canonical decimal strings. Parse them as strings for display,
@@ -46,10 +49,12 @@ zone and default civil date. The empty handle can complete onboarding or inspect
 discard and confirm a native recovery preview. Invalid files return an error.
 
 `nestsaldo_complete_onboarding` takes a UTF-8 JSON request with a household name, base
-currency and ordered member names. An omitted history start date uses the
+currency and ordered member names. It rejects unknown fields. An omitted history start date uses the
 current day in the ledger time zone. The operation creates the initial history
 and directory records together with the household. After creating or restoring,
-close the session and call `nestsaldo_open_startup` again.
+close the session and call `nestsaldo_open_startup` again. Portfolio and regular
+management operations return `onboarding_required` on the empty setup handle and
+`restart_required` after successful creation or a terminal restore.
 
 ## Management sessions
 
@@ -93,5 +98,7 @@ The script targets Apple silicon and defaults to macOS 27.0. It writes
 `libnestsaldo.a` and the cgo-generated `libnestsaldo.h` to the output directory.
 The Xcode target runs the same script in DerivedData with its deployment
 target. Swift imports the checked-in public header.
+Each public header has a same-named symlink in the cgo package directory.
+Keep these links when adding headers so Go tracks their contents in incremental builds.
 The native [QA workflow](../docs/native/qa.md#native-overview-qa) includes
 the C client tests and the Swift and macOS UI tests.

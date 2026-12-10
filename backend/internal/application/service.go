@@ -48,6 +48,7 @@ type Service struct {
 	currentSyncID         string
 	syncWG                sync.WaitGroup
 	syncListener          MarketDataSyncListener
+	syncDataChanged       func()
 	syncSleep             func(context.Context, time.Duration) error
 	historyRequestMaxDays int
 	historyPersist        HistoryPersister

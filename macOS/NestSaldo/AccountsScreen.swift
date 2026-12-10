@@ -110,9 +110,10 @@ struct AccountsScreen: View {
     }
 
     private var groupQuery: GroupQuery? {
-        guard navigation.groupByInstitution, list != nil, !searchMatcher.terms.isEmpty,
-              !visibleRows.isEmpty else { return nil }
-        return GroupQuery(list: listQuery, visibleIDs: visibleRows.map(\.id))
+        guard navigation.groupByInstitution, list != nil, !searchMatcher.terms.isEmpty else { return nil }
+        let matches = visibleRows
+        guard !matches.isEmpty, matches.count != rows.count else { return nil }
+        return GroupQuery(list: listQuery, visibleIDs: matches.map(\.id))
     }
 
     private var displayedList: LedgerAccountList? {

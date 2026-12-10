@@ -156,8 +156,16 @@ struct MarketJob: Decodable, Sendable {
     let items: [MarketWork]?
     let blockers, prerequisites: [MarketBlocker]?
     let nextEligibilityAt, errorCode: String?
+    let itemCount, blockerCount, prerequisiteCount: Int?
+    let firstBlockerReason: String?
 
     var running: Bool { outcome == "running" }
+    var progressOnly: Bool { itemCount != nil }
+
+    var hasEvidence: Bool {
+        (itemCount ?? items?.count ?? 0) + (blockerCount ?? blockers?.count ?? 0) +
+            (prerequisiteCount ?? prerequisites?.count ?? 0) > 0
+    }
 
     var waitingForValuation: Bool {
         let blockers = self.blockers ?? []
@@ -174,10 +182,12 @@ struct MarketStart: Decodable, Sendable {
 
 private struct MarketJobResult: Decodable, Sendable {
     let job: MarketJob?
+    let progress: MarketJob?
 }
 
 private struct MarketJobRequest: Encodable, Sendable {
     let jobId: String?
+    var progressOnly: Bool? = nil
 }
 
 private struct MarketConfirmation: Encodable, Sendable {
@@ -281,8 +291,27 @@ enum MaintenanceClient {
     }
 
     static func job(_ paths: LedgerPaths, id: String? = nil) async throws -> MarketJob? {
-        let result: MarketJobResult = try await read(paths, MarketJobRequest(jobId: id), nestsaldo_market_sync_job)
-        return result.job
+        try await readJob(paths, request: MarketJobRequest(jobId: id)).job
+    }
+
+    static func polledJob(_ paths: LedgerPaths, id: String? = nil) async throws -> MarketJob? {
+        guard let progress = try await jobProgress(paths, id: id) else { return nil }
+        if progress.running { return progress }
+        guard let full = try await job(paths, id: progress.jobId) else { throw LedgerFailure.invalidResponse }
+        return full
+    }
+
+    static func jobProgress(_ paths: LedgerPaths, id: String? = nil) async throws -> MarketJob? {
+        try await readJob(paths, request: MarketJobRequest(jobId: id, progressOnly: true)).progress
+    }
+
+    private static func readJob(_ paths: LedgerPaths, request: MarketJobRequest) async throws -> MarketJobResult {
+        let payload = try String(decoding: JSONEncoder().encode(request), as: UTF8.self)
+        return try await BridgeClient.withManagementRead(paths: paths) { handle in
+            try BridgeClient.withText(payload) { input in
+                try BridgeClient.read(endpoint: "nestsaldo_market_sync_job") { nestsaldo_market_sync_job(handle, input, $0) }
+            }
+        }
     }
 
     static func fetchFX(_ paths: LedgerPaths, _ target: MarketTarget) async throws -> MarketJob {
@@ -294,7 +323,7 @@ enum MaintenanceClient {
         var job = start.job
         while job.running {
             try await Task.sleep(for: .milliseconds(350))
-            guard let latest = try await self.job(paths, id: job.jobId) else { throw LedgerFailure.invalidResponse }
+            guard let latest = try await polledJob(paths, id: job.jobId) else { throw LedgerFailure.invalidResponse }
             job = latest
         }
         return job
@@ -312,11 +341,11 @@ enum MaintenanceClient {
     private typealias ReadOperation = @Sendable (UInt64, nestsaldo_text, UnsafeMutablePointer<nestsaldo_buffer>?) -> Int32
 
     private static func read<T: Decodable & Sendable>(_ paths: LedgerPaths, _ request: some Encodable,
-                                                     _ operation: @escaping ReadOperation) async throws -> T {
+                                                     _ operation: @escaping ReadOperation, endpoint: StaticString = #function) async throws -> T {
         let payload = try String(decoding: JSONEncoder().encode(request), as: UTF8.self)
         return try await BridgeClient.withManagement(paths: paths) { handle in
             try BridgeClient.withText(payload) { input in
-                try BridgeClient.read { operation(handle, input, $0) }
+                try BridgeClient.read(endpoint: endpoint) { operation(handle, input, $0) }
             }
         }
     }

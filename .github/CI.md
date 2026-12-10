@@ -27,9 +27,12 @@ On arm64 with Xcode 27.2, the native job runs the **NestSaldo QA** Debug build
 from [the development guide](../docs/development.md), then uses the documented
 synthetic seed and `scripts/tests/test-native-bridge` to check the C ABI against the
 Go Overview and trend DTOs. This also checks buffer ownership, invalid input,
-concurrent close and that the ledgers remain unchanged. The hosted job does
-not launch the app. Use the development guide for manual GUI and XCTest
-acceptance runs on an isolated QA host.
+concurrent close and that the ledgers remain unchanged. The job also runs
+`scripts/tests/test-native-overview-parity` against isolated ledgers to verify
+the Swift client's daily points, coverage, empty state and repair readback.
+The warm-cache build check changes only the public header in a temporary source
+copy and confirms that the rebuilt Go archive reports the new ABI version.
+Use the development guide for manual GUI acceptance runs on an isolated QA host.
 
 Both jobs use the setup-go cache for modules and compiled objects, scoped by
 runner platform, architecture, Go version and `backend/go.sum`. The macOS job

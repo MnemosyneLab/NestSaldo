@@ -700,19 +700,18 @@ struct MaintenanceScreen: View {
                     Label(strings.maintenance("cancelFailed"), systemImage: "exclamationmark.circle")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                let reasons = (job.blockers ?? []) + (job.prerequisites ?? [])
-                if let first = reasons.first {
-                    Text(reason(first.reason)).font(.caption).foregroundStyle(.secondary)
+                if let first = job.firstBlockerReason ?? job.blockers?.first?.reason ?? job.prerequisites?.first?.reason {
+                    Text(reason(first)).font(.caption).foregroundStyle(.secondary)
                 } else if let code = job.errorCode {
                     Text(strings.maintenanceLabel("error", code, fallback: "reviewFailed"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                let items = job.items ?? []
-                if !reasons.isEmpty || !items.isEmpty {
+                if job.hasEvidence {
                     Button(strings.maintenance("workDetails")) { showWork = true }
                         .accessibilityIdentifier("maintenance-work-details")
                         .popover(isPresented: $showWork) {
-                            MarketWorkDetails(strings: strings, catalog: operations.health.catalog, items: items, blockers: reasons)
+                            MarketJobEvidence(paths: paths, strings: strings, catalog: operations.health.catalog, job: job)
+                                .id(job.jobId)
                         }
                 }
             }
@@ -737,5 +736,45 @@ struct MaintenanceScreen: View {
         return StatusBadge(label: strings.maintenance(title) + " · " + name,
                            symbol: outcome == "succeeded" ? "checkmark.circle" : "clock.arrow.circlepath", tone: tone)
             .font(.callout.weight(.semibold))
+    }
+}
+
+private struct MarketJobEvidence: View {
+    let paths: LedgerPaths
+    let strings: AppLocalization
+    let catalog: MaintenanceCatalog?
+    let job: MarketJob
+    @State private var snapshot: MarketJob?
+    @State private var failed = false
+    @State private var retry = 0
+
+    var body: some View {
+        Group {
+            if failed && job.progressOnly {
+                VStack(spacing: 8) {
+                    Text(strings.maintenance("progressReadFailed"))
+                    Button(strings.text(.retry)) { retry += 1 }
+                }
+                .padding(16)
+            } else if let full = job.progressOnly ? snapshot : job {
+                MarketWorkDetails(strings: strings, catalog: catalog, items: full.items ?? [],
+                                  blockers: (full.blockers ?? []) + (full.prerequisites ?? []))
+            } else {
+                ProgressView().padding(16)
+            }
+        }
+        .task(id: "\(job.sequence):\(retry)") {
+            guard job.progressOnly, (snapshot?.sequence ?? -1) < job.sequence else { return }
+            failed = false
+            do {
+                guard let full = try await MaintenanceClient.job(paths, id: job.jobId) else {
+                    throw LedgerFailure.invalidResponse
+                }
+                try Task.checkCancellation()
+                snapshot = full
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
+        }
     }
 }

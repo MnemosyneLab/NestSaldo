@@ -327,20 +327,12 @@ func (s *Store) loadCombined() (Settings, LoadStatus, error) {
 	if s.repository == nil {
 		return value, status, err
 	}
-	raw, found, dbErr := s.repository.LoadConfiguration(durableSettingsKey)
+	found, dbErr := readDurableSettings(s.repository, &value)
 	if dbErr != nil {
 		return value, status, dbErr
 	}
 	if !found {
 		return value, status, errors.New("application settings are missing")
-	}
-	var d durableSettings
-	if jsoncodec.Unmarshal(raw, &d) != nil {
-		return value, status, errors.New("stored application settings are invalid")
-	}
-	d.apply(&value)
-	if validationErr := value.Validate(); validationErr != nil {
-		return value, status, errors.New("stored application settings are invalid")
 	}
 	if status != LoadStatusIncompatible && (err != nil || status != LoadStatusClean) {
 		if writeErr := s.writeFile(value); writeErr == nil {

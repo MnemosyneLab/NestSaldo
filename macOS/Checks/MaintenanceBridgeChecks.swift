@@ -114,13 +114,21 @@ enum MaintenanceBridgeChecks {
         let deadline = clock.now.advanced(by: .seconds(15))
         while job.running && clock.now < deadline {
             try await Task.sleep(for: .milliseconds(40))
-            guard let latest = try await MaintenanceClient.job(paths, id: job.jobId) else {
+            guard let latest = try await MaintenanceClient.polledJob(paths, id: job.jobId) else {
                 throw MaintenanceCheckFailure(description: "admitted job could not be polled")
             }
             try require(latest.sequence >= job.sequence, "job progress moved backwards")
             job = latest
         }
         try require(!job.running, "local repair did not reach a terminal state")
+        let exact = try await MaintenanceClient.jobProgress(paths, id: job.jobId)
+        let current = try await MaintenanceClient.jobProgress(paths)
+        try require(!job.progressOnly && exact?.progressOnly == true && exact?.jobId == job.jobId &&
+                    current?.jobId == job.jobId && exact?.sequence == job.sequence && exact?.outcome == job.outcome &&
+                    exact?.items == nil && exact?.blockers == nil && exact?.prerequisites == nil &&
+                    exact?.itemCount == (job.items?.count ?? 0) && exact?.blockerCount == (job.blockers?.count ?? 0) &&
+                    exact?.prerequisiteCount == (job.prerequisites?.count ?? 0),
+                    "progress did not preserve job identity and counts independently of detailed evidence")
         return job
     }
 

@@ -2,7 +2,6 @@
 package main
 
 /*
-#cgo CFLAGS: -I${SRCDIR}/../../../bridge/include
 #include "NestSaldoBridge.h"
 #include <stdlib.h>
 */
@@ -143,7 +142,18 @@ func nestsaldo_open(version C.uint32_t, databasePath, settingsPath C.nestsaldo_t
 		if err != nil {
 			return nil, failure("ledger_unavailable", "databasePath", "native ledger could not be opened")
 		}
-		s := &session{db: db, portfolio: portfolio.NewService(application.NewService(sqlite.NewRepository(db)))}
+		app := application.NewService(sqlite.NewRepository(db))
+		provider, ttl, err := settings.ReadValuationPreferences(sqlite.NewConfigurationRepository(db))
+		if err != nil {
+			_ = db.Close()
+			return nil, failure("preferences_unavailable", "", "ledger valuation settings unavailable")
+		}
+		if err := app.SetStoredFXProvider(provider); err != nil {
+			_ = db.Close()
+			return nil, err
+		}
+		app.SetQuoteCacheTTL(ttl)
+		s := &session{db: db, portfolio: portfolio.NewService(app)}
 		return registerSession(s, handle)
 	})
 }
@@ -161,35 +171,45 @@ func registerSession(s *session, handle *C.uint64_t) (any, error) {
 	return nil, nil
 }
 
-func (s *session) close() error {
+func (s *session) close() (err error) {
 	if s.management != nil {
-		defer s.management.unlock()
+		unlock := s.management.unlock
+		defer func() { err = errors.Join(err, unlock()) }()
 		s.management.shutdown()
 		s.management = nil
 	}
 	if s.db != nil {
-		err := s.db.Close()
+		err = s.db.Close()
 		s.db = nil
-		return err
 	}
-	return nil
+	return err
 }
 
-func withSession(handle C.uint64_t, read func(*portfolio.Service) (any, error)) (any, error) {
+func withOpenSession(handle C.uint64_t, operation func(*session) (any, error)) (any, error) {
 	registry.Lock()
 	s := registry.sessions[uint64(handle)]
 	registry.Unlock()
-	if s != nil {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if s.db != nil {
-			if s.management != nil && s.management.restartRequired {
-				return nil, failure("restart_required", "", "reopen the ledger after restore")
-			}
-			return read(s.portfolio)
-		}
+	if s == nil {
+		return nil, failure("session_closed", "", "ledger session is closed")
 	}
-	return nil, failure("session_closed", "", "ledger session is closed")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.db == nil && s.management == nil {
+		return nil, failure("session_closed", "", "ledger session is closed")
+	}
+	if s.management != nil && s.management.restartRequired {
+		return nil, failure("restart_required", "", "reopen the ledger after setup or restore")
+	}
+	return operation(s)
+}
+
+func withSession(handle C.uint64_t, read func(*portfolio.Service) (any, error)) (any, error) {
+	return withOpenSession(handle, func(s *session) (any, error) {
+		if s.portfolio == nil {
+			return nil, failure("onboarding_required", "", "complete ledger setup first")
+		}
+		return read(s.portfolio)
+	})
 }
 
 //export nestsaldo_overview

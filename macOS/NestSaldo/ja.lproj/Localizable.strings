@@ -72,6 +72,10 @@
 "ledgerEmptyDetail" = "概要に表示できる口座がありません。";
 "ledgerOpenError" = "帳簿を開けませんでした";
 "ledgerOpenDetail" = "NestSaldo が帳簿ファイルを読み取れることを確認してから、やり直してください。";
+"ledgerInUse" = "この帳簿は使用中です";
+"ledgerInUseDetail" = "この帳簿を開いている別の NestSaldo を終了してから、もう一度お試しください。";
+"ledgerCloseError" = "帳簿を正常に閉じられませんでした";
+"ledgerCloseDetail" = "NestSaldo を終了し、再度開いてから続けてください。";
 "preferencesError" = "環境設定を読み取れませんでした";
 "preferencesErrorDetail" = "選択した環境設定ファイルが読み取れることを確認してから再試行してください。";
 "abiError" = "バックエンドのバージョンが一致しません";
