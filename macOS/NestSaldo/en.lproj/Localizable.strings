@@ -72,6 +72,10 @@
 "ledgerEmptyDetail" = "There are no accounts to include in the overview.";
 "ledgerOpenError" = "Couldn’t open the ledger";
 "ledgerOpenDetail" = "Check that NestSaldo can read the ledger file, then try again.";
+"ledgerInUse" = "This ledger is already open";
+"ledgerInUseDetail" = "Close the other NestSaldo instance using this ledger, then try again.";
+"ledgerCloseError" = "Couldn’t finish closing the ledger";
+"ledgerCloseDetail" = "Quit NestSaldo and reopen it before continuing.";
 "preferencesError" = "Couldn’t read the preferences";
 "preferencesErrorDetail" = "Check that the selected preferences file is readable, then try again.";
 "abiError" = "Backend version mismatch";

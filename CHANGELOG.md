@@ -26,6 +26,15 @@ The first native macOS release is in preparation. See the
 
 ### Changed during native development
 
+- Read-only portfolio inspection uses the ledger's FX provider and quote age
+  limit. Data Maintenance refreshes valuations after a background repair
+  saves new quotes or snapshots, and polls a smaller progress response.
+- Investment columns sort exact amounts. Institution groups calculate totals
+  for larger account search results. Startup explains when another instance
+  holds the ledger open.
+- Closing or restoring a ledger waits for active external MCP requests to
+  finish. External MCP settings load the latest 20 operation summaries in a
+  single query.
 - Asset reports omit known-zero balances and holdings. Period reports keep
   transactions and exposure changes, and market-data maintenance requests
   historical prices only for dates needed to value held positions.

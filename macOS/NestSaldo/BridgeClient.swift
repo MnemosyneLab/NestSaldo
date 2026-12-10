@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 struct LedgerPaths: Hashable, Sendable {
     let database: String
@@ -51,11 +52,14 @@ struct LedgerStartup: Decodable, Sendable {
 
 enum LedgerFailure: Error, Equatable {
     case backend(String)
+    case closeFailed
     case invalidResponse
 
     var title: AppText {
         switch self {
         case .backend("ledger_unavailable"): .ledgerOpenError
+        case .backend("ledger_in_use"): .ledgerInUse
+        case .closeFailed: .ledgerCloseError
         case .backend("preferences_unavailable"): .preferencesError
         case .backend("unsupported_abi"): .abiError
         default: .overviewError
@@ -65,6 +69,8 @@ enum LedgerFailure: Error, Equatable {
     var detail: AppText {
         switch self {
         case .backend("ledger_unavailable"): .ledgerOpenDetail
+        case .backend("ledger_in_use"): .ledgerInUseDetail
+        case .closeFailed: .ledgerCloseDetail
         case .backend("preferences_unavailable"): .preferencesErrorDetail
         case .backend("unsupported_abi"): .abiErrorDetail
         default: .overviewErrorDetail
@@ -79,6 +85,8 @@ struct LedgerFieldFailure: Error, Equatable {
 }
 
 enum BridgeClient {
+    fileprivate static let logger = Logger(subsystem: "com.mnemosynelab.nestsaldo", category: "bridge")
+
     private struct WireError: Decodable {
         let code: String
         let field: String?
@@ -134,22 +142,56 @@ enum BridgeClient {
         }
     }
 
-    static func read<T: Decodable>(_ operation: (UnsafeMutablePointer<nestsaldo_buffer>) -> Int32) throws -> T {
+    static func read<T: Decodable>(endpoint: StaticString = #function, file: StaticString = #fileID,
+                                   _ operation: (UnsafeMutablePointer<nestsaldo_buffer>) -> Int32) throws -> T {
         var response = nestsaldo_buffer()
         defer { nestsaldo_release(&response) }
         let status = operation(&response)
-        try check(status, response)
-        guard let bytes = response.data, response.length > 0,
-              let result = try? JSONDecoder().decode(T.self, from: Data(bytes: bytes, count: response.length)) else {
-            throw LedgerFailure.invalidResponse
-        }
-        return result
+        try check(status, response, endpoint: endpoint, file: file)
+        return try decode(T.self, response, status: status, endpoint: endpoint, file: file)
     }
 
-    static func check(_ status: Int32, _ response: nestsaldo_buffer) throws {
+    private static func decode<T: Decodable>(_ type: T.Type, _ response: nestsaldo_buffer, status: Int32,
+                                              endpoint: StaticString, file: StaticString) throws -> T {
+        guard let bytes = response.data, response.length > 0 else {
+            let source = "\(file).\(endpoint)"
+            logger.error("Empty bridge response at \(source, privacy: .public), status \(status)")
+            throw LedgerFailure.invalidResponse
+        }
+        do {
+            return try JSONDecoder().decode(type, from: Data(bytes: bytes, count: response.length))
+        } catch {
+            let source = "\(file).\(endpoint)"
+            let path = decodingPath(error)
+            logger.error("Invalid bridge response at \(source, privacy: .public), status \(status), field \(path, privacy: .public)")
+            throw LedgerFailure.invalidResponse
+        }
+    }
+
+    // Dictionary keys and decoder messages can contain ledger data. Keep
+    // synthesized model keys and redact dynamic keys, including numeric ones.
+    static func decodingPath(_ error: any Error) -> String {
+        let keys: [any CodingKey]
+        switch error {
+        case DecodingError.keyNotFound(let key, let context): keys = context.codingPath + [key]
+        case DecodingError.dataCorrupted(let context), DecodingError.typeMismatch(_, let context),
+             DecodingError.valueNotFound(_, let context): keys = context.codingPath
+        default: return "$"
+        }
+        return keys.reduce(into: "$") { path, key in
+            if Mirror(reflecting: key).displayStyle == .enum && String(describing: type(of: key)) == "CodingKeys" {
+                path += "." + key.stringValue
+            } else {
+                path += ".*"
+            }
+        }
+    }
+
+    static func check(_ status: Int32, _ response: nestsaldo_buffer,
+                      endpoint: StaticString = #function, file: StaticString = #fileID) throws {
         if status == NESTSALDO_OK { return }
-        if status == NESTSALDO_ERROR, let bytes = response.data, response.length > 0,
-           let error = try? JSONDecoder().decode(WireError.self, from: Data(bytes: bytes, count: response.length)) {
+        if status == NESTSALDO_ERROR {
+            let error = try decode(WireError.self, response, status: status, endpoint: endpoint, file: file)
             let fieldCodes = ["validation", "conflict", "not_found", "invalid_change_time",
                               "insufficient_balance", "card_overpayment_exceeded"]
             if let field = error.field, fieldCodes.contains(error.code) {
@@ -157,6 +199,8 @@ enum BridgeClient {
             }
             throw LedgerFailure.backend(error.code)
         }
+        let source = "\(file).\(endpoint)"
+        logger.error("Missing bridge response at \(source, privacy: .public), status \(status)")
         throw LedgerFailure.invalidResponse
     }
 
@@ -235,7 +279,7 @@ final class ManagementConnection: @unchecked Sendable {
         try await withCheckedThrowingContinuation { continuation in
             queue.async {
                 continuation.resume(with: Result {
-                    if reopening { self.closeCurrent() }
+                    if reopening { try self.closeCurrent() }
                     if let current = self.current {
                         guard current.paths == paths, let startup = current.startup else {
                             throw LedgerFailure.backend("ledger_in_use")
@@ -257,7 +301,7 @@ final class ManagementConnection: @unchecked Sendable {
                         self.current = (paths, handle, startup)
                         return startup
                     } catch {
-                        if handle != 0 { self.closeHandle(handle) }
+                        if handle != 0 { try self.closeHandle(handle) }
                         throw error
                     }
                 })
@@ -285,18 +329,24 @@ final class ManagementConnection: @unchecked Sendable {
     }
 
     func close() {
-        queue.sync { closeCurrent() }
+        // The caller is terminating. closeHandle logs a failed shutdown.
+        queue.sync { try? closeCurrent() }
     }
 
-    private func closeCurrent() {
+    private func closeCurrent() throws {
         guard let current else { return }
-        closeHandle(current.handle)
+        // Go removes the handle before attempting to close its resources.
         self.current = nil
+        try closeHandle(current.handle)
     }
 
-    private func closeHandle(_ handle: UInt64) {
+    private func closeHandle(_ handle: UInt64) throws {
         var response = nestsaldo_buffer()
-        _ = nestsaldo_close(handle, &response)
-        nestsaldo_release(&response)
+        defer { nestsaldo_release(&response) }
+        let status = nestsaldo_close(handle, &response)
+        guard status == NESTSALDO_OK else {
+            BridgeClient.logger.error("nestsaldo_close failed with status \(status)")
+            throw LedgerFailure.closeFailed
+        }
     }
 }

@@ -12,7 +12,8 @@ extern "C" {
  * Successful reads and writes follow the nestsaldo_release buffer contract. */
 int32_t nestsaldo_accounts_list(uint64_t session, nestsaldo_text request, nestsaldo_buffer *response);
 /* Groups and rows describe one valuation snapshot. Send a filter and optional
- * visibleIds in the request, or pass {} for all active accounts. */
+ * visibleIds in the request, or pass {} for all active accounts. This request
+ * accepts up to 1 MiB to carry the UUIDs produced by localized search. */
 int32_t nestsaldo_accounts_grouped(uint64_t session, nestsaldo_text request, nestsaldo_buffer *response);
 int32_t nestsaldo_account_detail(uint64_t session, nestsaldo_text id, nestsaldo_buffer *response);
 int32_t nestsaldo_account_cash_history(uint64_t session, nestsaldo_text id, nestsaldo_buffer *response);

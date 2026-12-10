@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -288,6 +289,62 @@ func TestStartMarketDataSyncAttachesEquivalentAndRejectsDifferentScope(t *testin
 	waitSyncTerminal(t, service)
 }
 
+func TestCancelFinishedSyncJobDoesNotWaitForCurrentJob(t *testing.T) {
+	finished := make(chan struct{})
+	close(finished)
+	currentCtx, cancelCurrent := context.WithCancel(t.Context())
+	defer cancelCurrent()
+	s := &Service{currentSyncID: "current", syncJobs: map[string]*syncJobState{
+		"old":     {snapshot: SyncJobSnapshot{JobID: "old", Outcome: SyncOutcomeSucceeded}, done: finished},
+		"current": {snapshot: SyncJobSnapshot{JobID: "current", Outcome: SyncOutcomeRunning}, cancel: cancelCurrent, done: make(chan struct{})},
+	}}
+	s.syncWG.Add(1)
+	defer s.syncWG.Done()
+	returned := make(chan SyncJobSnapshot, 1)
+	go func() {
+		snapshot, _ := s.CancelSyncJob("old")
+		returned <- snapshot
+	}()
+	select {
+	case got := <-returned:
+		if got.JobID != "old" || got.Outcome != SyncOutcomeSucceeded || currentCtx.Err() != nil {
+			t.Fatalf("wrong job cancelled: %#v, current error %v", got, currentCtx.Err())
+		}
+	case <-time.After(time.Second):
+		t.Fatal("cancel waited for the current job")
+	}
+}
+
+func TestMarketJobNotifiesOnlyWhenFinishedWithDataChanges(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		job     syncJobState
+		outcome string
+		latest  RefreshStatus
+		want    int
+	}{
+		{"partial with history", syncJobState{committed: true}, SyncOutcomePartial, RefreshFailed, 1},
+		{"cancelled after rebuild", syncJobState{snapshot: SyncJobSnapshot{SnapshotDaysRebuilt: 2}}, SyncOutcomeCancelled, RefreshSkipped, 1},
+		{"latest quote", syncJobState{}, SyncOutcomeSucceeded, RefreshFetched, 1},
+		{"cached quote", syncJobState{}, SyncOutcomeSucceeded, RefreshCached, 0},
+		{"cancelled before work", syncJobState{}, SyncOutcomeCancelled, RefreshSkipped, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			count := 0
+			s := &Service{}
+			s.SetMarketDataChangedListener(func() { count++ })
+			s.applyLatestRefreshResult(&tc.job, RefreshResult{Items: []RefreshTargetResult{{Status: tc.latest}}}, nil)
+			if count != 0 {
+				t.Fatal("job notified before completion")
+			}
+			s.finishSync(&tc.job, SyncPhaseComplete, tc.outcome)
+			if count != tc.want {
+				t.Fatalf("notifications %d, want %d", count, tc.want)
+			}
+		})
+	}
+}
+
 func TestCancelSyncJobRetainsCommittedBatches(t *testing.T) {
 	t.Parallel()
 	startedSecond := make(chan struct{})
@@ -306,6 +363,8 @@ func TestCancelSyncJobRetainsCommittedBatches(t *testing.T) {
 		}
 	}}
 	service, repo, first, _ := newSyncFixture(t, equity)
+	var changed atomic.Int32
+	service.SetMarketDataChangedListener(func() { changed.Add(1) })
 	service.historyRequestMaxDays = 3
 	start, err := service.StartMarketDataSync(context.Background(), SyncRequest{Scope: SyncScopeRepairAll})
 	if err != nil {
@@ -322,6 +381,9 @@ func TestCancelSyncJobRetainsCommittedBatches(t *testing.T) {
 	}
 	if cancelled.CommittedBatches < 1 {
 		t.Fatalf("expected retained committed batch, got %+v", cancelled)
+	}
+	if changed.Load() != 1 {
+		t.Fatalf("cancelled job did not notify once for committed data: %d", changed.Load())
 	}
 	ctx := context.Background()
 	coverage, err := repo.ListInstrumentHistoryCoverage(ctx, cancelled.HouseholdID)

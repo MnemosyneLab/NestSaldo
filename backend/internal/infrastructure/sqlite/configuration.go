@@ -3,7 +3,9 @@ package sqlite
 import (
 	"database/sql"
 	"errors"
+
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
 )
 
 // ConfigurationRepository shares the live DB connection, including backup and
@@ -37,26 +39,35 @@ func (r *ConfigurationRepository) DeleteConfiguration(key string) error {
 	return err
 }
 
-func (r *ConfigurationRepository) ListConfiguration(prefix string) (map[string][]byte, error) {
+// RecentOperationSummaries reads receipt metadata in one query. Timestamps
+// are written in UTC RFC3339Nano, which omits trailing fractional zeros.
+func (r *ConfigurationRepository) RecentOperationSummaries(limit int) ([]settings.MCPOperationSummary, error) {
 	if r.database == nil || r.database.SQL == nil {
 		return nil, sql.ErrConnDone
 	}
-	rows, err := r.database.SQL.Query("SELECT key,value FROM app_configuration WHERE substr(key,1,?)=?", len(prefix), prefix)
+	rows, err := r.database.SQL.Query(`
+		SELECT coalesce(value->>'$.id',''), coalesce(value->>'$.tool',''),
+		       coalesce(value->>'$.status',''), coalesce(value->>'$.createdAt','')
+		FROM app_configuration WHERE key GLOB 'mcp.operation.*'
+		ORDER BY rtrim(value->>'$.createdAt', 'Z') DESC, key DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	result := map[string][]byte{}
+	items := make([]settings.MCPOperationSummary, 0)
 	for rows.Next() {
-		var key string
-		var value []byte
-		if err = rows.Scan(&key, &value); err != nil {
+		var item settings.MCPOperationSummary
+		if err := rows.Scan(&item.ID, &item.Tool, &item.Status, &item.CreatedAt); err != nil {
 			return nil, err
 		}
-		result[key] = value
+		if item.Status == "pending" {
+			item.Status = "unknown"
+		}
+		items = append(items, item)
 	}
-	return result, rows.Err()
+	return items, rows.Err()
 }
+
 func (r *ConfigurationRepository) CoreSettings() (string, string, error) {
 	if r.database == nil || r.database.SQL == nil {
 		return "", "", sql.ErrConnDone

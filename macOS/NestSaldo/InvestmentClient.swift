@@ -66,11 +66,26 @@ struct InvestmentRow: Decodable, Identifiable, Sendable {
 
     var id: String { instrumentId }
     var displayName: String { compactInstrumentName(shortName: shortName, name: name, symbol: symbol) ?? name }
-    var sortQuantity: Double { Double(amounts.quantity) ?? -.greatestFiniteMagnitude }
-    var sortCost: Double { amounts.totalCost.flatMap { Double($0.amount) } ?? -.greatestFiniteMagnitude }
-    var sortValue: Double { amounts.currentValue.flatMap { Double($0.amount) } ?? -.greatestFiniteMagnitude }
-    var sortGain: Double { amounts.unrealizedGain.flatMap { Double($0.amount) } ?? -.greatestFiniteMagnitude }
+    var sortQuantity: InvestmentSortAmount { InvestmentSortAmount(amounts.quantity) }
+    var sortCost: InvestmentSortAmount { InvestmentSortAmount(amounts.totalCost?.amount) }
+    var sortValue: InvestmentSortAmount { InvestmentSortAmount(amounts.currentValue?.amount) }
+    var sortGain: InvestmentSortAmount { InvestmentSortAmount(amounts.unrealizedGain?.amount) }
     var sortWeight: Int { weightBps ?? Int.min }
+}
+
+struct InvestmentSortAmount: Comparable, Sendable {
+    private let value: Decimal?
+
+    init(_ amount: String?) {
+        value = amount.flatMap { Decimal(string: $0, locale: Locale(identifier: "en_US_POSIX")) }
+    }
+
+    static func < (lhs: Self, rhs: Self) -> Bool {
+        // Missing values precede every known amount in ascending order.
+        guard let left = lhs.value else { return rhs.value != nil }
+        guard let right = rhs.value else { return false }
+        return left < right
+    }
 }
 
 enum InvestmentSort: String, CaseIterable {

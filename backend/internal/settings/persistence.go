@@ -3,16 +3,22 @@ package settings
 import (
 	"errors"
 	"log/slog"
+	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 )
 
+// ConfigurationReader loads private ledger configuration without granting write access.
+type ConfigurationReader interface {
+	LoadConfiguration(key string) ([]byte, bool, error)
+}
+
 // ConfigurationRepository stores private application state in the household DB.
 // A missing key is distinct from a saved empty credential (explicit revocation).
 type ConfigurationRepository interface {
-	LoadConfiguration(key string) ([]byte, bool, error)
+	ConfigurationReader
 	SaveConfiguration(key string, value []byte) error
-	ListConfiguration(prefix string) (map[string][]byte, error)
+	RecentOperationSummaries(limit int) ([]MCPOperationSummary, error)
 	CoreSettings() (currency, timezone string, err error)
 }
 
@@ -21,6 +27,14 @@ const durableSettingsKey = "settings"
 // MCPConnectionKey holds the active listener identity and authorization.
 // Backups retain the row, but restoring onto a host requires fresh consent.
 const MCPConnectionKey = "mcp.connection"
+
+// MCPOperationSummary is the metadata displayed in the native settings list.
+type MCPOperationSummary struct {
+	ID        string `json:"id"`
+	Tool      string `json:"tool"`
+	Status    string `json:"status"`
+	CreatedAt string `json:"createdAt"`
+}
 
 type durableSettings struct {
 	Currency        string `json:"currency"`
@@ -39,6 +53,32 @@ func (d durableSettings) apply(value *Settings) {
 	value.FXProvider = d.FXProvider
 	value.QuoteCacheTTL = d.QuoteCacheTTL
 	value.CoinGeckoAPIKey = d.CoinGeckoAPIKey
+}
+
+func readDurableSettings(repository ConfigurationReader, value *Settings) (bool, error) {
+	raw, found, err := repository.LoadConfiguration(durableSettingsKey)
+	if err != nil || !found {
+		return found, err
+	}
+	var stored durableSettings
+	if jsoncodec.Unmarshal(raw, &stored) != nil {
+		return true, errors.New("stored application settings are invalid")
+	}
+	stored.apply(value)
+	if value.Validate() != nil {
+		return true, errors.New("stored application settings are invalid")
+	}
+	return true, nil
+}
+
+// ReadValuationPreferences reads the same routing and freshness policy as a
+// management session. An uninitialized ledger uses the application defaults.
+func ReadValuationPreferences(repository ConfigurationReader) (string, time.Duration, error) {
+	value := Default()
+	if _, err := readDurableSettings(repository, &value); err != nil {
+		return "", 0, err
+	}
+	return value.FXProvider, value.QuoteCacheTTLDuration(), nil
 }
 
 // PresentationJSON is deliberately an allowlist. Adding a new secret to Settings
@@ -70,17 +110,11 @@ func (s *Store) Attach(repository ConfigurationRepository) error {
 	if fileErr != nil {
 		return fileErr
 	}
-	raw, found, err := repository.LoadConfiguration(durableSettingsKey)
+	found, err := readDurableSettings(repository, &value)
 	if err != nil {
 		return err
 	}
-	if found {
-		var stored durableSettings
-		if jsoncodec.Unmarshal(raw, &stored) != nil {
-			return errors.New("stored application settings are invalid")
-		}
-		stored.apply(&value)
-	} else {
+	if !found {
 		durable(Default()).apply(&value)
 		currency, timezone, err := repository.CoreSettings()
 		if err != nil {
@@ -102,9 +136,6 @@ func (s *Store) Attach(repository ConfigurationRepository) error {
 		if err := repository.SaveConfiguration(durableSettingsKey, raw); err != nil {
 			return err
 		}
-	}
-	if err := value.Validate(); err != nil {
-		return errors.New("stored application settings are invalid")
 	}
 	s.repository = repository
 	if status == LoadStatusIncompatible {

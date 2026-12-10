@@ -20,6 +20,7 @@ func (s *Service) runMarketDataSync(ctx context.Context, job *syncJobState, requ
 		})
 	}
 	defer s.syncWG.Done()
+	defer close(job.done)
 	defer job.cancel()
 	outcome := SyncOutcomeFailed
 	phase := SyncPhaseFailed
@@ -219,6 +220,13 @@ func (s *Service) finishSync(job *syncJobState, phase, outcome string) {
 		job.snapshot.Phase = phase
 		job.snapshot.Outcome = outcome
 	})
+	s.syncMu.Lock()
+	notify := s.syncDataChanged
+	changed := job.committed || job.latestChanged || job.snapshot.SnapshotDaysRebuilt > 0
+	s.syncMu.Unlock()
+	if changed && notify != nil {
+		notify()
+	}
 }
 
 func (s *Service) failSync(job *syncJobState, err error) {
@@ -707,6 +715,9 @@ func (s *Service) runSyncLatest(ctx context.Context, job *syncJobState, request 
 
 func (s *Service) applyLatestRefreshResult(job *syncJobState, result RefreshResult, failedDetails map[string]SyncItemProgress) {
 	for _, item := range result.Items {
+		if item.Status == RefreshFetched {
+			job.latestChanged = true
+		}
 		if item.Status == RefreshFailed || item.Status == RefreshRateLimited {
 			detail := failedDetails[item.TargetKey]
 			detail.TargetKey = item.TargetKey

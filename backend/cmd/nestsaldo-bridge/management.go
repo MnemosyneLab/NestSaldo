@@ -8,6 +8,7 @@ package main
 import "C"
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"os"
@@ -110,10 +111,18 @@ func (m *managementSession) start(db *sqlite.DB, repo *sqlite.Repository, popula
 	m.previousLogger = slog.Default()
 	slog.SetDefault(log.Logger())
 	notifyChanged := func() { m.revision.Add(1) }
+	app.SetMarketDataChangedListener(notifyChanged)
 	m.mcp = mcpserver.New(app, mcpserver.Directory(m.store.Path, m.database), notifyChanged, config)
 	m.mcp.SetReconciliationChanged(notifyChanged)
 	m.recovery = application.NewRecovery(m.database, backup.NewRuntime(), app)
-	m.recovery.SetBeforeRestore(m.mcp.RevokeForRestore)
+	m.recovery.SetBeforeRestore(func(ctx context.Context) error {
+		if err := m.mcp.RevokeForRestore(ctx); err != nil {
+			return err
+		}
+		m.mcp.Close()
+		m.app.CancelMarketDataSyncAndWait()
+		return nil
+	})
 	if populated {
 		if err := m.mcp.Resume(); err != nil {
 			// Status retains the specific startup failure so Settings can repair it.
@@ -128,9 +137,9 @@ func (m *managementSession) shutdown() {
 	if m.app == nil {
 		return
 	}
+	m.mcp.Close()
 	m.app.QuiesceWritesForShutdown()
 	m.app.CancelMarketDataSyncAndWait()
-	m.mcp.Close()
 	slog.SetDefault(m.previousLogger)
 	_ = m.log.Close()
 }
@@ -171,18 +180,10 @@ func withManagement(handle C.uint64_t, operation func(*managementSession) (any, 
 }
 
 func withManagementSession(handle C.uint64_t, operation func(*managementSession) (any, error)) (any, error) {
-	registry.Lock()
-	s := registry.sessions[uint64(handle)]
-	registry.Unlock()
-	if s != nil {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if s.management != nil {
-			if s.management.restartRequired {
-				return nil, failure("restart_required", "", "reopen the ledger after restore")
-			}
-			return operation(s.management)
+	return withOpenSession(handle, func(s *session) (any, error) {
+		if s.management == nil {
+			return nil, failure("session_closed", "", "writable ledger session required")
 		}
-	}
-	return nil, failure("session_closed", "", "writable ledger session required")
+		return operation(s.management)
+	})
 }

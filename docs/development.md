@@ -53,7 +53,8 @@ Release build for distribution.
 
 Run `python3 scripts/tests/test-macos-build-cache.py` on Linux or macOS to
 check Xcode cache selection and Go cache forwarding with synthetic build
-commands.
+commands. On Apple Silicon the check also changes the ABI version in an isolated
+source copy, rebuilds the real Go archive and opens a synthetic ledger through C.
 
 For a distribution image, follow the [release runbook](release.md#build-and-sign-the-candidate).
 

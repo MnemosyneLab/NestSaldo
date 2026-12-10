@@ -14,13 +14,17 @@ if [[ -z "${NESTSALDO_BRIDGE_TEST_BINARY:-}" ]]; then
 fi
 
 python3 - "$run" "$binary" <<'PY'
-from datetime import datetime
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 import hashlib
 import json
 from pathlib import Path
+import shutil
+import sqlite3
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 run, command = map(Path, sys.argv[1:])
@@ -40,6 +44,86 @@ def validate_live_read(overview, trend):
             assert instant.tzinfo is not None
             assert str(instant.astimezone(ZoneInfo(trend["valuationTimezone"])).date()) == point["localDate"]
 
+def validate_sample_dates(trend):
+    weeks, months = {}, {}
+    for point in trend["points"]:
+        valued = point["displayValuation"]["netWorth"]["total"] is not None or (point["complete"] and point.get("netWorth") is not None)
+        if point["current"] or not valued:
+            continue
+        day = date.fromisoformat(point["localDate"])
+        weeks[day.isocalendar()[:2]] = day.isoformat()
+        months[day.year, day.month] = day.isoformat()
+    assert trend["weeklyDates"] == list(weeks.values())
+    assert trend["monthlyDates"] == list(months.values())
+
+def check_valuation_settings(paths):
+    with TemporaryDirectory(dir=run) as directory:
+        database, preferences = [Path(directory) / path.name for path in paths]
+        shutil.copyfile(paths[1], preferences)
+        with sqlite3.connect(paths[0]) as source, sqlite3.connect(database) as fixture:
+            source.backup(fixture)
+            household, = fixture.execute("SELECT id FROM households").fetchone()
+            fixture.execute("UPDATE fx_preferences SET source_kind='provider' WHERE currency_a='CNY' AND currency_b='USD'")
+            fixture.execute("UPDATE app_configuration SET value=json_set(value, '$.quote_cache_ttl', '1h') WHERE key='settings'")
+            now = datetime.now(timezone.utc)
+            for provider, rate, age in [("frankfurter", "5", 2), ("old-provider", "9", 1)]:
+                timestamp = (now - timedelta(hours=age)).isoformat().replace("+00:00", "Z")
+                fixture.execute("""INSERT INTO fx_quotes
+                    (id, household_id, base_currency, quote_currency, rate, source_kind, source_key, quoted_at, created_at, delayed, observation_kind)
+                    VALUES (?, ?, 'USD', 'CNY', ?, 'provider', ?, ?, ?, 0, 'latest')""",
+                    (str(uuid4()), household, rate, provider, timestamp, timestamp))
+        before = [hashlib.sha256(path.read_bytes()).digest() for path in (database, preferences)]
+        for mode in ["--readonly-overview", "--management-overview"]:
+            result = json.loads(subprocess.check_output([command, mode, database, preferences]))
+            valuation = result["displayValuation"]["netWorth"]
+            assert result["complete"] and valuation["total"]["amount"] == "115", mode
+            assert valuation["quality"]["staleCount"] == 1, mode
+            if mode == "--readonly-overview":
+                assert before == [hashlib.sha256(path.read_bytes()).digest() for path in (database, preferences)]
+
+def check_onboarding():
+    for mode in ("--onboarding-default", "--onboarding-dated"):
+        with TemporaryDirectory(dir=run) as directory:
+            database = Path(directory) / "ledger.sqlite3"
+            preferences = Path(directory) / "preferences.json"
+            startup = json.loads(subprocess.check_output([command, mode, database, preferences]))
+            assert startup["state"] == "empty" and startup["timezone"] == "UTC"
+            expected = "2020-01-02" if mode == "--onboarding-dated" else startup["historyStartDate"]
+            with sqlite3.connect(database) as ledger:
+                actual, = ledger.execute("SELECT date(started_at) FROM history_origins").fetchone()
+                assert actual == expected, mode
+    print("onboarding: strict fields, default and explicit dates, and session states verified")
+
+def check_large_grouped_selection(paths):
+    with TemporaryDirectory(dir=run) as directory:
+        database, preferences = [Path(directory) / path.name for path in paths]
+        shutil.copyfile(paths[1], preferences)
+        ids = [str(uuid4()) for _ in range(1700)]
+        with sqlite3.connect(paths[0]) as source, sqlite3.connect(database) as fixture:
+            source.backup(fixture)
+            household, = fixture.execute("SELECT id FROM households").fetchone()
+            owner, = fixture.execute("SELECT id FROM members ORDER BY id LIMIT 1").fetchone()
+            timestamp, = fixture.execute("SELECT started_at FROM history_origins").fetchone()
+            fixture.executemany("""INSERT INTO accounts
+                (id, household_id, name, account_type, balance_sheet_role, tracking_mode,
+                 default_currency, icon_key, created_at, updated_at)
+                VALUES (?, ?, ?, 'bank_account', 'asset', 'balance', 'CNY', 'default', ?, ?)""",
+                ((account, household, f"Synthetic selected {i}", timestamp, timestamp) for i, account in enumerate(ids)))
+            fixture.executemany("INSERT INTO account_ownership (account_id, member_id, share_bps) VALUES (?, ?, 10000)",
+                ((account, owner) for account in ids))
+            fixture.executemany("""INSERT INTO account_values
+                (id, account_id, value_kind, amount, currency, effective_at, created_at)
+                VALUES (?, ?, 'balance', '1.125', 'CNY', ?, ?)""",
+                ((str(uuid4()), account, timestamp, timestamp) for account in ids))
+        request = json.dumps({"visibleIds": ids}, separators=(",", ":"))
+        assert len(request) > 65536
+        grouped = json.loads(subprocess.check_output([command, "--grouped-accounts", database, preferences], input=request, text=True))
+        assert {row["account"]["id"] for row in grouped["rows"]} == set(ids)
+        group, = grouped["groups"]
+        assert set(group["accountIds"]) == set(ids) and group["activeCount"] == len(ids)
+        assert group["missingCount"] == 0 and group["total"] == {"amount": "1912.5", "currency": "CNY"}
+    print("grouped accounts: 1,700 selected UUIDs retained their exact subtotal")
+
 for scenario in ("complete", "partial", "empty"):
     expected = json.loads((run / (scenario + ".json")).read_text())
     paths = [run / scenario / name for name in ("ledger.sqlite3", "preferences.json")]
@@ -49,6 +133,7 @@ for scenario in ("complete", "partial", "empty"):
     actual, trend = map(json.loads, lines)
     validate_live_read(expected["overview"], expected["trend"])
     validate_live_read(actual, trend)
+    validate_sample_dates(trend)
     assert actual == expected["overview"], scenario + " overview differs from native Go DTO"
     assert trend == expected["trend"], scenario + " trend differs from native Go DTO"
     assert before == [hashlib.sha256(path.read_bytes()).hexdigest() for path in paths]
@@ -93,5 +178,9 @@ for scenario in ("complete", "partial", "empty"):
             assert close["positive"] == "120" and close["quality"] == "verified"
             assert {row["key"]: row["amount"] for row in close["assets"]} == {"cash": "60", "stock": "60"}
             assert sum(Decimal(row["percent"]) for row in close["assets"]) == 100
+    if scenario == "complete":
+        check_valuation_settings(paths)
+        check_large_grouped_selection(paths)
     print(f"{scenario}: bridge DTOs match Go, ledger and preferences unchanged")
+check_onboarding()
 PY

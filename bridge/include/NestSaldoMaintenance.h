@@ -17,6 +17,8 @@ int32_t nestsaldo_market_save_manual(uint64_t session, nestsaldo_text request, n
 int32_t nestsaldo_market_set_source(uint64_t session, nestsaldo_text request, nestsaldo_buffer *response);
 int32_t nestsaldo_market_sync_review(uint64_t session, nestsaldo_text request, nestsaldo_buffer *response);
 int32_t nestsaldo_market_sync_confirm(uint64_t session, nestsaldo_text request, nestsaldo_buffer *response);
+/* Optional progressOnly returns a compact progress object instead of the full
+ * job. In either mode jobId selects an exact job and omission selects current. */
 int32_t nestsaldo_market_sync_job(uint64_t session, nestsaldo_text request, nestsaldo_buffer *response);
 int32_t nestsaldo_market_sync_cancel(uint64_t session, nestsaldo_text job_id, nestsaldo_buffer *response);
 int32_t nestsaldo_snapshot_state(uint64_t session, nestsaldo_buffer *response);

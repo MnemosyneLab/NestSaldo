@@ -208,17 +208,25 @@ func (r *Recovery) ConfirmRestore(ctx context.Context, input RestoreConfirmInput
 	}
 	var result RestoreResult
 	err = r.app.WithExclusiveKeep(ctx, ExclusiveRestore, func(ctx context.Context) (bool, error) {
-		var unlocked bool
+		var locked bool
 		unlock := func() {
-			if !unlocked {
+			if locked {
 				r.app.UnlockWrites()
-				unlocked = true
+				locked = false
 			}
 		}
 		closeAttempted := false
 		hooks := RestoreHooks{}
-		r.app.LockWrites()
-		hooks.Quiesce = quiesce
+		hooks.Quiesce = func(ctx context.Context) error {
+			// The exclusive permit already rejects new writers. Drain admitted
+			// host requests before taking the mutex an in-flight read may need.
+			if err := quiesce(ctx); err != nil {
+				return err
+			}
+			r.app.LockWrites()
+			locked = true
+			return nil
+		}
 		hooks.Checkpoint = r.app.CheckpointWAL
 		hooks.Close = func() error {
 			// A failed Close can still have partially closed the session.

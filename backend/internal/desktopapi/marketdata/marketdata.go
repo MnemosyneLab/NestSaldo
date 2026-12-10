@@ -385,25 +385,25 @@ func (dto SyncRequestDTO) ApplicationRequest() application.SyncRequest {
 	}
 }
 
+func SyncScopeDTO(scope application.SyncRequest) SyncRequestDTO {
+	return SyncRequestDTO{
+		Scope: string(scope.Scope), InstrumentID: scope.InstrumentID,
+		CurrencyA: scope.CurrencyA, CurrencyB: scope.CurrencyB,
+		ForceRecheck: scope.ForceRecheck, LatestOnly: scope.LatestOnly, RefreshLatest: scope.RefreshLatest,
+	}
+}
+
 // SyncSnapshotDTO converts a detached job snapshot for UI and MCP callers.
 func SyncSnapshotDTO(snapshot application.SyncJobSnapshot) SyncJobDTO {
 	dto := SyncJobDTO{
-		JobID:        snapshot.JobID,
-		WorkspaceID:  snapshot.WorkspaceID,
-		HouseholdID:  snapshot.HouseholdID.String(),
-		PlanRevision: snapshot.PlanRevision,
-		Sequence:     snapshot.Sequence,
-		Phase:        snapshot.Phase,
-		Outcome:      snapshot.Outcome,
-		Scope: SyncRequestDTO{
-			Scope:         string(snapshot.Scope.Scope),
-			InstrumentID:  snapshot.Scope.InstrumentID,
-			CurrencyA:     snapshot.Scope.CurrencyA,
-			CurrencyB:     snapshot.Scope.CurrencyB,
-			ForceRecheck:  snapshot.Scope.ForceRecheck,
-			LatestOnly:    snapshot.Scope.LatestOnly,
-			RefreshLatest: snapshot.Scope.RefreshLatest,
-		},
+		JobID:               snapshot.JobID,
+		WorkspaceID:         snapshot.WorkspaceID,
+		HouseholdID:         snapshot.HouseholdID.String(),
+		PlanRevision:        snapshot.PlanRevision,
+		Sequence:            snapshot.Sequence,
+		Phase:               snapshot.Phase,
+		Outcome:             snapshot.Outcome,
+		Scope:               SyncScopeDTO(snapshot.Scope),
 		EstimatedRequests:   snapshot.EstimatedRequests,
 		CompletedRequests:   snapshot.CompletedRequests,
 		TargetCount:         snapshot.TargetCount,
@@ -472,7 +472,7 @@ func SyncPreviewDTO(preview application.SyncPlanPreview) SyncPlanPreviewDTO {
 	dto := SyncPlanPreviewDTO{
 		AsOf:                  preview.AsOf.UTC().Format(time.RFC3339),
 		ConfigRevision:        preview.ConfigRevision,
-		Scope:                 SyncRequestDTO{Scope: string(preview.Scope.Scope), InstrumentID: preview.Scope.InstrumentID, CurrencyA: preview.Scope.CurrencyA, CurrencyB: preview.Scope.CurrencyB, ForceRecheck: preview.Scope.ForceRecheck, LatestOnly: preview.Scope.LatestOnly, RefreshLatest: preview.Scope.RefreshLatest},
+		Scope:                 SyncScopeDTO(preview.Scope),
 		EstimatedRequestCount: preview.EstimatedRequestCount,
 		SnapshotWorkEstimate:  preview.SnapshotWorkEstimate,
 		InstrumentTargets:     preview.InstrumentTargets,
