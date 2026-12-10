@@ -90,7 +90,7 @@ func (r *Repository) ListReviewCoverageV2(ctx context.Context, householdID domai
 		}
 		for _, id := range ids {
 			group := groups[id]
-			if filter.InstrumentType != "" && string(group.InstrumentType) != filter.InstrumentType || filter.Query != "" && !strings.Contains(strings.ToLower(group.DisplayName), strings.ToLower(filter.Query)) {
+			if filter.InstrumentType != "" && string(group.InstrumentType) != filter.InstrumentType || !reviewInstrumentMatchesQuery(filter.Query, group.SearchTerms) {
 				afterID = id
 				continue
 			}
@@ -144,7 +144,7 @@ func reviewCoverageCandidateIDs(ctx context.Context, tx *sql.Tx, householdID dom
 
 func reviewCoverageGroupsForIDs(ctx context.Context, tx *sql.Tx, householdID domain.HouseholdID, ids []string, enabled bool) (map[string]domain.ReviewCoverageGroup, error) {
 	placeholders, args := sqlInArgs(ids)
-	query := `SELECT i.id,i.name,i.instrument_type,r.id,r.name,r.enabled,s.policy_state,s.latest_closed_on,s.window_start,s.window_end,s.hit_count,s.false_count,s.unknown_count,s.consecutive_count,s.coverage_json FROM instruments i LEFT JOIN (investment_review_evaluation_state s JOIN investment_review_rules r ON r.id=s.rule_id AND r.household_id=? AND r.archived_at IS NULL AND s.policy_state<>'not_applicable') ON s.instrument_id=i.id WHERE i.id IN (` + placeholders + `) ORDER BY i.id,r.id`
+	query := `SELECT i.id,i.name,i.short_name,i.symbol,i.provider_symbol,i.instrument_type,r.id,r.name,r.enabled,s.policy_state,s.latest_closed_on,s.window_start,s.window_end,s.hit_count,s.false_count,s.unknown_count,s.consecutive_count,s.coverage_json FROM instruments i LEFT JOIN (investment_review_evaluation_state s JOIN investment_review_rules r ON r.id=s.rule_id AND r.household_id=? AND r.archived_at IS NULL AND s.policy_state<>'not_applicable') ON s.instrument_id=i.id WHERE i.id IN (` + placeholders + `) ORDER BY i.id,r.id`
 	parameters := append([]any{householdID.String()}, args...)
 	rows, err := tx.QueryContext(ctx, query, parameters...)
 	if err != nil {
@@ -153,10 +153,10 @@ func reviewCoverageGroupsForIDs(ctx context.Context, tx *sql.Tx, householdID dom
 	defer rows.Close()
 	groups := map[string]domain.ReviewCoverageGroup{}
 	for rows.Next() {
-		var id, name, kind string
-		var ruleID, ruleName, policyState, latest, windowStart, windowEnd, coverage sql.NullString
+		var id, fullName, shortName, kind string
+		var symbol, providerSymbol, ruleID, ruleName, policyState, latest, windowStart, windowEnd, coverage sql.NullString
 		var ruleEnabled, hits, falseCount, unknownCount, streak sql.NullInt64
-		if err := rows.Scan(&id, &name, &kind, &ruleID, &ruleName, &ruleEnabled, &policyState, &latest, &windowStart, &windowEnd, &hits, &falseCount, &unknownCount, &streak, &coverage); err != nil {
+		if err := rows.Scan(&id, &fullName, &shortName, &symbol, &providerSymbol, &kind, &ruleID, &ruleName, &ruleEnabled, &policyState, &latest, &windowStart, &windowEnd, &hits, &falseCount, &unknownCount, &streak, &coverage); err != nil {
 			return nil, err
 		}
 		instrumentID, err := domain.ParseInstrumentID(id)
@@ -165,7 +165,7 @@ func reviewCoverageGroupsForIDs(ctx context.Context, tx *sql.Tx, householdID dom
 		}
 		group, ok := groups[id]
 		if !ok {
-			group = domain.ReviewCoverageGroup{InstrumentID: instrumentID, DisplayName: name, InstrumentType: domain.InstrumentType(kind), Status: "uncomputed", Rules: []domain.ReviewCoverageRule{}}
+			group = domain.ReviewCoverageGroup{InstrumentID: instrumentID, DisplayName: domain.InstrumentDisplayName(shortName, fullName, symbol.String, providerSymbol.String), SearchTerms: []string{fullName, shortName, symbol.String, providerSymbol.String}, InstrumentType: domain.InstrumentType(kind), Status: "uncomputed", Rules: []domain.ReviewCoverageRule{}}
 		}
 		if ruleID.Valid {
 			var missing []string

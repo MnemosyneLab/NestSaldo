@@ -19,6 +19,122 @@ final class LedgerPageStateTests: XCTestCase {
         XCTAssertFalse(read.failed(for: "A", revision: 1))
     }
 
+    @MainActor
+    func testReturnCalendarArrowsUseOnlyCurrentCursorBounds() async throws {
+        let read = CalendarReadProbe<ReturnAnalysisCalendarBounds>()
+        let january = try calendarTask("2025-01")
+        let february = try calendarTask("2025-02")
+        let march = try calendarTask("2025-03")
+        read.current = january
+        await january.load(read.binding, current: { read.current }) {
+            .init(cursor: "2025-01", firstMonth: "2025-01", lastMonth: "2026-02", month: nil, year: nil,
+                  grid: nil, previousMonth: nil, nextMonth: "2025-02", previousYear: nil, nextYear: "2026-01")
+        }
+        XCTAssertNil(january.moveTarget(in: read.value, forward: false))
+        XCTAssertEqual(january.moveTarget(in: read.value, forward: true), february.request.cursor)
+
+        read.current = february
+        let late = CalendarReadGate<ReturnAnalysisCalendarBounds>()
+        let oldRead = Task {
+            await february.load(read.binding, current: { read.current }, operation: late.wait)
+        }
+        await late.waitUntilStarted()
+        XCTAssertNil(february.moveTarget(in: read.value, forward: true))
+        XCTAssertNil(february.moveTarget(in: read.value, forward: false))
+
+        read.current = march
+        await march.load(read.binding, current: { read.current }) {
+            .init(cursor: "2025-03", firstMonth: "2025-01", lastMonth: "2026-02", month: nil, year: nil,
+                  grid: nil, previousMonth: "2025-02", nextMonth: "2025-04", previousYear: nil, nextYear: "2026-02")
+        }
+        late.resolve(.init(cursor: "2025-02", firstMonth: "2025-01", lastMonth: "2026-02", month: nil, year: nil,
+                           grid: nil, previousMonth: "2025-01", nextMonth: "2025-03", previousYear: nil, nextYear: "2026-02"))
+        await oldRead.value
+        XCTAssertEqual(march.moveTarget(in: read.value, forward: false), february.request.cursor)
+        XCTAssertEqual(march.moveTarget(in: read.value, forward: true), "2025-04")
+
+        let year = try calendarTask("2025-03", yearView: true)
+        let lastYear = try calendarTask("2026-02", yearView: true)
+        read.current = year
+        XCTAssertNil(year.moveTarget(in: read.value, forward: true))
+        await year.load(read.binding, current: { read.current }) {
+            .init(cursor: "2025-03", firstMonth: "2025-01", lastMonth: "2026-02", month: nil, year: nil,
+                  grid: nil, previousMonth: "2025-02", nextMonth: "2025-04", previousYear: nil, nextYear: "2026-02")
+        }
+        XCTAssertNil(year.moveTarget(in: read.value, forward: false))
+        XCTAssertEqual(year.moveTarget(in: read.value, forward: true), lastYear.request.cursor)
+        read.current = lastYear
+        await lastYear.load(read.binding, current: { read.current }) {
+            .init(cursor: "2026-02", firstMonth: "2025-01", lastMonth: "2026-02", month: nil, year: nil,
+                  grid: nil, previousMonth: "2026-01", nextMonth: nil, previousYear: "2025-02", nextYear: nil)
+        }
+        XCTAssertNil(lastYear.moveTarget(in: read.value, forward: true))
+        XCTAssertEqual(lastYear.moveTarget(in: read.value, forward: false), "2025-02")
+    }
+
+    @MainActor
+    func testReturnCalendarGridSurvivesDelayedSummaryFailureAndSummaryRetry() async throws {
+        struct Unavailable: Error {}
+        let initial = try calendarTask("2025-03")
+        let grid = CalendarReadProbe<[String]>()
+        let summary = CalendarReadProbe<String>()
+        grid.current = initial
+        summary.current = initial
+        let gate = CalendarReadGate<Void>()
+        let pendingSummary = Task {
+            await initial.load(summary.binding, current: { summary.current }) {
+                await gate.wait()
+                throw Unavailable()
+            }
+        }
+        await gate.waitUntilStarted()
+        await initial.load(grid.binding, current: { grid.current }) { ["2025-03-10"] }
+        XCTAssertEqual(initial.value(in: grid.value), ["2025-03-10"])
+        XCTAssertNil(initial.value(in: summary.value))
+        XCTAssertFalse(initial.failed(in: summary.value))
+
+        gate.resolve(())
+        await pendingSummary.value
+        XCTAssertTrue(initial.failed(in: summary.value))
+        XCTAssertEqual(initial.value(in: grid.value), ["2025-03-10"])
+
+        let retry = try calendarTask("2025-03", retry: 1)
+        summary.current = retry
+        XCTAssertFalse(retry.failed(in: summary.value))
+        await retry.load(summary.binding, current: { summary.current }) { "March" }
+        XCTAssertEqual(retry.value(in: summary.value), "March")
+        XCTAssertEqual(initial.value(in: grid.value), ["2025-03-10"])
+    }
+
+    @MainActor
+    func testReturnCalendarCancelledResultIsDiscardedEvenWithSameKey() async throws {
+        let task = try calendarTask("2025-03")
+        let read = CalendarReadProbe<String>()
+        read.current = task
+        let gate = CalendarReadGate<String>()
+        let cancelled = Task {
+            await task.load(read.binding, current: { read.current }, operation: gate.wait)
+        }
+        await gate.waitUntilStarted()
+        cancelled.cancel()
+        gate.resolve("cancelled")
+        await cancelled.value
+        XCTAssertNil(task.value(in: read.value))
+
+        await task.load(read.binding, current: { read.current }) { "current" }
+        XCTAssertEqual(task.value(in: read.value), "current")
+    }
+
+    private func calendarTask(_ cursor: String, yearView: Bool = false, retry: Int = 0) throws -> ReturnCalendarTask {
+        let paths = try XCTUnwrap(LedgerPaths(environment: [
+            "NESTSALDO_DATABASE_PATH": "/synthetic/ledger.sqlite",
+            "NESTSALDO_SETTINGS_PATH": "/synthetic/preferences.json"
+        ]))
+        return .init(request: .init(paths: paths, query: AssetChangesQuery(from: "", to: ""),
+                                    cursor: cursor, weekStart: "monday", yearView: yearView),
+                     revision: 0, retry: retry)
+    }
+
     func testPlanRetriesOnlyTheOriginalTicketAfterAnUncertainReceipt() {
         var lifecycle = LedgerPlanLifecycle<String>()
         XCTAssertTrue(lifecycle.beginPreview())
@@ -645,7 +761,7 @@ final class LedgerPageStateTests: XCTestCase {
     }
 
     @MainActor
-    func testAssetStructureFiltersKeepOriginalValuationForOtherTabs() {
+    func testAssetStructureQueryKeepsBaseValuationWithoutAlteringPageFilters() {
         let navigation = AssetChangesNavigation()
         let context = AssetChangesContext(timezone: "UTC", originDate: "2026-12-01", today: "2026-12-08",
                                           lastClosedDate: "2026-12-07", baseCurrency: "CNY",
@@ -657,61 +773,35 @@ final class LedgerPageStateTests: XCTestCase {
         navigation.query.currency = "USD"
         navigation.query.includeCash = false
         let strings = AppLocalization(.english)
-        let query = Binding(get: { navigation.filterQuery }, set: { navigation.filterQuery = $0 })
+        let query = Binding(get: { navigation.query }, set: { navigation.query = $0 })
 
+        XCTAssertEqual(navigation.mode, .attribution)
         XCTAssertEqual(analysisPageFilters(query, context: context, strings: strings).map(\.id),
                        ["valuation", "cash", "currency"])
-        navigation.mode = .structure
-        XCTAssertTrue(navigation.usesFixedValuationCurrency)
-        XCTAssertEqual(navigation.readyQuery?.valuation, "base")
-        XCTAssertEqual(navigation.readyQuery?.currency, "USD")
-        XCTAssertEqual(navigation.readyQuery?.includeCash, false)
-        let cashTitle = strings.asset("structure.includeCash")
-        let currencyTitle = strings.asset("structure.assetCurrency")
-        let chips = analysisPageFilters(query, context: context, strings: strings,
-                                        cashTitle: cashTitle, currencyTitle: currencyTitle)
-        XCTAssertEqual(chips.map(\.id), ["cash", "currency"])
-        XCTAssertEqual(chips.map(\.label), [cashTitle, currencyTitle])
-        chips.first?.remove()
-        XCTAssertTrue(navigation.query.includeCash)
-        XCTAssertEqual(navigation.query.currency, "USD")
 
-        // Apply a sheet draft through the same projected binding used by the view.
-        var draft = query.wrappedValue
-        draft.currency = "CNY"
-        draft.includeCash = false
-        query.wrappedValue = draft
-        XCTAssertEqual(navigation.readyQuery?.currency, "CNY")
-        XCTAssertEqual(navigation.readyQuery?.includeCash, false)
-        XCTAssertEqual(navigation.query.valuation, "native")
-
-        navigation.mode = .trend
+        navigation.mode = .evolution
         XCTAssertEqual(navigation.readyQuery?.valuation, "native")
+        XCTAssertEqual(navigation.structureQuery()?.valuation, "base")
+        XCTAssertEqual(navigation.structureQuery()?.currency, "USD")
+        XCTAssertEqual(navigation.structureQuery()?.includeCash, false)
         XCTAssertEqual(analysisPageFilters(query, context: context, strings: strings).map(\.id),
                        ["valuation", "cash", "currency"])
-        navigation.mode = .structure
-        XCTAssertEqual(navigation.filterQuery.valuation, "base")
-        XCTAssertEqual(navigation.query.valuation, "native")
 
         navigation.setRange(.init(from: "2026-12-04", to: "2026-12-05"))
         navigation.clearFilters()
         XCTAssertEqual(navigation.query.range, .init(from: "2026-12-04", to: "2026-12-05"))
-        XCTAssertEqual(navigation.query.valuation, "native")
+        XCTAssertEqual(navigation.query.valuation, "base")
         XCTAssertNil(navigation.query.currency)
         XCTAssertTrue(navigation.query.includeCash)
         XCTAssertTrue(analysisPageFilters(query, context: context, strings: strings).isEmpty)
 
+        navigation.query.valuation = "native"
         navigation.query.currency = "USD"
         navigation.query.includeCash = false
         navigation.reset()
         XCTAssertEqual(navigation.query.range, context.defaultRange)
-        XCTAssertEqual(navigation.query.valuation, "native")
-        XCTAssertTrue(analysisPageFilters(query, context: context, strings: strings).isEmpty)
-
-        navigation.mode = .drivers
-        XCTAssertEqual(navigation.readyQuery?.valuation, "native")
-        navigation.reset()
         XCTAssertEqual(navigation.query.valuation, "base")
+        XCTAssertTrue(analysisPageFilters(query, context: context, strings: strings).isEmpty)
     }
 
     @MainActor
@@ -755,21 +845,35 @@ final class LedgerPageStateTests: XCTestCase {
     @MainActor
     func testAssetStructureRequestsDailyClosesWithoutChangingSavedTrendInterval() throws {
         let navigation = AssetChangesNavigation()
-        navigation.mode = .trend
+        navigation.mode = .evolution
         navigation.granularity = "month"
         navigation.query = AssetChangesQuery(from: "2026-12-01", to: "2026-12-07", valuation: "native",
                                              includeCash: false, currency: "USD")
-        navigation.mode = .structure
-        let request = AssetStructureRequest(query: navigation.filterQuery)
+        let structureQuery = try XCTUnwrap(navigation.structureQuery(from: navigation.query))
+        let request = AssetStructureRequest(query: structureQuery)
         let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
         let query = try XCTUnwrap(payload["query"] as? [String: Any])
         XCTAssertEqual(payload["granularity"] as? String, "day")
         XCTAssertEqual(query["valuation"] as? String, "base")
         XCTAssertEqual(query["currency"] as? String, "USD")
         XCTAssertEqual(query["includeCash"] as? Bool, false)
-        navigation.mode = .trend
         XCTAssertEqual(navigation.granularity, "month")
-        XCTAssertEqual(navigation.filterQuery.valuation, "native")
+        XCTAssertEqual(navigation.query.valuation, "native")
+    }
+
+    @MainActor
+    func testReturnAnalysisCalendarAnalyzePeriodSwitchesToPeriodMode() {
+        let navigation = ReturnAnalysisNavigation()
+        XCTAssertEqual(navigation.mode, .period)
+        navigation.mode = .calendar
+        navigation.shortcut = "1m"
+        let range = WealthHistoryRange(from: "2026-12-01", to: "2026-12-08")
+        navigation.analyzeCalendarPeriod(range)
+        XCTAssertEqual(navigation.mode, .period)
+        XCTAssertEqual(navigation.query.range, range)
+        XCTAssertNil(navigation.shortcut)
+        XCTAssertTrue(navigation.hasAppliedRange)
+        XCTAssertEqual(navigation.scrollID, "return-heading")
     }
 
     private func activity(_ id: String, date: String, kind: String, reason: String = "",
@@ -1192,6 +1296,88 @@ final class LedgerPageStateTests: XCTestCase {
         }
     }
 
+    func testLedgerDataSortUsesRawChronologicalKeysAndExactDecimals() {
+        struct MonthRow: Identifiable {
+            let id: String
+            let label: String
+            let rawAmount: String?
+            let displayAmount: String
+        }
+        let rows = [
+            MonthRow(id: "2026-04", label: "April", rawAmount: "1000.05", displayAmount: "+CN¥ 1.00K"),
+            MonthRow(id: "2026-02", label: "February", rawAmount: nil, displayAmount: "—"),
+            MonthRow(id: "2026-12", label: "December", rawAmount: "-250.50", displayAmount: "-CN¥ 250.50"),
+            MonthRow(id: "2026-01", label: "January", rawAmount: "1000.01", displayAmount: "+CN¥ 1.00K"),
+        ]
+        let dateColumn = LedgerDataColumn<MonthRow>("Date", text: { $0.label }, sortValue: { .key($0.id) })
+        let ascDates = LedgerDataSort.sorted(rows, by: dateColumn, ascending: true).map(\.label)
+        XCTAssertEqual(ascDates, ["January", "February", "April", "December"])
+        let descDates = LedgerDataSort.sorted(rows, by: dateColumn, ascending: false).map(\.label)
+        XCTAssertEqual(descDates, ["December", "April", "February", "January"])
+
+        let amountColumn = LedgerDataColumn<MonthRow>("Amount", numeric: true, financial: true) { row in
+            LedgerDataCell(row.displayAmount, rawSortValue: .decimal(row.rawAmount))
+        }
+        let descAmounts = LedgerDataSort.sorted(rows, by: amountColumn, ascending: false).map(\.id)
+        XCTAssertEqual(descAmounts, ["2026-04", "2026-01", "2026-12", "2026-02"])
+        let ascAmounts = LedgerDataSort.sorted(rows, by: amountColumn, ascending: true).map(\.id)
+        XCTAssertEqual(ascAmounts, ["2026-12", "2026-01", "2026-04", "2026-02"])
+    }
+
+    func testLedgerDataKeyboardNavigationMovesAndClampsSelection() {
+        let ids = ["r1", "r2", "r3"]
+        XCTAssertEqual(LedgerDataKeyboardNavigation.nextSelection(in: ids, current: nil, action: .down), "r1")
+        XCTAssertEqual(LedgerDataKeyboardNavigation.nextSelection(in: ids, current: "r1", action: .down), "r2")
+        XCTAssertEqual(LedgerDataKeyboardNavigation.nextSelection(in: ids, current: "r3", action: .down), "r3")
+        XCTAssertEqual(LedgerDataKeyboardNavigation.nextSelection(in: ids, current: nil, action: .up), "r3")
+        XCTAssertEqual(LedgerDataKeyboardNavigation.nextSelection(in: ids, current: "r3", action: .up), "r2")
+        XCTAssertEqual(LedgerDataKeyboardNavigation.nextSelection(in: ids, current: "r1", action: .up), "r1")
+        XCTAssertEqual(LedgerDataKeyboardNavigation.nextSelection(in: ids, current: "r2", action: .home), "r1")
+        XCTAssertEqual(LedgerDataKeyboardNavigation.nextSelection(in: ids, current: "r2", action: .end), "r3")
+        XCTAssertNil(LedgerDataKeyboardNavigation.nextSelection(in: [String](), current: nil, action: .down))
+    }
+
+    func testReturnAnalysisPeriodSourcesRequireMatchingQueryAndSummaryRevision() throws {
+        let queryA = AssetChangesQuery(from: "2026-11-01", to: "2026-11-30")
+        let queryB = AssetChangesQuery(from: "2026-10-01", to: "2026-10-31")
+        let sourceJSON = """
+            [{"key":"price","label":"Price","amount":{"amount":"10","currency":"CNY"},"share":"1"}]
+            """
+        let items = try JSONDecoder().decode([ReturnAnalysisSource].self, from: Data(sourceJSON.utf8))
+        let sourcesRev1 = ReturnAnalysisPeriodSources(query: queryA, revision: 1, items: items)
+
+        XCTAssertEqual(sourcesRev1.items(for: queryA, summaryRevision: 1)?.count, 1)
+        XCTAssertNil(sourcesRev1.items(for: queryA, summaryRevision: 2))
+        XCTAssertNil(sourcesRev1.items(for: queryB, summaryRevision: 1))
+
+        let sourcesRev2 = ReturnAnalysisPeriodSources(query: queryA, revision: 2, items: items)
+        XCTAssertEqual(sourcesRev2.items(for: queryA, summaryRevision: 2)?.count, 1)
+        XCTAssertNil(sourcesRev2.items(for: queryA, summaryRevision: 1))
+    }
+
+    func testLedgerDataTableLayoutDistributesWidthsResponsively() {
+        let specs: [LedgerDataTableLayout.ColumnSpec] = [
+            .init(minWidth: 90, idealWidth: 160, weight: 3.0),
+            .init(minWidth: 110, idealWidth: 140, weight: 0.3),
+        ]
+        // Generous width: fills available space, giving leading column most surplus
+        let wide = LedgerDataTableLayout.distribute(specs: specs, availableWidth: 800)
+        XCTAssertFalse(wide.needsHorizontalScroll)
+        XCTAssertEqual(wide.widths.reduce(0, +), 800, accuracy: 1)
+        XCTAssertGreaterThan(wide.widths[0], wide.widths[1] * 2)
+
+        // Tight width between min and ideal: compresses cleanly without horizontal scroll
+        let medium = LedgerDataTableLayout.distribute(specs: specs, availableWidth: 250)
+        XCTAssertFalse(medium.needsHorizontalScroll)
+        XCTAssertGreaterThanOrEqual(medium.widths[0], 90)
+        XCTAssertGreaterThanOrEqual(medium.widths[1], 110)
+
+        // Narrower than total min: keeps readable min widths and enables horizontal scroll
+        let narrow = LedgerDataTableLayout.distribute(specs: specs, availableWidth: 150)
+        XCTAssertTrue(narrow.needsHorizontalScroll)
+        XCTAssertEqual(narrow.widths, [90, 110])
+    }
+
     private func query(_ kind: String, revision: Int = 0) -> LedgerPageState.Query {
         .init(filter: LedgerFilter(kinds: [kind]), revision: revision)
     }
@@ -1210,5 +1396,38 @@ final class LedgerPageStateTests: XCTestCase {
             if case let .ready(rows) = state.phase(for: query) { return rows }
             return nil
         }())
+    }
+}
+
+@MainActor
+private final class CalendarReadProbe<Value> {
+    var current: ReturnCalendarTask?
+    var value = ReturnCalendarTask.Read<Value>()
+
+    var binding: Binding<ReturnCalendarTask.Read<Value>> {
+        Binding(get: { self.value }, set: { self.value = $0 })
+    }
+}
+
+@MainActor
+private final class CalendarReadGate<Value> {
+    private let started = AsyncStream<Void>.makeStream()
+    private var continuation: CheckedContinuation<Value, Never>?
+
+    func waitUntilStarted() async {
+        for await _ in started.stream { return }
+    }
+
+    func wait() async -> Value {
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+            started.continuation.yield(())
+            started.continuation.finish()
+        }
+    }
+
+    func resolve(_ value: sending Value) {
+        continuation?.resume(returning: value)
+        continuation = nil
     }
 }

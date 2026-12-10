@@ -80,11 +80,13 @@ enum AssetChangesBridgeChecks {
         let seedURL = directory.deletingLastPathComponent().appendingPathComponent(directory.lastPathComponent + ".json")
         let identity = try JSONDecoder().decode(AssetChangesSeedIdentity.self, from: Data(contentsOf: seedURL)).assetChanges
         guard let cash = context.accounts.first(where: { $0.name == "Synthetic CNY cash" }),
-              let equity = context.instruments.first(where: { $0.name == "Synthetic USD equity" }) else {
+              let equity = context.instruments.first(where: { $0.id == identity.instrumentId }) else {
             throw AssetChangesCheckFailure(description: "Go omitted the synthetic account or instrument.")
         }
-        try require(cash.id == identity.cashAccountId && equity.id == identity.instrumentId,
-                    "account or instrument option used a different ID than the seed ledger")
+        try require(cash.id == identity.cashAccountId && equity.fullName == "Synthetic USD equity" &&
+                    equity.shortName == "Synthetic equity" && equity.symbol == "SYNUSD" &&
+                    context.displayName(forInstrument: equity.id) == "Synthetic equity",
+                    "asset changes catalog lost instrument display or identity fields")
         try require(context.timezone == "UTC" && context.baseCurrency == "CNY" &&
                     context.lastClosedDate == to && context.presets?.contains { $0.key == "all" && $0.to == to } == true,
                     "book calendar, base currency or All preset changed")

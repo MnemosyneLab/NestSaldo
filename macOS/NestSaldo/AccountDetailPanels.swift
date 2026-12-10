@@ -305,16 +305,26 @@ struct AccountCompositionPanel: View {
             guard let bps = row(item).shareBps else { return nil }
             return (item.id, MoneyText.basisPoints(bps, strings: strings))
         }
+        let shareSorts = items.compactMap { item -> (String, LedgerDataSortValue)? in
+            guard let value = LedgerDataSortValue.integer(row(item).shareBps) else { return nil }
+            return (item.id, value)
+        }
         let original = items.compactMap { item -> (String, String)? in
             guard let amount = item.nativeAmount, let currency = item.nativeCurrency else { return nil }
             return (item.id, MoneyText.format(amount, currency: currency, strings: strings))
         }
+        let originalSorts = items.compactMap { item -> (String, LedgerDataSortValue)? in
+            guard let value = LedgerDataSortValue.decimal(item.nativeAmount) else { return nil }
+            return (item.id, value)
+        }
         var columns = [ChartDataColumn(title: strings.catalog("catalog.overview.composition.share"),
-                                       values: Dictionary(uniqueKeysWithValues: shares))]
+                                       values: Dictionary(uniqueKeysWithValues: shares),
+                                       sortValues: Dictionary(uniqueKeysWithValues: shareSorts))]
         if grouping == .detail {
             columns.append(.init(title: strings.catalog("catalog.assetChanges.nativeCurrency"),
                                  values: Dictionary(uniqueKeysWithValues: original),
-                                 financial: true))
+                                 financial: true,
+                                 sortValues: Dictionary(uniqueKeysWithValues: originalSorts)))
         }
         return columns
     }

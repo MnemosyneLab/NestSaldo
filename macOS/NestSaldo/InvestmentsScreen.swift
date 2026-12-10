@@ -223,7 +223,7 @@ struct InvestmentsScreen: View {
                         Task { await archive(paths, target) }
                     }
                 } message: { target in
-                    Text(target.name)
+                    Text(target.displayName)
                 }
             } else {
                 ProductStateView(title: strings.text(.ledgerUnconfigured), symbol: "folder",
@@ -281,7 +281,7 @@ struct InvestmentsScreen: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .disabled(options == nil || archiveBusy)
-                .accessibilityLabel(strings.investment("instrument.actions", item.name))
+                .accessibilityLabel(strings.investment("instrument.actions", item.displayName))
                 .accessibilityIdentifier("instrument-row-actions")
             }
         }
@@ -316,7 +316,7 @@ struct InvestmentsScreen: View {
         defer { archiveBusy = false }
         do {
             try await InvestmentClient.archiveInstrument(paths, instrumentID: instrument.id, archived: instrument.archivedAt == nil)
-            catalogMessage = strings.directory(instrument.archivedAt == nil ? "archivedNotice" : "restoredNotice", instrument.name)
+            catalogMessage = strings.directory(instrument.archivedAt == nil ? "archivedNotice" : "restoredNotice", instrument.displayName)
             catalogWriteFailed = false
             revision += 1
         } catch {
@@ -429,10 +429,11 @@ struct InvestmentsScreen: View {
                     VStack(alignment: .leading, spacing: 9) {
                         if let options {
                             LabeledContent(strings.ledger("account")) {
-                                EntitySearchPicker(title: strings.ledger("account"), options: options.accounts.filter { $0.account.holdings }.map { $0.searchOption(strings: strings) }, selection: $filterDraft.accountID, strings: strings, accessibilityID: "investments-account-filter",
-                                   emptySelectionTitle: strings.ledger("allAccounts"), optionArtwork: { option in
-                                        options.accounts.first { $0.id == option.id }.map(DirectoryIcons.accountArtwork)
-                                    })
+                                EntitySearchPicker.account(title: strings.ledger("account"),
+                                                           accounts: options.accounts.filter { $0.account.holdings },
+                                                           selection: $filterDraft.accountID, strings: strings,
+                                                           accessibilityID: "investments-account-filter",
+                                                           emptySelectionTitle: strings.ledger("allAccounts"))
                             }
                         }
                         Toggle(strings.investment("showClosed"), isOn: $filterDraft.includeClosed)

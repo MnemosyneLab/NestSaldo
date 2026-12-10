@@ -33,6 +33,7 @@ struct ReturnAnalysisContribution: View {
 
     @State private var loaded: Request?
     @State private var result: ReturnAnalysisContributionResult?
+    @State private var showsData = false
     @State private var failed: Request?
     @State private var retry = 0
     @State private var detail: Detail?
@@ -173,20 +174,7 @@ struct ReturnAnalysisContribution: View {
             Label(strings.performance("realizedMemberUnavailable"), systemImage: "exclamationmark.circle")
                 .font(.callout).foregroundStyle(.secondary)
         }
-        SectionPanel(style: .inset) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 16) {
-                    summaryFacts(result)
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    summaryFacts(result)
-                }
-            }
-        }
-        .accessibilityIdentifier("return-contribution-total")
-        if !rows.isEmpty {
-            contributionControls
-        }
+        contributionControls(result)
         if !ranked.isEmpty {
             VStack(spacing: 5) {
                 ForEach(ranked) { row in
@@ -200,7 +188,15 @@ struct ReturnAnalysisContribution: View {
         }
         if !(result.rows ?? []).isEmpty {
             Divider().opacity(0.6)
-            DisclosureGroup(strings.catalog("catalog.charts.data")) {
+            ChartDataDisclosure(isExpanded: $showsData, accessibilityID: "return-contribution-table") {
+                Text(strings.catalog("catalog.charts.data"))
+            } accessory: {
+                if !table.isEmpty {
+                    ChartCopyButton(strings: strings) {
+                        contributionExportRows(table)
+                    }
+                }
+            } content: {
                 InlineSearchField(placeholder: strings.performance("search"), text: $selection.search,
                                   clearLabel: strings.catalog("catalog.clear"), accessibilityID: "return-contribution-search")
                 if table.isEmpty {
@@ -209,51 +205,68 @@ struct ReturnAnalysisContribution: View {
                     contributionTable(table)
                 }
             }
-            .disclosureIdentifier("return-contribution-table")
         }
     }
 
-    @ViewBuilder
-    private func summaryFacts(_ result: ReturnAnalysisContributionResult) -> some View {
+    private func contributionControls(_ result: ReturnAnalysisContributionResult) -> some View {
+        let hasRows = !(result.rows ?? []).isEmpty
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 10) {
+                if hasRows {
+                    directionPicker(result, showsAmounts: true).fixedSize()
+                } else {
+                    totalSummaryLabel(result)
+                }
+                if selection.returnType == "total_return", result.ratedDays < result.totalDays {
+                    Text(strings.performanceCoverage(result.ratedDays, result.totalDays))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 6)
+                if hasRows {
+                    limitPicker.fixedSize()
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                totalSummaryLabel(result)
+                HStack(spacing: 8) {
+                    if hasRows {
+                        directionPicker(result, showsAmounts: false).fixedSize()
+                    }
+                    Spacer(minLength: 4)
+                    if hasRows {
+                        limitPicker.fixedSize()
+                    }
+                }
+                if selection.returnType == "total_return", result.ratedDays < result.totalDays {
+                    Text(strings.performanceCoverage(result.ratedDays, result.totalDays))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .accessibilityIdentifier("return-contribution-total")
+    }
+
+    private func totalSummaryLabel(_ result: ReturnAnalysisContributionResult) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(strings.performance("contributionTotal")).foregroundStyle(.secondary)
             strings.signedChangeAmount(result.summary.total).fontWeight(.semibold)
         }
         .font(.callout)
-        if let positive = result.summary.positive, let negative = result.summary.negative {
-            HStack(spacing: 12) {
-                HStack(spacing: 4) {
-                    Text(strings.performance("direction.positive"))
-                    strings.signedChangeAmount(positive, font: .financialAmount(.caption))
-                }
-                HStack(spacing: 4) {
-                    Text(strings.performance("direction.negative"))
-                    strings.signedChangeAmount(negative, font: .financialAmount(.caption))
-                }
-            }
-            .font(.caption).foregroundStyle(.secondary)
-        }
-        if selection.returnType == "total_return", result.ratedDays < result.totalDays {
-            Text(strings.performanceCoverage(result.ratedDays, result.totalDays))
-                .font(.caption).foregroundStyle(.secondary)
-        }
     }
 
-    private var contributionControls: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack {
-                directionPicker.fixedSize()
-                Spacer(minLength: 6)
-                limitPicker.fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 6) { directionPicker; limitPicker }
-        }
-    }
-
-    private var directionPicker: some View {
+    private func directionPicker(_ result: ReturnAnalysisContributionResult, showsAmounts: Bool) -> some View {
         GlassSegmentedPicker(title: strings.performance("direction"), selection: $selection.direction,
-                             options: ["all", "positive", "negative"], accessibilityID: "return-contribution-direction") {
-            strings.performance("direction." + $0)
+                             options: ["all", "positive", "negative"], accessibilityID: "return-contribution-direction") { option in
+            let base = strings.performance("direction." + option)
+            guard showsAmounts else { return base }
+            let money: Money? = switch option {
+            case "all": result.summary.total
+            case "positive": result.summary.positive
+            case "negative": result.summary.negative
+            default: nil
+            }
+            guard let money else { return base }
+            return base + " " + strings.assetAmount(money, signed: true, style: .compact)
         }
     }
 
@@ -328,39 +341,47 @@ struct ReturnAnalysisContribution: View {
         }
     }
 
-    private func contributionTable(_ rows: [ReturnAnalysisContributionRow]) -> some View {
+    private func contributionColumns() -> [LedgerDataColumn<ReturnAnalysisContributionRow>] {
         var columns: [LedgerDataColumn<ReturnAnalysisContributionRow>] = [
             .init(strings.performance("group." + selection.groupBy), text: { row in
                 contributionName(row.key, label: row.label, group: selection.groupBy, catalog: catalog, strings: strings)
             }),
             .init(strings.performance("returnAmount"), numeric: true, financial: true, cell: { row in
                 .init(strings.assetAmount(row.amount, signed: true, style: .compact), help: row.amount?.exactDescription,
-                      tone: MoneyText.changeTone(row.amount))
+                      tone: MoneyText.changeTone(row.amount),
+                      rawSortValue: .decimal(row.amount?.amount))
             })
         ]
         if selection.returnType == "total_return" {
             columns.append(.init(strings.catalog("catalog.calendar.rate"), numeric: true, cell: { row in
                 .init(strings.performanceRate(row.rate),
                       help: row.rate ?? strings.performanceRateReason(row.rateMissingReason, rated: row.ratedDays, total: row.totalDays),
-                      tone: MoneyText.changeTone(for: row.rate) ?? .neutral)
+                      tone: MoneyText.changeTone(for: row.rate) ?? .neutral,
+                      rawSortValue: .decimal(row.rate))
             }))
         }
+        return columns
+    }
+
+    private func contributionExportRows(_ rows: [ReturnAnalysisContributionRow]) -> [[String]] {
+        let header = contributionColumns().map(\.title)
+        let body = rows.map { row in
+            let label = contributionName(row.key, label: row.label, group: selection.groupBy, catalog: catalog, strings: strings)
+            let amount = row.amount?.exactDescription ?? strings.text(.unavailable)
+            if selection.returnType == "total_return" {
+                return [label, amount, ReturnCalendarValue.exportedRate(row.rate) ?? strings.text(.notAvailableMark)]
+            }
+            return [label, amount]
+        }
+        return [header] + body
+    }
+
+    private func contributionTable(_ rows: [ReturnAnalysisContributionRow]) -> some View {
+        let columns = contributionColumns()
         let selected = Binding<String?>(get: { selection.row }, set: { selection.row = $0 })
         return LedgerDataTable(rows: rows, columns: columns, selection: selected,
                                accessibilityID: "return-contribution-data",
                                rowIdentifier: { "return-contribution-table-" + $0.id }, openRow: open)
-        .chartDataCopy(strings) {
-            let header = columns.map(\.title)
-            let body = rows.map { row in
-                let label = contributionName(row.key, label: row.label, group: selection.groupBy, catalog: catalog, strings: strings)
-                let amount = row.amount?.exactDescription ?? strings.text(.unavailable)
-                if selection.returnType == "total_return" {
-                    return [label, amount, ReturnCalendarValue.exportedRate(row.rate) ?? strings.text(.notAvailableMark)]
-                }
-                return [label, amount]
-            }
-            return [header] + body
-        }
     }
 
     private func rankedRows(_ rows: [ReturnAnalysisContributionRow]) -> [ReturnAnalysisContributionRow] {
@@ -548,7 +569,7 @@ private struct ReturnContributionInspector: View {
             VStack(spacing: 2) {
                 AlternatingRows(values) { value in
                     let name = value.accountId.flatMap(catalog.accountName)
-                        ?? value.instrumentId.flatMap(catalog.instrumentName)
+                        ?? value.instrumentId.flatMap(catalog.displayName(forInstrument:))
                         ?? strings.performanceLabel("component", value.key, fallback: value.currency ?? strings.performance("otherComponent"))
                     LabeledContent(name) { strings.signedChangeAmount(value.amount) }
                 }
@@ -574,7 +595,7 @@ private func contributionName(_ key: String, label: String, group: String, catal
     if key == "cash" { return strings.asset("cash") }
     if key.hasPrefix("cash:") { return strings.asset("currencyCash", String(key.dropFirst(5))) }
     switch group {
-    case "instrument": return catalog.instrumentName(key) ?? strings.asset("unknownInstrument")
+    case "instrument": return catalog.displayName(forInstrument: key) ?? strings.asset("unknownInstrument")
     case "account": return catalog.accountName(key) ?? strings.asset("unknownAccount")
     case "asset_class": return strings.assetClass(key)
     default: return label

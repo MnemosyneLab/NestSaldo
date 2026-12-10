@@ -474,22 +474,23 @@ func FromValuationComponents(values []domain.ValuationComponent) []ValuationComp
 
 // MissingInputDTO mirrors domain.MissingInputView.
 type MissingInputDTO struct {
-	Kind                string  `json:"kind"`
-	AccountID           string  `json:"accountId"`
-	AccountName         string  `json:"accountName,omitempty"`
-	InstrumentID        *string `json:"instrumentId,omitempty"`
-	InstrumentName      string  `json:"instrumentName,omitempty"`
-	InstrumentShortName string  `json:"instrumentShortName,omitempty"`
-	InstrumentSymbol    string  `json:"instrumentSymbol,omitempty"`
-	QuoteSource         string  `json:"quoteSource,omitempty"`
-	BaseCurrency        string  `json:"baseCurrency,omitempty"`
-	QuoteCurrency       string  `json:"quoteCurrency,omitempty"`
+	InstrumentProviderSymbol string  `json:"instrumentProviderSymbol,omitempty"`
+	Kind                     string  `json:"kind"`
+	AccountID                string  `json:"accountId"`
+	AccountName              string  `json:"accountName,omitempty"`
+	InstrumentID             *string `json:"instrumentId,omitempty"`
+	InstrumentName           string  `json:"instrumentName,omitempty"`
+	InstrumentShortName      string  `json:"instrumentShortName,omitempty"`
+	InstrumentSymbol         string  `json:"instrumentSymbol,omitempty"`
+	QuoteSource              string  `json:"quoteSource,omitempty"`
+	BaseCurrency             string  `json:"baseCurrency,omitempty"`
+	QuoteCurrency            string  `json:"quoteCurrency,omitempty"`
 }
 
 func FromMissingInput(value domain.MissingInputView) MissingInputDTO {
 	dto := MissingInputDTO{
 		Kind: string(value.Kind), AccountID: value.AccountID.String(), AccountName: value.AccountName,
-		InstrumentName: value.InstrumentName, InstrumentShortName: value.InstrumentShortName, InstrumentSymbol: value.InstrumentSymbol, QuoteSource: string(value.QuoteSource),
+		InstrumentName: value.InstrumentName, InstrumentShortName: value.InstrumentShortName, InstrumentSymbol: value.InstrumentSymbol, InstrumentProviderSymbol: value.InstrumentProviderSymbol, QuoteSource: string(value.QuoteSource),
 		BaseCurrency: value.BaseCurrency.String(), QuoteCurrency: value.QuoteCurrency.String(),
 	}
 	if value.InstrumentID != nil {

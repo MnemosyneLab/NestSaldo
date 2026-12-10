@@ -213,7 +213,8 @@ final class LocalizationTests: XCTestCase {
                 {"account":{"id":"a3","name":"Savings","accountType":"brokerage","balanceSheetRole":"asset","trackingMode":"holdings","defaultCurrency":"USD","iconKey":"broker","includeInNetWorth":true},"displayIconKey":"broker","ownership":[],"institutionName":"Broker A","groupName":null}
               ],
               "instruments": [
-                {"id":"i1","name":"朝朝盈2号 · 朝朝盈2号 (整体估值) · CNY","fullName":"朝朝盈2号 (整体估值)","shortName":"朝朝盈2号","symbol":null,"quoteCurrency":"CNY"}
+                {"id":"i1","searchLabel":"朝朝盈2号 · 000001 · 朝朝盈2号 (整体估值) · CNY","fullName":"朝朝盈2号 (整体估值)","shortName":"朝朝盈2号","symbol":"000001","quoteCurrency":"CNY"},
+                {"id":"i2","searchLabel":"朝朝盈2号 · 000002 · 朝朝盈2号 (分份额) · CNY","fullName":"朝朝盈2号 (分份额)","shortName":"朝朝盈2号","symbol":"000002","quoteCurrency":"CNY"}
               ],
               "currencies":["CNY"],"activityKinds":[],"commandKinds":[],"moneyInReasons":[],"moneyOutReasons":[],"valueUpdateReasons":[],
               "baseCurrency":"CNY","timezone":"Asia/Shanghai","historyStartDate":"2026-01-01","today":"2026-12-09"
@@ -223,10 +224,44 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(context.disambiguatedAccount("a1", fallback: "—"), "招行储蓄 · Walt")
         XCTAssertEqual(context.disambiguatedAccount("a2", fallback: "—"), "Savings · Bank B")
         XCTAssertEqual(context.disambiguatedAccount("a3", fallback: "—"), "Savings · Broker A")
-        XCTAssertEqual(context.instruments?.first?.preferredName, "朝朝盈2号")
+        let options = LedgerFormContext.Instrument.searchOptions(context.instruments ?? [], fallback: "—")
+        XCTAssertEqual(options.map(\.title), ["朝朝盈2号", "朝朝盈2号"])
+        XCTAssertEqual(options.map(\.detail), ["000001 · 朝朝盈2号 (整体估值)", "000002 · 朝朝盈2号 (分份额)"])
+        let locale = Locale(identifier: "zh-CN")
+        XCTAssertEqual(EntitySearchOption.matches("整体估值", in: options, locale: locale).map(\.id), ["i1"])
+        XCTAssertEqual(EntitySearchOption.matches("000002", in: options, locale: locale).map(\.id), ["i2"])
+    }
 
-        let option = EntitySearchOption(id: "i1", title: "朝朝盈2号", detail: "CNY", searchTerms: ["朝朝盈2号 (整体估值)"])
-        XCTAssertEqual(EntitySearchOption.matches("整体估值", in: [option], locale: Locale(identifier: "zh-CN")).map(\.id), ["i1"])
+    func testAnalysisInstrumentDisplayNamesAndSearch() throws {
+        let json = """
+            {
+              "timezone":"UTC","originDate":"2026-12-01","today":"2026-12-10","lastClosedDate":"2026-12-09",
+              "baseCurrency":"USD","maxDays":90,"scopeKinds":["instrument"],"accounts":[],"members":[],
+              "currencies":["USD"],"assetClasses":["etf"],
+              "instruments":[
+                {"id":"a","shortName":"World","fullName":"World Fund A","symbol":"001","currency":"USD"},
+                {"id":"b","shortName":"World","fullName":"World Fund B","symbol":"002","currency":"USD"},
+                {"id":"c","shortName":"Global","fullName":"Global Equity ETF","symbol":"GLB","providerSymbol":"GLB.EX"},
+                {"id":"d","shortName":" ","fullName":"Long Fund","symbol":"LONG"},
+                {"id":"e","symbol":"TRD","providerSymbol":"TRD.EX"},
+                {"id":"f","providerSymbol":"PX.EX"},
+                {"id":"g","name":"Legacy full name"}
+              ]
+            }
+            """
+        let catalog = try JSONDecoder().decode(AssetChangesContext.self, from: Data(json.utf8))
+        let options = AssetChangesContext.Option.instrumentSearchOptions(catalog.instruments, fallback: "—", archivedLabel: "Archived")
+        let titles = ["World", "World", "Global", "Long Fund", "TRD", "PX.EX", "Legacy full name"]
+        XCTAssertEqual(catalog.instruments.compactMap { catalog.displayName(forInstrument: $0.id) }, titles)
+        XCTAssertEqual(options.map(\.title), titles)
+        XCTAssertEqual(options.prefix(3).map(\.detail), ["001 · USD · World Fund A", "002 · USD · World Fund B", "GLB"])
+        XCTAssertTrue(options[4].detail.isEmpty)
+        XCTAssertTrue(options[5].detail.isEmpty)
+
+        let locale = Locale(identifier: "en-US")
+        XCTAssertEqual(EntitySearchOption.matches("Global Equity ETF", in: options, locale: locale).map(\.id), ["c"])
+        XCTAssertEqual(EntitySearchOption.matches("GLB.EX", in: options, locale: locale).map(\.id), ["c"])
+        XCTAssertEqual(EntitySearchOption.matches("002", in: options, locale: locale).map(\.id), ["b"])
     }
 
     func testAccountHistoryRowMappingForNonHoldingsAndCreditCard() throws {
@@ -266,5 +301,37 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(edges.count, 2)
         XCTAssertTrue(edges[0].provisional)
         XCTAssertTrue(edges[1].provisional)
+    }
+
+    @MainActor
+    func testCanonicalEntityPickerArtworkCoversAllEntityKinds() throws {
+        let decoder = JSONDecoder()
+        let customInstrument = try decoder.decode(LedgerFormContext.Instrument.self, from: Data("""
+            {"id":"i-btc","fullName":"Bitcoin","type":"crypto","quoteCurrency":"USD","iconKey":"crypto-logo:btc","usesTypeIcon":false}
+            """.utf8))
+        guard case .brand = DirectoryIcons.instrumentArtwork(customInstrument) else {
+            return XCTFail("Custom instrument icon should resolve to its brand artwork")
+        }
+        let defaultInstrument = try decoder.decode(LedgerFormContext.Instrument.self, from: Data("""
+            {"id":"i-stock","fullName":"Synthetic Equity","type":"stock","quoteCurrency":"USD","iconKey":"stock","usesTypeIcon":true}
+            """.utf8))
+        guard case .catalogArtwork("AssetType-stock") = DirectoryIcons.instrumentArtwork(defaultInstrument) else {
+            return XCTFail("Default instrument icon should resolve to its asset type artwork")
+        }
+        let analysisMember = try decoder.decode(AssetChangesContext.Option.self, from: Data("""
+            {"id":"m1","name":"Alex","displayIconKey":"member-avatar-01"}
+            """.utf8))
+        guard case .memberAvatar("MemberAvatar01") = DirectoryIcons.analysisMemberArtwork(analysisMember) else {
+            return XCTFail("Analysis member choice should resolve its member avatar")
+        }
+        let analysisAccount = try decoder.decode(AssetChangesContext.Option.self, from: Data("""
+            {"id":"a1","name":"Main Bank","type":"bank_account","displayIconKey":"bank","usesTypeIcon":true}
+            """.utf8))
+        guard case .catalogArtwork("AccountType-bank_account") = DirectoryIcons.analysisAccountArtwork(analysisAccount) else {
+            return XCTFail("Analysis account choice should resolve its account type artwork")
+        }
+        XCTAssertNotNil(DirectoryIcons.assetClassMenuImage("stock", appearance: .light))
+        XCTAssertNotNil(DirectoryIcons.activityKindMenuImage("buy", appearance: .light))
+        XCTAssertNotNil(DirectoryIcons.institutionTypeMenuImage("bank", appearance: .light))
     }
 }

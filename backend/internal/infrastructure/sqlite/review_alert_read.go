@@ -259,8 +259,21 @@ func reviewAlertOrderLess(aStatus string, aPriority int, aID string, bStatus str
 	return aID < bID
 }
 
+func reviewInstrumentMatchesQuery(query string, searchTerms []string) bool {
+	if query == "" {
+		return true
+	}
+	query = strings.ToLower(query)
+	for _, term := range searchTerms {
+		if strings.Contains(strings.ToLower(term), query) {
+			return true
+		}
+	}
+	return false
+}
+
 func reviewAlertMatchesFilter(group domain.ReviewAlertGroup, filter domain.ReviewAlertFilter) bool {
-	if filter.InstrumentType != "" && string(group.InstrumentType) != filter.InstrumentType || filter.Query != "" && !strings.Contains(strings.ToLower(group.DisplayName), strings.ToLower(filter.Query)) {
+	if filter.InstrumentType != "" && string(group.InstrumentType) != filter.InstrumentType || !reviewInstrumentMatchesQuery(filter.Query, group.SearchTerms) {
 		return false
 	}
 	if filter.Status == "all" {
@@ -316,7 +329,7 @@ func reviewSuppressionsInTx(ctx context.Context, tx *sql.Tx, householdID domain.
 
 func reviewAlertGroupsForIDs(ctx context.Context, tx *sql.Tx, householdID domain.HouseholdID, ids []string, suppressions map[domain.InstrumentID][]domain.ReviewSuppression, masterEnabled bool, now time.Time) (map[string]domain.ReviewAlertGroup, error) {
 	placeholders, args := sqlInArgs(ids)
-	query := `SELECT i.id,i.name,i.instrument_type,i.quote_currency,r.id,r.name,r.severity,r.enabled,v.canonical_spec_json,e.id,e.revision,e.triggered_on,e.first_hit_on,e.first_detected_at,e.acknowledged_at,s.latest_closed_on,s.policy_state,s.window_start,s.window_end,s.hit_count,s.false_count,s.unknown_count,s.consecutive_count,e.evidence_json,d.amount_exact,d.cost_exact FROM investment_review_evaluation_state s JOIN investment_review_rules r ON r.id=s.rule_id JOIN investment_review_rule_versions v ON v.rule_id=r.id AND v.condition_version=r.current_condition_version JOIN investment_review_episodes e ON e.id=s.episode_id JOIN instruments i ON i.id=s.instrument_id LEFT JOIN investment_review_daily_inputs d ON d.household_id=r.household_id AND d.instrument_id=i.id AND d.timezone_version=(SELECT timezone_version FROM investment_review_daily_results dr WHERE dr.rule_id=r.id AND dr.condition_version=r.current_condition_version AND dr.instrument_id=i.id AND dr.on_date=s.latest_closed_on LIMIT 1) AND d.on_date=s.latest_closed_on AND d.input_policy='rule:'||r.id||'/v:'||r.current_condition_version WHERE r.household_id=? AND i.id IN (` + placeholders + `) AND e.resolved_at IS NULL ORDER BY i.id,r.id`
+	query := `SELECT i.id,i.name,i.short_name,i.symbol,i.provider_symbol,i.instrument_type,i.quote_currency,r.id,r.name,r.severity,r.enabled,v.canonical_spec_json,e.id,e.revision,e.triggered_on,e.first_hit_on,e.first_detected_at,e.acknowledged_at,s.latest_closed_on,s.policy_state,s.window_start,s.window_end,s.hit_count,s.false_count,s.unknown_count,s.consecutive_count,e.evidence_json,d.amount_exact,d.cost_exact FROM investment_review_evaluation_state s JOIN investment_review_rules r ON r.id=s.rule_id JOIN investment_review_rule_versions v ON v.rule_id=r.id AND v.condition_version=r.current_condition_version JOIN investment_review_episodes e ON e.id=s.episode_id JOIN instruments i ON i.id=s.instrument_id LEFT JOIN investment_review_daily_inputs d ON d.household_id=r.household_id AND d.instrument_id=i.id AND d.timezone_version=(SELECT timezone_version FROM investment_review_daily_results dr WHERE dr.rule_id=r.id AND dr.condition_version=r.current_condition_version AND dr.instrument_id=i.id AND dr.on_date=s.latest_closed_on LIMIT 1) AND d.on_date=s.latest_closed_on AND d.input_policy='rule:'||r.id||'/v:'||r.current_condition_version WHERE r.household_id=? AND i.id IN (` + placeholders + `) AND e.resolved_at IS NULL ORDER BY i.id,r.id`
 	// The input policy is rule+condition scoped; use the evaluation state's
 	// timezone and closed date so a later rule edit cannot leak an old input.
 	parameters := append([]any{householdID.String()}, args...)
@@ -327,10 +340,10 @@ func reviewAlertGroupsForIDs(ctx context.Context, tx *sql.Tx, householdID domain
 	defer rows.Close()
 	groups := make(map[string]domain.ReviewAlertGroup, len(ids))
 	for rows.Next() {
-		var id, name, kind, currency, ruleID, ruleName, severity, specJSON, episodeID, triggered, firstHit, detected, latest, state, windowStart, windowEnd, evidenceJSON string
+		var id, fullName, shortName, kind, currency, ruleID, ruleName, severity, specJSON, episodeID, triggered, firstHit, detected, latest, state, windowStart, windowEnd, evidenceJSON string
 		var ruleEnabled, episodeRevision, hits, falseDays, unknownDays, streak int
-		var acknowledged, amount, cost sql.NullString
-		if err := rows.Scan(&id, &name, &kind, &currency, &ruleID, &ruleName, &severity, &ruleEnabled, &specJSON, &episodeID, &episodeRevision, &triggered, &firstHit, &detected, &acknowledged, &latest, &state, &windowStart, &windowEnd, &hits, &falseDays, &unknownDays, &streak, &evidenceJSON, &amount, &cost); err != nil {
+		var symbol, providerSymbol, acknowledged, amount, cost sql.NullString
+		if err := rows.Scan(&id, &fullName, &shortName, &symbol, &providerSymbol, &kind, &currency, &ruleID, &ruleName, &severity, &ruleEnabled, &specJSON, &episodeID, &episodeRevision, &triggered, &firstHit, &detected, &acknowledged, &latest, &state, &windowStart, &windowEnd, &hits, &falseDays, &unknownDays, &streak, &evidenceJSON, &amount, &cost); err != nil {
 			return nil, err
 		}
 		instrumentID, err := domain.ParseInstrumentID(id)
@@ -421,7 +434,7 @@ func reviewAlertGroupsForIDs(ctx context.Context, tx *sql.Tx, householdID domain
 		}
 		group, exists := groups[id]
 		if !exists {
-			group = domain.ReviewAlertGroup{InstrumentID: instrumentID, DisplayName: name, InstrumentType: domain.InstrumentType(kind), Currency: domain.CurrencyCode(currency), Rules: []domain.ReviewAlertRule{}}
+			group = domain.ReviewAlertGroup{InstrumentID: instrumentID, DisplayName: domain.InstrumentDisplayName(shortName, fullName, symbol.String, providerSymbol.String), SearchTerms: []string{fullName, shortName, symbol.String, providerSymbol.String}, InstrumentType: domain.InstrumentType(kind), Currency: domain.CurrencyCode(currency), Rules: []domain.ReviewAlertRule{}}
 		}
 		group.Rules = append(group.Rules, entry)
 		groups[id] = group

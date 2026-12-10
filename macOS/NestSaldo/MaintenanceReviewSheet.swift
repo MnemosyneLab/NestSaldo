@@ -296,7 +296,7 @@ private struct MarketWorkList: View {
 
     private func targetName(_ key: String) -> String {
         if let match = items.first(where: { $0.targetKey == key })?.label, !match.isEmpty { return match }
-        if let instrument = catalog?.instruments.first(where: { "instrument:" + $0.id == key }) { return instrument.name }
+        if let instrument = catalog?.instruments.first(where: { "instrument:" + $0.id == key }) { return instrument.displayName }
         if let pair = catalog?.fxPairs.first(where: {
             let code = $0.currencyA + ":" + $0.currencyB
             let slash = $0.currencyA + "/" + $0.currencyB

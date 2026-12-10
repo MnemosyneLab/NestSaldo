@@ -4,6 +4,7 @@ package domain
 // outcome for both open and resolved daily-rule episodes. It does not
 // reinterpret old evidence with the rule's current condition version.
 type ReviewEpisodeHistoryItem struct {
+	DisplayName            string          `json:"displayName"`
 	EpisodeID              ReviewEpisodeID `json:"episodeId"`
 	RuleID                 ReviewRuleID    `json:"ruleId"`
 	RuleName               string          `json:"ruleName"`

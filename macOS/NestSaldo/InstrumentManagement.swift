@@ -317,10 +317,9 @@ struct InstrumentEditor: View {
                     CurrencyCodeLabel(code: input.quoteCurrency, locale: strings.locale)
                         .help(strings.investment("instrument.currencyFixed"))
                 } else {
-                    EntitySearchPicker(title: strings.ledger("entry.currency"), options: options.currencies.map {
-                        EntitySearchOption.currency($0, locale: strings.locale)
-                    }, selection: Binding(get: { input.quoteCurrency }, set: { if let value = $0 { input.quoteCurrency = value } }),
-                       strings: strings, accessibilityID: "investment-instrument-currency")
+                    EntitySearchPicker.currency(title: strings.ledger("entry.currency"), codes: options.currencies,
+                                                selection: $input.quoteCurrency, strings: strings,
+                                                accessibilityID: "investment-instrument-currency", allowsClearing: true)
                 }
             }
             FormPickerRow(title: strings.investment("quoteSource"), selection: $input.quoteSource,
@@ -400,7 +399,7 @@ struct InstrumentClosureSheet: View {
                     issueField: failed ? "error" : nil, busy: saving, dismissLocked: saving,
                     preferredWidth: 420, scrollHeight: 280) {
             VStack(alignment: .leading, spacing: 12) {
-                Text(instrument.name).font(.headline)
+                Text(instrument.displayName).font(.headline)
                 Text(strings.investment("instrument.closureHint", zone))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

@@ -67,8 +67,10 @@ func populateAssetChanges(ctx context.Context, app *application.Service, now tim
 	if err != nil {
 		return nil, err
 	}
+	shortName := "Synthetic equity"
 	stock, err := app.CreateInstrument(ctx, application.InstrumentInput{
-		Name: "Synthetic USD equity", Type: "stock", QuoteCurrency: "USD", QuoteSource: "manual",
+		Name: "Synthetic USD equity", ShortName: &shortName, Symbol: "SYNUSD",
+		Type: "stock", QuoteCurrency: "USD", QuoteSource: "manual",
 	})
 	if err != nil {
 		return nil, err

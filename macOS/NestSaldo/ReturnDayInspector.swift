@@ -111,7 +111,7 @@ struct ReturnDayInspector: View {
             Text(strings.performance("contributors")).font(.headline).accessibilityAddTraits(.isHeader)
             AlternatingRows(contributors) { value in
                 let fallback = value.key == "cash" ? strings.asset("cash") : value.label
-                let label = catalog.instrumentName(value.key) ?? catalog.accountName(value.key) ?? fallback
+                let label = catalog.displayName(forInstrument: value.key) ?? catalog.accountName(value.key) ?? fallback
                 DetailFactRow(label: label) { strings.signedChangeAmount(value.amount).monospacedDigit() }
             }
         }

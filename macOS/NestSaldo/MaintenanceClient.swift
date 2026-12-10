@@ -70,6 +70,10 @@ struct MarketInstrument: Decodable, Identifiable, Sendable {
     let iconKey: String
     let usesTypeIcon: Bool?
     let currentQuote: MarketQuote?
+
+    var displayName: String {
+        instrumentDisplayName(shortName: shortName, fullName: name, symbol: symbol, providerSymbol: providerSymbol) ?? name
+    }
 }
 
 struct MarketFXPair: Decodable, Identifiable, Sendable {

@@ -6,14 +6,20 @@ struct ChartDataColumn {
     let title: String
     let value: (String) -> String?
     let financial: Bool
+    let sortValue: ((String) -> LedgerDataSortValue?)?
 
-    init(title: String, values: [String: String], financial: Bool = false) {
-        self.init(title: title, financial: financial) { values[$0] }
+    init(title: String, values: [String: String], financial: Bool = false,
+         sortValues: [String: LedgerDataSortValue]? = nil) {
+        self.init(title: title, financial: financial,
+                  sortValue: sortValues.map { map in { map[$0] } }) { values[$0] }
     }
 
-    init(title: String, financial: Bool, value: @escaping (String) -> String?) {
+    init(title: String, financial: Bool,
+         sortValue: ((String) -> LedgerDataSortValue?)? = nil,
+         value: @escaping (String) -> String?) {
         self.title = title
         self.financial = financial
+        self.sortValue = sortValue
         self.value = value
     }
 }
@@ -94,15 +100,29 @@ struct ChartPanel<Rows: RandomAccessCollection, Plot: View>: View where Rows.Ele
                 }
                 plot(selection)
                 if !rows.isEmpty {
+                    let expanded = suppliedDisclosure ?? $showsData
+                    let rowArray = Array(rows)
                     Divider().opacity(0.6)
-                    DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: suppliedDisclosure ?? $showsData) {
-                        if (suppliedDisclosure ?? $showsData).wrappedValue {
-                            FinancialChartDataTable(rows: Array(rows), strings: strings, suppliedSelection: selection,
+                    ChartDataDisclosure(isExpanded: expanded, accessibilityID: "chart-data-toggle") {
+                        Text(strings.catalog("catalog.charts.data"))
+                    } accessory: {
+                        ChartCopyButton(title: strings.catalog("catalog.charts.copyData")) {
+                            guard canCopyData() else { return false }
+                            let tsv = FinancialChartDataTable.tsv(rows: rowArray, strings: strings,
+                                                                  selectedID: selection.wrappedValue,
+                                                                  rowLabel: rowLabel, itemHeading: itemHeading,
+                                                                  amountHeading: amountHeading, dataColumns: dataColumns)
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(tsv, forType: .string)
+                            return true
+                        }
+                    } content: {
+                        if expanded.wrappedValue {
+                            FinancialChartDataTable(rows: rowArray, strings: strings, suppliedSelection: selection,
                                                     rowLabel: rowLabel, itemHeading: itemHeading, amountHeading: amountHeading,
-                                                    dataColumns: dataColumns, canCopyData: canCopyData)
+                                                    dataColumns: dataColumns, canCopyData: canCopyData, showsCopyButton: false)
                         }
                     }
-                    .disclosureIdentifier("chart-data-toggle")
                 }
             }
         }
@@ -126,35 +146,214 @@ struct FinancialChartDataTable: View {
     var colorBySign: (FinancialChartRow) -> Bool = { _ in false }
     var amountStyle: (FinancialChartRow) -> MoneyText.Style = { _ in .full }
     var canCopyData: () -> Bool = { true }
+    var showsCopyButton = true
     @State private var selectedID: String?
 
     private var selection: Binding<String?> { suppliedSelection ?? $selectedID }
 
-    var body: some View {
+    static func tsv(rows: [FinancialChartRow], strings: AppLocalization, selectedID: String? = nil,
+                    rowLabel: @escaping (FinancialChartRow) -> String = { $0.label },
+                    itemHeading: String? = nil, amountHeading: String? = nil,
+                    dataColumns: [ChartDataColumn] = []) -> String {
+        let descriptors = columnDescriptors(rows: rows, strings: strings, rowLabel: rowLabel,
+                                            itemHeading: itemHeading, amountHeading: amountHeading,
+                                            dataColumns: dataColumns, colorBySign: { _ in false },
+                                            amountStyle: { _ in .full })
+        let copied = ChartDataExport.selectedOrAll(rows, selectedID: selectedID)
+        let matrix = [descriptors.map(\.title)] + copied.map { row in descriptors.map { $0.export(row) } }
+        return ChartDataExport.tabSeparated(matrix)
+    }
+
+    private static func columnDescriptors(
+        rows: [FinancialChartRow],
+        strings: AppLocalization,
+        rowLabel: @escaping (FinancialChartRow) -> String,
+        itemHeading: String?,
+        amountHeading: String?,
+        dataColumns: [ChartDataColumn],
+        colorBySign: @escaping (FinancialChartRow) -> Bool,
+        amountStyle: @escaping (FinancialChartRow) -> MoneyText.Style
+    ) -> [ChartColumnDescriptor<FinancialChartRow>] {
         let item = itemHeading ?? strings.catalog("catalog.charts.item")
         let value = amountHeading ?? strings.catalog("catalog.charts.value")
         let quality = strings.catalog("catalog.charts.quality")
-        let label = ChartColumnDescriptor<FinancialChartRow>(.init(item, text: rowLabel))
+        let label = ChartColumnDescriptor<FinancialChartRow>(
+            .init(item, text: rowLabel, sortValue: { row in
+                Self.isISOChronologicalKey(row.id) ? .key(row.id) : .text(rowLabel(row))
+            })
+        )
         let measure = ChartColumnDescriptor<FinancialChartRow>(
             .init(value, numeric: true, financial: true, identifierPrefix: "chart-value-", cell: { row in
                 .init(row.hoverValue(strings, style: amountStyle(row)), help: row.exactDisplayValue,
-                      tone: colorBySign(row) ? MoneyText.changeTone(for: row.percentage ?? row.amount?.amount) : nil)
+                      tone: colorBySign(row) ? MoneyText.changeTone(for: row.percentage ?? row.amount?.amount) : nil,
+                      rawSortValue: .decimal(row.percentage ?? row.amount?.amount))
             }), export: { $0.exactDisplayValue ?? $0.hoverValue(strings) })
         let showsQuality = rows.contains { $0.state != .verified }
-        let columns = [label, measure] + dataColumns.map { column in
-            .init(.init(column.title, numeric: true, financial: column.financial, wideOnly: true, text: {
-                column.value($0.id) ?? strings.text(.notAvailableMark)
+        return [label, measure] + dataColumns.map { column in
+            .init(.init(column.title, numeric: true, financial: column.financial, wideOnly: true, cell: { row in
+                let display = column.value(row.id) ?? strings.text(.notAvailableMark)
+                if let sortValue = column.sortValue {
+                    return .init(display, rawSortValue: sortValue(row.id))
+                }
+                return .init(display)
             }), export: { column.value($0.id) ?? "" })
         } + (showsQuality ? [.init(.init(quality, text: { $0.qualityText(strings) }))] : [])
+    }
 
-        LedgerDataTable(rows: rows, columns: columns.map(\.tableColumn), selection: selection,
-                        accessibilityID: "chart-data-table", rowIdentifier: { "chart-row-" + $0.id },
-                        compactColumns: .init(title: label.tableColumn, value: measure.tableColumn,
-                                              detailsTitle: strings.catalog("catalog.viewDetails")))
-            .chartDataCopy(strings, canCopy: canCopyData) {
+    private static func isISOChronologicalKey(_ id: String) -> Bool {
+        let bytes = Array(id.utf8)
+        let isDigit: (UInt8) -> Bool = { $0 >= 48 && $0 <= 57 }
+        let dash: UInt8 = 45
+        if bytes.count == 7 {
+            return bytes[0...3].allSatisfy(isDigit) && bytes[4] == dash && bytes[5...6].allSatisfy(isDigit)
+        }
+        if bytes.count == 10 {
+            return bytes[0...3].allSatisfy(isDigit) && bytes[4] == dash
+                && bytes[5...6].allSatisfy(isDigit) && bytes[7] == dash && bytes[8...9].allSatisfy(isDigit)
+        }
+        return false
+    }
+
+    var body: some View {
+        let columns = Self.columnDescriptors(rows: rows, strings: strings, rowLabel: rowLabel,
+                                             itemHeading: itemHeading, amountHeading: amountHeading,
+                                             dataColumns: dataColumns, colorBySign: colorBySign,
+                                             amountStyle: amountStyle)
+        let table = LedgerDataTable(
+            rows: rows,
+            columns: columns.map(\.tableColumn),
+            selection: selection,
+            accessibilityID: "chart-data-table",
+            rowIdentifier: { "chart-row-" + $0.id },
+            compactColumns: .init(title: columns[0].tableColumn, value: columns[1].tableColumn,
+                                  detailsTitle: strings.catalog("catalog.viewDetails"))
+        )
+        if showsCopyButton {
+            table.chartDataCopy(strings, canCopy: canCopyData) {
                 let copied = ChartDataExport.selectedOrAll(rows, selectedID: selection.wrappedValue)
                 return [columns.map(\.title)] + copied.map { row in columns.map { $0.export(row) } }
             }
+        } else {
+            table
+        }
+    }
+}
+
+/// Disclosure section for chart data tables with an inline trailing accessory (such as Copy Data).
+struct ChartDataDisclosure<Label: View, Accessory: View, Content: View>: View {
+    @Binding var isExpanded: Bool
+    var accessibilityID = ""
+    @ViewBuilder var label: () -> Label
+    @ViewBuilder var accessory: () -> Accessory
+    @ViewBuilder var content: () -> Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                FullWidthDisclosureHeader(isExpanded: $isExpanded, accessibilityID: accessibilityID) {
+                    label()
+                }
+                if isExpanded {
+                    accessory()
+                        .fixedSize()
+                        .transition(.opacity)
+                }
+            }
+            if isExpanded {
+                VStack(alignment: .leading, spacing: 8) {
+                    content()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .disclosureGroupStyle(FullWidthDisclosureStyle())
+                .transition(reduceMotion ? .identity : .opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isExpanded)
+    }
+}
+
+/// Sleek utility copy button with brief checkmark confirmation feedback.
+struct ChartCopyButton: View {
+    let title: String
+    var accessibilityID = "chart-copy-data"
+    var action: () -> Bool
+
+    init(title: String, accessibilityID: String = "chart-copy-data", action: @escaping () -> Bool) {
+        self.title = title
+        self.accessibilityID = accessibilityID
+        self.action = action
+    }
+
+    init(strings: AppLocalization, accessibilityID: String = "chart-copy-data",
+         canCopy: @escaping () -> Bool = { true }, rows: @escaping () -> [[String]]) {
+        self.init(title: strings.catalog("catalog.charts.copyData"), accessibilityID: accessibilityID) {
+            guard canCopy() else { return false }
+            let text = ChartDataExport.tabSeparated(rows())
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            return true
+        }
+    }
+
+    init(strings: AppLocalization, accessibilityID: String = "chart-copy-data",
+         canCopy: @escaping () -> Bool = { true }, tsv: @escaping () -> String) {
+        self.init(title: strings.catalog("catalog.charts.copyData"), accessibilityID: accessibilityID) {
+            guard canCopy() else { return false }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(tsv(), forType: .string)
+            return true
+        }
+    }
+
+    @State private var copied = false
+    @State private var resetTask: Task<Void, Never>?
+    @State private var hovering = false
+    @Environment(\.themePalette) private var palette
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        Button {
+            guard action() else { return }
+            copied = true
+            resetTask?.cancel()
+            resetTask = Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                guard !Task.isCancelled else { return }
+                copied = false
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: copied ? "checkmark" : "document.on.document")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(copied ? palette.textTone(.success) : .secondary)
+                    .contentTransition(.symbolEffect(.replace))
+                Text(title)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(copied ? palette.textTone(.success) : .primary)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4.5)
+            .background(hovering ? palette.rowHover : palette.insetSurface, in: shape)
+            .overlay {
+                shape.strokeBorder(
+                    copied ? palette.pillBorder(.success)
+                        : Color.primary.opacity(palette.increasedContrast ? 0.45 : (scheme == .dark ? 0.13 : 0.09)),
+                    lineWidth: palette.increasedContrast ? 1 : 0.5
+                )
+            }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovering)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: copied)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier(accessibilityID)
+        .onDisappear { resetTask?.cancel() }
     }
 }
 
@@ -187,16 +386,13 @@ extension View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Spacer(minLength: 0)
-                Button {
-                    guard canCopy() else { return }
+                ChartCopyButton(title: strings.catalog("catalog.charts.copyData")) {
+                    guard canCopy() else { return false }
                     let text = ChartDataExport.tabSeparated(rows())
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(text, forType: .string)
-                } label: {
-                    Label(strings.catalog("catalog.charts.copyData"), systemImage: "document.on.document")
+                    return true
                 }
-                .controlSize(.small)
-                .accessibilityIdentifier("chart-copy-data")
             }
             self
         }

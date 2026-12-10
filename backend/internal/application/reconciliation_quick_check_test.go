@@ -69,7 +69,7 @@ func TestReconciliationWorkbenchQuickChecksMatchingTermDeposits(t *testing.T) {
 	now := time.Date(2026, 9, 20, 16, 0, 0, 0, time.UTC)
 	s, ctx := newProductTestServiceTZ(t, now, "Asia/Tokyo")
 	accountID := seedHoldingsCash(t, s, ctx, "10000")
-	open := func(name, maturity string) domain.ProductContractID {
+	open := func(name, shortName, maturity string) domain.ProductContractID {
 		t.Helper()
 		policy := depositPolicy()
 		policy.UnlockOn = &maturity
@@ -77,7 +77,7 @@ func TestReconciliationWorkbenchQuickChecksMatchingTermDeposits(t *testing.T) {
 			AccountID: accountID.String(), Currency: "USD", Principal: "1000",
 			TotalCostBasis: "1000", CurrentValue: "1000", CashExcludesProduct: true,
 			EffectiveAt: now.Format(time.RFC3339),
-			Terms: ProductTermsInput{Kind: "term_deposit", Name: name, StartOn: "2026-08-01",
+			Terms: ProductTermsInput{Kind: "term_deposit", Name: name, ShortName: &shortName, StartOn: "2026-08-01",
 				MaturityOn: &maturity, InterestMode: "none"},
 			Policy: policy,
 		}}
@@ -91,9 +91,9 @@ func TestReconciliationWorkbenchQuickChecksMatchingTermDeposits(t *testing.T) {
 		}
 		return receipt.ProductIDs[0]
 	}
-	first := open("Synthetic fixed deposit A", "2026-12-20")
-	second := open("Synthetic fixed deposit B", "2026-12-21")
-	due := open("Synthetic due deposit", "2026-09-21")
+	first := open("Synthetic fixed deposit A", "Deposit A", "2026-12-20")
+	second := open("Synthetic fixed deposit B", "", "2026-12-21")
+	due := open("Synthetic due deposit", "", "2026-09-21")
 	before, err := s.ListActivities(ctx, 100)
 	if err != nil {
 		t.Fatal(err)
@@ -102,6 +102,11 @@ func TestReconciliationWorkbenchQuickChecksMatchingTermDeposits(t *testing.T) {
 	workbench, err := s.ReconciliationWorkbench(ctx, started.ID)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, item := range workbench.Accounts[0].Items {
+		if item.ProductID == first.String() && (item.Label != "Deposit A" || workbench.InstrumentDisplayNames[item.InstrumentID] != "Deposit A") {
+			t.Fatalf("expected the product's short name: %+v", item)
+		}
 	}
 	eligible := workbench.QuickProductItemIDs
 	if workbench.LedgerDate != "2026-09-21" || len(eligible) != 2 ||
@@ -166,4 +171,29 @@ func TestReconciliationWorkbenchQuickChecksMatchingTermDeposits(t *testing.T) {
 		}
 	}
 	assertCash(t, s, ctx, accountID, "10000")
+
+	product, err := s.Product(ctx, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const renamed = "My deposit"
+	input := UpdateProductTermsInput{
+		ProductID: first, ExpectedRevision: product.Contract.Revision,
+		Terms: ProductTermsInput{Kind: string(product.Contract.Kind), Name: product.Contract.Name, ShortName: strPtr(renamed),
+			StartOn: product.Contract.StartOn, MaturityOn: product.Contract.MaturityOn, InterestMode: string(product.Contract.InterestMode)},
+		Policy: depositPolicy(),
+	}
+	input.Policy.UnlockOn = product.Contract.MaturityOn
+	if _, err := s.UpdateProductTerms(ctx, input); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := s.ReconciliationWorkbench(ctx, started.ID)
+	if err != nil || updated.InstrumentDisplayNames[product.Contract.InstrumentID.String()] != renamed {
+		t.Fatalf("renamed product missing from the workbench: %+v, %v", updated, err)
+	}
+	for _, item := range updated.Accounts[0].Items {
+		if item.ProductID == first.String() && (item.Label != "Deposit A" || item.Attempts[0].Label != "Deposit A") {
+			t.Fatalf("renaming changed recorded evidence: %+v", item)
+		}
+	}
 }

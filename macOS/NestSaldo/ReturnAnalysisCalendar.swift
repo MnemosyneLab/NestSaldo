@@ -1,163 +1,123 @@
 import SwiftUI
 
-struct ReturnAnalysisCalendar: View {
+struct ReturnCalendarRequest: Equatable {
     let paths: LedgerPaths
     let query: AssetChangesQuery
-    let strings: AppLocalization
-    let context: ReturnAnalysisContext
-    let revision: Int
-    let weekStart: String
-    @Binding var month: String
-    @Binding var yearView: Bool
-    @Binding var selectedDay: String?
-    let analysisRange: WealthHistoryRange?
-    let applyRange: (WealthHistoryRange) -> Void
-    let openDay: (String, AssetChangesQuery) -> Void
+    let cursor, weekStart: String
+    let yearView: Bool
+}
 
-    private struct Request: Equatable {
-        let paths: LedgerPaths
-        let query: AssetChangesQuery
-        let cursor, weekStart: String
-        let yearView: Bool
-    }
-
-    private struct Read: Equatable {
-        let request: Request
+struct ReturnCalendarTask: Equatable {
+    struct Version: Equatable {
         let revision, retry: Int
     }
 
-    private struct CalendarPage {
-        let request: Request
-        let navigation: ReturnAnalysisCalendarBounds
-        let gridQuery: AssetChangesQuery?
-        let grid: ReturnAnalysisCalendarResult?
+    typealias Read<Value> = KeyedRead<ReturnCalendarRequest, Version, Value>
+
+    let request: ReturnCalendarRequest
+    let version: Version
+
+    init(request: ReturnCalendarRequest, revision: Int, retry: Int) {
+        self.request = request
+        version = Version(revision: revision, retry: retry)
     }
 
-    @State private var page: CalendarPage?
-    @State private var failure: Request?
-    @State private var retry = 0
+    func value<Value>(in read: Read<Value>) -> Value? {
+        read.value(for: request, revision: version)
+    }
+
+    func failed<Value>(in read: Read<Value>) -> Bool {
+        read.failed(for: request, revision: version)
+    }
+
+    @MainActor
+    func load<Value>(_ read: Binding<Read<Value>>,
+                     current: () -> Self?, operation: () async throws -> Value) async {
+        guard self == current(), !Task.isCancelled else { return }
+        let ticket = read.wrappedValue.begin(request, revision: version, retainingValue: false)
+        do {
+            let value = try await operation()
+            guard !Task.isCancelled, self == current() else { return }
+            read.wrappedValue.finish(ticket, value: value)
+        } catch {
+            guard !Task.isCancelled, self == current() else { return }
+            read.wrappedValue.fail(ticket, error: error)
+        }
+    }
+
+    func moveTarget(in read: Read<ReturnAnalysisCalendarBounds>, forward: Bool) -> String? {
+        guard let bounds = value(in: read), bounds.cursor == request.cursor,
+              !bounds.firstMonth.isEmpty, !bounds.lastMonth.isEmpty else { return nil }
+        if request.yearView { return forward ? bounds.nextYear : bounds.previousYear }
+        return forward ? bounds.nextMonth : bounds.previousMonth
+    }
+}
+
+struct ReturnCalendarPage {
+    let request: ReturnCalendarRequest
+    let navigation: ReturnAnalysisCalendarBounds
+    let gridQuery: AssetChangesQuery?
+    let grid: ReturnAnalysisCalendarResult?
+
+    static func periodTitle(cursor: String, yearView: Bool, strings: AppLocalization) -> String {
+        guard yearView, let date = ChartCivilDay.date(cursor + "-01") else {
+            return ReturnCalendarGrid.monthLabel(cursor, strings: strings)
+        }
+        return date.formatted(Date.FormatStyle(locale: strings.locale, calendar: ChartCivilDay.calendar,
+                                               timeZone: ChartCivilDay.timeZone).year())
+    }
+}
+
+struct ReturnAnalysisCalendar: View {
+    let page: ReturnCalendarPage?
+    let failed: Bool
+    let strings: AppLocalization
+    let context: ReturnAnalysisContext
+    @Binding var selectedDay: String?
+    let showMonth: (String) -> Void
+    let exitYearView: () -> Void
+    let retry: () -> Void
+    let openDay: (String, AssetChangesQuery) -> Void
+
     @State private var showsData = false
 
-    private var request: Request {
-        Request(paths: paths, query: query, cursor: month.isEmpty ? context.defaultMonth : month,
-                weekStart: weekStart == "sunday" ? "sunday" : "monday", yearView: yearView)
-    }
-
     var body: some View {
-        let request = request
-        let visible = page.flatMap { $0.request == request ? $0 : nil }
         SectionPanel {
-            VStack(alignment: .leading, spacing: 13) {
-                controls(request, navigation: visible?.navigation,
-                         period: visible.flatMap { $0.request.yearView ? $0.navigation.year : $0.navigation.month },
-                         currentRange: analysisRange)
-                if let visible {
-                    calendar(visible)
+            VStack(alignment: .leading, spacing: 12) {
+                if let page {
+                    calendar(page)
                 }
-                if failure == request {
+                if failed {
                     HStack {
                         Label(strings.performance("calendarLoadError"), systemImage: "exclamationmark.circle")
                         Spacer(minLength: 4)
-                        Button(strings.text(.retry)) { retry += 1 }
+                        Button(strings.text(.retry), action: retry)
                     }
                     .font(.callout)
                     .accessibilityIdentifier("return-calendar-error")
-                } else if visible == nil {
+                } else if page == nil {
                     ProgressView(strings.performance("loading"))
-                        .frame(maxWidth: .infinity, minHeight: 140)
+                        .frame(maxWidth: .infinity, minHeight: 160)
                         .accessibilityIdentifier("return-calendar-loading")
                 }
             }
         }
-        .task(id: Read(request: request, revision: revision, retry: retry)) { await load(request) }
         .accessibilityIdentifier("return-calendar")
     }
 
-    private func controls(_ request: Request, navigation: ReturnAnalysisCalendarBounds?,
-                          period: WealthHistoryRange?, currentRange: WealthHistoryRange?) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 10) {
-                paging(request, navigation: navigation, period: period,
-                       currentRange: currentRange)
-                    .fixedSize(horizontal: true, vertical: false)
-                Spacer(minLength: 4)
-                options.fixedSize(horizontal: true, vertical: false)
-            }
-            VStack(alignment: .leading, spacing: 7) {
-                paging(request, navigation: navigation, period: nil, currentRange: currentRange, showAction: false)
-                HStack {
-                    analyzeButton(request, period: period, currentRange: currentRange)
-                    options
-                }
-            }
-        }
-    }
-
-    private var options: some View {
-        GlassSegmentedPicker(title: strings.performance("calendarPeriod"), selection: $yearView,
-                             options: [false, true], accessibilityID: "return-calendar-period") {
-            strings.catalog($0 ? "catalog.calendar.year" : "catalog.calendar.month")
-        }
-    }
-
-    private func paging(_ request: Request, navigation: ReturnAnalysisCalendarBounds?,
-                        period: WealthHistoryRange?, currentRange: WealthHistoryRange?, showAction: Bool = true) -> some View {
-        let previous = navigation.flatMap { moveTarget(request, navigation: $0, forward: false) }
-        let next = navigation.flatMap { moveTarget(request, navigation: $0, forward: true) }
-        return HStack(spacing: 6) {
-            pageButton(target: previous, forward: false)
-            Text(periodTitle(request))
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("return-calendar-title")
-            pageButton(target: next, forward: true)
-            Button(strings.performance("calendarToday")) { showMonth(context.defaultMonth) }
-                .controlSize(.small)
-                .disabled(request.cursor == context.defaultMonth)
-                .accessibilityIdentifier("return-calendar-today")
-            if showAction { analyzeButton(request, period: period, currentRange: currentRange) }
-        }
-    }
-
-    private func analyzeButton(_ request: Request, period: WealthHistoryRange?, currentRange: WealthHistoryRange?) -> some View {
-        Button(strings.performance(request.yearView ? "calendarAnalyzeYear" : "calendarAnalyzeMonth")) {
-            if let period { applyRange(period) }
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
-        .controlSize(.small)
-        .disabled(period == nil || currentRange == period)
-        .accessibilityIdentifier("return-calendar-use-period")
-    }
-
-    private func pageButton(target: String?, forward: Bool) -> some View {
-        let title = strings.performance(forward ? "calendarNext" : "calendarPrevious")
-        return Button {
-            if let target { showMonth(target) }
-        } label: {
-            Image(systemName: forward ? "chevron.right" : "chevron.left")
-        }
-        .controlSize(.small)
-        .disabled(target == nil)
-        .help(title)
-        .accessibilityLabel(title)
-        .accessibilityIdentifier(forward ? "return-calendar-next" : "return-calendar-previous")
-    }
-
-    private func calendar(_ page: CalendarPage) -> some View {
+    private func calendar(_ page: ReturnCalendarPage) -> some View {
         let request = page.request
         let values = request.yearView
             ? observations(page.grid?.months ?? [])
             : observations(page.grid?.cells ?? [], estimatedRates: page.grid?.partialDailyRates ?? [:])
         let year = Int(request.cursor.prefix(4)) ?? 0
         let period: ReturnCalendarGrid.Period = request.yearView ? .year(year) : .month(request.cursor)
-        let selectedRange = analysisRange
         return VStack(alignment: .leading, spacing: 9) {
             ReturnCalendarGrid(period: period, values: values, strings: strings,
                                selected: request.yearView ? request.cursor : selectedDay,
                                weekStart: request.weekStart, ledgerToday: context.catalog.today,
                                openDayTitle: strings.performance("calendarOpenDay"), includesAdjacentDays: true,
-                               range: request.yearView ? nil : selectedRange, amountStyle: .compact, canOpen: { id in
+                               range: nil, amountStyle: .compact, canOpen: { id in
                 if request.yearView {
                     return !page.navigation.firstMonth.isEmpty && id >= page.navigation.firstMonth && id <= page.navigation.lastMonth
                 }
@@ -166,7 +126,7 @@ struct ReturnAnalysisCalendar: View {
             }, onSelect: { id in
                 if request.yearView {
                     showMonth(id)
-                    yearView = false
+                    exitYearView()
                 } else if let query = page.gridQuery {
                     selectedDay = id
                     openDay(id, query)
@@ -187,54 +147,71 @@ struct ReturnAnalysisCalendar: View {
 
             if !values.isEmpty {
                 Divider().opacity(0.6)
-                DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsData) {
-                    dataTable(values, yearView: request.yearView)
+                let tableRows = calendarDataRows(values, yearView: request.yearView)
+                ChartDataDisclosure(isExpanded: $showsData, accessibilityID: "return-calendar-data-toggle") {
+                    Text(strings.catalog("catalog.charts.data"))
+                } accessory: {
+                    ChartCopyButton(strings: strings) {
+                        let dateHeading = strings.text(.chartDate)
+                        let amountHeading = strings.catalog("catalog.calendar.amount")
+                        let rateHeading = strings.catalog("catalog.calendar.rate")
+                        let qualityHeading = strings.catalog("catalog.charts.quality")
+                        return [[dateHeading, amountHeading, rateHeading, qualityHeading]] + tableRows.map { row in
+                            var quality = strings.text(row.amount.state.label)
+                            if row.rate.state == .provisional {
+                                quality += " · " + strings.catalog("catalog.calendar.estimatedRate")
+                            }
+                            return [row.date, row.amount.amount?.exactDescription ?? row.amount.hoverValue(strings),
+                                    row.exportedRate ?? strings.text(.notAvailableMark), quality]
+                        }
+                    }
+                } content: {
+                    dataTable(tableRows)
                 }
-                .disclosureIdentifier("return-calendar-data-toggle")
             }
         }
     }
 
-    private func dataTable(_ values: [String: ReturnCalendarValue], yearView: Bool) -> some View {
-        let rows = values.sorted { $0.key < $1.key }.map { id, value in
+    private func calendarDataRows(_ values: [String: ReturnCalendarValue], yearView: Bool) -> [CalendarDataRow] {
+        values.sorted { $0.key < $1.key }.map { id, value in
             CalendarDataRow(id: id, date: yearView ? ReturnCalendarGrid.monthLabel(id, strings: strings) : strings.civilDate(id),
                             amount: value.row(id: id, metric: .amount), rate: value.row(id: id, metric: .rate),
+                            rawRatio: value.ratio,
                             exportedRate: ReturnCalendarValue.exportedRate(value.ratio))
         }
+    }
+
+    private func dataTable(_ rows: [CalendarDataRow]) -> some View {
         let dateHeading = strings.text(.chartDate)
         let amountHeading = strings.catalog("catalog.calendar.amount")
         let rateHeading = strings.catalog("catalog.calendar.rate")
         let qualityHeading = strings.catalog("catalog.charts.quality")
         return LedgerDataTable(rows: rows, columns: [
-            .init(dateHeading, text: { $0.date }),
-            .init(amountHeading, numeric: true, financial: true, cell: { dataValue($0.amount) }),
-            .init(rateHeading, numeric: true, cell: { dataValue($0.rate) }),
+            .init(dateHeading, text: { $0.date }, sortValue: { .key($0.id) }),
+            .init(amountHeading, numeric: true, financial: true, cell: {
+                dataValue($0.amount, rawSortValue: .decimal($0.amount.amount?.amount))
+            }),
+            .init(rateHeading, numeric: true, cell: {
+                dataValue($0.rate, rawSortValue: .decimal($0.rawRatio))
+            }),
             .init(qualityHeading, text: { strings.text($0.amount.state.label) })
         ], accessibilityID: "chart-data-table", rowIdentifier: { "chart-row-" + $0.id })
-        .chartDataCopy(strings) {
-            [[dateHeading, amountHeading, rateHeading, qualityHeading]] + rows.map { row in
-                var quality = strings.text(row.amount.state.label)
-                if row.rate.state == .provisional {
-                    quality += " · " + strings.catalog("catalog.calendar.estimatedRate")
-                }
-                return [row.date, row.amount.amount?.exactDescription ?? row.amount.hoverValue(strings),
-                        row.exportedRate ?? strings.text(.notAvailableMark), quality]
-            }
-        }
     }
 
     private struct CalendarDataRow: Identifiable {
         let id, date: String
         let amount, rate: FinancialChartRow
+        let rawRatio: String?
         let exportedRate: String?
     }
 
-    private func dataValue(_ row: FinancialChartRow) -> LedgerDataCell {
+    private func dataValue(_ row: FinancialChartRow, rawSortValue: LedgerDataSortValue?) -> LedgerDataCell {
         let estimate = row.state == .provisional
         let help = row.amount?.exactDescription ?? (estimate ? strings.catalog("catalog.calendar.estimatedRate") :
             row.percentage ?? strings.text(row.state.label))
         return .init((estimate ? "≈ " : "") + row.hoverValue(strings, style: .compact), help: help,
-                     tone: MoneyText.changeTone(for: row.percentage ?? row.amount?.amount))
+                     tone: MoneyText.changeTone(for: row.percentage ?? row.amount?.amount),
+                     rawSortValue: rawSortValue)
     }
 
     private func observations<T: ReturnAnalysisObservation & Identifiable>(_ items: [T],
@@ -251,50 +228,5 @@ struct ReturnAnalysisCalendar: View {
                                             totalDays: item.totalDays, isEstimatedRate: estimate != nil)
             return (item.id, value)
         }, uniquingKeysWith: { first, _ in first })
-    }
-
-    private func periodTitle(_ request: Request) -> String {
-        guard request.yearView, let date = ChartCivilDay.date(request.cursor + "-01") else {
-            return ReturnCalendarGrid.monthLabel(request.cursor, strings: strings)
-        }
-        return date.formatted(Date.FormatStyle(locale: strings.locale, calendar: ChartCivilDay.calendar,
-                                               timeZone: ChartCivilDay.timeZone).year())
-    }
-
-    private func moveTarget(_ request: Request, navigation: ReturnAnalysisCalendarBounds, forward: Bool) -> String? {
-        guard !navigation.firstMonth.isEmpty, !navigation.lastMonth.isEmpty else { return nil }
-        let previous = request.yearView ? navigation.previousYear : navigation.previousMonth
-        let next = request.yearView ? navigation.nextYear : navigation.nextMonth
-        return forward ? next : previous
-    }
-
-    private func showMonth(_ cursor: String) {
-        month = cursor
-        selectedDay = nil
-    }
-
-    private func load(_ request: Request) async {
-        failure = nil
-        do {
-            // The calendar uses the shared scope but owns its date window.
-            let bounds = try await ReturnAnalysisClient.calendarBounds(request.paths, request.query,
-                                                                       cursor: request.cursor, weekStart: request.weekStart)
-            let range = request.yearView ? bounds.year : bounds.grid
-            let gridQuery = range.map { range in
-                var value = request.query
-                value.from = range.from
-                value.to = range.to
-                return value
-            }
-            let grid: ReturnAnalysisCalendarResult? = if let gridQuery {
-                try await ReturnAnalysisClient.calendar(request.paths, gridQuery, cursor: "",
-                                                        granularity: request.yearView ? "month" : "day")
-            } else { nil }
-            try Task.checkCancellation()
-            guard request == self.request else { return }
-            page = CalendarPage(request: request, navigation: bounds, gridQuery: gridQuery, grid: grid)
-        } catch {
-            if !Task.isCancelled && request == self.request { failure = request }
-        }
     }
 }

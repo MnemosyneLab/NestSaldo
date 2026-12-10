@@ -196,13 +196,13 @@ struct AssetChangesInspector: View {
 
     private func linkName(_ record: AssetChangeDayLink, fallback: String) -> String {
         let account = record.accountId.map { context.accountName($0) ?? strings.asset("unknownAccount") }
-        let instrument = record.instrumentId.map { context.instrumentName($0) ?? strings.asset("unknownInstrument") }
+        let instrument = record.instrumentId.map { context.displayName(forInstrument: $0) ?? strings.asset("unknownInstrument") }
         let names = [account, instrument].compactMap { $0 }
         return names.isEmpty ? fallback : names.joined(separator: " · ")
     }
 
     static func dimensionName(_ row: AssetChangeDimension, strings: AppLocalization, context: AssetChangesContext) -> String {
-        if let id = row.instrumentId { return context.instrumentName(id) ?? strings.asset("unknownInstrument") }
+        if let id = row.instrumentId { return context.displayName(forInstrument: id) ?? strings.asset("unknownInstrument") }
         if let id = row.accountId { return context.accountName(id) ?? strings.asset("unknownAccount") }
         if let assetClass = row.assetClass { return strings.assetClass(assetClass) }
         if row.key == "cash" { return strings.asset("cash") }

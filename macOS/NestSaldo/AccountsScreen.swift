@@ -455,9 +455,9 @@ struct AccountsScreen: View {
                         .labeledContentStyle(.automatic)
                         .accessibilityIdentifier("accounts-show-archived")
                     if let options {
-                        filterEntity("member", entries: options.members, selection: $filterDraft.memberId)
-                        filterEntity("institution", entries: options.institutions, selection: $filterDraft.institutionId)
-                        filterEntity("group", entries: options.groups, selection: $filterDraft.groupId)
+                        filterEntity("member", kind: .member, entries: options.members, selection: $filterDraft.memberId)
+                        filterEntity("institution", kind: .institution, entries: options.institutions, selection: $filterDraft.institutionId)
+                        filterEntity("group", kind: .group, entries: options.groups, selection: $filterDraft.groupId)
                         FormPickerRow(title: strings.account("type"), selection: $filterDraft.accountType,
                                       options: [nil] + options.accountTypes.map(Optional.some), accessibilityID: "accounts-filter-type",
                                       optionImage: { type, appearance in
@@ -475,14 +475,11 @@ struct AccountsScreen: View {
         }
     }
 
-    private func filterEntity(_ key: String, entries: [DirectoryEntry], selection: Binding<String?>) -> some View {
+    private func filterEntity(_ key: String, kind: DirectoryKind, entries: [DirectoryEntry], selection: Binding<String?>) -> some View {
         LabeledContent(strings.account(key)) {
-            EntitySearchPicker(title: strings.account(key), options: entries.map {
-                EntitySearchOption(id: $0.id, title: $0.name, detail: $0.archived ? strings.account("archived") : "")
-            }, selection: selection, strings: strings, accessibilityID: "accounts-filter-" + key,
-               emptySelectionTitle: strings.account("all"), optionArtwork: { option in
-                DirectoryIcons.institutionOptionArtwork(option.id, in: entries)
-            })
+            EntitySearchPicker.directory(title: strings.account(key), kind: kind, entries: entries,
+                                         selection: selection, strings: strings, accessibilityID: "accounts-filter-" + key,
+                                         emptySelectionTitle: strings.account("all"))
         }
     }
 

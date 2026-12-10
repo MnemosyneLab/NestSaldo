@@ -19,6 +19,16 @@ enum InvestmentEntryOperation: String, CaseIterable, Identifiable {
     var choosesInstrument: Bool { self == .buy || self == .existing }
     var movesCash: Bool { isTrade || self == .dividend }
 
+    var artworkKind: String {
+        switch self {
+        case .buy: "buy"
+        case .sell: "sell"
+        case .dividend: "cash_dividend"
+        case .existing, .adjust: "cost_adjustment"
+        case .transfer: "position_transfer"
+        }
+    }
+
     func label(_ strings: AppLocalization) -> String {
         switch self {
         case .buy: strings.ledger("kind.buy")
@@ -345,7 +355,10 @@ struct InvestmentEntryEditor: View {
                         if operations.count > 1 {
                             FormPickerRow(title: strings.ledger("entry.kind"),
                                           selection: Binding(get: { draft.operation }, set: changeOperation),
-                                          options: operations, accessibilityID: "investment-entry-operation") { $0.label(strings) }
+                                          options: operations, accessibilityID: "investment-entry-operation",
+                                          optionImage: { DirectoryIcons.activityKindMenuImage($0.artworkKind, appearance: $1) }) {
+                                $0.label(strings)
+                            }
                                 .focused($focus, equals: .operation)
                         } else {
                             LabeledContent(strings.ledger("entry.kind"), value: draft.operation.label(strings))
@@ -375,28 +388,20 @@ struct InvestmentEntryEditor: View {
     private var selectionFields: some View {
         VStack(alignment: .leading, spacing: 9) {
             if draft.operation.choosesInstrument {
-                entity(draft.operation.isTrade ? strings.investment("entry.settlementAccount") : strings.ledger("entry.account"),
-                       options: accountOptions(sourceAccounts), selection: Binding(
-                           get: { draft.accountID },
-                           set: { id in
-                               draft.accountID = id
-                               if !instrumentOptions.contains(where: { $0.id == draft.instrumentID }) {
-                                   chooseInstrument(nil)
+                accountRow(draft.operation.isTrade ? strings.investment("entry.settlementAccount") : strings.ledger("entry.account"),
+                           accounts: sourceAccounts, selection: Binding(
+                               get: { draft.accountID },
+                               set: { id in
+                                   draft.accountID = id
+                                   if !instrumentOptions.contains(where: { $0.id == draft.instrumentID }) {
+                                       chooseInstrument(nil)
+                                   }
                                }
-                           }
-                       ), field: .account, id: "investment-entry-account", artwork: { option in
-                    sourceAccounts.first { $0.account.id == option.id }.map { DirectoryIcons.accountArtwork($0) }
-                })
-                entity(strings.investment("entry.instrument"),
-                       options: instrumentOptions.map {
-                           let title = $0.preferredName
-                           let detail = [$0.symbol == title ? nil : $0.symbol, $0.quoteCurrency]
-                               .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-                           return EntitySearchOption(id: $0.id, title: title, detail: detail, searchTerms: [$0.name])
-                       }, selection: Binding(get: { draft.instrumentID }, set: chooseInstrument),
-                       field: .instrument, id: "investment-entry-instrument", artwork: { option in
-                    instrumentOptions.first { $0.id == option.id }?.type.map(DirectoryIcons.instrumentTypeArtwork)
-                })
+                           ), field: .account, id: "investment-entry-account")
+                instrumentRow(strings.investment("entry.instrument"),
+                              instruments: instrumentOptions,
+                              selection: Binding(get: { draft.instrumentID }, set: chooseInstrument),
+                              field: .instrument, id: "investment-entry-instrument")
                 if instrumentOptions.isEmpty {
                     Text(strings.investment("entry.noInstruments")).font(.callout).foregroundStyle(.secondary)
                 }
@@ -407,7 +412,7 @@ struct InvestmentEntryEditor: View {
                            set: chooseHolding
                        ), field: .holding, id: "investment-entry-holding", artwork: { option in
                     holdingOptions.first { $0.id == option.id }.flatMap { holding in
-                        instrumentOptions.first { $0.id == holding.instrumentId }?.type.map(DirectoryIcons.instrumentTypeArtwork)
+                        instrumentOptions.first { $0.id == holding.instrumentId }.map(DirectoryIcons.instrumentArtwork)
                     }
                 })
                 if let selected = selection {
@@ -426,10 +431,8 @@ struct InvestmentEntryEditor: View {
                     Text(strings.investment("entry.noHoldings")).font(.callout).foregroundStyle(.secondary)
                 }
                 if draft.operation == .transfer {
-                    entity(strings.ledger("entry.toAccount"), options: accountOptions(destinations),
-                           selection: $draft.destinationID, field: .destination, id: "investment-entry-destination", artwork: { option in
-                        destinations.first { $0.account.id == option.id }.map { DirectoryIcons.accountArtwork($0) }
-                    })
+                    accountRow(strings.ledger("entry.toAccount"), accounts: destinations,
+                               selection: $draft.destinationID, field: .destination, id: "investment-entry-destination")
                 }
             }
         }
@@ -456,17 +459,21 @@ struct InvestmentEntryEditor: View {
                        id: "investment-entry-quantity")
             }
             if draft.operation == .dividend {
-                entity(strings.ledger("entry.currency"),
-                       options: options.currencies.map { code in
-                           EntitySearchOption.currency(code, locale: strings.locale)
-                       }, selection: Binding(
-                           get: { currency },
-                           set: { code in
-                               let previous = currency
-                               draft.dividendCurrency = code
-                               if previous != currency { draft.amount = "" }
-                           }
-                       ), field: .currency, id: "investment-entry-currency")
+                row(.currency) {
+                    LabeledContent(strings.ledger("entry.currency")) {
+                        EntitySearchPicker.currency(title: strings.ledger("entry.currency"), codes: options.currencies,
+                                                    selection: Binding(
+                                                        get: { currency },
+                                                        set: { code in
+                                                            let previous = currency
+                                                            draft.dividendCurrency = code
+                                                            if previous != currency { draft.amount = "" }
+                                                        }
+                                                    ), strings: strings, accessibilityID: "investment-entry-currency")
+                            .focused($focus, equals: .currency)
+                            .disabled(options.currencies.isEmpty)
+                    }
+                }
                 number(strings.ledger("entry.amount"), draft: $draft.amount, suffix: currency,
                        rules: Self.amountRules, scale: moneyScale, focus: $amountFocused, field: .amount,
                        id: "investment-entry-amount")
@@ -546,19 +553,47 @@ struct InvestmentEntryEditor: View {
         }
     }
 
-    private func accountOptions(_ records: [LedgerAccountRecord]) -> [EntitySearchOption] {
-        records.map {
-            EntitySearchOption(id: $0.account.id, title: $0.account.name,
-                               detail: [$0.institutionName, $0.account.defaultCurrency,
-                                        $0.account.archived ? strings.directory("archived") : nil].compactMap { $0 }.joined(separator: " · "))
+    private func accountRow(_ title: String, accounts: [LedgerAccountRecord], selection: Binding<String?>,
+                            field: Field, id: String) -> some View {
+        row(field) {
+            if correction == nil, field == .account, let lock = accountID,
+               let record = accounts.first(where: { $0.id == lock }) {
+                LabeledContent(title, value: record.account.name)
+                    .accessibilityIdentifier(id)
+            } else {
+                LabeledContent(title) {
+                    EntitySearchPicker.account(title: title, accounts: accounts, selection: selection, strings: strings,
+                                               accessibilityID: id, includeCurrency: true)
+                        .focused($focus, equals: field)
+                        .disabled(accounts.isEmpty)
+                }
+            }
+        }
+    }
+
+    private func instrumentRow(_ title: String, instruments: [LedgerFormContext.Instrument], selection: Binding<String?>,
+                               field: Field, id: String) -> some View {
+        row(field) {
+            if correction == nil, let lock = instrumentID,
+               let item = instruments.first(where: { $0.id == lock }) {
+                LabeledContent(title, value: item.displayName ?? strings.text(.unavailable))
+                    .accessibilityIdentifier(id)
+            } else {
+                LabeledContent(title) {
+                    EntitySearchPicker.instrument(title: title, instruments: instruments, selection: selection,
+                                                  strings: strings, accessibilityID: id, includeCurrency: true)
+                        .focused($focus, equals: field)
+                        .disabled(instruments.isEmpty)
+                }
+            }
         }
     }
 
     private func holdingOption(_ holding: LedgerFormContext.Holding) -> EntitySearchOption? {
         guard let instrument = instrumentOptions.first(where: { $0.id == holding.instrumentId }) else { return nil }
         let account = options.disambiguatedAccount(holding.accountId, fallback: strings.text(.notAvailableMark))
-        return EntitySearchOption(id: holding.id, title: instrument.preferredName, detail: account,
-                                  searchTerms: [instrument.name])
+        return EntitySearchOption(id: holding.id, title: instrument.displayName ?? strings.text(.unavailable),
+                                  detail: account, searchTerms: instrument.searchTerms)
     }
 
     private func entity(_ title: String, options: [EntitySearchOption], selection: Binding<String?>,
@@ -617,7 +652,7 @@ struct InvestmentEntryEditor: View {
     private func review(_ preview: LedgerPreview) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(draft.operation.label(strings)).font(.headline)
-            if let instrument { Text(instrument.preferredName).font(.subheadline.weight(.semibold)) }
+            if let name = instrument?.displayName { Text(name).font(.subheadline.weight(.semibold)) }
             if let calendar = options.calendar, let date = Self.instant(preview.activity.effectiveAt) {
                 Text(timeLabel(date, calendar: calendar))
                     .font(.callout)

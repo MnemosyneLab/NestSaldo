@@ -1824,6 +1824,7 @@
 "catalog.returnAnalysis.calendarNext" = "下一期間";
 "catalog.returnAnalysis.calendarOpenDay" = "當天尚未結束";
 "catalog.returnAnalysis.calendarLoadError" = "無法讀取收益日曆";
+"catalog.returnAnalysis.calendarSummaryLoadError" = "無法讀取收益日曆摘要";
 "catalog.returnAnalysis.calendarValuedIn" = "日曆幣別 · %@";
 "catalog.returnAnalysis.calendarNoClosed" = "此日曆範圍內沒有已結束的日期。";
 "catalog.returnAnalysis.calendarNoValues" = "這些日期沒有收益資料。";
@@ -2384,6 +2385,18 @@
 "catalog.ledger.sentence.reversalCardBalance" = "信用卡 %@ 餘額變動 %@";
 
 "catalog.returnAnalysis.analysisRange" = "分析區間";
-"catalog.returnAnalysis.calendarAnalyzeMonth" = "分析本月";
-"catalog.returnAnalysis.calendarAnalyzeYear" = "分析本年";
+"catalog.returnAnalysis.calendarAnalyzeMonth" = "深入分析本月";
+"catalog.returnAnalysis.calendarAnalyzeYear" = "深入分析本年";
+"catalog.returnAnalysis.mode.period" = "區間分析";
+"catalog.returnAnalysis.calendarSummaryTitle" = "%@ 投資表現";
+"catalog.returnAnalysis.calendarWinLoss" = "獲利 %@ 天 · 虧損 %@ 天";
+"catalog.returnAnalysis.calendarWinLossMonths" = "獲利 %@ 個月 · 虧損 %@ 個月";
+"catalog.assetChanges.mode.attribution" = "變動歸因";
+"catalog.assetChanges.mode.evolution" = "走勢與結構";
+"catalog.assetChanges.metricGroup.balance" = "資產規模";
+"catalog.assetChanges.metricGroup.cashflow" = "現金流";
+"catalog.assetChanges.metricGroup.investment" = "市場與投資";
+"catalog.assetChanges.metricGroup.summary" = "彙總";
+"catalog.assetChanges.structure.baseSummary" = "按 %@ 彙總";
+"catalog.assetChanges.structure.cashToggle" = "含現金";
 "catalog.calendar.futureDay" = "未來日期";

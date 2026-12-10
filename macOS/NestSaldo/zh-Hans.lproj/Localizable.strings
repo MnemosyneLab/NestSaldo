@@ -1824,6 +1824,7 @@
 "catalog.returnAnalysis.calendarNext" = "下一期间";
 "catalog.returnAnalysis.calendarOpenDay" = "当天尚未结束";
 "catalog.returnAnalysis.calendarLoadError" = "无法读取收益日历";
+"catalog.returnAnalysis.calendarSummaryLoadError" = "无法读取收益日历摘要";
 "catalog.returnAnalysis.calendarValuedIn" = "日历币种 · %@";
 "catalog.returnAnalysis.calendarNoClosed" = "此日历范围内没有已结束的日期。";
 "catalog.returnAnalysis.calendarNoValues" = "这些日期没有收益数据。";
@@ -2384,6 +2385,18 @@
 "catalog.ledger.sentence.reversalCardBalance" = "信用卡 %@ 余额变动 %@";
 
 "catalog.returnAnalysis.analysisRange" = "分析区间";
-"catalog.returnAnalysis.calendarAnalyzeMonth" = "分析本月";
-"catalog.returnAnalysis.calendarAnalyzeYear" = "分析本年";
+"catalog.returnAnalysis.calendarAnalyzeMonth" = "深入分析本月";
+"catalog.returnAnalysis.calendarAnalyzeYear" = "深入分析本年";
+"catalog.returnAnalysis.mode.period" = "区间分析";
+"catalog.returnAnalysis.calendarSummaryTitle" = "%@ 投资表现";
+"catalog.returnAnalysis.calendarWinLoss" = "盈利 %@ 天 · 亏损 %@ 天";
+"catalog.returnAnalysis.calendarWinLossMonths" = "盈利 %@ 个月 · 亏损 %@ 个月";
+"catalog.assetChanges.mode.attribution" = "变动归因";
+"catalog.assetChanges.mode.evolution" = "走势与结构";
+"catalog.assetChanges.metricGroup.balance" = "资产规模";
+"catalog.assetChanges.metricGroup.cashflow" = "现金流";
+"catalog.assetChanges.metricGroup.investment" = "市场与投资";
+"catalog.assetChanges.metricGroup.summary" = "汇总";
+"catalog.assetChanges.structure.baseSummary" = "按 %@ 汇总";
+"catalog.assetChanges.structure.cashToggle" = "含现金";
 "catalog.calendar.futureDay" = "未来日期";

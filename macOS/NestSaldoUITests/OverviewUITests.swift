@@ -1389,6 +1389,69 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testReturnTrendTableReceivesMouseAndTabKeyboardFocus() throws {
+        let evidence = try reference("complete")
+        let closed = try XCTUnwrap(evidence.overview.historyLastClosedDate)
+        let iso = Date.ISO8601FormatStyle().year().month().day().dateSeparator(.dash)
+        let lastDate = try iso.parse(closed)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.buttons["sidebar-returns"].click()
+
+        let range = app.buttons["return-analysis-range"]
+        XCTAssertTrue(range.waitForExistence(timeout: 10))
+        range.click()
+        let week = app.buttons["return-analysis-range-preset-1w"]
+        XCTAssertTrue(week.waitForExistence(timeout: 5))
+        week.click()
+        app.buttons["return-analysis-range-apply"].click()
+
+        let page = app.scrollViews["return-analysis-page"]
+        let gutter = page.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.72))
+        let disclosure = app.disclosureTriangles["return-trend-table"]
+        for _ in 0..<8 where !disclosure.isHittable { gutter.scroll(byDeltaX: 0, deltaY: -190) }
+        XCTAssertTrue(disclosure.isHittable)
+        disclosure.click()
+
+        func row(daysBeforeClose: Int) throws -> XCUIElement {
+            let date = try XCTUnwrap(calendar.date(byAdding: .day, value: -daysBeforeClose, to: lastDate))
+            return app.descendants(matching: .any).matching(identifier: "return-trend-day-" + date.formatted(iso)).firstMatch
+        }
+
+        let first = try row(daysBeforeClose: 6)
+        let middle = try row(daysBeforeClose: 3)
+        let next = try row(daysBeforeClose: 2)
+        let last = try row(daysBeforeClose: 0)
+        XCTAssertTrue(middle.waitForExistence(timeout: 10))
+        for _ in 0..<8 where !middle.isHittable { gutter.scroll(byDeltaX: 0, deltaY: -120) }
+        XCTAssertTrue(middle.isHittable)
+        center(middle, in: app).click()
+        XCTAssertTrue(middle.wait(for: \.isSelected, toEqual: true, timeout: 5))
+
+        app.typeKey(.downArrow, modifierFlags: [])
+        XCTAssertTrue(next.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        app.typeKey(.upArrow, modifierFlags: [])
+        XCTAssertTrue(middle.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        app.typeKey(.end, modifierFlags: [])
+        XCTAssertTrue(last.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: 5))
+
+        // Leave the table with Tab, then restore its focus with Shift-Tab.
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeKey(.home, modifierFlags: [])
+        XCTAssertTrue(last.isSelected, "The table handled a key after focus left it.")
+        app.typeKey(.tab, modifierFlags: .shift)
+        app.typeKey(.home, modifierFlags: [])
+        XCTAssertTrue(first.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(app.buttons["return-day-close"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testReturnAnalysisCanReplaceDisjointRange() throws {
         let evidence = try reference("complete")
         let closed = try XCTUnwrap(evidence.overview.historyLastClosedDate)

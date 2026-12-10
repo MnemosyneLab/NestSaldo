@@ -175,9 +175,23 @@ enum DirectoryIcons {
         return artwork(entry.iconKey, kind: .directory(kind, id: entry.id))
     }
 
+    static func directoryOptionArtwork(_ id: String?, kind: DirectoryKind, in entries: [DirectoryEntry]) -> EntityIcon.Artwork? {
+        guard let entry = entries.first(where: { $0.id == id }) else { return nil }
+        return directoryArtwork(entry, kind: kind)
+    }
+
     static func institutionOptionArtwork(_ id: String?, in entries: [DirectoryEntry]) -> EntityIcon.Artwork? {
         guard let entry = entries.first(where: { $0.id == id && $0.institutionType != nil }) else { return nil }
         return directoryArtwork(entry, kind: .institution)
+    }
+
+    static func institutionTypeArtwork(_ type: String) -> EntityIcon.Artwork {
+        institutionArtwork("", id: nil, automaticType: type.isEmpty ? nil : type)
+    }
+
+    static func institutionTypeMenuImage(_ type: String, appearance: ColorScheme) -> NSImage? {
+        guard !type.isEmpty else { return nil }
+        return EntityIcon.menuImage(artwork: institutionTypeArtwork(type), appearance: appearance)
     }
 
     static func accountArtwork(_ record: LedgerAccountRecord) -> EntityIcon.Artwork {
@@ -235,6 +249,11 @@ enum DirectoryIcons {
         catalogArtwork(assetClassAssets[key == "other" ? "other_asset" : key]) ?? .symbol("square.grid.2x2")
     }
 
+    static func assetClassMenuImage(_ key: String?, appearance: ColorScheme) -> NSImage? {
+        guard let key, !key.isEmpty else { return nil }
+        return EntityIcon.menuImage(artwork: assetClassArtwork(key), appearance: appearance)
+    }
+
     static func instrumentTypeArtwork(_ type: String) -> EntityIcon.Artwork {
         catalogArtwork(instrumentTypeAssets[type]) ?? .symbol("chart.bar")
     }
@@ -244,6 +263,35 @@ enum DirectoryIcons {
             return icon
         }
         return artwork(key, kind: .instrument(id: id))
+    }
+
+    static func instrumentArtwork(_ instrument: LedgerFormContext.Instrument) -> EntityIcon.Artwork {
+        instrumentArtwork(instrument.iconKey ?? "", type: instrument.type ?? "",
+                          id: instrument.id, usesTypeIcon: instrument.usesTypeIcon)
+    }
+
+    static func analysisAccountArtwork(_ option: AssetChangesContext.Option) -> EntityIcon.Artwork {
+        accountArtwork(option.displayIconKey ?? "", type: option.type ?? "",
+                       institutionID: option.institutionId, institutionIconType: option.institutionIconType,
+                       usesTypeIcon: option.usesTypeIcon ?? (option.displayIconKey == nil))
+    }
+
+    static func analysisInstrumentArtwork(_ option: AssetChangesContext.Option) -> EntityIcon.Artwork {
+        instrumentArtwork(option.displayIconKey ?? "", type: option.type ?? "",
+                          id: option.id, usesTypeIcon: option.usesTypeIcon)
+    }
+
+    static func analysisMemberArtwork(_ option: AssetChangesContext.Option) -> EntityIcon.Artwork {
+        artwork(option.displayIconKey ?? DirectoryKind.member.defaultIcon, kind: .directory(.member, id: option.id))
+    }
+
+    static func activityKindArtwork(_ kind: String) -> EntityIcon.Artwork {
+        catalogArtwork(LedgerActivityArtwork.assetName(forKind: kind)) ?? .symbol("arrow.left.arrow.right")
+    }
+
+    static func activityKindMenuImage(_ kind: String, appearance: ColorScheme) -> NSImage? {
+        guard !kind.isEmpty else { return nil }
+        return EntityIcon.menuImage(artwork: activityKindArtwork(kind), appearance: appearance)
     }
 
     static func instrumentTypeMenuImage(_ type: String, appearance: ColorScheme) -> NSImage? {

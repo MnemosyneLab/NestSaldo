@@ -286,10 +286,10 @@ struct AccountProductSheet: View {
                     picker("kind", choice: $draft.kind, choices: ["term_deposit", "locked_product"])
                     picker("method", choice: $draft.method, choices: ["open", "record_existing"])
                     LabeledContent(strings.product("currency")) {
-                        EntitySearchPicker(title: strings.product("currency"), options: options.currencies.map {
-                            EntitySearchOption.currency($0, locale: strings.locale)
-                        }, selection: Binding(get: { draft.currency }, set: { draft.currency = $0 ?? account.defaultCurrency }),
-                        strings: strings, accessibilityID: "account-product-currency", allowsClearing: false)
+                        EntitySearchPicker.currency(title: strings.product("currency"), codes: options.currencies,
+                                                    selection: $draft.currency, fallback: account.defaultCurrency,
+                                                    strings: strings, accessibilityID: "account-product-currency",
+                                                    allowsClearing: false)
                     }
                     moneyField("principal", $draft.principal)
                     if draft.method == "record_existing" {

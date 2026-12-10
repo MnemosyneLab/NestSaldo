@@ -34,7 +34,10 @@ struct ReturnCalendarChart: View {
                        rows: entries.map { $0.value.row(id: $0.id, metric: .amount) }, strings: strings,
                        amountHeading: strings.catalog("catalog.calendar.amount"),
                        dataColumns: [ChartDataColumn(title: strings.catalog("catalog.calendar.rate"),
-                           values: Dictionary(uniqueKeysWithValues: entries.map { ($0.id, exact($0.value, .rate)) }))]) { _ in
+                           values: Dictionary(uniqueKeysWithValues: entries.map { ($0.id, exact($0.value, .rate)) }),
+                           sortValues: Dictionary(uniqueKeysWithValues: entries.compactMap { entry in
+                               LedgerDataSortValue.decimal(entry.value.ratio).map { (entry.id, $0) }
+                           }))]) { _ in
                 VStack(alignment: .leading, spacing: 12) {
                     if let summary = yearView ? data.summary : month?.summary {
                         details(summary)

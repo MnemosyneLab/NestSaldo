@@ -44,12 +44,12 @@ final class AssetChangesNavigation: ObservableObject {
     }
 
     enum Mode: String, CaseIterable {
-        case drivers, trend, categories, structure
+        case attribution, evolution
     }
 
     @Published var query = AssetChangesQuery(from: "", to: "")
     @Published var context: AssetChangesContext?
-    @Published var mode = Mode.drivers
+    @Published var mode = Mode.attribution
     @Published var selectedDriver: String?
     @Published var selectedCategory: String?
     @Published var selectedPeriod: String?
@@ -65,26 +65,17 @@ final class AssetChangesNavigation: ObservableObject {
     private var pendingReturns: AssetChangesQuery?
     private var pendingHistory: (range: WealthHistoryRange, account: String?)?
 
-    var usesFixedValuationCurrency: Bool { mode == .structure }
-
-    var filterQuery: AssetChangesQuery {
-        get {
-            var displayed = query
-            if usesFixedValuationCurrency { displayed.valuation = "base" }
-            return displayed
-        }
-        set {
-            var updated = newValue
-            if usesFixedValuationCurrency { updated.valuation = query.valuation }
-            query = updated
-        }
-    }
-
     var readyQuery: AssetChangesQuery? {
         guard let context, !query.from.isEmpty, query.from >= context.originDate,
               query.from <= query.to, query.to <= context.lastClosedDate,
               query.scopeKind == "household" || query.scopeId != nil else { return nil }
-        return filterQuery
+        return query
+    }
+
+    func structureQuery(from source: AssetChangesQuery? = nil) -> AssetChangesQuery? {
+        guard var derived = source ?? readyQuery else { return nil }
+        derived.valuation = "base"
+        return derived
     }
 
     func prepare(_ paths: LedgerPaths) {
@@ -92,7 +83,7 @@ final class AssetChangesNavigation: ObservableObject {
         self.paths = paths
         context = nil
         query = pendingAccount ?? AssetChangesQuery(from: "", to: "")
-        mode = .drivers
+        mode = .attribution
         selectedDriver = nil
         selectedCategory = nil
         selectedPeriod = nil
@@ -133,7 +124,7 @@ final class AssetChangesNavigation: ObservableObject {
         let scoped = AssetChangesQuery.account(id, range: range, context: context)
         query = scoped
         if context == nil { pendingAccount = scoped }
-        mode = .drivers
+        mode = .attribution
         selectedDriver = nil
         selectedCategory = nil
         selectedPeriod = nil
@@ -158,16 +149,16 @@ final class AssetChangesNavigation: ObservableObject {
         query = exactQuery
         selectedShortcut = nil
         selectedDriver = nil
-        mode = .drivers
+        mode = .attribution
         scrollID = "asset-changes-heading"
     }
 
     func clearFilters() {
-        filterQuery = AssetChangesQuery(from: query.from, to: query.to)
+        query = AssetChangesQuery(from: query.from, to: query.to)
     }
 
     func reset() {
-        filterQuery = AssetChangesQuery(from: context?.defaultFrom ?? "", to: context?.defaultTo ?? "")
+        query = AssetChangesQuery(from: context?.defaultFrom ?? "", to: context?.defaultTo ?? "")
         selectedShortcut = nil
     }
 
@@ -183,7 +174,7 @@ final class AssetChangesNavigation: ObservableObject {
         }
         query = updated
         selectedShortcut = nil
-        mode = .drivers
+        mode = .attribution
     }
 }
 
@@ -249,10 +240,8 @@ struct AssetChangesScreen: View {
                     .onLedgerInvalidation(paths, scope: .reports) { revision += 1 }
                     .sheet(isPresented: $filtersOpen) {
                         if let context = navigation.context {
-                            AssetChangesFilters(query: $navigation.filterQuery, context: context, strings: strings,
-                                                reset: navigation.reset, done: { filtersOpen = false },
-                                                cashTitle: filterCashTitle, currencyTitle: filterCurrencyTitle,
-                                                usesFixedValuationCurrency: navigation.usesFixedValuationCurrency)
+                            AssetChangesFilters(query: $navigation.query, context: context, strings: strings,
+                                                reset: navigation.reset, done: { filtersOpen = false })
                         }
                     }
                     .sheet(item: $inspection, onDismiss: {
@@ -281,18 +270,9 @@ struct AssetChangesScreen: View {
         }
     }
 
-    private var filterCashTitle: String? {
-        navigation.usesFixedValuationCurrency ? strings.asset("structure.includeCash") : nil
-    }
-
-    private var filterCurrencyTitle: String? {
-        navigation.usesFixedValuationCurrency ? strings.asset("structure.assetCurrency") : nil
-    }
-
     private var appliedFilters: [AppliedPageFilter] {
         guard let context = navigation.context else { return [] }
-        return analysisPageFilters($navigation.filterQuery, context: context, strings: strings,
-                                   cashTitle: filterCashTitle, currencyTitle: filterCurrencyTitle)
+        return analysisPageFilters($navigation.query, context: context, strings: strings)
     }
 
     private func content(_ paths: LedgerPaths) -> some View {
@@ -302,8 +282,8 @@ struct AssetChangesScreen: View {
                     failure(contextError, title: "calendarError") { revision += 1 }
                 }
                 if let context = navigation.context {
-                    let query = navigation.filterQuery
-                    heading(context, query: query)
+                    let query = navigation.query
+                    topModeBar(context, query: query)
                     if let valid = navigation.readyQuery {
                         if let visibleReport { summary(visibleReport, query: valid, context: context) }
                         if let reportError {
@@ -336,15 +316,35 @@ struct AssetChangesScreen: View {
         .accessibilityIdentifier("asset-changes-page")
     }
 
-    private func heading(_ context: AssetChangesContext, query: AssetChangesQuery) -> some View {
+    private func topModeBar(_ context: AssetChangesContext, query: AssetChangesQuery) -> some View {
         let scopeText = scopeDescription(query, context: context)
-        return VStack(alignment: .leading, spacing: 5) {
-            if !query.from.isEmpty {
-                Text(strings.assetPeriod(query.range))
-                    .font(.headline)
-                    .accessibilityIdentifier("asset-changes-period")
+        let actions = Group {
+            if let valid = navigation.readyQuery {
+                let ending = visibleReport?.to ?? valid.to
+                summaryActions(visibleReport, query: valid, ending: ending)
             }
-            if !scopeText.isEmpty {
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 12) {
+                modePicker.fixedSize()
+                Text(scopeText)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .accessibilityIdentifier("asset-changes-scope")
+                Spacer(minLength: 8)
+                HStack(spacing: 6) { actions }
+                    .controlSize(.small)
+                    .fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 8) {
+                    modePicker.fixedSize()
+                    Spacer(minLength: 4)
+                    HStack(spacing: 6) { actions }
+                        .controlSize(.small)
+                }
                 Text(scopeText)
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -354,21 +354,28 @@ struct AssetChangesScreen: View {
         .id("asset-changes-heading")
     }
 
+    private var modePicker: some View {
+        GlassSegmentedPicker(title: strings.asset("view"), selection: $navigation.mode,
+                             options: AssetChangesNavigation.Mode.allCases, accessibilityID: "asset-changes-mode") {
+            strings.asset("mode." + $0.rawValue)
+        }
+        .id("asset-changes-views")
+    }
+
     private func scopeDescription(_ query: AssetChangesQuery, context: AssetChangesContext) -> String {
-        let scope: String? = switch query.scopeKind {
+        let scope: String = switch query.scopeKind {
         case "account": query.scopeId.flatMap(context.accountName) ?? strings.asset("scope.account")
-        case "instrument": query.scopeId.flatMap(context.instrumentName) ?? strings.asset("scope.instrument")
-        default: nil
+        case "instrument": query.scopeId.flatMap(context.displayName(forInstrument:)) ?? strings.asset("scope.instrument")
+        default: strings.asset("scope.household")
         }
         let account = query.accountId.flatMap(context.accountName)
-        let instrument = query.instrumentId.flatMap(context.instrumentName)
+        let instrument = query.instrumentId.flatMap(context.displayName(forInstrument:))
         let member = context.members.first(where: { $0.id == query.memberId })?.name
         let values = [
             scope,
             query.valuation == "base" ? nil : strings.asset("nativeCurrency"),
-            navigation.mode == .structure ? strings.asset(query.includeCash ? "structure.cashIncluded" : "structure.cashExcluded") :
-                navigation.mode == .trend && navigation.metric == "return_rate"
-                    ? strings.asset(query.includeCash ? "cashIncluded" : "cashExcluded") : nil,
+            navigation.mode == .evolution && navigation.metric == "return_rate"
+                ? strings.asset(query.includeCash ? "cashIncluded" : "cashExcluded") : nil,
             account, instrument, query.currency, query.assetClass.map(strings.assetClass), member,
         ]
         return values.compactMap { $0 }.joined(separator: " · ")
@@ -388,26 +395,10 @@ struct AssetChangesScreen: View {
             report.openingDate.map(strings.civilDate) ?? strings.asset("openingBefore", strings.civilDate(query.from))
         let ending = report.to ?? query.to
         return SectionPanel(style: .prominent) {
-            VStack(alignment: .leading, spacing: 11) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .center, spacing: 10) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(strings.asset("summary")).font(.headline).accessibilityAddTraits(.isHeader)
-                            coverage(report.status)
-                        }
-                        Spacer(minLength: 8)
-                        HStack(spacing: 6) { summaryActions(report, query: query, ending: ending) }
-                            .controlSize(.small)
-                    }
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(strings.asset("summary")).font(.headline).accessibilityAddTraits(.isHeader)
-                            Spacer(minLength: 8)
-                            coverage(report.status)
-                        }
-                        HStack(spacing: 6) { summaryActions(report, query: query, ending: ending) }
-                            .controlSize(.small)
-                    }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(strings.asset("summary")).font(.headline).accessibilityAddTraits(.isHeader)
+                    coverage(report.status)
                 }
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: 10) {
@@ -462,7 +453,7 @@ struct AssetChangesScreen: View {
     }
 
     @ViewBuilder
-    private func summaryActions(_ report: AssetChangesSummary, query: AssetChangesQuery, ending: String) -> some View {
+    private func summaryActions(_ report: AssetChangesSummary?, query: AssetChangesQuery, ending: String) -> some View {
         Button {
             openWealthHistory(ending, query.range)
         } label: {
@@ -475,7 +466,7 @@ struct AssetChangesScreen: View {
             Label(strings.performance("viewInvestmentReturns"), systemImage: "chart.xyaxis.line")
         }
         .accessibilityIdentifier("asset-changes-to-returns")
-        if report.status != "ok" || report.residualIssueCount > 0 {
+        if let report, report.status != "ok" || report.residualIssueCount > 0 {
             Button(strings.asset("reviewData")) { openMaintenance(query.range) }
                 .accessibilityIdentifier("asset-changes-to-maintenance")
         }
@@ -497,10 +488,12 @@ struct AssetChangesScreen: View {
                 FinancialAmountText(
                     formatted: strings.assetAmount(amount, signed: showsChange, style: showsChange ? .compact : .full),
                     decimalSeparator: strings.decimalSeparator,
-                    size: prominent ? 28 : 22,
+                    size: prominent ? 26 : 22,
                     weight: .semibold,
                     tone: showsChange ? MoneyText.changeTone(amount) : nil
                 )
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .exactAmountHelp(showsChange ? amount : nil)
                 if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
                 extra
@@ -547,32 +540,25 @@ struct AssetChangesScreen: View {
 
     @ViewBuilder
     private func views(_ paths: LedgerPaths, query: AssetChangesQuery, context: AssetChangesContext) -> some View {
-        GlassSegmentedPicker(title: strings.asset("view"), selection: $navigation.mode,
-                             options: AssetChangesNavigation.Mode.allCases, accessibilityID: "asset-changes-mode") {
-            strings.asset("mode." + $0.rawValue)
-        }
-        .id("asset-changes-views")
-
         switch navigation.mode {
-        case .drivers:
+        case .attribution:
             if let visibleReport {
                 drivers(visibleReport, query: query)
             }
-        case .trend:
-            AssetChangesTrendView(paths: paths, query: query, strings: strings, context: context, revision: reportRevision,
-                                  metric: $navigation.metric, granularity: $navigation.granularity,
-                                  selectedPeriod: $navigation.selectedPeriod,
-                                  openWealthDay: { openWealthHistory($0, query.range) },
-                                  openMaintenance: { openMaintenance(query.range) })
-        case .structure:
-            AssetStructureView(paths: paths, query: query, strings: strings, revision: reportRevision)
-        case .categories:
             AssetChangesCategoriesView(paths: paths, query: query, strings: strings, context: context, revision: reportRevision,
                                        categoryType: $navigation.categoryType, selectedCategory: $navigation.selectedCategory,
                                        openCategory: { row in
                                            navigation.selectedCategory = row.id
                                            inspection = Inspection(detail: .category(row, navigation.categoryType), query: query)
                                        }, openMaintenance: { openMaintenance(query.range) })
+        case .evolution:
+            AssetChangesTrendView(paths: paths, query: query, strings: strings, context: context, revision: reportRevision,
+                                  metric: $navigation.metric, granularity: $navigation.granularity,
+                                  selectedPeriod: $navigation.selectedPeriod,
+                                  openWealthDay: { openWealthHistory($0, query.range) },
+                                  openMaintenance: { openMaintenance(query.range) })
+            AssetStructureView(paths: paths, query: query, baseCurrency: context.baseCurrency,
+                               includeCash: $navigation.query.includeCash, strings: strings, revision: reportRevision)
         }
     }
 
@@ -597,13 +583,20 @@ struct AssetChangesScreen: View {
                     }, selectable: { $0.kind == .change }, changeAmountStyle: .compact)
                     .accessibilityIdentifier("asset-changes-waterfall")
                     Divider().opacity(0.6)
-                    DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsWaterfallData) {
-                        let changes = Set(steps.filter(\.showsChange).map(\.id))
-                        FinancialChartDataTable(rows: steps.map(\.row), strings: strings,
+                    let tableRows = steps.map(\.row)
+                    let changes = Set(steps.filter(\.showsChange).map(\.id))
+                    ChartDataDisclosure(isExpanded: $showsWaterfallData, accessibilityID: "asset-changes-waterfall-data-toggle") {
+                        Text(strings.catalog("catalog.charts.data"))
+                    } accessory: {
+                        ChartCopyButton(strings: strings) {
+                            FinancialChartDataTable.tsv(rows: tableRows, strings: strings)
+                        }
+                    } content: {
+                        FinancialChartDataTable(rows: tableRows, strings: strings,
                                                 colorBySign: { changes.contains($0.id) },
-                                                amountStyle: { changes.contains($0.id) ? .compact : .full })
+                                                amountStyle: { changes.contains($0.id) ? .compact : .full },
+                                                showsCopyButton: false)
                     }
-                    .disclosureIdentifier("asset-changes-waterfall-data-toggle")
                 } else {
                     contributionRows(groups, rows: rows, query: query)
                 }
@@ -807,7 +800,7 @@ func analysisPageFilters(
     var filters: [AppliedPageFilter] = []
     if value.scopeKind != "household", let id = value.scopeId {
         let label = strings.asset("scope." + value.scopeKind)
-        let name = value.scopeKind == "account" ? context.accountName(id) : context.instrumentName(id)
+        let name = value.scopeKind == "account" ? context.accountName(id) : context.displayName(forInstrument: id)
         filters.append(.init(id: "scope", label: label, value: name ?? strings.text(.unavailable)) {
             var changed = query.wrappedValue
             changed.scopeKind = "household"
@@ -828,7 +821,7 @@ func analysisPageFilters(
     }
     for (key, path, name) in [
         ("account", \AssetChangesQuery.accountId, value.accountId.flatMap(context.accountName)),
-        ("instrument", \AssetChangesQuery.instrumentId, value.instrumentId.flatMap(context.instrumentName)),
+        ("instrument", \AssetChangesQuery.instrumentId, value.instrumentId.flatMap(context.displayName(forInstrument:))),
         ("member", \AssetChangesQuery.memberId, context.members.first { $0.id == value.memberId }?.name),
         ("currency", \AssetChangesQuery.currency, value.currency),
         ("assetClass", \AssetChangesQuery.assetClass, value.assetClass.map(strings.assetClass)),
@@ -924,6 +917,7 @@ struct AssetChangesFilters: View {
             }
             if chosen.scopeKind == "account" || chosen.scopeKind == "instrument" {
                 entity(strings.asset("scope." + chosen.scopeKind),
+                       kind: chosen.scopeKind == "account" ? .account : .instrument,
                        options: chosen.scopeKind == "account" ? context.accounts : activeInstruments,
                        selection: binding(\.scopeId), id: "scope-selection")
             }
@@ -950,19 +944,21 @@ struct AssetChangesFilters: View {
         let currencyLabel = currencyTitle ?? strings.asset("currency")
         return VStack(alignment: .leading, spacing: 7) {
             Text(strings.asset("narrowScope")).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
-            entity(strings.asset("scope.account"), options: context.accounts,
+            entity(strings.asset("scope.account"), kind: .account, options: context.accounts,
                    selection: binding(\.accountId), id: "account")
-            entity(strings.asset("scope.instrument"), options: activeInstruments,
+            entity(strings.asset("scope.instrument"), kind: .instrument, options: activeInstruments,
                    selection: binding(\.instrumentId), id: "instrument")
-            entity(strings.asset("member"), options: context.members,
+            entity(strings.asset("member"), kind: .member, options: context.members,
                    selection: binding(\.memberId), id: "member")
             LabeledContent(currencyLabel) {
-                EntitySearchPicker(title: currencyLabel, options: context.currencies.map { .currency($0, locale: strings.locale) },
-                                   selection: binding(\.currency), strings: strings, accessibilityID: "asset-changes-filter-currency",
-                                   emptySelectionTitle: strings.asset("any"))
+                EntitySearchPicker.currency(title: currencyLabel, codes: context.currencies,
+                                            selection: binding(\.currency), strings: strings,
+                                            accessibilityID: "asset-changes-filter-currency",
+                                            emptySelectionTitle: strings.asset("any"))
             }
             FormPickerRow(title: strings.asset("assetClass"), selection: binding(\.assetClass),
-                          options: [nil] + context.assetClasses.map(Optional.some), accessibilityID: "asset-changes-filter-class") {
+                          options: [nil] + context.assetClasses.map(Optional.some), accessibilityID: "asset-changes-filter-class",
+                          optionImage: DirectoryIcons.assetClassMenuImage) {
                 $0.map(strings.assetClass) ?? strings.asset("any")
             }
         }
@@ -972,17 +968,14 @@ struct AssetChangesFilters: View {
         context.instruments.filter { $0.archived != true || $0.id == chosen.instrumentId || $0.id == chosen.scopeId }
     }
 
-    private func entity(_ title: String, options: [AssetChangesContext.Option],
+    private func entity(_ title: String, kind: EntitySearchPicker.AnalysisEntityKind,
+                        options: [AssetChangesContext.Option],
                         selection: Binding<String?>, id: String) -> some View {
         LabeledContent(title) {
             HStack(spacing: 6) {
-                EntitySearchPicker(title: title, options: options.map { option in
-                    let flags = option.archived == true ? strings.asset("archived") : nil
-                    let details = [option.institutionName, option.symbol, option.marketCode, option.currency, flags]
-                        .compactMap { $0 }.filter { !$0.isEmpty }
-                    return EntitySearchOption(id: option.id, title: option.name, detail: details.joined(separator: " · "))
-                }, selection: selection, strings: strings, accessibilityID: "asset-changes-filter-" + id,
-                   emptySelectionTitle: id == "scope-selection" ? strings.asset("chooseScope") : strings.asset("any"))
+                EntitySearchPicker.analysisEntity(title: title, kind: kind, options: options, selection: selection,
+                                                  strings: strings, accessibilityID: "asset-changes-filter-" + id,
+                                                  emptySelectionTitle: id == "scope-selection" ? strings.asset("chooseScope") : strings.asset("any"))
                 if selection.wrappedValue != nil {
                     Button {
                         selection.wrappedValue = nil

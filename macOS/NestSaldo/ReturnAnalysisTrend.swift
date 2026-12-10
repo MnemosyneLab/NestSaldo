@@ -14,6 +14,7 @@ struct ReturnAnalysisTrend: View {
     @Binding var display: String
     @Binding var selectedDay: String?
     let openDay: (String) -> Void
+    var onSources: ((AssetChangesQuery, Int, [ReturnAnalysisSource]) -> Void)? = nil
 
     @State private var last: Query?
     @State private var result: ReturnAnalysisTrendResult?
@@ -83,21 +84,10 @@ struct ReturnAnalysisTrend: View {
         }
         if !days.isEmpty {
             Divider().opacity(0.6)
-            DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $table) {
-                LedgerDataTable(rows: days, columns: [
-                    .init(strings.text(.chartDate), text: { strings.civilDate($0.date) }),
-                    .init(title, numeric: true, financial: !rate, cell: { point in
-                        let row = rows[point.id]
-                        let amount = row?.amount
-                        let rateValue = row?.percentage == nil ? nil : point.rate
-                        return .init(rate ? strings.performanceRate(rateValue) : strings.assetAmount(amount, signed: true, style: .compact),
-                                     help: rate ? rateValue : amount?.exactDescription,
-                                     tone: MoneyText.changeTone(for: rate ? rateValue : amount?.amount))
-                    }),
-                    .init(strings.catalog("catalog.charts.quality"), text: { rows[$0.id]?.qualityText(strings) ?? "" })
-                ], selection: $selectedDay, accessibilityID: "return-trend-data",
-                   rowIdentifier: { "return-trend-day-" + $0.date })
-                .chartDataCopy(strings) {
+            ChartDataDisclosure(isExpanded: $table, accessibilityID: "return-trend-table") {
+                Text(strings.catalog("catalog.charts.data"))
+            } accessory: {
+                ChartCopyButton(strings: strings) {
                     days.map { point in
                         let row = rows[point.id]
                         return [strings.civilDate(point.date), strings.performanceRate(row?.percentage == nil ? nil : point.rate),
@@ -105,10 +95,25 @@ struct ReturnAnalysisTrend: View {
                                 row?.qualityText(strings) ?? ""]
                     }
                 }
+            } content: {
+                LedgerDataTable(rows: days, columns: [
+                    .init(strings.text(.chartDate), text: { strings.civilDate($0.date) }, sortValue: { .key($0.date) }),
+                    .init(title, numeric: true, financial: !rate, cell: { point in
+                        let row = rows[point.id]
+                        let amount = row?.amount
+                        let rateValue = row?.percentage == nil ? nil : point.rate
+                        return .init(rate ? strings.performanceRate(rateValue) : strings.assetAmount(amount, signed: true, style: .compact),
+                                     help: rate ? rateValue : amount?.exactDescription,
+                                     tone: MoneyText.changeTone(for: rate ? rateValue : amount?.amount),
+                                     rawSortValue: .decimal(rate ? rateValue : amount?.amount))
+                    }),
+                    .init(strings.catalog("catalog.charts.quality"), text: { rows[$0.id]?.qualityText(strings) ?? "" })
+                ], selection: $selectedDay, accessibilityID: "return-trend-data",
+                   rowIdentifier: { "return-trend-day-" + $0.date },
+                   keyboardOpenRow: { openDay($0.date) })
             }
-            .disclosureIdentifier("return-trend-table")
         }
-        if let sources = result.sources, !sources.isEmpty {
+        if onSources == nil, let sources = result.sources, !sources.isEmpty {
             DisclosureGroup(strings.performance("sources")) {
                 VStack(alignment: .leading, spacing: 2) {
                     AlternatingRows(sources) { source in
@@ -152,6 +157,7 @@ struct ReturnAnalysisTrend: View {
             guard request == self.request else { return }
             self.result = result
             last = request
+            onSources?(request.query, request.revision, result.sources ?? [])
         } catch {
             if !Task.isCancelled, request == self.request { failure = request }
         }

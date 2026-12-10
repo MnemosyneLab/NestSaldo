@@ -84,9 +84,7 @@ struct DirectoryEditor: View {
                         if existing == nil {
                             FormPickerRow(title: strings.directory("institutionType"), selection: $institutionType,
                                           options: data.institutionTypes, accessibilityID: "directory-institution-type",
-                                          optionImage: { type, appearance in
-                                EntityIcon.menuImage(artwork: typeArtwork(type), appearance: appearance)
-                            }) {
+                                          optionImage: DirectoryIcons.institutionTypeMenuImage) {
                                 strings.directory("type." + $0)
                             }
                         } else if !institutionType.isEmpty {

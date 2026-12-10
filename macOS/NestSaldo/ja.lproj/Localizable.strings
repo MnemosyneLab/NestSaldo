@@ -1720,6 +1720,7 @@
 "catalog.returnAnalysis.calendarNext" = "次の期間";
 "catalog.returnAnalysis.calendarOpenDay" = "締め前の日";
 "catalog.returnAnalysis.calendarLoadError" = "収益カレンダーを読み込めませんでした";
+"catalog.returnAnalysis.calendarSummaryLoadError" = "収益カレンダーの概要を読み込めませんでした";
 "catalog.returnAnalysis.calendarValuedIn" = "カレンダーの通貨 · %@";
 "catalog.returnAnalysis.calendarNoClosed" = "このカレンダー範囲に締め済みの日がありません。";
 "catalog.returnAnalysis.calendarNoValues" = "この日付範囲に収益データがありません。";
@@ -2381,6 +2382,18 @@
 "catalog.ledger.sentence.reversalCardBalance" = "カード %@ の残高を %@ 変更しました";
 
 "catalog.returnAnalysis.analysisRange" = "分析期間";
-"catalog.returnAnalysis.calendarAnalyzeMonth" = "今月を分析";
-"catalog.returnAnalysis.calendarAnalyzeYear" = "今年を分析";
+"catalog.returnAnalysis.calendarAnalyzeMonth" = "今月を詳しく分析";
+"catalog.returnAnalysis.calendarAnalyzeYear" = "今年を詳しく分析";
+"catalog.returnAnalysis.mode.period" = "期間分析";
+"catalog.returnAnalysis.calendarSummaryTitle" = "%@ の投資実績";
+"catalog.returnAnalysis.calendarWinLoss" = "プラス %@ 日 · マイナス %@ 日";
+"catalog.returnAnalysis.calendarWinLossMonths" = "プラス %@ ヶ月 · マイナス %@ ヶ月";
+"catalog.assetChanges.mode.attribution" = "変動要因";
+"catalog.assetChanges.mode.evolution" = "推移と構成";
+"catalog.assetChanges.metricGroup.balance" = "資産規模";
+"catalog.assetChanges.metricGroup.cashflow" = "キャッシュフロー";
+"catalog.assetChanges.metricGroup.investment" = "市場と投資";
+"catalog.assetChanges.metricGroup.summary" = "集計";
+"catalog.assetChanges.structure.baseSummary" = "%@ 建てで集計";
+"catalog.assetChanges.structure.cashToggle" = "現金を含む";
 "catalog.calendar.futureDay" = "未来の日付";

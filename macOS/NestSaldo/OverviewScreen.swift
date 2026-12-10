@@ -744,10 +744,14 @@ struct OverviewScreen: View {
 
     private func trendColumns(_ points: [String: NetWorthTrend.Point]) -> [ChartDataColumn] {
         [
-            .init(title: strings.text(.assets), financial: true) { id in
+            .init(title: strings.text(.assets), financial: true, sortValue: { id in
+                LedgerDataSortValue.decimal(points[id]?.displayValuation.assets.amount?.amount)
+            }) { id in
                 points[id].map { trendAmountText($0.displayValuation.assets) }
             },
-            .init(title: strings.text(.liabilities), financial: true) { id in
+            .init(title: strings.text(.liabilities), financial: true, sortValue: { id in
+                LedgerDataSortValue.decimal(points[id]?.displayValuation.liabilities.amount?.amount)
+            }) { id in
                 points[id].map { trendAmountText($0.displayValuation.liabilities) }
             },
         ]
@@ -947,7 +951,8 @@ struct OverviewScreen: View {
         var names = LedgerActivityNames()
         names.accounts = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.name) })
         names.instruments = Dictionary(uniqueKeysWithValues: instruments.compactMap { item in
-            compactInstrumentName(shortName: item.shortName, name: item.name, symbol: item.symbol).map { (item.id, $0) }
+            instrumentDisplayName(shortName: item.shortName, fullName: item.name, symbol: item.symbol,
+                                  providerSymbol: item.providerSymbol).map { (item.id, $0) }
         })
         for holding in holdings {
             guard let id = holding.id else { continue }

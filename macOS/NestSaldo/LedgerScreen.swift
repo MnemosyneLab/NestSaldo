@@ -247,20 +247,19 @@ struct LedgerScreen: View {
                     ResponsiveFormRows {
                         VStack(alignment: .leading, spacing: 9) {
                             if !filterDatesOpen {
-                                let accounts = options.accounts.map { $0.searchOption(strings: strings) }
                                 LabeledContent(strings.ledger("account")) {
-                                    EntitySearchPicker(title: strings.ledger("account"), options: accounts, selection: $filterDraft.accountID,
-                                                       strings: strings, accessibilityID: "ledger-filter-account",
-                                                       emptySelectionTitle: strings.ledger("allAccounts"), optionArtwork: { option in
-                                        options.accounts.first { $0.id == option.id }.map(DirectoryIcons.accountArtwork)
-                                    })
+                                    EntitySearchPicker.account(title: strings.ledger("account"), accounts: options.accounts,
+                                                               selection: $filterDraft.accountID, strings: strings,
+                                                               accessibilityID: "ledger-filter-account",
+                                                               emptySelectionTitle: strings.ledger("allAccounts"))
                                 }
                                 if let instruments = options.instruments, !instruments.isEmpty {
                                     LabeledContent(strings.ledger("instrument")) {
-                                        EntitySearchPicker(title: strings.ledger("instrument"), options: instruments.map {
-                                            EntitySearchOption(id: $0.id, title: $0.name, detail: "")
-                                        }, selection: $filterDraft.instrumentID, strings: strings, accessibilityID: "ledger-filter-instrument",
-                                           emptySelectionTitle: strings.ledger("allInstruments"))
+                                        EntitySearchPicker.instrument(title: strings.ledger("instrument"),
+                                                                      instruments: instruments,
+                                                                      selection: $filterDraft.instrumentID, strings: strings,
+                                                                      accessibilityID: "ledger-filter-instrument",
+                                                                      emptySelectionTitle: strings.ledger("allInstruments"))
                                     }
                                 }
                                 kindPicker(options.activityKinds)
@@ -289,7 +288,8 @@ struct LedgerScreen: View {
             EntitySearchPicker(title: title, options: kinds.map {
                 EntitySearchOption(id: $0, title: strings.ledgerLabel("kind", $0), detail: "")
             }, selection: $filterDraft.kinds, strings: strings, accessibilityID: "ledger-filter-kind",
-                               emptySelectionTitle: strings.ledger("allKinds"))
+                               emptySelectionTitle: strings.ledger("allKinds"),
+                               optionArtwork: { DirectoryIcons.activityKindArtwork($0.id) })
         }
     }
 

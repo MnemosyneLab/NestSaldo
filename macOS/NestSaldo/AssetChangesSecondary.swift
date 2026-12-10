@@ -26,10 +26,11 @@ struct AssetChangesTrendView: View {
     @State private var retry = 0
     @State private var showsData = false
 
-    private static let metrics = [
-        "net_worth", "assets", "liabilities", "external_flow", "income", "spending", "fees",
-        "dividend_interest", "price_change", "fx_impact", "fx_conversion_spread", "investment_return",
-        "return_rate", "net_change", "residual",
+    private static let metricGroups: [(key: String, items: [String])] = [
+        ("balance", ["net_worth", "assets", "liabilities"]),
+        ("cashflow", ["external_flow", "income", "spending", "fees"]),
+        ("investment", ["investment_return", "return_rate", "dividend_interest", "price_change", "fx_impact", "fx_conversion_spread"]),
+        ("summary", ["net_change", "residual"]),
     ]
     private static let levelMetrics = ["net_worth", "assets", "liabilities"]
     private static let intervals = ["day", "week", "month"]
@@ -74,8 +75,12 @@ struct AssetChangesTrendView: View {
 
     private var metricPicker: some View {
         Menu {
-            ForEach(Self.metrics, id: \.self) { item in
-                Button(metricName(item)) { metric = item }
+            ForEach(Self.metricGroups, id: \.key) { group in
+                Section(strings.asset("metricGroup." + group.key)) {
+                    ForEach(group.items, id: \.self) { item in
+                        Button(metricName(item)) { metric = item }
+                    }
+                }
             }
         } label: {
             Label(metricName(metric), systemImage: "line.3.horizontal.decrease")
@@ -124,19 +129,10 @@ struct AssetChangesTrendView: View {
         }
         if !timeline.entries.isEmpty {
             Divider().opacity(0.6)
-            DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsData) {
-                LedgerDataTable(rows: timeline.entries, columns: [
-                    .init(granularity == "day" ? strings.text(.chartDate) : strings.asset("period"), text: periodLabel),
-                    .init(metricName(metric), numeric: true, financial: metric != "return_rate", cell: { entry in
-                        let value = entry.row.hoverValue(strings, style: amountStyle)
-                        let tone = isLevel ? nil
-                            : MoneyText.changeTone(for: entry.row.percentage ?? entry.row.amount?.amount)
-                        return .init(value, help: entry.row.amount?.exactDescription, tone: tone)
-                    }),
-                    .init(strings.catalog("catalog.charts.quality"), text: entryQuality)
-                ], selection: $selectedPeriod, accessibilityID: "asset-trend-data",
-                   rowIdentifier: { "asset-trend-row-" + $0.id })
-                .chartDataCopy(strings) {
+            ChartDataDisclosure(isExpanded: $showsData, accessibilityID: "asset-trend-data-toggle") {
+                Text(strings.catalog("catalog.charts.data"))
+            } accessory: {
+                ChartCopyButton(strings: strings) {
                     let header = [granularity == "day" ? strings.text(.chartDate) : strings.asset("period"),
                                   metricName(metric), strings.catalog("catalog.charts.quality")]
                     let body = timeline.entries.map { entry in
@@ -145,8 +141,21 @@ struct AssetChangesTrendView: View {
                     }
                     return [header] + body
                 }
+            } content: {
+                LedgerDataTable(rows: timeline.entries, columns: [
+                    .init(granularity == "day" ? strings.text(.chartDate) : strings.asset("period"),
+                          text: periodLabel, sortValue: { .key($0.id) }),
+                    .init(metricName(metric), numeric: true, financial: metric != "return_rate", cell: { entry in
+                        let value = entry.row.hoverValue(strings, style: amountStyle)
+                        let tone = isLevel ? nil
+                            : MoneyText.changeTone(for: entry.row.percentage ?? entry.row.amount?.amount)
+                        return .init(value, help: entry.row.amount?.exactDescription, tone: tone,
+                                     rawSortValue: .decimal(entry.row.percentage ?? entry.row.amount?.amount))
+                    }),
+                    .init(strings.catalog("catalog.charts.quality"), text: entryQuality)
+                ], selection: $selectedPeriod, accessibilityID: "asset-trend-data",
+                   rowIdentifier: { "asset-trend-row-" + $0.id })
             }
-            .disclosureIdentifier("asset-trend-data-toggle")
         }
     }
 
@@ -302,19 +311,7 @@ struct AssetChangesCategoriesView: View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 12) {
                 ChartHeader(title: strings.asset("mode.categories")) {
-                    Menu {
-                        ForEach(Self.categories, id: \.self) { category in
-                            Button(strings.assetLabel("category", category, fallback: strings.asset("categoryType"))) {
-                                categoryType = category
-                            }
-                        }
-                    } label: {
-                        Text(strings.assetLabel("category", categoryType, fallback: strings.asset("categoryType")))
-                    }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                    .accessibilityLabel(strings.asset("categoryType"))
-                    .accessibilityIdentifier("asset-category-type")
+                    categoryTypeControl
                 }
                 .onChange(of: categoryType) { selectedCategory = nil }
 
@@ -330,6 +327,30 @@ struct AssetChangesCategoriesView: View {
         }
         .task(id: AssetSecondaryTask(request: request, revision: revision, retry: retry)) { await load(request) }
         .accessibilityIdentifier("asset-categories")
+    }
+
+    private var categoryTypeControl: some View {
+        ViewThatFits(in: .horizontal) {
+            GlassSegmentedPicker(title: strings.asset("categoryType"), selection: $categoryType,
+                                 options: Self.categories, accessibilityID: "asset-category-type") { category in
+                strings.assetLabel("category", category, fallback: strings.asset("categoryType"))
+            }
+            .fixedSize()
+
+            Menu {
+                ForEach(Self.categories, id: \.self) { category in
+                    Button(strings.assetLabel("category", category, fallback: strings.asset("categoryType"))) {
+                        categoryType = category
+                    }
+                }
+            } label: {
+                Text(strings.assetLabel("category", categoryType, fallback: strings.asset("categoryType")))
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .accessibilityLabel(strings.asset("categoryType"))
+            .accessibilityIdentifier("asset-category-type")
+        }
     }
 
     @ViewBuilder private func contents(_ result: AssetChangesCategories) -> some View {
@@ -401,7 +422,7 @@ struct AssetChangesCategoriesView: View {
             return disambiguatedAccountName(record.name, institution: record.institutionName, hasDuplicateName: duplicate)
         }
         if let id = row.instrumentId, !id.isEmpty {
-            return context.instrumentName(id) ?? strings.asset("unknownInstrument")
+            return context.displayName(forInstrument: id) ?? strings.asset("unknownInstrument")
         }
         if row.key == "cash" { return strings.asset("cash") }
         if let key = row.assetClass, !key.isEmpty {

@@ -18,6 +18,7 @@ type ReviewCoverageRule struct {
 }
 
 type ReviewCoverageGroup struct {
+	SearchTerms    []string             `json:"-"`
 	InstrumentID   InstrumentID         `json:"instrumentId"`
 	DisplayName    string               `json:"displayName"`
 	InstrumentType InstrumentType       `json:"instrumentType"`
