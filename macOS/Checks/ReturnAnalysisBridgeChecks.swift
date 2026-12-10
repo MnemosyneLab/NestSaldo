@@ -64,7 +64,8 @@ enum ReturnAnalysisBridgeChecks {
                     Set(context.trendPresets.map(\.key)) == ["30d", "ytd", "1y", "3y", "all"] &&
                     context.trendPresets.first { $0.key == "all" }?.range ==
                         WealthHistoryRange(from: catalog.originDate, to: catalog.lastClosedDate) &&
-                    catalog.instruments.contains { $0.id == identity.instrumentId && $0.name == "Synthetic USD equity" },
+                    catalog.instruments.contains { $0.id == identity.instrumentId && $0.fullName == "Synthetic USD equity" } &&
+                    catalog.displayName(forInstrument: identity.instrumentId) == "Synthetic equity",
                     "return context lost the book currency, civil presets or real instrument ID")
 
         let calendar = try await ReturnAnalysisClient.calendar(paths, query, cursor: "")

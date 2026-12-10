@@ -35,12 +35,41 @@ struct AssetChangesQuery: Encodable, Equatable, Sendable {
 
 struct AssetChangesContext: Decodable, Sendable {
     struct Option: Decodable, Identifiable, Hashable, Sendable {
-        let id, name: String
+        let id: String
+        let fullName, shortName: String?
         let archived: Bool?
-        let currency, type, institutionId, institutionName, symbol, marketCode: String?
+        let currency, type, institutionId, institutionName, symbol, providerSymbol, marketCode: String?
         let displayIconKey: String?
         let usesTypeIcon: Bool?
         let institutionIconType: String?
+        private let catalogName: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case id, fullName, shortName, archived, currency, type, institutionId, institutionName
+            case symbol, providerSymbol, marketCode, displayIconKey, usesTypeIcon, institutionIconType
+            case catalogName = "name"
+        }
+
+        var name: String { fullName ?? catalogName ?? "" }
+
+        var displayName: String? {
+            instrumentDisplayName(shortName: shortName, fullName: name, symbol: symbol, providerSymbol: providerSymbol)
+        }
+
+        static func instrumentSearchOptions(_ instruments: [Self], fallback: String, archivedLabel: String) -> [EntitySearchOption] {
+            let titles = instruments.map { $0.displayName ?? fallback }
+            let counts = Dictionary(titles.map { ($0, 1) }, uniquingKeysWith: +)
+            return zip(instruments, titles).map { instrument, title in
+                let code = instrumentDisplayName(shortName: nil, fullName: nil,
+                                                 symbol: instrument.symbol, providerSymbol: instrument.providerSymbol)
+                let fullName = counts[title, default: 0] > 1 ? instrument.name : nil
+                var seen = Set([title])
+                let details = [code, instrument.marketCode, instrument.currency, fullName, instrument.archived == true ? archivedLabel : nil]
+                    .compactMap { $0 }.filter { !$0.isEmpty && seen.insert($0).inserted }
+                let searchTerms = [instrument.name, instrument.shortName, instrument.symbol, instrument.providerSymbol].compactMap { $0 }
+                return EntitySearchOption(id: instrument.id, title: title, detail: details.joined(separator: " · "), searchTerms: searchTerms)
+            }
+        }
     }
 
     struct Preset: Decodable, Identifiable, Sendable {
@@ -88,8 +117,8 @@ struct AssetChangesContext: Decodable, Sendable {
         accounts.first(where: { $0.id == id })?.name
     }
 
-    func instrumentName(_ id: String) -> String? {
-        instruments.first(where: { $0.id == id })?.name
+    func displayName(forInstrument id: String) -> String? {
+        instruments.first(where: { $0.id == id })?.displayName
     }
 }
 

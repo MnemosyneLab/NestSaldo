@@ -588,11 +588,17 @@ extension EntitySearchPicker {
         allowsClearing: Bool = true
     ) -> EntitySearchPicker {
         let byID = Dictionary(options.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let items = options.map { option in
-            let flags = option.archived == true ? strings.asset("archived") : nil
-            let details = [option.institutionName, option.symbol, option.marketCode, option.currency, flags]
-                .compactMap { $0 }.filter { !$0.isEmpty }
-            return EntitySearchOption(id: option.id, title: option.name, detail: details.joined(separator: " · "))
+        let items: [EntitySearchOption]
+        switch kind {
+        case .instrument:
+            items = AssetChangesContext.Option.instrumentSearchOptions(options, fallback: strings.asset("unknownInstrument"),
+                                                                      archivedLabel: strings.asset("archived"))
+        case .account, .member:
+            items = options.map { option in
+                let flags = option.archived == true ? strings.asset("archived") : nil
+                let details = [option.institutionName, option.currency, flags].compactMap { $0 }.filter { !$0.isEmpty }
+                return EntitySearchOption(id: option.id, title: option.name, detail: details.joined(separator: " · "))
+            }
         }
         return EntitySearchPicker(
             title: title,

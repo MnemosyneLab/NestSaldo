@@ -22,13 +22,16 @@ type AssetChangesContextDTO struct {
 
 type AssetChangesChoice struct {
 	ID                  string `json:"id"`
-	Name                string `json:"name"`
+	Name                string `json:"name,omitempty"`
+	FullName            string `json:"fullName,omitempty"`
+	ShortName           string `json:"shortName,omitempty"`
 	Archived            bool   `json:"archived"`
 	Currency            string `json:"currency,omitempty"`
 	Type                string `json:"type,omitempty"`
 	InstitutionID       string `json:"institutionId,omitempty"`
 	InstitutionName     string `json:"institutionName,omitempty"`
 	Symbol              string `json:"symbol,omitempty"`
+	ProviderSymbol      string `json:"providerSymbol,omitempty"`
 	MarketCode          string `json:"marketCode,omitempty"`
 	DisplayIconKey      string `json:"displayIconKey,omitempty"`
 	UsesTypeIcon        bool   `json:"usesTypeIcon,omitempty"`
@@ -84,18 +87,12 @@ func (s *Service) AssetChangesContext(ctx context.Context) (AssetChangesContextD
 			if iconKey == "" {
 				iconKey = domain.DefaultInstrumentIcon(item.Type)
 			}
-			choice := AssetChangesChoice{
-				ID: item.ID.String(), Name: item.Name, Archived: item.ArchivedAt != nil,
+			result.Instruments = append(result.Instruments, AssetChangesChoice{
+				ID: item.ID.String(), FullName: item.Name, ShortName: item.ShortName, Archived: item.ArchivedAt != nil,
 				Currency: item.QuoteCurrency.String(), Type: string(item.Type),
-				DisplayIconKey: iconKey, UsesTypeIcon: usesTypeIcon,
-			}
-			if item.Symbol != nil {
-				choice.Symbol = *item.Symbol
-			}
-			if item.MarketCode != nil {
-				choice.MarketCode = *item.MarketCode
-			}
-			result.Instruments = append(result.Instruments, choice)
+				Symbol: wire.StringFromPtr(item.Symbol), ProviderSymbol: wire.StringFromPtr(item.ProviderSymbol),
+				MarketCode: wire.StringFromPtr(item.MarketCode), DisplayIconKey: iconKey, UsesTypeIcon: usesTypeIcon,
+			})
 		}
 		for _, member := range members {
 			iconKey := wire.StringFromPtr(member.IconKey)

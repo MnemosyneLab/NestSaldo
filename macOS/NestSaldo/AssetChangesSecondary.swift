@@ -418,7 +418,7 @@ struct AssetChangesCategoriesView: View {
             return disambiguatedAccountName(record.name, institution: record.institutionName, hasDuplicateName: duplicate)
         }
         if let id = row.instrumentId, !id.isEmpty {
-            return context.instrumentName(id) ?? strings.asset("unknownInstrument")
+            return context.displayName(forInstrument: id) ?? strings.asset("unknownInstrument")
         }
         if row.key == "cash" { return strings.asset("cash") }
         if let key = row.assetClass, !key.isEmpty {

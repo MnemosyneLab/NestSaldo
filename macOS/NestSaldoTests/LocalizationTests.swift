@@ -232,6 +232,38 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(EntitySearchOption.matches("000002", in: options, locale: locale).map(\.id), ["i2"])
     }
 
+    func testAnalysisInstrumentDisplayNamesAndSearch() throws {
+        let json = """
+            {
+              "timezone":"UTC","originDate":"2026-12-01","today":"2026-12-10","lastClosedDate":"2026-12-09",
+              "baseCurrency":"USD","maxDays":90,"scopeKinds":["instrument"],"accounts":[],"members":[],
+              "currencies":["USD"],"assetClasses":["etf"],
+              "instruments":[
+                {"id":"a","shortName":"World","fullName":"World Fund A","symbol":"001","currency":"USD"},
+                {"id":"b","shortName":"World","fullName":"World Fund B","symbol":"002","currency":"USD"},
+                {"id":"c","shortName":"Global","fullName":"Global Equity ETF","symbol":"GLB","providerSymbol":"GLB.EX"},
+                {"id":"d","shortName":" ","fullName":"Long Fund","symbol":"LONG"},
+                {"id":"e","symbol":"TRD","providerSymbol":"TRD.EX"},
+                {"id":"f","providerSymbol":"PX.EX"},
+                {"id":"g","name":"Legacy full name"}
+              ]
+            }
+            """
+        let catalog = try JSONDecoder().decode(AssetChangesContext.self, from: Data(json.utf8))
+        let options = AssetChangesContext.Option.instrumentSearchOptions(catalog.instruments, fallback: "—", archivedLabel: "Archived")
+        let titles = ["World", "World", "Global", "Long Fund", "TRD", "PX.EX", "Legacy full name"]
+        XCTAssertEqual(catalog.instruments.compactMap { catalog.displayName(forInstrument: $0.id) }, titles)
+        XCTAssertEqual(options.map(\.title), titles)
+        XCTAssertEqual(options.prefix(3).map(\.detail), ["001 · USD · World Fund A", "002 · USD · World Fund B", "GLB"])
+        XCTAssertTrue(options[4].detail.isEmpty)
+        XCTAssertTrue(options[5].detail.isEmpty)
+
+        let locale = Locale(identifier: "en-US")
+        XCTAssertEqual(EntitySearchOption.matches("Global Equity ETF", in: options, locale: locale).map(\.id), ["c"])
+        XCTAssertEqual(EntitySearchOption.matches("GLB.EX", in: options, locale: locale).map(\.id), ["c"])
+        XCTAssertEqual(EntitySearchOption.matches("002", in: options, locale: locale).map(\.id), ["b"])
+    }
+
     func testAccountHistoryRowMappingForNonHoldingsAndCreditCard() throws {
         let strings = AppLocalization(.simplifiedChinese)
         let cardAccount = try JSONDecoder().decode(LedgerAccount.self, from: Data("""

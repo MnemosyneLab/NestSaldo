@@ -494,13 +494,13 @@ struct ReturnAnalysisScreen: View {
     private func scopeDescription(_ query: AssetChangesQuery, catalog: AssetChangesContext) -> String {
         let scope = switch query.scopeKind {
         case "account": query.scopeId.flatMap(catalog.accountName) ?? strings.asset("scope.account")
-        case "instrument": query.scopeId.flatMap(catalog.instrumentName) ?? strings.asset("scope.instrument")
+        case "instrument": query.scopeId.flatMap(catalog.displayName(forInstrument:)) ?? strings.asset("scope.instrument")
         default: strings.asset("scope.household")
         }
         let member = catalog.members.first(where: { $0.id == query.memberId })?.name
         let values = [
             scope, strings.performance(query.includeCash ? "cashIncluded" : "cashExcluded"),
-            query.accountId.flatMap(catalog.accountName), query.instrumentId.flatMap(catalog.instrumentName),
+            query.accountId.flatMap(catalog.accountName), query.instrumentId.flatMap(catalog.displayName(forInstrument:)),
             query.currency, query.assetClass.map(strings.assetClass), member,
         ]
         return values.compactMap { $0 }.joined(separator: " · ")

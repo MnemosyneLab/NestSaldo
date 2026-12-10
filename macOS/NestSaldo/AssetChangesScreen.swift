@@ -365,11 +365,11 @@ struct AssetChangesScreen: View {
     private func scopeDescription(_ query: AssetChangesQuery, context: AssetChangesContext) -> String {
         let scope: String = switch query.scopeKind {
         case "account": query.scopeId.flatMap(context.accountName) ?? strings.asset("scope.account")
-        case "instrument": query.scopeId.flatMap(context.instrumentName) ?? strings.asset("scope.instrument")
+        case "instrument": query.scopeId.flatMap(context.displayName(forInstrument:)) ?? strings.asset("scope.instrument")
         default: strings.asset("scope.household")
         }
         let account = query.accountId.flatMap(context.accountName)
-        let instrument = query.instrumentId.flatMap(context.instrumentName)
+        let instrument = query.instrumentId.flatMap(context.displayName(forInstrument:))
         let member = context.members.first(where: { $0.id == query.memberId })?.name
         let values = [
             scope,
@@ -793,7 +793,7 @@ func analysisPageFilters(
     var filters: [AppliedPageFilter] = []
     if value.scopeKind != "household", let id = value.scopeId {
         let label = strings.asset("scope." + value.scopeKind)
-        let name = value.scopeKind == "account" ? context.accountName(id) : context.instrumentName(id)
+        let name = value.scopeKind == "account" ? context.accountName(id) : context.displayName(forInstrument: id)
         filters.append(.init(id: "scope", label: label, value: name ?? strings.text(.unavailable)) {
             var changed = query.wrappedValue
             changed.scopeKind = "household"
@@ -814,7 +814,7 @@ func analysisPageFilters(
     }
     for (key, path, name) in [
         ("account", \AssetChangesQuery.accountId, value.accountId.flatMap(context.accountName)),
-        ("instrument", \AssetChangesQuery.instrumentId, value.instrumentId.flatMap(context.instrumentName)),
+        ("instrument", \AssetChangesQuery.instrumentId, value.instrumentId.flatMap(context.displayName(forInstrument:))),
         ("member", \AssetChangesQuery.memberId, context.members.first { $0.id == value.memberId }?.name),
         ("currency", \AssetChangesQuery.currency, value.currency),
         ("assetClass", \AssetChangesQuery.assetClass, value.assetClass.map(strings.assetClass)),

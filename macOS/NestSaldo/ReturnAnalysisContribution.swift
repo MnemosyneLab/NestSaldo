@@ -553,7 +553,7 @@ private struct ReturnContributionInspector: View {
             VStack(spacing: 2) {
                 AlternatingRows(values) { value in
                     let name = value.accountId.flatMap(catalog.accountName)
-                        ?? value.instrumentId.flatMap(catalog.instrumentName)
+                        ?? value.instrumentId.flatMap(catalog.displayName(forInstrument:))
                         ?? strings.performanceLabel("component", value.key, fallback: value.currency ?? strings.performance("otherComponent"))
                     LabeledContent(name) { strings.signedChangeAmount(value.amount) }
                 }
@@ -579,7 +579,7 @@ private func contributionName(_ key: String, label: String, group: String, catal
     if key == "cash" { return strings.asset("cash") }
     if key.hasPrefix("cash:") { return strings.asset("currencyCash", String(key.dropFirst(5))) }
     switch group {
-    case "instrument": return catalog.instrumentName(key) ?? strings.asset("unknownInstrument")
+    case "instrument": return catalog.displayName(forInstrument: key) ?? strings.asset("unknownInstrument")
     case "account": return catalog.accountName(key) ?? strings.asset("unknownAccount")
     case "asset_class": return strings.assetClass(key)
     default: return label
