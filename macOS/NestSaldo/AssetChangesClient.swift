@@ -37,7 +37,10 @@ struct AssetChangesContext: Decodable, Sendable {
     struct Option: Decodable, Identifiable, Hashable, Sendable {
         let id, name: String
         let archived: Bool?
-        let currency, type, institutionName, symbol, marketCode: String?
+        let currency, type, institutionId, institutionName, symbol, marketCode: String?
+        let displayIconKey: String?
+        let usesTypeIcon: Bool?
+        let institutionIconType: String?
     }
 
     struct Preset: Decodable, Identifiable, Sendable {

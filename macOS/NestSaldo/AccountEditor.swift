@@ -125,11 +125,6 @@ struct AccountEditor: View {
         let retained = Set(record?.ownership.map(\.memberId) ?? [])
         return options.members.filter { !$0.archived || retained.contains($0.id) }
     }
-    private var currencyOptions: [EntitySearchOption] {
-        options.currencies.map { code in
-            EntitySearchOption.currency(code, locale: strings.locale)
-        }
-    }
     private var selectedInstitution: DirectoryEntry? {
         options.institutions.first { $0.id == draft.institutionID }
     }
@@ -253,10 +248,10 @@ struct AccountEditor: View {
             let currencyLabel = strings.account("edit.currency")
             if isCreating {
                 LabeledContent(currencyLabel) {
-                    EntitySearchPicker(title: currencyLabel, options: currencyOptions, selection: Binding(
-                        get: { draft.currency },
-                        set: { code in draft.currency = code ?? options.baseCurrency }
-                    ), strings: strings, accessibilityID: "account-editor-currency")
+                    EntitySearchPicker.currency(title: currencyLabel, codes: options.currencies,
+                                                selection: $draft.currency, fallback: options.baseCurrency,
+                                                strings: strings, accessibilityID: "account-editor-currency",
+                                                allowsClearing: true)
                     .focused($focus, equals: .currency)
                 }
                 .id(Field.currency)
@@ -287,21 +282,18 @@ struct AccountEditor: View {
         let active = options.institutions.filter { !$0.archived }
         let suggested = active.filter { $0.institutionType.map(preferred.contains) == true }
         let remainder = active.filter { !suggested.contains($0) }
-        let choices = (suggested + remainder).map { entry in
-            EntitySearchOption(id: entry.id, title: entry.name,
-                               detail: suggested.contains(entry) ? strings.account("edit.suggested") : "")
-        }
+        let ordered = suggested + remainder
+        let suggestedIDs = Set(suggested.map(\.id))
         return LabeledContent(title) {
-            EntitySearchPicker(title: title, options: choices, selection: Binding(
+            EntitySearchPicker.directory(title: title, kind: .institution, entries: ordered, selection: Binding(
                 get: { draft.institutionID },
                 set: { id in
                     institutionTouched = true
                     draft.institutionID = id
                 }
             ), strings: strings, accessibilityID: "account-editor-institution",
-            emptySelectionTitle: strings.catalog("catalog.inputNone"), optionArtwork: { option in
-                DirectoryIcons.institutionOptionArtwork(option.id, in: active)
-            })
+            emptySelectionTitle: strings.catalog("catalog.inputNone"),
+            entryDetail: { entry in suggestedIDs.contains(entry.id) ? strings.account("edit.suggested") : "" })
                 .focused($focus, equals: .institution)
         }
         .id(Field.institution)
@@ -373,12 +365,10 @@ struct AccountEditor: View {
         )
         return VStack(alignment: .leading, spacing: 6) {
             LabeledContent(title) {
-                EntitySearchPicker(title: title, options: choices.map {
-                    EntitySearchOption(id: $0.id, title: directoryName($0), detail: "")
-                }, selection: selectedOwners, strings: strings, accessibilityID: "account-editor-owners",
-                                   optionArtwork: { option in
-                    choices.first { $0.id == option.id }.map { DirectoryIcons.directoryArtwork($0, kind: .member) }
-                })
+                EntitySearchPicker.directory(title: title, kind: .member, entries: choices,
+                                             selection: selectedOwners, strings: strings,
+                                             accessibilityID: "account-editor-owners",
+                                             entryTitle: directoryName, entryDetail: { _ in "" })
                 .focused($focus, equals: .owners)
             }
             if draft.ownerIDs.count > 1 {
@@ -420,11 +410,11 @@ struct AccountEditor: View {
         DisclosureGroup(strings.account("edit.options"), isExpanded: $detailsExpanded) {
             VStack(alignment: .leading, spacing: 10) {
                 if !isCreating {
-                    referencePicker(strings.account("edit.institution"), entries: options.institutions,
+                    referencePicker(strings.account("edit.institution"), kind: .institution, entries: options.institutions,
                                     retainedID: record?.account.institutionId, selection: $draft.institutionID,
                                     field: .institution, identifier: "account-editor-institution")
                 }
-                referencePicker(strings.account("edit.group"), entries: options.groups,
+                referencePicker(strings.account("edit.group"), kind: .group, entries: options.groups,
                                 retainedID: record?.account.groupId, selection: $draft.groupID,
                                 field: .group, identifier: "account-editor-group")
                 LabeledContent(strings.directory("icon")) {
@@ -461,19 +451,12 @@ struct AccountEditor: View {
         .disclosureIdentifier("account-editor-options")
     }
 
-    @ViewBuilder private func referencePicker(_ title: String, entries: [DirectoryEntry], retainedID: String?,
+    @ViewBuilder private func referencePicker(_ title: String, kind: DirectoryKind, entries: [DirectoryEntry], retainedID: String?,
                                  selection: Binding<String?>, field: Field, identifier: String) -> some View {
         let available = entries.filter { !$0.archived || $0.id == retainedID }
-        let choices = available.map { entry in
-            EntitySearchOption(id: entry.id, title: entry.name,
-                               detail: entry.archived ? strings.directory("archived") : "")
-        }
         LabeledContent(title) {
-            EntitySearchPicker(title: title, options: choices, selection: selection, strings: strings,
-                               accessibilityID: identifier, emptySelectionTitle: strings.catalog("catalog.inputNone"),
-                               optionArtwork: { option in
-                DirectoryIcons.institutionOptionArtwork(option.id, in: available)
-            })
+            EntitySearchPicker.directory(title: title, kind: kind, entries: available, selection: selection, strings: strings,
+                                         accessibilityID: identifier, emptySelectionTitle: strings.catalog("catalog.inputNone"))
                 .focused($focus, equals: field)
         }
         .id(field)

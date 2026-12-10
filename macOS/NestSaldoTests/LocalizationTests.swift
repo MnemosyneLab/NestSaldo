@@ -270,4 +270,36 @@ final class LocalizationTests: XCTestCase {
         XCTAssertTrue(edges[0].provisional)
         XCTAssertTrue(edges[1].provisional)
     }
+
+    @MainActor
+    func testCanonicalEntityPickerArtworkCoversAllEntityKinds() throws {
+        let decoder = JSONDecoder()
+        let customInstrument = try decoder.decode(LedgerFormContext.Instrument.self, from: Data("""
+            {"id":"i-btc","fullName":"Bitcoin","type":"crypto","quoteCurrency":"USD","iconKey":"crypto-logo:btc","usesTypeIcon":false}
+            """.utf8))
+        guard case .brand = DirectoryIcons.instrumentArtwork(customInstrument) else {
+            return XCTFail("Custom instrument icon should resolve to its brand artwork")
+        }
+        let defaultInstrument = try decoder.decode(LedgerFormContext.Instrument.self, from: Data("""
+            {"id":"i-stock","fullName":"Synthetic Equity","type":"stock","quoteCurrency":"USD","iconKey":"stock","usesTypeIcon":true}
+            """.utf8))
+        guard case .catalogArtwork("AssetType-stock") = DirectoryIcons.instrumentArtwork(defaultInstrument) else {
+            return XCTFail("Default instrument icon should resolve to its asset type artwork")
+        }
+        let analysisMember = try decoder.decode(AssetChangesContext.Option.self, from: Data("""
+            {"id":"m1","name":"Alex","displayIconKey":"member-avatar-01"}
+            """.utf8))
+        guard case .memberAvatar("MemberAvatar01") = DirectoryIcons.analysisMemberArtwork(analysisMember) else {
+            return XCTFail("Analysis member choice should resolve its member avatar")
+        }
+        let analysisAccount = try decoder.decode(AssetChangesContext.Option.self, from: Data("""
+            {"id":"a1","name":"Main Bank","type":"bank_account","displayIconKey":"bank","usesTypeIcon":true}
+            """.utf8))
+        guard case .catalogArtwork("AccountType-bank_account") = DirectoryIcons.analysisAccountArtwork(analysisAccount) else {
+            return XCTFail("Analysis account choice should resolve its account type artwork")
+        }
+        XCTAssertNotNil(DirectoryIcons.assetClassMenuImage("stock", appearance: .light))
+        XCTAssertNotNil(DirectoryIcons.activityKindMenuImage("buy", appearance: .light))
+        XCTAssertNotNil(DirectoryIcons.institutionTypeMenuImage("bank", appearance: .light))
+    }
 }

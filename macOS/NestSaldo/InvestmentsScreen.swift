@@ -429,10 +429,11 @@ struct InvestmentsScreen: View {
                     VStack(alignment: .leading, spacing: 9) {
                         if let options {
                             LabeledContent(strings.ledger("account")) {
-                                EntitySearchPicker(title: strings.ledger("account"), options: options.accounts.filter { $0.account.holdings }.map { $0.searchOption(strings: strings) }, selection: $filterDraft.accountID, strings: strings, accessibilityID: "investments-account-filter",
-                                   emptySelectionTitle: strings.ledger("allAccounts"), optionArtwork: { option in
-                                        options.accounts.first { $0.id == option.id }.map(DirectoryIcons.accountArtwork)
-                                    })
+                                EntitySearchPicker.account(title: strings.ledger("account"),
+                                                           accounts: options.accounts.filter { $0.account.holdings },
+                                                           selection: $filterDraft.accountID, strings: strings,
+                                                           accessibilityID: "investments-account-filter",
+                                                           emptySelectionTitle: strings.ledger("allAccounts"))
                             }
                         }
                         Toggle(strings.investment("showClosed"), isOn: $filterDraft.includeClosed)

@@ -231,10 +231,10 @@ struct OnboardingScreen: View {
                 formSection(strings.catalog("onboarding.group.ledger")) {
                     LabeledContent(strings.text(.onboardingCurrency)) {
                         VStack(alignment: .leading, spacing: 5) {
-                            EntitySearchPicker(title: strings.text(.onboardingCurrency), options: currencyOptions,
-                                               selection: $currency, strings: strings, accessibilityID: "onboarding-currency",
-                                               searchPrompt: strings.text(.onboardingSearchCurrency),
-                                               emptySelectionTitle: strings.text(.onboardingChooseCurrency))
+                            EntitySearchPicker.currency(title: strings.text(.onboardingCurrency), codes: setup.currencies,
+                                                        selection: $currency, strings: strings, accessibilityID: "onboarding-currency",
+                                                        searchPrompt: strings.text(.onboardingSearchCurrency),
+                                                        emptySelectionTitle: strings.text(.onboardingChooseCurrency))
                                 .focused($focus, equals: .currency)
                                 .onChange(of: currency) { clearIssue(at: .currency) }
                             inlineIssue(at: .currency)
@@ -274,12 +274,6 @@ struct OnboardingScreen: View {
 #if DEBUG
         .task { await QAWindowCapture.captureIfRequested(suffix: "create") }
 #endif
-    }
-
-    private var currencyOptions: [EntitySearchOption] {
-        setup.currencies.map { code in
-            EntitySearchOption.currency(code, locale: strings.locale)
-        }
     }
 
     private func formSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {

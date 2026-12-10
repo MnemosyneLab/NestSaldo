@@ -910,6 +910,7 @@ struct AssetChangesFilters: View {
             }
             if chosen.scopeKind == "account" || chosen.scopeKind == "instrument" {
                 entity(strings.asset("scope." + chosen.scopeKind),
+                       kind: chosen.scopeKind == "account" ? .account : .instrument,
                        options: chosen.scopeKind == "account" ? context.accounts : activeInstruments,
                        selection: binding(\.scopeId), id: "scope-selection")
             }
@@ -936,19 +937,21 @@ struct AssetChangesFilters: View {
         let currencyLabel = currencyTitle ?? strings.asset("currency")
         return VStack(alignment: .leading, spacing: 7) {
             Text(strings.asset("narrowScope")).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
-            entity(strings.asset("scope.account"), options: context.accounts,
+            entity(strings.asset("scope.account"), kind: .account, options: context.accounts,
                    selection: binding(\.accountId), id: "account")
-            entity(strings.asset("scope.instrument"), options: activeInstruments,
+            entity(strings.asset("scope.instrument"), kind: .instrument, options: activeInstruments,
                    selection: binding(\.instrumentId), id: "instrument")
-            entity(strings.asset("member"), options: context.members,
+            entity(strings.asset("member"), kind: .member, options: context.members,
                    selection: binding(\.memberId), id: "member")
             LabeledContent(currencyLabel) {
-                EntitySearchPicker(title: currencyLabel, options: context.currencies.map { .currency($0, locale: strings.locale) },
-                                   selection: binding(\.currency), strings: strings, accessibilityID: "asset-changes-filter-currency",
-                                   emptySelectionTitle: strings.asset("any"))
+                EntitySearchPicker.currency(title: currencyLabel, codes: context.currencies,
+                                            selection: binding(\.currency), strings: strings,
+                                            accessibilityID: "asset-changes-filter-currency",
+                                            emptySelectionTitle: strings.asset("any"))
             }
             FormPickerRow(title: strings.asset("assetClass"), selection: binding(\.assetClass),
-                          options: [nil] + context.assetClasses.map(Optional.some), accessibilityID: "asset-changes-filter-class") {
+                          options: [nil] + context.assetClasses.map(Optional.some), accessibilityID: "asset-changes-filter-class",
+                          optionImage: DirectoryIcons.assetClassMenuImage) {
                 $0.map(strings.assetClass) ?? strings.asset("any")
             }
         }
@@ -958,17 +961,14 @@ struct AssetChangesFilters: View {
         context.instruments.filter { $0.archived != true || $0.id == chosen.instrumentId || $0.id == chosen.scopeId }
     }
 
-    private func entity(_ title: String, options: [AssetChangesContext.Option],
+    private func entity(_ title: String, kind: EntitySearchPicker.AnalysisEntityKind,
+                        options: [AssetChangesContext.Option],
                         selection: Binding<String?>, id: String) -> some View {
         LabeledContent(title) {
             HStack(spacing: 6) {
-                EntitySearchPicker(title: title, options: options.map { option in
-                    let flags = option.archived == true ? strings.asset("archived") : nil
-                    let details = [option.institutionName, option.symbol, option.marketCode, option.currency, flags]
-                        .compactMap { $0 }.filter { !$0.isEmpty }
-                    return EntitySearchOption(id: option.id, title: option.name, detail: details.joined(separator: " · "))
-                }, selection: selection, strings: strings, accessibilityID: "asset-changes-filter-" + id,
-                   emptySelectionTitle: id == "scope-selection" ? strings.asset("chooseScope") : strings.asset("any"))
+                EntitySearchPicker.analysisEntity(title: title, kind: kind, options: options, selection: selection,
+                                                  strings: strings, accessibilityID: "asset-changes-filter-" + id,
+                                                  emptySelectionTitle: id == "scope-selection" ? strings.asset("chooseScope") : strings.asset("any"))
                 if selection.wrappedValue != nil {
                     Button {
                         selection.wrappedValue = nil

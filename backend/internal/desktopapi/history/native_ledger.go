@@ -33,6 +33,8 @@ type ledgerInstrument struct {
 	QuantityUnit     string  `json:"quantityUnit"`
 	Archived         bool    `json:"archived"`
 	ManagedProductID string  `json:"managedProductId,omitempty"`
+	IconKey          string  `json:"iconKey,omitempty"`
+	UsesTypeIcon     bool    `json:"usesTypeIcon,omitempty"`
 }
 
 type ledgerHolding struct {
@@ -115,10 +117,16 @@ func (s *Service) ledgerInstrumentOptions(ctx context.Context) ([]ledgerInstrume
 	}
 	labels := make([]ledgerInstrument, 0, len(instruments))
 	for _, item := range instruments {
+		iconKey := wire.StringFromPtr(item.IconKey)
+		usesTypeIcon := iconKey == ""
+		if iconKey == "" {
+			iconKey = domain.DefaultInstrumentIcon(item.Type)
+		}
 		labels = append(labels, ledgerInstrument{
 			ID: item.ID.String(), SearchLabel: item.SelectionLabel(), FullName: item.Name, ShortName: item.ShortName,
 			Symbol: item.Symbol, ProviderSymbol: item.ProviderSymbol, MarketCode: item.MarketCode, Type: string(item.Type), QuoteCurrency: item.QuoteCurrency.String(),
 			QuantityUnit: item.QuantityUnit, Archived: item.ArchivedAt != nil, ManagedProductID: managed[item.ID.String()],
+			IconKey: iconKey, UsesTypeIcon: usesTypeIcon,
 		})
 	}
 	return labels, nil

@@ -363,6 +363,257 @@ struct EntitySearchPicker: View {
     }
 }
 
+// MARK: - Canonical Entity Picker Factories
+
+extension EntitySearchPicker {
+    static func currency(
+        title: String,
+        codes: [String],
+        selection: Binding<String?>,
+        strings: AppLocalization,
+        accessibilityID: String,
+        searchPrompt: String? = nil,
+        emptySelectionTitle: String? = nil,
+        allowsClearing: Bool = true
+    ) -> EntitySearchPicker {
+        EntitySearchPicker(
+            title: title,
+            options: codes.map { .currency($0, locale: strings.locale) },
+            selection: selection,
+            strings: strings,
+            accessibilityID: accessibilityID,
+            searchPrompt: searchPrompt,
+            emptySelectionTitle: emptySelectionTitle,
+            allowsClearing: allowsClearing
+        )
+    }
+
+    static func currency(
+        title: String,
+        codes: [String],
+        selection: Binding<String>,
+        fallback: String? = nil,
+        strings: AppLocalization,
+        accessibilityID: String,
+        allowsClearing: Bool = false
+    ) -> EntitySearchPicker {
+        currency(
+            title: title,
+            codes: codes,
+            selection: Binding<String?>(
+                get: { selection.wrappedValue },
+                set: { code in
+                    if let code {
+                        selection.wrappedValue = code
+                    } else if let fallback {
+                        selection.wrappedValue = fallback
+                    }
+                }
+            ),
+            strings: strings,
+            accessibilityID: accessibilityID,
+            allowsClearing: allowsClearing
+        )
+    }
+
+    static func account(
+        title: String,
+        accounts: [LedgerAccountRecord],
+        selection: Binding<String?>,
+        strings: AppLocalization,
+        accessibilityID: String,
+        emptySelectionTitle: String? = nil,
+        allowsClearing: Bool = true,
+        includeCurrency: Bool = false
+    ) -> EntitySearchPicker {
+        let byID = Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return EntitySearchPicker(
+            title: title,
+            options: accounts.map { $0.searchOption(strings: strings, includeCurrency: includeCurrency) },
+            selection: selection,
+            strings: strings,
+            accessibilityID: accessibilityID,
+            emptySelectionTitle: emptySelectionTitle,
+            allowsClearing: allowsClearing,
+            optionArtwork: { byID[$0.id].map(DirectoryIcons.accountArtwork) }
+        )
+    }
+
+    static func instrument(
+        title: String,
+        instruments: [LedgerFormContext.Instrument],
+        selection: Binding<String?>,
+        strings: AppLocalization,
+        accessibilityID: String,
+        fallback: String? = nil,
+        includeCurrency: Bool = false,
+        emptySelectionTitle: String? = nil,
+        allowsClearing: Bool = true
+    ) -> EntitySearchPicker {
+        let byID = Dictionary(instruments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return EntitySearchPicker(
+            title: title,
+            options: LedgerFormContext.Instrument.searchOptions(
+                instruments,
+                fallback: fallback ?? strings.text(.unavailable),
+                includeCurrency: includeCurrency
+            ),
+            selection: selection,
+            strings: strings,
+            accessibilityID: accessibilityID,
+            emptySelectionTitle: emptySelectionTitle,
+            allowsClearing: allowsClearing,
+            optionArtwork: { byID[$0.id].map(DirectoryIcons.instrumentArtwork) }
+        )
+    }
+
+    static func instruments(
+        title: String,
+        instruments: [LedgerFormContext.Instrument],
+        allInstruments: [LedgerFormContext.Instrument]? = nil,
+        unavailableIDs: [String] = [],
+        unavailableTitle: String? = nil,
+        selection: Binding<Set<String>>,
+        strings: AppLocalization,
+        accessibilityID: String,
+        fallback: String? = nil,
+        includeCurrency: Bool = false,
+        emptySelectionTitle: String? = nil,
+        allowsClearing: Bool = true
+    ) -> EntitySearchPicker {
+        let lookup = allInstruments ?? instruments
+        let byID = Dictionary(lookup.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let availableOptions = LedgerFormContext.Instrument.searchOptions(
+            instruments,
+            fallback: fallback ?? strings.text(.unavailable),
+            includeCurrency: includeCurrency
+        )
+        let missingOptions = unavailableIDs.map { id in
+            let item = byID[id]
+            return EntitySearchOption(
+                id: id,
+                title: unavailableTitle ?? strings.text(.unavailable),
+                detail: item?.displayName ?? "",
+                searchTerms: item?.searchTerms ?? []
+            )
+        }
+        return EntitySearchPicker(
+            title: title,
+            options: availableOptions + missingOptions,
+            selection: selection,
+            strings: strings,
+            accessibilityID: accessibilityID,
+            emptySelectionTitle: emptySelectionTitle,
+            allowsClearing: allowsClearing,
+            optionArtwork: { byID[$0.id].map(DirectoryIcons.instrumentArtwork) }
+        )
+    }
+
+    static func directory(
+        title: String,
+        kind: DirectoryKind,
+        entries: [DirectoryEntry],
+        selection: Binding<String?>,
+        strings: AppLocalization,
+        accessibilityID: String,
+        emptySelectionTitle: String? = nil,
+        allowsClearing: Bool = true,
+        entryTitle: ((DirectoryEntry) -> String)? = nil,
+        entryDetail: ((DirectoryEntry) -> String)? = nil
+    ) -> EntitySearchPicker {
+        let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let options = entries.map { entry in
+            EntitySearchOption(
+                id: entry.id,
+                title: entryTitle?(entry) ?? entry.name,
+                detail: entryDetail?(entry) ?? (entry.archived ? strings.directory("archived") : "")
+            )
+        }
+        return EntitySearchPicker(
+            title: title,
+            options: options,
+            selection: selection,
+            strings: strings,
+            accessibilityID: accessibilityID,
+            emptySelectionTitle: emptySelectionTitle,
+            allowsClearing: allowsClearing,
+            optionArtwork: { byID[$0.id].map { DirectoryIcons.directoryArtwork($0, kind: kind) } }
+        )
+    }
+
+    static func directory(
+        title: String,
+        kind: DirectoryKind,
+        entries: [DirectoryEntry],
+        selection: Binding<Set<String>>,
+        strings: AppLocalization,
+        accessibilityID: String,
+        emptySelectionTitle: String? = nil,
+        allowsClearing: Bool = true,
+        entryTitle: ((DirectoryEntry) -> String)? = nil,
+        entryDetail: ((DirectoryEntry) -> String)? = nil
+    ) -> EntitySearchPicker {
+        let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let options = entries.map { entry in
+            EntitySearchOption(
+                id: entry.id,
+                title: entryTitle?(entry) ?? entry.name,
+                detail: entryDetail?(entry) ?? (entry.archived ? strings.directory("archived") : "")
+            )
+        }
+        return EntitySearchPicker(
+            title: title,
+            options: options,
+            selection: selection,
+            strings: strings,
+            accessibilityID: accessibilityID,
+            emptySelectionTitle: emptySelectionTitle,
+            allowsClearing: allowsClearing,
+            optionArtwork: { byID[$0.id].map { DirectoryIcons.directoryArtwork($0, kind: kind) } }
+        )
+    }
+
+    enum AnalysisEntityKind {
+        case account, instrument, member
+    }
+
+    static func analysisEntity(
+        title: String,
+        kind: AnalysisEntityKind,
+        options: [AssetChangesContext.Option],
+        selection: Binding<String?>,
+        strings: AppLocalization,
+        accessibilityID: String,
+        emptySelectionTitle: String? = nil,
+        allowsClearing: Bool = true
+    ) -> EntitySearchPicker {
+        let byID = Dictionary(options.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let items = options.map { option in
+            let flags = option.archived == true ? strings.asset("archived") : nil
+            let details = [option.institutionName, option.symbol, option.marketCode, option.currency, flags]
+                .compactMap { $0 }.filter { !$0.isEmpty }
+            return EntitySearchOption(id: option.id, title: option.name, detail: details.joined(separator: " · "))
+        }
+        return EntitySearchPicker(
+            title: title,
+            options: items,
+            selection: selection,
+            strings: strings,
+            accessibilityID: accessibilityID,
+            emptySelectionTitle: emptySelectionTitle,
+            allowsClearing: allowsClearing,
+            optionArtwork: { item in
+                guard let option = byID[item.id] else { return nil }
+                switch kind {
+                case .account: return DirectoryIcons.analysisAccountArtwork(option)
+                case .instrument: return DirectoryIcons.analysisInstrumentArtwork(option)
+                case .member: return DirectoryIcons.analysisMemberArtwork(option)
+                }
+            }
+        )
+    }
+}
+
 // AppKit delivers field-editor navigation to the delegate before treating Up/Down as text movement.
 private struct EntityPickerSearchField: NSViewRepresentable {
     @Binding var query: String

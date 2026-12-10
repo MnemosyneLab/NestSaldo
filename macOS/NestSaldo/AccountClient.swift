@@ -34,10 +34,11 @@ struct LedgerAccountRecord: Decodable, Identifiable, Sendable {
 }
 
 extension LedgerAccountRecord {
-    func searchOption(strings: AppLocalization) -> EntitySearchOption {
+    func searchOption(strings: AppLocalization, includeCurrency: Bool = false) -> EntitySearchOption {
         let location = institutionName ?? strings.account("type." + account.accountType)
+        let secondary = includeCurrency ? account.defaultCurrency : groupName
         let status = account.archived ? strings.account("archived") : nil
-        let detail = [location, groupName, status].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        let detail = [location, secondary, status].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         return .init(id: id, title: account.name, detail: detail)
     }
 }

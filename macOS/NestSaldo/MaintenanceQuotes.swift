@@ -817,9 +817,8 @@ struct MarketQuoteInspector: View {
     private func currencyPicker(_ key: String, value: Binding<String>, id: String) -> some View {
         let title = strings.maintenance(key)
         return LabeledContent(title) {
-            EntitySearchPicker(title: title, options: catalog.currencies.map { .currency($0, locale: strings.locale) },
-                               selection: Binding(get: { value.wrappedValue }, set: { if let code = $0 { value.wrappedValue = code } }),
-                               strings: strings, accessibilityID: id, allowsClearing: false)
+            EntitySearchPicker.currency(title: title, codes: catalog.currencies, selection: value,
+                                        strings: strings, accessibilityID: id, allowsClearing: false)
         }
     }
 

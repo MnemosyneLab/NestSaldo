@@ -425,10 +425,11 @@ struct ReviewManagementSheet: View {
                     .onChange(of: ruleID) { cursors = [""] }
                     let instrumentTitle = strings.review("instrumentCondition")
                     LabeledContent(instrumentTitle) {
-                        EntitySearchPicker(title: instrumentTitle,
-                            options: LedgerFormContext.Instrument.searchOptions(instruments, fallback: strings.review("unknownInvestment")),
-                            selection: $historyInstrument, strings: strings, accessibilityID: "review-history-instrument",
-                            emptySelectionTitle: strings.checks("all"))
+                        EntitySearchPicker.instrument(title: instrumentTitle, instruments: instruments,
+                                                      selection: $historyInstrument, strings: strings,
+                                                      accessibilityID: "review-history-instrument",
+                                                      fallback: strings.review("unknownInvestment"),
+                                                      emptySelectionTitle: strings.checks("all"))
                     }
                     FormPickerRow(title: strings.review("statusFilter"), selection: $historyStatus,
                                   options: ["all", "pending", "acknowledged", "resolved"]) {

@@ -21,15 +21,18 @@ type AssetChangesContextDTO struct {
 }
 
 type AssetChangesChoice struct {
-	ID              string `json:"id"`
-	Name            string `json:"name"`
-	Archived        bool   `json:"archived"`
-	Currency        string `json:"currency,omitempty"`
-	Type            string `json:"type,omitempty"`
-	InstitutionID   string `json:"institutionId,omitempty"`
-	InstitutionName string `json:"institutionName,omitempty"`
-	Symbol          string `json:"symbol,omitempty"`
-	MarketCode      string `json:"marketCode,omitempty"`
+	ID                  string `json:"id"`
+	Name                string `json:"name"`
+	Archived            bool   `json:"archived"`
+	Currency            string `json:"currency,omitempty"`
+	Type                string `json:"type,omitempty"`
+	InstitutionID       string `json:"institutionId,omitempty"`
+	InstitutionName     string `json:"institutionName,omitempty"`
+	Symbol              string `json:"symbol,omitempty"`
+	MarketCode          string `json:"marketCode,omitempty"`
+	DisplayIconKey      string `json:"displayIconKey,omitempty"`
+	UsesTypeIcon        bool   `json:"usesTypeIcon,omitempty"`
+	InstitutionIconType string `json:"institutionIconType,omitempty"`
 }
 
 func (s *Service) AssetChangesContext(ctx context.Context) (AssetChangesContextDTO, error) {
@@ -63,9 +66,12 @@ func (s *Service) AssetChangesContext(ctx context.Context) (AssetChangesContextD
 		}
 		for _, record := range accounts {
 			account := record.Account
+			iconKey, usesTypeIcon := wire.AccountDisplayIcon(account, record.InstitutionIconKey)
 			choice := AssetChangesChoice{
 				ID: account.ID.String(), Name: account.Name, Archived: account.ArchivedAt != nil,
 				Currency: account.DefaultCurrency.String(), Type: account.AccountType.String(), InstitutionName: record.InstitutionName,
+				DisplayIconKey: iconKey, UsesTypeIcon: usesTypeIcon,
+				InstitutionIconType: wire.InheritedInstitutionIconType(account, record.InstitutionIconType),
 			}
 			if account.InstitutionID != nil {
 				choice.InstitutionID = account.InstitutionID.String()
@@ -73,9 +79,15 @@ func (s *Service) AssetChangesContext(ctx context.Context) (AssetChangesContextD
 			result.Accounts = append(result.Accounts, choice)
 		}
 		for _, item := range instruments {
+			iconKey := wire.StringFromPtr(item.IconKey)
+			usesTypeIcon := iconKey == ""
+			if iconKey == "" {
+				iconKey = domain.DefaultInstrumentIcon(item.Type)
+			}
 			choice := AssetChangesChoice{
 				ID: item.ID.String(), Name: item.Name, Archived: item.ArchivedAt != nil,
 				Currency: item.QuoteCurrency.String(), Type: string(item.Type),
+				DisplayIconKey: iconKey, UsesTypeIcon: usesTypeIcon,
 			}
 			if item.Symbol != nil {
 				choice.Symbol = *item.Symbol
@@ -86,7 +98,13 @@ func (s *Service) AssetChangesContext(ctx context.Context) (AssetChangesContextD
 			result.Instruments = append(result.Instruments, choice)
 		}
 		for _, member := range members {
-			result.Members = append(result.Members, AssetChangesChoice{ID: member.ID.String(), Name: member.Name, Archived: member.ArchivedAt != nil})
+			iconKey := wire.StringFromPtr(member.IconKey)
+			if iconKey == "" {
+				iconKey = domain.DefaultMemberIcon
+			}
+			result.Members = append(result.Members, AssetChangesChoice{
+				ID: member.ID.String(), Name: member.Name, Archived: member.ArchivedAt != nil, DisplayIconKey: iconKey,
+			})
 		}
 		for _, currency := range domain.SupportedCurrencies() {
 			result.Currencies = append(result.Currencies, currency.String())

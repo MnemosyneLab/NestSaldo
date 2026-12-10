@@ -160,6 +160,15 @@ struct LedgerEntryEditor: View {
         var hasReason: Bool { command == Kind.moneyIn.rawValue || command == Kind.moneyOut.rawValue || command == Kind.value.rawValue }
         var cardReason: String? { self == .cardPurchase || self == .cardRefund ? rawValue : nil }
 
+        var artworkKind: String {
+            switch self {
+            case .cardPurchase, .liabilityIncrease, .draw, .cashAdvance, .overpaymentReturn: "debt_draw"
+            case .cardRefund, .liabilityDecrease, .payment: "debt_payment"
+            case .debtBalance: "value_update"
+            default: rawValue
+            }
+        }
+
         func label(_ strings: AppLocalization) -> String {
             if let cardReason { return strings.ledger("reason." + cardReason) }
             switch self {
@@ -474,7 +483,9 @@ struct LedgerEntryEditor: View {
             if allowedKinds.count > 1 {
                 FormPickerRow(title: strings.ledger("entry.kind"),
                               selection: Binding(get: { draft.kind }, set: changeKind),
-                              options: allowedKinds, accessibilityID: "ledger-entry-kind", optionTitle: kindLabel)
+                              options: allowedKinds, accessibilityID: "ledger-entry-kind",
+                              optionImage: { DirectoryIcons.activityKindMenuImage($0.artworkKind, appearance: $1) },
+                              optionTitle: kindLabel)
                     .focused($focused, equals: .kind)
             } else {
                 LabeledContent(strings.ledger("entry.kind"), value: kindLabel(draft.kind))
@@ -633,24 +644,16 @@ struct LedgerEntryEditor: View {
     private func accountPicker(_ key: String, choices: [LedgerAccountRecord], selection: Binding<String?>,
                                field: Field, identifier: String) -> some View {
         let label = strings.ledger(key)
-        let optionItems = choices.map { record in
-            let account = record.account
-            let detail = [record.institutionName, account.defaultCurrency,
-                          account.archived ? strings.directory("archived") : nil].compactMap { $0 }.joined(separator: " · ")
-            return EntitySearchOption(id: account.id, title: account.name, detail: detail)
-        }
         return row(field) {
             if (field == .account && lockedEndpoint == .primary) || (field == .peer && lockedEndpoint == .peer) {
                 LabeledContent(label, value: options.disambiguatedAccount(lockedID, fallback: strings.text(.notAvailableMark)))
                     .accessibilityIdentifier(identifier)
             } else {
                 LabeledContent(label) {
-                    EntitySearchPicker(title: label, options: optionItems, selection: selection, strings: strings,
-                                       accessibilityID: identifier, optionArtwork: { option in
-                        choices.first { $0.account.id == option.id }.map { DirectoryIcons.accountArtwork($0) }
-                    })
+                    EntitySearchPicker.account(title: label, accounts: choices, selection: selection, strings: strings,
+                                               accessibilityID: identifier, includeCurrency: true)
                         .focused($focused, equals: field)
-                        .disabled(optionItems.isEmpty)
+                        .disabled(choices.isEmpty)
                 }
             }
         }
@@ -659,13 +662,10 @@ struct LedgerEntryEditor: View {
     private func currencyPicker(_ key: String, selection: Binding<String?>, available: [String],
                                 field: Field, identifier: String) -> some View {
         let label = strings.ledger(key)
-        let choices = available.map { code in
-            EntitySearchOption.currency(code, locale: strings.locale)
-        }
         return row(field) {
             LabeledContent(label) {
-                EntitySearchPicker(title: label, options: choices, selection: selection,
-                                   strings: strings, accessibilityID: identifier)
+                EntitySearchPicker.currency(title: label, codes: available, selection: selection,
+                                            strings: strings, accessibilityID: identifier)
                     .focused($focused, equals: field)
             }
         }

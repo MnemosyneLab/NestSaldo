@@ -180,11 +180,14 @@ struct LedgerFormContext: Decodable, Sendable {
         let fullName, shortName, symbol, providerSymbol, searchLabel: String?
         let quoteCurrency, marketCode, type, quantityUnit, managedProductId: String?
         let archived: Bool?
+        let iconKey: String?
+        let usesTypeIcon: Bool?
         private let legacyName: String?
 
         private enum CodingKeys: String, CodingKey {
             case id, fullName, shortName, symbol, providerSymbol, searchLabel
             case quoteCurrency, marketCode, type, quantityUnit, managedProductId, archived
+            case iconKey, usesTypeIcon
             case legacyName = "name"
         }
 

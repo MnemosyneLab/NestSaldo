@@ -317,10 +317,9 @@ struct InstrumentEditor: View {
                     CurrencyCodeLabel(code: input.quoteCurrency, locale: strings.locale)
                         .help(strings.investment("instrument.currencyFixed"))
                 } else {
-                    EntitySearchPicker(title: strings.ledger("entry.currency"), options: options.currencies.map {
-                        EntitySearchOption.currency($0, locale: strings.locale)
-                    }, selection: Binding(get: { input.quoteCurrency }, set: { if let value = $0 { input.quoteCurrency = value } }),
-                       strings: strings, accessibilityID: "investment-instrument-currency")
+                    EntitySearchPicker.currency(title: strings.ledger("entry.currency"), codes: options.currencies,
+                                                selection: $input.quoteCurrency, strings: strings,
+                                                accessibilityID: "investment-instrument-currency", allowsClearing: true)
                 }
             }
             FormPickerRow(title: strings.investment("quoteSource"), selection: $input.quoteSource,

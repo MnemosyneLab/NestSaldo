@@ -173,10 +173,11 @@ struct ReviewRuleEditor: View {
                 Text(strings.review("preview")).font(.headline)
                 let title = strings.review("previewInstrument")
                 LabeledContent(title) {
-                    EntitySearchPicker(title: title,
-                        options: LedgerFormContext.Instrument.searchOptions(candidates, fallback: strings.review("unknownInvestment")),
-                        selection: $instrument, strings: strings, accessibilityID: "review-trial-instrument",
-                        emptySelectionTitle: strings.review("selectInstrument"))
+                    EntitySearchPicker.instrument(title: title, instruments: candidates,
+                                                  selection: $instrument, strings: strings,
+                                                  accessibilityID: "review-trial-instrument",
+                                                  fallback: strings.review("unknownInvestment"),
+                                                  emptySelectionTitle: strings.review("selectInstrument"))
                 }
                 Button(strings.review("preview")) { preview() }
                     .disabled(!candidates.contains { $0.id == instrument })
@@ -395,10 +396,10 @@ private struct ReviewLeafEditor: View {
                 if ["amount", "cost"].contains(leaf.metric) {
                     let currency = leaf.currency ?? catalog.baseCurrency
                     LabeledContent(strings.review("currency")) {
-                        EntitySearchPicker(title: strings.review("currency"),
-                                           options: Set(catalog.currencies + [currency]).sorted().map { .currency($0, locale: strings.locale) },
-                                           selection: Binding(get: { leaf.currency ?? catalog.baseCurrency }, set: { if let code = $0 { leaf.currency = code } }),
-                                           strings: strings, accessibilityID: "review-rule-currency", allowsClearing: false)
+                        EntitySearchPicker.currency(title: strings.review("currency"),
+                                                    codes: Set(catalog.currencies + [currency]).sorted(),
+                                                    selection: Binding(get: { leaf.currency ?? catalog.baseCurrency }, set: { leaf.currency = $0 }),
+                                                    strings: strings, accessibilityID: "review-rule-currency", allowsClearing: false)
                     }
                     FormPickerRow(title: strings.review("fxMode"), selection: text($leaf.fxMode, fallback: "native"),
                                   options: ["native", "convert_on_day"]) {
@@ -424,17 +425,12 @@ private func reviewInstrumentPicker(selection: Binding<[String]?>, items: [Ledge
     let title = strings.review("selectedInstruments")
     let available = items.filter { $0.archived != true }
     let unavailable = (selection.wrappedValue ?? []).filter { id in !available.contains { $0.id == id } }
-    let options = LedgerFormContext.Instrument.searchOptions(available, fallback: strings.review("unknownInvestment"))
-        + unavailable.map { id in
-            let instrument = items.first { $0.id == id }
-            return EntitySearchOption(id: id, title: strings.review("unavailableSelectedInstrument"),
-                                      detail: instrument?.displayName ?? "", searchTerms: instrument?.searchTerms ?? [])
-        }
     return LabeledContent(title) {
-        EntitySearchPicker(title: title, options: options, selection: selectionIDs(selection), strings: strings,
-                           accessibilityID: id, optionArtwork: { option in
-            items.first { $0.id == option.id }?.type.map(DirectoryIcons.instrumentTypeArtwork)
-        })
+        EntitySearchPicker.instruments(title: title, instruments: available, allInstruments: items,
+                                       unavailableIDs: unavailable,
+                                       unavailableTitle: strings.review("unavailableSelectedInstrument"),
+                                       selection: selectionIDs(selection), strings: strings, accessibilityID: id,
+                                       fallback: strings.review("unknownInvestment"))
     }
 }
 
