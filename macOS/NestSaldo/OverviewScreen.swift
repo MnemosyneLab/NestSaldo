@@ -744,10 +744,14 @@ struct OverviewScreen: View {
 
     private func trendColumns(_ points: [String: NetWorthTrend.Point]) -> [ChartDataColumn] {
         [
-            .init(title: strings.text(.assets), financial: true) { id in
+            .init(title: strings.text(.assets), financial: true, sortValue: { id in
+                LedgerDataSortValue.decimal(points[id]?.displayValuation.assets.amount?.amount)
+            }) { id in
                 points[id].map { trendAmountText($0.displayValuation.assets) }
             },
-            .init(title: strings.text(.liabilities), financial: true) { id in
+            .init(title: strings.text(.liabilities), financial: true, sortValue: { id in
+                LedgerDataSortValue.decimal(points[id]?.displayValuation.liabilities.amount?.amount)
+            }) { id in
                 points[id].map { trendAmountText($0.displayValuation.liabilities) }
             },
         ]

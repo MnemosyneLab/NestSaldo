@@ -14,7 +14,7 @@ struct ReturnAnalysisTrend: View {
     @Binding var display: String
     @Binding var selectedDay: String?
     let openDay: (String) -> Void
-    var onSources: ((AssetChangesQuery, [ReturnAnalysisSource]) -> Void)? = nil
+    var onSources: ((AssetChangesQuery, Int, [ReturnAnalysisSource]) -> Void)? = nil
 
     @State private var last: Query?
     @State private var result: ReturnAnalysisTrendResult?
@@ -97,14 +97,15 @@ struct ReturnAnalysisTrend: View {
                 }
             } content: {
                 LedgerDataTable(rows: days, columns: [
-                    .init(strings.text(.chartDate), text: { strings.civilDate($0.date) }),
+                    .init(strings.text(.chartDate), text: { strings.civilDate($0.date) }, sortValue: { .key($0.date) }),
                     .init(title, numeric: true, financial: !rate, cell: { point in
                         let row = rows[point.id]
                         let amount = row?.amount
                         let rateValue = row?.percentage == nil ? nil : point.rate
                         return .init(rate ? strings.performanceRate(rateValue) : strings.assetAmount(amount, signed: true, style: .compact),
                                      help: rate ? rateValue : amount?.exactDescription,
-                                     tone: MoneyText.changeTone(for: rate ? rateValue : amount?.amount))
+                                     tone: MoneyText.changeTone(for: rate ? rateValue : amount?.amount),
+                                     rawSortValue: .decimal(rate ? rateValue : amount?.amount))
                     }),
                     .init(strings.catalog("catalog.charts.quality"), text: { rows[$0.id]?.qualityText(strings) ?? "" })
                 ], selection: $selectedDay, accessibilityID: "return-trend-data",
@@ -155,7 +156,7 @@ struct ReturnAnalysisTrend: View {
             guard request == self.request else { return }
             self.result = result
             last = request
-            onSources?(request.query, result.sources ?? [])
+            onSources?(request.query, request.revision, result.sources ?? [])
         } catch {
             if !Task.isCancelled, request == self.request { failure = request }
         }

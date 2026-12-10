@@ -6,14 +6,20 @@ struct ChartDataColumn {
     let title: String
     let value: (String) -> String?
     let financial: Bool
+    let sortValue: ((String) -> LedgerDataSortValue?)?
 
-    init(title: String, values: [String: String], financial: Bool = false) {
-        self.init(title: title, financial: financial) { values[$0] }
+    init(title: String, values: [String: String], financial: Bool = false,
+         sortValues: [String: LedgerDataSortValue]? = nil) {
+        self.init(title: title, financial: financial,
+                  sortValue: sortValues.map { map in { map[$0] } }) { values[$0] }
     }
 
-    init(title: String, financial: Bool, value: @escaping (String) -> String?) {
+    init(title: String, financial: Bool,
+         sortValue: ((String) -> LedgerDataSortValue?)? = nil,
+         value: @escaping (String) -> String?) {
         self.title = title
         self.financial = financial
+        self.sortValue = sortValue
         self.value = value
     }
 }
@@ -171,18 +177,41 @@ struct FinancialChartDataTable: View {
         let item = itemHeading ?? strings.catalog("catalog.charts.item")
         let value = amountHeading ?? strings.catalog("catalog.charts.value")
         let quality = strings.catalog("catalog.charts.quality")
-        let label = ChartColumnDescriptor<FinancialChartRow>(.init(item, text: rowLabel))
+        let label = ChartColumnDescriptor<FinancialChartRow>(
+            .init(item, text: rowLabel, sortValue: { row in
+                Self.isISOChronologicalKey(row.id) ? .key(row.id) : .text(rowLabel(row))
+            })
+        )
         let measure = ChartColumnDescriptor<FinancialChartRow>(
             .init(value, numeric: true, financial: true, identifierPrefix: "chart-value-", cell: { row in
                 .init(row.hoverValue(strings, style: amountStyle(row)), help: row.exactDisplayValue,
-                      tone: colorBySign(row) ? MoneyText.changeTone(for: row.percentage ?? row.amount?.amount) : nil)
+                      tone: colorBySign(row) ? MoneyText.changeTone(for: row.percentage ?? row.amount?.amount) : nil,
+                      rawSortValue: .decimal(row.percentage ?? row.amount?.amount))
             }), export: { $0.exactDisplayValue ?? $0.hoverValue(strings) })
         let showsQuality = rows.contains { $0.state != .verified }
         return [label, measure] + dataColumns.map { column in
-            .init(.init(column.title, numeric: true, financial: column.financial, wideOnly: true, text: {
-                column.value($0.id) ?? strings.text(.notAvailableMark)
+            .init(.init(column.title, numeric: true, financial: column.financial, wideOnly: true, cell: { row in
+                let display = column.value(row.id) ?? strings.text(.notAvailableMark)
+                if let sortValue = column.sortValue {
+                    return .init(display, rawSortValue: sortValue(row.id))
+                }
+                return .init(display)
             }), export: { column.value($0.id) ?? "" })
         } + (showsQuality ? [.init(.init(quality, text: { $0.qualityText(strings) }))] : [])
+    }
+
+    private static func isISOChronologicalKey(_ id: String) -> Bool {
+        let bytes = Array(id.utf8)
+        let isDigit: (UInt8) -> Bool = { $0 >= 48 && $0 <= 57 }
+        let dash: UInt8 = 45
+        if bytes.count == 7 {
+            return bytes[0...3].allSatisfy(isDigit) && bytes[4] == dash && bytes[5...6].allSatisfy(isDigit)
+        }
+        if bytes.count == 10 {
+            return bytes[0...3].allSatisfy(isDigit) && bytes[4] == dash
+                && bytes[5...6].allSatisfy(isDigit) && bytes[7] == dash && bytes[8...9].allSatisfy(isDigit)
+        }
+        return false
     }
 
     var body: some View {

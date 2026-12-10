@@ -348,14 +348,16 @@ struct ReturnAnalysisContribution: View {
             }),
             .init(strings.performance("returnAmount"), numeric: true, financial: true, cell: { row in
                 .init(strings.assetAmount(row.amount, signed: true, style: .compact), help: row.amount?.exactDescription,
-                      tone: MoneyText.changeTone(row.amount))
+                      tone: MoneyText.changeTone(row.amount),
+                      rawSortValue: .decimal(row.amount?.amount))
             })
         ]
         if selection.returnType == "total_return" {
             columns.append(.init(strings.catalog("catalog.calendar.rate"), numeric: true, cell: { row in
                 .init(strings.performanceRate(row.rate),
                       help: row.rate ?? strings.performanceRateReason(row.rateMissingReason, rated: row.ratedDays, total: row.totalDays),
-                      tone: MoneyText.changeTone(for: row.rate) ?? .neutral)
+                      tone: MoneyText.changeTone(for: row.rate) ?? .neutral,
+                      rawSortValue: .decimal(row.rate))
             }))
         }
         return columns

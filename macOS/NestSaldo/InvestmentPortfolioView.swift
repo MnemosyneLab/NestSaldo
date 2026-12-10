@@ -214,11 +214,12 @@ struct InvestmentPortfolioView: View {
                 }
             } content: {
                 LedgerDataTable(rows: Array(trend.points.reversed()), columns: [
-                    .init(strings.text(.chartDate), text: { strings.civilDate($0.id) }),
+                    .init(strings.text(.chartDate), text: { strings.civilDate($0.id) }, sortValue: { .key($0.id) }),
                     .init(strings.investment("portfolio.value"), numeric: true, financial: true, cell: { point in
                         let amount = point.chartRow.amount
                         return .init(amount?.display(strings) ?? strings.text(.notAvailableMark),
-                                     help: amount?.exactDescription)
+                                     help: amount?.exactDescription,
+                                     rawSortValue: .decimal(amount?.amount))
                     }),
                     .init(strings.catalog("catalog.charts.quality"), text: { strings.text($0.chartRow.state.label) })
                 ], selection: $navigation.portfolioDay, accessibilityID: "investment-portfolio-trend-data")

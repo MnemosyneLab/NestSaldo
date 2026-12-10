@@ -1180,15 +1180,63 @@ final class LedgerPageStateTests: XCTestCase {
         }
     }
 
-    func testLedgerDataSortParserHandlesCurrenciesSignsAndCompactUnits() throws {
-        XCTAssertEqual(try XCTUnwrap(LedgerDataSortParser.numericValue(from: "CN¥\u{00A0}2,690,642.46")), 2_690_642.46, accuracy: 0.001)
-        XCTAssertEqual(try XCTUnwrap(LedgerDataSortParser.numericValue(from: "−CN¥ 16.07K")), -16_070, accuracy: 0.01)
-        XCTAssertEqual(try XCTUnwrap(LedgerDataSortParser.numericValue(from: "+CN¥ 72.86K")), 72_860, accuracy: 0.01)
-        XCTAssertEqual(try XCTUnwrap(LedgerDataSortParser.numericValue(from: "-0.82%")), -0.82, accuracy: 0.0001)
-        XCTAssertEqual(try XCTUnwrap(LedgerDataSortParser.numericValue(from: "+0.0017%")), 0.0017, accuracy: 0.00001)
-        XCTAssertEqual(try XCTUnwrap(LedgerDataSortParser.numericValue(from: "1.5万")), 15_000, accuracy: 0.01)
-        XCTAssertNil(LedgerDataSortParser.numericValue(from: "—"))
-        XCTAssertNil(LedgerDataSortParser.numericValue(from: "Unavailable"))
+    func testLedgerDataSortUsesRawChronologicalKeysAndExactDecimals() {
+        struct MonthRow: Identifiable {
+            let id: String
+            let label: String
+            let rawAmount: String?
+            let displayAmount: String
+        }
+        let rows = [
+            MonthRow(id: "2026-04", label: "April", rawAmount: "1000.05", displayAmount: "+CN¥ 1.00K"),
+            MonthRow(id: "2026-02", label: "February", rawAmount: nil, displayAmount: "—"),
+            MonthRow(id: "2026-12", label: "December", rawAmount: "-250.50", displayAmount: "-CN¥ 250.50"),
+            MonthRow(id: "2026-01", label: "January", rawAmount: "1000.01", displayAmount: "+CN¥ 1.00K"),
+        ]
+        let dateColumn = LedgerDataColumn<MonthRow>("Date", text: { $0.label }, sortValue: { .key($0.id) })
+        let ascDates = LedgerDataSort.sorted(rows, by: dateColumn, ascending: true).map(\.label)
+        XCTAssertEqual(ascDates, ["January", "February", "April", "December"])
+        let descDates = LedgerDataSort.sorted(rows, by: dateColumn, ascending: false).map(\.label)
+        XCTAssertEqual(descDates, ["December", "April", "February", "January"])
+
+        let amountColumn = LedgerDataColumn<MonthRow>("Amount", numeric: true, financial: true) { row in
+            LedgerDataCell(row.displayAmount, rawSortValue: .decimal(row.rawAmount))
+        }
+        let descAmounts = LedgerDataSort.sorted(rows, by: amountColumn, ascending: false).map(\.id)
+        XCTAssertEqual(descAmounts, ["2026-04", "2026-01", "2026-12", "2026-02"])
+        let ascAmounts = LedgerDataSort.sorted(rows, by: amountColumn, ascending: true).map(\.id)
+        XCTAssertEqual(ascAmounts, ["2026-12", "2026-01", "2026-04", "2026-02"])
+    }
+
+    func testLedgerDataKeyboardNavigationMovesAndClampsSelection() {
+        let ids = ["r1", "r2", "r3"]
+        XCTAssertEqual(LedgerDataKeyboardNavigation.nextSelection(in: ids, current: nil, action: .down), "r1")
+        XCTAssertEqual(LedgerDataKeyboardNavigation.nextSelection(in: ids, current: "r1", action: .down), "r2")
+        XCTAssertEqual(LedgerDataKeyboardNavigation.nextSelection(in: ids, current: "r3", action: .down), "r3")
+        XCTAssertEqual(LedgerDataKeyboardNavigation.nextSelection(in: ids, current: nil, action: .up), "r3")
+        XCTAssertEqual(LedgerDataKeyboardNavigation.nextSelection(in: ids, current: "r3", action: .up), "r2")
+        XCTAssertEqual(LedgerDataKeyboardNavigation.nextSelection(in: ids, current: "r1", action: .up), "r1")
+        XCTAssertEqual(LedgerDataKeyboardNavigation.nextSelection(in: ids, current: "r2", action: .home), "r1")
+        XCTAssertEqual(LedgerDataKeyboardNavigation.nextSelection(in: ids, current: "r2", action: .end), "r3")
+        XCTAssertNil(LedgerDataKeyboardNavigation.nextSelection(in: [String](), current: nil, action: .down))
+    }
+
+    func testReturnAnalysisPeriodSourcesRequireMatchingQueryAndSummaryRevision() throws {
+        let queryA = AssetChangesQuery(from: "2026-11-01", to: "2026-11-30")
+        let queryB = AssetChangesQuery(from: "2026-10-01", to: "2026-10-31")
+        let sourceJSON = """
+            [{"key":"price","label":"Price","amount":{"amount":"10","currency":"CNY"},"share":"1"}]
+            """
+        let items = try JSONDecoder().decode([ReturnAnalysisSource].self, from: Data(sourceJSON.utf8))
+        let sourcesRev1 = ReturnAnalysisPeriodSources(query: queryA, revision: 1, items: items)
+
+        XCTAssertEqual(sourcesRev1.items(for: queryA, summaryRevision: 1)?.count, 1)
+        XCTAssertNil(sourcesRev1.items(for: queryA, summaryRevision: 2))
+        XCTAssertNil(sourcesRev1.items(for: queryB, summaryRevision: 1))
+
+        let sourcesRev2 = ReturnAnalysisPeriodSources(query: queryA, revision: 2, items: items)
+        XCTAssertEqual(sourcesRev2.items(for: queryA, summaryRevision: 2)?.count, 1)
+        XCTAssertNil(sourcesRev2.items(for: queryA, summaryRevision: 1))
     }
 
     func testLedgerDataTableLayoutDistributesWidthsResponsively() {

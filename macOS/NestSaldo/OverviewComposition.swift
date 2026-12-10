@@ -393,7 +393,8 @@ struct OverviewAllocation: View {
             .init(.init(strings.ledger("institution"), text: { institutionLabel($0.institutionName) })),
             .init(.init(strings.catalog("catalog.overview.composition.amount"), numeric: true, financial: true, cell: { path in
                 .init(MoneyText.format(path.amount, currency: overview.currency, strings: strings),
-                      help: path.amount + " " + overview.currency)
+                      help: path.amount + " " + overview.currency,
+                      rawSortValue: .decimal(path.amount))
             })),
             .init(.init(strings.catalog("catalog.charts.quality"), text: { path in
                 strings.text(flowState(provisional: path.provisional).label)

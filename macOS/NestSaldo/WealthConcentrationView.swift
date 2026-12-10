@@ -41,7 +41,8 @@ struct WealthConcentrationView: View {
             ?? Dictionary(uniqueKeysWithValues: groups.map { ($0.id, $0.assetClass) })
         let entries = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
         let shares = ChartDataColumn(title: strings.catalog("catalog.overview.composition.share"),
-                                     values: entries.compactMapValues { $0.shareRatio.map { MoneyText.ratio($0, strings: strings) } })
+                                     values: entries.compactMapValues { $0.shareRatio.map { MoneyText.ratio($0, strings: strings) } },
+                                     sortValues: entries.compactMapValues { LedgerDataSortValue.decimal($0.shareRatio) })
         return ChartPanel(title: copy("title"), rows: rows, strings: strings,
                           suppliedSelection: $selected, dataColumns: [shares], headerControls: AnyView(picker)) { _ in
             VStack(alignment: .leading, spacing: 8) {

@@ -1,15 +1,51 @@
 import AppKit
 import SwiftUI
 
+/// Explicit sort value for a data table cell so chronological dates and exact
+/// decimals sort by underlying data rather than formatted display strings.
+enum LedgerDataSortValue: Equatable {
+    case number(Decimal)
+    case key(String)
+    case text(String)
+
+    static func decimal(_ raw: String?) -> Self? {
+        guard let raw, let value = Decimal(string: raw.trimmingCharacters(in: .whitespacesAndNewlines),
+                                         locale: Locale(identifier: "en_US_POSIX")) else {
+            return nil
+        }
+        return .number(value)
+    }
+
+    static func integer(_ value: Int?) -> Self? {
+        value.map { .number(Decimal($0)) }
+    }
+}
+
 struct LedgerDataCell {
     let value: String
     var help: String?
     var tone: ProductTone?
+    var sortValue: LedgerDataSortValue?
+    var explicitSortValue: Bool
 
-    init(_ value: String, help: String? = nil, tone: ProductTone? = nil) {
+    init(_ value: String, help: String? = nil, tone: ProductTone? = nil, sortValue: LedgerDataSortValue? = nil) {
         self.value = value
         self.help = help
         self.tone = tone
+        self.sortValue = sortValue
+        self.explicitSortValue = sortValue != nil
+    }
+
+    init(_ value: String, help: String? = nil, tone: ProductTone? = nil, rawSortValue: LedgerDataSortValue?) {
+        self.value = value
+        self.help = help
+        self.tone = tone
+        self.sortValue = rawSortValue
+        self.explicitSortValue = true
+    }
+
+    var resolvedSortValue: LedgerDataSortValue? {
+        explicitSortValue ? sortValue : .text(value)
     }
 }
 
@@ -33,6 +69,12 @@ struct LedgerDataColumn<Row> {
 
     init(_ title: String, numeric: Bool = false, financial: Bool = false, wideOnly: Bool = false, text: @escaping (Row) -> String) {
         self.init(title, numeric: numeric, financial: financial, wideOnly: wideOnly, cell: { LedgerDataCell(text($0)) })
+    }
+
+    init(_ title: String, numeric: Bool = false, financial: Bool = false, wideOnly: Bool = false,
+         text: @escaping (Row) -> String, sortValue: @escaping (Row) -> LedgerDataSortValue?) {
+        self.init(title, numeric: numeric, financial: financial, wideOnly: wideOnly,
+                  cell: { LedgerDataCell(text($0), rawSortValue: sortValue($0)) })
     }
 }
 
@@ -75,6 +117,7 @@ enum DataTableStyle {
 
 /// Continuous rounded card container shared by wide, compact, and composition data tables.
 struct DataTableCard<Content: View>: View {
+    var focused = false
     @Environment(\.themePalette) private var palette
     @Environment(\.colorScheme) private var scheme
     @ViewBuilder var content: () -> Content
@@ -87,8 +130,9 @@ struct DataTableCard<Content: View>: View {
             .clipShape(shape)
             .overlay {
                 shape.strokeBorder(
-                    DataTableStyle.borderColor(scheme: scheme, increasedContrast: palette.increasedContrast),
-                    lineWidth: palette.increasedContrast ? 1 : 0.75
+                    focused ? palette.accent.opacity(palette.increasedContrast ? 1 : 0.65)
+                        : DataTableStyle.borderColor(scheme: scheme, increasedContrast: palette.increasedContrast),
+                    lineWidth: focused ? 1.5 : (palette.increasedContrast ? 1 : 0.75)
                 )
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -96,58 +140,72 @@ struct DataTableCard<Content: View>: View {
     }
 }
 
-enum LedgerDataSortParser {
-    static func numericValue(from text: String) -> Double? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let normalized = trimmed
-            .replacingOccurrences(of: "\u{2212}", with: "-")
-            .replacingOccurrences(of: "\u{FF0D}", with: "-")
-            .replacingOccurrences(of: "\u{00A0}", with: " ")
-            .replacingOccurrences(of: ",", with: "")
-        var negative = false
-        var numberChars = ""
-        var seenDigit = false
-        var seenDot = false
-        var suffixStart: String.Index?
-
-        for index in normalized.indices {
-            let ch = normalized[index]
-            let isAsciiDigit = ch.isASCII && ch.isNumber
-            if !seenDigit {
-                if ch == "-" {
-                    negative = true
-                } else if isAsciiDigit {
-                    seenDigit = true
-                    numberChars.append(ch)
-                } else if ch == "." {
-                    seenDigit = true
-                    seenDot = true
-                    numberChars.append("0.")
+enum LedgerDataSort {
+    static func sorted<Row>(_ rows: [Row], by column: LedgerDataColumn<Row>, ascending: Bool) -> [Row] {
+        let indexed = rows.enumerated().map { (offset: $0.offset, row: $0.element, value: column.cell($0.element).resolvedSortValue) }
+        let ordered = indexed.sorted { lhs, rhs in
+            switch (lhs.value, rhs.value) {
+            case let (a?, b?):
+                if let cmp = compare(a, b), cmp != .orderedSame {
+                    return ascending ? cmp == .orderedAscending : cmp == .orderedDescending
                 }
-            } else {
-                if isAsciiDigit {
-                    numberChars.append(ch)
-                } else if ch == "." && !seenDot {
-                    seenDot = true
-                    numberChars.append(ch)
-                } else {
-                    suffixStart = index
-                    break
-                }
+                return lhs.offset < rhs.offset
+            case (_?, nil):
+                return true
+            case (nil, _?):
+                return false
+            case (nil, nil):
+                return lhs.offset < rhs.offset
             }
         }
-        guard !numberChars.isEmpty, var value = Double(numberChars) else { return nil }
-        if let suffixStart {
-            let suffix = normalized[suffixStart...].trimmingCharacters(in: .whitespaces).uppercased()
-            if suffix.hasPrefix("T") { value *= 1_000_000_000_000 }
-            else if suffix.hasPrefix("B") { value *= 1_000_000_000 }
-            else if suffix.hasPrefix("M") { value *= 1_000_000 }
-            else if suffix.hasPrefix("K") { value *= 1_000 }
-            else if suffix.hasPrefix("亿") || suffix.hasPrefix("億") { value *= 100_000_000 }
-            else if suffix.hasPrefix("万") || suffix.hasPrefix("萬") { value *= 10_000 }
+        return ordered.map(\.row)
+    }
+
+    private static func compare(_ lhs: LedgerDataSortValue, _ rhs: LedgerDataSortValue) -> ComparisonResult? {
+        switch (lhs, rhs) {
+        case let (.number(a), .number(b)):
+            if a < b { return .orderedAscending }
+            if a > b { return .orderedDescending }
+            return .orderedSame
+        case let (.key(a), .key(b)):
+            if a < b { return .orderedAscending }
+            if a > b { return .orderedDescending }
+            return .orderedSame
+        case let (.text(a), .text(b)):
+            return a.localizedStandardCompare(b)
+        default:
+            return stringKey(lhs).localizedStandardCompare(stringKey(rhs))
         }
-        return negative ? -value : value
+    }
+
+    private static func stringKey(_ value: LedgerDataSortValue) -> String {
+        switch value {
+        case let .number(decimal): NSDecimalNumber(decimal: decimal).stringValue
+        case let .key(key): key
+        case let .text(text): text
+        }
+    }
+}
+
+enum LedgerDataKeyboardNavigation {
+    enum Action {
+        case up, down, home, end
+    }
+
+    static func nextSelection<ID: Equatable>(in rowIDs: [ID], current: ID?, action: Action) -> ID? {
+        guard !rowIDs.isEmpty else { return nil }
+        switch action {
+        case .home:
+            return rowIDs.first
+        case .end:
+            return rowIDs.last
+        case .down:
+            guard let current, let index = rowIDs.firstIndex(of: current) else { return rowIDs.first }
+            return rowIDs[min(index + 1, rowIDs.count - 1)]
+        case .up:
+            guard let current, let index = rowIDs.firstIndex(of: current) else { return rowIDs.last }
+            return rowIDs[max(index - 1, 0)]
+        }
     }
 }
 
@@ -202,6 +260,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
     @State private var sortColumn: Int?
     @State private var sortAscending = true
     @State private var hoveredRowID: Row.ID?
+    @FocusState private var tableFocused: Bool
 
     @Environment(\.themePalette) private var palette
     @Environment(\.colorScheme) private var scheme
@@ -232,35 +291,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
 
     private var displayedRows: [Row] {
         guard let sortColumn, columns.indices.contains(sortColumn) else { return rows }
-        let column = columns[sortColumn]
-        let ascending = sortAscending
-        let indexed = Array(rows.enumerated())
-        let sorted = indexed.sorted { lhs, rhs in
-            let leftCell = column.cell(lhs.element)
-            let rightCell = column.cell(rhs.element)
-            if column.numeric || column.financial {
-                let leftNum = leftCell.help.flatMap(LedgerDataSortParser.numericValue) ?? LedgerDataSortParser.numericValue(from: leftCell.value)
-                let rightNum = rightCell.help.flatMap(LedgerDataSortParser.numericValue) ?? LedgerDataSortParser.numericValue(from: rightCell.value)
-                switch (leftNum, rightNum) {
-                case let (a?, b?):
-                    if a != b { return ascending ? a < b : a > b }
-                    return lhs.offset < rhs.offset
-                case (_?, nil):
-                    return true
-                case (nil, _?):
-                    return false
-                case (nil, nil):
-                    return lhs.offset < rhs.offset
-                }
-            } else {
-                let cmp = leftCell.value.localizedStandardCompare(rightCell.value)
-                if cmp != .orderedSame {
-                    return ascending ? cmp == .orderedAscending : cmp == .orderedDescending
-                }
-                return lhs.offset < rhs.offset
-            }
-        }
-        return sorted.map(\.element)
+        return LedgerDataSort.sorted(rows, by: columns[sortColumn], ascending: sortAscending)
     }
 
     private var table: some View {
@@ -272,7 +303,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
         let tableContentWidth = layout.widths.reduce(CGFloat.zero, +) + totalHorizontalChrome
         let rowsToRender = displayedRows
 
-        return DataTableCard {
+        return DataTableCard(focused: tableFocused) {
             if layout.needsHorizontalScroll {
                 ScrollView(.horizontal, showsIndicators: true) {
                     tableBody(rows: rowsToRender, widths: layout.widths)
@@ -282,6 +313,39 @@ struct LedgerDataTable<Row: Identifiable>: View {
                 tableBody(rows: rowsToRender, widths: layout.widths)
             }
         }
+        .focusable(interactions: .automatic)
+        .focused($tableFocused)
+        .focusEffectDisabled()
+        .onKeyPress(.downArrow, phases: .down) { press in
+            handleNavigation(.down, modifiers: press.modifiers, rows: rowsToRender)
+        }
+        .onKeyPress(.upArrow, phases: .down) { press in
+            handleNavigation(.up, modifiers: press.modifiers, rows: rowsToRender)
+        }
+        .onKeyPress(.home, phases: .down) { press in
+            handleNavigation(.home, modifiers: press.modifiers, rows: rowsToRender)
+        }
+        .onKeyPress(.end, phases: .down) { press in
+            handleNavigation(.end, modifiers: press.modifiers, rows: rowsToRender)
+        }
+        .onKeyPress(.return, phases: .down) { press in
+            guard press.modifiers.isEmpty, let openRow,
+                  let current = selectedRow.wrappedValue,
+                  let row = rowsToRender.first(where: { $0.id == current }) else {
+                return .ignored
+            }
+            openRow(row)
+            return .handled
+        }
+    }
+
+    private func handleNavigation(_ action: LedgerDataKeyboardNavigation.Action, modifiers: EventModifiers, rows: [Row]) -> KeyPress.Result {
+        guard modifiers.isEmpty else { return .ignored }
+        guard let next = LedgerDataKeyboardNavigation.nextSelection(in: rows.map(\.id), current: selectedRow.wrappedValue, action: action) else {
+            return .ignored
+        }
+        selectedRow.wrappedValue = next
+        return .handled
     }
 
     private func tableBody(rows rowsToRender: [Row], widths: [CGFloat]) -> some View {
@@ -346,7 +410,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
             HStack(alignment: .center, spacing: DataTableStyle.columnSpacing) {
                 ForEach(Array(columns.enumerated()), id: \.offset) { columnIndex, column in
                     let width = widths.indices.contains(columnIndex) ? widths[columnIndex] : 100
-                    cell(row, column: column, leading: columnIndex == 0, hovered: isHovered)
+                    cell(row, column: column, leading: columnIndex == 0, hovered: isHovered, isSelected: isSelected)
                         .frame(width: width, alignment: column.numeric ? .trailing : .leading)
                 }
             }
@@ -378,6 +442,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
             .contentShape(Rectangle())
             .onTapGesture {
                 selectedRow.wrappedValue = row.id
+                tableFocused = true
             }
             .onHover { hovering in
                 if hovering {
@@ -412,7 +477,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
     }
 
     @ViewBuilder
-    private func cell(_ row: Row, column: LedgerDataColumn<Row>, leading: Bool, hovered: Bool) -> some View {
+    private func cell(_ row: Row, column: LedgerDataColumn<Row>, leading: Bool, hovered: Bool, isSelected: Bool) -> some View {
         let value = column.cell(row)
         let identifier = leading ? rowIdentifier?(row) : column.identifierPrefix.map { $0 + String(describing: row.id) }
         let text = Group {
@@ -430,7 +495,11 @@ struct LedgerDataTable<Row: Identifiable>: View {
         .frame(maxWidth: .infinity, alignment: column.numeric ? .trailing : .leading)
 
         if leading, let openRow {
-            Button { openRow(row) } label: {
+            Button {
+                selectedRow.wrappedValue = row.id
+                tableFocused = true
+                openRow(row)
+            } label: {
                 HStack(spacing: 5) {
                     text
                     Image(systemName: "chevron.forward")
@@ -442,7 +511,16 @@ struct LedgerDataTable<Row: Identifiable>: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(columns.map { $0.cell(row).value }.joined(separator: " · "))
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
             .accessibilityIdentifier(identifier ?? "")
+        } else if leading {
+            text
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityAction {
+                    selectedRow.wrappedValue = row.id
+                    tableFocused = true
+                }
+                .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
         } else if let identifier {
             text.accessibilityIdentifier(identifier)
         } else {

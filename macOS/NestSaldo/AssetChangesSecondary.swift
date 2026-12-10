@@ -143,12 +143,14 @@ struct AssetChangesTrendView: View {
                 }
             } content: {
                 LedgerDataTable(rows: timeline.entries, columns: [
-                    .init(granularity == "day" ? strings.text(.chartDate) : strings.asset("period"), text: periodLabel),
+                    .init(granularity == "day" ? strings.text(.chartDate) : strings.asset("period"),
+                          text: periodLabel, sortValue: { .key($0.id) }),
                     .init(metricName(metric), numeric: true, financial: metric != "return_rate", cell: { entry in
                         let value = entry.row.hoverValue(strings, style: amountStyle)
                         let tone = isLevel ? nil
                             : MoneyText.changeTone(for: entry.row.percentage ?? entry.row.amount?.amount)
-                        return .init(value, help: entry.row.amount?.exactDescription, tone: tone)
+                        return .init(value, help: entry.row.amount?.exactDescription, tone: tone,
+                                     rawSortValue: .decimal(entry.row.percentage ?? entry.row.amount?.amount))
                     }),
                     .init(strings.catalog("catalog.charts.quality"), text: entryQuality)
                 ], selection: $selectedPeriod, accessibilityID: "asset-trend-data",

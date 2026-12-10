@@ -154,6 +154,7 @@ struct ReturnAnalysisCalendar: View {
         values.sorted { $0.key < $1.key }.map { id, value in
             CalendarDataRow(id: id, date: yearView ? ReturnCalendarGrid.monthLabel(id, strings: strings) : strings.civilDate(id),
                             amount: value.row(id: id, metric: .amount), rate: value.row(id: id, metric: .rate),
+                            rawRatio: value.ratio,
                             exportedRate: ReturnCalendarValue.exportedRate(value.ratio))
         }
     }
@@ -164,9 +165,13 @@ struct ReturnAnalysisCalendar: View {
         let rateHeading = strings.catalog("catalog.calendar.rate")
         let qualityHeading = strings.catalog("catalog.charts.quality")
         return LedgerDataTable(rows: rows, columns: [
-            .init(dateHeading, text: { $0.date }),
-            .init(amountHeading, numeric: true, financial: true, cell: { dataValue($0.amount) }),
-            .init(rateHeading, numeric: true, cell: { dataValue($0.rate) }),
+            .init(dateHeading, text: { $0.date }, sortValue: { .key($0.id) }),
+            .init(amountHeading, numeric: true, financial: true, cell: {
+                dataValue($0.amount, rawSortValue: .decimal($0.amount.amount?.amount))
+            }),
+            .init(rateHeading, numeric: true, cell: {
+                dataValue($0.rate, rawSortValue: .decimal($0.rawRatio))
+            }),
             .init(qualityHeading, text: { strings.text($0.amount.state.label) })
         ], accessibilityID: "chart-data-table", rowIdentifier: { "chart-row-" + $0.id })
     }
@@ -174,15 +179,17 @@ struct ReturnAnalysisCalendar: View {
     private struct CalendarDataRow: Identifiable {
         let id, date: String
         let amount, rate: FinancialChartRow
+        let rawRatio: String?
         let exportedRate: String?
     }
 
-    private func dataValue(_ row: FinancialChartRow) -> LedgerDataCell {
+    private func dataValue(_ row: FinancialChartRow, rawSortValue: LedgerDataSortValue?) -> LedgerDataCell {
         let estimate = row.state == .provisional
         let help = row.amount?.exactDescription ?? (estimate ? strings.catalog("catalog.calendar.estimatedRate") :
             row.percentage ?? strings.text(row.state.label))
         return .init((estimate ? "≈ " : "") + row.hoverValue(strings, style: .compact), help: help,
-                     tone: MoneyText.changeTone(for: row.percentage ?? row.amount?.amount))
+                     tone: MoneyText.changeTone(for: row.percentage ?? row.amount?.amount),
+                     rawSortValue: rawSortValue)
     }
 
     private func observations<T: ReturnAnalysisObservation & Identifiable>(_ items: [T],
