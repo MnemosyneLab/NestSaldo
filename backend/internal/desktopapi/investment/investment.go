@@ -2,7 +2,7 @@ package investment
 
 import (
 	"context"
-	"slices"
+	"errors"
 	"strings"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
@@ -86,6 +86,7 @@ func rowDTO(position application.InvestmentPosition, managed string) RowDTO {
 type DetailRequest struct {
 	InstrumentID string `json:"instrumentId"`
 	Range        string `json:"range,omitempty"`
+	Section      string `json:"section,omitempty"`
 }
 
 type DetailDTO struct {
@@ -96,26 +97,41 @@ type DetailDTO struct {
 }
 
 func (s *Service) Detail(ctx context.Context, request DetailRequest) (DetailDTO, error) {
+	switch request.Section {
+	case "", "instrument", "position", "prices":
+	default:
+		return DetailDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrValidation, Field: "section", Message: "invalid investment detail section"})
+	}
 	id, err := domain.ParseInstrumentID(request.InstrumentID)
 	if err != nil {
 		return DetailDTO{}, apierror.Wrap(err)
 	}
-	instruments, err := instrument.NewService(s.app).ListInstruments(ctx, true)
+	item, product, err := s.app.ReadInstrument(ctx, id)
 	if err != nil {
-		return DetailDTO{}, err
-	}
-	index := slices.IndexFunc(instruments, func(item wire.InstrumentDTO) bool { return item.ID == id.String() })
-	if index < 0 {
-		return DetailDTO{}, apierror.Wrap(&domain.Error{Code: domain.ErrNotFound, Field: "instrumentId", Message: "instrument was not found"})
-	}
-	result := DetailDTO{Instrument: instruments[index]}
-	data, err := s.app.InvestmentAssets(ctx, nil, &id, true)
-	if err != nil {
+		var problem *domain.Error
+		if errors.As(err, &problem) && problem.Code == domain.ErrNotFound {
+			err = &domain.Error{Code: domain.ErrNotFound, Field: "instrumentId", Message: "instrument was not found"}
+		}
 		return DetailDTO{}, apierror.Wrap(err)
 	}
-	if len(data.Positions) > 0 {
-		row := rowDTO(data.Positions[0], result.Instrument.ManagedProductID)
-		result.Position = &row
+	result := DetailDTO{Instrument: wire.FromInstrument(item), QuoteSeries: quote.QuoteSeriesDTO{
+		Points: []quote.QuoteSeriesPointDTO{}, Observations: []quote.QuoteSeriesPointDTO{},
+	}}
+	if product != nil {
+		result.Instrument.ManagedProductID = product.ID.String()
+	}
+	if request.Section == "" || request.Section == "position" {
+		data, err := s.app.InvestmentAssets(ctx, nil, &id, true)
+		if err != nil {
+			return DetailDTO{}, apierror.Wrap(err)
+		}
+		if len(data.Positions) > 0 {
+			row := rowDTO(data.Positions[0], result.Instrument.ManagedProductID)
+			result.Position = &row
+		}
+	}
+	if request.Section == "instrument" || request.Section == "position" {
+		return result, nil
 	}
 	quotes := quote.NewService(s.app)
 	result.LatestQuote, err = quotes.CurrentInstrumentQuote(ctx, id.String())
@@ -126,7 +142,11 @@ func (s *Service) Detail(ctx context.Context, request DetailRequest) (DetailDTO,
 	if strings.TrimSpace(rangeKey) == "" {
 		rangeKey = string(domain.TrendOneYear)
 	}
-	result.QuoteSeries, err = quotes.InstrumentQuoteSeries(ctx, id.String(), rangeKey, "")
+	if request.Section == "prices" {
+		result.QuoteSeries, err = quotes.InstrumentQuoteChart(ctx, id.String(), rangeKey)
+	} else {
+		result.QuoteSeries, err = quotes.InstrumentQuoteSeries(ctx, id.String(), rangeKey, "")
+	}
 	return result, err
 }
 

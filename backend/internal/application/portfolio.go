@@ -78,6 +78,23 @@ func (s *Service) ListInstruments(ctx context.Context, includeArchived bool) ([]
 	return s.repository.ListInstruments(ctx, bootstrap.Household.ID, includeArchived)
 }
 
+// ReadInstrument resolves an instrument and its managed contract by identity.
+func (s *Service) ReadInstrument(ctx context.Context, id domain.InstrumentID) (domain.Instrument, *domain.ProductContract, error) {
+	household, err := s.repository.Household(ctx)
+	if err != nil {
+		return domain.Instrument{}, nil, err
+	}
+	if household == nil {
+		return domain.Instrument{}, nil, notFound("instrument")
+	}
+	item, err := s.repository.Instrument(ctx, household.ID, id)
+	if err != nil {
+		return domain.Instrument{}, nil, err
+	}
+	product, err := s.repository.ProductByInstrument(ctx, id)
+	return item, product, err
+}
+
 // CurrentInstrumentQuote returns the quote selected by the Instrument's
 // current source preference. It is used to prefill local capture forms; the
 // mutation boundary parses and validates the submitted value again.

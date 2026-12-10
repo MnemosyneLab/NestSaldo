@@ -995,6 +995,7 @@
 "catalog.ledger.choose" = "選擇一筆帳務紀錄";
 "catalog.ledger.choose.detail" = "選擇一列，查看資金變動及相關紀錄。";
 "catalog.ledger.retry" = "重新載入較早紀錄";
+"catalog.ledger.loadNewer" = "載入較新紀錄";
 "catalog.ledger.loadOlder" = "載入較早紀錄";
 "catalog.ledger.actions" = "紀錄操作";
 "catalog.ledger.original" = "查看原紀錄";

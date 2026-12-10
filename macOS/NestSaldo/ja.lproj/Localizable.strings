@@ -995,6 +995,7 @@
 "catalog.ledger.choose" = "記録を選択";
 "catalog.ledger.choose.detail" = "行を選ぶと、変動の内訳と関連する記録を表示します。";
 "catalog.ledger.retry" = "過去の記録の読み込みを再試行";
+"catalog.ledger.loadNewer" = "新しい記録を読み込む";
 "catalog.ledger.loadOlder" = "過去の記録を読み込む";
 "catalog.ledger.actions" = "記録の操作";
 "catalog.ledger.original" = "元の記録を表示";

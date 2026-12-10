@@ -175,6 +175,15 @@ final class OverviewNavigation: ObservableObject {
 struct OverviewTrendResult {
     let id: UUID
     let trend: NetWorthTrend
+    let points: [DailyChartPoint]
+    let records: [String: NetWorthTrend.Point]
+
+    init(id: UUID, trend: NetWorthTrend) {
+        self.id = id
+        self.trend = trend
+        points = trend.chartPoints
+        records = Dictionary(uniqueKeysWithValues: trend.points.map { ($0.localDate, $0) })
+    }
 
     var range: WealthHistoryRange? {
         guard let from = trend.startDate, let to = trend.endDate else { return nil }
@@ -182,7 +191,7 @@ struct OverviewTrendResult {
     }
 
     func historyDay(selection: String?) -> String? {
-        if let point = trend.points.first(where: { $0.localDate == selection }) {
+        if let point = selection.flatMap({ records[$0] }) {
             return point.current == true ? "current" : point.localDate
         }
         guard let end = trend.endDate else { return nil }
@@ -190,7 +199,7 @@ struct OverviewTrendResult {
     }
 
     func dayGap(selection: String?) -> WealthHistoryRange? {
-        guard let point = trend.points.first(where: { $0.localDate == selection }),
+        guard let point = selection.flatMap({ records[$0] }),
               point.current != true, point.verifiedAmount == nil else { return nil }
         return .init(from: point.localDate, to: point.localDate)
     }
@@ -200,12 +209,6 @@ struct OverviewTrendResult {
               let first = trend.points.first(where: { $0.current != true }),
               let last = trend.points.last(where: { $0.current != true }) else { return nil }
         return .init(from: first.localDate, to: last.localDate)
-    }
-
-    func rows(_ strings: AppLocalization) -> [FinancialChartRow] {
-        trend.chartPoints.map {
-            FinancialChartRow(id: $0.id, label: strings.civilDate($0.id), amount: $0.row.amount, state: $0.row.state)
-        }
     }
 }
 
@@ -559,13 +562,12 @@ struct OverviewScreen: View {
     private func trend(_ overview: Overview, status: OverviewNavigation.TrendStatus) -> some View {
         let result = status.result
         let trend = result?.trend
-        let points = trend?.chartPoints ?? []
-        let pointRecords = Dictionary(uniqueKeysWithValues: (trend?.points ?? []).map { ($0.localDate, $0) })
-        let rows = result?.rows(strings) ?? []
-        return ChartPanel(title: strings.text(.trend), subtitle: coverageLabel(trend), rows: rows, strings: strings,
+        let points = result?.points ?? []
+        return ChartPanel(title: strings.text(.trend), subtitle: coverageLabel(trend), rows: points.lazy.map(\.row), strings: strings,
                           suppliedSelection: $navigation.selectedDay, suppliedDisclosure: $navigation.trendTable,
+                          rowLabel: { strings.civilDate($0.id) },
                           itemHeading: strings.text(.chartDate), amountHeading: strings.text(.netWorth),
-                          dataColumns: trendColumns(rows, pointRecords),
+                          dataColumns: trendColumns(result?.records ?? [:]),
                           headerControls: AnyView(
                               ViewThatFits(in: .horizontal) {
                                   HStack(spacing: 8) {
@@ -740,15 +742,14 @@ struct OverviewScreen: View {
         }
     }
 
-    private func trendColumns(_ rows: [FinancialChartRow], _ points: [String: NetWorthTrend.Point])
-        -> [ChartDataColumn] {
+    private func trendColumns(_ points: [String: NetWorthTrend.Point]) -> [ChartDataColumn] {
         [
-            .init(title: strings.text(.assets), values: Dictionary(uniqueKeysWithValues: rows.compactMap { row in
-                points[row.id].map { (row.id, trendAmountText($0.displayValuation.assets)) }
-            }), financial: true),
-            .init(title: strings.text(.liabilities), values: Dictionary(uniqueKeysWithValues: rows.compactMap { row in
-                points[row.id].map { (row.id, trendAmountText($0.displayValuation.liabilities)) }
-            }), financial: true),
+            .init(title: strings.text(.assets), financial: true) { id in
+                points[id].map { trendAmountText($0.displayValuation.assets) }
+            },
+            .init(title: strings.text(.liabilities), financial: true) { id in
+                points[id].map { trendAmountText($0.displayValuation.liabilities) }
+            },
         ]
     }
 

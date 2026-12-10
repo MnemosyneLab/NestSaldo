@@ -78,6 +78,14 @@ enum ReturnAnalysisBridgeChecks {
                     calendar.cells?.map(\.returnAmount) == ["0", "0", "20", "31"].map { Optional(cny($0)) } &&
                     calendar.cells?.first?.returnRate == "0",
                     "inflow day must keep its classified zero return and the exact daily market values")
+        let months = try await ReturnAnalysisClient.calendar(paths, query, cursor: "", granularity: "month")
+        try require(months.cells?.isEmpty == true && months.partialDailyRates == nil &&
+                    months.months?.map(\.month) == calendar.months?.map(\.month) &&
+                    months.months?.map(\.returnAmount) == calendar.months?.map(\.returnAmount) &&
+                    months.months?.map(\.returnRate) == calendar.months?.map(\.returnRate) &&
+                    months.months?.map(\.ratedDays) == calendar.months?.map(\.ratedDays) &&
+                    months.months?.map(\.amountStatus) == calendar.months?.map(\.amountStatus),
+                    "monthly calendar should keep the same rollups without returning daily cells")
         let month = String(query.from.prefix(7))
         let visible = try await ReturnAnalysisClient.calendar(paths, query, cursor: month)
         try require(visible.summary.returnRate == linked && visible.summary.returnAmount == cny("51") &&

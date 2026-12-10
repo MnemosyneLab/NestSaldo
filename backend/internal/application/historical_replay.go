@@ -29,6 +29,147 @@ func (r HistoricalReplay) Snapshot(ctx context.Context, origin *domain.HistoryOr
 		}
 		batch = &loaded
 	}
+	state, err := newHistoricalBalances(ctx, batch)
+	if err != nil {
+		return domain.PortfolioSnapshot{}, err
+	}
+	if err := state.includeZeroBaselines(ctx, batch, cutoff); err != nil {
+		return domain.PortfolioSnapshot{}, err
+	}
+	for _, activity := range batch.Activities {
+		if err := ctx.Err(); err != nil {
+			return domain.PortfolioSnapshot{}, err
+		}
+		if !activity.EffectiveAt.After(cutoff) {
+			if err := state.apply(ctx, activity); err != nil {
+				return domain.PortfolioSnapshot{}, err
+			}
+		}
+	}
+	return r.snapshotFromBalances(ctx, origin, cutoff, batch, state)
+}
+
+// Only monetary/quantity state advances between series points. Directory state,
+// valuation preferences and quote evidence are still resolved at each cutoff.
+type historicalBalances struct {
+	values            map[domain.AccountID]domain.Money
+	cash              map[domain.AccountID]map[domain.CurrencyCode]replayCashBalance
+	quantities        map[domain.HoldingID]domain.Quantity
+	activeAccounts    map[domain.AccountID]bool
+	activeInstruments map[domain.InstrumentID]bool
+	activeHoldings    map[domain.HoldingID]bool
+	accountTypes      map[domain.AccountID]domain.AccountType
+	holdings          map[domain.HoldingID]*domain.Holding
+}
+
+func newHistoricalBalances(ctx context.Context, batch *domain.HistoricalSnapshotBatch) (*historicalBalances, error) {
+	state := &historicalBalances{
+		values:            make(map[domain.AccountID]domain.Money),
+		cash:              make(map[domain.AccountID]map[domain.CurrencyCode]replayCashBalance),
+		quantities:        make(map[domain.HoldingID]domain.Quantity),
+		activeAccounts:    make(map[domain.AccountID]bool),
+		activeInstruments: make(map[domain.InstrumentID]bool),
+		activeHoldings:    make(map[domain.HoldingID]bool),
+		accountTypes:      make(map[domain.AccountID]domain.AccountType, len(batch.Portfolio.Accounts)),
+		holdings:          make(map[domain.HoldingID]*domain.Holding, len(batch.Portfolio.Holdings)),
+	}
+	for _, record := range batch.Portfolio.Accounts {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		state.accountTypes[record.Account.ID] = record.Account.AccountType
+	}
+	for i := range batch.Portfolio.Holdings {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		holding := &batch.Portfolio.Holdings[i]
+		state.holdings[holding.ID] = holding
+	}
+	for _, component := range batch.OriginData.Components {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		switch component.Kind {
+		case domain.HistoryOriginAccountValue:
+			if component.AccountID != nil && component.Amount != nil {
+				state.values[*component.AccountID] = *component.Amount
+			}
+		case domain.HistoryOriginAccountCash:
+			if component.AccountID != nil && component.Amount != nil {
+				if state.cash[*component.AccountID] == nil {
+					state.cash[*component.AccountID] = make(map[domain.CurrencyCode]replayCashBalance)
+				}
+				state.cash[*component.AccountID][component.Amount.Currency()] = replayCashBalance{money: *component.Amount, known: true}
+			}
+		case domain.HistoryOriginHoldingQuantity:
+			if component.HoldingID != nil && component.Quantity != nil {
+				state.quantities[*component.HoldingID] = *component.Quantity
+			}
+		}
+	}
+	return state, nil
+}
+
+func (state *historicalBalances) includeZeroBaselines(ctx context.Context, batch *domain.HistoricalSnapshotBatch, cutoff time.Time) error {
+	// Preserve a recorded zero at creation without treating missing balances as
+	// zero or importing today's value into a closed day. Apply activities after it.
+	for _, baseline := range batch.ZeroAccountBaselines {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if _, present := state.values[baseline.AccountID]; !present && !baseline.EffectiveAt.After(cutoff) {
+			state.values[baseline.AccountID] = baseline.Amount
+		}
+	}
+	return nil
+}
+
+func (state *historicalBalances) apply(ctx context.Context, activity domain.Activity) error {
+	for _, effect := range activity.Effects {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if effect.AccountID != nil {
+			state.activeAccounts[*effect.AccountID] = true
+		}
+		if effect.InstrumentID != nil {
+			state.activeInstruments[*effect.InstrumentID] = true
+		}
+		if effect.HoldingID != nil {
+			state.activeHoldings[*effect.HoldingID] = true
+			if holding, ok := state.holdings[*effect.HoldingID]; ok {
+				state.activeAccounts[holding.AccountID] = true
+				state.activeInstruments[holding.InstrumentID] = true
+			}
+		}
+		if effect.Money != nil && effect.AccountID != nil {
+			if err := applyHistoricalMoney(state.values, state.cash, state.accountTypes[*effect.AccountID], effect, activity); err != nil {
+				return err
+			}
+		}
+		if effect.Quantity != nil && effect.HoldingID != nil {
+			current := state.quantities[*effect.HoldingID]
+			value := current.Decimal()
+			if effect.Direction == domain.EffectAdded {
+				value = value.Add(effect.Quantity.Decimal())
+			} else {
+				value = value.Sub(effect.Quantity.Decimal())
+				if value.IsNegative() {
+					return &domain.Error{Code: domain.ErrHistoryUpdateFailed, Field: "quantity", Message: "historical replay reached a negative quantity"}
+				}
+			}
+			updated, updateErr := domain.NewQuantity(value)
+			if updateErr != nil {
+				return updateErr
+			}
+			state.quantities[*effect.HoldingID] = updated
+		}
+	}
+	return nil
+}
+
+func (r HistoricalReplay) snapshotFromBalances(ctx context.Context, origin *domain.HistoryOrigin, cutoff time.Time, batch *domain.HistoricalSnapshotBatch, balances *historicalBalances) (domain.PortfolioSnapshot, error) {
 	snapshot := batch.Portfolio
 	snapshot.InstrumentHistoryCoverage = batch.InstrumentHistoryCoverage
 	snapshot.FXHistoryCoverage = batch.FXHistoryCoverage
@@ -39,117 +180,7 @@ func (r HistoricalReplay) Snapshot(ctx context.Context, origin *domain.HistoryOr
 	holdingStateObservations := batch.HoldingStateObservations
 	fxObservations := batch.FXPreferenceFacts
 	instrumentProviderBindings := batch.InstrumentProviderBindingFacts
-	// Do not filter in place: the immutable batch is reused for later days.
-	activities := make([]domain.Activity, 0, len(batch.Activities))
-	activeAccounts := map[domain.AccountID]bool{}
-	activeInstruments := map[domain.InstrumentID]bool{}
-	activeHoldings := map[domain.HoldingID]bool{}
-	for _, activity := range batch.Activities {
-		if err := ctx.Err(); err != nil {
-			return domain.PortfolioSnapshot{}, err
-		}
-		if activity.EffectiveAt.After(cutoff) {
-			continue
-		}
-		activities = append(activities, activity)
-		for _, effect := range activity.Effects {
-			if err := ctx.Err(); err != nil {
-				return domain.PortfolioSnapshot{}, err
-			}
-			if effect.AccountID != nil {
-				activeAccounts[*effect.AccountID] = true
-			}
-			if effect.InstrumentID != nil {
-				activeInstruments[*effect.InstrumentID] = true
-			}
-			if effect.HoldingID != nil {
-				activeHoldings[*effect.HoldingID] = true
-			}
-		}
-	}
-	// A position effect also proves its parent account and instrument existed.
-	for _, holding := range snapshot.Holdings {
-		if err := ctx.Err(); err != nil {
-			return domain.PortfolioSnapshot{}, err
-		}
-		if activeHoldings[holding.ID] {
-			activeAccounts[holding.AccountID] = true
-			activeInstruments[holding.InstrumentID] = true
-		}
-	}
 	var err error
-	values := make(map[domain.AccountID]domain.Money)
-	cash := make(map[domain.AccountID]map[domain.CurrencyCode]replayCashBalance)
-	quantities := make(map[domain.HoldingID]domain.Quantity)
-	for _, component := range originData.Components {
-		if err := ctx.Err(); err != nil {
-			return domain.PortfolioSnapshot{}, err
-		}
-		switch component.Kind {
-		case domain.HistoryOriginAccountValue:
-			if component.AccountID != nil && component.Amount != nil {
-				values[*component.AccountID] = *component.Amount
-			}
-		case domain.HistoryOriginAccountCash:
-			if component.AccountID != nil && component.Amount != nil {
-				if cash[*component.AccountID] == nil {
-					cash[*component.AccountID] = make(map[domain.CurrencyCode]replayCashBalance)
-				}
-				cash[*component.AccountID][component.Amount.Currency()] = replayCashBalance{money: *component.Amount, known: true}
-			}
-		case domain.HistoryOriginHoldingQuantity:
-			if component.HoldingID != nil && component.Quantity != nil {
-				quantities[*component.HoldingID] = *component.Quantity
-			}
-		}
-	}
-	// Preserve a recorded zero at creation without treating missing balances as
-	// zero or importing today's value into a closed day. Apply activities after it.
-	for _, baseline := range batch.ZeroAccountBaselines {
-		if err := ctx.Err(); err != nil {
-			return domain.PortfolioSnapshot{}, err
-		}
-		if _, present := values[baseline.AccountID]; !present && !baseline.EffectiveAt.After(cutoff) {
-			values[baseline.AccountID] = baseline.Amount
-		}
-	}
-	accountTypes := make(map[domain.AccountID]domain.AccountType, len(snapshot.Accounts))
-	for _, record := range snapshot.Accounts {
-		accountTypes[record.Account.ID] = record.Account.AccountType
-	}
-	for _, activity := range activities {
-		if err := ctx.Err(); err != nil {
-			return domain.PortfolioSnapshot{}, err
-		}
-		for _, effect := range activity.Effects {
-			if err := ctx.Err(); err != nil {
-				return domain.PortfolioSnapshot{}, err
-			}
-			if effect.Money != nil && effect.AccountID != nil {
-				if err := applyHistoricalMoney(values, cash, accountTypes[*effect.AccountID], effect, activity); err != nil {
-					return domain.PortfolioSnapshot{}, err
-				}
-			}
-			if effect.Quantity != nil && effect.HoldingID != nil {
-				current := quantities[*effect.HoldingID]
-				value := current.Decimal()
-				if effect.Direction == domain.EffectAdded {
-					value = value.Add(effect.Quantity.Decimal())
-				} else {
-					value = value.Sub(effect.Quantity.Decimal())
-					if value.IsNegative() {
-						return domain.PortfolioSnapshot{}, &domain.Error{Code: domain.ErrHistoryUpdateFailed, Field: "quantity", Message: "historical replay reached a negative quantity"}
-					}
-				}
-				updated, updateErr := domain.NewQuantity(value)
-				if updateErr != nil {
-					return domain.PortfolioSnapshot{}, updateErr
-				}
-				quantities[*effect.HoldingID] = updated
-			}
-		}
-	}
-
 	originStates := make(map[domain.AccountID]domain.HistoryOriginAccountState, len(originData.AccountStates))
 	originOwnership := make(map[domain.AccountID][]domain.OwnershipShare)
 	originAccountIDs := make(map[domain.AccountID]struct{})
@@ -191,11 +222,11 @@ func (r HistoricalReplay) Snapshot(ctx context.Context, origin *domain.HistoryOr
 		state, hasOriginState := originStates[record.Account.ID]
 		_, wasPresentAtOrigin := originAccountIDs[record.Account.ID]
 		openingObservation := latestAccountObservation(accountObservations, record.Account.ID, cutoff)
-		if record.Account.CreatedAt.After(cutoff) && !wasPresentAtOrigin && !activeAccounts[record.Account.ID] && openingObservation == nil {
+		if record.Account.CreatedAt.After(cutoff) && !wasPresentAtOrigin && !balances.activeAccounts[record.Account.ID] && openingObservation == nil {
 			continue
 		}
 		stateCutoff := cutoff
-		if record.Account.CreatedAt.After(cutoff) && activeAccounts[record.Account.ID] {
+		if record.Account.CreatedAt.After(cutoff) && balances.activeAccounts[record.Account.ID] {
 			// Backdated activity proves existence; use the immutable creation
 			// baseline for settings, never later edits to the current record.
 			stateCutoff = record.Account.CreatedAt
@@ -229,7 +260,7 @@ func (r HistoricalReplay) Snapshot(ctx context.Context, origin *domain.HistoryOr
 		}
 		if record.Account.TrackingMode != domain.TrackingHoldings {
 			record.LatestValue = nil
-			if value, ok := values[record.Account.ID]; ok {
+			if value, ok := balances.values[record.Account.ID]; ok {
 				historical, valueErr := domain.NewAccountValue(record.Account, value, cutoff, cutoff)
 				if valueErr != nil {
 					return domain.PortfolioSnapshot{}, valueErr
@@ -254,7 +285,7 @@ func (r HistoricalReplay) Snapshot(ctx context.Context, origin *domain.HistoryOr
 			return domain.PortfolioSnapshot{}, err
 		}
 		if instrument.CreatedAt.After(cutoff) {
-			if _, wasPresentAtOrigin := originInstrumentIDs[instrument.ID]; !wasPresentAtOrigin && !activeInstruments[instrument.ID] {
+			if _, wasPresentAtOrigin := originInstrumentIDs[instrument.ID]; !wasPresentAtOrigin && !balances.activeInstruments[instrument.ID] {
 				continue
 			}
 		}
@@ -274,14 +305,14 @@ func (r HistoricalReplay) Snapshot(ctx context.Context, origin *domain.HistoryOr
 			// Provider selection backward.
 			instrument.QuoteSource = domain.QuoteSourceManual
 		}
-		if observation := latestInstrumentObservation(instrumentObservations, instrument.ID, instrumentPreferenceCutoff(instrument, cutoff, activeInstruments[instrument.ID])); observation != nil {
+		if observation := latestInstrumentObservation(instrumentObservations, instrument.ID, instrumentPreferenceCutoff(instrument, cutoff, balances.activeInstruments[instrument.ID])); observation != nil {
 			instrument.QuoteSource = observation.SourceKind
 			instrument.PreferenceObservationID = &observation.ID
 		} else {
 			instrument.PreferenceObservationID = nil
 		}
 		if len(instrumentProviderBindings) > 0 && instrument.QuoteSource == domain.QuoteSourceProvider {
-			binding := latestInstrumentProviderBindingRevision(instrumentProviderBindings, instrument.ID, instrumentPreferenceCutoff(instrument, cutoff, activeInstruments[instrument.ID]))
+			binding := latestInstrumentProviderBindingRevision(instrumentProviderBindings, instrument.ID, instrumentPreferenceCutoff(instrument, cutoff, balances.activeInstruments[instrument.ID]))
 			if binding == nil || !binding.Enabled {
 				instrument.ProviderKey = nil
 				instrument.ProviderSymbol = nil
@@ -325,7 +356,7 @@ func (r HistoricalReplay) Snapshot(ctx context.Context, origin *domain.HistoryOr
 			return domain.PortfolioSnapshot{}, err
 		}
 		if holding.CreatedAt.After(cutoff) {
-			if _, wasPresentAtOrigin := originHoldingIDs[holding.ID]; !wasPresentAtOrigin && !activeHoldings[holding.ID] {
+			if _, wasPresentAtOrigin := originHoldingIDs[holding.ID]; !wasPresentAtOrigin && !balances.activeHoldings[holding.ID] {
 				continue
 			}
 		}
@@ -342,7 +373,7 @@ func (r HistoricalReplay) Snapshot(ctx context.Context, origin *domain.HistoryOr
 		} else if holding.ArchivedAt != nil && holding.ArchivedAt.After(cutoff) {
 			holding.ArchivedAt = nil
 		}
-		quantity := quantities[holding.ID]
+		quantity := balances.quantities[holding.ID]
 		holding = holding.ReplaceQuantity(quantity, cutoff)
 		filteredHoldings = append(filteredHoldings, holding)
 	}
@@ -351,7 +382,7 @@ func (r HistoricalReplay) Snapshot(ctx context.Context, origin *domain.HistoryOr
 	snapshot.InstrumentQuotes = nil
 	snapshot.FXQuotes = nil
 	snapshot.FXPreferences = nil
-	for accountID, currencies := range cash {
+	for accountID, currencies := range balances.cash {
 		if err := ctx.Err(); err != nil {
 			return domain.PortfolioSnapshot{}, err
 		}
@@ -402,7 +433,7 @@ func (r HistoricalReplay) Snapshot(ctx context.Context, origin *domain.HistoryOr
 		}
 		instrument := snapshot.Instruments[index]
 		quotes := quoteCache.instrumentQuotes[instrument.ID]
-		if instrument.CreatedAt.After(cutoff) && activeInstruments[instrument.ID] {
+		if instrument.CreatedAt.After(cutoff) && balances.activeInstruments[instrument.ID] {
 			// Before registration there is no contemporaneous provider route.
 			// A backdated ledger fact establishes the instrument, and verified
 			// historical closes from an equivalent registered mapping can price

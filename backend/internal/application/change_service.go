@@ -69,6 +69,10 @@ func (s *Service) changeStateFrom(origin *domain.HistoryOrigin, snapshot domain.
 }
 
 func (s *Service) PreviewChange(ctx context.Context, command any) (domain.ChangePreview, error) {
+	return s.previewChange(ctx, command, false)
+}
+
+func (s *Service) previewChange(ctx context.Context, command any, guarded bool) (domain.ChangePreview, error) {
 	if err := s.rejectManagedCommand(ctx, command); err != nil {
 		return domain.ChangePreview{}, err
 	}
@@ -84,7 +88,7 @@ func (s *Service) PreviewChange(ctx context.Context, command any) (domain.Change
 	if err != nil {
 		return domain.ChangePreview{}, err
 	}
-	preview, _, err := s.prepareRecordedChange(ctx, state, command, true)
+	preview, _, err := s.prepareRecordedChange(ctx, state, command, true, guarded)
 	return preview, err
 }
 
@@ -115,7 +119,7 @@ func (s *Service) PreviewChangeGuardedWith(ctx context.Context, build func(conte
 	if err != nil {
 		return domain.ChangePreview{}, "", err
 	}
-	preview, err := s.PreviewChange(ctx, command)
+	preview, err := s.previewChange(ctx, command, true)
 	if err != nil {
 		return domain.ChangePreview{}, "", err
 	}
@@ -211,7 +215,7 @@ func (s *Service) recordChangeLocked(ctx context.Context, command any, key *doma
 		return domain.ChangePreview{}, err
 	}
 	if newHolding != nil {
-		preview, commit, previewErr := s.prepareRecordedChange(ctx, state, command, false)
+		preview, commit, previewErr := s.prepareRecordedChange(ctx, state, command, false, true)
 		if previewErr != nil {
 			return domain.ChangePreview{}, previewErr
 		}
@@ -269,7 +273,7 @@ func (s *Service) prepareTradeHolding(snapshot domain.PortfolioSnapshot, state d
 // commitChangeLocked previews the command against the given state and commits
 // it; the caller must hold s.changeMu.
 func (s *Service) commitChangeLocked(ctx context.Context, state domain.ChangeState, command any, key *domain.ActivityMutation) (domain.ChangePreview, error) {
-	preview, commit, err := s.prepareRecordedChange(ctx, state, command, false)
+	preview, commit, err := s.prepareRecordedChange(ctx, state, command, false, true)
 	if err != nil {
 		return domain.ChangePreview{}, err
 	}

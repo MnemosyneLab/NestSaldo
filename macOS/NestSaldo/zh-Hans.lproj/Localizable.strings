@@ -995,6 +995,7 @@
 "catalog.ledger.choose" = "选择一笔账务记录";
 "catalog.ledger.choose.detail" = "选择一行，查看资金变化和相关记录。";
 "catalog.ledger.retry" = "重新加载更早记录";
+"catalog.ledger.loadNewer" = "加载更新记录";
 "catalog.ledger.loadOlder" = "加载更早记录";
 "catalog.ledger.actions" = "记录操作";
 "catalog.ledger.original" = "查看原记录";

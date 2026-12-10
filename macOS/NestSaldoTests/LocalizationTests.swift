@@ -126,6 +126,19 @@ final class LocalizationTests: XCTestCase {
         }
     }
 
+    func testCivilDateFormatFollowsEachWindowIndependentOfLedgerZone() throws {
+        for language in AppLanguage.allCases where language != .system {
+            let base = AppLocalization(language).withTimeZone(try XCTUnwrap(TimeZone(identifier: "Pacific/Honolulu")))
+            let dayFirst = base.withFormat(decimal: ".", grouping: ",", date: "day-first", time: "24h")
+            let monthFirst = dayFirst.withFormat(decimal: ".", grouping: ",", date: "month-first", time: "24h")
+            let iso = monthFirst.withFormat(decimal: ".", grouping: ",", date: "iso", time: "24h")
+            XCTAssertEqual(dayFirst.civilDate("2024-02-29"), "29/02/2024")
+            XCTAssertEqual(monthFirst.civilDate("2024-02-29"), "02/29/2024")
+            XCTAssertEqual(iso.civilDate("2024-02-29"), "2024-02-29")
+            XCTAssertEqual(monthFirst.civilDate("unavailable"), "unavailable")
+        }
+    }
+
     func testPickerTimestampUsesLedgerZoneAndExplicitClockPrecision() throws {
         let instant = try Date.ISO8601FormatStyle().parse("2026-03-10T06:30:45Z")
         let zone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))

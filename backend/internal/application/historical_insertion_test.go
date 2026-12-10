@@ -36,6 +36,44 @@ func historicalInsertionTime(day int) time.Time {
 	return time.Date(2026, 9, day, 12, 0, 0, 0, time.UTC)
 }
 
+func TestDatedAppendUsesCurrentProjectionAndKeepsEffectiveTime(t *testing.T) {
+	t.Parallel()
+	ctx, s, repo, _, boot, setNow := historicalInsertionFixture(t)
+	account, err := s.fixtureCreateAccount(ctx, AccountInput{Name: "Bank", AccountType: "bank_account", BalanceSheetRole: "asset", TrackingMode: "balance", DefaultCurrency: "CNY", InitialAmount: "1000", OwnerIDs: []domain.MemberID{boot.Members[0].ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CaptureSyntheticOrigin(ctx, "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	now := historicalInsertionTime(29)
+	setNow(now)
+	change := domain.MoneyAddedInput{HouseholdID: boot.Household.ID, AccountID: account.Account.ID, Amount: mustMoney(t, "100", "CNY"), Reason: domain.ReasonIncome, EffectiveAt: now.Add(-2 * time.Second)}
+	if _, err := s.RecordChange(ctx, change); err != nil {
+		t.Fatal(err)
+	}
+	change.EffectiveAt = now.Add(-time.Second)
+	state, err := s.changeState(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, appendCommit, err := s.prepareRecordedChange(ctx, state, change, true, true)
+	if err != nil || len(appendCommit.Replay) != 0 || len(preview.Review) != 1 || preview.Review[0].Before != "1100" || preview.Review[0].After != "1200" {
+		t.Fatalf("dated append should use the current balance without replay: %+v %+v %v", preview, appendCommit.Replay, err)
+	}
+	stored, err := s.RecordChange(ctx, change)
+	if err != nil || !stored.Activity.EffectiveAt.Equal(change.EffectiveAt) {
+		t.Fatalf("dated append changed the effective time: %+v %v", stored, err)
+	}
+	state, err = s.changeState(ctx)
+	if err != nil || state.Accounts[account.Account.ID].Current.CanonicalAmount() != "1200" {
+		t.Fatalf("dated append did not persist the reviewed balance: %+v %v", state, err)
+	}
+	if safe, err := repo.CanAppendRecordedChange(ctx, boot.Household.ID, change.EffectiveAt); err != nil || safe {
+		t.Fatalf("an activity at the same time must use the history path: safe=%v, err=%v", safe, err)
+	}
+}
+
 func TestBackdatedSellUsesQuantityAtItsDateThenChecksLaterSales(t *testing.T) {
 	t.Parallel()
 	ctx, s, repo, db, boot, setNow := historicalInsertionFixture(t)

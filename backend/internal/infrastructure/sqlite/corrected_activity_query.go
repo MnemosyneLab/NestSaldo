@@ -4,10 +4,17 @@ package sqlite
 // replaces the original at its original position, including fixes of fixes.
 // Ordinary undo records retain their existing effective dates. This also reads
 // legacy corrections correctly without rewriting their recorded timestamps.
-const correctedActivityCTE = `WITH RECURSIVE correction_times(id, effective_at, effective_local_date, created_at, ordering_id) AS (
+const correctionRoots = `WITH RECURSIVE correction_times(id, effective_at, effective_local_date, created_at, ordering_id) AS (
  SELECT a.id, a.effective_at, a.effective_local_date, a.created_at, a.id
  FROM activities a
- WHERE NOT EXISTS (SELECT 1 FROM activity_correction_groups g WHERE g.replacement_activity_id = a.id)
+ WHERE NOT EXISTS (SELECT 1 FROM activity_correction_groups g WHERE g.replacement_activity_id = a.id)`
+
+const correctedActivityCTE = correctionRoots + correctionTimeline
+
+// Corrections inherit the root's economic time, including replacements recorded after the endpoint.
+const scopedCorrectedActivityCTE = correctionRoots + ` AND a.household_id = ? AND julianday(a.effective_at) <= julianday(?)` + correctionTimeline
+
+const correctionTimeline = `
  UNION ALL
  SELECT g.replacement_activity_id, t.effective_at, t.effective_local_date, t.created_at, t.ordering_id
  FROM correction_times t JOIN activity_correction_groups g ON g.original_activity_id = t.id

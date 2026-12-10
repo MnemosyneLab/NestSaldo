@@ -308,7 +308,7 @@ type historicalSeriesProbe struct {
 	after  func()
 }
 
-func (r *historicalSeriesProbe) LoadHistoricalOverviewSeriesBatch(ctx context.Context, at time.Time, limits domain.HistoricalSeriesLimits, validateOrigin func(domain.HistoryOrigin) error) (domain.HistoricalSnapshotBatch, domain.HistoricalSeriesWork, error) {
+func (r *historicalSeriesProbe) LoadHistoricalOverviewSeriesBatch(ctx context.Context, at time.Time, limits domain.HistoricalSeriesLimits, validateOrigin func(domain.HistoryOrigin) (time.Time, error)) (domain.HistoricalSnapshotBatch, domain.HistoricalSeriesWork, error) {
 	r.loads++
 	b, w, err := r.reader.LoadHistoricalOverviewSeriesBatch(ctx, at, limits, validateOrigin)
 	if r.after != nil {
@@ -616,6 +616,40 @@ func TestHistoricalSeriesMarketCloseAndCoverageEquivalence(t *testing.T) {
 	for _, row := range rows {
 		if row.Kind == "holding" && (row.Left.Price == nil || row.Left.Price.MarketDate != "2026-09-09" || row.Left.Price.EffectiveAt != late.ValueEffectiveAt.Format(time.RFC3339Nano) || row.Left.Price.Freshness != "fresh") {
 			t.Fatalf("late-close provenance: %+v", row.Left.Price)
+		}
+	}
+}
+
+func TestHistoricalSeriesBudgetsOnlyActivitiesAndManualPricesThroughTheEndpoint(t *testing.T) {
+	t.Parallel()
+	s, db := seriesHistoryScaleFixture(t, 1, 20, 30)
+	repo := repos.New(db)
+	opening := time.Date(2020, 1, 1, 23, 59, 59, 999000000, time.UTC)
+	first, work, err := repo.LoadHistoricalOverviewSeriesBatch(t.Context(), opening, historicalSeriesLimits, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.Activities) != 0 || len(first.InstrumentQuoteFacts) != 9 {
+		t.Fatalf("opening has %d activities and %d manual prices", len(first.Activities), len(first.InstrumentQuoteFacts))
+	}
+	limits := historicalSeriesLimits
+	limits.MaxFacts, limits.MaxBytes = work.CandidateFacts, work.CandidateBytes
+	again, _, err := repo.LoadHistoricalOverviewSeriesBatch(t.Context(), opening, limits, nil)
+	if err != nil || len(again.InstrumentQuoteFacts) != 9 {
+		t.Fatalf("opening at exact budget: %v", err)
+	}
+	_, _, err = repo.LoadHistoricalOverviewSeriesBatch(t.Context(), opening.AddDate(0, 0, 10), limits, nil)
+	if !hasDomainCode(err, domain.ErrHistoricalSeriesBudget) {
+		t.Fatalf("wider capture ignored budget: %v", err)
+	}
+	series, err := s.HistoricalOverviewSeries(t.Context(), "2020-01-01", "2020-01-08")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, point := range series.Points {
+		day, err := s.HistoricalOverview(t.Context(), point.Date, "")
+		if err != nil || !reflect.DeepEqual(point.DisplayValuation, day.Left.DisplayValuation) || !reflect.DeepEqual(point.NetWorth, day.Left.NetWorth) {
+			t.Fatalf("incremental value differs on %s: %v", point.Date, err)
 		}
 	}
 }

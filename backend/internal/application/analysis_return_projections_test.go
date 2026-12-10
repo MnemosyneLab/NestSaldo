@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
@@ -188,6 +189,11 @@ func TestReturnCalendarMonthlySummaryMatchesSameIntervalPeriodAndPreservesPartia
 	}
 	if month.Coverage != (domain.RateCoverage{RatedDays: 2, TotalDays: 3}) {
 		t.Fatalf("monthly coverage = %+v; missing day must remain unrated", month.Coverage)
+	}
+	monthly, err := projectReturnCalendarMonthOnly(result, "")
+	if err != nil || !reflect.DeepEqual(monthly.Months, calendar.Months) || !reflect.DeepEqual(monthly.Summary, calendar.Summary) ||
+		len(monthly.Days) != 0 || len(monthly.PartialDailyRates) != 0 || len(monthly.TopContributors) != 0 || len(monthly.Issues) != 0 {
+		t.Fatalf("month-only projection changed aggregate values or included daily details: %+v, %v", monthly, err)
 	}
 }
 
@@ -900,5 +906,63 @@ func TestContributionSortTiesUseStableKeys(t *testing.T) {
 		if rows[0].Key != "a" || rows[1].Key != "m" || rows[2].Key != "z" {
 			t.Fatalf("%s ties: %+v", ordering, rows)
 		}
+	}
+}
+
+func TestContributionCaptureMatchesGroupEconomicsAndMissingReasons(t *testing.T) {
+	t.Parallel()
+	query := testReturnQuery("2026-08-01", "2026-08-01")
+	first := returnProjectionDay(t, domain.NewInstrumentID(), "100", "5")
+	dividend := testReturnMoney(t, "2")
+	first.ReturnComponents[domain.ReturnDividendInterest] = dividend
+	total := testReturnMoney(t, "7")
+	first.ReturnAmount = &total
+	missing := domain.ComponentDay{Component: domain.ComponentID{AccountID: domain.NewAccountID(), InstrumentID: new(domain.NewInstrumentID()), Currency: "USD"}, Date: query.From, Status: domain.CompletenessUnavailable, MissingReason: fundingCashAfterProductStart}
+	result := domain.PeriodAnalysisResult{Query: query, Days: []domain.ComponentDay{first, missing}, DailyReturns: []domain.DailyReturn{{Date: query.From, Amount: &total, Status: domain.CompletenessPartial}}}
+	service := &Service{analysis: NewAnalysisService(&projectionRepository{})}
+	service.analysis.memoize(0, analysisMemoEntry{key: analysisMemoKey(query, true), result: result})
+	for _, metric := range []ContributionReturnType{ContributionTotalReturn, ContributionDividendInterest} {
+		rows, items, err := service.ContributionCapture(t.Context(), query, metric, ContributionGroupAccount, ContributionSortAmountDesc)
+		if err != nil || len(items) != len(rows.Rows) || len(items) == 0 {
+			t.Fatalf("%s capture: %v (%d items)", metric, err, len(items))
+		}
+		for i, item := range items {
+			row := rows.Rows[i]
+			if row.Key != item.Key || !reflect.DeepEqual(row.Amount, item.Amount) || item.HistoryHint.AccountID != row.Key {
+				t.Fatalf("mismatched %s row/detail: %+v %+v", metric, row, item)
+			}
+			if row.Key == missing.Component.AccountID.String() && (item.Amount != nil || item.MissingReason != fundingCashAfterProductStart) {
+				t.Fatalf("missing amount/coverage fabricated: %+v", item)
+			}
+			if metric == ContributionTotalReturn && (!reflect.DeepEqual(item.Rate, row.Rate) || item.Coverage != row.Coverage) {
+				t.Fatalf("rate coverage changed: %+v %+v", row, item)
+			}
+			if metric == ContributionDividendInterest && (len(item.Components) != 1 || item.Amount.CanonicalAmount() != "2") {
+				t.Fatalf("dividend components: %+v", item)
+			}
+		}
+		if metric == ContributionTotalReturn && len(items) != 2 {
+			t.Fatalf("missing group dropped: %+v", items)
+		}
+	}
+}
+
+func BenchmarkContributionCaptureWarm(b *testing.B) {
+	for _, count := range []int{10, 30, 90} {
+		b.Run(fmt.Sprint(count), func(b *testing.B) {
+			input, query := analysisSizedInputs(count, "2024-01-01", "2024-01-31")
+			rep := &projectionRepository{portfolio: input.Portfolio, snapshots: input.Snapshots}
+			s := &Service{analysis: NewAnalysisService(rep, func() time.Time { return time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC) })}
+			if _, err := s.Contribution(b.Context(), query, ContributionTotalReturn, ContributionGroupAccount, ContributionSortAmountDesc); err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				_, items, err := s.ContributionCapture(b.Context(), query, ContributionTotalReturn, ContributionGroupAccount, ContributionSortAmountDesc)
+				if err != nil || len(items) != count {
+					b.Fatalf("items=%d, err=%v", len(items), err)
+				}
+			}
+		})
 	}
 }

@@ -58,6 +58,19 @@ func TestNativeInvestmentReadPreservesValuesQuoteDatesAndMissingCoverage(t *test
 		len(detail.QuoteSeries.Points) != 1 || detail.QuoteSeries.Points[0].Value != "3.4567" || detail.QuoteSeries.Points[0].QuotedAt != observation.QuotedAt {
 		t.Fatalf("instrument detail lost the stored quote series or position: %+v, %v", detail, err)
 	}
+	metadata, err := data.investments.Detail(ctx, investment.DetailRequest{InstrumentID: priced.ID, Section: "instrument"})
+	if err != nil || metadata.Instrument.ID != priced.ID || metadata.Position != nil || metadata.LatestQuote != nil || len(metadata.QuoteSeries.Points) != 0 {
+		t.Fatalf("metadata request included holdings or quotes: %+v, %v", metadata, err)
+	}
+	positionOnly, err := data.investments.Detail(ctx, investment.DetailRequest{InstrumentID: priced.ID, Section: "position"})
+	if err != nil || positionOnly.Position == nil || positionOnly.Position.Amounts.TotalCost.Amount != "2.469" || positionOnly.LatestQuote != nil || len(positionOnly.QuoteSeries.Points) != 0 {
+		t.Fatalf("position request did not preserve the cost or included hidden prices: %+v, %v", positionOnly, err)
+	}
+	prices, err := data.investments.Detail(ctx, investment.DetailRequest{InstrumentID: priced.ID, Section: "prices", Range: "30d"})
+	if err != nil || prices.Position != nil || prices.LatestQuote == nil || prices.LatestQuote.QuotedAt != observation.QuotedAt ||
+		!slices.Equal(prices.QuoteSeries.Points, detail.QuoteSeries.Points) || len(prices.QuoteSeries.Observations) != 0 || len(detail.QuoteSeries.Observations) == 0 {
+		t.Fatalf("price request lost plotted prices or included hidden data: %+v, %v", prices, err)
+	}
 	data.post(t, history.ChangeCommandRequest{Kind: history.ChangePositionAdjustment, HoldingID: *missing.Effects[0].HoldingID, Quantity: "1"})
 	current, err := data.investments.List(ctx, investment.ListRequest{})
 	if err != nil || len(current.Holdings) != 1 || current.Holdings[0].InstrumentID != priced.ID {

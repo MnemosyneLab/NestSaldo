@@ -287,7 +287,8 @@ struct ReturnAnalysisCalendar: View {
                 return value
             }
             let grid: ReturnAnalysisCalendarResult? = if let gridQuery {
-                try await ReturnAnalysisClient.calendar(request.paths, gridQuery, cursor: "")
+                try await ReturnAnalysisClient.calendar(request.paths, gridQuery, cursor: "",
+                                                        granularity: request.yearView ? "month" : "day")
             } else { nil }
             try Task.checkCancellation()
             guard request == self.request else { return }

@@ -995,6 +995,7 @@
 "catalog.ledger.choose" = "Select an activity";
 "catalog.ledger.choose.detail" = "Select a row to see its effects and related records.";
 "catalog.ledger.retry" = "Retry loading older activities";
+"catalog.ledger.loadNewer" = "Load Newer Activities";
 "catalog.ledger.loadOlder" = "Load Older Activities";
 "catalog.ledger.actions" = "Activity Actions";
 "catalog.ledger.original" = "View original activity";

@@ -68,8 +68,14 @@ struct InvestmentsScreen: View {
 
     private struct DetailQuery: Equatable {
         let id: String?
-        let range: String
+        let section: InvestmentClient.DetailSection
         let revision: Int
+    }
+
+    private struct PriceQuery: Equatable {
+        let id: String
+        let range: String
+        let revision, retry: Int
     }
 
     private struct Entry: Identifiable {
@@ -82,13 +88,17 @@ struct InvestmentsScreen: View {
 
     @State private var options: LedgerFormContext?
     @State private var holdings = InvestmentHoldingsRead<InvestmentPage>()
-    @State private var chosen: InvestmentDetail?
+    @State private var chosen: (query: DetailQuery, detail: InvestmentDetail)?
     @State private var activity: [LedgerActivity]?
     @State private var detailFailed = false
     @State private var activityFailed = false
     @State private var revision = 0
     @State private var activityRevision = 0
     @State private var rawPricesOpen = false
+    @State private var priceRetry = 0
+    @State private var loadedPrices: (query: PriceQuery, detail: InvestmentDetail)?
+    @State private var failedPrices: PriceQuery?
+
     private struct FilterDraft {
         var search = ""
         var accountID: String?
@@ -126,8 +136,15 @@ struct InvestmentsScreen: View {
         .init(accountID: navigation.accountID, includeClosed: navigation.includeClosed, revision: revision)
     }
     private var page: InvestmentPage? { holdings.value(for: query) }
-    private var detailQuery: DetailQuery { DetailQuery(id: navigation.selectedID, range: navigation.range, revision: revision) }
-    private var selection: InvestmentDetail? { chosen?.instrument.id == navigation.selectedID ? chosen : nil }
+    private var detailQuery: DetailQuery {
+        DetailQuery(id: navigation.viewTab == .portfolio ? nil : navigation.selectedID,
+                    section: navigation.viewTab == .instruments ? .position : .instrument, revision: revision)
+    }
+    private var selection: InvestmentDetail? {
+        let query = detailQuery
+        guard let chosen, chosen.query.id == query.id, chosen.query.section == query.section else { return nil }
+        return chosen.detail
+    }
 
     var body: some View {
         Group {
@@ -159,7 +176,7 @@ struct InvestmentsScreen: View {
                 }
                 .task(id: query) { [query] in await load(paths, query: query) }
                 .task(id: revision) { await loadCatalog(paths) }
-                .task(id: detailQuery) { await loadDetail(paths, query: detailQuery) }
+                .task(id: detailQuery) { [detailQuery] in await loadDetail(paths, query: detailQuery) }
                 .task(id: [navigation.selectedID ?? "", navigation.detailTab.rawValue, String(activityRevision), String(revision)]) {
                     if navigation.detailTab == .activity, let id = navigation.selectedID { await loadActivity(paths, instrumentID: id) }
                 }
@@ -838,18 +855,45 @@ struct InvestmentsScreen: View {
             }
             SectionPanel {
                 DisclosureGroup(strings.investment("performance.raw"), isExpanded: $rawPricesOpen) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .top, spacing: 14) {
-                            latestQuote(detail).frame(minWidth: 300, maxWidth: MainPageLayout.factsWidth)
-                            quoteHistory(detail).frame(minWidth: 300)
-                        }
-                        VStack(alignment: .leading, spacing: 14) {
-                            latestQuote(detail)
-                            quoteHistory(detail)
-                        }
+                    if rawPricesOpen, let paths {
+                        rawPrices(paths, instrumentID: detail.instrument.id)
                     }
-                    .padding(.top, 8)
                 }
+            }
+        }
+    }
+
+    private func rawPrices(_ paths: LedgerPaths, instrumentID: String) -> some View {
+        let query = PriceQuery(id: instrumentID, range: navigation.range, revision: revision, retry: priceRetry)
+        return Group {
+            if let loadedPrices, loadedPrices.query == query {
+                let detail = loadedPrices.detail
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 14) {
+                        latestQuote(detail).frame(minWidth: 300, maxWidth: MainPageLayout.factsWidth)
+                        quoteHistory(detail).frame(minWidth: 300)
+                    }
+                    VStack(alignment: .leading, spacing: 14) {
+                        latestQuote(detail)
+                        quoteHistory(detail)
+                    }
+                }
+            } else if failedPrices == query {
+                Button(strings.text(.retry)) { priceRetry += 1 }
+            } else {
+                ProgressView(strings.investment("loading")).controlSize(.small)
+            }
+        }
+        .padding(.top, 8)
+        .task(id: query) {
+            guard loadedPrices?.query != query else { return }
+            failedPrices = nil
+            do {
+                let detail = try await InvestmentClient.detail(paths, instrumentID: query.id, range: query.range, section: .prices)
+                try Task.checkCancellation()
+                loadedPrices = (query, detail)
+            } catch {
+                if !Task.isCancelled { failedPrices = query }
             }
         }
     }
@@ -978,9 +1022,9 @@ struct InvestmentsScreen: View {
         guard let id = query.id else { return }
         detailFailed = false
         do {
-            let detail = try await InvestmentClient.detail(paths, instrumentID: id, range: query.range)
+            let detail = try await InvestmentClient.detail(paths, instrumentID: id, section: query.section)
             guard !Task.isCancelled, detailQuery == query else { return }
-            chosen = detail
+            chosen = (query, detail)
         } catch {
             guard !Task.isCancelled, detailQuery == query else { return }
             chosen = nil

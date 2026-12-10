@@ -109,6 +109,28 @@ func TestListActivityPageKeysetDoesNotSkipIdenticalTimestamps(t *testing.T) {
 			t.Fatalf("keyset order is not id DESC at %d: %s then %s", index, order[index-1], order[index])
 		}
 	}
+
+	anchor := first.Activities[40]
+	anchored, err := listActivityPageQuery(ctx, database.SQL, household.ID, domain.ActivityQuery{AnchorID: &anchor.ID, Limit: 5})
+	if err != nil || len(anchored.Activities) != 5 || anchored.Activities[0].ID != anchor.ID || anchored.Next == nil || anchored.Next.ID != first.Activities[44].ID {
+		t.Fatalf("anchor page: %+v, %v", anchored, err)
+	}
+	cursor := domain.ActivityCursor{EffectiveAt: anchor.EffectiveAt, CreatedAt: anchor.CreatedAt, ID: anchor.ID}
+	newer, err := listActivityPageQuery(ctx, database.SQL, household.ID, domain.ActivityQuery{After: &cursor, Newer: true, Limit: 5})
+	if err != nil || len(newer.Activities) != 5 || newer.Activities[0].ID != first.Activities[35].ID || newer.Activities[4].ID != first.Activities[39].ID || newer.Next == nil || newer.Next.ID != first.Activities[35].ID {
+		t.Fatalf("newer page: %+v, %v", newer, err)
+	}
+	for _, id := range []domain.ActivityID{domain.NewActivityID(), anchor.ID} {
+		filtered := domain.ActivityQuery{AnchorID: &id, Limit: 5}
+		if id == anchor.ID {
+			other := domain.NewAccountID()
+			filtered.AccountID = &other
+		}
+		page, err := listActivityPageQuery(ctx, database.SQL, household.ID, filtered)
+		if err != nil || len(page.Activities) != 0 {
+			t.Fatalf("unavailable anchor page: %+v, %v", page, err)
+		}
+	}
 }
 
 func TestListDailyValuationSnapshotsHydrationQueryCountIsBounded(t *testing.T) {

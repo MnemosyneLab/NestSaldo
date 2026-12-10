@@ -18,7 +18,7 @@ func TestHistoricalOverviewDenseEntrySingleAndComparison(t *testing.T) {
 	// 8,300 activities require 33,200 parameters in the old four-way union.
 	// That is the chunk boundary. The 1,000-leaf/25,000-activity profile is
 	// TestHistoricalOverviewDenseFullScale in the daily/manual perf workflow.
-	runHistoricalOverviewDenseScale(t, 2, 0, 8300, 24981, 20, 22, "0.00216")
+	runHistoricalOverviewDenseScale(t, 2, 0, 8300, 24981, 20, 20, "0.00216")
 }
 
 func runHistoricalOverviewDenseScale(t *testing.T, accounts, backfills, activities, wantFacts, wantLeaves, wantRows int, wantAmount string) {
@@ -42,6 +42,7 @@ func runHistoricalOverviewDenseScale(t *testing.T, accounts, backfills, activiti
 			}
 			wantOverviewAmount(t, out.Left.Assets, wantAmount)
 			wantOverviewAmount(t, out.Left.NetWorth, wantAmount)
+			// A zero cash sleeve still counts toward the input budget but has no visible row.
 			if !out.Left.Complete || len(out.Rows) != wantRows {
 				t.Fatalf("truncated/incomplete dense entry: complete=%t rows=%d", out.Left.Complete, len(out.Rows))
 			}

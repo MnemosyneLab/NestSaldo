@@ -218,6 +218,8 @@ type ActivityQueryRequest struct {
 	AfterEffectiveAt string   `json:"afterEffectiveAt,omitempty"`
 	AfterCreatedAt   string   `json:"afterCreatedAt,omitempty"`
 	AfterID          string   `json:"afterId,omitempty"`
+	AnchorID         string   `json:"anchorId,omitempty"`
+	Newer            bool     `json:"newer,omitempty"`
 	Limit            int      `json:"limit,omitempty"`
 }
 
@@ -262,6 +264,20 @@ func (r ActivityQueryRequest) toDomain() (domain.ActivityQuery, error) {
 		}
 		query.After = &domain.ActivityCursor{EffectiveAt: effectiveAt, CreatedAt: createdAt, ID: id}
 	}
+	if r.AnchorID != "" {
+		id, err := domain.ParseActivityID(r.AnchorID)
+		if err != nil {
+			return domain.ActivityQuery{}, err
+		}
+		if query.After != nil {
+			return domain.ActivityQuery{}, &domain.Error{Code: domain.ErrValidation, Field: "cursor", Message: "an anchored page cannot also specify a cursor"}
+		}
+		query.AnchorID = &id
+	}
+	if r.Newer && query.After == nil {
+		return domain.ActivityQuery{}, &domain.Error{Code: domain.ErrValidation, Field: "cursor", Message: "a newer page requires a cursor"}
+	}
+	query.Newer = r.Newer
 	return query, nil
 }
 

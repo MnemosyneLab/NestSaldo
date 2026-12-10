@@ -290,6 +290,10 @@ struct InvestmentPortfolioTrend: Decodable, Sendable {
 }
 
 enum InvestmentClient {
+    enum DetailSection: String, Encodable, Sendable {
+        case instrument, position, prices
+    }
+
     private struct Filter: Encodable, Sendable {
         let accountId: String?
         let includeClosed: Bool
@@ -298,6 +302,7 @@ enum InvestmentClient {
     private struct DetailRequest: Encodable, Sendable {
         let instrumentId: String
         let range: String
+        let section: DetailSection?
     }
 
     static func list(_ paths: LedgerPaths, accountID: String? = nil, includeClosed: Bool = false) async throws -> InvestmentPage {
@@ -309,8 +314,9 @@ enum InvestmentClient {
         }
     }
 
-    static func detail(_ paths: LedgerPaths, instrumentID: String, range: String = "1y") async throws -> InvestmentDetail {
-        let payload = try json(DetailRequest(instrumentId: instrumentID, range: range))
+    static func detail(_ paths: LedgerPaths, instrumentID: String, range: String = "1y",
+                       section: DetailSection? = nil) async throws -> InvestmentDetail {
+        let payload = try json(DetailRequest(instrumentId: instrumentID, range: range, section: section))
         return try await BridgeClient.withManagementRead(paths: paths) { session in
             try BridgeClient.withText(payload) { request in
                 try BridgeClient.read { nestsaldo_investment_detail(session, request, $0) }

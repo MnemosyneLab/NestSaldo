@@ -284,8 +284,12 @@ type ActivityQuery struct {
 	FromLocalDate      string
 	ToLocalDate        string
 	After              *ActivityCursor
-	Limit              int
-	ExcludeReversed    bool
+	// AnchorID includes the named activity as the first row of a descending page.
+	AnchorID *ActivityID
+	// Newer seeks in the opposite direction from After, still returning rows newest first.
+	Newer           bool
+	Limit           int
+	ExcludeReversed bool
 }
 
 type ActivityPage struct {
