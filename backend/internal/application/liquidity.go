@@ -102,7 +102,7 @@ func liquiditySourceFromComponent(account domain.AccountValuation, component dom
 	source.Managed = true
 	source.Contract = &contract
 	source.ProductID = &contract.ID
-	source.DisplayName = domain.InstrumentDisplayLabel(contract.Name, component.InstrumentSymbol, contract.ShortName)
+	source.DisplayName = domain.InstrumentDisplayName(contract.ShortName, contract.Name, component.InstrumentSymbol, component.InstrumentProviderSymbol)
 	if policy, ok := policies[source.Ref.Key()]; ok {
 		copy := policy
 		source.ExplicitPolicy = &copy

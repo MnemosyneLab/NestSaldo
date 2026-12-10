@@ -82,7 +82,7 @@ func (g *GainService) instrumentHoldingsFrom(ctx context.Context, inputs domain.
 			index = len(groups)
 			indices[instrument.ID] = index
 			name, symbol := instrumentIdentity(instrument)
-			groups = append(groups, domain.InstrumentHoldingsView{InstrumentID: instrument.ID, Type: instrument.Type, Name: name, ShortName: instrument.ShortName, Symbol: symbol, QuoteCurrency: instrument.QuoteCurrency, QuantityUnit: instrument.QuantityUnit, Archived: instrument.ArchivedAt != nil, Holdings: []domain.InstrumentHoldingMember{}})
+			groups = append(groups, domain.InstrumentHoldingsView{InstrumentID: instrument.ID, Type: instrument.Type, Name: name, ShortName: instrument.ShortName, Symbol: symbol, ProviderSymbol: pointerText(instrument.ProviderSymbol), QuoteCurrency: instrument.QuoteCurrency, QuantityUnit: instrument.QuantityUnit, Archived: instrument.ArchivedAt != nil, Holdings: []domain.InstrumentHoldingMember{}})
 		}
 		groups[index].Holdings = append(groups[index].Holdings, domain.InstrumentHoldingMember{HoldingID: holding.ID, AccountID: holding.AccountID, AccountName: accountName, Amounts: amounts})
 	}

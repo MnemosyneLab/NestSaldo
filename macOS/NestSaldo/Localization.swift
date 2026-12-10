@@ -1,9 +1,9 @@
 import Foundation
 import SwiftUI
 
-func compactInstrumentName(shortName: String?, name: String?, symbol: String?, providerSymbol: String? = nil) -> String? {
+func instrumentDisplayName(shortName: String?, fullName: String?, symbol: String?, providerSymbol: String? = nil) -> String? {
     let whitespace = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}"))
-    return [shortName, name, symbol, providerSymbol].lazy.compactMap { value -> String? in
+    return [shortName, fullName, symbol, providerSymbol].lazy.compactMap { value -> String? in
         guard let value = value?.trimmingCharacters(in: whitespace), !value.isEmpty else { return nil }
         return value
     }.first

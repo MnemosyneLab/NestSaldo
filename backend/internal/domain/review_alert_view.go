@@ -36,6 +36,7 @@ type ReviewAlertRule struct {
 }
 
 type ReviewAlertGroup struct {
+	SearchTerms      []string          `json:"-"`
 	ProjectionStatus string            `json:"projectionStatus,omitempty"`
 	InstrumentID     InstrumentID      `json:"instrumentId"`
 	DisplayName      string            `json:"displayName"`

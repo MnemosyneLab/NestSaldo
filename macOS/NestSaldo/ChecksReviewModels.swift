@@ -80,6 +80,8 @@ struct ReviewEpisodeHistoryPage: Decodable, Sendable {
     let nextCursor: String?
     struct Item: Decodable, Sendable, Identifiable {
         let episodeId, ruleName, instrumentId, instrumentName, firstHitOn, triggeredOn, latestClosedOn: String
+        private let displayName: String?
+        var instrumentDisplayName: String { displayName ?? instrumentName }
         let acknowledgedAt, resolvedAt, resolvedReason: String?
         var id: String { episodeId }
         var status: String { resolvedAt != nil ? "resolved" : (acknowledgedAt == nil ? "pending" : "acknowledged") }

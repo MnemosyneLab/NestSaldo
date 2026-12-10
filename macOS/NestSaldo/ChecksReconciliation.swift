@@ -133,6 +133,8 @@ private struct ChecksSessionDetail: View {
     @State private var changes: [ReconciliationChange] = []
     @State private var activities: [String: LedgerActivity] = [:]
     @State private var productActivities: [String: String] = [:]
+    @State private var operationProductIDs: [String: [String]] = [:]
+    @State private var productInstruments: [String: LedgerFormContext.Instrument] = [:]
     @State private var names = LedgerActivityNames()
     @State private var historyFailed = false
     @State private var context: AccountFormContext?
@@ -249,7 +251,7 @@ private struct ChecksSessionDetail: View {
                     let amount = if let presentation { presentation.accountChangeAmount(change.accountId) }
                         else { row.count == 1 ? changeAmount(evidence) : nil }
                     let title = presentation?.title ?? (activity == nil ? changeTitle(change) : strings.text(.ledgerActivity))
-                    let context = [evidence?.productName ?? evidence?.instrumentName, amount].compactMap { $0 }
+                    let context = [changeInstrumentName(change, activityID: activity), amount].compactMap { $0 }
                     let detail = context.isEmpty ? nil : context.joined(separator: " · ")
                     eventRow(title: title, date: change.effectiveAt, detail: detail,
                              account: change.accountId, activity: activity, accessibilityID: "tasks-change-" + change.factId)
@@ -265,6 +267,27 @@ private struct ChecksSessionDetail: View {
 
     private func changeActivityID(_ change: ReconciliationChange) -> String? {
         change.evidence?.activityId ?? productActivities[change.factId].flatMap { activities[$0]?.id }
+    }
+
+    private func changeInstrumentName(_ change: ReconciliationChange, activityID: String?) -> String? {
+        let evidence = change.evidence
+        let fallback = evidence?.productName ?? evidence?.instrumentName
+        switch change.family {
+        case "instrument_scope":
+            return names.instruments[change.factId] ?? fallback
+        case "holdings":
+            return names.holdingInstruments[change.factId].flatMap { names.instruments[$0] } ?? fallback
+        case "product_contracts":
+            return productInstruments[change.factId]?.displayName ?? fallback
+        case "product_operation":
+            let products = (operationProductIDs[change.factId] ?? []).compactMap { productInstruments[$0] }
+            if products.count == 1 { return products[0].displayName ?? fallback }
+            let matching = products.filter { $0.fullName == evidence?.productName }
+            if matching.count == 1 { return matching[0].displayName ?? fallback }
+            return activityID.flatMap { activities[$0]?.productContext?.instrumentId }.flatMap { names.instruments[$0] } ?? fallback
+        default:
+            return fallback
+        }
     }
 
     private func activityPresentation(_ id: String) -> LedgerActivityPresentation? {
@@ -317,7 +340,7 @@ private struct ChecksSessionDetail: View {
     private func itemTitle(_ item: ReconciliationItem) -> String {
         ["scope", "balance", "cash"].contains(item.kind)
             ? strings.reconciliation("kind." + item.kind) + (item.currency.map { " · " + $0 } ?? "")
-            : item.label
+            : item.instrumentId.flatMap { names.instruments[$0] } ?? item.label
     }
 
     private func loadHistory() async {
@@ -341,6 +364,10 @@ private struct ChecksSessionDetail: View {
             changes = result.changes ?? []
             activities = result.activities
             productActivities = result.productActivities
+            operationProductIDs = result.operationProductIds ?? [:]
+            productInstruments = Dictionary(uniqueKeysWithValues: (ledgerOptions.instruments ?? []).compactMap { instrument in
+                instrument.managedProductId.map { ($0, instrument) }
+            })
             names = LedgerActivityNames(ledgerOptions)
             historyFailed = false
         } catch {
@@ -353,6 +380,7 @@ private struct ChecksSessionDetail: View {
         let changes: [ReconciliationChange]?
         let activities: [String: LedgerActivity]
         let productActivities: [String: String]
+        let operationProductIds: [String: [String]]?
     }
 
 }

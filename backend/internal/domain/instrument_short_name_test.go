@@ -7,15 +7,15 @@ import (
 )
 
 func TestInstrumentUniversalDisplayRuleAndValidation(t *testing.T) {
-	for _, tc := range []struct{ name, symbol, alias, want string }{
-		{"Full fund A", "001234", "  家庭基金 🌿  ", "家庭基金 🌿"},
-		{" Full name ", " CODE ", "\u2003\t\n", "CODE"},
-		{" Full name ", "  ", "", "Full name"},
-		{"", "", "", ""},
-		{"Full name", " CODE ", "\u0085\uFEFF", "CODE"},
-		{strings.Repeat("长", 120), "", "", strings.Repeat("长", 120)},
+	for _, tc := range []struct{ shortName, fullName, symbol, providerSymbol, want string }{
+		{"  家庭基金 🌿  ", "Full fund A", "001234", "001234.EX", "家庭基金 🌿"},
+		{"\u2003\t\n", " Full name ", " CODE ", " CODE.EX ", "Full name"},
+		{"\u0085\uFEFF", "", " CODE ", " CODE.EX ", "CODE"},
+		{"", " ", "", " CODE.EX ", "CODE.EX"},
+		{"", "", "", "", ""},
+		{"", strings.Repeat("长", 120), "", "", strings.Repeat("长", 120)},
 	} {
-		if got := InstrumentDisplayLabel(tc.name, tc.symbol, tc.alias); got != tc.want {
+		if got := InstrumentDisplayName(tc.shortName, tc.fullName, tc.symbol, tc.providerSymbol); got != tc.want {
 			t.Fatalf("label %q want %q", got, tc.want)
 		}
 	}

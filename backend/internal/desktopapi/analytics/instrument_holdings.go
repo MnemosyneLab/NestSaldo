@@ -25,16 +25,17 @@ type InstrumentHoldingMemberDTO struct {
 	Amounts     HoldingAmountsDTO `json:"amounts"`
 }
 type InstrumentHoldingsDTO struct {
-	ShortName     string                       `json:"shortName,omitempty"`
-	InstrumentID  string                       `json:"instrumentId"`
-	Type          string                       `json:"type"`
-	Name          string                       `json:"name"`
-	Symbol        string                       `json:"symbol"`
-	QuoteCurrency string                       `json:"quoteCurrency"`
-	QuantityUnit  string                       `json:"quantityUnit"`
-	Archived      bool                         `json:"archived"`
-	Amounts       HoldingAmountsDTO            `json:"amounts"`
-	Holdings      []InstrumentHoldingMemberDTO `json:"holdings"`
+	ProviderSymbol string                       `json:"providerSymbol,omitempty"`
+	ShortName      string                       `json:"shortName,omitempty"`
+	InstrumentID   string                       `json:"instrumentId"`
+	Type           string                       `json:"type"`
+	Name           string                       `json:"name"`
+	Symbol         string                       `json:"symbol"`
+	QuoteCurrency  string                       `json:"quoteCurrency"`
+	QuantityUnit   string                       `json:"quantityUnit"`
+	Archived       bool                         `json:"archived"`
+	Amounts        HoldingAmountsDTO            `json:"amounts"`
+	Holdings       []InstrumentHoldingMemberDTO `json:"holdings"`
 }
 
 func holdingAmountsDTO(a domain.HoldingAmounts) HoldingAmountsDTO {
@@ -64,7 +65,7 @@ func FromInstrumentHoldings(g domain.InstrumentHoldingsView) InstrumentHoldingsD
 	for _, m := range g.Holdings {
 		members = append(members, InstrumentHoldingMemberDTO{HoldingID: m.HoldingID.String(), AccountID: m.AccountID.String(), AccountName: m.AccountName, Amounts: holdingAmountsDTO(m.Amounts)})
 	}
-	return InstrumentHoldingsDTO{InstrumentID: g.InstrumentID.String(), Type: string(g.Type), Name: g.Name, ShortName: g.ShortName, Symbol: g.Symbol, QuoteCurrency: g.QuoteCurrency.String(), QuantityUnit: g.QuantityUnit, Archived: g.Archived, Amounts: holdingAmountsDTO(g.Amounts), Holdings: members}
+	return InstrumentHoldingsDTO{InstrumentID: g.InstrumentID.String(), Type: string(g.Type), Name: g.Name, ShortName: g.ShortName, Symbol: g.Symbol, ProviderSymbol: g.ProviderSymbol, QuoteCurrency: g.QuoteCurrency.String(), QuantityUnit: g.QuantityUnit, Archived: g.Archived, Amounts: holdingAmountsDTO(g.Amounts), Holdings: members}
 }
 
 // AccountHoldingDetails explicitly includes an archived account without changing

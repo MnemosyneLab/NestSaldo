@@ -107,7 +107,7 @@ struct MissingInput: Decodable, Sendable {
     let kind: String
     let accountId, instrumentId: String?
     let accountName: String?
-    let instrumentName: String?
+    let instrumentName, instrumentShortName, instrumentSymbol, instrumentProviderSymbol: String?
     let baseCurrency: String?
     let quoteCurrency: String?
 
@@ -115,7 +115,9 @@ struct MissingInput: Decodable, Sendable {
         let account = accountName ?? strings.text(.genericAccount)
         switch kind {
         case "instrument_price":
-            return strings.text(.priceMissing, instrumentName ?? account)
+            let name = instrumentDisplayName(shortName: instrumentShortName, fullName: instrumentName,
+                                             symbol: instrumentSymbol, providerSymbol: instrumentProviderSymbol)
+            return strings.text(.priceMissing, name ?? account)
         case "fx_rate":
             let pair = [baseCurrency, quoteCurrency].compactMap { $0 }.joined(separator: "/")
             return strings.text(.fxMissing, account, pair)
@@ -213,7 +215,7 @@ struct Overview: Decodable, Sendable {
 
     struct InstrumentName: Decodable, Sendable {
         let id, name: String
-        let shortName, symbol: String?
+        let shortName, symbol, providerSymbol: String?
     }
 
     struct Holding: Decodable, Sendable {

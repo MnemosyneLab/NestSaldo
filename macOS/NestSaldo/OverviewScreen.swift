@@ -947,7 +947,8 @@ struct OverviewScreen: View {
         var names = LedgerActivityNames()
         names.accounts = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.name) })
         names.instruments = Dictionary(uniqueKeysWithValues: instruments.compactMap { item in
-            compactInstrumentName(shortName: item.shortName, name: item.name, symbol: item.symbol).map { (item.id, $0) }
+            instrumentDisplayName(shortName: item.shortName, fullName: item.name, symbol: item.symbol,
+                                  providerSymbol: item.providerSymbol).map { (item.id, $0) }
         })
         for holding in holdings {
             guard let id = holding.id else { continue }

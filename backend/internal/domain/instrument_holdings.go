@@ -20,14 +20,15 @@ type InstrumentHoldingMember struct {
 }
 
 type InstrumentHoldingsView struct {
-	ShortName     string
-	InstrumentID  InstrumentID
-	Type          InstrumentType
-	Name          string
-	Symbol        string
-	QuoteCurrency CurrencyCode
-	QuantityUnit  string
-	Archived      bool
-	Amounts       HoldingAmounts
-	Holdings      []InstrumentHoldingMember
+	ProviderSymbol string
+	ShortName      string
+	InstrumentID   InstrumentID
+	Type           InstrumentType
+	Name           string
+	Symbol         string
+	QuoteCurrency  CurrencyCode
+	QuantityUnit   string
+	Archived       bool
+	Amounts        HoldingAmounts
+	Holdings       []InstrumentHoldingMember
 }

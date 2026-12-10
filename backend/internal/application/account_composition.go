@@ -76,7 +76,7 @@ func projectAccountComposition(account domain.AccountValuation, instruments map[
 			if component.HoldingID != nil {
 				key = "account-composition:holding:" + component.HoldingID.String()
 			}
-			label = domain.InstrumentDisplayLabel(component.InstrumentName, component.InstrumentSymbol, component.InstrumentShortName)
+			label = domain.InstrumentDisplayName(component.InstrumentShortName, component.InstrumentName, component.InstrumentSymbol, component.InstrumentProviderSymbol)
 			if label == "" {
 				label = component.InstrumentID.String()
 			}

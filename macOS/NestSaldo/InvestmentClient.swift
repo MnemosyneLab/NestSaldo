@@ -55,7 +55,7 @@ struct InvestmentEvidence: Decodable, Sendable {
 
 struct InvestmentRow: Decodable, Identifiable, Sendable {
     let instrumentId, type, name, symbol, quoteCurrency, quantityUnit: String
-    let shortName: String?
+    let shortName, providerSymbol: String?
     let archived: Bool
     let amounts: HoldingAmounts
     let holdings: [HoldingMember]
@@ -65,7 +65,7 @@ struct InvestmentRow: Decodable, Identifiable, Sendable {
     let managedProductId: String?
 
     var id: String { instrumentId }
-    var displayName: String { compactInstrumentName(shortName: shortName, name: name, symbol: symbol) ?? name }
+    var displayName: String { instrumentDisplayName(shortName: shortName, fullName: name, symbol: symbol, providerSymbol: providerSymbol) ?? name }
     var sortQuantity: InvestmentSortAmount { InvestmentSortAmount(amounts.quantity) }
     var sortCost: InvestmentSortAmount { InvestmentSortAmount(amounts.totalCost?.amount) }
     var sortValue: InvestmentSortAmount { InvestmentSortAmount(baseValue?.amount) }
@@ -125,7 +125,7 @@ struct LedgerInstrument: Decodable, Identifiable, Sendable {
     let sortOrder: Int
 
     var displayName: String {
-        compactInstrumentName(shortName: shortName, name: name, symbol: symbol, providerSymbol: providerSymbol) ?? name
+        instrumentDisplayName(shortName: shortName, fullName: name, symbol: symbol, providerSymbol: providerSymbol) ?? name
     }
 }
 

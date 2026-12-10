@@ -160,7 +160,7 @@ struct MaintenanceQuotes<Intro: View>: View {
     }
 
     private func instrumentRow(_ instrument: MarketInstrument, timezone: String) -> some View {
-        row(target: .instrument(instrument.id), title: MarketPresentation.instrumentName(instrument),
+        row(target: .instrument(instrument.id), title: instrument.displayName,
             detail: [instrument.symbol, instrument.quoteCurrency].compactMap { $0 }.joined(separator: " · "),
             quote: instrument.currentQuote, source: instrument.quoteSource, timezone: timezone,
             state: instrument.archivedAt != nil ? strings.account("archived") :
@@ -369,7 +369,7 @@ struct MarketQuoteInspector: View {
     }
 
     private var title: String {
-        instrument.map(MarketPresentation.instrumentName) ??
+        instrument?.displayName ??
             (target.isFX ? MarketPresentation.pairName(target) : strings.maintenance("market.unavailable"))
     }
 
@@ -1064,11 +1064,6 @@ private extension MarketTarget {
 }
 
 enum MarketPresentation {
-    static func instrumentName(_ instrument: MarketInstrument) -> String {
-        compactInstrumentName(shortName: instrument.shortName, name: instrument.name, symbol: instrument.symbol,
-                              providerSymbol: instrument.providerSymbol) ?? instrument.name
-    }
-
     static func pairName(_ target: MarketTarget) -> String {
         if case let .fx(base, quote) = target { return base + " / " + quote }
         return ""

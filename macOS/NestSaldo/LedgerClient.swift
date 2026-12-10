@@ -176,17 +176,40 @@ struct LedgerPageState {
 
 struct LedgerFormContext: Decodable, Sendable {
     struct Instrument: Decodable, Identifiable, Sendable {
-        let id, name: String
-        let fullName, shortName, symbol, providerSymbol: String?
-        let quoteCurrency, type, quantityUnit, managedProductId: String?
+        let id: String
+        let fullName, shortName, symbol, providerSymbol, searchLabel: String?
+        let quoteCurrency, marketCode, type, quantityUnit, managedProductId: String?
         let archived: Bool?
+        private let legacyName: String?
 
-        var displayName: String? {
-            compactInstrumentName(shortName: shortName, name: fullName ?? name, symbol: symbol, providerSymbol: providerSymbol)
+        private enum CodingKeys: String, CodingKey {
+            case id, fullName, shortName, symbol, providerSymbol, searchLabel
+            case quoteCurrency, marketCode, type, quantityUnit, managedProductId, archived
+            case legacyName = "name"
         }
 
-        var preferredName: String {
-            displayName ?? name
+        var displayName: String? {
+            instrumentDisplayName(shortName: shortName, fullName: fullName ?? legacyName,
+                                  symbol: symbol, providerSymbol: providerSymbol)
+        }
+
+        var searchTerms: [String] {
+            [searchLabel ?? legacyName, fullName, shortName, symbol, providerSymbol].compactMap { $0 }
+        }
+
+        static func searchOptions(_ instruments: [Self], fallback: String, includeCurrency: Bool = false) -> [EntitySearchOption] {
+            let titles = instruments.map { $0.displayName ?? fallback }
+            let counts = Dictionary(titles.map { ($0, 1) }, uniquingKeysWith: +)
+            return zip(instruments, titles).map { instrument, title in
+                let code = instrumentDisplayName(shortName: nil, fullName: nil,
+                                                 symbol: instrument.symbol, providerSymbol: instrument.providerSymbol)
+                let duplicate = counts[title, default: 0] > 1
+                var seen = Set([title])
+                let detail = [code, duplicate ? instrument.marketCode : nil, duplicate ? instrument.fullName : nil,
+                              includeCurrency ? instrument.quoteCurrency : nil]
+                    .compactMap { $0 }.filter { !$0.isEmpty && seen.insert($0).inserted }.joined(separator: " · ")
+                return EntitySearchOption(id: instrument.id, title: title, detail: detail, searchTerms: instrument.searchTerms)
+            }
         }
     }
 

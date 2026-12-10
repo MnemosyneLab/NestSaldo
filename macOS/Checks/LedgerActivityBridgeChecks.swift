@@ -56,7 +56,7 @@ enum LedgerActivityBridgeChecks {
     private static func checkInstrumentNames() throws {
         let json = """
             [
-              {"id":"1","name":"Alias · ETF · Example Fund · USD","shortName":" Alias ","fullName":"Example Fund","symbol":"ETF"},
+              {"id":"1","searchLabel":"Alias · ETF · Example Fund · USD","shortName":" Alias ","fullName":"Example Fund","symbol":"ETF"},
               {"id":"2","name":"ETF · Example Fund · USD","shortName":" ","fullName":"Example Fund","symbol":"ETF"},
               {"id":"3","name":"ETF · USD","fullName":"","symbol":"ETF","providerSymbol":"ETF.EX"},
               {"id":"4","name":"ETF.EX · USD","fullName":"","providerSymbol":"ETF.EX"},
@@ -66,7 +66,14 @@ enum LedgerActivityBridgeChecks {
         let instruments = try JSONDecoder().decode([LedgerFormContext.Instrument].self, from: Data(json.utf8))
         try require(instruments.map(\.displayName) == ["Alias", "Example Fund", "ETF", "ETF.EX", "Legacy Fund"],
                     "instrument display name did not follow the fallback order")
-        try require(instruments.first?.name == "Alias · ETF · Example Fund · USD", "instrument picker identity changed")
+        try require(instruments.first?.searchLabel == "Alias · ETF · Example Fund · USD", "instrument picker identity changed")
+        let options = LedgerFormContext.Instrument.searchOptions(instruments, fallback: "Unavailable")
+        try require(options.map(\.title) == ["Alias", "Example Fund", "ETF", "ETF.EX", "Legacy Fund"],
+                    "instrument picker titles did not use display names")
+        try require(options.first?.detail == "ETF" && options[2].detail.isEmpty && options[3].detail.isEmpty,
+                    "instrument picker did not separate or deduplicate its codes")
+        try require(EntitySearchOption.matches("Example Fund", in: options, locale: .current).map(\.id) == ["1", "2"],
+                    "full names were not retained for search")
         print("Ledger instrument names: short name, full name, symbol, provider symbol and legacy fallback.")
     }
 

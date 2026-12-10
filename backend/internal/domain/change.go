@@ -394,11 +394,11 @@ func stringPointerValue(value *string) string {
 }
 
 func (h ChangeHoldingState) DisplayLabel() string {
-	return InstrumentDisplayLabel(h.InstrumentName, h.InstrumentSymbol, h.InstrumentShortName)
+	return InstrumentDisplayName(h.InstrumentShortName, h.InstrumentName, h.InstrumentSymbol, h.InstrumentProviderSymbol)
 }
 
 func (h ChangeHoldingState) SelectionLabel() string {
-	return InstrumentSelectionLabel(h.InstrumentName, h.InstrumentSymbol, h.InstrumentShortName, h.InstrumentMarketCode, h.Currency.String(), h.InstrumentISIN, h.InstrumentQuantityUnit, h.InstrumentProviderKey, h.InstrumentProviderSymbol)
+	return InstrumentSelectionLabel(h.InstrumentShortName, h.InstrumentName, h.InstrumentSymbol, h.InstrumentProviderSymbol, h.InstrumentMarketCode, h.Currency.String(), h.InstrumentISIN, h.InstrumentQuantityUnit, h.InstrumentProviderKey)
 }
 
 // ChangeState is the injected, read-only state used by PreviewChange. It is

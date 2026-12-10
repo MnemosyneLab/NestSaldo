@@ -414,13 +414,14 @@ func (v *ValuationService) valueAccount(snapshot domain.PortfolioSnapshot, recor
 func (v *ValuationService) valueHolding(snapshot domain.PortfolioSnapshot, accountID domain.AccountID, holding domain.Holding, instrument domain.Instrument) (domain.ValuationComponent, []domain.MissingInputView, error) {
 	id := instrument.ID
 	name, symbol := instrumentIdentity(instrument)
+	providerSymbol := pointerText(instrument.ProviderSymbol)
 	if holding.Quantity.IsZero() {
 		baseView, err := moneyView(decimal.Zero, snapshot.Household.BaseCurrency)
 		if err != nil {
 			return domain.ValuationComponent{}, nil, err
 		}
 		return domain.ValuationComponent{
-			AccountID: accountID, HoldingID: &holding.ID, InstrumentID: &id, InstrumentName: name, InstrumentShortName: instrument.ShortName, InstrumentSymbol: symbol,
+			AccountID: accountID, HoldingID: &holding.ID, InstrumentID: &id, InstrumentName: name, InstrumentShortName: instrument.ShortName, InstrumentSymbol: symbol, InstrumentProviderSymbol: providerSymbol,
 			NativeAmount: "0", NativeCurrency: instrument.QuoteCurrency, BaseAmount: &baseView,
 			PreferenceObservationID: instrument.PreferenceObservationID,
 			BaseAmountExact:         "0", Available: true,
@@ -448,11 +449,11 @@ func (v *ValuationService) valueHolding(snapshot domain.PortfolioSnapshot, accou
 			preference = &domain.FXPreference{HouseholdID: snapshot.Household.ID, SourceKind: domain.QuoteSourceProvider}
 		}
 		if selectFXQuote(*preference, snapshot.FXQuotes, "USD", instrument.QuoteCurrency, v.providerKey(), nil) == nil {
-			return domain.ValuationComponent{AccountID: accountID, HoldingID: &holding.ID, InstrumentID: &id, InstrumentName: name, InstrumentShortName: instrument.ShortName, InstrumentSymbol: symbol, PreferenceObservationID: instrument.PreferenceObservationID, NativeCurrency: instrument.QuoteCurrency, Available: false}, []domain.MissingInputView{{Kind: domain.MissingFXRate, AccountID: accountID, InstrumentID: &id, InstrumentName: name, InstrumentShortName: instrument.ShortName, InstrumentSymbol: symbol, QuoteSource: preference.SourceKind, BaseCurrency: "USD", QuoteCurrency: instrument.QuoteCurrency}}, nil
+			return domain.ValuationComponent{AccountID: accountID, HoldingID: &holding.ID, InstrumentID: &id, InstrumentName: name, InstrumentShortName: instrument.ShortName, InstrumentSymbol: symbol, InstrumentProviderSymbol: providerSymbol, PreferenceObservationID: instrument.PreferenceObservationID, NativeCurrency: instrument.QuoteCurrency, Available: false}, []domain.MissingInputView{{Kind: domain.MissingFXRate, AccountID: accountID, InstrumentID: &id, InstrumentName: name, InstrumentShortName: instrument.ShortName, InstrumentSymbol: symbol, InstrumentProviderSymbol: providerSymbol, QuoteSource: preference.SourceKind, BaseCurrency: "USD", QuoteCurrency: instrument.QuoteCurrency}}, nil
 		}
 	}
 	if quote == nil {
-		return domain.ValuationComponent{AccountID: accountID, HoldingID: &holding.ID, InstrumentID: &id, InstrumentName: name, InstrumentShortName: instrument.ShortName, InstrumentSymbol: symbol, PreferenceObservationID: instrument.PreferenceObservationID, NativeCurrency: instrument.QuoteCurrency, Available: false}, []domain.MissingInputView{{Kind: domain.MissingInstrumentPrice, AccountID: accountID, InstrumentID: &id, InstrumentName: name, InstrumentShortName: instrument.ShortName, InstrumentSymbol: symbol, QuoteSource: instrument.QuoteSource, QuoteCurrency: instrument.QuoteCurrency}}, nil
+		return domain.ValuationComponent{AccountID: accountID, HoldingID: &holding.ID, InstrumentID: &id, InstrumentName: name, InstrumentShortName: instrument.ShortName, InstrumentSymbol: symbol, InstrumentProviderSymbol: providerSymbol, PreferenceObservationID: instrument.PreferenceObservationID, NativeCurrency: instrument.QuoteCurrency, Available: false}, []domain.MissingInputView{{Kind: domain.MissingInstrumentPrice, AccountID: accountID, InstrumentID: &id, InstrumentName: name, InstrumentShortName: instrument.ShortName, InstrumentSymbol: symbol, InstrumentProviderSymbol: providerSymbol, QuoteSource: instrument.QuoteSource, QuoteCurrency: instrument.QuoteCurrency}}, nil
 	}
 	evidence := quoteEvidence(quote.ID.String(), quote.SourceKind, quote.SourceKey, quote.QuotedAt, quote.Delayed, v.now(), v.quoteTTL())
 	evidence.EffectiveDate, evidence.ValueEffectiveAt, evidence.FetchedAt = quote.EffectiveDate, quote.ValueEffectiveAt, quote.FetchedAt
@@ -476,15 +477,15 @@ func (v *ValuationService) valueHolding(snapshot domain.PortfolioSnapshot, accou
 		holdingID := holding.ID
 		component := domain.ValuationComponent{
 			InstrumentType: instrument.Type, AccountID: accountID, HoldingID: &holdingID, InstrumentID: &id,
-			InstrumentName: name, InstrumentShortName: instrument.ShortName, InstrumentSymbol: symbol,
+			InstrumentName: name, InstrumentShortName: instrument.ShortName, InstrumentSymbol: symbol, InstrumentProviderSymbol: providerSymbol,
 			NativeCurrency: instrument.QuoteCurrency, PriceEvidence: &evidence,
 			PreferenceObservationID: instrument.PreferenceObservationID, Available: false,
 		}
 		missing := []domain.MissingInputView{{Kind: domain.MissingHoldingAmount, AccountID: accountID, InstrumentID: &id,
-			InstrumentName: name, InstrumentShortName: instrument.ShortName, InstrumentSymbol: symbol, QuoteCurrency: instrument.QuoteCurrency}}
+			InstrumentName: name, InstrumentShortName: instrument.ShortName, InstrumentSymbol: symbol, InstrumentProviderSymbol: providerSymbol, QuoteCurrency: instrument.QuoteCurrency}}
 		if v.historical && !historyCoverageComplete {
 			missing = append(missing, domain.MissingInputView{Kind: domain.MissingHistoryCoverage, AccountID: accountID, InstrumentID: &id,
-				InstrumentName: name, InstrumentShortName: instrument.ShortName, InstrumentSymbol: symbol, QuoteSource: instrument.QuoteSource, QuoteCurrency: instrument.QuoteCurrency})
+				InstrumentName: name, InstrumentShortName: instrument.ShortName, InstrumentSymbol: symbol, InstrumentProviderSymbol: providerSymbol, QuoteSource: instrument.QuoteSource, QuoteCurrency: instrument.QuoteCurrency})
 		}
 		return component, missing, nil
 	}
@@ -497,11 +498,12 @@ func (v *ValuationService) valueHolding(snapshot domain.PortfolioSnapshot, accou
 	component.InstrumentName = name
 	component.InstrumentShortName = instrument.ShortName
 	component.InstrumentSymbol = symbol
+	component.InstrumentProviderSymbol = providerSymbol
 	holdingID := holding.ID
 	component.HoldingID = &holdingID
 	component.PreferenceObservationID = instrument.PreferenceObservationID
 	if v.historical && !historyCoverageComplete {
-		missing = append(missing, domain.MissingInputView{Kind: domain.MissingHistoryCoverage, AccountID: accountID, InstrumentID: &id, InstrumentName: name, InstrumentShortName: instrument.ShortName, InstrumentSymbol: symbol, QuoteSource: instrument.QuoteSource, QuoteCurrency: instrument.QuoteCurrency})
+		missing = append(missing, domain.MissingInputView{Kind: domain.MissingHistoryCoverage, AccountID: accountID, InstrumentID: &id, InstrumentName: name, InstrumentShortName: instrument.ShortName, InstrumentSymbol: symbol, InstrumentProviderSymbol: providerSymbol, QuoteSource: instrument.QuoteSource, QuoteCurrency: instrument.QuoteCurrency})
 	}
 	return component, missing, nil
 }

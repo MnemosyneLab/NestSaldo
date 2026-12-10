@@ -203,31 +203,25 @@ func SupportedInstrumentMarketCodes() []string {
 	return []string{"ASX", "SSE", "SZSE", "BSE", "EURONEXT", "XETRA", "LSE", "HKEX", "TSE", "SGX", "TWSE", "NASDAQ", "NYSE", "AMEX", "ARCA", "BZX", "EDGX", "IEX", "KRX", "SIX"}
 }
 
-// InstrumentDisplayLabel uses one rule for every instrument: short name, symbol, full name.
-func InstrumentDisplayLabel(name, symbol string, shortName ...string) string {
-	if len(shortName) > 0 {
-		if trimmed := trimInstrumentLabel(shortName[0]); trimmed != "" {
+// InstrumentDisplayName returns the first nonblank name in presentation order.
+func InstrumentDisplayName(shortName, fullName, symbol, providerSymbol string) string {
+	for _, value := range [...]string{shortName, fullName, symbol, providerSymbol} {
+		if trimmed := trimInstrumentLabel(value); trimmed != "" {
 			return trimmed
 		}
 	}
-	if trimmed := trimInstrumentLabel(symbol); trimmed != "" {
-		return trimmed
-	}
-	return trimInstrumentLabel(name)
+	return ""
 }
 
 // DisplayLabel is presentation metadata; it never substitutes for an instrument ID.
 func (i Instrument) DisplayLabel() string {
-	symbol := ""
-	if i.Symbol != nil {
-		symbol = *i.Symbol
-	}
-	return InstrumentDisplayLabel(i.Name, symbol, i.ShortName)
+	return InstrumentDisplayName(i.ShortName, i.Name, stringPointerValue(i.Symbol), stringPointerValue(i.ProviderSymbol))
 }
 
-// InstrumentSelectionLabel retains the universal primary label, followed by identity.
-func InstrumentSelectionLabel(name, symbol, shortName string, identity ...string) string {
-	values := append([]string{InstrumentDisplayLabel(name, symbol, shortName), symbol, name}, identity...)
+// InstrumentSelectionLabel adds identity metadata for search and audit evidence.
+func InstrumentSelectionLabel(shortName, fullName, symbol, providerSymbol string, identity ...string) string {
+	values := append([]string{InstrumentDisplayName(shortName, fullName, symbol, providerSymbol), symbol, fullName}, identity...)
+	values = append(values, providerSymbol)
 	seen := map[string]bool{}
 	labels := []string{}
 	for _, value := range values {
@@ -241,7 +235,7 @@ func InstrumentSelectionLabel(name, symbol, shortName string, identity ...string
 }
 
 func (i Instrument) SelectionLabel() string {
-	return InstrumentSelectionLabel(i.Name, stringPointerValue(i.Symbol), i.ShortName, stringPointerValue(i.MarketCode), i.QuoteCurrency.String(), stringPointerValue(i.ISIN), i.QuantityUnit, stringPointerValue(i.ProviderKey), stringPointerValue(i.ProviderSymbol))
+	return InstrumentSelectionLabel(i.ShortName, i.Name, stringPointerValue(i.Symbol), stringPointerValue(i.ProviderSymbol), stringPointerValue(i.MarketCode), i.QuoteCurrency.String(), stringPointerValue(i.ISIN), i.QuantityUnit, stringPointerValue(i.ProviderKey))
 }
 
 // Treat Unicode whitespace and the byte order mark as blank input.

@@ -213,7 +213,8 @@ final class LocalizationTests: XCTestCase {
                 {"account":{"id":"a3","name":"Savings","accountType":"brokerage","balanceSheetRole":"asset","trackingMode":"holdings","defaultCurrency":"USD","iconKey":"broker","includeInNetWorth":true},"displayIconKey":"broker","ownership":[],"institutionName":"Broker A","groupName":null}
               ],
               "instruments": [
-                {"id":"i1","name":"朝朝盈2号 · 朝朝盈2号 (整体估值) · CNY","fullName":"朝朝盈2号 (整体估值)","shortName":"朝朝盈2号","symbol":null,"quoteCurrency":"CNY"}
+                {"id":"i1","searchLabel":"朝朝盈2号 · 000001 · 朝朝盈2号 (整体估值) · CNY","fullName":"朝朝盈2号 (整体估值)","shortName":"朝朝盈2号","symbol":"000001","quoteCurrency":"CNY"},
+                {"id":"i2","searchLabel":"朝朝盈2号 · 000002 · 朝朝盈2号 (分份额) · CNY","fullName":"朝朝盈2号 (分份额)","shortName":"朝朝盈2号","symbol":"000002","quoteCurrency":"CNY"}
               ],
               "currencies":["CNY"],"activityKinds":[],"commandKinds":[],"moneyInReasons":[],"moneyOutReasons":[],"valueUpdateReasons":[],
               "baseCurrency":"CNY","timezone":"Asia/Shanghai","historyStartDate":"2026-01-01","today":"2026-12-09"
@@ -223,10 +224,12 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(context.disambiguatedAccount("a1", fallback: "—"), "招行储蓄 · Walt")
         XCTAssertEqual(context.disambiguatedAccount("a2", fallback: "—"), "Savings · Bank B")
         XCTAssertEqual(context.disambiguatedAccount("a3", fallback: "—"), "Savings · Broker A")
-        XCTAssertEqual(context.instruments?.first?.preferredName, "朝朝盈2号")
-
-        let option = EntitySearchOption(id: "i1", title: "朝朝盈2号", detail: "CNY", searchTerms: ["朝朝盈2号 (整体估值)"])
-        XCTAssertEqual(EntitySearchOption.matches("整体估值", in: [option], locale: Locale(identifier: "zh-CN")).map(\.id), ["i1"])
+        let options = LedgerFormContext.Instrument.searchOptions(context.instruments ?? [], fallback: "—")
+        XCTAssertEqual(options.map(\.title), ["朝朝盈2号", "朝朝盈2号"])
+        XCTAssertEqual(options.map(\.detail), ["000001 · 朝朝盈2号 (整体估值)", "000002 · 朝朝盈2号 (分份额)"])
+        let locale = Locale(identifier: "zh-CN")
+        XCTAssertEqual(EntitySearchOption.matches("整体估值", in: options, locale: locale).map(\.id), ["i1"])
+        XCTAssertEqual(EntitySearchOption.matches("000002", in: options, locale: locale).map(\.id), ["i2"])
     }
 
     func testAccountHistoryRowMappingForNonHoldingsAndCreditCard() throws {

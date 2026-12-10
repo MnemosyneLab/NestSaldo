@@ -400,7 +400,7 @@ struct InstrumentClosureSheet: View {
                     issueField: failed ? "error" : nil, busy: saving, dismissLocked: saving,
                     preferredWidth: 420, scrollHeight: 280) {
             VStack(alignment: .leading, spacing: 12) {
-                Text(instrument.name).font(.headline)
+                Text(instrument.displayName).font(.headline)
                 Text(strings.investment("instrument.closureHint", zone))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
