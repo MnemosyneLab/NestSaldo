@@ -86,7 +86,7 @@ struct ReturnAnalysisTrend: View {
             DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $table) {
                 LedgerDataTable(rows: days, columns: [
                     .init(strings.text(.chartDate), text: { strings.civilDate($0.date) }),
-                    .init(title, numeric: true, cell: { point in
+                    .init(title, numeric: true, financial: !rate, cell: { point in
                         let row = rows[point.id]
                         let amount = row?.amount
                         let rateValue = row?.percentage == nil ? nil : point.rate

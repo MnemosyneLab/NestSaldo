@@ -745,10 +745,10 @@ struct OverviewScreen: View {
         [
             .init(title: strings.text(.assets), values: Dictionary(uniqueKeysWithValues: rows.compactMap { row in
                 points[row.id].map { (row.id, trendAmountText($0.displayValuation.assets)) }
-            })),
+            }), financial: true),
             .init(title: strings.text(.liabilities), values: Dictionary(uniqueKeysWithValues: rows.compactMap { row in
                 points[row.id].map { (row.id, trendAmountText($0.displayValuation.liabilities)) }
-            })),
+            }), financial: true),
         ]
     }
 
@@ -851,7 +851,8 @@ struct OverviewScreen: View {
                 Text(label).lineLimit(1).help(label)
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(amount).monospacedDigit().fixedSize()
+                    FinancialValueText(amount, role: .row)
+                        .fixedSize()
                     if let qualifier { Text(strings.text(qualifier)).font(.caption).foregroundStyle(.secondary) }
                 }
                 Text(hasValue ? share : unavailable)

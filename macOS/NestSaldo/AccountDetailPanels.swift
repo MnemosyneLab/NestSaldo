@@ -313,7 +313,8 @@ struct AccountCompositionPanel: View {
                                        values: Dictionary(uniqueKeysWithValues: shares))]
         if grouping == .detail {
             columns.append(.init(title: strings.catalog("catalog.assetChanges.nativeCurrency"),
-                                 values: Dictionary(uniqueKeysWithValues: original)))
+                                 values: Dictionary(uniqueKeysWithValues: original),
+                                 financial: true))
         }
         return columns
     }

@@ -289,10 +289,14 @@ struct CategoryDonutChart: View {
                             Text(slice.row.label)
                                 .font(.callout.weight(.medium))
                                 .lineLimit(1)
-                            Text(slice.row.hoverValue(strings))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
+                            if slice.row.amount != nil {
+                                FinancialValueText(slice.row.hoverValue(strings), role: .captionRegular, tone: .neutral)
+                            } else {
+                                Text(slice.row.hoverValue(strings))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
                         }
                         Spacer(minLength: 12)
                         if let share = slice.row.shareText(strings) {
@@ -362,9 +366,14 @@ struct CategoryDonutChart: View {
                                     .fixedSize()
                             }
                         }
-                        Text(slice.row.hoverValue(strings))
-                            .font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                            .fixedSize(horizontal: false, vertical: true)
+                        if slice.row.amount != nil {
+                            FinancialValueText(slice.row.hoverValue(strings), role: .captionRegular, tone: .neutral)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            Text(slice.row.hoverValue(strings))
+                                .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     if slice.row.state == .partial || (showsProvisionalQuality && slice.row.state == .provisional) {

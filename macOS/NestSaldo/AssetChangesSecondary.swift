@@ -127,7 +127,7 @@ struct AssetChangesTrendView: View {
             DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsData) {
                 LedgerDataTable(rows: timeline.entries, columns: [
                     .init(granularity == "day" ? strings.text(.chartDate) : strings.asset("period"), text: periodLabel),
-                    .init(metricName(metric), numeric: true, cell: { entry in
+                    .init(metricName(metric), numeric: true, financial: metric != "return_rate", cell: { entry in
                         let value = entry.row.hoverValue(strings, style: amountStyle)
                         let tone = isLevel ? nil
                             : MoneyText.changeTone(for: entry.row.percentage ?? entry.row.amount?.amount)

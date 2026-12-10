@@ -17,12 +17,71 @@ struct Money: Decodable, Equatable, Sendable {
 }
 
 extension Font {
-    static func financialAmount(_ style: TextStyle) -> Font {
-        .system(style, design: .serif, weight: .semibold).monospacedDigit()
+    static func financialAmount(_ style: TextStyle, weight: Weight = .semibold) -> Font {
+        .system(style, design: .serif, weight: weight).monospacedDigit()
     }
 
-    static func financialAmount(size: CGFloat, weight: Weight) -> Font {
+    static func financialAmount(size: CGFloat, weight: Weight = .semibold) -> Font {
         .system(size: size, weight: weight, design: .serif).monospacedDigit()
+    }
+}
+
+enum FinancialAmountRole {
+    case title2
+    case title3
+    case headline
+    case body
+    case row
+    case rowMedium
+    case caption
+    case captionRegular
+
+    var font: Font {
+        switch self {
+        case .title2: .financialAmount(.title2)
+        case .title3: .financialAmount(.title3)
+        case .headline: .financialAmount(.headline)
+        case .body: .financialAmount(.body)
+        case .row: .financialAmount(.callout)
+        case .rowMedium: .financialAmount(.callout, weight: .medium)
+        case .caption: .financialAmount(.caption, weight: .medium)
+        case .captionRegular: .financialAmount(.caption, weight: .regular)
+        }
+    }
+}
+
+/// Standardized inline, row, detail, and table-cell monetary display using tabular serif typography.
+struct FinancialValueText: View {
+    let text: String
+    var role: FinancialAmountRole = .row
+    var tone: ProductTone? = nil
+    var helpText: String? = nil
+
+    init(_ text: String, role: FinancialAmountRole = .row, tone: ProductTone? = nil, help: String? = nil) {
+        self.text = text
+        self.role = role
+        self.tone = tone
+        self.helpText = help
+    }
+
+    init(_ money: Money?, strings: AppLocalization, style: MoneyText.Style = .full, signed: Bool = false,
+         role: FinancialAmountRole = .row, tone: ProductTone? = nil, colorBySign: Bool = false,
+         unavailable: String? = nil) {
+        self.text = money?.display(strings, style: style, signed: signed) ?? (unavailable ?? strings.text(.notAvailableMark))
+        self.role = role
+        self.tone = tone ?? (colorBySign ? MoneyText.changeTone(money) : nil)
+        self.helpText = money?.exactDescription
+    }
+
+    var body: some View {
+        let label = Text(text)
+            .font(role.font)
+            .financialValueTone(tone)
+        if let helpText {
+            label.help(helpText)
+        } else {
+            label
+        }
     }
 }
 
@@ -367,6 +426,7 @@ struct ChangeText: View {
     let strings: AppLocalization
     var pill: Bool = false
     var style: MoneyText.Style = .full
+    var role: FinancialAmountRole = .row
     @Environment(\.themePalette) private var palette
 
     var body: some View {
@@ -375,11 +435,11 @@ struct ChangeText: View {
         let symbol = direction > 0 ? "arrow.up.right" : direction < 0 ? "arrow.down.right" : "minus"
         let description = strings.catalog(direction > 0 ? "catalog.change.up" : direction < 0 ? "catalog.change.down" : "catalog.change.flat")
         let label = Label {
-            Text(value.display(strings, style: style)).monospacedDigit()
+            FinancialValueText(value, strings: strings, style: style, role: role, tone: tone)
         } icon: {
             Image(systemName: symbol)
+                .foregroundStyle(palette.textTone(tone))
         }
-        .foregroundStyle(palette.textTone(tone))
 
         Group {
             if pill {

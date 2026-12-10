@@ -347,8 +347,10 @@ struct AccountEditor: View {
             }
             LabeledContent(strings.account("edit.openedOn"), value: strings.civilDate(value.openedOn ?? options.today))
             if let amount = value.initialAmount {
-                LabeledContent(amountLabel, value: MoneyText.format(amount, currency: value.defaultCurrency, strings: strings))
-                    .monospacedDigit().help(amount + " " + value.defaultCurrency)
+                LabeledContent(amountLabel) {
+                    FinancialValueText(Money(amount: amount, currency: value.defaultCurrency),
+                                       strings: strings, role: .body)
+                }
             }
             ForEach(Array(value.ownerIds.enumerated()), id: \.element) { index, id in
                 if let member = options.members.first(where: { $0.id == id }) {

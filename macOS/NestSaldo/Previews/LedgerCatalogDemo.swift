@@ -92,8 +92,7 @@ struct LedgerCatalogDemo: View {
             }
             .width(min: 82, ideal: 94)
             TableColumn(text("reportingAmount"), sortUsing: KeyPathComparator(\LedgerCatalogRow.exactAmount)) { row in
-                Text(MoneyText.format(row.rawAmount, currency: "CNY", strings: strings))
-                    .monospacedDigit()
+                FinancialValueText(MoneyText.format(row.rawAmount, currency: "CNY", strings: strings), role: .body)
             }
             .width(min: 100, ideal: 135)
             .alignment(.trailing)
@@ -154,8 +153,10 @@ struct LedgerCatalogDemo: View {
                     LabeledContent(strings.text(.previewAccountName), value: row.account)
                     LabeledContent(text("institution"), value: row.institution)
                     LabeledContent(strings.text(.previewDate), value: row.day)
-                    LabeledContent(text("sourceAmount"),
-                                   value: MoneyText.format(row.originalAmount, currency: row.currency, strings: strings))
+                    LabeledContent(text("sourceAmount")) {
+                        FinancialValueText(MoneyText.format(row.originalAmount, currency: row.currency, strings: strings),
+                                           role: .body)
+                    }
                     LabeledContent(text("exactAmount"), value: row.rawAmount + " CNY")
                         .monospacedDigit()
                         .textSelection(.enabled)
