@@ -44,7 +44,7 @@ final class ReturnAnalysisNavigation: ObservableObject {
     func captureVisit() -> NavigationVisit {
         return NavigationVisit(.analysis(.returns, self.query),
             owner: self, snapshot: VisitSnapshot(self, \.query, \.mode, \.trendDisplay, \.month, \.yearView,
-                                        \.trendDay, \.contribution, \.shortcut, \.scrollID))
+                                        \.selectedDay, \.trendDay, \.contribution, \.shortcut, \.scrollID))
     }
 
     enum Mode: String, CaseIterable {
@@ -75,13 +75,7 @@ final class ReturnAnalysisNavigation: ObservableObject {
 
     var scopeReady: Bool { query.scopeKind == "household" || query.scopeId != nil }
 
-    var calendarQuery: AssetChangesQuery {
-        guard !hasAppliedRange else { return query }
-        var scope = query
-        scope.from = ""
-        scope.to = ""
-        return scope
-    }
+    var calendarQuery: AssetChangesQuery { query.calendarScope }
 
     var readyQuery: AssetChangesQuery? {
         guard let catalog = context?.catalog, scopeReady,
@@ -123,7 +117,7 @@ final class ReturnAnalysisNavigation: ObservableObject {
             apply(pending)
             return
         }
-        if query.from.isEmpty, !hasAppliedRange, mode != .calendar { setRange(refreshed.catalog.defaultRange) }
+        if query.from.isEmpty, !hasAppliedRange { setRange(refreshed.catalog.defaultRange) }
         if month.isEmpty { month = query.to.isEmpty ? refreshed.defaultMonth : String(query.to.prefix(7)) }
     }
 
@@ -169,18 +163,11 @@ final class ReturnAnalysisNavigation: ObservableObject {
         scrollID = "return-heading"
     }
 
-    func setRange(_ range: WealthHistoryRange?, synchronizeMonth: Bool = true) {
+    func setRange(_ range: WealthHistoryRange?) {
         var next = query
         next.from = range?.from ?? ""
         next.to = range?.to ?? ""
-        guard next != query else { return }
         query = next
-        guard synchronizeMonth else { return }
-        if let range {
-            month = String(range.to.prefix(7))
-        } else if let context {
-            month = context.defaultMonth
-        }
     }
 
     func changeToolbarRange(_ range: WealthHistoryRange?) {
@@ -190,24 +177,13 @@ final class ReturnAnalysisNavigation: ObservableObject {
 
     func selectCalendarRange(_ range: WealthHistoryRange) {
         hasAppliedRange = true
-        setRange(range, synchronizeMonth: false)
+        setRange(range)
         shortcut = nil
-    }
-
-    func showCalendarRange(_ range: WealthHistoryRange?) {
-        guard !hasAppliedRange else { return }
-        setRange(range, synchronizeMonth: false)
-    }
-
-    func leaveCalendar() {
-        if query.from.isEmpty, !hasAppliedRange { setRange(context?.catalog.defaultRange) }
-        if !query.from.isEmpty { hasAppliedRange = true }
     }
 
     func reset() {
         hasAppliedRange = false
         query = AssetChangesQuery(from: context?.catalog.defaultFrom ?? "", to: context?.catalog.defaultTo ?? "")
-        month = context?.defaultMonth ?? ""
         shortcut = nil
     }
 }
@@ -254,9 +230,6 @@ struct ReturnAnalysisScreen: View {
                         await loadSummary(paths, summaryRequest)
                     }
                     .onLedgerInvalidation(paths, scope: .reports) { revision += 1 }
-                    .onChange(of: navigation.mode) { previous, _ in
-                        if previous == .calendar { navigation.leaveCalendar() }
-                    }
                     .sheet(isPresented: $filtersOpen) {
                         if let context = navigation.context {
                             AssetChangesFilters(query: $navigation.query, context: context.catalog, strings: strings,
@@ -332,7 +305,7 @@ struct ReturnAnalysisScreen: View {
                                                    revision: summaryRevision, weekStart: weekStart,
                                                    month: $navigation.month, yearView: $navigation.yearView,
                                                    selectedDay: $navigation.selectedDay,
-                                                   applyRange: navigation.selectCalendarRange, displayRange: navigation.showCalendarRange,
+                                                   analysisRange: navigation.readyQuery?.range, applyRange: navigation.selectCalendarRange,
                                                    openDay: { date, query in openDay(date, query) })
                         } else if let query = navigation.readyQuery {
                             individualView(paths, query: query, context: context)
@@ -385,12 +358,17 @@ struct ReturnAnalysisScreen: View {
     private func rangePicker(_ context: ReturnAnalysisContext) -> some View {
         let catalog = context.catalog
         let source = navigation.mode == .trend ? context.trendPresets : catalog.presets ?? []
-        return ClosedLedgerPeriodControl(context: catalog, range: navigation.query.range, presets: source,
-                                         strings: strings, accessibilityID: "return-analysis-range",
-                                         selectedShortcut: $navigation.shortcut, presetTitle: { preset in
-            strings.performanceLabel("preset", preset.key, fallback:
-                strings.assetLabel("preset", preset.key, fallback: strings.assetPeriod(preset.range)))
-        }, apply: navigation.changeToolbarRange)
+        return HStack(spacing: 6) {
+            Text(strings.performance("analysisRange"))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            ClosedLedgerPeriodControl(context: catalog, range: navigation.query.range, presets: source,
+                                      strings: strings, accessibilityID: "return-analysis-range", title: strings.performance("analysisRange"),
+                                      selectedShortcut: $navigation.shortcut, presetTitle: { preset in
+                strings.performanceLabel("preset", preset.key, fallback:
+                    strings.assetLabel("preset", preset.key, fallback: strings.assetPeriod(preset.range)))
+            }, apply: navigation.changeToolbarRange)
+        }
     }
 
     private var modePicker: some View {

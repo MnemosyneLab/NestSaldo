@@ -2381,3 +2381,8 @@
 "catalog.account.reconcile.targetCardDebt" = "目標信用卡欠款";
 "catalog.account.reconcile.cardDebtHelp" = "欠款填正數，已結清填 0，溢繳款填負數。";
 "catalog.ledger.sentence.reversalCardBalance" = "信用卡 %@ 餘額變動 %@";
+
+"catalog.returnAnalysis.analysisRange" = "分析區間";
+"catalog.returnAnalysis.calendarAnalyzeMonth" = "分析本月";
+"catalog.returnAnalysis.calendarAnalyzeYear" = "分析本年";
+"catalog.calendar.futureDay" = "未來日期";
