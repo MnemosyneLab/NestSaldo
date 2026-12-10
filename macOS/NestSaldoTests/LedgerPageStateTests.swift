@@ -1009,6 +1009,24 @@ final class LedgerPageStateTests: XCTestCase {
         await poll.value
     }
 
+    func testInvestmentColumnSortPreservesExactQuantitiesAndAmounts() {
+        XCTAssertLessThan(InvestmentSortAmount("9007199254740992"), InvestmentSortAmount("9007199254740993"))
+        XCTAssertLessThan(InvestmentSortAmount("999999999999.9997"), InvestmentSortAmount("999999999999.9998"))
+        XCTAssertLessThan(InvestmentSortAmount(nil), InvestmentSortAmount("-999999999999.9999"))
+        XCTAssertEqual(InvestmentSortAmount("1.00"), InvestmentSortAmount("1"))
+    }
+
+    func testBridgeDiagnosticShowsSchemaFieldsAndRedactsDynamicKeys() {
+        struct Row: Decodable { let amount: String }
+        struct Report: Decodable { let rows: [String: [Row]] }
+        let data = Data(#"{"rows":{"987654321":[{"amount":false}]}}"#.utf8)
+        XCTAssertThrowsError(try JSONDecoder().decode(Report.self, from: data)) { error in
+            XCTAssertEqual(BridgeClient.decodingPath(error), "$.rows.*.*.amount")
+        }
+        XCTAssertEqual(LedgerFailure.backend("ledger_in_use").detail, .ledgerInUseDetail)
+        XCTAssertEqual(LedgerFailure.closeFailed.detail, .ledgerCloseDetail)
+    }
+
     func testCancelledQueuedReadsLeaveTheStartedReadAndWritesInOrder() async throws {
         let queue = DispatchQueue(label: "synthetic-ledger")
         let started = AsyncStream<Void>.makeStream()

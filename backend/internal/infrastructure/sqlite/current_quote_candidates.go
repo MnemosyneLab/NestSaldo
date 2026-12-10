@@ -15,8 +15,13 @@ func currentQuoteCandidateColumns(kind string) string {
 		raw = metalRawQuoteKeySQL("q")
 	}
 	converted := `q.source_kind = 'provider' AND (` + raw + `) <> '' AND NOT (` + daily + `)`
+	group := `CASE WHEN ` + converted + ` THEN ` + raw + ` ELSE '' END`
+	if kind == "fx" {
+		// Valuation chooses the configured FX provider after the snapshot read.
+		group = `CASE WHEN q.source_kind = 'provider' THEN lower(trim(q.source_key)) ELSE '' END`
+	}
 	return `CASE WHEN ` + daily + ` THEN 'daily' WHEN ` + converted + ` THEN 'converted' ELSE 'latest' END AS selection_kind,
-		CASE WHEN ` + converted + ` THEN ` + raw + ` ELSE '' END AS selection_group,
+		` + group + ` AS selection_group,
 		CASE WHEN ` + daily + ` THEN q.effective_date WHEN ` + converted + ` THEN '' ELSE q.quoted_at END AS selection_at,
 		CASE WHEN ` + daily + ` THEN q.quoted_at ELSE '' END AS selection_tie_at,
 		CASE WHEN ` + converted + ` THEN COALESCE(q.revision, 1) ELSE 0 END AS selection_revision`

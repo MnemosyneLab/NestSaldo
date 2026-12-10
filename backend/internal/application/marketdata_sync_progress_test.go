@@ -13,14 +13,19 @@ func TestSyncJobProgressExactCountersAndDetachedTime(t *testing.T) {
 		SnapshotDaysPlanned: 14, SnapshotDaysRebuilt: 13, CommittedBatches: 9, ErrorCode: "synthetic-error", NextEligibilityAt: &at,
 		Items: make([]SyncItemProgress, 4096), Blockers: make([]SyncBlocker, 2000), Prerequisites: make([]SyncBlocker, 1000),
 	}}
+	job.snapshot.Blockers[0].Reason = "first blocker"
+	job.snapshot.Prerequisites[0].Reason = "first prerequisite"
 	service := &Service{currentSyncID: "new-job", syncJobs: map[string]*syncJobState{"old-job": job, "nil-job": nil, "new-job": {snapshot: SyncJobSnapshot{JobID: "new-job", Sequence: 1}}}}
 	got, ok := service.GetSyncJobProgress(" old-job ")
-	want := SyncJobProgress{JobID: "old-job", Sequence: 17, Phase: "verify", Outcome: "partial", EstimatedRequests: 33, CompletedRequests: 22, TargetCount: 11, CompletedTargets: 10, SnapshotDaysPlanned: 14, SnapshotDaysRebuilt: 13, CommittedBatches: 9, ItemCount: 4096, BlockerCount: 2000, PrerequisiteCount: 1000, ErrorCode: "synthetic-error", NextEligibilityAt: &at}
+	want := SyncJobProgress{JobID: "old-job", Sequence: 17, Phase: "verify", Outcome: "partial", EstimatedRequests: 33, CompletedRequests: 22, TargetCount: 11, CompletedTargets: 10, SnapshotDaysPlanned: 14, SnapshotDaysRebuilt: 13, CommittedBatches: 9, ItemCount: 4096, BlockerCount: 2000, PrerequisiteCount: 1000, FirstBlockerReason: "first blocker", ErrorCode: "synthetic-error", NextEligibilityAt: &at}
 	if !ok || !reflect.DeepEqual(got, want) {
 		t.Fatalf("wrong exact-job projection: %+v", got)
 	}
 	if got.NextEligibilityAt == job.snapshot.NextEligibilityAt {
 		t.Fatal("shared mutable time")
+	}
+	if current, ok := service.GetCurrentSyncJobProgress(); !ok || current.JobID != "new-job" {
+		t.Fatalf("current progress did not select the current job: %+v, %v", current, ok)
 	}
 	*got.NextEligibilityAt = got.NextEligibilityAt.Add(time.Hour)
 	if !job.snapshot.NextEligibilityAt.Equal(at) {

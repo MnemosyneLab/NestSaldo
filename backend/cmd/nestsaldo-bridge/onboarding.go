@@ -18,7 +18,6 @@ import (
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/backup"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
-	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
 )
 
@@ -355,15 +354,11 @@ func nestsaldo_open_startup(version C.uint32_t, databasePath, settingsPath, syst
 //export nestsaldo_complete_onboarding
 func nestsaldo_complete_onboarding(handle C.uint64_t, payload C.nestsaldo_text, out *C.nestsaldo_buffer) C.int32_t {
 	return respond(out, func() (any, error) {
-		request, err := readText(payload, 16384, "request")
-		if err != nil {
-			return nil, err
-		}
-		var input household.CompleteOnboardingRequest
-		if err := jsoncodec.Unmarshal([]byte(request), &input); err != nil {
-			return nil, failure("validation", "request", "invalid onboarding request")
-		}
 		return withManagementSession(handle, func(m *managementSession) (any, error) {
+			var input household.CompleteOnboardingRequest
+			if err := readJSONRequestWithLimit(payload, 16<<10, &input); err != nil {
+				return nil, err
+			}
 			return nil, m.completeOnboarding(context.Background(), input)
 		})
 	})

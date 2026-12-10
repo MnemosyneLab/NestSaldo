@@ -220,6 +220,8 @@ func TestPortfolioSnapshotLoadsOnlyLatestCashAndQuoteCandidates(t *testing.T) {
 		newTestFXQuote(t, household.ID, "USD", "CNY", manualRate, domain.QuoteSourceManual, "manual", now.Add(-2*time.Hour)),
 		newTestFXQuote(t, household.ID, "CNY", "USD", manualRate, domain.QuoteSourceManual, "manual", now.Add(-time.Hour)),
 		newTestFXQuote(t, household.ID, "USD", "CNY", providerRate, domain.QuoteSourceProvider, "fake", now.Add(2*time.Minute)),
+		newTestFXQuote(t, household.ID, "CNY", "USD", providerRate, domain.QuoteSourceProvider, "fake", now.Add(3*time.Minute)),
+		newTestFXQuote(t, household.ID, "USD", "CNY", providerRate, domain.QuoteSourceProvider, "previous-provider", now.Add(4*time.Minute)),
 	}
 	for _, quote := range fxQuotes {
 		if err := repository.AppendFXQuote(ctx, quote); err != nil {
@@ -231,15 +233,22 @@ func TestPortfolioSnapshotLoadsOnlyLatestCashAndQuoteCandidates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(snapshot.CashValues) != 1 || len(snapshot.InstrumentQuotes) != 2 || len(snapshot.FXQuotes) != 2 {
+	if len(snapshot.CashValues) != 1 || len(snapshot.InstrumentQuotes) != 2 || len(snapshot.FXQuotes) != 3 {
 		t.Fatalf("bounded snapshot history counts = cash %d, instrument quotes %d, FX quotes %d", len(snapshot.CashValues), len(snapshot.InstrumentQuotes), len(snapshot.FXQuotes))
+	}
+	want := map[string]domain.FXQuoteID{"manual": fxQuotes[1].ID, "fake": fxQuotes[3].ID, "previous-provider": fxQuotes[4].ID}
+	for _, quote := range snapshot.FXQuotes {
+		if quote.ID != want[quote.SourceKey] {
+			t.Fatalf("unexpected FX candidate %s for %s", quote.ID, quote.SourceKey)
+		}
+		delete(want, quote.SourceKey)
 	}
 	history, err := repository.ListFXQuotes(ctx, household.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(history) != 3 {
-		t.Fatalf("FX history API returned %d rows, want all 3", len(history))
+	if len(history) != len(fxQuotes) {
+		t.Fatalf("FX history API returned %d rows, want all %d", len(history), len(fxQuotes))
 	}
 }
 

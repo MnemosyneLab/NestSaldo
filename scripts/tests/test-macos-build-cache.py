@@ -3,6 +3,7 @@
 import itertools
 import json
 import os
+import platform
 from pathlib import Path
 import shutil
 import subprocess
@@ -23,6 +24,50 @@ def fake_command(path, body):
 
 
 class PackagingCacheTests(unittest.TestCase):
+    @unittest.skipUnless(platform.system() == "Darwin" and platform.machine() == "arm64", "requires the Apple Silicon toolchain")
+    def test_public_headers_invalidate_a_warm_go_archive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory).resolve()
+            shutil.copytree(ROOT / "backend", project / "backend", symlinks=True)
+            include = project / "bridge/include"
+            shutil.copytree(ROOT / "bridge/include", include)
+            scripts = project / "scripts/build"
+            scripts.mkdir(parents=True)
+            build = scripts / "build-native-bridge"
+            shutil.copy2(ROOT / "scripts/build/build-native-bridge", build)
+            command = os.environ.get("GO_EXECUTABLE", "go")
+            headers = subprocess.check_output(
+                [command, "list", "-mod=readonly", "-f", '{{join .HFiles "\\n"}}', "./cmd/nestsaldo-bridge"],
+                cwd=project / "backend", text=True
+            ).splitlines()
+            self.assertTrue({header.name for header in include.glob("*.h")}.issubset(headers))
+
+            seed = project / "empty"
+            subprocess.run([command, "run", "-mod=readonly", "./cmd/native-overview-qa-seed",
+                            "-dir", seed, "-scenario", "empty"], cwd=project / "backend",
+                           stdout=subprocess.DEVNULL, check=True)
+            output = project / "archive"
+
+            def build_and_open():
+                subprocess.run([build, output], check=True)
+                subprocess.run(["xcrun", "--sdk", "macosx", "clang", "-I", include, ROOT / "bridge/tests/bridge.c",
+                                output / "libnestsaldo.a", "-framework", "CoreFoundation", "-framework", "Security",
+                                "-o", output / "check"], check=True)
+                subprocess.run([output / "check", seed / "ledger.sqlite3", seed / "preferences.json"],
+                               stdout=subprocess.DEVNULL, check=True)
+
+            build_and_open()
+            header = include / "NestSaldoBridge.h"
+            lines = header.read_text().splitlines(keepends=True)
+            for i, line in enumerate(lines):
+                if line.startswith("#define NESTSALDO_ABI_VERSION "):
+                    lines[i] = f"#define NESTSALDO_ABI_VERSION {int(line.split()[-1]) + 1}\n"
+                    break
+            else:
+                self.fail("missing public ABI version")
+            header.write_text("".join(lines))
+            build_and_open()
+
     def test_release_and_qa_preserve_independent_cache_overrides(self):
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory).resolve() / "project"

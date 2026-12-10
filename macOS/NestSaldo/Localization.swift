@@ -250,6 +250,7 @@ enum AppText: String, CaseIterable {
     case languageJapanese, appearanceToggle, appearanceSystem, appearanceLight
     case appearanceDark, ledgerUnconfigured, ledgerUnconfiguredDetail, ledgerLoading
     case ledgerEmpty, ledgerEmptyDetail, ledgerOpenError, ledgerOpenDetail
+    case ledgerInUse, ledgerInUseDetail, ledgerCloseError, ledgerCloseDetail
     case onboardingWelcome, onboardingWelcomeDetail, onboardingCreate
     case onboardingRestore, onboardingCreateDetail, onboardingHousehold
     case onboardingFirstMember, onboardingCurrency, onboardingSearchCurrency

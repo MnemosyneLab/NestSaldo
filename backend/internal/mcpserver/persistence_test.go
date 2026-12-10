@@ -1,15 +1,152 @@
 package mcpserver
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
 	"github.com/google/uuid"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+type blockingReceiptStore struct {
+	*sqlite.ConfigurationRepository
+	id      string
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (s *blockingReceiptStore) LoadConfiguration(key string) ([]byte, bool, error) {
+	if key == "mcp.operation."+s.id {
+		close(s.entered)
+		<-s.release
+	}
+	return s.ConfigurationRepository.LoadConfiguration(key)
+}
+
+func TestCloseDrainsAnAdmittedReceiptReadBeforeReopen(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ledger.sqlite")
+	db, err := sqlite.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	repo := &blockingReceiptStore{sqlite.NewConfigurationRepository(db), uuid.NewString(), make(chan struct{}), make(chan struct{})}
+	server := New(application.NewService(sqlite.NewRepository(db)), dir, nil, repo)
+	defer server.Close()
+	released := false
+	defer func() {
+		if !released {
+			close(repo.release)
+		}
+	}()
+	if _, err := server.Enable(ReadOnly); err != nil {
+		t.Fatal(err)
+	}
+	client := connect(t, server)
+	gotReply := make(chan struct{})
+	go func() {
+		_, _ = client.CallTool(t.Context(), &mcp.CallToolParams{Name: "get_operation", Arguments: IDInput{ID: repo.id}})
+		close(gotReply)
+	}()
+	select {
+	case <-repo.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("receipt read did not reach the store")
+	}
+	closed := make(chan error, 1)
+	go func() {
+		server.Close()
+		closed <- db.Close()
+	}()
+	select {
+	case <-gotReply: // the listener has disconnected the client
+	case <-time.After(5 * time.Second):
+		t.Fatal("client was not disconnected during shutdown")
+	}
+	select {
+	case <-closed:
+		t.Fatal("close returned while the receipt reader still owned the ledger")
+	case <-time.After(30 * time.Millisecond):
+	}
+	close(repo.release)
+	released = true
+	select {
+	case err := <-closed:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("close did not finish after the reader exited")
+	}
+	reopened, err := sqlite.OpenExisting(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	newServer := New(application.NewService(sqlite.NewRepository(reopened)), dir, nil, sqlite.NewConfigurationRepository(reopened))
+	defer newServer.Close()
+	if err := newServer.Resume(); err != nil || !newServer.Status().Running {
+		t.Fatalf("reopen failed: %v", err)
+	}
+	call(t, connect(t, newServer), "get_operation", IDInput{ID: uuid.NewString()}, true)
+}
+
+type countingReceiptStore struct {
+	*sqlite.ConfigurationRepository
+	reads int
+}
+
+func (s *countingReceiptStore) RecentOperationSummaries(limit int) ([]settings.MCPOperationSummary, error) {
+	s.reads++
+	return s.ConfigurationRepository.RecentOperationSummaries(limit)
+}
+
+func (s *countingReceiptStore) LoadConfiguration(key string) ([]byte, bool, error) {
+	s.reads++
+	return s.ConfigurationRepository.LoadConfiguration(key)
+}
+
+func TestRecentOperationsProjectsLatestTwenty(t *testing.T) {
+	db, err := sqlite.Open(filepath.Join(t.TempDir(), "ledger.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	repo := &countingReceiptStore{ConfigurationRepository: sqlite.NewConfigurationRepository(db)}
+	server := New(nil, t.TempDir(), nil, repo)
+	for i := range 24 {
+		id := fmt.Sprintf("00000000-0000-4000-8000-%012d", i)
+		created := time.Unix(0, int64(i/2)).UTC().Format(time.RFC3339Nano)
+		path, err := server.operationPath(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = server.writePrivate(path, Operation{ID: id, CreatedAt: created, Status: "pending", Tool: "test_receipt"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := server.RecentOperations()
+	if err != nil || len(got) != 20 {
+		t.Fatalf("recent receipt count %d: %v", len(got), err)
+	}
+	if repo.reads != 1 {
+		t.Fatalf("recent operations made %d repository reads", repo.reads)
+	}
+	for i, op := range got {
+		if want := fmt.Sprintf("00000000-0000-4000-8000-%012d", 23-i); op.ID != want || op.Status != "unknown" || op.Tool != "test_receipt" {
+			t.Fatalf("receipt %d: %#v, want %s", i, op, want)
+		}
+	}
+}
 
 func TestSQLitePlanDoesNotCollideWithOperationReceipt(t *testing.T) {
 	t.Parallel()

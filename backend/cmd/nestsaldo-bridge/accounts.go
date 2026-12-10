@@ -16,7 +16,11 @@ import (
 )
 
 func readJSONRequest(payload C.nestsaldo_text, request any) error {
-	text, err := readText(payload, 1<<16, "request")
+	return readJSONRequestWithLimit(payload, 64<<10, request)
+}
+
+func readJSONRequestWithLimit(payload C.nestsaldo_text, max uint, request any) error {
+	text, err := readText(payload, max, "request")
 	if err != nil {
 		return err
 	}
@@ -59,7 +63,8 @@ func nestsaldo_accounts_grouped(handle C.uint64_t, payload C.nestsaldo_text, out
 	return respond(out, func() (any, error) {
 		return withManagement(handle, func(s *managementSession) (any, error) {
 			var request account.GroupedListRequest
-			if err := readJSONRequest(payload, &request); err != nil {
+			// Native search matches localized labels and may return thousands of UUIDs.
+			if err := readJSONRequestWithLimit(payload, 1<<20, &request); err != nil {
 				return nil, err
 			}
 			return account.NewService(s.app).GroupedRows(context.Background(), request)

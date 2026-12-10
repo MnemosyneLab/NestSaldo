@@ -1,7 +1,6 @@
 package mcpserver
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,27 +40,4 @@ func (s *Service) writePrivate(path string, value any) error {
 		return err
 	}
 	return s.repository.SaveConfiguration(configurationKey(path), data)
-}
-
-type configurationEntry string
-
-func (e configurationEntry) Name() string      { return string(e) }
-func (e configurationEntry) IsDir() bool       { return false }
-func (e configurationEntry) Type() os.FileMode { return 0 }
-func (e configurationEntry) Info() (os.FileInfo, error) {
-	return nil, errors.New("configuration has no file metadata")
-}
-func (s *Service) operationFiles() ([]os.DirEntry, error) {
-	if s.repository == nil {
-		return os.ReadDir(filepath.Join(s.dir, "operations"))
-	}
-	values, err := s.repository.ListConfiguration("mcp.operation.")
-	if err != nil {
-		return nil, err
-	}
-	entries := make([]os.DirEntry, 0, len(values))
-	for key := range values {
-		entries = append(entries, configurationEntry(strings.TrimPrefix(key, "mcp.operation.")+".json"))
-	}
-	return entries, nil
 }

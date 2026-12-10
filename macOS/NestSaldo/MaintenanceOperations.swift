@@ -143,7 +143,7 @@ final class MarketJobMonitor: ObservableObject {
     private let read: (LedgerPaths) async throws -> MarketJob?
     private let requestCancellation: (LedgerPaths, String) async throws -> MarketJob?
 
-    init(read: @escaping (LedgerPaths) async throws -> MarketJob? = { try await MaintenanceClient.job($0) },
+    init(read: @escaping (LedgerPaths) async throws -> MarketJob? = { try await MaintenanceClient.polledJob($0) },
          requestCancellation: @escaping (LedgerPaths, String) async throws -> MarketJob? = MaintenanceClient.cancel) {
         self.read = read
         self.requestCancellation = requestCancellation

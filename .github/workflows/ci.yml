@@ -131,6 +131,15 @@ jobs:
               -dir "$qa_run/$scenario" -scenario "$scenario") > "$qa_run/$scenario.json"
           done
           time scripts/tests/test-native-bridge "$qa_run" "$RUNNER_TEMP/nestsaldo-bridge-build"
+      - name: Check Swift overview client with synthetic ledgers
+        run: |
+          export GO_EXECUTABLE="$(command -v go)"
+          export GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)"
+          time scripts/tests/test-native-overview-parity
+      - name: Check public headers invalidate the Go archive
+        run: |
+          export GO_EXECUTABLE="$(command -v go)"
+          time python3 scripts/tests/test-macos-build-cache.py
       - name: Run native unit tests
         run: |
           export GO_EXECUTABLE="$(command -v go)"
