@@ -43,7 +43,7 @@ type BatchChangeResult struct {
 }
 
 func (s *Service) batchTools(server *toolSet) {
-	readTool(server, "preview_batch", "Preview 1-100 completed records atomically. Use exact decimal strings, currencies and existing IDs. Time-order commands. Ties retain order and omitted times share an instant. Earlier entries can fund later ones. position_import uses original unit cost without cash. position_transfer carries cost. For a new position, subsequent trades use settlementAccountId and instrumentId without holdingId. Credit-card purchases use money_added/card_purchase and refunds use money_removed/card_refund, both with positive amounts and without reconciliationLink. To fix an existing purchase use preview_correction. Use commit_plan.", s.previewBatch)
+	readTool(server, "preview_batch", "Preview 1-100 completed records atomically using exact decimals, currencies and existing IDs. Time-order commands; ties retain order, and earlier entries can fund later ones. position_import uses original unit cost without cash; position_transfer carries cost. New-position trades use settlementAccountId and instrumentId without holdingId. Cards use money_added/card_purchase and money_removed/card_refund with positive amounts and no reconciliationLink. debt_payment accepts the full same-currency card payment, including overpayment. card_overpayment_return moves up to available overpayment to cash; its optional fee is deducted from that cash. A card debt_draw uses overpayment before increasing debt. Inspect preview, then commit_plan. Fix existing records with preview_correction.", s.previewBatch)
 }
 
 func batchInputError(index int, err error) error {

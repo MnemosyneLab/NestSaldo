@@ -332,7 +332,7 @@ func (e ActivityEffect) Validate() error {
 	// Absolute balance observations retain their endpoint identity even when
 	// replay makes their delta zero. New value updates reject this earlier.
 	zeroObservation := e.Money != nil && e.Money.IsZero() && e.Target == EffectTargetAccountValue && e.Role == EffectRoleAmount && e.Classification == ClassificationRemeasurement
-	if (e.Money != nil && e.Money.IsZero() && !zeroObservation) || (e.Quantity != nil && e.Quantity.IsZero()) {
+	if (e.Money != nil && (e.Money.Amount().IsNegative() || e.Money.IsZero() && !zeroObservation)) || (e.Quantity != nil && e.Quantity.IsZero()) {
 		return changeError(ErrInvalidChange, "effect", "effect magnitude must be greater than zero")
 	}
 	if e.CostUnitPrice != nil && e.Target != EffectTargetHoldingQuantity {
@@ -418,9 +418,10 @@ type EndpointView struct {
 	HoldingID     *HoldingID
 	CostUnitPrice *UnitPrice
 	Name          string
-	Amount        string
-	Quantity      string
-	Currency      CurrencyCode
+	// Amount uses the account's storage basis (debt for liability accounts).
+	Amount   string
+	Quantity string
+	Currency CurrencyCode
 }
 
 type ChangePreview struct {
@@ -458,7 +459,7 @@ func (state ChangeState) ReviewEndpoints(resulting []EndpointView) []EndpointCha
 			account := state.Accounts[*view.AccountID]
 			change.AccountID = *view.AccountID
 			change.AccountName = account.Name
-			amount, err := ParseMoney(view.Amount, view.Currency)
+			amount, err := ParseAccountAmount(view.Amount, view.Currency, account.AccountType)
 			if err != nil {
 				continue
 			}
@@ -680,12 +681,14 @@ type ValueUpdateInput struct {
 }
 
 type DebtDrawInput struct {
-	HouseholdID   HouseholdID
-	DebtAccountID AccountID
-	CashAccountID AccountID
-	Principal     Money
-	EffectiveAt   time.Time
-	Note          *string
+	HouseholdID       HouseholdID
+	DebtAccountID     AccountID
+	CashAccountID     AccountID
+	Principal         Money
+	OverpaymentReturn bool
+	Fee               *Money
+	EffectiveAt       time.Time
+	Note              *string
 }
 
 type DebtPaymentInput struct {
@@ -762,12 +765,17 @@ func ApplyEffects(state ChangeState, effects []ActivityEffect) (ChangeState, []E
 			if effect.Target != accountTarget(account) {
 				return ChangeState{}, nil, changeError(ErrInvalidChange, "effect", "effect target does not match the Account")
 			}
+			if effect.Role == EffectRoleDebt && effect.Classification == ClassificationInternalTransfer && effect.Direction == EffectAdded {
+				if err := validateCardOverpaymentReturn(account, *effect.Money); err != nil {
+					return ChangeState{}, nil, err
+				}
+			}
 			var err error
 			view, err = state.accountAmount(account, *effect.Money, effect.Direction)
 			if err != nil {
 				return ChangeState{}, nil, err
 			}
-			updated, err := ParseMoney(view.Amount, view.Currency)
+			updated, err := ParseAccountAmount(view.Amount, view.Currency, account.AccountType)
 			if err != nil {
 				return ChangeState{}, nil, err
 			}
@@ -930,7 +938,7 @@ func buildMoneyChange(state ChangeState, input any, added bool) (ChangePreview, 
 			return ChangePreview{}, changeError(ErrInvalidChange, "holdingId", "holding must belong to the cash Account")
 		}
 	}
-	if amount.IsZero() {
+	if !amount.Amount().IsPositive() {
 		return ChangePreview{}, changeError(ErrInvalidChange, "amount", "must be greater than zero")
 	}
 	// Simple accounts stay locked to the Account default currency. Composite
@@ -1104,11 +1112,11 @@ func (state ChangeState) applyMoney(account ChangeAccountState, amount Money, di
 		current = current.Add(amount.Amount())
 	} else {
 		current = current.Sub(amount.Amount())
-		if current.IsNegative() {
-			return EndpointView{}, &Error{Code: ErrInsufficientBalance, Field: "amount", Message: fmt.Sprintf("%s does not have enough balance", account.Name)}
-		}
 	}
-	updated, err := NewMoney(current, account.Currency)
+	if current.IsNegative() && account.AccountType != TypeCreditCard {
+		return EndpointView{}, &Error{Code: ErrInsufficientBalance, Field: "amount", Message: fmt.Sprintf("%s does not have enough balance", account.Name)}
+	}
+	updated, err := NewAccountAmount(current, account.Currency, account.AccountType)
 	if err != nil {
 		return EndpointView{}, err
 	}
@@ -1587,6 +1595,15 @@ func buildDebtDraw(state ChangeState, input DebtDrawInput) (ChangePreview, error
 	if err != nil {
 		return ChangePreview{}, err
 	}
+	classification := ClassificationDebtPrincipal
+	if input.OverpaymentReturn {
+		if err := validateCardOverpaymentReturn(debt, input.Principal); err != nil {
+			return ChangePreview{}, err
+		}
+		classification = ClassificationInternalTransfer
+	} else if input.Fee != nil {
+		return ChangePreview{}, changeError(ErrInvalidChange, "fee", "fee is only supported for an overpayment return")
+	}
 	activity, err := state.newActivity(input.HouseholdID, ActivityDebtDraw, ReasonPrincipal, input.EffectiveAt, input.Note)
 	if err != nil {
 		return ChangePreview{}, err
@@ -1599,9 +1616,31 @@ func buildDebtDraw(state ChangeState, input DebtDrawInput) (ChangePreview, error
 	if err != nil {
 		return ChangePreview{}, err
 	}
-	effects := []ActivityEffect{accountEffect(activity.ID, 1, EffectRoleDebt, EffectAdded, EffectTargetAccountValue, ClassificationDebtPrincipal, debt.ID, input.Principal, nil), accountEffect(activity.ID, 2, EffectRolePrincipal, EffectAdded, accountTarget(cash), ClassificationDebtPrincipal, cash.ID, input.Principal, nil)}
+	effects := []ActivityEffect{accountEffect(activity.ID, 1, EffectRoleDebt, EffectAdded, EffectTargetAccountValue, classification, debt.ID, input.Principal, nil), accountEffect(activity.ID, 2, EffectRolePrincipal, EffectAdded, accountTarget(cash), classification, cash.ID, input.Principal, nil)}
+	if input.Fee != nil && !input.Fee.IsZero() {
+		if input.Fee.Currency() != input.Principal.Currency() || input.Fee.Amount().IsNegative() {
+			return ChangePreview{}, changeError(ErrInvalidChange, "fee", "fee must be non-negative and match principal currency")
+		}
+		cashView, err = subtractFromEndpoint(cashView, *input.Fee, "fee")
+		if err != nil {
+			return ChangePreview{}, err
+		}
+		effects = append(effects, accountEffect(activity.ID, 3, EffectRoleFee, EffectRemoved, accountTarget(cash), ClassificationFee, cash.ID, *input.Fee, nil))
+	}
 	activity.Effects = effects
 	return ChangePreview{Activity: activity, Effects: effects, Resulting: []EndpointView{debtView, cashView}}, nil
+}
+
+// An overpayment return spends existing credit only. A normal draw can
+// consume credit and borrow the remainder in a single actual cash advance.
+func validateCardOverpaymentReturn(card ChangeAccountState, principal Money) error {
+	if card.AccountType != TypeCreditCard || card.Mode != TrackingBalance || !card.Liability {
+		return changeError(ErrInvalidChange, "debtAccountId", "an overpayment return requires a credit card")
+	}
+	if principal.Amount().GreaterThan(card.Current.Amount().Neg()) {
+		return changeError(ErrCardOverpaymentExceeded, "principal", "principal exceeds the available credit card overpayment")
+	}
+	return nil
 }
 
 func buildDebtPayment(state ChangeState, input DebtPaymentInput) (ChangePreview, error) {
@@ -1631,7 +1670,7 @@ func buildDebtPayment(state ChangeState, input DebtPaymentInput) (ChangePreview,
 		if input.InterestOrFee.Currency() != input.Principal.Currency() {
 			return ChangePreview{}, changeError(ErrInvalidChange, "interestOrFee", "interest or fee currency must match principal")
 		}
-		feeView, feeErr := subtractFromEndpoint(cashView, *input.InterestOrFee)
+		feeView, feeErr := subtractFromEndpoint(cashView, *input.InterestOrFee, "interestOrFee")
 		if feeErr != nil {
 			return ChangePreview{}, feeErr
 		}
@@ -1668,15 +1707,15 @@ func validateDebtEndpoints(state ChangeState, householdID HouseholdID, debtID, c
 	if cash.Currency != principal.Currency() {
 		return ChangeAccountState{}, ChangeAccountState{}, changeError(ErrTransferMismatch, "principal", "principal currency must match the cash Account")
 	}
-	if principal.IsZero() {
+	if !principal.Amount().IsPositive() {
 		return ChangeAccountState{}, ChangeAccountState{}, changeError(ErrInvalidChange, "principal", "principal must be greater than zero")
 	}
 	return debt, cash, nil
 }
 
-func subtractFromEndpoint(view EndpointView, amount Money) (EndpointView, error) {
-	if amount.IsZero() || amount.Currency() != view.Currency {
-		return EndpointView{}, changeError(ErrInvalidChange, "interestOrFee", "interest or fee currency must match principal")
+func subtractFromEndpoint(view EndpointView, amount Money, field string) (EndpointView, error) {
+	if !amount.Amount().IsPositive() || amount.Currency() != view.Currency {
+		return EndpointView{}, changeError(ErrInvalidChange, field, "charge must be positive and match principal currency")
 	}
 	current, err := decimal.NewFromString(view.Amount)
 	if err != nil {
@@ -1684,7 +1723,7 @@ func subtractFromEndpoint(view EndpointView, amount Money) (EndpointView, error)
 	}
 	current = current.Sub(amount.Amount())
 	if current.IsNegative() {
-		return EndpointView{}, &Error{Code: ErrInsufficientBalance, Field: "interestOrFee", Message: "cash Account does not have enough money for principal and fee"}
+		return EndpointView{}, &Error{Code: ErrInsufficientBalance, Field: field, Message: "cash Account does not have enough money for principal and fee"}
 	}
 	updated, err := NewMoney(current, view.Currency)
 	if err != nil {

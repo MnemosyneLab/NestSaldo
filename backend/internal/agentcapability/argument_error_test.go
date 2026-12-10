@@ -104,6 +104,15 @@ func TestUnknownDiscriminatorDiagnostic(t *testing.T) {
 			t.Fatalf("missing enum: %+v", e)
 		}
 	}
+	// The shared discriminator may be required outside the alternatives.
+	var compact, input any
+	jsoncodec.Unmarshal([]byte(`{"type":"object","required":["kind"],"oneOf":[{"properties":{"kind":{"enum":["a"]}}},{"properties":{"kind":{"enum":["b"]}}}]}`), &compact)
+	jsoncodec.Unmarshal([]byte(`{"kind":"PRIVATE"}`), &input)
+	var diagnostic ArgumentError
+	if !errors.As(argumentError(compact, input), &diagnostic) || diagnostic.Field != "kind" ||
+		diagnostic.Rule != "enum" || strings.Join(diagnostic.Expected, ",") != "a,b" {
+		t.Fatalf("missing shared discriminator diagnostic: %+v", diagnostic)
+	}
 	// A branch that does not require the discriminator may be valid without it.
 	var s, v any
 	jsoncodec.Unmarshal([]byte(`{"type":"object","oneOf":[{"properties":{"kind":{"enum":["a"]}},"required":["kind"]},{"required":["other"]}]}`), &s)

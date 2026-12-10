@@ -838,7 +838,7 @@ func (s *Service) CreateAccount(ctx context.Context, input AccountInput) (domain
 	accountInput := domain.AccountInput{HouseholdID: bootstrap.Household.ID, Name: input.Name, AccountType: primary, BalanceSheetRole: secondary, TrackingMode: mode, DefaultCurrency: currency, Note: input.Note, IconKey: iconKey, IncludeInNetWorth: input.IncludeInNetWorth, IncludeInPortfolio: input.IncludeInPortfolio, IncludeInLiquidAssets: input.IncludeInLiquidAssets, OpenedOn: input.OpenedOn, ClosedOn: input.ClosedOn, Ownership: ownershipShares, InitialAmount: input.InitialAmount}
 	var historyInitial *domain.Money
 	if strings.TrimSpace(input.InitialAmount) != "" && mode != domain.TrackingHoldings {
-		parsedInitial, parseErr := domain.ParseMoney(input.InitialAmount, currency)
+		parsedInitial, parseErr := domain.ParseAccountAmount(input.InitialAmount, currency, primary)
 		if parseErr != nil {
 			return domain.AccountRecord{}, parseErr
 		}
@@ -927,7 +927,11 @@ func (s *Service) CreateAccount(ctx context.Context, input AccountInput) (domain
 		return domain.AccountRecord{}, zeroErr
 	}
 	state := domain.ChangeState{HouseholdID: account.HouseholdID, OriginAt: origin.StartedAt, Timezone: origin.Timezone, Now: s.clock(), Accounts: map[domain.AccountID]domain.ChangeAccountState{account.ID: {AccountType: account.AccountType, ID: account.ID, Name: account.Name, Currency: account.DefaultCurrency, Mode: account.TrackingMode, Liability: account.IsLiability(), Current: zero}}, Cash: make(map[domain.AccountID]map[domain.CurrencyCode]domain.Money), Holdings: make(map[domain.HoldingID]domain.ChangeHoldingState)}
-	preview, previewErr := domain.PreviewChange(state, domain.MoneyAddedInput{HouseholdID: account.HouseholdID, AccountID: account.ID, Amount: *historyInitial, Reason: domain.ReasonContribution, EffectiveAt: createdEffectiveAt})
+	var command any = domain.MoneyAddedInput{HouseholdID: account.HouseholdID, AccountID: account.ID, Amount: *historyInitial, Reason: domain.ReasonContribution, EffectiveAt: createdEffectiveAt}
+	if historyInitial.Amount().IsNegative() {
+		command = domain.ValueUpdateInput{HouseholdID: account.HouseholdID, AccountID: account.ID, NewValue: *historyInitial, Reason: domain.ReasonReconciliation, EffectiveAt: createdEffectiveAt}
+	}
+	preview, previewErr := domain.PreviewChange(state, command)
 	if previewErr != nil {
 		return domain.AccountRecord{}, previewErr
 	}
@@ -936,7 +940,7 @@ func (s *Service) CreateAccount(ctx context.Context, input AccountInput) (domain
 		return domain.AccountRecord{}, err
 	}
 	s.invalidateAnalysis()
-	resultMoney, parseErr := domain.ParseMoney(preview.Resulting[0].Amount, preview.Resulting[0].Currency)
+	resultMoney, parseErr := domain.ParseAccountAmount(preview.Resulting[0].Amount, preview.Resulting[0].Currency, account.AccountType)
 	if parseErr != nil {
 		return domain.AccountRecord{}, parseErr
 	}
@@ -1146,7 +1150,7 @@ func (s *Service) AppendAccountValue(ctx context.Context, accountID domain.Accou
 		return domain.AccountValue{}, err
 	}
 	record := &loaded
-	money, err := domain.ParseMoney(amount, record.Account.DefaultCurrency)
+	money, err := domain.ParseAccountAmount(amount, record.Account.DefaultCurrency, record.Account.AccountType)
 	if err != nil {
 		return domain.AccountValue{}, err
 	}
@@ -1163,7 +1167,7 @@ func (s *Service) AppendAccountValue(ctx context.Context, accountID domain.Accou
 	if commitErr != nil {
 		return domain.AccountValue{}, commitErr
 	}
-	resultMoney, parseErr := domain.ParseMoney(preview.Resulting[0].Amount, preview.Resulting[0].Currency)
+	resultMoney, parseErr := domain.ParseAccountAmount(preview.Resulting[0].Amount, preview.Resulting[0].Currency, record.Account.AccountType)
 	if parseErr != nil {
 		return domain.AccountValue{}, parseErr
 	}
@@ -1374,7 +1378,12 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 			result.Complete = false
 			result.MissingInputs = append(result.MissingInputs, valuation.MissingInputs...)
 		}
-		isAsset := !valuation.Account.IsLiability()
+		projection := valuation.Account.ProjectBalance(value)
+		isAsset := !projection.Role.IsLiability()
+		if len(valuation.Components) == 1 {
+			role, _ := projectComponentSide(valuation.Account, valuation.Components[0])
+			isAsset = !role.IsLiability()
+		}
 		// An empty holdings account has an authoritative zero. Other accounts
 		// need at least one available base value to have a known subtotal.
 		coverage := domain.OverviewBreakdownCoverage{HasKnownValue: len(valuation.Components) == 0 && valuation.Complete}
@@ -1397,13 +1406,14 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 			if classErr != nil {
 				return domain.OverviewResult{}, classErr
 			}
+			role, projected := projectComponentSide(valuation.Account, component)
 			provisional := false
 			if !class.MissingInstrument {
 				categories := assetCategories
-				if class.Role.IsLiability() {
+				if role.IsLiability() {
 					categories = debtCategories
 				}
-				provisional, err = categories.add(class.Bucket, component, result.ValuationReadDate, location)
+				provisional, err = categories.add(class.Bucket, projected, result.ValuationReadDate, location)
 				if err != nil {
 					return domain.OverviewResult{}, err
 				}
@@ -1416,7 +1426,7 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 				continue
 			}
 			coverage.HasKnownValue = true
-			amount, parseErr := decimal.NewFromString(component.BaseAmountExact)
+			amount, parseErr := decimal.NewFromString(projected.BaseAmountExact)
 			if parseErr != nil {
 				return domain.OverviewResult{}, &domain.Error{Code: domain.ErrIntegrity, Field: "amount", Message: "stored valuation amount is invalid"}
 			}
@@ -1427,16 +1437,17 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 				result.Complete = false
 				continue
 			}
-			if class.Role.IsLiability() {
+			if role.IsLiability() {
 				liabilitiesByType[class.Bucket] = liabilitiesByType[class.Bucket].Add(amount)
 			} else {
 				assetsByType[class.Bucket] = assetsByType[class.Bucket].Add(amount)
 			}
 		}
-		if valuation.Account.IsLiability() {
-			result.Liabilities = result.Liabilities.Add(value)
+		if !isAsset {
+			result.Liabilities = result.Liabilities.Add(projection.Magnitude)
 			continue
 		}
+		value = projection.Magnitude
 		result.Assets = result.Assets.Add(value)
 		if value.IsZero() && valuation.Complete {
 			continue

@@ -144,6 +144,11 @@ func replaceEventProjectionTx(ctx context.Context, tx *sql.Tx, projection domain
 		if err != nil {
 			return err
 		}
+		if effect.Target == domain.EffectTargetAccountValue {
+			if err := verifyAccountProjectionAmount(ctx, tx, *effect.AccountID, view.Amount, view.Currency); err != nil {
+				return err
+			}
+		}
 		var table, field, value string
 		switch effect.Target {
 		case domain.EffectTargetAccountValue:
@@ -201,6 +206,19 @@ func insertEventProjectionTx(ctx context.Context, tx *sql.Tx, activity domain.Ac
 	return &domain.Error{Code: domain.ErrIntegrity, Message: "rebuild effect target is unsupported"}
 }
 
+// Most projections are non-negative. Resolve the persisted account type
+// for a negative amount so the exception cannot leak into other values.
+func verifyAccountProjectionAmount(ctx context.Context, tx *sql.Tx, id domain.AccountID, amount string, currency domain.CurrencyCode) error {
+	var accountType domain.AccountType
+	if len(amount) > 0 && amount[0] == '-' {
+		if err := tx.QueryRowContext(ctx, `SELECT account_type FROM accounts WHERE id = ?`, id.String()).Scan(&accountType); err != nil {
+			return err
+		}
+	}
+	_, err := domain.ParseAccountAmount(amount, currency, accountType)
+	return err
+}
+
 func replaceCurrentProjectionsTx(ctx context.Context, tx *sql.Tx, rebuild domain.DerivedDataRebuild) error {
 	for _, table := range []string{"account_values", "account_cash_values", "holding_quantity_values"} {
 		var scope string
@@ -224,7 +242,7 @@ func replaceCurrentProjectionsTx(ctx context.Context, tx *sql.Tx, rebuild domain
 				return &domain.Error{Code: domain.ErrIntegrity, Message: "staged account value is incomplete"}
 			}
 			key = "value|" + view.AccountID.String()
-			if _, err := domain.ParseMoney(view.Amount, view.Currency); err != nil {
+			if err := verifyAccountProjectionAmount(ctx, tx, *view.AccountID, view.Amount, view.Currency); err != nil {
 				return err
 			}
 		case domain.EffectTargetAccountCash:

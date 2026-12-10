@@ -269,6 +269,7 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 			return domain.ComponentDay{}, displayErr
 		}
 		day.DisplayBeginning, day.DisplayBeginningExact = &display, exact
+		day.DisplayBeginningRole = valuationBalanceRole(account, previous.NativeAmount, snapshotItemBaseAmountString(previous))
 	}
 	display, displayExact, displayErr := analysisDisplayLevel(current, hasCurrent, account, input, query, universe.displayEvidence, date)
 	if displayErr != nil {
@@ -276,7 +277,7 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 	}
 	day.DisplayEnding = &display
 	day.DisplayEndingExact = displayExact
-	day.DisplayLiability = account.IsLiability()
+	day.DisplayLiability = valuationBalanceRole(account, current.NativeAmount, snapshotItemBaseAmountString(current)).IsLiability()
 	previousComplete := analysisSnapshotItemComplete(previous)
 	currentComplete := analysisSnapshotItemComplete(current)
 	if !hasPrevious || !hasCurrent || !previousComplete || !currentComplete {
@@ -704,10 +705,7 @@ func snapshotItemValue(item domain.DailyValuationSnapshotItem, account domain.Ac
 }
 
 func signedForAccount(value decimal.Decimal, account domain.Account) decimal.Decimal {
-	if account.IsLiability() {
-		return value.Neg()
-	}
-	return value
+	return account.ProjectBalance(value).Net
 }
 
 func valueCurrency(item domain.DailyValuationSnapshotItem, valuation domain.Valuation, baseCurrency domain.CurrencyCode) domain.CurrencyCode {
@@ -1309,7 +1307,7 @@ func analysisDisplayLevel(item domain.DailyValuationSnapshotItem, present bool, 
 		if err != nil {
 			return domain.ValuationAmount{}, nil, err
 		}
-		c.BaseAmountExact = value.Neg().String()
+		c.BaseAmountExact = account.ProjectBalance(value).Net.String()
 	}
 	a := displayAccumulator{ledgerLocation: e.ledgerLocation, uncertain: uncertain}
 	if err := a.add(c, missing, date, false); err != nil {

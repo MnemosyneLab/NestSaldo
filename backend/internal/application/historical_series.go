@@ -227,11 +227,12 @@ func (s *Service) HistoricalOverviewSeries(ctx context.Context, from, to string)
 			classes, currencies := map[string]decimal.Decimal{}, map[string]decimal.Decimal{}
 			for _, row := range rows {
 				cell := row.Left
-				if row.Kind != "account" && row.Role == "asset" && cell.Included && cell.BaseAmount != nil && !historicalCellHasKnownZero(cell) {
+				if row.Kind != "account" && historicalCellRole(row, cell) == "asset" && cell.Included && cell.BaseAmount != nil && !historicalCellHasKnownZero(cell) {
 					value, err := decimal.NewFromString(*cell.BaseAmount)
 					if err != nil {
 						return HistoricalOverviewSeriesResult{}, err
 					}
+					value = historicalCellMagnitude(row, cell, value)
 					classes[cell.AssetClass] = classes[cell.AssetClass].Add(value)
 					currencies[cell.Currency] = currencies[cell.Currency].Add(value)
 				}
@@ -391,11 +392,14 @@ func (s *Service) historicalSeriesPoint(ctx context.Context, portfolio domain.Po
 			} else if a.Account.TrackingMode == domain.TrackingHoldings {
 				key = a.Account.ID.String() + ":cash:" + c.NativeCurrency.String()
 			}
-			role := string(a.Account.BalanceSheetRole)
+			valuationRole, projected := projectComponentSide(a.Account, c)
 			coverage := &point.AssetCoverage
-			if a.Account.IsLiability() {
+			if valuationRole.IsLiability() {
 				coverage = &point.LiabilityCoverage
 			}
+			// A card crossing zero changes composition, with the same scope
+			// and FX evidence on both sides of the transition.
+			role := string(a.Account.BalanceSheetRole)
 			scope[roleIndex] = append(scope[roleIndex], key+":"+role)
 			basis[roleIndex] = append(basis[roleIndex], key+":native:"+c.NativeCurrency.String()+":base:"+p.Household.BaseCurrency.String())
 			if c.InstrumentID != nil {
@@ -404,10 +408,10 @@ func (s *Service) historicalSeriesPoint(ctx context.Context, portfolio domain.Po
 			}
 			missing := item.componentMissing[n]
 			target := &displayAssets
-			if a.Account.IsLiability() {
+			if valuationRole.IsLiability() {
 				target = &displayDebts
 			}
-			if err := target.add(c, missing, date, false); err != nil {
+			if err := target.add(projected, missing, date, false); err != nil {
 				return point, state, seriesContinuity{}, p, err
 			}
 			knownZero := knownZeroValuation(c) && len(missing) == 0
@@ -420,12 +424,12 @@ func (s *Service) historicalSeriesPoint(ctx context.Context, portfolio domain.Po
 			}
 			coverage.Included++
 			if c.BaseAmountExact != "" {
-				value, err := decimal.NewFromString(c.BaseAmountExact)
+				value, err := decimal.NewFromString(projected.BaseAmountExact)
 				if err != nil {
 					return point, state, seriesContinuity{}, p, err
 				}
 				coverage.Known++
-				if a.Account.IsLiability() {
+				if valuationRole.IsLiability() {
 					debts = debts.Add(value)
 				} else {
 					assets = assets.Add(value)
@@ -444,7 +448,7 @@ func (s *Service) historicalSeriesPoint(ctx context.Context, portfolio domain.Po
 				if c.InstrumentID != nil {
 					label = a.Account.Name + " · " + instruments[*c.InstrumentID].DisplayLabel()
 				}
-				point.Missing = append(point.Missing, HistoricalSeriesMissing{Key: key, Name: label, Role: role, Reasons: reasons})
+				point.Missing = append(point.Missing, HistoricalSeriesMissing{Key: key, Name: label, Role: string(valuationRole), Reasons: reasons})
 			}
 		}
 	}

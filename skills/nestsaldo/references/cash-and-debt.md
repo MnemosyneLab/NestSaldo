@@ -1,12 +1,5 @@
 # Income, spending, transfers, FX and debt
 
-<!-- shared-recipes:start -->
-<!-- Generated from internal/agentguidance/recipes.json; update that source. -->
-### Shared recipe: cash-and-positions
-
-Completed facts only: exact amounts/currencies and copied IDs. Salary: money_added/income; spending: money_removed/expense (kind/reason). Own-account moves: cash_transfer; balance fixes: reconciliation. Debt: debt_draw/debt_payment; principal is not spending. FX source affects valuation only; fx_conversion needs actual amounts/fees. Valuation is not spendable cash; definitions are not ownership. position_import needs original quantity/cost; trades need executions. Inspect preview, then commit_plan. Local: YYYY-MM-DD/HH:MM. Preserve seconds: RFC3339 effectiveAt, confirmed offset, no local fields. Never truncate or guess.
-<!-- shared-recipes:end -->
-
 Use `get_catalog.moneyInReasons` and `moneyOutReasons` for ordinary cash.
 For liabilities, use `liabilityIncreaseReasons` and `liabilityDecreaseReasons`.
 Inspect each preview and use `commit_plan` as described in
@@ -85,13 +78,56 @@ missing real income/expense/transfer using the user's intent. Attach the current
 reconciliationLink to the existing preview; inspect committed links, reread and
 explicitly check again. See [session workflow](reconciliation-and-corrections.md#account-by-account-sessions-discover-support-first).
 
+
+### Pay a credit card or return its overpayment
+
+Credit cards use a debt basis in stored balances, `nativeAmount`,
+`resulting[].amount`, and reconciliation. Positive is owed, zero is settled,
+and negative is an overpayment. The signed balance shown to the account holder
+is the opposite of the debt basis, as in `review[].before` and `review[].after`.
+The household counts the overpayment magnitude as an asset and the amount
+owed as a liability.
+
+Submit the full amount paid with `debt_payment`. A same-currency payment of
+1,000 USD against 800 USD owed leaves −200 USD of debt (+200 USD on the account
+balance). The bank falls by 1,000 USD. An already settled or overpaid card can
+receive another payment. Keep any separately charged fee in
+`interestOrFee` and `interestOrFeeCurrency`. Ordinary loan payments remain
+limited to debt owed.
+
+<!-- example: card-overpayment -->
+```json
+{"commands":[{"kind":"debt_payment","debtAccountId":"${debtAccountId}","cashAccountId":"${accountId}","principal":"1000","principalCurrency":"USD","effectiveAt":"${effectiveAt}"}]}
+```
+
+For an actual return to cash, use `card_overpayment_return` with the card as
+`debtAccountId` and the receiving same-currency asset account as
+`cashAccountId`. Return up to the available overpayment at the effective
+time. A separate fee reduces the cash account's net receipt. For example,
+returning 75 USD with a 2 USD fee from a 200 USD overpayment adds 73 USD to
+the bank and leaves 125 USD of card overpayment.
+
+<!-- example: card-overpayment-return -->
+```json
+{"commands":[{"kind":"card_overpayment_return","debtAccountId":"${debtAccountId}","cashAccountId":"${accountId}","principal":"75","principalCurrency":"USD","fee":"2","feeCurrency":"USD","effectiveAt":"${effectiveAt}"}]}
+```
+
+Use `debt_draw` for an actual cash advance. The advance uses any existing
+overpayment first and increases debt for the remaining principal. After
+`preview_batch`, verify the signed card balance and both effects, then use
+`commit_plan`. Read the receipt's activity with `get_activity`, then reread
+the two accounts with `get_account_valuations`. A recorded return has kind
+`debt_draw` and a debt leg classified as `internal_transfer`. It has its own
+command in a `preview_correction` replacement. Principal is internal. The
+fee is a separate expense.
+
 ### Record a completed credit-card purchase or refund
 
 Use `preview_batch` with the existing credit-card `accountId`, exact positive
 `amount`, `currency` and actual effective time. A purchase uses `money_added`
-with `reason:"card_purchase"`. It increases debt owed and classifies the
+with `reason:"card_purchase"`. It consumes overpayment before creating debt and classifies the
 purchase as spending (`external_outflow`). A refund uses `money_removed` with
-`reason:"card_refund"`. It reduces debt owed and offsets spending
+`reason:"card_refund"`. It reduces debt owed, can create an overpayment, and offsets spending
 (`external_inflow`). Both affect the card only. Omit `reconciliationLink`.
 
 <!-- example: card-purchase -->

@@ -2,6 +2,7 @@ package application
 
 import (
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
@@ -276,6 +277,29 @@ func misclassifiedSnapshotCashCoverage(item domain.DailyValuationSnapshotItem) b
 		item.NativeCurrency == item.BaseAmount.Currency() && item.QuoteID == nil && item.FXQuoteID == nil
 }
 
+// projectComponentSide uses the unrounded native balance to classify even a
+// component whose base-currency quote is missing. A returned copy carries a
+// non-negative base magnitude for balance-sheet subtotals.
+func projectComponentSide(account domain.Account, component domain.ValuationComponent) (domain.BalanceSheetRole, domain.ValuationComponent) {
+	role := valuationBalanceRole(account, component.NativeAmount, component.BaseAmountExact)
+	if role == domain.RoleAsset && account.IsLiability() {
+		component.BaseAmountExact = strings.TrimPrefix(component.BaseAmountExact, "-")
+	}
+	return role, component
+}
+
+func valuationBalanceRole(account domain.Account, native, base string) domain.BalanceSheetRole {
+	if account.AccountType == domain.TypeCreditCard {
+		if native == "" {
+			native = base
+		}
+		if stored, err := decimal.NewFromString(native); err == nil {
+			return account.ProjectBalance(stored).Role
+		}
+	}
+	return account.BalanceSheetRole
+}
+
 func currentHouseholdDisplay(accounts []domain.AccountValuation, p domain.PortfolioSnapshot, date string, location *time.Location) (domain.HouseholdDisplayValuation, error) {
 	assets := displayAccumulator{ledgerLocation: location}
 	liabilities := displayAccumulator{ledgerLocation: location}
@@ -285,10 +309,11 @@ func currentHouseholdDisplay(accounts []domain.AccountValuation, p domain.Portfo
 		}
 		for _, c := range account.Components {
 			target := &assets
-			if account.Account.IsLiability() {
+			role, projected := projectComponentSide(account.Account, c)
+			if role.IsLiability() {
 				target = &liabilities
 			}
-			if err := target.add(c, c.MissingInputs, date, true); err != nil {
+			if err := target.add(projected, c.MissingInputs, date, true); err != nil {
 				return domain.HouseholdDisplayValuation{}, err
 			}
 		}
@@ -330,6 +355,7 @@ type snapshotDisplayEvidence struct {
 	priceBasis, fxBasis map[string][]string
 	prices, fx          map[string]domain.QuoteEvidenceView
 	liabilities         map[domain.AccountID]bool
+	accounts            map[domain.AccountID]domain.Account
 	instruments         map[domain.InstrumentID]domain.Instrument
 	originPreferences   map[domain.InstrumentID]domain.QuoteSourceKind
 	preferences         map[domain.InstrumentPreferenceObservationID]domain.QuoteSourceKind
@@ -338,7 +364,7 @@ type snapshotDisplayEvidence struct {
 }
 
 func newSnapshotDisplayEvidence(b domain.HistoricalSnapshotBatch, now time.Time, ttl time.Duration) snapshotDisplayEvidence {
-	e := snapshotDisplayEvidence{priceBasis: map[string][]string{}, fxBasis: map[string][]string{}, prices: map[string]domain.QuoteEvidenceView{}, fx: map[string]domain.QuoteEvidenceView{}, liabilities: map[domain.AccountID]bool{}, instruments: map[domain.InstrumentID]domain.Instrument{}}
+	e := snapshotDisplayEvidence{priceBasis: map[string][]string{}, fxBasis: map[string][]string{}, prices: map[string]domain.QuoteEvidenceView{}, fx: map[string]domain.QuoteEvidenceView{}, liabilities: map[domain.AccountID]bool{}, accounts: map[domain.AccountID]domain.Account{}, instruments: map[domain.InstrumentID]domain.Instrument{}}
 	e.closures = b.Portfolio.InstrumentClosures
 	e.originPreferences = map[domain.InstrumentID]domain.QuoteSourceKind{}
 	for id, source := range b.Portfolio.OriginInstrumentSources {
@@ -359,6 +385,7 @@ func newSnapshotDisplayEvidence(b domain.HistoricalSnapshotBatch, now time.Time,
 	}
 	for _, a := range b.Portfolio.Accounts {
 		e.liabilities[a.Account.ID] = a.Account.IsLiability()
+		e.accounts[a.Account.ID] = a.Account
 	}
 	for _, q := range b.InstrumentQuoteFacts {
 		v := quoteEvidence(q.ID.String(), q.SourceKind, q.SourceKey, q.QuotedAt, q.Delayed, now, ttl)
@@ -466,10 +493,11 @@ func snapshotDisplay(snapshot domain.DailyValuationSnapshot, e snapshotDisplayEv
 	for _, item := range snapshot.Items {
 		c, missing, uncertain := snapshotDisplayItem(item, e)
 		target := &a
-		if e.liabilities[item.AccountID] {
+		role, projected := projectComponentSide(e.accounts[item.AccountID], c)
+		if role.IsLiability() {
 			target = &l
 		}
-		if err := target.add(c, missing, snapshot.LocalDate, false); err != nil {
+		if err := target.add(projected, missing, snapshot.LocalDate, false); err != nil {
 			return domain.HouseholdDisplayValuation{}, domain.ValuationAmount{}, err
 		}
 		target.uncertain = target.uncertain || uncertain

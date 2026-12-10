@@ -271,7 +271,7 @@ func (s *Service) buildToolSet(mode string, external bool) *toolSet {
 		}
 		return s.pagedDirectory(ctx, generation, "holdings", in, in.Limit, wire.FromHoldings(values))
 	})
-	readTool(server, "get_account_valuations", "Current account values, holdings, costs and missing valuation inputs as compact account rows from one frozen capture (rollups: never add them to their holdings). Filter with accountIds and account filters; an unmatched filter is an empty page, not not_found. detail=summary (default) returns business totals, asset types and price freshness. detail=holdings also inlines components and missing inputs within the byte budget; continue only remaining cursors. Do not re-read the same account totals. get_read_item opens further frozen evidence. Never present incomplete values as complete. Current valuation, not a return or an endpoint move.", func(ctx context.Context, in AccountValuationReadInput) (any, error) {
+	readTool(server, "get_account_valuations", "Current account values, holdings, costs and missing valuation inputs as compact account rows from one frozen capture (rollups: never add them to their holdings). Filter with accountIds and account filters; an unmatched filter is an empty page, not not_found. detail=summary (default) returns business totals, asset types and price freshness. detail=holdings also inlines components and missing inputs within the byte budget; continue only remaining cursors. get_read_item opens frozen evidence. Preserve unavailable amounts. Card nativeAmount uses debt basis: negative is overpaid; balance-sheet totals place that magnitude in assets.", func(ctx context.Context, in AccountValuationReadInput) (any, error) {
 		return s.pagedAccountValuations(ctx, generation, in)
 	})
 

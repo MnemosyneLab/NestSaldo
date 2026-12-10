@@ -34,7 +34,9 @@ struct AccountEditor: View {
         let message: String
     }
 
-    private static let amountRules = DecimalDraftRules(allowsNegative: false, integerDigits: 12, fractionDigits: 4)
+    private var amountRules: DecimalDraftRules {
+        DecimalDraftRules(allowsNegative: draft.accountType == "credit_card", integerDigits: 12, fractionDigits: 4)
+    }
     private static let shareRules = DecimalDraftRules(allowsNegative: false, integerDigits: 3, fractionDigits: 2)
 
     @Environment(\.dismiss) private var dismiss
@@ -89,6 +91,7 @@ struct AccountEditor: View {
     private var isCreating: Bool { record == nil }
     private var nameLabel: String { strings.text(.previewAccountName) }
     private var amountLabel: String {
+        if draft.accountType == "credit_card" { return strings.ledger("entry.cardDebtBasis") }
         if draft.role == "liability" { return strings.account("edit.debt") }
         return strings.account(draft.tracking == "manual_value" ? "edit.value" : "edit.balance")
     }
@@ -268,7 +271,7 @@ struct AccountEditor: View {
 
             if isCreating && draft.tracking != "holdings" {
                 ExactAmountField(title: amountLabel, draft: $draft.amount, currency: draft.currency,
-                                 rules: Self.amountRules,
+                                 rules: amountRules,
                                  displayFractionDigits: draft.currency == "JPY" || draft.currency == "KRW" ? 0 : 2,
                                  showError: false, focus: $amountFocused, strings: strings,
                                  accessibilityID: "account-editor-amount")
@@ -581,7 +584,7 @@ struct AccountEditor: View {
         var initialAmount: String?
         if isCreating && draft.tracking != "holdings" {
             let input = draft.amount.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard case .success(let value) = Self.amountRules.parse(input.isEmpty ? "0" : input, locale: strings.locale) else {
+            guard case .success(let value) = amountRules.parse(input.isEmpty ? "0" : input, locale: strings.locale) else {
                 present(strings.account("edit.amountInvalid"), at: .amount)
                 return
             }

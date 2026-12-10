@@ -30,16 +30,16 @@ func (r *Repository) ListHistoryOriginComponents(ctx context.Context, originID d
 }
 
 func listHistoryOriginComponentsQuery(ctx context.Context, query queryer, originID domain.HistoryOriginID) ([]domain.HistoryOriginComponent, error) {
-	rows, err := query.QueryContext(ctx, `SELECT id, origin_id, component_kind, account_id, holding_id, instrument_id, amount, currency, quantity, unit_cost, created_at FROM history_origin_components WHERE origin_id = ? ORDER BY component_kind ASC, account_id ASC, holding_id ASC, id ASC`, originID.String())
+	rows, err := query.QueryContext(ctx, `SELECT c.id, c.origin_id, c.component_kind, c.account_id, c.holding_id, c.instrument_id, c.amount, c.currency, c.quantity, c.unit_cost, c.created_at, COALESCE(a.account_type, '') FROM history_origin_components c LEFT JOIN accounts a ON a.id = c.account_id AND c.component_kind = 'account_value' WHERE c.origin_id = ? ORDER BY c.component_kind ASC, c.account_id ASC, c.holding_id ASC, c.id ASC`, originID.String())
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	result := make([]domain.HistoryOriginComponent, 0)
 	for rows.Next() {
-		var id, origin, kind, createdAt string
+		var id, origin, kind, createdAt, accountType string
 		var accountID, holdingID, instrumentID, amount, currency, quantity, unitCost sql.NullString
-		if err := rows.Scan(&id, &origin, &kind, &accountID, &holdingID, &instrumentID, &amount, &currency, &quantity, &unitCost, &createdAt); err != nil {
+		if err := rows.Scan(&id, &origin, &kind, &accountID, &holdingID, &instrumentID, &amount, &currency, &quantity, &unitCost, &createdAt, &accountType); err != nil {
 			return nil, err
 		}
 		parsedID, err := domain.ParseHistoryOriginComponentID(id)
@@ -81,7 +81,7 @@ func listHistoryOriginComponentsQuery(ctx context.Context, query queryer, origin
 			if parseErr != nil {
 				return nil, parseErr
 			}
-			parsedAmount, parseErr := domain.ParseMoney(amount.String, parsedCurrency)
+			parsedAmount, parseErr := domain.ParseAccountAmount(amount.String, parsedCurrency, domain.AccountType(accountType))
 			if parseErr != nil {
 				return nil, parseErr
 			}

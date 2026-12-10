@@ -53,6 +53,8 @@ if [[ "$scope" != sidebar-drag && "$scope" != directory && "$scope" != settings 
             "-only-testing:$ledger_suite/testLegacyCardReconciliationUsesArchivedAccountContextAndSignedAmounts"
             "-only-testing:$ledger_suite/testLiabilityValueUpdateDistinguishesDecreaseOverpaymentAndZero"
             "-only-testing:$ledger_suite/testDirectLiabilityChangeShowsDebtDirectionAndExactSign"
+            "-only-testing:$ledger_suite/testCardOverpaymentPaymentAndReturnUseSignedBalancesAndDistinctActions"
+            "-only-testing:$ledger_suite/testCardOverpaymentFundingErrorsUseDistinctMessagesAndFields"
             "-only-testing:$ledger_suite/testDebtDrawNamesLoanAndReceivingAccountByRole"
             "-only-testing:$ledger_suite/testDebtPaymentNamesBothAccountsAndKeepsExactFee"
             "-only-testing:$ledger_suite/testQuantityAdjustmentDetailKeepsTheStoredTransferKind"

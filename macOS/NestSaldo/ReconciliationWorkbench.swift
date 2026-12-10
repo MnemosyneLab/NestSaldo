@@ -833,7 +833,8 @@ struct ReconciliationWorkbench: View {
                             textField("reference", $reference)
                             if item.canAdjust {
                                 textField(referenceValueKey(item), $referenceAmount, identifier: "referenceAmount")
-                                    .help(isLiabilityBalance(item) ? strings.reconciliation("owedReferenceHelp") : "")
+                                    .help(isCardBalance(item) ? strings.reconciliation("cardDebtHelp") :
+                                          isLiabilityBalance(item) ? strings.reconciliation("owedReferenceHelp") : "")
                             }
                         }
                     }
@@ -843,8 +844,10 @@ struct ReconciliationWorkbench: View {
                         LabeledContent(strings.reconciliation(ledgerValueKey(item)), value: display(item.value, item: item))
                             .monospacedDigit()
                         let target = item.kind == "holding" ? "targetQuantity" : "targetBalance"
-                        textField(isLiabilityBalance(item) ? "targetOwed" : target, $balance, identifier: target)
-                            .help(isLiabilityBalance(item) ? strings.reconciliation("owedTargetHelp") : "")
+                        let targetLabel = isCardBalance(item) ? "targetCardDebt" : isLiabilityBalance(item) ? "targetOwed" : target
+                        textField(targetLabel, $balance, identifier: target)
+                            .help(isCardBalance(item) ? strings.reconciliation("cardDebtHelp") :
+                                  isLiabilityBalance(item) ? strings.reconciliation("owedTargetHelp") : "")
                         if item.kind == "holding" { textField("targetTotalCost", $cost, identifier: "cost") }
                     }
                 }
@@ -1073,7 +1076,12 @@ struct ReconciliationWorkbench: View {
         liability && item.kind == "balance"
     }
 
+    private func isCardBalance(_ item: ReconciliationItem) -> Bool {
+        item.kind == "balance" && choice?.accountType == "credit_card"
+    }
+
     private func ledgerValueKey(_ item: ReconciliationItem) -> String {
+        if isCardBalance(item) { return "ledgerCardDebt" }
         if isLiabilityBalance(item) { return "ledgerOwed" }
         switch item.kind {
         case "holding": return "quantity"
@@ -1083,7 +1091,8 @@ struct ReconciliationWorkbench: View {
     }
 
     private func referenceValueKey(_ item: ReconciliationItem) -> String {
-        isLiabilityBalance(item) ? "referenceOwed" : "referenceAmount"
+        if isCardBalance(item) { return "referenceCardDebt" }
+        return isLiabilityBalance(item) ? "referenceOwed" : "referenceAmount"
     }
 
     private func display(_ raw: String?, item: ReconciliationItem) -> String {
@@ -1232,7 +1241,7 @@ struct ReconciliationWorkbench: View {
             let quantity = item.kind == "holding"
             let link = ReconciliationAdjustment.Link(sessionId: session.id, accountId: checked.accountId, itemId: id,
                                                       expectedRevision: session.revision, financialRevision: checked.financialRevision)
-            let codec = AccountService.decimalCodec(maximum: quantity ? 8 : 4, strings: strings)
+            let codec = AccountService.decimalCodec(maximum: quantity ? 8 : 4, signed: isCardBalance(item), strings: strings)
             guard case .success(let amount) = codec.parse(balance) else {
                 issue = strings.account("tools.error.amount")
                 return

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
@@ -110,11 +111,20 @@ func saveDailyValuationSnapshotTx(ctx context.Context, tx *sql.Tx, snapshot doma
 		if item.ID == "" {
 			item.ID = domain.NewDailyValuationSnapshotItemID()
 		}
-		if err := item.ValidateNativeAmount(); err != nil {
+		var accountType domain.AccountType
+		if strings.HasPrefix(item.NativeAmount, "-") || strings.HasPrefix(item.BaseAmountExact, "-") || item.BaseAmount != nil && item.BaseAmount.Amount().IsNegative() {
+			if err := tx.QueryRowContext(ctx, `SELECT account_type FROM accounts WHERE id = ? AND household_id = ?`, item.AccountID.String(), snapshot.HouseholdID.String()).Scan(&accountType); err != nil {
+				return false, err
+			}
+		}
+		if err := item.ValidateNativeAccountAmount(accountType); err != nil {
 			return false, err
 		}
-		if err := item.ValidateBaseAmountExact(); err != nil {
+		if err := item.ValidateBaseAccountAmount(accountType); err != nil {
 			return false, err
+		}
+		if item.BaseAmount != nil && item.BaseAmount.Amount().IsNegative() && accountType != domain.TypeCreditCard {
+			return false, storedIntegrity("baseAmount", "only credit card debt may be negative")
 		}
 		if err := validateSnapshotItemProvenance(ctx, tx, snapshot.HouseholdID, item); err != nil {
 			return false, err
@@ -416,16 +426,16 @@ func attachDailyValuationSnapshotItemsForAccount(ctx context.Context, query quer
 		accountClause = " AND i.account_id = ?"
 		args = append(args, accountID.String())
 	}
-	rows, err := query.QueryContext(ctx, `SELECT i.snapshot_id, i.id, i.account_id, i.holding_id, i.instrument_id, i.native_amount, i.native_currency, i.base_amount, i.base_currency, i.quote_id, i.fx_quote_id, i.state_observation_id, i.preference_observation_id, i.complete, i.missing_reason, i.fx_preference_observation_id, a.tracking_mode FROM daily_valuation_snapshot_items i JOIN accounts a ON a.id = i.account_id WHERE i.snapshot_id IN (`+clause+`)`+accountClause+` ORDER BY i.snapshot_id, i.account_id, i.id`, args...)
+	rows, err := query.QueryContext(ctx, `SELECT i.snapshot_id, i.id, i.account_id, i.holding_id, i.instrument_id, i.native_amount, i.native_currency, i.base_amount, i.base_currency, i.quote_id, i.fx_quote_id, i.state_observation_id, i.preference_observation_id, i.complete, i.missing_reason, i.fx_preference_observation_id, a.tracking_mode, a.account_type FROM daily_valuation_snapshot_items i JOIN accounts a ON a.id = i.account_id WHERE i.snapshot_id IN (`+clause+`)`+accountClause+` ORDER BY i.snapshot_id, i.account_id, i.id`, args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var snapshotID, id, accountID, trackingMode string
+		var snapshotID, id, accountID, trackingMode, accountType string
 		var holdingID, instrumentID, nativeAmount, nativeCurrency, baseAmount, rowBaseCurrency, quoteID, fxQuoteID, stateObservationID, preferenceObservationID, missingReason, fxPreferenceObservationID sql.NullString
 		var complete int
-		if err := rows.Scan(&snapshotID, &id, &accountID, &holdingID, &instrumentID, &nativeAmount, &nativeCurrency, &baseAmount, &rowBaseCurrency, &quoteID, &fxQuoteID, &stateObservationID, &preferenceObservationID, &complete, &missingReason, &fxPreferenceObservationID, &trackingMode); err != nil {
+		if err := rows.Scan(&snapshotID, &id, &accountID, &holdingID, &instrumentID, &nativeAmount, &nativeCurrency, &baseAmount, &rowBaseCurrency, &quoteID, &fxQuoteID, &stateObservationID, &preferenceObservationID, &complete, &missingReason, &fxPreferenceObservationID, &trackingMode, &accountType); err != nil {
 			return err
 		}
 		index, ok := indexByID[snapshotID]
@@ -436,7 +446,7 @@ func attachDailyValuationSnapshotItemsForAccount(ctx context.Context, query quer
 		if err != nil {
 			return err
 		}
-		item, err := scanDailyValuationSnapshotItem(id, parsedSnapshot, accountID, holdingID, instrumentID, nativeAmount, nativeCurrency, baseAmount, rowBaseCurrency, quoteID, fxQuoteID, stateObservationID, preferenceObservationID, complete, missingReason, fxPreferenceObservationID, trackingMode, currencies[snapshotID])
+		item, err := scanDailyValuationSnapshotItem(id, parsedSnapshot, accountID, holdingID, instrumentID, nativeAmount, nativeCurrency, baseAmount, rowBaseCurrency, quoteID, fxQuoteID, stateObservationID, preferenceObservationID, complete, missingReason, fxPreferenceObservationID, trackingMode, domain.AccountType(accountType), currencies[snapshotID])
 		if err != nil {
 			return err
 		}
@@ -445,7 +455,7 @@ func attachDailyValuationSnapshotItemsForAccount(ctx context.Context, query quer
 	return rows.Err()
 }
 
-func scanDailyValuationSnapshotItem(id string, snapshotID domain.DailyValuationSnapshotID, accountID string, holdingID, instrumentID, nativeAmount, nativeCurrency, baseAmount, rowBaseCurrency, quoteID, fxQuoteID, stateObservationID, preferenceObservationID sql.NullString, complete int, missingReason, fxPreferenceObservationID sql.NullString, trackingMode string, baseCurrency domain.CurrencyCode) (domain.DailyValuationSnapshotItem, error) {
+func scanDailyValuationSnapshotItem(id string, snapshotID domain.DailyValuationSnapshotID, accountID string, holdingID, instrumentID, nativeAmount, nativeCurrency, baseAmount, rowBaseCurrency, quoteID, fxQuoteID, stateObservationID, preferenceObservationID sql.NullString, complete int, missingReason, fxPreferenceObservationID sql.NullString, trackingMode string, accountType domain.AccountType, baseCurrency domain.CurrencyCode) (domain.DailyValuationSnapshotItem, error) {
 	parsedID, err := domain.ParseDailyValuationSnapshotItemID(id)
 	if err != nil {
 		return domain.DailyValuationSnapshotItem{}, err
@@ -478,7 +488,7 @@ func scanDailyValuationSnapshotItem(id string, snapshotID domain.DailyValuationS
 	}
 	if nativeAmount.Valid && nativeAmount.String != "" {
 		item.NativeAmount = nativeAmount.String
-		if parseErr := item.ValidateNativeAmount(); parseErr != nil {
+		if parseErr := item.ValidateNativeAccountAmount(accountType); parseErr != nil {
 			return domain.DailyValuationSnapshotItem{}, parseErr
 		}
 	}
@@ -490,7 +500,7 @@ func scanDailyValuationSnapshotItem(id string, snapshotID domain.DailyValuationS
 				return domain.DailyValuationSnapshotItem{}, err
 			}
 		}
-		exact, parseErr := domain.ParseBaseAmountExact(baseAmount.String)
+		exact, parseErr := domain.ParseAccountBaseAmount(baseAmount.String, accountType)
 		if parseErr != nil {
 			return domain.DailyValuationSnapshotItem{}, parseErr
 		}
@@ -499,7 +509,7 @@ func scanDailyValuationSnapshotItem(id string, snapshotID domain.DailyValuationS
 		if parsedErr != nil {
 			return domain.DailyValuationSnapshotItem{}, &domain.Error{Code: domain.ErrIntegrity, Message: "stored snapshot base amount is invalid"}
 		}
-		rounded, roundErr := domain.NewMoney(parsed, currency)
+		rounded, roundErr := domain.NewAccountAmount(parsed, currency, accountType)
 		if roundErr != nil {
 			return domain.DailyValuationSnapshotItem{}, roundErr
 		}

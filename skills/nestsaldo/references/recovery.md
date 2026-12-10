@@ -155,6 +155,9 @@ Schema failures include a safe `field` path (for example `commands[0].reason`),
 without changing the user's intent; do not repeat unchanged rejected input.
 The reported field contains no submitted value. Business failures such as
 `insufficient_balance` require current evidence, not invented amounts.
+`card_overpayment_exceeded` identifies a return above the card’s available
+overpayment and points to the command’s `principal`. Recheck the card and
+the actual returned amount.
 
 Schema `expected` can also describe bounds or types. Nested policy fields
 and conditional requirements are reported without echoing submitted values.

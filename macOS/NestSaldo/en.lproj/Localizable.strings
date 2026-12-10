@@ -1107,6 +1107,7 @@
 "catalog.ledger.entry.reviewInterestFee" = "Interest or fee";
 "catalog.ledger.entry.targetCashBalance" = "Target cash balance";
 "catalog.ledger.entry.insufficientFunds" = "The selected account does not have enough funds.";
+"catalog.ledger.entry.cardOverpaymentExceeded" = "The return amount exceeds the available overpayment.";
 
 "catalog.investment.missingCount" = "Missing valuations: %@";
 "catalog.investment.other" = "Other";
@@ -2356,3 +2357,18 @@
 "catalog.assetChanges.structure.includeCash" = "Include cash in allocation";
 "catalog.account.composition.other" = "Other (grouped)";
 "catalog.account.composition.otherHint" = "The chart shows the seven largest slices separately. The data table lists every item in this view.";
+"catalog.ledger.action.card_overpayment_return" = "Return Card Overpayment";
+"catalog.ledger.action.card_payment" = "Credit Card Payment";
+"catalog.ledger.entry.cardPaymentAmount" = "Payment amount";
+"catalog.ledger.entry.cardDebtBasis" = "Card debt (negative for an overpayment)";
+"catalog.ledger.card.paidOff" = "Debt paid off";
+"catalog.ledger.card.owed" = "Amount owed";
+"catalog.ledger.card.settled" = "Settled";
+"catalog.ledger.card.overpayment" = "Overpayment";
+"catalog.ledger.sentence.returnedCardOverpayment" = "Returned %@ of overpayment from %@ to %@";
+"catalog.ledger.sentence.paidCard" = "Paid %@ from %@ to card %@";
+"catalog.account.reconcile.ledgerCardDebt" = "Ledger card debt";
+"catalog.account.reconcile.referenceCardDebt" = "Statement card debt (optional)";
+"catalog.account.reconcile.targetCardDebt" = "Target card debt";
+"catalog.account.reconcile.cardDebtHelp" = "Use positive for debt, zero for settled, and negative for an overpayment.";
+"catalog.ledger.sentence.reversalCardBalance" = "Changed card balance for %@ by %@";

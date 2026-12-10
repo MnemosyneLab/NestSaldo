@@ -54,7 +54,7 @@ func TestWorkflowStructuralDependencies(t *testing.T) {
 // Independently enumerate the MCP boundary's supported commands. DTO variants
 // used by the GUI must not become advertised MCP capabilities accidentally.
 func TestPreviewBatchSchemaMatchesHandlerAllowlist(t *testing.T) {
-	expected := map[string]bool{"position_import": true, "money_added": true, "money_removed": true, "cash_dividend": true, "cash_transfer": true, "fx_conversion": true, "position_transfer": true, "trade": true, "debt_draw": true, "debt_payment": true}
+	expected := map[string]bool{"position_import": true, "money_added": true, "money_removed": true, "cash_dividend": true, "cash_transfer": true, "fx_conversion": true, "position_transfer": true, "trade": true, "debt_draw": true, "debt_payment": true, "card_overpayment_return": true}
 	schema := workflowSchema[BatchChangeInput]("preview_batch")
 	resolved, err := schema.Resolve(nil)
 	if err != nil {

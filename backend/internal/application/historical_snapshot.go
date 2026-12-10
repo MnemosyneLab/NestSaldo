@@ -124,7 +124,7 @@ func (s *Service) valueHistoricalSnapshot(ctx context.Context, origin *domain.Hi
 		for _, component := range account.Components {
 			componentMissing := missingForComponent(component, account.MissingInputs)
 			item := domain.DailyValuationSnapshotItem{ID: domain.NewDailyValuationSnapshotItemID(), AccountID: account.Account.ID, HoldingID: component.HoldingID, NativeAmount: component.NativeAmount, NativeCurrency: component.NativeCurrency, Complete: component.Available && len(componentMissing) == 0, InstrumentID: component.InstrumentID, StateObservationID: component.StateObservationID, PreferenceObservationID: component.PreferenceObservationID, FXPreferenceObservationID: component.FXPreferenceObservationID}
-			if err := item.ValidateNativeAmount(); err != nil {
+			if err := item.ValidateNativeAccountAmount(account.Account.AccountType); err != nil {
 				return domain.DailyValuationSnapshot{}, err
 			}
 			if component.PriceEvidence != nil && component.PriceEvidence.ObservationID != "" {
@@ -136,28 +136,26 @@ func (s *Service) valueHistoricalSnapshot(ctx context.Context, origin *domain.Hi
 				item.FXQuoteID = &fxQuoteID
 			}
 			if component.BaseAmountExact != "" {
-				exact, parseErr := domain.ParseBaseAmountExact(component.BaseAmountExact)
+				exact, parseErr := domain.ParseAccountBaseAmount(component.BaseAmountExact, account.Account.AccountType)
 				if parseErr != nil {
 					return domain.DailyValuationSnapshot{}, parseErr
 				}
 				item.BaseAmountExact = exact
-				if err := item.ValidateBaseAmountExact(); err != nil {
-					return domain.DailyValuationSnapshot{}, err
-				}
 				amount, amountErr := decimal.NewFromString(exact)
 				if amountErr != nil {
 					return domain.DailyValuationSnapshot{}, &domain.Error{Code: domain.ErrIntegrity, Message: "historical base amount is invalid"}
 				}
-				rounded, roundErr := domain.NewMoney(amount, baseCurrency)
+				rounded, roundErr := domain.NewAccountAmount(amount, baseCurrency, account.Account.AccountType)
 				if roundErr != nil {
 					return domain.DailyValuationSnapshot{}, roundErr
 				}
 				item.BaseAmount = &rounded
 				if component.Available {
-					if account.Account.IsLiability() {
-						liabilities = liabilities.Add(amount)
+					projection := account.Account.ProjectBalance(amount)
+					if projection.Role.IsLiability() {
+						liabilities = liabilities.Add(projection.Magnitude)
 					} else {
-						assets = assets.Add(amount)
+						assets = assets.Add(projection.Magnitude)
 					}
 				}
 			}

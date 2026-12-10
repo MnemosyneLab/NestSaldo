@@ -235,7 +235,7 @@ func (s *Service) PreviewAdjustment(ctx context.Context, in AdjustmentRequest) (
 		if e != nil {
 			return AdjustmentPreview{}, apierror.Wrap(e)
 		}
-		m, e := domain.ParseMoney(in.Balance, currency)
+		m, e := domain.ParseBalanceTarget(in.Balance, currency)
 		if e != nil {
 			return AdjustmentPreview{}, apierror.Wrap(e)
 		}

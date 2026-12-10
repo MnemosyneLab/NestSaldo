@@ -30,8 +30,9 @@ final class WealthHistoryNavigation: ObservableObject {
         let role, key: String
 
         func matches(_ row: WealthHistoryRow) -> Bool {
-            row.role == role && [row.left, row.right].compactMap { $0 }.contains {
-                (dimension == .byClass ? $0.assetClass : $0.currency) == key
+            [row.left, row.right].compactMap { $0 }.contains {
+                ($0.valuationRole ?? row.role) == role &&
+                    (dimension == .byClass ? $0.assetClass : $0.currency) == key
             }
         }
     }
@@ -665,21 +666,13 @@ struct WealthHistoryScreen: View {
     }
 
     private func contributionArtwork(_ key: String) -> EntityIcon.Artwork {
-        let symbol: String = switch key {
-        case "income": "arrow.down.left.circle"
-        case "external_flow": "arrow.left.arrow.right.circle"
-        case "spending": "cart"
-        case "dividend_interest": "percent"
-        case "price_change": "chart.line.uptrend.xyaxis"
-        case "fx_impact": "dollarsign.arrow.circlepath"
-        case "fx_conversion_spread": "arrow.triangle.2.circlepath"
-        case "fee": "receipt"
-        case "liability_impact": "creditcard"
-        case "adjustment": "slider.horizontal.3"
-        case "residual": "ellipsis.circle"
-        default: "circle.grid.2x2"
+        switch key {
+        case "income", "external_flow", "spending", "dividend_interest", "price_change",
+             "fx_impact", "fx_conversion_spread", "fee", "liability_impact", "adjustment", "residual":
+            return .catalogArtwork("HistoryContribution-" + key)
+        default:
+            return .catalogArtwork("HistoryContribution-other")
         }
-        return .symbol(symbol)
     }
 
     private func composition(_ result: WealthHistoryOverview) -> some View {

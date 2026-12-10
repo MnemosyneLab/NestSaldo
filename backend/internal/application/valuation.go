@@ -386,7 +386,7 @@ func (v *ValuationService) valueAccount(snapshot domain.PortfolioSnapshot, recor
 		missing := domain.MissingInputView{Kind: domain.MissingAccountValue, AccountID: record.Account.ID, QuoteCurrency: record.Account.DefaultCurrency}
 		add(domain.ValuationComponent{AccountID: record.Account.ID, NativeCurrency: record.Account.DefaultCurrency, Available: false}, []domain.MissingInputView{missing})
 	} else {
-		component, missing, err := v.valueNative(snapshot, record.Account.ID, nil, record.LatestValue.Amount.Amount(), record.LatestValue.Amount.Currency(), nil)
+		component, missing, err := v.valueNative(snapshot, record.Account.ID, nil, record.LatestValue.Amount.Amount(), record.LatestValue.Amount.Currency(), nil, record.Account.AccountType)
 		if err != nil {
 			return valuedAccount{}, err
 		}
@@ -396,7 +396,7 @@ func (v *ValuationService) valueAccount(snapshot domain.PortfolioSnapshot, recor
 	sortMissing(model.MissingInputs)
 	model.MissingInputs = deduplicateMissing(model.MissingInputs)
 	if hasBase {
-		view, err := moneyView(baseTotal, snapshot.Household.BaseCurrency)
+		view, err := accountMoneyView(baseTotal, snapshot.Household.BaseCurrency, record.Account.AccountType)
 		if err != nil {
 			return valuedAccount{}, err
 		}
@@ -488,7 +488,7 @@ func (v *ValuationService) valueHolding(snapshot domain.PortfolioSnapshot, accou
 		}
 		return component, missing, nil
 	}
-	component, missing, err := v.valueNative(snapshot, accountID, &holding.InstrumentID, native, instrument.QuoteCurrency, &evidence)
+	component, missing, err := v.valueNative(snapshot, accountID, &holding.InstrumentID, native, instrument.QuoteCurrency, &evidence, "")
 	if err != nil {
 		return domain.ValuationComponent{}, nil, err
 	}
@@ -515,11 +515,11 @@ func instrumentIdentity(instrument domain.Instrument) (string, string) {
 }
 
 func (v *ValuationService) valueCash(snapshot domain.PortfolioSnapshot, accountID domain.AccountID, cash domain.AccountCashValue) (domain.ValuationComponent, []domain.MissingInputView, error) {
-	return v.valueNative(snapshot, accountID, nil, cash.Amount.Amount(), cash.Amount.Currency(), nil)
+	return v.valueNative(snapshot, accountID, nil, cash.Amount.Amount(), cash.Amount.Currency(), nil, "")
 }
 
-func (v *ValuationService) valueNative(snapshot domain.PortfolioSnapshot, accountID domain.AccountID, instrumentID *domain.InstrumentID, native decimal.Decimal, currency domain.CurrencyCode, priceEvidence *domain.QuoteEvidenceView) (domain.ValuationComponent, []domain.MissingInputView, error) {
-	nativeAmount, err := domain.ParseNativeAmount(native.String())
+func (v *ValuationService) valueNative(snapshot domain.PortfolioSnapshot, accountID domain.AccountID, instrumentID *domain.InstrumentID, native decimal.Decimal, currency domain.CurrencyCode, priceEvidence *domain.QuoteEvidenceView, accountType domain.AccountType) (domain.ValuationComponent, []domain.MissingInputView, error) {
+	nativeAmount, err := domain.ParseAccountNativeAmount(native.String(), accountType)
 	if err != nil {
 		return domain.ValuationComponent{}, nil, err
 	}
@@ -542,7 +542,7 @@ func (v *ValuationService) valueNative(snapshot domain.PortfolioSnapshot, accoun
 	}
 	component.FXEvidence = fxEvidence
 	component.BaseAmountExact = base.String()
-	view, err := moneyView(base, snapshot.Household.BaseCurrency)
+	view, err := accountMoneyView(base, snapshot.Household.BaseCurrency, accountType)
 	if err != nil {
 		return domain.ValuationComponent{}, nil, err
 	}
@@ -1230,7 +1230,11 @@ func latestCashValues(values []domain.AccountCashValue) []domain.AccountCashValu
 }
 
 func moneyView(value decimal.Decimal, currency domain.CurrencyCode) (domain.MoneyView, error) {
-	money, err := domain.NewMoney(value, currency)
+	return accountMoneyView(value, currency, "")
+}
+
+func accountMoneyView(value decimal.Decimal, currency domain.CurrencyCode, accountType domain.AccountType) (domain.MoneyView, error) {
+	money, err := domain.NewAccountAmount(value, currency, accountType)
 	if err != nil {
 		return domain.MoneyView{}, err
 	}

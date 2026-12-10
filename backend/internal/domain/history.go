@@ -212,11 +212,12 @@ type DailyValuationSnapshot struct {
 }
 
 type DailyValuationSnapshotItem struct {
-	ID                        DailyValuationSnapshotItemID
-	SnapshotID                DailyValuationSnapshotID
-	AccountID                 AccountID
-	HoldingID                 *HoldingID
-	InstrumentID              *InstrumentID
+	ID           DailyValuationSnapshotItemID
+	SnapshotID   DailyValuationSnapshotID
+	AccountID    AccountID
+	HoldingID    *HoldingID
+	InstrumentID *InstrumentID
+	// NativeAmount and BaseAmountExact retain the account storage basis.
 	NativeAmount              string
 	NativeCurrency            CurrencyCode
 	BaseAmount                *Money
@@ -234,20 +235,28 @@ type DailyValuationSnapshotItem struct {
 // ValidateNativeAmount applies the storage contract for the unrounded value
 // captured before BaseAmount is reduced to Money precision.
 func (item DailyValuationSnapshotItem) ValidateNativeAmount() error {
+	return item.ValidateNativeAccountAmount("")
+}
+
+func (item DailyValuationSnapshotItem) ValidateNativeAccountAmount(accountType AccountType) error {
 	if item.NativeAmount == "" {
 		return nil
 	}
-	_, err := ParseNativeAmount(item.NativeAmount)
+	_, err := ParseAccountNativeAmount(item.NativeAmount, accountType)
 	return err
 }
 
 // ValidateBaseAmountExact applies the storage contract for the canonical
 // unrounded base amount persisted in snapshot-item base_amount TEXT.
 func (item DailyValuationSnapshotItem) ValidateBaseAmountExact() error {
+	return item.ValidateBaseAccountAmount("")
+}
+
+func (item DailyValuationSnapshotItem) ValidateBaseAccountAmount(accountType AccountType) error {
 	if item.BaseAmountExact == "" {
 		return nil
 	}
-	_, err := ParseBaseAmountExact(item.BaseAmountExact)
+	_, err := ParseAccountBaseAmount(item.BaseAmountExact, accountType)
 	return err
 }
 

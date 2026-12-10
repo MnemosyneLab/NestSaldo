@@ -49,13 +49,7 @@ func TestLiabilityPurchaseRefundAndRepaymentPersistence(t *testing.T) {
 	if state.Accounts[debt].Current.CanonicalAmount() != "400" || state.Accounts[bank].Current.CanonicalAmount() != "900" {
 		t.Fatalf("wrong balances: %+v", state.Accounts)
 	}
-	tooMuch := mustMoney(t, "401", "CNY")
-	if _, err = s.RecordChange(ctx, domain.MoneyRemovedInput{HouseholdID: household, AccountID: debt, Amount: tooMuch, Reason: domain.ReasonCardRefund, EffectiveAt: s.clock()}); err == nil {
-		t.Fatal("refund exceeded debt")
-	}
-	if _, err = s.RecordChange(ctx, domain.DebtPaymentInput{HouseholdID: household, DebtAccountID: debt, CashAccountID: bank, Principal: tooMuch, EffectiveAt: s.clock()}); err == nil {
-		t.Fatal("repayment exceeded debt")
-	}
+
 }
 
 func TestLiabilityPurchaseAndRefundAttribution(t *testing.T) {

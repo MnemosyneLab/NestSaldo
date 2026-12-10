@@ -150,7 +150,9 @@ enum BridgeClient {
         if status == NESTSALDO_OK { return }
         if status == NESTSALDO_ERROR, let bytes = response.data, response.length > 0,
            let error = try? JSONDecoder().decode(WireError.self, from: Data(bytes: bytes, count: response.length)) {
-            if let field = error.field, ["validation", "conflict", "not_found", "invalid_change_time"].contains(error.code) {
+            let fieldCodes = ["validation", "conflict", "not_found", "invalid_change_time",
+                              "insufficient_balance", "card_overpayment_exceeded"]
+            if let field = error.field, fieldCodes.contains(error.code) {
                 throw LedgerFieldFailure(code: error.code, field: field, maxLength: error.maxLength)
             }
             throw LedgerFailure.backend(error.code)

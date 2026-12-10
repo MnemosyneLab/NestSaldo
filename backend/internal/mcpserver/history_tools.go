@@ -96,7 +96,7 @@ func (s *Service) historyTools(server *toolSet) {
 			return historyService.ListActivityPage(ctx, query)
 		})
 	})
-	readTool(server, "get_activity", "Read one recorded activity by UUID, including its effects, trade or dividend details, and correction links. IDs come from list_activities.", func(ctx context.Context, in IDInput) (any, error) {
+	readTool(server, "get_activity", "Read recorded effects, resulting values and correction links by ID. Liability endpoints use debt basis; negative card debt is an overpayment. A card overpayment return is debt_draw with an internal_transfer debt leg.", func(ctx context.Context, in IDInput) (any, error) {
 		return historyService.Activity(ctx, in.ID)
 	})
 	analysisTool(server, "analyze_period", "Income, expenses, asset changes and investment returns for an inclusive YYYY-MM-DD range in the household history timezone; the range must end before the current local day. Missing prices or FX can leave results partial or unavailable: keep available, status, missingReason and nullable amounts and rates, and never read null as zero. Own-account transfers and purchase principal are not income or expenses. Returns a summary plus sections (income, expenses, assetChange, investmentReturns); continue with get_read_page. Open one frozen return day with get_read_item section=returnDays and id=YYYY-MM-DD, or one asset-change bucket with section=assetDrivers and the bucket key. Those details stay with this capture and are omitted from its stored body. May refresh derived snapshots.", func(ctx context.Context, in AnalyzePeriodInput) (any, error) {

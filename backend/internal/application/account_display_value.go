@@ -58,7 +58,7 @@ func (v *ValuationService) projectAccountDisplayValue(snapshot domain.PortfolioS
 	// An empty holdings account is known zero; an unknown component is not.
 	if result.ValuedCount > 0 || result.Complete {
 		result.TotalExact = total.String()
-		value, err := moneyView(total, result.Currency)
+		value, err := accountMoneyView(total, result.Currency, account.Account.AccountType)
 		if err != nil {
 			return result, err
 		}
