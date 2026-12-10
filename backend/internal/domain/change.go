@@ -1559,6 +1559,9 @@ func buildValueUpdateWithZero(state ChangeState, input ValueUpdateInput, allowZe
 	if account.Mode == TrackingHoldings || input.NewValue.Currency() != account.Currency {
 		return ChangePreview{}, changeError(ErrInvalidChange, "newValue", "value update requires a matching non-Holdings Account")
 	}
+	if input.NewValue.Amount().IsNegative() && account.AccountType != TypeCreditCard {
+		return ChangePreview{}, changeError(ErrValidation, "newValue", "only credit card debt may be negative")
+	}
 	if input.Reason == "" {
 		input.Reason = ReasonReconciliation
 	}

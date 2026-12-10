@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -465,6 +466,21 @@ func TestCardPurchaseAndRefundKeepEconomicClassificationAcrossZero(t *testing.T)
 	}
 	if _, err = PreviewChange(state, MoneyRemovedInput{HouseholdID: state.HouseholdID, AccountID: debt, Amount: amount, Reason: ReasonCardPurchase}); err == nil {
 		t.Fatal("purchase reduced debt")
+	}
+	negativeTarget, err := ParseBalanceTarget("-50", "CNY")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview, err = PreviewChange(state, ValueUpdateInput{HouseholdID: state.HouseholdID, AccountID: debt, NewValue: negativeTarget}); err != nil || preview.Resulting[0].Amount != "-50" {
+		t.Fatalf("negative credit card value update: %+v, %v", preview, err)
+	}
+	loan := NewAccountID()
+	state.Accounts[loan] = ChangeAccountState{ID: loan, Name: "Synthetic loan", AccountType: TypeLoan, Currency: "CNY", Mode: TrackingBalance, Liability: true, Current: amount}
+	for _, id := range []AccountID{asset, loan} {
+		var domainErr *Error
+		if _, err = PreviewChange(state, ValueUpdateInput{HouseholdID: state.HouseholdID, AccountID: id, NewValue: negativeTarget}); !errors.As(err, &domainErr) || domainErr.Code != ErrValidation || domainErr.Field != "newValue" {
+			t.Fatalf("negative value update on %s: got %v, want validation at newValue", id, err)
+		}
 	}
 }
 
