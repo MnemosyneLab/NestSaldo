@@ -12,6 +12,7 @@ struct LedgerClockDialEditor: View {
 
     @Namespace private var headingSpace
     @State private var draft: LedgerClockDialDraft
+    @State private var transitionDirection = 1
     @State private var headingFrames: [LedgerClockPart: CGRect] = [:]
     @State private var hoveredPart: LedgerClockPart?
     @FocusState private var dialFocused: Bool
@@ -34,6 +35,10 @@ struct LedgerClockDialEditor: View {
     }
 
     private var isTwelveHour: Bool { draft.usesTwelveHourClock }
+
+    private var modeAnimation: Animation? {
+        reduceMotion ? nil : .spring(duration: 0.36, bounce: 0.14)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -79,9 +84,9 @@ struct LedgerClockDialEditor: View {
                     }
                 }
             }
-            LedgerClockDial(draft: $draft, strings: strings, label: modeLabel(draft.mode),
-                            accessibilityID: accessibilityID + "-face", focus: $dialFocused,
-                            focusOnAppear: focusOnAppear)
+            LedgerClockDial(draft: $draft, transitionDirection: $transitionDirection, strings: strings,
+                            label: modeLabel(draft.mode), accessibilityID: accessibilityID + "-face",
+                            focus: $dialFocused, focusOnAppear: focusOnAppear)
                 .frame(width: 236, height: 236)
                 .frame(maxWidth: .infinity)
             Divider()
@@ -118,9 +123,11 @@ struct LedgerClockDialEditor: View {
         let glassOnSelected = (hoveredPart ?? draft.mode) == draft.mode
         let space = headingSpace
         return Button {
-            draft.mode = part
+            selectMode(part)
         } label: {
             Text(number)
+                .contentTransition(reduceMotion ? .identity : .numericText(value: Double(value)))
+                .animation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.14), value: value)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .contentShape(Capsule())
@@ -141,6 +148,14 @@ struct LedgerClockDialEditor: View {
         .accessibilityValue(number)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(accessibilityID + "-mode-" + part.rawValue)
+    }
+
+    private func selectMode(_ target: LedgerClockPart) {
+        guard draft.mode != target else { return }
+        transitionDirection = LedgerClockDial.partOrder(target) >= LedgerClockDial.partOrder(draft.mode) ? 1 : -1
+        withAnimation(modeAnimation) {
+            draft.mode = target
+        }
     }
 
     @ViewBuilder
@@ -190,6 +205,7 @@ struct LedgerClockDialEditor: View {
 
 private struct LedgerClockDial: View {
     @Binding var draft: LedgerClockDialDraft
+    @Binding var transitionDirection: Int
     let strings: AppLocalization
     let label: String
     let accessibilityID: String
@@ -201,9 +217,116 @@ private struct LedgerClockDial: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState private var pointerValue: Int?
     @State private var hoveredValue: Int?
+    @State private var handAngle: Double
+    @State private var handRadius: CGFloat
+    @State private var handRingDiameter: CGFloat
+    @State private var handLineWidth: CGFloat
+    @State private var handHaloOpacity: Double
+
+    init(draft: Binding<LedgerClockDialDraft>, transitionDirection: Binding<Int>, strings: AppLocalization,
+         label: String, accessibilityID: String, focus: FocusState<Bool>.Binding, focusOnAppear: Bool) {
+        self._draft = draft
+        self._transitionDirection = transitionDirection
+        self.strings = strings
+        self.label = label
+        self.accessibilityID = accessibilityID
+        self.focus = focus
+        self.focusOnAppear = focusOnAppear
+        let initial = Self.pose(for: draft.wrappedValue.selection, mode: draft.wrappedValue.mode,
+                                usesTwelveHourClock: draft.wrappedValue.usesTwelveHourClock)
+        self._handAngle = State(initialValue: initial.angle)
+        self._handRadius = State(initialValue: initial.normalizedRadius)
+        self._handRingDiameter = State(initialValue: initial.ringDiameter)
+        self._handLineWidth = State(initialValue: initial.lineWidth)
+        self._handHaloOpacity = State(initialValue: initial.haloOpacity)
+    }
+
+    private struct HandPose {
+        let angle: Double
+        let normalizedRadius: CGFloat
+        let ringDiameter: CGFloat
+        let lineWidth: CGFloat
+        let haloOpacity: Double
+    }
+
+    private struct HandTarget: Equatable {
+        let mode: LedgerClockPart
+        let value: Int
+        let dragging: Bool
+    }
+
+    static func partOrder(_ part: LedgerClockPart) -> Int {
+        switch part {
+        case .hour: 0
+        case .minute: 1
+        case .second: 2
+        }
+    }
+
+    private static func pose(for value: Int, mode: LedgerClockPart, usesTwelveHourClock: Bool) -> HandPose {
+        let scale = LedgerClockDialScale(mode: mode, usesTwelveHourClock: usesTwelveHourClock)
+        let unit = scale.point(for: value)
+        let selectsUnlabeledTick = mode != .hour && value % 5 != 0
+        let dx = unit.x - 0.5
+        let dy = unit.y - 0.5
+        let baseRadius = hypot(dx, dy)
+        let normalizedRadius = selectsUnlabeledTick ? baseRadius * 0.90 : baseRadius
+        let angle = atan2(Double(dy), Double(dx))
+        let isInnerSelection = mode == .hour && !usesTwelveHourClock && (value == 0 || value > 12)
+        let indicatorSize: CGFloat = selectsUnlabeledTick ? 9 : 28
+        let ringDiameter = indicatorSize + (isInnerSelection ? -2 : 0)
+        return HandPose(
+            angle: angle,
+            normalizedRadius: normalizedRadius,
+            ringDiameter: ringDiameter,
+            lineWidth: mode == .second ? 1.35 : 1.9,
+            haloOpacity: selectsUnlabeledTick ? 1 : 0
+        )
+    }
+
+    private static func shortestAngle(from current: Double, to rawTarget: Double) -> Double {
+        var delta = (rawTarget - current).truncatingRemainder(dividingBy: 2 * .pi)
+        if delta > .pi { delta -= 2 * .pi }
+        if delta <= -.pi { delta += 2 * .pi }
+        return current + delta
+    }
 
     private var scale: LedgerClockDialScale {
         LedgerClockDialScale(mode: draft.mode, usesTwelveHourClock: draft.usesTwelveHourClock)
+    }
+
+    private var activeSelection: Int {
+        pointerValue ?? draft.selection
+    }
+
+    private var handTarget: HandTarget {
+        HandTarget(mode: draft.mode, value: activeSelection, dragging: pointerValue != nil)
+    }
+
+    private var modeAnimation: Animation? {
+        reduceMotion ? nil : .spring(duration: 0.36, bounce: 0.14)
+    }
+
+    private var handAnimation: Animation? {
+        reduceMotion ? nil : .spring(duration: 0.38, bounce: 0.16)
+    }
+
+    private var dialFaceTransition: AnyTransition {
+        if reduceMotion { return .identity }
+        let enterScale: CGFloat = transitionDirection >= 0 ? 0.84 : 1.14
+        let exitScale: CGFloat = transitionDirection >= 0 ? 1.14 : 0.84
+        let enterAngle: Angle = .degrees(transitionDirection >= 0 ? -10 : 10)
+        let exitAngle: Angle = .degrees(transitionDirection >= 0 ? 10 : -10)
+        return .asymmetric(
+            insertion: .opacity
+                .combined(with: .scale(scale: enterScale))
+                .combined(with: .modifier(active: DialRotationModifier(angle: enterAngle),
+                                          identity: DialRotationModifier(angle: .zero))),
+            removal: .opacity
+                .combined(with: .scale(scale: exitScale))
+                .combined(with: .modifier(active: DialRotationModifier(angle: exitAngle),
+                                          identity: DialRotationModifier(angle: .zero)))
+        )
     }
 
     private var spokenValue: String {
@@ -219,9 +342,6 @@ private struct LedgerClockDial: View {
         GeometryReader { geometry in
             let diameter = geometry.size.width
             dial(diameter: diameter)
-                .id(draft.mode)
-                .transition(.opacity)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: draft.mode)
                 .contentShape(Circle())
                 .onContinuousHover(coordinateSpace: .local) { phase in
                     switch phase {
@@ -243,12 +363,15 @@ private struct LedgerClockDial: View {
                     .onEnded { gesture in
                         if let value = pointedValue(gesture, diameter: diameter) {
                             focus.wrappedValue = true
-                            draft.confirm(value)
+                            confirmValue(value)
                         }
                     })
         }
         .onChange(of: draft.mode) { _, _ in
             hoveredValue = nil
+        }
+        .onChange(of: handTarget) { _, target in
+            syncHand(to: target)
         }
         .focusable(interactions: .edit)
         .focused(focus)
@@ -262,13 +385,13 @@ private struct LedgerClockDial: View {
         }
         .onKeyPress(keys: [.return, .space], phases: [.down, .repeat]) { key in
             guard key.modifiers.isEmpty else { return .ignored }
-            if key.phase == .down { draft.confirm(draft.selection) }
+            if key.phase == .down { confirmValue(draft.selection) }
             return .handled
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(spokenValue)
-        .accessibilityAction { draft.confirm(draft.selection) }
+        .accessibilityAction { confirmValue(draft.selection) }
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: draft.step(by: 1)
@@ -279,30 +402,82 @@ private struct LedgerClockDial: View {
         .accessibilityIdentifier(accessibilityID)
     }
 
+    private func confirmValue(_ value: Int) {
+        transitionDirection = 1
+        withAnimation(modeAnimation) {
+            draft.confirm(value)
+        }
+    }
+
+    private func syncHand(to target: HandTarget) {
+        let next = Self.pose(for: target.value, mode: target.mode, usesTwelveHourClock: draft.usesTwelveHourClock)
+        let targetAngle = Self.shortestAngle(from: handAngle, to: next.angle)
+        let animation: Animation? = target.dragging ? nil : handAnimation
+        withAnimation(animation) {
+            handAngle = targetAngle
+            handRadius = next.normalizedRadius
+            handRingDiameter = next.ringDiameter
+            handLineWidth = next.lineWidth
+            handHaloOpacity = next.haloOpacity
+        }
+    }
+
     private func dial(diameter: CGFloat) -> some View {
-        let selection = pointerValue ?? draft.selection
+        let selection = activeSelection
         let center = CGPoint(x: diameter / 2, y: diameter / 2)
-        let mark = position(for: selection, diameter: diameter)
-        let selectsUnlabeledTick = draft.mode != .hour && selection % 5 != 0
-        let tip = selectsUnlabeledTick
-            ? CGPoint(x: center.x + (mark.x - center.x) * 0.90, y: center.y + (mark.y - center.y) * 0.90)
-            : mark
-        let indicatorSize: CGFloat = selectsUnlabeledTick ? 9 : 28
-        let isSecond = draft.mode == .second
-        let isInnerSelection = draft.mode == .hour && !draft.usesTwelveHourClock && (selection == 0 || selection > 12)
-        let ringDiameter = indicatorSize + (isInnerSelection ? -2 : 0)
         let activeHover = pointerValue == nil ? hoveredValue : nil
         let isHoveringSelection = activeHover == selection
         let handColor = palette.theme == .system && !palette.increasedContrast ? palette.primaryFill : palette.accent
-        let dx = tip.x - center.x
-        let dy = tip.y - center.y
-        let distance = hypot(dx, dy)
-        let trim = selectsUnlabeledTick ? 0 : (ringDiameter / 2 - 1)
-        let handEnd = distance > trim
-            ? CGPoint(x: center.x + dx * (distance - trim) / distance,
-                      y: center.y + dy * (distance - trim) / distance)
-            : center
+
         return ZStack {
+            // Anchored watch bezel stays rock-solid while the inner face and hand animate.
+            watchCase(handColor: handColor)
+
+            // Inner dial markings & unit badge zoom radially when switching precision.
+            ZStack {
+                dialBackdrop(center: center, diameter: diameter, handColor: handColor)
+                    .id(draft.mode)
+                    .transition(dialFaceTransition)
+            }
+            .clipShape(Circle())
+
+            if let activeHover, !isHoveringSelection {
+                hoverIndicator(for: activeHover, center: center, diameter: diameter)
+            }
+
+            // Persistent polar-animated clock hand sweeps along the shortest arc.
+            ClockHandView(
+                center: center,
+                diameter: diameter,
+                angle: handAngle,
+                normalizedRadius: handRadius,
+                ringDiameter: handRingDiameter,
+                lineWidth: handLineWidth,
+                unlabeledHaloOpacity: handHaloOpacity,
+                handColor: handColor,
+                primaryFill: palette.primaryFill,
+                panelSurface: palette.panelSurface,
+                reduceTransparency: reduceTransparency,
+                isActive: pointerValue != nil || isHoveringSelection,
+                reduceMotion: reduceMotion
+            )
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+
+            // Numerals sit above the tinted glass ring so the selected number stays legible.
+            ZStack {
+                numeralsLayer(diameter: diameter, selection: selection)
+                    .id(draft.mode)
+                    .transition(dialFaceTransition)
+            }
+            .clipShape(Circle())
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func watchCase(handColor: Color) -> some View {
+        ZStack {
             Circle()
                 .fill(reduceTransparency ? Color(nsColor: .controlBackgroundColor) : palette.insetSurface.opacity(0.45))
                 .glassEffect(reduceTransparency ? .identity : .regular, in: .circle)
@@ -332,6 +507,12 @@ private struct LedgerClockDial: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
+        }
+    }
+
+    private func dialBackdrop(center: CGPoint, diameter: CGFloat, handColor: Color) -> some View {
+        let isSecond = draft.mode == .second
+        return ZStack {
             if draft.mode == .hour && !draft.usesTwelveHourClock {
                 Circle()
                     .fill(Color.primary.opacity(reduceTransparency ? 0.035 : 0.026))
@@ -362,56 +543,33 @@ private struct LedgerClockDial: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
-            if let activeHover, !isHoveringSelection {
-                let hoverMark = position(for: activeHover, diameter: diameter)
-                let hoverUnlabeled = draft.mode != .hour && activeHover % 5 != 0
-                let hoverPoint = hoverUnlabeled
-                    ? CGPoint(x: center.x + (hoverMark.x - center.x) * 0.90,
-                              y: center.y + (hoverMark.y - center.y) * 0.90)
-                    : hoverMark
-                let hoverInner = draft.mode == .hour && !draft.usesTwelveHourClock && (activeHover == 0 || activeHover > 12)
-                let hoverDiameter: CGFloat = hoverUnlabeled ? 14 : (hoverInner ? 26 : 28)
-                Circle()
-                    .fill(reduceTransparency ? Color.primary.opacity(0.08) : .clear)
-                    .glassEffect(reduceTransparency ? .identity : .regular.interactive(), in: .circle)
-                    .shadow(color: reduceTransparency ? .clear : .black.opacity(0.08), radius: 3, y: 1)
-                    .frame(width: hoverDiameter, height: hoverDiameter)
-                    .scaleEffect(reduceMotion ? 1 : 1.08)
-                    .position(hoverPoint)
-                    .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.2), value: hoverPoint)
-                    .transition(.opacity.combined(with: .scale(scale: 0.85)))
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-            Path { path in
-                path.move(to: center)
-                path.addLine(to: handEnd)
-            }
-            .stroke(handColor, style: StrokeStyle(lineWidth: isSecond ? 1.35 : 1.9, lineCap: .round))
-            .shadow(color: handColor.opacity(0.18), radius: 2, y: 1)
-            if selectsUnlabeledTick {
-                Circle()
-                    .fill(handColor.opacity(0.20))
-                    .frame(width: 17, height: 17)
-                    .position(tip)
-            }
-            Circle()
-                .fill(reduceTransparency ? palette.primaryFill : .clear)
-                .glassEffect(reduceTransparency ? .identity : .regular.tint(palette.primaryFill).interactive(), in: .circle)
-                .frame(width: ringDiameter, height: ringDiameter)
-                .scaleEffect((pointerValue != nil || isHoveringSelection) && !reduceMotion ? 1.1 : 1)
-                .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.22), value: pointerValue != nil || isHoveringSelection)
-                .shadow(color: handColor.opacity(0.24), radius: 4, x: 0, y: 1)
-                .position(tip)
-            Circle()
-                .fill(handColor)
-                .frame(width: 8.5, height: 8.5)
-                .shadow(color: handColor.opacity(0.22), radius: 2, y: 1)
-                .position(center)
-            Circle()
-                .fill(reduceTransparency ? Color(nsColor: .controlBackgroundColor) : palette.panelSurface)
-                .frame(width: 3.5, height: 3.5)
-                .position(center)
+        }
+    }
+
+    private func hoverIndicator(for value: Int, center: CGPoint, diameter: CGFloat) -> some View {
+        let hoverMark = position(for: value, diameter: diameter)
+        let hoverUnlabeled = draft.mode != .hour && value % 5 != 0
+        let hoverPoint = hoverUnlabeled
+            ? CGPoint(x: center.x + (hoverMark.x - center.x) * 0.90,
+                      y: center.y + (hoverMark.y - center.y) * 0.90)
+            : hoverMark
+        let hoverInner = draft.mode == .hour && !draft.usesTwelveHourClock && (value == 0 || value > 12)
+        let hoverDiameter: CGFloat = hoverUnlabeled ? 14 : (hoverInner ? 26 : 28)
+        return Circle()
+            .fill(reduceTransparency ? Color.primary.opacity(0.08) : .clear)
+            .glassEffect(reduceTransparency ? .identity : .regular.interactive(), in: .circle)
+            .shadow(color: reduceTransparency ? .clear : .black.opacity(0.08), radius: 3, y: 1)
+            .frame(width: hoverDiameter, height: hoverDiameter)
+            .scaleEffect(reduceMotion ? 1 : 1.08)
+            .position(hoverPoint)
+            .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.2), value: hoverPoint)
+            .transition(.opacity.combined(with: .scale(scale: 0.85)))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private func numeralsLayer(diameter: CGFloat, selection: Int) -> some View {
+        ZStack {
             ForEach(scale.labels, id: \.self) { value in
                 let isInner = draft.mode == .hour && !draft.usesTwelveHourClock && (value == 0 || value > 12)
                 let isSelected = value == selection
@@ -498,6 +656,96 @@ private struct LedgerClockDial: View {
         guard hoveredValue != nil else { return }
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
             hoveredValue = nil
+        }
+    }
+}
+
+private struct DialRotationModifier: ViewModifier {
+    let angle: Angle
+
+    func body(content: Content) -> some View {
+        content.rotationEffect(angle)
+    }
+}
+
+private struct ClockHandView: View, @MainActor Animatable {
+    let center: CGPoint
+    let diameter: CGFloat
+    var angle: Double
+    var normalizedRadius: CGFloat
+    var ringDiameter: CGFloat
+    var lineWidth: CGFloat
+    var unlabeledHaloOpacity: Double
+    let handColor: Color
+    let primaryFill: Color
+    let panelSurface: Color
+    let reduceTransparency: Bool
+    let isActive: Bool
+    let reduceMotion: Bool
+
+    var animatableData: AnimatablePair<
+        AnimatablePair<Double, CGFloat>,
+        AnimatablePair<AnimatablePair<CGFloat, CGFloat>, Double>
+    > {
+        get {
+            AnimatablePair(
+                AnimatablePair(angle, normalizedRadius),
+                AnimatablePair(AnimatablePair(ringDiameter, lineWidth), unlabeledHaloOpacity)
+            )
+        }
+        set {
+            angle = newValue.first.first
+            normalizedRadius = newValue.first.second
+            ringDiameter = newValue.second.first.first
+            lineWidth = newValue.second.first.second
+            unlabeledHaloOpacity = newValue.second.second
+        }
+    }
+
+    var body: some View {
+        let radius = normalizedRadius * diameter
+        let cosA = CGFloat(cos(angle))
+        let sinA = CGFloat(sin(angle))
+        let tip = CGPoint(x: center.x + cosA * radius, y: center.y + sinA * radius)
+        let trim = max(0, (ringDiameter / 2 - 1) * CGFloat(1 - unlabeledHaloOpacity))
+        let handEnd = radius > trim
+            ? CGPoint(x: center.x + cosA * (radius - trim), y: center.y + sinA * (radius - trim))
+            : center
+
+        ZStack {
+            Path { path in
+                path.move(to: center)
+                path.addLine(to: handEnd)
+            }
+            .stroke(handColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+            .shadow(color: handColor.opacity(0.18), radius: 2, y: 1)
+
+            if unlabeledHaloOpacity > 0.01 {
+                Circle()
+                    .fill(handColor.opacity(0.20 * unlabeledHaloOpacity))
+                    .frame(width: 17, height: 17)
+                    .position(tip)
+            }
+
+            Circle()
+                .fill(reduceTransparency ? primaryFill : .clear)
+                .glassEffect(reduceTransparency ? .identity : .regular.tint(primaryFill).interactive(), in: .circle)
+                .frame(width: ringDiameter, height: ringDiameter)
+                .scaleEffect(isActive && !reduceMotion ? 1.1 : 1)
+                .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.22), value: isActive)
+                .shadow(color: handColor.opacity(0.24), radius: 4, x: 0, y: 1)
+                .position(tip)
+
+            Circle()
+                .fill(handColor)
+                .frame(width: 8.5, height: 8.5)
+                .shadow(color: handColor.opacity(0.22), radius: 2, y: 1)
+                .position(center)
+
+            Circle()
+                .fill(reduceTransparency ? Color(nsColor: .controlBackgroundColor) : panelSurface)
+                .frame(width: 3.5, height: 3.5)
+                .position(center)
         }
     }
 }

@@ -147,9 +147,6 @@ struct TasksChecksScreen: View {
         case .reconciliation where navigation.sessionFilter != .all:
             [.init(id: "task-session-status", label: strings.checks("status"),
                    value: strings.reconciliation("status." + navigation.sessionFilter.rawValue), remove: clearFilter)]
-        case .upcoming where navigation.route.upcomingFilter != .all:
-            [.init(id: "task-upcoming-group", label: strings.checks("upcoming"),
-                   value: strings.checks("group." + navigation.route.upcomingFilter.rawValue), remove: clearFilter)]
         case .review:
             reviewChips
         default: []
@@ -159,10 +156,7 @@ struct TasksChecksScreen: View {
     private func clearFilter() {
         switch navigation.route.section {
         case .reconciliation: navigation.sessionFilter = .all; navigation.sessionPage = 0
-        case .upcoming:
-            navigation.route.upcomingFilter = .all
-            navigation.upcomingLimit = 12
-            navigation.upcomingScrollID = nil
+        case .upcoming: break
         case .review: navigation.reviewFilter = .init(); navigation.reviewCursors = [""]
         }
     }
