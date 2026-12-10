@@ -14,6 +14,7 @@ struct ReturnAnalysisTrend: View {
     @Binding var display: String
     @Binding var selectedDay: String?
     let openDay: (String) -> Void
+    var onSources: ((AssetChangesQuery, [ReturnAnalysisSource]) -> Void)? = nil
 
     @State private var last: Query?
     @State private var result: ReturnAnalysisTrendResult?
@@ -108,7 +109,7 @@ struct ReturnAnalysisTrend: View {
             }
             .disclosureIdentifier("return-trend-table")
         }
-        if let sources = result.sources, !sources.isEmpty {
+        if onSources == nil, let sources = result.sources, !sources.isEmpty {
             DisclosureGroup(strings.performance("sources")) {
                 VStack(alignment: .leading, spacing: 2) {
                     AlternatingRows(sources) { source in
@@ -152,6 +153,7 @@ struct ReturnAnalysisTrend: View {
             guard request == self.request else { return }
             self.result = result
             last = request
+            onSources?(request.query, result.sources ?? [])
         } catch {
             if !Task.isCancelled, request == self.request { failure = request }
         }

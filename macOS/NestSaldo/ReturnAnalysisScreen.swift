@@ -48,7 +48,7 @@ final class ReturnAnalysisNavigation: ObservableObject {
     }
 
     enum Mode: String, CaseIterable {
-        case calendar, trend, contribution
+        case period, calendar
     }
 
     struct Handoff {
@@ -58,7 +58,7 @@ final class ReturnAnalysisNavigation: ObservableObject {
 
     @Published var context: ReturnAnalysisContext?
     @Published var query = AssetChangesQuery(from: "", to: "")
-    @Published var mode = Mode.calendar
+    @Published var mode = Mode.period
     @Published var trendDisplay = "cumulative_amount"
     @Published var month = ""
     @Published var yearView = false
@@ -89,7 +89,7 @@ final class ReturnAnalysisNavigation: ObservableObject {
         self.paths = paths
         context = nil
         query = pendingAccount ?? AssetChangesQuery(from: "", to: "")
-        mode = .calendar
+        mode = .period
         trendDisplay = "cumulative_amount"
         month = ""
         yearView = false
@@ -153,14 +153,14 @@ final class ReturnAnalysisNavigation: ObservableObject {
         shortcut = nil
         selectedDay = nil
         trendDay = nil
+        mode = .period
         if let returnType = handoff.returnType {
             contribution.returnType = returnType
             contribution.row = nil
-            mode = .contribution
+            scrollID = "return-contribution"
         } else {
-            mode = .trend
+            scrollID = "return-heading"
         }
-        scrollID = "return-heading"
     }
 
     func setRange(_ range: WealthHistoryRange?) {
@@ -175,10 +175,17 @@ final class ReturnAnalysisNavigation: ObservableObject {
         setRange(range ?? context?.catalog.defaultRange)
     }
 
-    func selectCalendarRange(_ range: WealthHistoryRange) {
+    func analyzeCalendarPeriod(_ range: WealthHistoryRange) {
         hasAppliedRange = true
         setRange(range)
         shortcut = nil
+        mode = .period
+        scrollID = "return-heading"
+    }
+
+    func showCalendarMonth(_ cursor: String) {
+        month = cursor
+        selectedDay = nil
     }
 
     func reset() {
@@ -202,6 +209,11 @@ struct ReturnAnalysisScreen: View {
         let revision: Int
     }
 
+    private struct CalendarTask: Equatable {
+        let request: ReturnCalendarRequest?
+        let revision, retry: Int
+    }
+
     private struct DayInspection: Identifiable {
         let date: String
         let query: AssetChangesQuery
@@ -212,6 +224,11 @@ struct ReturnAnalysisScreen: View {
     @Environment(\.themePalette) private var palette
     @State private var contextFailed = false
     @State private var summaryRead = KeyedRead<AssetChangesQuery, Int, ReturnAnalysisCalendarResult>()
+    @State private var periodSources: (query: AssetChangesQuery, items: [ReturnAnalysisSource])?
+    @State private var calendarPage: ReturnCalendarPage?
+    @State private var calendarBounds: ReturnAnalysisCalendarBounds?
+    @State private var calendarFailure: ReturnCalendarRequest?
+    @State private var calendarRetry = 0
     @State private var revision = 0
     @State private var summaryRevision = 0
     @State private var loading = false
@@ -219,7 +236,32 @@ struct ReturnAnalysisScreen: View {
     @State private var dayInspection: DayInspection?
     @State private var pendingAssetChange: AssetChangesQuery?
 
-    private var summaryRequest: SummaryRequest { .init(query: navigation.readyQuery, revision: summaryRevision) }
+    private var summaryRequest: SummaryRequest {
+        .init(query: navigation.mode == .period ? navigation.readyQuery : nil, revision: summaryRevision)
+    }
+
+    private var currentCalendarCursor: String {
+        guard let context = navigation.context else { return navigation.month }
+        return navigation.month.isEmpty ? context.defaultMonth : navigation.month
+    }
+
+    private var calendarRequest: ReturnCalendarRequest? {
+        guard let paths, let context = navigation.context, navigation.mode == .calendar,
+              navigation.scopeReady, context.catalog.originDate <= context.catalog.lastClosedDate else { return nil }
+        return ReturnCalendarRequest(paths: paths, query: navigation.calendarQuery,
+                                     cursor: currentCalendarCursor,
+                                     weekStart: weekStart == "sunday" ? "sunday" : "monday",
+                                     yearView: navigation.yearView)
+    }
+
+    private var visibleCalendarPage: ReturnCalendarPage? {
+        guard let calendarRequest, let calendarPage, calendarPage.request == calendarRequest else { return nil }
+        return calendarPage
+    }
+
+    private var activeCalendarBounds: ReturnAnalysisCalendarBounds? {
+        visibleCalendarPage?.navigation ?? calendarBounds
+    }
 
     var body: some View {
         Group {
@@ -228,6 +270,9 @@ struct ReturnAnalysisScreen: View {
                     .task(id: revision) { await loadContext(paths) }
                     .task(id: summaryRequest) {
                         await loadSummary(paths, summaryRequest)
+                    }
+                    .task(id: CalendarTask(request: calendarRequest, revision: summaryRevision, retry: calendarRetry)) {
+                        await loadCalendar(calendarRequest)
                     }
                     .onLedgerInvalidation(paths, scope: .reports) { revision += 1 }
                     .sheet(isPresented: $filtersOpen) {
@@ -261,7 +306,13 @@ struct ReturnAnalysisScreen: View {
         }
         .mainPage(strings: strings, filters: appliedFilters, clearFilters: clearScopeFilters) {
             if let context = navigation.context {
-                rangePicker(context)
+                if navigation.mode == .period {
+                    rangePicker(context)
+                } else {
+                    PageActionLayout { compact in
+                        calendarToolbarControls(context, compact: compact)
+                    }
+                }
                 PageFilterButton(strings: strings, count: appliedFilters.count, id: "return-analysis-filters") {
                     filtersOpen = true
                 }
@@ -287,33 +338,11 @@ struct ReturnAnalysisScreen: View {
                     ReturnAnalysisRetry(title: strings.performance("calendarError"), strings: strings) { revision += 1 }
                 }
                 if let context = navigation.context {
-                    heading(context.catalog)
-                    if let query = navigation.readyQuery {
-                        if let loadedSummary = summaryRead.retainedValue(for: query) {
-                            overview(loadedSummary, query: query)
-                        } else if !summaryRead.failed(for: query, revision: summaryRevision) {
-                            ProgressView(strings.performance("loading")).frame(maxWidth: .infinity, minHeight: 115)
-                        }
-                        if summaryRead.failed(for: query, revision: summaryRevision) {
-                            ReturnAnalysisRetry(title: strings.performance("summaryError"), strings: strings) { summaryRevision += 1 }
-                        }
-                    }
-                    if navigation.scopeReady && context.catalog.originDate <= context.catalog.lastClosedDate {
-                        modePicker
-                        if navigation.mode == .calendar {
-                            ReturnAnalysisCalendar(paths: paths, query: navigation.calendarQuery, strings: strings, context: context,
-                                                   revision: summaryRevision, weekStart: weekStart,
-                                                   month: $navigation.month, yearView: $navigation.yearView,
-                                                   selectedDay: $navigation.selectedDay,
-                                                   analysisRange: navigation.readyQuery?.range, applyRange: navigation.selectCalendarRange,
-                                                   openDay: { date, query in openDay(date, query) })
-                        } else if let query = navigation.readyQuery {
-                            individualView(paths, query: query, context: context)
-                        } else {
-                            empty(context.catalog)
-                        }
+                    topModeBar(context)
+                    if navigation.mode == .period {
+                        periodContent(paths, context: context)
                     } else {
-                        empty(context.catalog)
+                        calendarContent(context)
                     }
                 } else if !contextFailed {
                     ProgressView(strings.performance("loading")).frame(maxWidth: .infinity, minHeight: 200)
@@ -327,17 +356,139 @@ struct ReturnAnalysisScreen: View {
         .accessibilityIdentifier("return-analysis-page")
     }
 
-    private func heading(_ catalog: AssetChangesContext) -> some View {
-        let query = navigation.query
-        return VStack(alignment: .leading, spacing: 5) {
-            if !query.from.isEmpty {
-                Text(strings.assetPeriod(query.range)).font(.headline)
-                    .accessibilityIdentifier("return-analysis-period")
+    @ViewBuilder
+    private func periodContent(_ paths: LedgerPaths, context: ReturnAnalysisContext) -> some View {
+        if let query = navigation.readyQuery {
+            if let loadedSummary = summaryRead.retainedValue(for: query) {
+                let sources = periodSources?.query == query ? periodSources?.items : nil
+                overview(loadedSummary, title: strings.performance("periodResult"),
+                         winLoss: nil, sources: sources)
+            } else if !summaryRead.failed(for: query, revision: summaryRevision) {
+                ProgressView(strings.performance("loading")).frame(maxWidth: .infinity, minHeight: 115)
             }
-            Text(scopeDescription(query, catalog: catalog)).font(.callout).foregroundStyle(.secondary)
-                .accessibilityIdentifier("return-analysis-scope")
+            if summaryRead.failed(for: query, revision: summaryRevision) {
+                ReturnAnalysisRetry(title: strings.performance("summaryError"), strings: strings) { summaryRevision += 1 }
+            }
+            ReturnAnalysisTrend(paths: paths, query: query, strings: strings, revision: summaryRevision,
+                                display: $navigation.trendDisplay, selectedDay: $navigation.trendDay,
+                                openDay: { openDay($0, query) },
+                                onSources: { loadedQuery, items in periodSources = (loadedQuery, items) })
+            ReturnAnalysisContribution(paths: paths, query: query, strings: strings, catalog: context.catalog,
+                                       revision: summaryRevision, selection: $navigation.contribution,
+                                       openLedger: openLedger)
+        } else {
+            empty(context.catalog)
+        }
+    }
+
+    @ViewBuilder
+    private func calendarContent(_ context: ReturnAnalysisContext) -> some View {
+        if navigation.scopeReady && context.catalog.originDate <= context.catalog.lastClosedDate {
+            if let visible = visibleCalendarPage, let periodSummary = visible.periodSummary {
+                let periodTitle = ReturnCalendarPage.periodTitle(cursor: visible.request.cursor,
+                                                                 yearView: visible.request.yearView, strings: strings)
+                let counts = visible.winLossCounts
+                let winLossText: String? = (counts.positive + counts.negative) > 0
+                    ? strings.performance(visible.request.yearView ? "calendarWinLossMonths" : "calendarWinLoss",
+                                          strings.count(counts.positive), strings.count(counts.negative))
+                    : nil
+                overview(periodSummary,
+                         title: strings.performance("calendarSummaryTitle", periodTitle),
+                         winLoss: winLossText, sources: nil)
+            }
+            ReturnAnalysisCalendar(page: visibleCalendarPage,
+                                   failed: calendarRequest != nil && calendarFailure == calendarRequest,
+                                   strings: strings, context: context,
+                                   selectedDay: $navigation.selectedDay,
+                                   showMonth: navigation.showCalendarMonth,
+                                   exitYearView: { navigation.yearView = false },
+                                   retry: { calendarRetry += 1 },
+                                   openDay: { date, query in openDay(date, query) })
+        } else {
+            empty(context.catalog)
+        }
+    }
+
+    private func topModeBar(_ context: ReturnAnalysisContext) -> some View {
+        let subtitle = modeSubtitle(context)
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 12) {
+                modePicker.fixedSize()
+                Text(subtitle)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .accessibilityIdentifier("return-analysis-scope")
+                Spacer(minLength: 8)
+                HStack(spacing: 6) { contextualActions(context) }
+                    .controlSize(.small)
+                    .fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 8) {
+                    modePicker.fixedSize()
+                    Spacer(minLength: 4)
+                    HStack(spacing: 6) { contextualActions(context) }
+                        .controlSize(.small)
+                }
+                Text(subtitle)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("return-analysis-scope")
+            }
         }
         .id("return-heading")
+    }
+
+    private func modeSubtitle(_ context: ReturnAnalysisContext) -> String {
+        let base = scopeDescription(navigation.query, catalog: context.catalog)
+        if navigation.mode == .calendar, let range = visibleCalendarPage?.periodRange {
+            return base + " · " + strings.assetPeriod(range)
+        }
+        return base
+    }
+
+    @ViewBuilder
+    private func contextualActions(_ context: ReturnAnalysisContext) -> some View {
+        if navigation.mode == .period, let query = navigation.readyQuery {
+            Button {
+                openAssetChanges(query)
+            } label: {
+                Label(strings.performance("viewAssetChanges"), systemImage: "arrow.left.arrow.right")
+            }
+            .accessibilityIdentifier("return-analysis-to-asset")
+            if let summary = summaryRead.retainedValue(for: query), (summary.summary.missingValuationDays ?? 0) > 0 {
+                Button(strings.asset("reviewData")) { openMaintenance(query.range) }
+                    .accessibilityIdentifier("return-analysis-to-maintenance")
+            }
+        } else if navigation.mode == .calendar {
+            let period = visibleCalendarPage?.periodRange
+            Button {
+                if let period { navigation.analyzeCalendarPeriod(period) }
+            } label: {
+                Label(strings.performance(navigation.yearView ? "calendarAnalyzeYear" : "calendarAnalyzeMonth"),
+                      systemImage: "chart.xyaxis.line")
+            }
+            .disabled(period == nil)
+            .accessibilityIdentifier("return-calendar-use-period")
+            if let period {
+                Button {
+                    var linked = navigation.query
+                    linked.from = period.from
+                    linked.to = period.to
+                    openAssetChanges(linked)
+                } label: {
+                    Label(strings.performance("viewAssetChanges"), systemImage: "arrow.left.arrow.right")
+                }
+                .accessibilityIdentifier("return-analysis-to-asset")
+            }
+            if let period, let summary = visibleCalendarPage?.periodSummary,
+               (summary.summary.missingValuationDays ?? 0) > 0 {
+                Button(strings.asset("reviewData")) { openMaintenance(period) }
+                    .accessibilityIdentifier("return-analysis-to-maintenance")
+            }
+        }
     }
 
     private func scopeDescription(_ query: AssetChangesQuery, catalog: AssetChangesContext) -> String {
@@ -357,18 +508,59 @@ struct ReturnAnalysisScreen: View {
 
     private func rangePicker(_ context: ReturnAnalysisContext) -> some View {
         let catalog = context.catalog
-        let source = navigation.mode == .trend ? context.trendPresets : catalog.presets ?? []
-        return HStack(spacing: 6) {
-            Text(strings.performance("analysisRange"))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            ClosedLedgerPeriodControl(context: catalog, range: navigation.query.range, presets: source,
-                                      strings: strings, accessibilityID: "return-analysis-range", title: strings.performance("analysisRange"),
-                                      selectedShortcut: $navigation.shortcut, presetTitle: { preset in
-                strings.performanceLabel("preset", preset.key, fallback:
-                    strings.assetLabel("preset", preset.key, fallback: strings.assetPeriod(preset.range)))
-            }, apply: navigation.changeToolbarRange)
+        return ClosedLedgerPeriodControl(context: catalog, range: navigation.query.range, presets: catalog.presets ?? [],
+                                         strings: strings, accessibilityID: "return-analysis-range",
+                                         title: strings.performance("analysisRange"),
+                                         selectedShortcut: $navigation.shortcut, presetTitle: { preset in
+            strings.performanceLabel("preset", preset.key, fallback:
+                strings.assetLabel("preset", preset.key, fallback: strings.assetPeriod(preset.range)))
+        }, apply: navigation.changeToolbarRange)
+    }
+
+    @ViewBuilder
+    private func calendarToolbarControls(_ context: ReturnAnalysisContext, compact: Bool) -> some View {
+        let cursor = currentCalendarCursor
+        let previous = activeCalendarBounds.flatMap { ReturnCalendarPage.moveTarget(yearView: navigation.yearView, navigation: $0, forward: false) }
+        let next = activeCalendarBounds.flatMap { ReturnCalendarPage.moveTarget(yearView: navigation.yearView, navigation: $0, forward: true) }
+        let title = ReturnCalendarPage.periodTitle(cursor: cursor, yearView: navigation.yearView, strings: strings)
+
+        Button {
+            if let previous { navigation.showCalendarMonth(previous) }
+        } label: {
+            PageActionLabel(title: strings.performance("calendarPrevious"), symbol: "chevron.left", iconOnly: true)
         }
+        .disabled(previous == nil)
+        .help(strings.performance("calendarPrevious"))
+        .accessibilityIdentifier("return-calendar-previous")
+
+        Text(title)
+            .font(.callout.weight(.semibold))
+            .monospacedDigit()
+            .padding(.horizontal, 4)
+            .accessibilityIdentifier("return-calendar-title")
+
+        Button {
+            if let next { navigation.showCalendarMonth(next) }
+        } label: {
+            PageActionLabel(title: strings.performance("calendarNext"), symbol: "chevron.right", iconOnly: true)
+        }
+        .disabled(next == nil)
+        .help(strings.performance("calendarNext"))
+        .accessibilityIdentifier("return-calendar-next")
+
+        if !compact {
+            Button(strings.performance("calendarToday")) {
+                navigation.showCalendarMonth(context.defaultMonth)
+            }
+            .disabled(cursor == context.defaultMonth)
+            .accessibilityIdentifier("return-calendar-today")
+        }
+
+        GlassSegmentedPicker(title: strings.performance("calendarPeriod"), selection: $navigation.yearView,
+                             options: [false, true], accessibilityID: "return-calendar-period") {
+            strings.catalog($0 ? "catalog.calendar.year" : "catalog.calendar.month")
+        }
+        .fixedSize()
     }
 
     private var modePicker: some View {
@@ -379,23 +571,8 @@ struct ReturnAnalysisScreen: View {
         .id("return-views")
     }
 
-    @ViewBuilder
-    private func individualView(_ paths: LedgerPaths, query: AssetChangesQuery, context: ReturnAnalysisContext) -> some View {
-        switch navigation.mode {
-        case .trend:
-            ReturnAnalysisTrend(paths: paths, query: query, strings: strings, revision: summaryRevision,
-                                display: $navigation.trendDisplay, selectedDay: $navigation.trendDay,
-                                openDay: { openDay($0, query) })
-        case .contribution:
-            ReturnAnalysisContribution(paths: paths, query: query, strings: strings, catalog: context.catalog,
-                                       revision: summaryRevision, selection: $navigation.contribution,
-                                       openLedger: openLedger)
-        case .calendar:
-            EmptyView()
-        }
-    }
-
-    private func overview(_ result: ReturnAnalysisCalendarResult, query: AssetChangesQuery) -> some View {
+    private func overview(_ result: ReturnAnalysisCalendarResult, title: String,
+                          winLoss: String?, sources: [ReturnAnalysisSource]?) -> some View {
         let summary = result.summary
         let verified = result.status == "ok" && summary.amountStatus == "complete" &&
             summary.returnRate != nil && summary.ratedDays == summary.totalDays
@@ -405,26 +582,21 @@ struct ReturnAnalysisScreen: View {
         let rateDetail = summary.returnRate == nil
             ? strings.performanceRateReason(summary.rateMissingReason ?? result.rateMissingReason, rated: summary.ratedDays, total: summary.totalDays)
             : (summary.ratedDays < summary.totalDays ? strings.performance("linkedRatedDays") : nil)
+        let endingValue = summary.endingInvestedValue ?? summary.estimatedEndingInvestedValue
+        let endingProvisional = summary.endingInvestedValue == nil && summary.estimatedEndingInvestedValue != nil
+
         return SectionPanel(style: .prominent) {
-            VStack(alignment: .leading, spacing: 11) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .center, spacing: 8) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(strings.performance("periodResult")).font(.headline).accessibilityAddTraits(.isHeader)
-                            coverageBadge(statusCode, tone: tone)
-                        }
-                        Spacer(minLength: 8)
-                        HStack(spacing: 6) { summaryActions(result, query: query) }
-                            .controlSize(.small)
-                    }
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(strings.performance("periodResult")).font(.headline).accessibilityAddTraits(.isHeader)
-                            Spacer(minLength: 8)
-                            coverageBadge(statusCode, tone: tone)
-                        }
-                        HStack(spacing: 6) { summaryActions(result, query: query) }
-                            .controlSize(.small)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                    coverageBadge(statusCode, tone: tone)
+                    Spacer(minLength: 8)
+                    if let winLoss {
+                        Text(winLoss)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .accessibilityIdentifier("return-calendar-win-loss")
                     }
                 }
                 ViewThatFits(in: .horizontal) {
@@ -436,15 +608,48 @@ struct ReturnAnalysisScreen: View {
                                        help: summary.returnAmount?.exactDescription, detail: amountDetail, id: "amount",
                                        copyAmount: summary.returnAmount,
                                        useAmountHierarchy: true, tone: MoneyText.changeTone(summary.returnAmount))
+                        secondaryMetric(strings.performance("beginning"), money: summary.beginningInvestedValue,
+                                        provisional: false, id: "return-analysis-invested-beginning")
+                        secondaryMetric(strings.performance("ending"), money: endingValue,
+                                        provisional: endingProvisional, id: "return-analysis-invested-ending")
                     }
-                    VStack(alignment: .leading, spacing: 9) {
+                    .fixedSize(horizontal: false, vertical: true)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .top, spacing: 10) {
+                            headlineMetric(strings.performance("returnRate"), strings.performanceRate(summary.returnRate),
+                                           help: summary.returnRate, detail: rateDetail, id: "rate",
+                                           tone: MoneyText.changeTone(for: summary.returnRate))
+                            headlineMetric(strings.performance("returnAmount"), strings.assetAmount(summary.returnAmount, signed: true, style: .compact),
+                                           help: summary.returnAmount?.exactDescription, detail: amountDetail, id: "amount",
+                                           copyAmount: summary.returnAmount,
+                                           useAmountHierarchy: true, tone: MoneyText.changeTone(summary.returnAmount))
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        HStack(alignment: .top, spacing: 10) {
+                            secondaryMetric(strings.performance("beginning"), money: summary.beginningInvestedValue,
+                                            provisional: false, id: "return-analysis-invested-beginning")
+                            secondaryMetric(strings.performance("ending"), money: endingValue,
+                                            provisional: endingProvisional, id: "return-analysis-invested-ending")
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
                         compactMetric(strings.performance("returnRate"), strings.performanceRate(summary.returnRate),
                                       help: summary.returnRate, detail: rateDetail, id: "rate",
                                       tone: MoneyText.changeTone(for: summary.returnRate))
                         compactMetric(strings.performance("returnAmount"), strings.assetAmount(summary.returnAmount, signed: true, style: .compact),
                                       help: summary.returnAmount?.exactDescription, detail: amountDetail, id: "amount",
                                       tone: MoneyText.changeTone(summary.returnAmount))
+                        compactInvestedRow(strings.performance("beginning"), money: summary.beginningInvestedValue,
+                                           provisional: false, id: "return-analysis-invested-beginning")
+                        compactInvestedRow(strings.performance("ending"), money: endingValue,
+                                           provisional: endingProvisional, id: "return-analysis-invested-ending")
                     }
+                }
+                if let sources, !sources.isEmpty {
+                    sourcesBar(sources)
                 }
                 if summary.ratedDays < summary.totalDays || result.valuationForced != nil || result.valuation == "native" {
                     HStack(spacing: 6) {
@@ -467,29 +672,42 @@ struct ReturnAnalysisScreen: View {
                 if result.valuationForced != nil {
                     Text(strings.performance("forcedValuation")).font(.caption).foregroundStyle(.secondary)
                 }
-                SectionPanel(style: .inset) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .center, spacing: 14) {
-                            investedValueCell(strings.performance("beginning"),
-                                              money: summary.beginningInvestedValue,
-                                              provisional: false,
-                                              id: "return-analysis-invested-beginning")
-                            Divider().frame(height: 16)
-                            endingInvestedValueCell(summary)
-                        }
-                        VStack(alignment: .leading, spacing: 6) {
-                            investedValueCell(strings.performance("beginning"),
-                                              money: summary.beginningInvestedValue,
-                                              provisional: false,
-                                              id: "return-analysis-invested-beginning")
-                            endingInvestedValueCell(summary)
-                        }
-                    }
-                }
             }
         }
         .id("return-analysis-summary")
         .accessibilityIdentifier("return-analysis-summary")
+    }
+
+    private func sourcesBar(_ sources: [ReturnAnalysisSource]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Divider().opacity(0.6)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 14) {
+                    Text(strings.performance("sources"))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    ForEach(sources) { source in
+                        sourceChip(source)
+                    }
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 6) {
+                    ForEach(sources) { source in
+                        sourceChip(source)
+                    }
+                }
+            }
+        }
+        .accessibilityIdentifier("return-analysis-sources")
+    }
+
+    private func sourceChip(_ source: ReturnAnalysisSource) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(strings.performanceLabel("component", source.key, fallback: source.label))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            strings.signedChangeAmount(source.amount, font: .financialAmount(.caption))
+        }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     @ViewBuilder
@@ -501,20 +719,6 @@ struct ReturnAnalysisScreen: View {
         }
     }
 
-    @ViewBuilder
-    private func summaryActions(_ result: ReturnAnalysisCalendarResult, query: AssetChangesQuery) -> some View {
-        Button {
-            openAssetChanges(query)
-        } label: {
-            Label(strings.performance("viewAssetChanges"), systemImage: "arrow.left.arrow.right")
-        }
-        .accessibilityIdentifier("return-analysis-to-asset")
-        if result.summary.missingValuationDays ?? 0 > 0 {
-            Button(strings.asset("reviewData")) { openMaintenance(query.range) }
-                .accessibilityIdentifier("return-analysis-to-maintenance")
-        }
-    }
-
     private func headlineMetric(_ name: String, _ value: String, help: String?, detail: String?, id: String, copyAmount: Money? = nil,
                                 useAmountHierarchy: Bool = false, tone: ProductTone? = nil) -> some View {
         let amountView = Group {
@@ -522,16 +726,18 @@ struct ReturnAnalysisScreen: View {
                 FinancialAmountText(
                     formatted: value,
                     decimalSeparator: strings.decimalSeparator,
-                    size: 28,
+                    size: 26,
                     weight: .semibold,
                     tone: tone
                 )
             } else {
                 Text(value)
-                    .font(.financialAmount(size: 28, weight: .semibold))
+                    .font(.financialAmount(size: 26, weight: .semibold))
                     .financialValueTone(tone)
             }
         }
+        .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
         .help(help ?? detail ?? name)
         return SectionPanel(style: .inset, fillHeight: true) {
             VStack(alignment: .leading, spacing: 4) {
@@ -556,6 +762,34 @@ struct ReturnAnalysisScreen: View {
         .accessibilityIdentifier("return-analysis-" + id)
     }
 
+    private func secondaryMetric(_ label: String, money: Money?, provisional: Bool, id: String) -> some View {
+        SectionPanel(style: .inset, fillHeight: true) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(label)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                FinancialAmountText(
+                    formatted: strings.assetAmount(money),
+                    decimalSeparator: strings.decimalSeparator,
+                    size: 20,
+                    weight: .semibold,
+                    tone: nil
+                )
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .textSelection(.enabled)
+                if provisional {
+                    Text(strings.text(.provisional))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(id)
+    }
+
     private func compactMetric(_ name: String, _ value: String, help: String?, detail: String?, id: String,
                                tone: ProductTone? = nil) -> some View {
         LabeledContent {
@@ -569,16 +803,7 @@ struct ReturnAnalysisScreen: View {
         .accessibilityIdentifier("return-analysis-" + id)
     }
 
-    private func endingInvestedValueCell(_ summary: ReturnAnalysisSummary) -> some View {
-        let value = summary.endingInvestedValue ?? summary.estimatedEndingInvestedValue
-        let provisional = summary.endingInvestedValue == nil && summary.estimatedEndingInvestedValue != nil
-        return investedValueCell(strings.performance("ending"),
-                                 money: value,
-                                 provisional: provisional,
-                                 id: "return-analysis-invested-ending")
-    }
-
-    private func investedValueCell(_ label: String, money: Money?, provisional: Bool, id: String) -> some View {
+    private func compactInvestedRow(_ label: String, money: Money?, provisional: Bool, id: String) -> some View {
         DetailFactRow(label: label) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if provisional {
@@ -644,6 +869,50 @@ struct ReturnAnalysisScreen: View {
         } catch {
             guard !Task.isCancelled, request == summaryRequest else { return }
             summaryRead.fail(ticket, error: error)
+        }
+    }
+
+    private func loadCalendar(_ request: ReturnCalendarRequest?) async {
+        guard let request else { return }
+        calendarFailure = nil
+        do {
+            let bounds = try await ReturnAnalysisClient.calendarBounds(request.paths, request.query,
+                                                                       cursor: request.cursor, weekStart: request.weekStart)
+            try Task.checkCancellation()
+            guard request == calendarRequest else { return }
+            calendarBounds = bounds
+            let periodRange = request.yearView ? bounds.year : bounds.month
+            let gridRange = request.yearView ? bounds.year : bounds.grid
+            let gridQuery = gridRange.map { range -> AssetChangesQuery in
+                var value = request.query
+                value.from = range.from
+                value.to = range.to
+                return value
+            }
+            let grid: ReturnAnalysisCalendarResult? = if let gridQuery {
+                try await ReturnAnalysisClient.calendar(request.paths, gridQuery, cursor: "",
+                                                        granularity: request.yearView ? "month" : "day")
+            } else { nil }
+            let periodSummary: ReturnAnalysisCalendarResult?
+            if let periodRange {
+                if periodRange == gridRange {
+                    periodSummary = grid
+                } else {
+                    var periodQuery = request.query
+                    periodQuery.from = periodRange.from
+                    periodQuery.to = periodRange.to
+                    periodSummary = try await ReturnAnalysisClient.calendar(request.paths, periodQuery, cursor: "",
+                                                                            granularity: request.yearView ? "month" : "day")
+                }
+            } else {
+                periodSummary = nil
+            }
+            try Task.checkCancellation()
+            guard request == calendarRequest else { return }
+            calendarPage = ReturnCalendarPage(request: request, navigation: bounds, periodRange: periodRange,
+                                              periodSummary: periodSummary, gridQuery: gridQuery, grid: grid)
+        } catch {
+            if !Task.isCancelled && request == calendarRequest { calendarFailure = request }
         }
     }
 }

@@ -26,10 +26,11 @@ struct AssetChangesTrendView: View {
     @State private var retry = 0
     @State private var showsData = false
 
-    private static let metrics = [
-        "net_worth", "assets", "liabilities", "external_flow", "income", "spending", "fees",
-        "dividend_interest", "price_change", "fx_impact", "fx_conversion_spread", "investment_return",
-        "return_rate", "net_change", "residual",
+    private static let metricGroups: [(key: String, items: [String])] = [
+        ("balance", ["net_worth", "assets", "liabilities"]),
+        ("cashflow", ["external_flow", "income", "spending", "fees"]),
+        ("investment", ["investment_return", "return_rate", "dividend_interest", "price_change", "fx_impact", "fx_conversion_spread"]),
+        ("summary", ["net_change", "residual"]),
     ]
     private static let levelMetrics = ["net_worth", "assets", "liabilities"]
     private static let intervals = ["day", "week", "month"]
@@ -74,8 +75,12 @@ struct AssetChangesTrendView: View {
 
     private var metricPicker: some View {
         Menu {
-            ForEach(Self.metrics, id: \.self) { item in
-                Button(metricName(item)) { metric = item }
+            ForEach(Self.metricGroups, id: \.key) { group in
+                Section(strings.asset("metricGroup." + group.key)) {
+                    ForEach(group.items, id: \.self) { item in
+                        Button(metricName(item)) { metric = item }
+                    }
+                }
             }
         } label: {
             Label(metricName(metric), systemImage: "line.3.horizontal.decrease")
@@ -302,19 +307,7 @@ struct AssetChangesCategoriesView: View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 12) {
                 ChartHeader(title: strings.asset("mode.categories")) {
-                    Menu {
-                        ForEach(Self.categories, id: \.self) { category in
-                            Button(strings.assetLabel("category", category, fallback: strings.asset("categoryType"))) {
-                                categoryType = category
-                            }
-                        }
-                    } label: {
-                        Text(strings.assetLabel("category", categoryType, fallback: strings.asset("categoryType")))
-                    }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                    .accessibilityLabel(strings.asset("categoryType"))
-                    .accessibilityIdentifier("asset-category-type")
+                    categoryTypeControl
                 }
                 .onChange(of: categoryType) { selectedCategory = nil }
 
@@ -330,6 +323,30 @@ struct AssetChangesCategoriesView: View {
         }
         .task(id: AssetSecondaryTask(request: request, revision: revision, retry: retry)) { await load(request) }
         .accessibilityIdentifier("asset-categories")
+    }
+
+    private var categoryTypeControl: some View {
+        ViewThatFits(in: .horizontal) {
+            GlassSegmentedPicker(title: strings.asset("categoryType"), selection: $categoryType,
+                                 options: Self.categories, accessibilityID: "asset-category-type") { category in
+                strings.assetLabel("category", category, fallback: strings.asset("categoryType"))
+            }
+            .fixedSize()
+
+            Menu {
+                ForEach(Self.categories, id: \.self) { category in
+                    Button(strings.assetLabel("category", category, fallback: strings.asset("categoryType"))) {
+                        categoryType = category
+                    }
+                }
+            } label: {
+                Text(strings.assetLabel("category", categoryType, fallback: strings.asset("categoryType")))
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .accessibilityLabel(strings.asset("categoryType"))
+            .accessibilityIdentifier("asset-category-type")
+        }
     }
 
     @ViewBuilder private func contents(_ result: AssetChangesCategories) -> some View {

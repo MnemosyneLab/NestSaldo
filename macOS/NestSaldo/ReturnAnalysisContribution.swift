@@ -173,20 +173,7 @@ struct ReturnAnalysisContribution: View {
             Label(strings.performance("realizedMemberUnavailable"), systemImage: "exclamationmark.circle")
                 .font(.callout).foregroundStyle(.secondary)
         }
-        SectionPanel(style: .inset) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 16) {
-                    summaryFacts(result)
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    summaryFacts(result)
-                }
-            }
-        }
-        .accessibilityIdentifier("return-contribution-total")
-        if !rows.isEmpty {
-            contributionControls
-        }
+        contributionControls(result)
         if !ranked.isEmpty {
             VStack(spacing: 5) {
                 ForEach(ranked) { row in
@@ -213,47 +200,65 @@ struct ReturnAnalysisContribution: View {
         }
     }
 
-    @ViewBuilder
-    private func summaryFacts(_ result: ReturnAnalysisContributionResult) -> some View {
+    private func contributionControls(_ result: ReturnAnalysisContributionResult) -> some View {
+        let hasRows = !(result.rows ?? []).isEmpty
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 10) {
+                if hasRows {
+                    directionPicker(result, showsAmounts: true).fixedSize()
+                } else {
+                    totalSummaryLabel(result)
+                }
+                if selection.returnType == "total_return", result.ratedDays < result.totalDays {
+                    Text(strings.performanceCoverage(result.ratedDays, result.totalDays))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 6)
+                if hasRows {
+                    limitPicker.fixedSize()
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                totalSummaryLabel(result)
+                HStack(spacing: 8) {
+                    if hasRows {
+                        directionPicker(result, showsAmounts: false).fixedSize()
+                    }
+                    Spacer(minLength: 4)
+                    if hasRows {
+                        limitPicker.fixedSize()
+                    }
+                }
+                if selection.returnType == "total_return", result.ratedDays < result.totalDays {
+                    Text(strings.performanceCoverage(result.ratedDays, result.totalDays))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .accessibilityIdentifier("return-contribution-total")
+    }
+
+    private func totalSummaryLabel(_ result: ReturnAnalysisContributionResult) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(strings.performance("contributionTotal")).foregroundStyle(.secondary)
             strings.signedChangeAmount(result.summary.total).fontWeight(.semibold)
         }
         .font(.callout)
-        if let positive = result.summary.positive, let negative = result.summary.negative {
-            HStack(spacing: 12) {
-                HStack(spacing: 4) {
-                    Text(strings.performance("direction.positive"))
-                    strings.signedChangeAmount(positive, font: .financialAmount(.caption))
-                }
-                HStack(spacing: 4) {
-                    Text(strings.performance("direction.negative"))
-                    strings.signedChangeAmount(negative, font: .financialAmount(.caption))
-                }
-            }
-            .font(.caption).foregroundStyle(.secondary)
-        }
-        if selection.returnType == "total_return", result.ratedDays < result.totalDays {
-            Text(strings.performanceCoverage(result.ratedDays, result.totalDays))
-                .font(.caption).foregroundStyle(.secondary)
-        }
     }
 
-    private var contributionControls: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack {
-                directionPicker.fixedSize()
-                Spacer(minLength: 6)
-                limitPicker.fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 6) { directionPicker; limitPicker }
-        }
-    }
-
-    private var directionPicker: some View {
+    private func directionPicker(_ result: ReturnAnalysisContributionResult, showsAmounts: Bool) -> some View {
         GlassSegmentedPicker(title: strings.performance("direction"), selection: $selection.direction,
-                             options: ["all", "positive", "negative"], accessibilityID: "return-contribution-direction") {
-            strings.performance("direction." + $0)
+                             options: ["all", "positive", "negative"], accessibilityID: "return-contribution-direction") { option in
+            let base = strings.performance("direction." + option)
+            guard showsAmounts else { return base }
+            let money: Money? = switch option {
+            case "all": result.summary.total
+            case "positive": result.summary.positive
+            case "negative": result.summary.negative
+            default: nil
+            }
+            guard let money else { return base }
+            return base + " " + strings.assetAmount(money, signed: true, style: .compact)
         }
     }
 

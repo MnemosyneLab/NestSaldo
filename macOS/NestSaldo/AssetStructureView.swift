@@ -6,6 +6,8 @@ struct AssetStructureView: View {
 
     let paths: LedgerPaths
     let query: AssetChangesQuery
+    let baseCurrency: String
+    @Binding var includeCash: Bool
     let strings: AppLocalization
     let revision: Int
 
@@ -24,15 +26,22 @@ struct AssetStructureView: View {
         let revision, retry: Int
     }
 
+    private var structureQuery: AssetChangesQuery {
+        var derived = query
+        derived.valuation = "base"
+        derived.includeCash = includeCash
+        return derived
+    }
+
     private var request: Request {
-        Request(paths: paths, query: query, revision: revision, retry: retry)
+        Request(paths: paths, query: structureQuery, revision: revision, retry: retry)
     }
 
     var body: some View {
         let request = request
         SectionPanel {
             VStack(alignment: .leading, spacing: 12) {
-                ChartHeader(title: copy("title")) { displayPicker }
+                ChartHeader(title: copy("title")) { headerControls }
                 if captured == request, let result {
                     content(result)
                 } else if failure == request {
@@ -48,6 +57,39 @@ struct AssetStructureView: View {
         }
         .task(id: request) { await load(request) }
         .accessibilityIdentifier("asset-structure")
+    }
+
+    private var headerControls: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 10) {
+                if query.valuation != "base" {
+                    Text(copy("baseSummary", baseCurrency))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                }
+                Toggle(copy("cashToggle"), isOn: $includeCash)
+                    .toggleStyle(.checkbox)
+                    .controlSize(.small)
+                    .fixedSize()
+                    .accessibilityIdentifier("asset-structure-include-cash")
+                displayPicker.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 10) {
+                    Toggle(copy("cashToggle"), isOn: $includeCash)
+                        .toggleStyle(.checkbox)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("asset-structure-include-cash")
+                    if query.valuation != "base" {
+                        Text(copy("baseSummary", baseCurrency))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                displayPicker
+            }
+        }
     }
 
     private var displayPicker: some View {
@@ -149,7 +191,10 @@ struct AssetStructureView: View {
 
     private func gapLabel(_ reason: String) -> String { copy("gap." + reason) }
 
-    private func copy(_ key: String) -> String { strings.asset("structure." + key) }
+    private func copy(_ key: String, _ arguments: String...) -> String {
+        let template = strings.catalog("catalog.assetChanges.structure." + key)
+        return arguments.isEmpty ? template : String(format: template, locale: strings.locale, arguments: arguments)
+    }
 
     private func load(_ request: Request) async {
         selected = nil

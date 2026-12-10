@@ -645,7 +645,7 @@ final class LedgerPageStateTests: XCTestCase {
     }
 
     @MainActor
-    func testAssetStructureFiltersKeepOriginalValuationForOtherTabs() {
+    func testAssetStructureQueryKeepsBaseValuationWithoutAlteringPageFilters() {
         let navigation = AssetChangesNavigation()
         let context = AssetChangesContext(timezone: "UTC", originDate: "2026-12-01", today: "2026-12-08",
                                           lastClosedDate: "2026-12-07", baseCurrency: "CNY",
@@ -657,61 +657,35 @@ final class LedgerPageStateTests: XCTestCase {
         navigation.query.currency = "USD"
         navigation.query.includeCash = false
         let strings = AppLocalization(.english)
-        let query = Binding(get: { navigation.filterQuery }, set: { navigation.filterQuery = $0 })
+        let query = Binding(get: { navigation.query }, set: { navigation.query = $0 })
 
+        XCTAssertEqual(navigation.mode, .attribution)
         XCTAssertEqual(analysisPageFilters(query, context: context, strings: strings).map(\.id),
                        ["valuation", "cash", "currency"])
-        navigation.mode = .structure
-        XCTAssertTrue(navigation.usesFixedValuationCurrency)
-        XCTAssertEqual(navigation.readyQuery?.valuation, "base")
-        XCTAssertEqual(navigation.readyQuery?.currency, "USD")
-        XCTAssertEqual(navigation.readyQuery?.includeCash, false)
-        let cashTitle = strings.asset("structure.includeCash")
-        let currencyTitle = strings.asset("structure.assetCurrency")
-        let chips = analysisPageFilters(query, context: context, strings: strings,
-                                        cashTitle: cashTitle, currencyTitle: currencyTitle)
-        XCTAssertEqual(chips.map(\.id), ["cash", "currency"])
-        XCTAssertEqual(chips.map(\.label), [cashTitle, currencyTitle])
-        chips.first?.remove()
-        XCTAssertTrue(navigation.query.includeCash)
-        XCTAssertEqual(navigation.query.currency, "USD")
 
-        // Apply a sheet draft through the same projected binding used by the view.
-        var draft = query.wrappedValue
-        draft.currency = "CNY"
-        draft.includeCash = false
-        query.wrappedValue = draft
-        XCTAssertEqual(navigation.readyQuery?.currency, "CNY")
-        XCTAssertEqual(navigation.readyQuery?.includeCash, false)
-        XCTAssertEqual(navigation.query.valuation, "native")
-
-        navigation.mode = .trend
+        navigation.mode = .evolution
         XCTAssertEqual(navigation.readyQuery?.valuation, "native")
+        XCTAssertEqual(navigation.structureQuery()?.valuation, "base")
+        XCTAssertEqual(navigation.structureQuery()?.currency, "USD")
+        XCTAssertEqual(navigation.structureQuery()?.includeCash, false)
         XCTAssertEqual(analysisPageFilters(query, context: context, strings: strings).map(\.id),
                        ["valuation", "cash", "currency"])
-        navigation.mode = .structure
-        XCTAssertEqual(navigation.filterQuery.valuation, "base")
-        XCTAssertEqual(navigation.query.valuation, "native")
 
         navigation.setRange(.init(from: "2026-12-04", to: "2026-12-05"))
         navigation.clearFilters()
         XCTAssertEqual(navigation.query.range, .init(from: "2026-12-04", to: "2026-12-05"))
-        XCTAssertEqual(navigation.query.valuation, "native")
+        XCTAssertEqual(navigation.query.valuation, "base")
         XCTAssertNil(navigation.query.currency)
         XCTAssertTrue(navigation.query.includeCash)
         XCTAssertTrue(analysisPageFilters(query, context: context, strings: strings).isEmpty)
 
+        navigation.query.valuation = "native"
         navigation.query.currency = "USD"
         navigation.query.includeCash = false
         navigation.reset()
         XCTAssertEqual(navigation.query.range, context.defaultRange)
-        XCTAssertEqual(navigation.query.valuation, "native")
-        XCTAssertTrue(analysisPageFilters(query, context: context, strings: strings).isEmpty)
-
-        navigation.mode = .drivers
-        XCTAssertEqual(navigation.readyQuery?.valuation, "native")
-        navigation.reset()
         XCTAssertEqual(navigation.query.valuation, "base")
+        XCTAssertTrue(analysisPageFilters(query, context: context, strings: strings).isEmpty)
     }
 
     @MainActor
@@ -755,21 +729,35 @@ final class LedgerPageStateTests: XCTestCase {
     @MainActor
     func testAssetStructureRequestsDailyClosesWithoutChangingSavedTrendInterval() throws {
         let navigation = AssetChangesNavigation()
-        navigation.mode = .trend
+        navigation.mode = .evolution
         navigation.granularity = "month"
         navigation.query = AssetChangesQuery(from: "2026-12-01", to: "2026-12-07", valuation: "native",
                                              includeCash: false, currency: "USD")
-        navigation.mode = .structure
-        let request = AssetStructureRequest(query: navigation.filterQuery)
+        let structureQuery = try XCTUnwrap(navigation.structureQuery(from: navigation.query))
+        let request = AssetStructureRequest(query: structureQuery)
         let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
         let query = try XCTUnwrap(payload["query"] as? [String: Any])
         XCTAssertEqual(payload["granularity"] as? String, "day")
         XCTAssertEqual(query["valuation"] as? String, "base")
         XCTAssertEqual(query["currency"] as? String, "USD")
         XCTAssertEqual(query["includeCash"] as? Bool, false)
-        navigation.mode = .trend
         XCTAssertEqual(navigation.granularity, "month")
-        XCTAssertEqual(navigation.filterQuery.valuation, "native")
+        XCTAssertEqual(navigation.query.valuation, "native")
+    }
+
+    @MainActor
+    func testReturnAnalysisCalendarAnalyzePeriodSwitchesToPeriodMode() {
+        let navigation = ReturnAnalysisNavigation()
+        XCTAssertEqual(navigation.mode, .period)
+        navigation.mode = .calendar
+        navigation.shortcut = "1m"
+        let range = WealthHistoryRange(from: "2026-12-01", to: "2026-12-08")
+        navigation.analyzeCalendarPeriod(range)
+        XCTAssertEqual(navigation.mode, .period)
+        XCTAssertEqual(navigation.query.range, range)
+        XCTAssertNil(navigation.shortcut)
+        XCTAssertTrue(navigation.hasAppliedRange)
+        XCTAssertEqual(navigation.scrollID, "return-heading")
     }
 
     private func activity(_ id: String, date: String, kind: String, reason: String = "",
