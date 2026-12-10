@@ -2374,3 +2374,8 @@
 "catalog.account.reconcile.targetCardDebt" = "調整後のカード債務額";
 "catalog.account.reconcile.cardDebtHelp" = "債務は正の値、精算済みはゼロ、過払いは負の値を入力します。";
 "catalog.ledger.sentence.reversalCardBalance" = "カード %@ の残高を %@ 変更しました";
+
+"catalog.returnAnalysis.analysisRange" = "分析期間";
+"catalog.returnAnalysis.calendarAnalyzeMonth" = "今月を分析";
+"catalog.returnAnalysis.calendarAnalyzeYear" = "今年を分析";
+"catalog.calendar.futureDay" = "未来の日付";

@@ -11,6 +11,14 @@ struct AssetChangesQuery: Encodable, Equatable, Sendable {
 
     var range: WealthHistoryRange { .init(from: from, to: to) }
 
+    // A calendar read shares all filters but chooses its own civil-date window.
+    var calendarScope: Self {
+        var scope = self
+        scope.from = ""
+        scope.to = ""
+        return scope
+    }
+
     static func account(_ id: String, range: WealthHistoryRange?, context: AssetChangesContext?) -> Self {
         let dates = if let context {
             if let range, range.from >= context.originDate, range.to <= context.lastClosedDate, range.from <= range.to {
@@ -37,6 +45,7 @@ struct AssetChangesContext: Decodable, Sendable {
 
         var id: String { key }
         var range: WealthHistoryRange { .init(from: from, to: to) }
+
 
         var width: LedgerPeriodWidth? {
             switch key {

@@ -84,6 +84,41 @@ enum ReturnAnalysisBridgeChecks {
                     visible.cells?.map(\.date) == days.filter { $0.hasPrefix(month) } &&
                     visible.months?.map(\.month) == calendar.months?.map(\.month),
                     "visible calendar month changed full-query period aggregation")
+        var scoped = query
+        scoped.accountId = identity.usdAccountId
+        let calendarScope = scoped.calendarScope
+        scoped.from = identity.zeroDate
+        scoped.to = identity.zeroDate
+        try require(scoped.calendarScope == calendarScope && calendarScope.accountId == identity.usdAccountId,
+                    "analysis dates changed the independent calendar scope or lost its account filter")
+        scoped.accountId = identity.brokerageId
+        try require(scoped.calendarScope != calendarScope, "calendar scope ignored a shared filter change")
+        // The last two positive-return dates can straddle a month boundary.
+        // Choose a same-month selected day and a different known positive day.
+        let sameMonth = days[2].prefix(7) == days[3].prefix(7)
+        let selected = sameMonth ? days[2] : days[1]
+        let outside = sameMonth ? days[3] : days[2]
+        let expected = sameMonth ? cny("31") : cny("20")
+        let selectedQuery = AssetChangesQuery(from: selected, to: selected)
+        let calendarMonth = String(selected.prefix(7))
+        try require(outside.hasPrefix(calendarMonth) && outside != selected,
+                    "fixture must contain a same-month positive return outside the selected analysis date")
+        let fullBounds = try await ReturnAnalysisClient.calendarBounds(paths, selectedQuery.calendarScope,
+                                                                       cursor: calendarMonth, weekStart: "monday")
+        guard let grid = fullBounds.grid else {
+            throw ReturnCheckFailure(description: "full calendar window must have a grid")
+        }
+        try require(outside >= grid.from && outside <= grid.to,
+                    "full calendar window must include the outside analysis date")
+        var fullQuery = selectedQuery.calendarScope
+        fullQuery.from = grid.from
+        fullQuery.to = grid.to
+        let fullGrid = try await ReturnAnalysisClient.calendar(paths, fullQuery, cursor: "")
+        guard let cells = fullGrid.cells, !cells.isEmpty else {
+            throw ReturnCheckFailure(description: "full calendar window must return daily cells")
+        }
+        try require(cells.contains { $0.date == outside && $0.returnAmount == expected },
+                    "full calendar window lost the known positive return outside the selected analysis date")
         let oneDay = AssetChangesQuery(from: identity.zeroDate, to: identity.zeroDate)
         let bounds = try await ReturnAnalysisClient.calendarBounds(paths, oneDay, cursor: String(identity.zeroDate.prefix(7)),
                                                                  weekStart: "monday")

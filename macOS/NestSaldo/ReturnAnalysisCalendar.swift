@@ -10,8 +10,8 @@ struct ReturnAnalysisCalendar: View {
     @Binding var month: String
     @Binding var yearView: Bool
     @Binding var selectedDay: String?
+    let analysisRange: WealthHistoryRange?
     let applyRange: (WealthHistoryRange) -> Void
-    let displayRange: (WealthHistoryRange?) -> Void
     let openDay: (String, AssetChangesQuery) -> Void
 
     private struct Request: Equatable {
@@ -19,8 +19,6 @@ struct ReturnAnalysisCalendar: View {
         let query: AssetChangesQuery
         let cursor, weekStart: String
         let yearView: Bool
-
-        var hasAppliedRange: Bool { !query.from.isEmpty && !query.to.isEmpty }
     }
 
     private struct Read: Equatable {
@@ -52,8 +50,7 @@ struct ReturnAnalysisCalendar: View {
             VStack(alignment: .leading, spacing: 13) {
                 controls(request, navigation: visible?.navigation,
                          period: visible.flatMap { $0.request.yearView ? $0.navigation.year : $0.navigation.month },
-                         hasAppliedRange: visible?.request.hasAppliedRange == true,
-                         currentRange: visible?.request.query.range ?? request.query.range)
+                         currentRange: analysisRange)
                 if let visible {
                     calendar(visible)
                 }
@@ -77,19 +74,21 @@ struct ReturnAnalysisCalendar: View {
     }
 
     private func controls(_ request: Request, navigation: ReturnAnalysisCalendarBounds?,
-                          period: WealthHistoryRange?, hasAppliedRange: Bool, currentRange: WealthHistoryRange) -> some View {
+                          period: WealthHistoryRange?, currentRange: WealthHistoryRange?) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: 10) {
                 paging(request, navigation: navigation, period: period,
-                       hasAppliedRange: hasAppliedRange, currentRange: currentRange)
+                       currentRange: currentRange)
                     .fixedSize(horizontal: true, vertical: false)
                 Spacer(minLength: 4)
                 options.fixedSize(horizontal: true, vertical: false)
             }
             VStack(alignment: .leading, spacing: 7) {
-                paging(request, navigation: navigation, period: period,
-                       hasAppliedRange: hasAppliedRange, currentRange: currentRange)
-                options
+                paging(request, navigation: navigation, period: nil, currentRange: currentRange, showAction: false)
+                HStack {
+                    analyzeButton(request, period: period, currentRange: currentRange)
+                    options
+                }
             }
         }
     }
@@ -102,7 +101,7 @@ struct ReturnAnalysisCalendar: View {
     }
 
     private func paging(_ request: Request, navigation: ReturnAnalysisCalendarBounds?,
-                        period: WealthHistoryRange?, hasAppliedRange: Bool, currentRange: WealthHistoryRange) -> some View {
+                        period: WealthHistoryRange?, currentRange: WealthHistoryRange?, showAction: Bool = true) -> some View {
         let previous = navigation.flatMap { moveTarget(request, navigation: $0, forward: false) }
         let next = navigation.flatMap { moveTarget(request, navigation: $0, forward: true) }
         return HStack(spacing: 6) {
@@ -116,12 +115,19 @@ struct ReturnAnalysisCalendar: View {
                 .controlSize(.small)
                 .disabled(request.cursor == context.defaultMonth)
                 .accessibilityIdentifier("return-calendar-today")
-            if let period, !hasAppliedRange || currentRange != period {
-                Button(strings.performance("calendarUsePeriod")) { applyRange(period) }
-                    .controlSize(.small)
-                    .accessibilityIdentifier("return-calendar-use-period")
-            }
+            if showAction { analyzeButton(request, period: period, currentRange: currentRange) }
         }
+    }
+
+    private func analyzeButton(_ request: Request, period: WealthHistoryRange?, currentRange: WealthHistoryRange?) -> some View {
+        Button(strings.performance(request.yearView ? "calendarAnalyzeYear" : "calendarAnalyzeMonth")) {
+            if let period { applyRange(period) }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .controlSize(.small)
+        .disabled(period == nil || currentRange == period)
+        .accessibilityIdentifier("return-calendar-use-period")
     }
 
     private func pageButton(target: String?, forward: Bool) -> some View {
@@ -145,7 +151,7 @@ struct ReturnAnalysisCalendar: View {
             : observations(page.grid?.cells ?? [], estimatedRates: page.grid?.partialDailyRates ?? [:])
         let year = Int(request.cursor.prefix(4)) ?? 0
         let period: ReturnCalendarGrid.Period = request.yearView ? .year(year) : .month(request.cursor)
-        let selectedRange = request.hasAppliedRange ? request.query.range : nil
+        let selectedRange = analysisRange
         return VStack(alignment: .leading, spacing: 9) {
             ReturnCalendarGrid(period: period, values: values, strings: strings,
                                selected: request.yearView ? request.cursor : selectedDay,
@@ -265,18 +271,10 @@ struct ReturnAnalysisCalendar: View {
     private func load(_ request: Request) async {
         failure = nil
         do {
-            // Paging and explicitly applying the visible month/year use the whole closed ledger.
-            // When a filter is active, Go separately intersects the dates of the actual cells.
-            var wholeLedger = request.query
-            wholeLedger.from = ""
-            wholeLedger.to = ""
-            let bounds = try await ReturnAnalysisClient.calendarBounds(request.paths, wholeLedger,
+            // The calendar uses the shared scope but owns its date window.
+            let bounds = try await ReturnAnalysisClient.calendarBounds(request.paths, request.query,
                                                                        cursor: request.cursor, weekStart: request.weekStart)
-            let selected = if request.hasAppliedRange {
-                try await ReturnAnalysisClient.calendarBounds(request.paths, request.query,
-                                                               cursor: request.cursor, weekStart: request.weekStart)
-            } else { bounds }
-            let range = request.yearView ? selected.year : selected.grid
+            let range = request.yearView ? bounds.year : bounds.grid
             let gridQuery = range.map { range in
                 var value = request.query
                 value.from = range.from
@@ -289,9 +287,8 @@ struct ReturnAnalysisCalendar: View {
             try Task.checkCancellation()
             guard request == self.request else { return }
             page = CalendarPage(request: request, navigation: bounds, gridQuery: gridQuery, grid: grid)
-            if !request.hasAppliedRange { displayRange(request.yearView ? bounds.year : bounds.month) }
         } catch {
-            if !Task.isCancelled { failure = request }
+            if !Task.isCancelled && request == self.request { failure = request }
         }
     }
 }

@@ -111,3 +111,21 @@ func TestNativeReturnRateReasonKeepsZeroUnratedAndMissingDistinct(t *testing.T) 
 		}
 	}
 }
+
+func TestReturnCalendarWholeLedgerWindowClipsAtBookBounds(t *testing.T) {
+	t.Parallel()
+	calendar := WealthHistoryCalendar{OriginDate: "2026-11-09", LastClosedDate: "2026-12-15", Today: "2026-12-16"}
+	for _, test := range []struct {
+		cursor         string
+		month, year    *ReturnCalendarRange
+		previous, next string
+	}{
+		{"2026-11", &ReturnCalendarRange{From: "2026-11-09", To: "2026-11-30"}, &ReturnCalendarRange{From: "2026-11-09", To: "2026-12-15"}, "", "2026-12"},
+		{"2026-12", &ReturnCalendarRange{From: "2026-12-01", To: "2026-12-15"}, &ReturnCalendarRange{From: "2026-11-09", To: "2026-12-15"}, "2026-11", ""},
+	} {
+		bounds, err := returnCalendarBounds(calendar, ReturnCalendarBoundsRequest{Cursor: test.cursor})
+		if err != nil || !reflect.DeepEqual(bounds.Month, test.month) || !reflect.DeepEqual(bounds.Year, test.year) || bounds.PreviousMonth != test.previous || bounds.NextMonth != test.next {
+			t.Fatalf("%s: %+v, %v", test.cursor, bounds, err)
+		}
+	}
+}
