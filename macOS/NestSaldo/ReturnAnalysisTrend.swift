@@ -109,7 +109,8 @@ struct ReturnAnalysisTrend: View {
                     }),
                     .init(strings.catalog("catalog.charts.quality"), text: { rows[$0.id]?.qualityText(strings) ?? "" })
                 ], selection: $selectedDay, accessibilityID: "return-trend-data",
-                   rowIdentifier: { "return-trend-day-" + $0.date })
+                   rowIdentifier: { "return-trend-day-" + $0.date },
+                   keyboardOpenRow: { openDay($0.date) })
             }
         }
         if onSources == nil, let sources = result.sources, !sources.isEmpty {

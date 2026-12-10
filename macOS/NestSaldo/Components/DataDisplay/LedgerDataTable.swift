@@ -259,6 +259,103 @@ struct LedgerDataTableScrollReader<Content: View>: View {
     }
 }
 
+/// The table has one native responder regardless of which rows are in view.
+private struct LedgerDataTableKeyboard: NSViewRepresentable {
+    @MainActor
+    final class Focus {
+        weak var view: KeyView?
+
+        func take() {
+            guard let view, let window = view.window, window.firstResponder !== view else { return }
+            window.makeFirstResponder(view)
+        }
+    }
+
+    let focus: Focus
+    let hasRows: Bool
+    let focusChanged: (Bool) -> Void
+    let navigate: (LedgerDataKeyboardNavigation.Action) -> Bool
+    let openSelection: () -> Bool
+
+    func makeNSView(context: Context) -> KeyView {
+        let view = KeyView(frame: .zero)
+        view.title = ""
+        view.isBordered = false
+        view.focusRingType = .none
+        view.setAccessibilityElement(false)
+        focus.view = view
+        return view
+    }
+
+    func updateNSView(_ view: KeyView, context: Context) {
+        view.isEnabled = hasRows
+        view.focusChanged = focusChanged
+        view.navigate = navigate
+        view.openSelection = openSelection
+    }
+
+    final class KeyView: NSButton {
+        var focusChanged: (Bool) -> Void = { _ in }
+        var navigate: (LedgerDataKeyboardNavigation.Action) -> Bool = { _ in false }
+        var openSelection: () -> Bool = { false }
+
+        override var acceptsFirstResponder: Bool { isEnabled }
+
+        override var canBecomeKeyView: Bool {
+            acceptsFirstResponder && window != nil && !isHiddenOrHasHiddenAncestor
+        }
+
+        // Row clicks and VoiceOver actions belong to the SwiftUI cells.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func becomeFirstResponder() -> Bool {
+            let accepted = super.becomeFirstResponder()
+            if accepted { reportFocus() }
+            return accepted
+        }
+
+        override func resignFirstResponder() -> Bool {
+            let resigned = super.resignFirstResponder()
+            if resigned { reportFocus() }
+            return resigned
+        }
+
+        override func keyDown(with event: NSEvent) {
+            if !handleTableKey(event) { super.keyDown(with: event) }
+        }
+
+        private func handleTableKey(_ event: NSEvent) -> Bool {
+            let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+            if event.keyCode == 48, let window { // Tab
+                if modifiers.isEmpty {
+                    window.selectNextKeyView(self)
+                    return true
+                }
+                if modifiers == .shift {
+                    window.selectPreviousKeyView(self)
+                    return true
+                }
+            }
+            guard modifiers.isEmpty else { return false }
+            switch event.keyCode {
+            case 125: return navigate(.down)
+            case 126: return navigate(.up)
+            case 115: return navigate(.home)
+            case 119: return navigate(.end)
+            case 36, 76: return event.isARepeat || openSelection() // Return, keypad Enter
+            default: return false
+            }
+        }
+
+        private func reportFocus() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.focusChanged(self.window?.firstResponder === self)
+            }
+        }
+    }
+}
+
 /// Native tabular presentation shared by financial reports and chart readouts.
 struct LedgerDataTable<Row: Identifiable>: View {
     let rows: [Row]
@@ -268,13 +365,15 @@ struct LedgerDataTable<Row: Identifiable>: View {
     var rowIdentifier: ((Row) -> String)? = nil
     var openRow: ((Row) -> Void)? = nil
     var compactColumns: LedgerCompactColumns<Row>? = nil
+    var keyboardOpenRow: ((Row) -> Void)? = nil
 
     @State private var selectedID: Row.ID?
     @State private var measuredWidth: CGFloat = 0
     @State private var sortColumn: Int?
     @State private var sortAscending = true
     @State private var hoveredRowID: Row.ID?
-    @FocusState private var tableFocused: Bool
+    @State private var tableFocused = false
+    @State private var keyboardFocus = LedgerDataTableKeyboard.Focus()
     @Namespace private var tableNamespace
 
     @Environment(\.themePalette) private var palette
@@ -336,53 +435,37 @@ struct LedgerDataTable<Row: Identifiable>: View {
         return DataTableCard(focused: tableFocused) {
             if layout.needsHorizontalScroll {
                 ScrollView(.horizontal, showsIndicators: true) {
-                    tableBody(rows: rowsToRender, widths: layout.widths)
+                    tableBody(rows: rowsToRender, widths: layout.widths, reveal: reveal)
                         .frame(width: max(effectiveWidth, tableContentWidth), alignment: .leading)
                 }
             } else {
-                tableBody(rows: rowsToRender, widths: layout.widths)
+                tableBody(rows: rowsToRender, widths: layout.widths, reveal: reveal)
             }
         }
-        .focusable(interactions: .automatic)
-        .focused($tableFocused)
-        .focusEffectDisabled()
-        .onKeyPress(.downArrow, phases: .down) { press in
-            handleNavigation(.down, modifiers: press.modifiers, rows: rowsToRender, reveal: reveal)
-        }
-        .onKeyPress(.upArrow, phases: .down) { press in
-            handleNavigation(.up, modifiers: press.modifiers, rows: rowsToRender, reveal: reveal)
-        }
-        .onKeyPress(.home, phases: .down) { press in
-            handleNavigation(.home, modifiers: press.modifiers, rows: rowsToRender, reveal: reveal)
-        }
-        .onKeyPress(.end, phases: .down) { press in
-            handleNavigation(.end, modifiers: press.modifiers, rows: rowsToRender, reveal: reveal)
-        }
-        .onKeyPress(.return, phases: .down) { press in
-            guard press.modifiers.isEmpty, let openRow,
-                  let current = selectedRow.wrappedValue,
-                  let row = rowsToRender.first(where: { $0.id == current }) else {
-                return .ignored
-            }
-            openRow(row)
-            return .handled
-        }
+        .onDisappear { tableFocused = false }
     }
 
-    private func handleNavigation(_ action: LedgerDataKeyboardNavigation.Action, modifiers: EventModifiers,
-                                  rows: [Row], reveal: Bool) -> KeyPress.Result {
-        guard modifiers.isEmpty else { return .ignored }
-        guard let next = LedgerDataKeyboardNavigation.nextSelection(in: rows.map(\.id), current: selectedRow.wrappedValue, action: action) else {
-            return .ignored
+    private func handleNavigation(_ action: LedgerDataKeyboardNavigation.Action, rows: [Row], reveal: Bool) -> Bool {
+        guard let next = LedgerDataKeyboardNavigation.nextSelection(in: rows.map(\.id),
+                                                                    current: selectedRow.wrappedValue, action: action) else {
+            return false
         }
         selectedRow.wrappedValue = next
         if reveal {
             scrollProxy?.scrollTo(ScrollID(table: tableNamespace, row: next))
         }
-        return .handled
+        return true
     }
 
-    private func tableBody(rows rowsToRender: [Row], widths: [CGFloat]) -> some View {
+    private func openSelectedRow(in rows: [Row]) -> Bool {
+        guard let action = keyboardOpenRow ?? openRow,
+              let current = selectedRow.wrappedValue,
+              let row = rows.first(where: { $0.id == current }) else { return false }
+        action(row)
+        return true
+    }
+
+    private func tableBody(rows rowsToRender: [Row], widths: [CGFloat], reveal: Bool) -> some View {
         let indexedRows = rowsToRender.enumerated().map { index, row in
             IndexedRow(id: ScrollID(table: tableNamespace, row: row.id), index: index, row: row)
         }
@@ -392,6 +475,13 @@ struct LedgerDataTable<Row: Identifiable>: View {
                 .fill(DataTableStyle.headerDivider(scheme: scheme, increasedContrast: palette.increasedContrast))
                 .frame(height: palette.increasedContrast ? 1 : 0.5)
                 .accessibilityHidden(true)
+                .background(alignment: .leading) {
+                    LedgerDataTableKeyboard(focus: keyboardFocus, hasRows: !rowsToRender.isEmpty,
+                                            focusChanged: { tableFocused = $0 },
+                                            navigate: { handleNavigation($0, rows: rowsToRender, reveal: reveal) },
+                                            openSelection: { openSelectedRow(in: rowsToRender) })
+                        .frame(width: 1, height: 1)
+                }
             if rowsToRender.count > 80 {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(indexedRows) { item in
@@ -479,7 +569,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
             .contentShape(Rectangle())
             .onTapGesture {
                 selectedRow.wrappedValue = row.id
-                tableFocused = true
+                keyboardFocus.take()
             }
             .onHover { hovering in
                 if hovering {
@@ -534,7 +624,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
         if leading, let openRow {
             Button {
                 selectedRow.wrappedValue = row.id
-                tableFocused = true
+                keyboardFocus.take()
                 openRow(row)
             } label: {
                 HStack(spacing: 5) {
@@ -555,7 +645,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityAction {
                     selectedRow.wrappedValue = row.id
-                    tableFocused = true
+                    keyboardFocus.take()
                 }
                 .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
         } else if let identifier {
