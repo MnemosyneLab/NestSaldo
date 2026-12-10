@@ -29,14 +29,22 @@ struct OverviewComposition: View {
                 } else {
                     CategoryDonutChart(rows: rows, side: side.plotSide, strings: strings, selection: $selection,
                                        showsProvisionalQuality: false, categoryArtwork: DirectoryIcons.assetClassArtwork)
-                    DisclosureGroup(isExpanded: $expanded) {
-                        CompositionTable(data: .init(rows: rows, strings: strings, showsProvisionalQuality: false),
-                                         selection: selection,
-                                         categoryArtwork: DirectoryIcons.assetClassArtwork)
-                    } label: {
+                    let tableData = OverviewCompositionTableData(rows: rows, strings: strings, showsProvisionalQuality: false)
+                    ChartDataDisclosure(isExpanded: $expanded, accessibilityID: "overview-composition-table-toggle") {
                         Label(strings.catalog("catalog.charts.data"), systemImage: "tablecells")
+                    } accessory: {
+                        ChartCopyButton(title: strings.catalog("catalog.charts.copyData"),
+                                        accessibilityID: "overview-composition-copy") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(tableData.tsv, forType: .string)
+                            return true
+                        }
+                    } content: {
+                        CompositionTable(data: tableData,
+                                         selection: selection,
+                                         showsCopyButton: false,
+                                         categoryArtwork: DirectoryIcons.assetClassArtwork)
                     }
-                    .disclosureIdentifier("overview-composition-table-toggle")
                 }
             }
         }
@@ -51,8 +59,13 @@ struct CompositionTable: View {
     let data: OverviewCompositionTableData
     let selection: String?
     var accessibilityPrefix = "overview-composition"
+    var showsCopyButton = true
     let categoryArtwork: (String) -> EntityIcon.Artwork
-    private let categoryInset: CGFloat = 8
+
+    @State private var hoveredRowID: String?
+    @Environment(\.themePalette) private var palette
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private struct RowBounds: PreferenceKey {
         static var defaultValue: [String: [Anchor<CGRect>]] { [:] }
@@ -62,46 +75,113 @@ struct CompositionTable: View {
         }
     }
 
+    private struct HeaderBounds: PreferenceKey {
+        static var defaultValue: [Anchor<CGRect>] { [] }
+
+        static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) {
+            value.append(contentsOf: nextValue())
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 0) {
-                GridRow {
-                    heading(0, alignment: .leading)
-                        .padding(.leading, categoryInset)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    heading(1, alignment: .trailing)
-                    heading(2, alignment: .trailing)
-                    Color.clear.frame(width: 24, height: 1).accessibilityHidden(true)
-                }
-                Divider().gridCellUnsizedAxes(.horizontal)
-                ForEach(data.rows) { row in
-                    GridRow {
-                        category(row)
-                            .padding(.leading, categoryInset)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        number(row.hoverValue(data.strings), heading: data.headings[1], id: "amount-" + row.id,
-                               financial: true, help: row.amount?.exactDescription)
-                        number(data.share(row), heading: data.headings[2], id: "share-" + row.id)
-                    }
-                    .padding(.vertical, 6)
-                    .anchorPreference(key: RowBounds.self, value: .bounds) { [row.id: [$0]] }
+            if showsCopyButton {
+                HStack {
+                    Spacer(minLength: 0)
+                    copyButton
                 }
             }
-            .backgroundPreferenceValue(RowBounds.self) { anchors in
-                GeometryReader { geometry in
-                    ForEach(data.rows.enumerated(), id: \.element.id) { index, row in
-                        if let cells = anchors[row.id] {
-                            let bounds = cells.reduce(CGRect.null) { $0.union(geometry[$1]) }
-                            Color.clear
-                                .frame(width: geometry.size.width, height: bounds.height)
-                                .themedSelection(selection == row.id)
-                                .alternatingDataRow(index)
-                                .position(x: geometry.size.width / 2, y: bounds.midY)
+            DataTableCard {
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: DataTableStyle.columnSpacing, verticalSpacing: 0) {
+                    GridRow {
+                        heading(0, alignment: .leading)
+                            .padding(.leading, DataTableStyle.horizontalPadding)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        heading(1, alignment: .trailing)
+                        heading(2, alignment: .trailing)
+                            .padding(.trailing, DataTableStyle.horizontalPadding)
+                    }
+                    .padding(.vertical, 8)
+                    .anchorPreference(key: HeaderBounds.self, value: .bounds) { [$0] }
+
+                    Rectangle()
+                        .fill(DataTableStyle.headerDivider(scheme: scheme, increasedContrast: palette.increasedContrast))
+                        .frame(height: palette.increasedContrast ? 1 : 0.5)
+                        .gridCellUnsizedAxes(.horizontal)
+                        .accessibilityHidden(true)
+
+                    ForEach(Array(data.rows.enumerated()), id: \.element.id) { index, row in
+                        GridRow {
+                            category(row)
+                                .padding(.leading, DataTableStyle.horizontalPadding)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            number(row.hoverValue(data.strings), heading: data.headings[1], id: "amount-" + row.id,
+                                   financial: true, help: row.amount?.exactDescription)
+                            number(data.share(row), heading: data.headings[2], id: "share-" + row.id)
+                                .padding(.trailing, DataTableStyle.horizontalPadding)
+                        }
+                        .padding(.vertical, 7.5)
+                        .anchorPreference(key: RowBounds.self, value: .bounds) { [row.id: [$0]] }
+                        .onHover { hovering in
+                            if hovering {
+                                hoveredRowID = row.id
+                            } else if hoveredRowID == row.id {
+                                hoveredRowID = nil
+                            }
+                        }
+
+                        if index < data.rows.count - 1 {
+                            Rectangle()
+                                .fill(DataTableStyle.rowDivider(scheme: scheme, increasedContrast: palette.increasedContrast))
+                                .frame(height: palette.increasedContrast ? 1 : 0.5)
+                                .padding(.horizontal, DataTableStyle.horizontalPadding)
+                                .gridCellUnsizedAxes(.horizontal)
+                                .accessibilityHidden(true)
                         }
                     }
                 }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+                .backgroundPreferenceValue(HeaderBounds.self) { anchors in
+                    GeometryReader { geometry in
+                        if !anchors.isEmpty {
+                            let bounds = anchors.reduce(CGRect.null) { $0.union(geometry[$1]) }
+                            DataTableStyle.headerBackground(scheme: scheme)
+                                .frame(width: geometry.size.width, height: bounds.height)
+                                .position(x: geometry.size.width / 2, y: bounds.midY)
+                        }
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+                .backgroundPreferenceValue(RowBounds.self) { anchors in
+                    GeometryReader { geometry in
+                        ForEach(Array(data.rows.enumerated()), id: \.element.id) { index, row in
+                            if let cells = anchors[row.id] {
+                                let bounds = cells.reduce(CGRect.null) { $0.union(geometry[$1]) }
+                                let isSelected = selection == row.id
+                                let isHovered = hoveredRowID == row.id
+                                ZStack(alignment: .leading) {
+                                    rowFill(index: index, isSelected: isSelected, isHovered: isHovered)
+                                    if isSelected {
+                                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                                            .fill(palette.accent)
+                                            .frame(width: 3)
+                                            .padding(.vertical, 4)
+                                            .padding(.leading, 3)
+                                    }
+                                    if isSelected && palette.increasedContrast {
+                                        Rectangle()
+                                            .strokeBorder(palette.selectionOutline, lineWidth: 1)
+                                    }
+                                }
+                                .frame(width: geometry.size.width, height: bounds.height)
+                                .position(x: geometry.size.width / 2, y: bounds.midY)
+                                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
+                            }
+                        }
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
             }
             .accessibilityRepresentation {
                 VStack {
@@ -124,27 +204,34 @@ struct CompositionTable: View {
                 .accessibilityLabel(data.strings.catalog("catalog.overview.compositionTitle"))
                 .accessibilityIdentifier(accessibilityPrefix + "-table")
             }
-            .overlay(alignment: .topTrailing) { copyButton }
             if data.rows.contains(where: { $0.state == .missing || $0.state == .partial || $0.state == .knownSubtotal }) {
                 Text(data.strings.catalog("catalog.overview.composition.shareBasis"))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 8)
+    }
+
+    @ViewBuilder
+    private func rowFill(index: Int, isSelected: Bool, isHovered: Bool) -> some View {
+        if isSelected {
+            palette.selectionFill
+        } else if isHovered {
+            palette.rowHover
+        } else if index % 2 == 1 {
+            DataTableStyle.zebraFill(scheme: scheme, increasedContrast: palette.increasedContrast)
+        } else {
+            Color.clear
+        }
     }
 
     private var copyButton: some View {
-        let title = data.strings.catalog("catalog.charts.copyData")
-        return Button {
+        ChartCopyButton(title: data.strings.catalog("catalog.charts.copyData"),
+                        accessibilityID: accessibilityPrefix + "-copy") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(data.tsv, forType: .string)
-        } label: {
-            Label(title, systemImage: "document.on.document").labelStyle(.iconOnly)
+            return true
         }
-        .controlSize(.small)
-        .help(title)
-        .accessibilityIdentifier(accessibilityPrefix + "-copy")
     }
 
     private func accessibleValues(_ row: FinancialChartRow) -> String {
@@ -214,12 +301,22 @@ struct OverviewAllocation: View {
                 diagram
                 coverage
                 if !overview.assetComposition.paths.isEmpty {
-                    DisclosureGroup(isExpanded: $tableExpanded) {
-                        pathTable
-                    } label: {
+                    let columns = pathColumns
+                    ChartDataDisclosure(isExpanded: $tableExpanded, accessibilityID: "overview-allocation-paths") {
                         Text(strings.catalog("catalog.overview.accountPaths"))
+                    } accessory: {
+                        ChartCopyButton(title: strings.catalog("catalog.charts.copyData")) {
+                            let rows = overview.assetComposition.paths.map { path in columns.map { $0.export(path) } }
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(ChartDataExport.tabSeparated(rows), forType: .string)
+                            return true
+                        }
+                    } content: {
+                        LedgerDataTable(rows: overview.assetComposition.paths, columns: columns.map(\.tableColumn),
+                                        accessibilityID: "overview-allocation-path-table",
+                                        rowIdentifier: { "composition-\($0.accountId)-\($0.assetClass)" },
+                                        openRow: { openAccount($0.accountId) })
                     }
-                    .disclosureIdentifier("overview-allocation-paths")
                 }
             }
         }
@@ -289,8 +386,8 @@ struct OverviewAllocation: View {
         return provisional.map { $0 ? .provisional : .verified } ?? overall
     }
 
-    private var pathTable: some View {
-        let columns: [ChartColumnDescriptor<AssetComposition.Path>] = [
+    private var pathColumns: [ChartColumnDescriptor<AssetComposition.Path>] {
+        [
             .init(.init(strings.text(.genericAccount), text: { $0.accountName })),
             .init(.init(strings.catalog("catalog.sankey.class"), text: { strings.text($0.classLabel) })),
             .init(.init(strings.ledger("institution"), text: { institutionLabel($0.institutionName) })),
@@ -302,13 +399,6 @@ struct OverviewAllocation: View {
                 strings.text(flowState(provisional: path.provisional).label)
             }))
         ]
-        return LedgerDataTable(rows: overview.assetComposition.paths, columns: columns.map(\.tableColumn),
-                               accessibilityID: "overview-allocation-path-table",
-                               rowIdentifier: { "composition-\($0.accountId)-\($0.assetClass)" },
-                               openRow: { openAccount($0.accountId) })
-            .chartDataCopy(strings) {
-                overview.assetComposition.paths.map { path in columns.map { $0.export(path) } }
-            }
     }
 
     @ViewBuilder

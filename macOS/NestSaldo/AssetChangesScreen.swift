@@ -583,13 +583,20 @@ struct AssetChangesScreen: View {
                     }, selectable: { $0.kind == .change }, changeAmountStyle: .compact)
                     .accessibilityIdentifier("asset-changes-waterfall")
                     Divider().opacity(0.6)
-                    DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsWaterfallData) {
-                        let changes = Set(steps.filter(\.showsChange).map(\.id))
-                        FinancialChartDataTable(rows: steps.map(\.row), strings: strings,
+                    let tableRows = steps.map(\.row)
+                    let changes = Set(steps.filter(\.showsChange).map(\.id))
+                    ChartDataDisclosure(isExpanded: $showsWaterfallData, accessibilityID: "asset-changes-waterfall-data-toggle") {
+                        Text(strings.catalog("catalog.charts.data"))
+                    } accessory: {
+                        ChartCopyButton(strings: strings) {
+                            FinancialChartDataTable.tsv(rows: tableRows, strings: strings)
+                        }
+                    } content: {
+                        FinancialChartDataTable(rows: tableRows, strings: strings,
                                                 colorBySign: { changes.contains($0.id) },
-                                                amountStyle: { changes.contains($0.id) ? .compact : .full })
+                                                amountStyle: { changes.contains($0.id) ? .compact : .full },
+                                                showsCopyButton: false)
                     }
-                    .disclosureIdentifier("asset-changes-waterfall-data-toggle")
                 } else {
                     contributionRows(groups, rows: rows, query: query)
                 }

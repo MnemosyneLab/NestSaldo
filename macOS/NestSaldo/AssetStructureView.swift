@@ -18,6 +18,7 @@ struct AssetStructureView: View {
     @State private var captured: Request?
     @State private var failure: Request?
     @State private var retry = 0
+    @State private var showsBreakdown = false
     @Environment(\.themePalette) private var palette
 
     private struct Request: Equatable {
@@ -149,8 +150,14 @@ struct AssetStructureView: View {
             }
             if !rows.isEmpty {
                 Divider().opacity(0.6)
-                DisclosureGroup(copy("breakdown")) {
-                    FinancialChartDataTable(rows: rows, strings: strings)
+                ChartDataDisclosure(isExpanded: $showsBreakdown) {
+                    Text(copy("breakdown"))
+                } accessory: {
+                    ChartCopyButton(strings: strings) {
+                        FinancialChartDataTable.tsv(rows: rows, strings: strings)
+                    }
+                } content: {
+                    FinancialChartDataTable(rows: rows, strings: strings, showsCopyButton: false)
                 }
             }
         }

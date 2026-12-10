@@ -125,20 +125,40 @@ struct ReturnAnalysisCalendar: View {
 
             if !values.isEmpty {
                 Divider().opacity(0.6)
-                DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsData) {
-                    dataTable(values, yearView: request.yearView)
+                let tableRows = calendarDataRows(values, yearView: request.yearView)
+                ChartDataDisclosure(isExpanded: $showsData, accessibilityID: "return-calendar-data-toggle") {
+                    Text(strings.catalog("catalog.charts.data"))
+                } accessory: {
+                    ChartCopyButton(strings: strings) {
+                        let dateHeading = strings.text(.chartDate)
+                        let amountHeading = strings.catalog("catalog.calendar.amount")
+                        let rateHeading = strings.catalog("catalog.calendar.rate")
+                        let qualityHeading = strings.catalog("catalog.charts.quality")
+                        return [[dateHeading, amountHeading, rateHeading, qualityHeading]] + tableRows.map { row in
+                            var quality = strings.text(row.amount.state.label)
+                            if row.rate.state == .provisional {
+                                quality += " · " + strings.catalog("catalog.calendar.estimatedRate")
+                            }
+                            return [row.date, row.amount.amount?.exactDescription ?? row.amount.hoverValue(strings),
+                                    row.exportedRate ?? strings.text(.notAvailableMark), quality]
+                        }
+                    }
+                } content: {
+                    dataTable(tableRows)
                 }
-                .disclosureIdentifier("return-calendar-data-toggle")
             }
         }
     }
 
-    private func dataTable(_ values: [String: ReturnCalendarValue], yearView: Bool) -> some View {
-        let rows = values.sorted { $0.key < $1.key }.map { id, value in
+    private func calendarDataRows(_ values: [String: ReturnCalendarValue], yearView: Bool) -> [CalendarDataRow] {
+        values.sorted { $0.key < $1.key }.map { id, value in
             CalendarDataRow(id: id, date: yearView ? ReturnCalendarGrid.monthLabel(id, strings: strings) : strings.civilDate(id),
                             amount: value.row(id: id, metric: .amount), rate: value.row(id: id, metric: .rate),
                             exportedRate: ReturnCalendarValue.exportedRate(value.ratio))
         }
+    }
+
+    private func dataTable(_ rows: [CalendarDataRow]) -> some View {
         let dateHeading = strings.text(.chartDate)
         let amountHeading = strings.catalog("catalog.calendar.amount")
         let rateHeading = strings.catalog("catalog.calendar.rate")
@@ -149,16 +169,6 @@ struct ReturnAnalysisCalendar: View {
             .init(rateHeading, numeric: true, cell: { dataValue($0.rate) }),
             .init(qualityHeading, text: { strings.text($0.amount.state.label) })
         ], accessibilityID: "chart-data-table", rowIdentifier: { "chart-row-" + $0.id })
-        .chartDataCopy(strings) {
-            [[dateHeading, amountHeading, rateHeading, qualityHeading]] + rows.map { row in
-                var quality = strings.text(row.amount.state.label)
-                if row.rate.state == .provisional {
-                    quality += " · " + strings.catalog("catalog.calendar.estimatedRate")
-                }
-                return [row.date, row.amount.amount?.exactDescription ?? row.amount.hoverValue(strings),
-                        row.exportedRate ?? strings.text(.notAvailableMark), quality]
-            }
-        }
     }
 
     private struct CalendarDataRow: Identifiable {

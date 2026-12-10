@@ -33,6 +33,7 @@ struct ReturnAnalysisContribution: View {
 
     @State private var loaded: Request?
     @State private var result: ReturnAnalysisContributionResult?
+    @State private var showsData = false
     @State private var failed: Request?
     @State private var retry = 0
     @State private var detail: Detail?
@@ -187,7 +188,15 @@ struct ReturnAnalysisContribution: View {
         }
         if !(result.rows ?? []).isEmpty {
             Divider().opacity(0.6)
-            DisclosureGroup(strings.catalog("catalog.charts.data")) {
+            ChartDataDisclosure(isExpanded: $showsData, accessibilityID: "return-contribution-table") {
+                Text(strings.catalog("catalog.charts.data"))
+            } accessory: {
+                if !table.isEmpty {
+                    ChartCopyButton(strings: strings) {
+                        contributionExportRows(table)
+                    }
+                }
+            } content: {
                 InlineSearchField(placeholder: strings.performance("search"), text: $selection.search,
                                   clearLabel: strings.catalog("catalog.clear"), accessibilityID: "return-contribution-search")
                 if table.isEmpty {
@@ -196,7 +205,6 @@ struct ReturnAnalysisContribution: View {
                     contributionTable(table)
                 }
             }
-            .disclosureIdentifier("return-contribution-table")
         }
     }
 
@@ -333,7 +341,7 @@ struct ReturnAnalysisContribution: View {
         }
     }
 
-    private func contributionTable(_ rows: [ReturnAnalysisContributionRow]) -> some View {
+    private func contributionColumns() -> [LedgerDataColumn<ReturnAnalysisContributionRow>] {
         var columns: [LedgerDataColumn<ReturnAnalysisContributionRow>] = [
             .init(strings.performance("group." + selection.groupBy), text: { row in
                 contributionName(row.key, label: row.label, group: selection.groupBy, catalog: catalog, strings: strings)
@@ -350,22 +358,28 @@ struct ReturnAnalysisContribution: View {
                       tone: MoneyText.changeTone(for: row.rate) ?? .neutral)
             }))
         }
+        return columns
+    }
+
+    private func contributionExportRows(_ rows: [ReturnAnalysisContributionRow]) -> [[String]] {
+        let header = contributionColumns().map(\.title)
+        let body = rows.map { row in
+            let label = contributionName(row.key, label: row.label, group: selection.groupBy, catalog: catalog, strings: strings)
+            let amount = row.amount?.exactDescription ?? strings.text(.unavailable)
+            if selection.returnType == "total_return" {
+                return [label, amount, ReturnCalendarValue.exportedRate(row.rate) ?? strings.text(.notAvailableMark)]
+            }
+            return [label, amount]
+        }
+        return [header] + body
+    }
+
+    private func contributionTable(_ rows: [ReturnAnalysisContributionRow]) -> some View {
+        let columns = contributionColumns()
         let selected = Binding<String?>(get: { selection.row }, set: { selection.row = $0 })
         return LedgerDataTable(rows: rows, columns: columns, selection: selected,
                                accessibilityID: "return-contribution-data",
                                rowIdentifier: { "return-contribution-table-" + $0.id }, openRow: open)
-        .chartDataCopy(strings) {
-            let header = columns.map(\.title)
-            let body = rows.map { row in
-                let label = contributionName(row.key, label: row.label, group: selection.groupBy, catalog: catalog, strings: strings)
-                let amount = row.amount?.exactDescription ?? strings.text(.unavailable)
-                if selection.returnType == "total_return" {
-                    return [label, amount, ReturnCalendarValue.exportedRate(row.rate) ?? strings.text(.notAvailableMark)]
-                }
-                return [label, amount]
-            }
-            return [header] + body
-        }
     }
 
     private func rankedRows(_ rows: [ReturnAnalysisContributionRow]) -> [ReturnAnalysisContributionRow] {

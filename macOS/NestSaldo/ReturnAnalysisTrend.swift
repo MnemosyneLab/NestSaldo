@@ -84,7 +84,18 @@ struct ReturnAnalysisTrend: View {
         }
         if !days.isEmpty {
             Divider().opacity(0.6)
-            DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $table) {
+            ChartDataDisclosure(isExpanded: $table, accessibilityID: "return-trend-table") {
+                Text(strings.catalog("catalog.charts.data"))
+            } accessory: {
+                ChartCopyButton(strings: strings) {
+                    days.map { point in
+                        let row = rows[point.id]
+                        return [strings.civilDate(point.date), strings.performanceRate(row?.percentage == nil ? nil : point.rate),
+                                row?.amount?.exactDescription ?? strings.text(.notAvailableMark),
+                                row?.qualityText(strings) ?? ""]
+                    }
+                }
+            } content: {
                 LedgerDataTable(rows: days, columns: [
                     .init(strings.text(.chartDate), text: { strings.civilDate($0.date) }),
                     .init(title, numeric: true, financial: !rate, cell: { point in
@@ -98,16 +109,7 @@ struct ReturnAnalysisTrend: View {
                     .init(strings.catalog("catalog.charts.quality"), text: { rows[$0.id]?.qualityText(strings) ?? "" })
                 ], selection: $selectedDay, accessibilityID: "return-trend-data",
                    rowIdentifier: { "return-trend-day-" + $0.date })
-                .chartDataCopy(strings) {
-                    days.map { point in
-                        let row = rows[point.id]
-                        return [strings.civilDate(point.date), strings.performanceRate(row?.percentage == nil ? nil : point.rate),
-                                row?.amount?.exactDescription ?? strings.text(.notAvailableMark),
-                                row?.qualityText(strings) ?? ""]
-                    }
-                }
             }
-            .disclosureIdentifier("return-trend-table")
         }
         if onSources == nil, let sources = result.sources, !sources.isEmpty {
             DisclosureGroup(strings.performance("sources")) {

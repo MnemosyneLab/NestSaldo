@@ -9,57 +9,111 @@ struct LedgerCompactRows<Row: Identifiable>: View {
     let rowIdentifier: ((Row) -> String)?
 
     @State private var detailID: Row.ID?
+    @State private var hoveredRowID: Row.ID?
     @FocusState private var focusedRow: Row.ID?
+    @Environment(\.themePalette) private var palette
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        LazyVStack(spacing: 2) {
-            ForEach(rows.enumerated(), id: \.element.id) { index, row in
-                let item = compact.title.cell(row)
-                let amount = compact.value.cell(row)
-                let isSelected = selectedRow.wrappedValue == row.id
-                HStack(alignment: .top, spacing: 8) {
-                    columnDetails(row, title: compact.detailsTitle, item: item.value)
-                    Button {
-                        selectedRow.wrappedValue = row.id
-                        focusedRow = row.id
-                    } label: {
-                        DetailFactRow(label: item.value) {
-                            Group {
-                                if compact.value.financial {
-                                    FinancialValueText(amount.value, role: .row, tone: amount.tone,
-                                                       help: amount.help ?? amount.value)
-                                } else {
-                                    Text(amount.value)
-                                        .monospacedDigit()
-                                        .financialValueTone(amount.tone)
-                                        .help(amount.help ?? amount.value)
+        DataTableCard {
+            LazyVStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                    let item = compact.title.cell(row)
+                    let amount = compact.value.cell(row)
+                    let isSelected = selectedRow.wrappedValue == row.id
+                    let isHovered = hoveredRowID == row.id
+                    VStack(spacing: 0) {
+                        HStack(alignment: .top, spacing: 8) {
+                            columnDetails(row, title: compact.detailsTitle, item: item.value)
+                            Button {
+                                selectedRow.wrappedValue = row.id
+                                focusedRow = row.id
+                            } label: {
+                                DetailFactRow(label: item.value) {
+                                    Group {
+                                        if compact.value.financial {
+                                            FinancialValueText(amount.value, role: .row, tone: amount.tone,
+                                                               help: amount.help ?? amount.value)
+                                        } else {
+                                            Text(amount.value)
+                                                .monospacedDigit()
+                                                .financialValueTone(amount.tone)
+                                                .help(amount.help ?? amount.value)
+                                        }
+                                    }
+                                    .fixedSize(horizontal: false, vertical: true)
                                 }
+                                .contentShape(Rectangle())
                             }
-                            .fixedSize(horizontal: false, vertical: true)
+                            .buttonStyle(.plain)
+                            .focusable(interactions: .edit)
+                            .focused($focusedRow, equals: row.id)
+                            .onKeyPress(.return, phases: .down) { press in
+                                guard press.modifiers.isEmpty else { return .ignored }
+                                selectedRow.wrappedValue = row.id
+                                detailID = row.id
+                                return .handled
+                            }
+                            .accessibilityLabel(item.value)
+                            .accessibilityValue(amount.value)
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
+                            .accessibilityIdentifier(rowIdentifier?(row) ?? "")
                         }
-                        .contentShape(Rectangle())
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7.5)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background {
+                            if isSelected {
+                                palette.selectionFill
+                            } else if isHovered {
+                                palette.rowHover
+                            } else if index % 2 == 1 {
+                                DataTableStyle.zebraFill(scheme: scheme, increasedContrast: palette.increasedContrast)
+                            } else {
+                                Color.clear
+                            }
+                        }
+                        .overlay(alignment: .leading) {
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                                    .fill(palette.accent)
+                                    .frame(width: 3)
+                                    .padding(.vertical, 4)
+                                    .padding(.leading, 3)
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .overlay {
+                            if isSelected && palette.increasedContrast {
+                                Rectangle()
+                                    .strokeBorder(palette.selectionOutline, lineWidth: 1)
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .onHover { hovering in
+                            if hovering {
+                                hoveredRowID = row.id
+                            } else if hoveredRowID == row.id {
+                                hoveredRowID = nil
+                            }
+                        }
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
+
+                        if index < rows.count - 1 {
+                            Rectangle()
+                                .fill(DataTableStyle.rowDivider(scheme: scheme, increasedContrast: palette.increasedContrast))
+                                .frame(height: palette.increasedContrast ? 1 : 0.5)
+                                .padding(.horizontal, 12)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .focusable(interactions: .edit)
-                    .focused($focusedRow, equals: row.id)
-                    .onKeyPress(.return, phases: .down) { press in
-                        guard press.modifiers.isEmpty else { return .ignored }
-                        selectedRow.wrappedValue = row.id
-                        detailID = row.id
-                        return .handled
-                    }
-                    .accessibilityLabel(item.value)
-                    .accessibilityValue(amount.value)
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
-                    .accessibilityIdentifier(rowIdentifier?(row) ?? "")
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .themedSelection(isSelected)
-                .alternatingDataRow(index)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
     }
 
@@ -69,6 +123,7 @@ struct LedgerCompactRows<Row: Identifiable>: View {
             detailID = row.id
         } label: {
             Label(title, systemImage: "info.circle").labelStyle(.iconOnly)
+                .foregroundStyle(.secondary)
         }
         .buttonStyle(.borderless)
         .help(title)

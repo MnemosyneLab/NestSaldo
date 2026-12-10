@@ -1180,6 +1180,40 @@ final class LedgerPageStateTests: XCTestCase {
         }
     }
 
+    func testLedgerDataSortParserHandlesCurrenciesSignsAndCompactUnits() throws {
+        XCTAssertEqual(try XCTUnwrap(LedgerDataSortParser.numericValue(from: "CN¥\u{00A0}2,690,642.46")), 2_690_642.46, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(LedgerDataSortParser.numericValue(from: "−CN¥ 16.07K")), -16_070, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(LedgerDataSortParser.numericValue(from: "+CN¥ 72.86K")), 72_860, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(LedgerDataSortParser.numericValue(from: "-0.82%")), -0.82, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(LedgerDataSortParser.numericValue(from: "+0.0017%")), 0.0017, accuracy: 0.00001)
+        XCTAssertEqual(try XCTUnwrap(LedgerDataSortParser.numericValue(from: "1.5万")), 15_000, accuracy: 0.01)
+        XCTAssertNil(LedgerDataSortParser.numericValue(from: "—"))
+        XCTAssertNil(LedgerDataSortParser.numericValue(from: "Unavailable"))
+    }
+
+    func testLedgerDataTableLayoutDistributesWidthsResponsively() {
+        let specs: [LedgerDataTableLayout.ColumnSpec] = [
+            .init(minWidth: 90, idealWidth: 160, weight: 3.0),
+            .init(minWidth: 110, idealWidth: 140, weight: 0.3),
+        ]
+        // Generous width: fills available space, giving leading column most surplus
+        let wide = LedgerDataTableLayout.distribute(specs: specs, availableWidth: 800)
+        XCTAssertFalse(wide.needsHorizontalScroll)
+        XCTAssertEqual(wide.widths.reduce(0, +), 800, accuracy: 1)
+        XCTAssertGreaterThan(wide.widths[0], wide.widths[1] * 2)
+
+        // Tight width between min and ideal: compresses cleanly without horizontal scroll
+        let medium = LedgerDataTableLayout.distribute(specs: specs, availableWidth: 250)
+        XCTAssertFalse(medium.needsHorizontalScroll)
+        XCTAssertGreaterThanOrEqual(medium.widths[0], 90)
+        XCTAssertGreaterThanOrEqual(medium.widths[1], 110)
+
+        // Narrower than total min: keeps readable min widths and enables horizontal scroll
+        let narrow = LedgerDataTableLayout.distribute(specs: specs, availableWidth: 150)
+        XCTAssertTrue(narrow.needsHorizontalScroll)
+        XCTAssertEqual(narrow.widths, [90, 110])
+    }
+
     private func query(_ kind: String, revision: Int = 0) -> LedgerPageState.Query {
         .init(filter: LedgerFilter(kinds: [kind]), revision: revision)
     }

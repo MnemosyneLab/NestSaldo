@@ -114,12 +114,19 @@ struct InvestmentPortfolioView: View {
                                        showsProvisionalQuality: false, sideBySideAtWidth: 520,
                                        categoryArtwork: DirectoryIcons.instrumentTypeArtwork)
                     Divider().opacity(0.6)
-                    DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsCategories) {
-                        CompositionTable(data: .init(rows: rows, strings: strings),
+                    let tableData = OverviewCompositionTableData(rows: rows, strings: strings)
+                    ChartDataDisclosure(isExpanded: $showsCategories, accessibilityID: "investment-portfolio-category-table") {
+                        Text(strings.catalog("catalog.charts.data"))
+                    } accessory: {
+                        ChartCopyButton(strings: strings, accessibilityID: "investment-portfolio-allocation-copy") {
+                            tableData.tsv
+                        }
+                    } content: {
+                        CompositionTable(data: tableData,
                                          selection: category, accessibilityPrefix: "investment-portfolio-allocation",
+                                         showsCopyButton: false,
                                          categoryArtwork: DirectoryIcons.instrumentTypeArtwork)
                     }
-                    .disclosureIdentifier("investment-portfolio-category-table")
                 }
             }
         }
@@ -195,7 +202,17 @@ struct InvestmentPortfolioView: View {
         }
         if !trend.points.isEmpty {
             Divider().opacity(0.6)
-            DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: $showsDailyValues) {
+            ChartDataDisclosure(isExpanded: $showsDailyValues, accessibilityID: "investment-portfolio-trend-table") {
+                Text(strings.catalog("catalog.charts.data"))
+            } accessory: {
+                ChartCopyButton(strings: strings) {
+                    trend.points.map { point in
+                        let row = point.chartRow
+                        return [strings.civilDate(point.id), row.amount?.exactDescription ?? strings.text(.unavailable),
+                                strings.text(row.state.label)]
+                    }
+                }
+            } content: {
                 LedgerDataTable(rows: Array(trend.points.reversed()), columns: [
                     .init(strings.text(.chartDate), text: { strings.civilDate($0.id) }),
                     .init(strings.investment("portfolio.value"), numeric: true, financial: true, cell: { point in
@@ -205,14 +222,7 @@ struct InvestmentPortfolioView: View {
                     }),
                     .init(strings.catalog("catalog.charts.quality"), text: { strings.text($0.chartRow.state.label) })
                 ], selection: $navigation.portfolioDay, accessibilityID: "investment-portfolio-trend-data")
-                .chartDataCopy(strings) {
-                    trend.points.map { point in
-                        let row = point.chartRow
-                        return [strings.civilDate(point.id), row.amount?.exactDescription ?? strings.text(.unavailable),
-                                strings.text(row.state.label)]
-                    }
-                }
-            }.disclosureIdentifier("investment-portfolio-trend-table")
+            }
         }
     }
 
