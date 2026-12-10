@@ -66,15 +66,17 @@ func accountToolByID[R any](ctx context.Context, payload C.nestsaldo_text, actio
 }
 
 type reconciliationHistory struct {
-	Links             []domain.ReconciliationLinkedChange    `json:"links"`
-	Changes           []domain.ReconciliationFinancialChange `json:"changes"`
-	Activities        map[string]wire.ActivityDTO            `json:"activities"`
-	ProductActivities map[string]string                      `json:"productActivities"`
+	Links               []domain.ReconciliationLinkedChange    `json:"links"`
+	Changes             []domain.ReconciliationFinancialChange `json:"changes"`
+	Activities          map[string]wire.ActivityDTO            `json:"activities"`
+	ProductActivities   map[string]string                      `json:"productActivities"`
+	OperationProductIDs map[string][]string                    `json:"operationProductIds,omitempty"`
 }
 
 type reconciliationProductResult struct {
 	Receipt struct {
 		ActivityIDs []string `json:"activityIds"`
+		ProductIDs  []string `json:"productIds"`
 	} `json:"receipt"`
 }
 
@@ -90,7 +92,11 @@ func readReconciliationHistory(ctx context.Context, s *managementSession, id str
 
 	ids := make(map[string]struct{})
 	products := make(map[string]string)
+	operationProducts := make(map[string][]string)
 	addProduct := func(id string, result reconciliationProductResult) {
+		if len(result.Receipt.ProductIDs) != 0 {
+			operationProducts[id] = result.Receipt.ProductIDs
+		}
 		if activityIDs := result.Receipt.ActivityIDs; len(activityIDs) == 1 && activityIDs[0] != "" {
 			products[id] = activityIDs[0]
 			ids[activityIDs[0]] = struct{}{}
@@ -138,7 +144,7 @@ func readReconciliationHistory(ctx context.Context, s *managementSession, id str
 		}
 		activities[id] = activity
 	}
-	return reconciliationHistory{Links: links, Changes: changes, Activities: activities, ProductActivities: products}, nil
+	return reconciliationHistory{Links: links, Changes: changes, Activities: activities, ProductActivities: products, OperationProductIDs: operationProducts}, nil
 }
 
 //export nestsaldo_account_reconciliation

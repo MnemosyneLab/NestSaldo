@@ -655,7 +655,7 @@ func (s *Service) scanValuationHealth(ctx context.Context, instruments map[strin
 				ID:   "valuation-holding-amount-" + missing.AccountID.String() + "-" + id,
 				Kind: HealthKindIncompleteValuation, Severity: HealthSeverityBlocking,
 				GroupKey: "instrument:" + id, TargetKey: instrumentTargetKeyPtr(missing.InstrumentID),
-				Label:        domain.InstrumentDisplayLabel(missing.InstrumentName, missing.InstrumentSymbol, missing.InstrumentShortName),
+				Label:        domain.InstrumentDisplayName(missing.InstrumentShortName, missing.InstrumentName, missing.InstrumentSymbol, missing.InstrumentProviderSymbol),
 				InstrumentID: id, AccountID: missing.AccountID.String(),
 				Code: string(missing.Kind), Reason: "holding_amount_out_of_range",
 				Action: HealthActionInstrumentEditor, Executable: false,
@@ -679,7 +679,7 @@ func (s *Service) scanValuationHealth(ctx context.Context, instruments map[strin
 				kind = HealthKindMissingAgentPrice
 				executable = false
 			}
-			label := domain.InstrumentDisplayLabel(missing.InstrumentName, missing.InstrumentSymbol, missing.InstrumentShortName)
+			label := domain.InstrumentDisplayName(missing.InstrumentShortName, missing.InstrumentName, missing.InstrumentSymbol, missing.InstrumentProviderSymbol)
 			id := ""
 			if missing.InstrumentID != nil {
 				id = missing.InstrumentID.String()

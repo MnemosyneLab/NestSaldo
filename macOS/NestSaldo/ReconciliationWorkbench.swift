@@ -1068,7 +1068,7 @@ struct ReconciliationWorkbench: View {
         switch item.kind {
         case "scope", "balance", "cash": strings.reconciliation("kind." + item.kind) +
             (item.kind == "cash" ? " · " + (item.currency ?? "") : "")
-        default: item.label
+        default: item.instrumentId.flatMap { session?.instrumentDisplayNames?[$0] } ?? item.label
         }
     }
 

@@ -22,11 +22,12 @@ var nativeCommandKinds = []ChangeCommandKind{
 
 type ledgerInstrument struct {
 	ID               string  `json:"id"`
-	Name             string  `json:"name"`
+	SearchLabel      string  `json:"searchLabel"`
 	FullName         string  `json:"fullName"`
 	ShortName        string  `json:"shortName,omitempty"`
 	Symbol           *string `json:"symbol,omitempty"`
 	ProviderSymbol   *string `json:"providerSymbol,omitempty"`
+	MarketCode       *string `json:"marketCode,omitempty"`
 	Type             string  `json:"type"`
 	QuoteCurrency    string  `json:"quoteCurrency"`
 	QuantityUnit     string  `json:"quantityUnit"`
@@ -115,8 +116,8 @@ func (s *Service) ledgerInstrumentOptions(ctx context.Context) ([]ledgerInstrume
 	labels := make([]ledgerInstrument, 0, len(instruments))
 	for _, item := range instruments {
 		labels = append(labels, ledgerInstrument{
-			ID: item.ID.String(), Name: item.SelectionLabel(), FullName: item.Name, ShortName: item.ShortName,
-			Symbol: item.Symbol, ProviderSymbol: item.ProviderSymbol, Type: string(item.Type), QuoteCurrency: item.QuoteCurrency.String(),
+			ID: item.ID.String(), SearchLabel: item.SelectionLabel(), FullName: item.Name, ShortName: item.ShortName,
+			Symbol: item.Symbol, ProviderSymbol: item.ProviderSymbol, MarketCode: item.MarketCode, Type: string(item.Type), QuoteCurrency: item.QuoteCurrency.String(),
 			QuantityUnit: item.QuantityUnit, Archived: item.ArchivedAt != nil, ManagedProductID: managed[item.ID.String()],
 		})
 	}

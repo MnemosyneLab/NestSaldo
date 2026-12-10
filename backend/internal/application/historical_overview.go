@@ -361,7 +361,7 @@ func (s *Service) historicalOverviewPortfolioWithSelections(ctx context.Context,
 				}
 			}
 			if component.HoldingID != nil {
-				kind, name, key = "holding", domain.InstrumentDisplayLabel(component.InstrumentName, component.InstrumentSymbol, component.InstrumentShortName), parentKey+":holding:"+component.HoldingID.String()
+				kind, name, key = "holding", domain.InstrumentDisplayName(component.InstrumentShortName, component.InstrumentName, component.InstrumentSymbol, component.InstrumentProviderSymbol), parentKey+":holding:"+component.HoldingID.String()
 				if instrument != nil {
 					name = instrument.DisplayLabel()
 				}

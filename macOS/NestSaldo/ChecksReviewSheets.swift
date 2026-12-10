@@ -325,7 +325,7 @@ struct ReviewManagementSheet: View {
         }
         .sheet(item: $seen) { item in
             ReviewEvidenceSheet(paths: paths, strings: strings, id: item.episodeId,
-                                title: item.instrumentName + " · " + item.ruleName, historical: true)
+                                title: item.instrumentDisplayName + " · " + item.ruleName, historical: true)
         }
     }
 
@@ -423,9 +423,12 @@ struct ReviewManagementSheet: View {
                         historyRules.first { $0.id == id }?.name ?? strings.review("selectRule")
                     }
                     .onChange(of: ruleID) { cursors = [""] }
-                    FormPickerRow(title: strings.review("instrumentCondition"), selection: $historyInstrument,
-                                  options: [nil] + instruments.map { Optional($0.id) }) { id in
-                        instruments.first { $0.id == id }?.name ?? strings.checks("all")
+                    let instrumentTitle = strings.review("instrumentCondition")
+                    LabeledContent(instrumentTitle) {
+                        EntitySearchPicker(title: instrumentTitle,
+                            options: LedgerFormContext.Instrument.searchOptions(instruments, fallback: strings.review("unknownInvestment")),
+                            selection: $historyInstrument, strings: strings, accessibilityID: "review-history-instrument",
+                            emptySelectionTitle: strings.checks("all"))
                     }
                     FormPickerRow(title: strings.review("statusFilter"), selection: $historyStatus,
                                   options: ["all", "pending", "acknowledged", "resolved"]) {
@@ -446,7 +449,7 @@ struct ReviewManagementSheet: View {
                                 seen = item
                             } label: {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(item.instrumentName).fontWeight(.semibold)
+                                    Text(item.instrumentDisplayName).fontWeight(.semibold)
                                     Text(strings.civilDate(item.triggeredOn) + " · " + strings.review("status." + item.status))
                                         .font(.caption).foregroundStyle(.secondary)
                                     if let reason = item.resolvedReason, !reason.isEmpty {

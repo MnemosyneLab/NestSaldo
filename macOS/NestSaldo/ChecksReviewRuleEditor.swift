@@ -171,9 +171,12 @@ struct ReviewRuleEditor: View {
         return SectionPanel {
             VStack(alignment: .leading, spacing: 8) {
                 Text(strings.review("preview")).font(.headline)
-                FormPickerRow(title: strings.review("previewInstrument"), selection: $instrument,
-                              options: [nil] + candidates.map { Optional($0.id) }, accessibilityID: "review-trial-instrument") { id in
-                    candidates.first { $0.id == id }?.name ?? strings.review("selectInstrument")
+                let title = strings.review("previewInstrument")
+                LabeledContent(title) {
+                    EntitySearchPicker(title: title,
+                        options: LedgerFormContext.Instrument.searchOptions(candidates, fallback: strings.review("unknownInvestment")),
+                        selection: $instrument, strings: strings, accessibilityID: "review-trial-instrument",
+                        emptySelectionTitle: strings.review("selectInstrument"))
                 }
                 Button(strings.review("preview")) { preview() }
                     .disabled(!candidates.contains { $0.id == instrument })
@@ -421,12 +424,12 @@ private func reviewInstrumentPicker(selection: Binding<[String]?>, items: [Ledge
     let title = strings.review("selectedInstruments")
     let available = items.filter { $0.archived != true }
     let unavailable = (selection.wrappedValue ?? []).filter { id in !available.contains { $0.id == id } }
-    let options = available.map {
-        EntitySearchOption(id: $0.id, title: $0.name, detail: $0.symbol ?? "")
-    } + unavailable.map { id in
-        EntitySearchOption(id: id, title: strings.review("unavailableSelectedInstrument"),
-                           detail: items.first { $0.id == id }?.name ?? "")
-    }
+    let options = LedgerFormContext.Instrument.searchOptions(available, fallback: strings.review("unknownInvestment"))
+        + unavailable.map { id in
+            let instrument = items.first { $0.id == id }
+            return EntitySearchOption(id: id, title: strings.review("unavailableSelectedInstrument"),
+                                      detail: instrument?.displayName ?? "", searchTerms: instrument?.searchTerms ?? [])
+        }
     return LabeledContent(title) {
         EntitySearchPicker(title: title, options: options, selection: selectionIDs(selection), strings: strings,
                            accessibilityID: id, optionArtwork: { option in

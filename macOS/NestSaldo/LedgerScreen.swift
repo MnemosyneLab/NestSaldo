@@ -257,9 +257,9 @@ struct LedgerScreen: View {
                                 }
                                 if let instruments = options.instruments, !instruments.isEmpty {
                                     LabeledContent(strings.ledger("instrument")) {
-                                        EntitySearchPicker(title: strings.ledger("instrument"), options: instruments.map {
-                                            EntitySearchOption(id: $0.id, title: $0.name, detail: "")
-                                        }, selection: $filterDraft.instrumentID, strings: strings, accessibilityID: "ledger-filter-instrument",
+                                        EntitySearchPicker(title: strings.ledger("instrument"),
+                                           options: LedgerFormContext.Instrument.searchOptions(instruments, fallback: strings.text(.unavailable)),
+                                           selection: $filterDraft.instrumentID, strings: strings, accessibilityID: "ledger-filter-instrument",
                                            emptySelectionTitle: strings.ledger("allInstruments"))
                                     }
                                 }

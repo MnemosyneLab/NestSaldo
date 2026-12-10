@@ -7,12 +7,13 @@ import (
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
-// ReconciliationWorkbench adds native quick-check eligibility to the session
-// view without adding it to frozen evidence or the MCP response.
+// ReconciliationWorkbench adds current instrument display names and native
+// quick-check eligibility to the session view.
 type ReconciliationWorkbench struct {
 	domain.ReconciliationSession
-	LedgerDate          string   `json:"ledgerDate,omitempty"`
-	QuickProductItemIDs []string `json:"quickProductItemIds,omitempty"`
+	LedgerDate             string            `json:"ledgerDate,omitempty"`
+	QuickProductItemIDs    []string          `json:"quickProductItemIds,omitempty"`
+	InstrumentDisplayNames map[string]string `json:"instrumentDisplayNames,omitempty"`
 }
 
 func (s *Service) ReconciliationWorkbench(ctx context.Context, id string) (ReconciliationWorkbench, error) {
@@ -23,14 +24,31 @@ func (s *Service) ReconciliationWorkbench(ctx context.Context, id string) (Recon
 	defer unlock()
 	session, err := s.getReconciliationSession(ctx, id)
 	result := ReconciliationWorkbench{ReconciliationSession: session}
-	if err != nil || session.Status != "in_progress" {
+	if err != nil {
 		return result, err
 	}
+	instrumentIDs := map[string]bool{}
 	var candidates []domain.ReconciliationItem
 	for _, account := range session.Accounts {
 		for _, item := range account.Items {
-			if item.Kind == "product" && quickReconciliationCandidate(item) {
+			if item.InstrumentID != "" {
+				instrumentIDs[item.InstrumentID] = true
+			}
+			if session.Status == "in_progress" && item.Kind == "product" && quickReconciliationCandidate(item) {
 				candidates = append(candidates, item)
+			}
+		}
+	}
+	if len(instrumentIDs) != 0 {
+		instruments, err := s.repository.ListInstruments(ctx, domain.HouseholdID(session.HouseholdID), true)
+		if err != nil {
+			return result, err
+		}
+		result.InstrumentDisplayNames = make(map[string]string, len(instrumentIDs))
+		for _, instrument := range instruments {
+			id := instrument.ID.String()
+			if name := instrument.DisplayLabel(); instrumentIDs[id] && name != "" {
+				result.InstrumentDisplayNames[id] = name
 			}
 		}
 	}

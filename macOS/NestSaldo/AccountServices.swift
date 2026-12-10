@@ -83,6 +83,7 @@ struct ReconciliationSession: Decodable, Sendable, Identifiable {
     let counts: ReconciliationCounts
     let ledgerDate: String?
     let quickProductItemIds: [String]?
+    let instrumentDisplayNames: [String: String]?
 
     struct CheckedAccount: Decodable, Sendable, Identifiable {
         let accountId: String

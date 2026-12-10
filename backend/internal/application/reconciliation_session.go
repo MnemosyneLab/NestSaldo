@@ -222,7 +222,7 @@ func (s *Service) reconciliationInventoryCoverage(ctx context.Context, session d
 		if known[holding.ID.String()] || holding.Quantity.IsZero() {
 			continue
 		}
-		gaps[holding.AccountID.String()] = append(gaps[holding.AccountID.String()], domain.ReconciliationCoverageHolding{HoldingID: holding.ID.String(), InstrumentID: holding.InstrumentID.String(), Label: instrument.Name, Quantity: holding.Quantity.Canonical(), Currency: instrument.QuoteCurrency.String()})
+		gaps[holding.AccountID.String()] = append(gaps[holding.AccountID.String()], domain.ReconciliationCoverageHolding{HoldingID: holding.ID.String(), InstrumentID: holding.InstrumentID.String(), Label: instrument.DisplayLabel(), Quantity: holding.Quantity.Canonical(), Currency: instrument.QuoteCurrency.String()})
 	}
 	for account := range gaps {
 		sort.Slice(gaps[account], func(i, j int) bool { return gaps[account][i].HoldingID < gaps[account][j].HoldingID })
@@ -325,7 +325,9 @@ func (s *Service) captureReconciliation(ctx context.Context, ids []string, revis
 			if err != nil {
 				return nil, err
 			}
-			a.Items = append(a.Items, domain.ReconciliationItem{ID: "product:" + p.ID.String(), Kind: "product", Label: p.Name, ProductID: p.ID.String(), HoldingID: p.HoldingID.String(), InstrumentID: p.InstrumentID.String(), Currency: p.Currency.String(), Value: p.Principal.CanonicalAmount(), Detail: raw})
+			instrument := instruments[p.InstrumentID]
+			displayName := domain.InstrumentDisplayName(p.ShortName, p.Name, pointerText(instrument.Symbol), pointerText(instrument.ProviderSymbol))
+			a.Items = append(a.Items, domain.ReconciliationItem{ID: "product:" + p.ID.String(), Kind: "product", Label: displayName, ProductID: p.ID.String(), HoldingID: p.HoldingID.String(), InstrumentID: p.InstrumentID.String(), Currency: p.Currency.String(), Value: p.Principal.CanonicalAmount(), Detail: raw})
 		}
 	}
 	costs := newCostBasisReplayContext(s.repository, snapshot.Holdings)
@@ -338,7 +340,7 @@ func (s *Service) captureReconciliation(ctx context.Context, ids []string, revis
 		if instrument.ArchivedAt != nil && h.Quantity.IsZero() {
 			continue
 		}
-		item := domain.ReconciliationItem{ID: "holding:" + h.ID.String(), Kind: "holding", Label: instrument.Name, HoldingID: h.ID.String(), InstrumentID: h.InstrumentID.String(), Value: h.Quantity.Canonical(), Currency: instrument.QuoteCurrency.String()}
+		item := domain.ReconciliationItem{ID: "holding:" + h.ID.String(), Kind: "holding", Label: instrument.DisplayLabel(), HoldingID: h.ID.String(), InstrumentID: h.InstrumentID.String(), Value: h.Quantity.Canonical(), Currency: instrument.QuoteCurrency.String()}
 		item.ArchivedNonzero = !h.Quantity.IsZero() && (h.ArchivedAt != nil || instrument.ArchivedAt != nil)
 		item.Detail, _ = jsoncodec.Marshal(map[string]string{"name": instrument.Name, "symbol": pointerText(instrument.Symbol), "isin": pointerText(instrument.ISIN), "marketCode": pointerText(instrument.MarketCode), "quantityUnit": instrument.QuantityUnit})
 		lot, err := costs.replay(ctx, h.ID, nil)

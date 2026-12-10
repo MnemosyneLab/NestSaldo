@@ -388,12 +388,9 @@ struct InvestmentEntryEditor: View {
                     sourceAccounts.first { $0.account.id == option.id }.map { DirectoryIcons.accountArtwork($0) }
                 })
                 entity(strings.investment("entry.instrument"),
-                       options: instrumentOptions.map {
-                           let title = $0.preferredName
-                           let detail = [$0.symbol == title ? nil : $0.symbol, $0.quoteCurrency]
-                               .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-                           return EntitySearchOption(id: $0.id, title: title, detail: detail, searchTerms: [$0.name])
-                       }, selection: Binding(get: { draft.instrumentID }, set: chooseInstrument),
+                       options: LedgerFormContext.Instrument.searchOptions(instrumentOptions,
+                           fallback: strings.text(.unavailable), includeCurrency: true),
+                       selection: Binding(get: { draft.instrumentID }, set: chooseInstrument),
                        field: .instrument, id: "investment-entry-instrument", artwork: { option in
                     instrumentOptions.first { $0.id == option.id }?.type.map(DirectoryIcons.instrumentTypeArtwork)
                 })
@@ -557,8 +554,8 @@ struct InvestmentEntryEditor: View {
     private func holdingOption(_ holding: LedgerFormContext.Holding) -> EntitySearchOption? {
         guard let instrument = instrumentOptions.first(where: { $0.id == holding.instrumentId }) else { return nil }
         let account = options.disambiguatedAccount(holding.accountId, fallback: strings.text(.notAvailableMark))
-        return EntitySearchOption(id: holding.id, title: instrument.preferredName, detail: account,
-                                  searchTerms: [instrument.name])
+        return EntitySearchOption(id: holding.id, title: instrument.displayName ?? strings.text(.unavailable),
+                                  detail: account, searchTerms: instrument.searchTerms)
     }
 
     private func entity(_ title: String, options: [EntitySearchOption], selection: Binding<String?>,
@@ -617,7 +614,7 @@ struct InvestmentEntryEditor: View {
     private func review(_ preview: LedgerPreview) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(draft.operation.label(strings)).font(.headline)
-            if let instrument { Text(instrument.preferredName).font(.subheadline.weight(.semibold)) }
+            if let name = instrument?.displayName { Text(name).font(.subheadline.weight(.semibold)) }
             if let calendar = options.calendar, let date = Self.instant(preview.activity.effectiveAt) {
                 Text(timeLabel(date, calendar: calendar))
                     .font(.callout)

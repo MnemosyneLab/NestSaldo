@@ -91,7 +91,7 @@ func (r *Repository) ListReviewEpisodeHistoryV2(ctx context.Context, householdID
 		}
 		beforeOn, beforeID = value.BeforeOn, value.BeforeID
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT e.id,r.name,e.instrument_id,i.name,e.position_epoch_id,e.opened_condition_version,e.first_hit_on,e.triggered_on,e.first_detected_at,e.latest_closed_on,e.window_start,e.window_end,e.hit_count,e.false_count,e.unknown_count,e.acknowledged_at,e.resolved_at,e.resolved_reason,e.revision
+	rows, err := tx.QueryContext(ctx, `SELECT e.id,r.name,e.instrument_id,i.name,i.short_name,i.symbol,i.provider_symbol,e.position_epoch_id,e.opened_condition_version,e.first_hit_on,e.triggered_on,e.first_detected_at,e.latest_closed_on,e.window_start,e.window_end,e.hit_count,e.false_count,e.unknown_count,e.acknowledged_at,e.resolved_at,e.resolved_reason,e.revision
 	 FROM investment_review_episodes e JOIN investment_review_rules r ON r.id=e.rule_id JOIN instruments i ON i.id=e.instrument_id
 	 WHERE e.rule_id=? AND (e.triggered_on<? OR (e.triggered_on=? AND e.id<?))
 	 ORDER BY e.triggered_on DESC,e.id DESC LIMIT ?`, string(ruleID), beforeOn, beforeOn, beforeID, pageSize+1)
@@ -101,11 +101,13 @@ func (r *Repository) ListReviewEpisodeHistoryV2(ctx context.Context, householdID
 	items := make([]domain.ReviewEpisodeHistoryItem, 0, pageSize+1)
 	for rows.Next() {
 		item := domain.ReviewEpisodeHistoryItem{RuleID: ruleID}
-		var ack, resolved, reason sql.NullString
-		if err := rows.Scan(&item.EpisodeID, &item.RuleName, &item.InstrumentID, &item.InstrumentName, &item.PositionEpochID, &item.OpenedConditionVersion, &item.FirstHitOn, &item.TriggeredOn, &item.FirstDetectedAt, &item.LatestClosedOn, &item.WindowStart, &item.WindowEnd, &item.HitCount, &item.FalseCount, &item.UnknownCount, &ack, &resolved, &reason, &item.Revision); err != nil {
+		var shortName string
+		var symbol, providerSymbol, ack, resolved, reason sql.NullString
+		if err := rows.Scan(&item.EpisodeID, &item.RuleName, &item.InstrumentID, &item.InstrumentName, &shortName, &symbol, &providerSymbol, &item.PositionEpochID, &item.OpenedConditionVersion, &item.FirstHitOn, &item.TriggeredOn, &item.FirstDetectedAt, &item.LatestClosedOn, &item.WindowStart, &item.WindowEnd, &item.HitCount, &item.FalseCount, &item.UnknownCount, &ack, &resolved, &reason, &item.Revision); err != nil {
 			rows.Close()
 			return empty, err
 		}
+		item.DisplayName = domain.InstrumentDisplayName(shortName, item.InstrumentName, symbol.String, providerSymbol.String)
 		item.AcknowledgedAt, item.ResolvedAt, item.ResolvedReason = ack.String, resolved.String, reason.String
 		items = append(items, item)
 	}

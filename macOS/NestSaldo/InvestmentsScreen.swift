@@ -223,7 +223,7 @@ struct InvestmentsScreen: View {
                         Task { await archive(paths, target) }
                     }
                 } message: { target in
-                    Text(target.name)
+                    Text(target.displayName)
                 }
             } else {
                 ProductStateView(title: strings.text(.ledgerUnconfigured), symbol: "folder",
@@ -281,7 +281,7 @@ struct InvestmentsScreen: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .disabled(options == nil || archiveBusy)
-                .accessibilityLabel(strings.investment("instrument.actions", item.name))
+                .accessibilityLabel(strings.investment("instrument.actions", item.displayName))
                 .accessibilityIdentifier("instrument-row-actions")
             }
         }
@@ -316,7 +316,7 @@ struct InvestmentsScreen: View {
         defer { archiveBusy = false }
         do {
             try await InvestmentClient.archiveInstrument(paths, instrumentID: instrument.id, archived: instrument.archivedAt == nil)
-            catalogMessage = strings.directory(instrument.archivedAt == nil ? "archivedNotice" : "restoredNotice", instrument.name)
+            catalogMessage = strings.directory(instrument.archivedAt == nil ? "archivedNotice" : "restoredNotice", instrument.displayName)
             catalogWriteFailed = false
             revision += 1
         } catch {
