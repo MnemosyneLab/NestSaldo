@@ -2373,3 +2373,8 @@
 "catalog.account.reconcile.targetCardDebt" = "Target card debt";
 "catalog.account.reconcile.cardDebtHelp" = "Use positive for debt, zero for settled, and negative for an overpayment.";
 "catalog.ledger.sentence.reversalCardBalance" = "Changed card balance for %@ by %@";
+
+"catalog.returnAnalysis.analysisRange" = "Analysis period";
+"catalog.returnAnalysis.calendarAnalyzeMonth" = "Analyze this month";
+"catalog.returnAnalysis.calendarAnalyzeYear" = "Analyze this year";
+"catalog.calendar.futureDay" = "Future date";

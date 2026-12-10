@@ -6,6 +6,7 @@ struct ClosedLedgerPeriodControl: View {
     let presets: [AssetChangesContext.Preset]
     let strings: AppLocalization
     let accessibilityID: String
+    var title: String? = nil
     @Binding var selectedShortcut: String?
     let presetTitle: (AssetChangesContext.Preset) -> String
     let apply: (WealthHistoryRange?) -> Void
@@ -22,7 +23,7 @@ struct ClosedLedgerPeriodControl: View {
                 guard let period = context.localRange(preset.range) else { return nil }
                 return .init(id: preset.key, title: presetTitle(preset), range: period, width: preset.width)
             }
-            LedgerDateRangePicker(title: strings.asset("period"), selection: period, dates: dates, referenceDay: last,
+            LedgerDateRangePicker(title: title ?? strings.asset("period"), selection: period, dates: dates, referenceDay: last,
                                   strings: strings, accessibilityID: accessibilityID, allowedDays: first...last,
                                   maximumDays: context.maxDays, shortcuts: shortcuts, includesCalendarShortcuts: true,
                                   selectedShortcut: $selectedShortcut)

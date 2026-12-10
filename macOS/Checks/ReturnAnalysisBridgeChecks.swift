@@ -84,6 +84,25 @@ enum ReturnAnalysisBridgeChecks {
                     visible.cells?.map(\.date) == days.filter { $0.hasPrefix(month) } &&
                     visible.months?.map(\.month) == calendar.months?.map(\.month),
                     "visible calendar month changed full-query period aggregation")
+        var scoped = query
+        scoped.accountId = identity.usdAccountId
+        let calendarScope = scoped.calendarScope
+        scoped.from = identity.zeroDate
+        scoped.to = identity.zeroDate
+        try require(scoped.calendarScope == calendarScope && calendarScope.accountId == identity.usdAccountId,
+                    "analysis dates changed the independent calendar scope or lost its account filter")
+        scoped.accountId = identity.brokerageId
+        try require(scoped.calendarScope != calendarScope, "calendar scope ignored a shared filter change")
+        let fullBounds = try await ReturnAnalysisClient.calendarBounds(paths, query.calendarScope, cursor: month, weekStart: "monday")
+        if let grid = fullBounds.grid {
+            var fullQuery = query.calendarScope
+            fullQuery.from = grid.from
+            fullQuery.to = grid.to
+            let fullGrid = try await ReturnAnalysisClient.calendar(paths, fullQuery, cursor: "")
+            try require(days.filter { $0 >= grid.from && $0 <= grid.to }.allSatisfy { day in
+                fullGrid.cells?.contains { $0.date == day } == true
+            }, "full calendar window lost synthetic daily returns outside the analysis selection")
+        }
         let oneDay = AssetChangesQuery(from: identity.zeroDate, to: identity.zeroDate)
         let bounds = try await ReturnAnalysisClient.calendarBounds(paths, oneDay, cursor: String(identity.zeroDate.prefix(7)),
                                                                  weekStart: "monday")

@@ -210,6 +210,7 @@ struct ReturnCalendarGrid: View {
         let digits = amount?.amount?.amount ?? rate?.percentage
         let tone = MoneyText.changeTone(for: digits) ?? .neutral
         let open = id == ledgerToday
+        let future = id.count == 10 && ledgerToday.map { id > $0 } == true
         let isSelected = id == selected
         let isHovered = id == hover?.detail.id
         let inRange = range.map { id >= $0.from && id <= $0.to } ?? false
@@ -218,7 +219,7 @@ struct ReturnCalendarGrid: View {
             HStack(spacing: 1) {
                 Text(label).lineLimit(1).foregroundStyle(dimmed ? Color.secondary : Color.primary)
                 Spacer(minLength: 0)
-                if open { Image(systemName: "clock").imageScale(.small).foregroundStyle(.secondary) }
+                if open || future { Image(systemName: future ? "calendar.badge.clock" : "clock").imageScale(.small).foregroundStyle(.secondary) }
                 else if amount?.state == .partial || rate?.state == .partial || rate?.state == .provisional {
                     Image(systemName: "circle.lefthalf.filled")
                         .imageScale(.small)
@@ -280,7 +281,7 @@ struct ReturnCalendarGrid: View {
     private func cellHover(_ id: String, value: ReturnCalendarValue?) -> ChartHoverDetail {
         let title = id.count == 7 ? Self.monthLabel(id, strings: strings) : strings.civilDate(id)
         guard let value else {
-            let status = id == ledgerToday ? openDayTitle : nil
+            let status = id == ledgerToday ? openDayTitle : (id.count == 10 && ledgerToday.map { id > $0 } == true ? strings.catalog("catalog.calendar.futureDay") : nil)
             return .init(id: id, title: title, lines: [status ?? strings.catalog("catalog.calendar.noObservation")])
         }
         let amount = value.row(id: id, metric: .amount)
@@ -297,7 +298,7 @@ struct ReturnCalendarGrid: View {
     private func cellDescription(_ id: String, value: ReturnCalendarValue?) -> String {
         let date = id.count == 7 ? Self.monthLabel(id, strings: strings) : strings.civilDate(id)
         guard let value else {
-            let status = id == ledgerToday ? openDayTitle : nil
+            let status = id == ledgerToday ? openDayTitle : (id.count == 10 && ledgerToday.map { id > $0 } == true ? strings.catalog("catalog.calendar.futureDay") : nil)
             return date + " · " + (status ?? strings.catalog("catalog.calendar.noObservation"))
         }
         let currency = value.amount.map { amountStyle == .compact ? $0.exactDescription : $0.display(strings) }
