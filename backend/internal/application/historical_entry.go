@@ -16,10 +16,11 @@ type recordedChangeTailRepository interface {
 func (s *Service) prepareRecordedChange(ctx context.Context, state domain.ChangeState, command any, includeReview, guarded bool) (domain.ChangePreview, domain.ActivityCommit, error) {
 	at := commandEffectiveTime(command)
 	appendAtTail := at.IsZero() || !at.Before(state.Now)
-	if !appendAtTail && guarded && !normalizeNow(at).Before(normalizeNow(state.OriginAt)) {
+	effectiveAt := normalizeNow(at)
+	if !appendAtTail && guarded && !effectiveAt.Before(normalizeNow(state.OriginAt)) {
 		if repository, ok := s.repository.(recordedChangeTailRepository); ok {
 			var err error
-			appendAtTail, err = repository.CanAppendRecordedChange(ctx, state.HouseholdID, at)
+			appendAtTail, err = repository.CanAppendRecordedChange(ctx, state.HouseholdID, effectiveAt)
 			if err != nil {
 				return domain.ChangePreview{}, domain.ActivityCommit{}, err
 			}
@@ -47,7 +48,7 @@ func (s *Service) prepareRecordedChange(ctx context.Context, state domain.Change
 	state = correctionOriginState(state, components)
 	index := len(activities)
 	for i, a := range activities {
-		if a.EffectiveAt.After(at) {
+		if a.EffectiveAt.After(effectiveAt) {
 			index = i
 			break
 		}

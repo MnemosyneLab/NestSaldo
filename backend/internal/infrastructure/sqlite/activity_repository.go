@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -16,12 +15,12 @@ type rowScanner interface {
 	Scan(...any) error
 }
 
-type reviewOrderedActivityScanner struct {
+type orderedActivityScanner struct {
 	rows  *sql.Rows
 	order *string
 }
 
-func (s reviewOrderedActivityScanner) Scan(values ...any) error {
+func (s orderedActivityScanner) Scan(values ...any) error {
 	return s.rows.Scan(append(values, s.order)...)
 }
 
@@ -439,15 +438,15 @@ func listReviewActivitiesUntilQuery(ctx context.Context, query queryer, househol
 }
 
 func listActivitiesUntilQueryMode(ctx context.Context, query queryer, householdID domain.HouseholdID, cutoff time.Time, reviewRead bool) ([]domain.Activity, error) {
-	statement := correctedActivityCTE + `SELECT id, household_id, kind, reason, effective_at, effective_local_date, created_at, note, reverses_activity_id, correction_group_id, transaction_fx_rate FROM economic_activities WHERE household_id = ? AND effective_at <= ?`
-	args := []any{householdID.String(), formatTimestamp(cutoff)}
+	prefix := correctedActivityCTE
+	var args []any
 	if reviewRead {
-		statement = reviewFactActivityCTE + `SELECT id, household_id, kind, reason, effective_at, effective_local_date, created_at, note, reverses_activity_id, correction_group_id, transaction_fx_rate, ordering_id FROM economic_activities WHERE household_id = ?`
-		args = []any{householdID.String(), householdID.String()}
-		// Compare parsed instants below. RFC3339Nano's optional fractional
-		// digits are not lexicographically ordered with legacy whole-second
-		// timestamps, and formatTimestamp intentionally stores milliseconds.
-		// The review scope is still restricted to quantity correction chains.
+		prefix = reviewFactActivityCTE
+		args = append(args, householdID.String())
+	}
+	statement := prefix + `SELECT id, household_id, kind, reason, effective_at, effective_local_date, created_at, note, reverses_activity_id, correction_group_id, transaction_fx_rate, ordering_id FROM economic_activities WHERE household_id = ?`
+	args = append(args, householdID.String())
+	if reviewRead {
 		// Review replay projects holding quantities only. Cost basis is read
 		// separately; money effects cannot be replayed from this sparse slice.
 		statement += ` AND EXISTS(SELECT 1 FROM activity_effects review_effect WHERE review_effect.activity_id=economic_activities.id AND review_effect.target='holding_quantity')`
@@ -459,29 +458,22 @@ func listActivitiesUntilQueryMode(ctx context.Context, query queryer, householdI
 	}
 	defer rows.Close()
 	var activities []domain.Activity
-	var ordering map[domain.ActivityID]string
-	if reviewRead {
-		ordering = make(map[domain.ActivityID]string)
-	}
+	ordering := make(map[domain.ActivityID]string)
 	for rows.Next() {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		var scanner rowScanner = rows
 		var order string
-		if reviewRead {
-			scanner = reviewOrderedActivityScanner{rows, &order}
-		}
-		activity, scanErr := activityFromScanner(scanner)
+		activity, scanErr := activityFromScanner(orderedActivityScanner{rows, &order})
 		if scanErr != nil {
 			return nil, scanErr
 		}
-		if reviewRead && activity.EffectiveAt.After(cutoff) {
+		// Imported RFC3339 timestamps can use other UTC offsets and precision.
+		// Apply the cutoff to the parsed instant before loading any effects.
+		if activity.EffectiveAt.After(cutoff) {
 			continue
 		}
-		if reviewRead {
-			ordering[activity.ID] = order
-		}
+		ordering[activity.ID] = order
 		activities = append(activities, activity)
 	}
 	if err := rows.Err(); err != nil {
@@ -490,22 +482,21 @@ func listActivitiesUntilQueryMode(ctx context.Context, query queryer, householdI
 	if err := rows.Close(); err != nil {
 		return nil, err
 	}
-	if reviewRead {
-		// Preserve the correction chain's original tie key while comparing
-		// actual instants, including mixed precision and UTC offsets.
-		sort.SliceStable(activities, func(i, j int) bool {
-			left, right := activities[i], activities[j]
-			if !left.EffectiveAt.Equal(right.EffectiveAt) {
-				return left.EffectiveAt.Before(right.EffectiveAt)
-			}
-			if !left.CreatedAt.Equal(right.CreatedAt) {
-				return left.CreatedAt.Before(right.CreatedAt)
-			}
-			return ordering[left.ID] < ordering[right.ID]
-		})
-		if err := ctx.Err(); err != nil {
-			return nil, err
+	// Keep the original activity ID as the tie key for a correction chain.
+	compare := func(left, right domain.Activity) int {
+		if order := left.EffectiveAt.Compare(right.EffectiveAt); order != 0 {
+			return order
 		}
+		if order := left.CreatedAt.Compare(right.CreatedAt); order != 0 {
+			return order
+		}
+		return strings.Compare(ordering[left.ID], ordering[right.ID])
+	}
+	if !slices.IsSortedFunc(activities, compare) {
+		slices.SortStableFunc(activities, compare)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	hydrate := hydrateHistoricalActivities
 	if reviewRead {

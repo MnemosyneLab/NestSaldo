@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -71,6 +72,90 @@ func TestDatedAppendUsesCurrentProjectionAndKeepsEffectiveTime(t *testing.T) {
 	}
 	if safe, err := repo.CanAppendRecordedChange(ctx, boot.Household.ID, change.EffectiveAt); err != nil || safe {
 		t.Fatalf("an activity at the same time must use the history path: safe=%v, err=%v", safe, err)
+	}
+}
+
+func TestDatedEntryUsesActualActivityOrderWithLegacyOffsets(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name          string
+		earlierCredit bool
+	}{
+		{name: "later deposit cannot fund backdated expense"},
+		{name: "tail expense uses both deposits", earlierCredit: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, s, repo, db, boot, setNow := historicalInsertionFixture(t)
+			account, err := s.fixtureCreateAccount(ctx, AccountInput{Name: "Bank", AccountType: "bank_account", BalanceSheetRole: "asset", TrackingMode: "balance", DefaultCurrency: "CNY", InitialAmount: "0", IncludeInNetWorth: true, OwnerIDs: []domain.MemberID{boot.Members[0].ID}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.CaptureSyntheticOrigin(ctx, "UTC"); err != nil {
+				t.Fatal(err)
+			}
+			noon := historicalInsertionTime(29)
+			deposit := domain.MoneyAddedInput{HouseholdID: boot.Household.ID, AccountID: account.Account.ID, Amount: mustMoney(t, "10", "CNY"), Reason: domain.ReasonIncome, EffectiveAt: noon.Add(-30 * time.Minute)}
+			if tc.earlierCredit {
+				setNow(deposit.EffectiveAt)
+				if _, err := s.RecordChange(ctx, deposit); err != nil {
+					t.Fatal(err)
+				}
+			}
+			deposit.Amount, deposit.EffectiveAt = mustMoney(t, "100", "CNY"), noon.Add(30*time.Minute)
+			setNow(deposit.EffectiveAt)
+			posted, err := s.RecordChange(ctx, deposit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			const legacyTime = "2026-09-29T08:30:00-04:00"
+			if _, err := db.SQL.ExecContext(ctx, `UPDATE activities SET effective_at = ?, created_at = ? WHERE id = ?`, legacyTime, legacyTime, posted.Activity.ID.String()); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.SQL.ExecContext(ctx, `UPDATE account_values SET effective_at = ?, created_at = ? WHERE activity_effect_id = ?`, legacyTime, legacyTime, posted.Effects[0].ID.String()); err != nil {
+				t.Fatal(err)
+			}
+			setNow(noon.Add(2 * time.Hour))
+			expense := domain.MoneyRemovedInput{HouseholdID: boot.Household.ID, AccountID: account.Account.ID, Amount: mustMoney(t, "50", "CNY"), Reason: domain.ReasonExpense, EffectiveAt: noon}
+			if tc.earlierCredit {
+				expense.EffectiveAt = noon.Add(time.Hour)
+				preview, _, err := s.PreviewChangeGuarded(ctx, expense)
+				if err != nil || len(preview.Review) != 1 || preview.Review[0].Before != "110" || preview.Review[0].After != "60" {
+					t.Fatalf("tail expense should see both deposits: %+v, %v", preview.Review, err)
+				}
+				settled, err := s.RecordChange(ctx, expense)
+				if err != nil || !settled.Activity.EffectiveAt.Equal(expense.EffectiveAt) || len(settled.Resulting) != 1 || settled.Resulting[0].Amount != "60" {
+					t.Fatalf("tail expense should retain its time and amount: %+v, %v", settled, err)
+				}
+				activities, err := repo.ListActivitiesUntil(ctx, boot.Household.ID, noon.Add(2*time.Hour))
+				if err != nil || len(activities) != 3 || !activities[0].EffectiveAt.Equal(noon.Add(-30*time.Minute)) || activities[1].ID != posted.Activity.ID || activities[2].ID != settled.Activity.ID {
+					t.Fatalf("replay order differs from actual instants: %+v, %v", activities, err)
+				}
+				return
+			}
+			assertInsufficient := func(operation string, err error) {
+				t.Helper()
+				var problem *domain.Error
+				if !errors.As(err, &problem) || problem.Code != domain.ErrInsufficientBalance {
+					t.Fatalf("%s should reject using the later deposit: %v", operation, err)
+				}
+			}
+			_, _, err = s.PreviewChangeGuarded(ctx, expense)
+			assertInsufficient("guarded preview", err)
+			_, err = s.RecordChange(ctx, expense)
+			assertInsufficient("record", err)
+			beforeDeposit, err := repo.ListActivitiesUntil(ctx, boot.Household.ID, noon)
+			if err != nil || len(beforeDeposit) != 0 {
+				t.Fatalf("cutoff included the later offset activity: %+v, %v", beforeDeposit, err)
+			}
+			activities, err := repo.ListActivitiesUntil(ctx, boot.Household.ID, noon.Add(2*time.Hour))
+			if err != nil || len(activities) != 1 || activities[0].ID != posted.Activity.ID {
+				t.Fatalf("rejected expense changed the ledger: %+v, %v", activities, err)
+			}
+			state, err := s.changeState(ctx)
+			if err != nil || state.Accounts[account.Account.ID].Current.CanonicalAmount() != "100" {
+				t.Fatalf("rejected expense changed the balance: %+v, %v", state.Accounts[account.Account.ID], err)
+			}
+		})
 	}
 }
 
