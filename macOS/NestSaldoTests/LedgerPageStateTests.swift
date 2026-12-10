@@ -1016,6 +1016,65 @@ final class LedgerPageStateTests: XCTestCase {
         XCTAssertEqual(InvestmentSortAmount("1.00"), InvestmentSortAmount("1"))
     }
 
+    func testInvestmentMarketValueSortUsesBaseCurrencyAndKeepsUnknownDistinctFromZero() throws {
+        func row(_ id: String, native: Money, base: String?) throws -> InvestmentRow {
+            var data: [String: Any] = [
+                "instrumentId": id, "name": id, "type": "stock", "symbol": id, "quoteCurrency": native.currency,
+                "quantityUnit": "share", "archived": false, "holdings": [],
+                "amounts": ["quantity": "1", "currentValue": ["amount": native.amount, "currency": native.currency]],
+            ]
+            if let base { data["baseValue"] = ["amount": base, "currency": "CNY"] }
+            return try JSONDecoder().decode(InvestmentRow.self, from: JSONSerialization.data(withJSONObject: data))
+        }
+        let yen = try row("JPY", native: Money(amount: "10000", currency: "JPY"), base: "450")
+        let dollars = try row("USD", native: Money(amount: "100", currency: "USD"), base: "700")
+        let same = try row("CAD", native: Money(amount: "140", currency: "CAD"), base: "700.0")
+        let unknown = try row("EUR", native: Money(amount: "900", currency: "EUR"), base: nil)
+        let zero = try row("Zero", native: Money(amount: "0", currency: "USD"), base: "0")
+        XCTAssertEqual(InvestmentSort.value.ordered([unknown, yen, dollars, same, zero]).map(\.id),
+                       ["CAD", "USD", "JPY", "Zero", "EUR"])
+        XCTAssertGreaterThan(dollars.sortValue, yen.sortValue)
+        XCTAssertEqual(dollars.sortValue, same.sortValue)
+        XCTAssertGreaterThan(zero.sortValue, unknown.sortValue)
+    }
+
+    @MainActor
+    func testInstrumentNavigationUsesTheRequestedAccountScope() {
+        let navigation = InvestmentNavigation()
+        navigation.open(accountID: "A")
+        navigation.open(instrumentID: "shared", accountID: navigation.accountID)
+        XCTAssertEqual(navigation.accountID, "A")
+
+        navigation.viewTab = .instruments
+        navigation.open(instrumentID: "shared", accountID: "B", fromAccount: true)
+        XCTAssertEqual(navigation.selectedID, "shared")
+        XCTAssertEqual(navigation.accountID, "B")
+        XCTAssertEqual(navigation.viewTab, .holdings)
+
+        navigation.open(instrumentID: "shared", accountID: nil)
+        XCTAssertNil(navigation.accountID)
+    }
+
+    @MainActor
+    func testExplicitInvestmentOperationDoesNotFallBackWhenIneligible() throws {
+        let source = postingAccount("source", type: "brokerage", mode: "holdings")
+        let destination = postingAccount("destination", type: "brokerage", mode: "holdings")
+        let holding = ["id": "holding", "accountId": "source", "instrumentId": "stock", "quantity": "3"]
+        let zero = holding.merging(["quantity": "0"]) { _, new in new }
+        let single = try postingOptions([source], holdings: [holding])
+        let two = try postingOptions([source, destination], holdings: [holding])
+        let empty = try postingOptions([source, destination], holdings: [zero])
+        func actions(_ options: LedgerFormContext) -> [InvestmentEntryOperation] {
+            InvestmentEntryEditor.availableOperations(options, accountID: "source", instrumentID: "stock", holdingID: "holding")
+        }
+        XCTAssertFalse(actions(single).contains(.transfer))
+        XCTAssertTrue(actions(two).contains(.transfer))
+        XCTAssertFalse(actions(empty).contains(.sell))
+        XCTAssertFalse(actions(empty).contains(.transfer))
+        XCTAssertEqual(InvestmentEntryEditor.initialOperation(.transfer, options: single, accountID: "source",
+                                                              instrumentID: "stock", holdingID: "holding"), .transfer)
+    }
+
     func testBridgeDiagnosticShowsSchemaFieldsAndRedactsDynamicKeys() {
         struct Row: Decodable { let amount: String }
         struct Report: Decodable { let rows: [String: [Row]] }
@@ -1068,6 +1127,44 @@ final class LedgerPageStateTests: XCTestCase {
             } catch {
                 XCTAssertTrue(error is CancellationError)
             }
+        }
+    }
+
+    @MainActor
+    func testLoanRepeatKeepsTheSourceActionForEachDirection() throws {
+        let options = try postingOptions([postingAccount("loan", type: "loan", role: "liability")], holdings: [])
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let paths = try XCTUnwrap(LedgerPaths(environment: ["NESTSALDO_DATABASE_PATH": folder.appendingPathComponent("ledger.sqlite").path,
+                                                            "NESTSALDO_SETTINGS_PATH": folder.appendingPathComponent("settings.json").path]))
+        for kind in [LedgerEntryEditor.Kind.liabilityIncrease, .liabilityDecrease] {
+            let adding = kind == .liabilityIncrease
+            let original = try activity("loan-change", date: "2026-12-03", kind: adding ? "cash_in" : "cash_out",
+                                        reason: adding ? "interest" : "other", effects: "[]")
+            var source = LedgerChangeRequest(kind: kind.command)
+            source.accountId = "loan"
+            source.reason = original.reason
+            source.amount = "12.3456"
+            source.currency = "USD"
+            let editor = LedgerEntryEditor(paths: paths, options: options, accountID: source.accountId,
+                                          intent: .repeatEntry(original: original, draft: source),
+                                          strings: AppLocalization(.english)) { _ in }
+            XCTAssertEqual(editor.allowedKinds, [kind])
+        }
+    }
+
+    func testDepositPaidThroughDateFollowsEntryMethodAndInterestMode() {
+        var draft = ProductDraft(currency: "USD", startOn: "2026-01-01")
+        draft.method = "record_existing"
+        draft.interestMode = "simple_act_365"
+        XCTAssertEqual(draft.interestPaidThroughOn(editingTerms: false), "2026-01-01")
+        draft.paidThroughOn = "2026-04-01"
+        XCTAssertEqual(draft.interestPaidThroughOn(editingTerms: false), "2026-04-01")
+        draft.method = "open"
+        XCTAssertEqual(draft.interestPaidThroughOn(editingTerms: false), "2026-01-01")
+        XCTAssertEqual(draft.interestPaidThroughOn(editingTerms: true), "2026-04-01")
+        for mode in ["none", "manual_maturity_amount"] {
+            draft.interestMode = mode
+            XCTAssertNil(draft.interestPaidThroughOn(editingTerms: true))
         }
     }
 

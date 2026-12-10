@@ -43,8 +43,9 @@ final class InvestmentNavigation: ObservableObject {
     @Published var includeClosed = false
     @Published var scrollID: String?
 
-    func open(instrumentID: String) {
-        if viewTab == .portfolio { viewTab = .holdings }
+    func open(instrumentID: String, accountID: String?, fromAccount: Bool = false) {
+        self.accountID = accountID
+        if fromAccount || viewTab == .portfolio { viewTab = .holdings }
         selectedID = instrumentID
     }
 
@@ -106,6 +107,20 @@ struct InvestmentsScreen: View {
     @State private var catalogWriteFailed = false
     @State private var entry: Entry?
     @State private var tableSortOrder: [KeyPathComparator<InvestmentRow>] = []
+    @State private var tableMeasurements = TableMeasurements()
+
+    private struct TableMeasurementKey: Equatable {
+        let query: InvestmentHoldingsQuery
+        let search: String
+        let locale: Locale
+        let decimalSeparator: String
+        let groupingSeparator: String
+    }
+
+    private final class TableMeasurements {
+        var key: TableMeasurementKey?
+        var widths: [CGFloat] = []
+    }
 
     private var query: InvestmentHoldingsQuery {
         .init(accountID: navigation.accountID, includeClosed: navigation.includeClosed, revision: revision)
@@ -296,6 +311,7 @@ struct InvestmentsScreen: View {
     private func investments(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if let page {
+                let rows = filteredRows(page.holdings)
                 summary(page.summary)
                 if !page.holdings.isEmpty || !navigation.search.isEmpty {
                     HStack(spacing: 12) {
@@ -305,15 +321,15 @@ struct InvestmentsScreen: View {
                         if !compact { Spacer(minLength: 0) }
                     }
                 }
-                if filtered.isEmpty {
+                if rows.isEmpty {
                     ProductStateView(title: strings.investment(appliedFilters.isEmpty ? "empty" : "noMatches"), symbol: "chart.pie",
                                      detail: strings.investment(page.holdings.isEmpty ? "empty.detail" : "noMatches.detail"),
                                      titleID: "investments-empty") {}
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if compact {
-                    compactRows
+                    compactRows(rows)
                 } else {
-                    holdingsTable
+                    table(rows, widths: tableWidths(rows))
                 }
             } else if holdings.failed(for: query) {
                 ProductStateView(title: strings.investment("failed"), symbol: "exclamationmark.triangle",
@@ -355,12 +371,18 @@ struct InvestmentsScreen: View {
     }
 
     private func recordInstrument(_ id: String) -> some View {
-        Button { entry = Entry(instrumentID: id, accountID: navigation.accountID) } label: {
+        let accountID = navigation.viewTab == .holdings ? navigation.accountID : nil
+        return Button { entry = Entry(instrumentID: id, accountID: accountID) } label: {
             PageActionLabel(title: strings.investment("entry.title"), symbol: "plus")
         }
-        .disabled(options == nil)
+        .disabled(!canRecord(accountID: accountID, instrumentID: id))
         .help(strings.investment("entry.title"))
         .accessibilityIdentifier("investment-detail-record")
+    }
+
+    private func canRecord(accountID: String?, instrumentID: String? = nil) -> Bool {
+        guard let options else { return false }
+        return !InvestmentEntryEditor.availableOperations(options, accountID: accountID, instrumentID: instrumentID).isEmpty
     }
 
     private var search: some View {
@@ -437,13 +459,19 @@ struct InvestmentsScreen: View {
         navigation.includeClosed = false
     }
 
-    private var filtered: [InvestmentRow] {
+    private func filteredRows(_ holdings: [InvestmentRow]) -> [InvestmentRow] {
         let matcher = SearchMatcher(navigation.search, locale: strings.locale)
-        let rows = (page?.holdings ?? []).filter { row in
+        let rows = holdings.filter { row in
             matcher.matches([row.name, row.shortName ?? "", row.symbol] + row.holdings.map(\.accountName))
         }
         if !tableSortOrder.isEmpty {
-            return rows.sorted(using: tableSortOrder)
+            return rows.sorted { first, second in
+                for comparator in tableSortOrder {
+                    let result = comparator.compare(first, second)
+                    if result != .orderedSame { return result == .orderedAscending }
+                }
+                return InvestmentSort.name.precedes(first, second)
+            }
         }
         return navigation.sort.ordered(rows)
     }
@@ -498,27 +526,29 @@ struct InvestmentsScreen: View {
         Binding(get: { navigation.selectedID }, set: { if let id = $0 { showInstrument(id) } })
     }
 
-    private var holdingsTable: some View {
-        table(tableWidths)
-    }
-
-    private var tableWidths: [CGFloat] {
+    private func tableWidths(_ rows: [InvestmentRow]) -> [CGFloat] {
+        let key = TableMeasurementKey(query: query, search: navigation.search, locale: strings.locale,
+                                      decimalSeparator: strings.decimalSeparator, groupingSeparator: strings.groupingSeparator)
+        if tableMeasurements.key == key { return tableMeasurements.widths }
         let columns: [[String]] = [
             [strings.investment("instrument")],
-            [strings.investment("quantity")] + filtered.map { MoneyText.quantity($0.amounts.quantity, strings: strings) },
-            [strings.investment("cost")] + filtered.map { $0.amounts.totalCost?.display(strings) ?? strings.text(.notAvailableMark) },
-            [strings.investment("marketValue")] + filtered.map { $0.amounts.currentValue?.display(strings) ?? strings.text(.notAvailableMark) },
-            [strings.investment("gain")] + filtered.map { $0.amounts.unrealizedGain?.display(strings, signed: true) ?? strings.text(.notAvailableMark) },
-            [strings.investment("weight")] + filtered.map { weight($0) }
+            [strings.investment("quantity")] + rows.map { MoneyText.quantity($0.amounts.quantity, strings: strings) },
+            [strings.investment("cost")] + rows.map { $0.amounts.totalCost?.display(strings) ?? strings.text(.notAvailableMark) },
+            [strings.investment("marketValue")] + rows.map { $0.amounts.currentValue?.display(strings) ?? strings.text(.notAvailableMark) },
+            [strings.investment("gain")] + rows.map { $0.amounts.unrealizedGain?.display(strings, signed: true) ?? strings.text(.notAvailableMark) },
+            [strings.investment("weight")] + rows.map { weight($0) }
         ]
         let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        return columns.enumerated().map { index, values in
+        let widths = columns.enumerated().map { index, values in
             max(index == 0 ? 180 : 72, values.map { ($0 as NSString).size(withAttributes: [.font: font]).width + 24 }.max() ?? 0)
         }
+        tableMeasurements.key = key
+        tableMeasurements.widths = widths
+        return widths
     }
 
-    private func table(_ widths: [CGFloat]) -> some View {
-        Table(filtered, selection: tableSelection, sortOrder: $tableSortOrder) {
+    private func table(_ rows: [InvestmentRow], widths: [CGFloat]) -> some View {
+        Table(rows, selection: tableSelection, sortOrder: $tableSortOrder) {
             TableColumn(strings.investment("instrument"), value: \.displayName) { row in instrumentCell(row) }
                 .width(min: widths[0], ideal: widths[0])
             TableColumn(strings.investment("quantity"), value: \.sortQuantity) { row in numberCell(MoneyText.quantity(row.amounts.quantity, strings: strings)).help(row.amounts.quantity) }
@@ -542,10 +572,10 @@ struct InvestmentsScreen: View {
         .accessibilityIdentifier("investments-table")
     }
 
-    private var compactRows: some View {
+    private func compactRows(_ rows: [InvestmentRow]) -> some View {
         ScrollView {
             LazyVStack(spacing: 2) {
-                ForEach(filtered, id: \.id) { row in
+                ForEach(rows, id: \.id) { row in
                     compactRow(row)
                 }
             }
@@ -764,14 +794,15 @@ struct InvestmentsScreen: View {
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("investment-account-" + holding.accountId)
                             Spacer(minLength: 0)
-                            if detail.instrument.managedProductId == nil && detail.instrument.archivedAt == nil,
-                               let active = options?.holdings?.first(where: { $0.id == holding.id }), active.archivedAt == nil {
+                            let actions = positionActions(holding, row: row)
+                            if !actions.isEmpty {
                                 Menu {
-                                    positionAction(.buy, key: "kind.buy", row: row, holding: holding, isLedgerLabel: true)
-                                    positionAction(.sell, key: "kind.sell", row: row, holding: holding, isLedgerLabel: true)
-                                    positionAction(.dividend, key: "kind.cash_dividend", row: row, holding: holding, isLedgerLabel: true)
-                                    positionAction(.transfer, key: "kind.position_transfer", row: row, holding: holding, isLedgerLabel: true)
-                                    positionAction(.adjust, key: "entry.adjust", row: row, holding: holding)
+                                    ForEach(actions) { action in
+                                        Button(action.label(strings)) {
+                                            entry = Entry(instrumentID: row.id, accountID: holding.accountId,
+                                                          holdingID: holding.id, activity: action)
+                                        }
+                                    }
                                 } label: {
                                     Label(strings.investment("positionActions"), systemImage: "ellipsis.circle")
                                         .labelStyle(.iconOnly)
@@ -793,11 +824,9 @@ struct InvestmentsScreen: View {
         }
     }
 
-    private func positionAction(_ action: InvestmentEntryOperation, key: String, row: InvestmentRow,
-                                holding: HoldingMember, isLedgerLabel: Bool = false) -> some View {
-        Button(isLedgerLabel ? strings.ledger(key) : strings.investment(key)) {
-            entry = Entry(instrumentID: row.id, accountID: holding.accountId, holdingID: holding.id, activity: action)
-        }
+    private func positionActions(_ holding: HoldingMember, row: InvestmentRow) -> [InvestmentEntryOperation] {
+        guard let options, let account = options.accounts.first(where: { $0.id == holding.accountId }) else { return [] }
+        return InvestmentEntryEditor.accountActions(account.account, options: options, instrumentID: row.id, holdingID: holding.id)
     }
 
     private func prices(_ detail: InvestmentDetail) -> some View {
@@ -937,6 +966,7 @@ struct InvestmentsScreen: View {
             let options = options == nil || query.revision > 0 ? try await LedgerClient.options(paths) : options
             guard !Task.isCancelled, query == self.query else { return }
             self.options = options
+            tableMeasurements.key = nil
             holdings.finish(request, value: page)
         } catch {
             guard !Task.isCancelled, query == self.query else { return }

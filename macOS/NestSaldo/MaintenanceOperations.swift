@@ -246,6 +246,9 @@ final class SnapshotRunController: ObservableObject {
         var stopRequested = false
         var error: String?
         var running: Bool { outcome == "running" }
+        var needsFreshReview: Bool {
+            ["stale_preview", "conflict", "not_found", "expired_market_data_review", "stale_market_data_review"].contains(error)
+        }
     }
 
     @Published private(set) var run: Run?
@@ -258,7 +261,7 @@ final class SnapshotRunController: ObservableObject {
 
     var canRetry: Bool {
         guard task == nil, let run else { return false }
-        return run.nextChunk < run.plan.chunks.count
+        return !run.needsFreshReview && run.nextChunk < run.plan.chunks.count
     }
 
     func start(_ paths: LedgerPaths, plan: SnapshotReview, didFinish: @escaping () -> Void) {

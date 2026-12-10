@@ -127,7 +127,10 @@ struct InvestmentEntryEditor: View {
         let now = Date()
         let date = correction.flatMap { Self.instant($0.original.effectiveAt) } ?? now
         let time = options.calendar?.localTime(at: date) ?? .midnight
-        var initial = Draft(operation: correction?.operation ?? accountAction ?? suggestedOperation ?? .buy, accountID: contextAccount,
+        let operation = Self.initialOperation(correction?.operation ?? accountAction ?? suggestedOperation,
+                                              options: options, accountID: contextAccount,
+                                              instrumentID: contextInstrument, holdingID: contextHolding)
+        var initial = Draft(operation: operation, accountID: contextAccount,
                             instrumentID: contextInstrument, holdingID: contextHolding, date: date, time: time,
                             exactTime: correction?.original.effectiveAt ?? Self.iso(now))
         if let source {
@@ -150,10 +153,22 @@ struct InvestmentEntryEditor: View {
             }
         }
         if reconciliation != nil, let accountAction { return [accountAction] }
-        let available = Set(sourceAccounts.flatMap {
-            Self.accountActions($0.account, options: options, instrumentID: instrumentID, holdingID: holdingID)
+        return Self.availableOperations(options, accountID: accountID, instrumentID: instrumentID, holdingID: holdingID)
+            .filter { accountAction == nil || $0 == accountAction }
+    }
+
+    static func initialOperation(_ requested: InvestmentEntryOperation?, options: LedgerFormContext,
+                                 accountID: String?, instrumentID: String?, holdingID: String?) -> InvestmentEntryOperation {
+        requested ?? availableOperations(options, accountID: accountID, instrumentID: instrumentID, holdingID: holdingID).first ?? .buy
+    }
+
+    static func availableOperations(_ options: LedgerFormContext, accountID: String?, instrumentID: String? = nil,
+                                    holdingID: String? = nil) -> [InvestmentEntryOperation] {
+        let accounts = options.accounts.filter { accountID == nil || $0.id == accountID }
+        let available = Set(accounts.flatMap {
+            accountActions($0.account, options: options, instrumentID: instrumentID, holdingID: holdingID)
         })
-        return InvestmentEntryOperation.allCases.filter { available.contains($0) && (accountAction == nil || $0 == accountAction) }
+        return InvestmentEntryOperation.allCases.filter { available.contains($0) }
     }
 
     static func isInvestmentAccount(_ account: LedgerAccount) -> Bool {
@@ -323,7 +338,7 @@ struct InvestmentEntryEditor: View {
     private var form: some View {
         ResponsiveFormRows {
             VStack(alignment: .leading, spacing: 12) {
-                if operations.isEmpty || sourceAccounts.isEmpty {
+                if !canPreview {
                     Text(strings.ledger("entry.noEligibleAccounts")).foregroundStyle(.secondary)
                 } else {
                     row(.operation) {
@@ -593,9 +608,11 @@ struct InvestmentEntryEditor: View {
 
     private var footer: some View {
         ReviewFooter(strings: strings, id: "investment-entry", reviewing: plan != nil, busy: work != nil,
-                     uncertain: uncertain, canPreview: !operations.isEmpty && !sourceAccounts.isEmpty, confirmationFocus: $confirmFocused,
+                     uncertain: uncertain, canPreview: canPreview, confirmationFocus: $confirmFocused,
                      cancel: cancel, edit: back, preview: preview, confirm: confirm)
     }
+
+    private var canPreview: Bool { operations.contains(draft.operation) && !sourceAccounts.isEmpty }
 
     private func review(_ preview: LedgerPreview) -> some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -638,22 +655,22 @@ struct InvestmentEntryEditor: View {
         }
         if draft.operation.isTrade, let gross = preview.effects.first(where: { $0.role == "principal" })?.money {
             fact(strings.investment(draft.operation == .buy ? "entry.purchaseAmount" : "entry.saleProceeds"),
-                 MoneyText.format(gross.amount, currency: gross.currency, strings: strings), id: "investment-entry-review-gross")
+                 MoneyText.audit(gross, strings: strings), id: "investment-entry-review-gross")
             if let fee = preview.effects.first(where: { $0.role == "fee" })?.money {
-                fact(strings.ledger("entry.reviewFee"), MoneyText.format(fee.amount, currency: fee.currency, strings: strings), id: "investment-entry-review-fee")
+                fact(strings.ledger("entry.reviewFee"), MoneyText.audit(fee, strings: strings), id: "investment-entry-review-fee")
             }
             if correction == nil,
                let delta = preview.review?.first(where: { $0.target == "account_cash" && $0.currency == gross.currency })?.delta {
                 let net = draft.operation == .buy && delta.hasPrefix("-") ? String(delta.dropFirst()) : delta
                 fact(draft.operation == .buy ? strings.ledger("entry.sentTotal") : strings.investment("entry.netProceeds"),
-                     MoneyText.format(net, currency: gross.currency, strings: strings), id: "investment-entry-review-net")
+                     amount(net, currency: gross.currency), id: "investment-entry-review-net")
             }
         } else if draft.operation == .dividend, let amount = preview.effects.first?.money {
-            fact(strings.ledger("entry.amount"), MoneyText.format(amount.amount, currency: amount.currency, strings: strings), id: "investment-entry-review-gross")
+            fact(strings.ledger("entry.amount"), MoneyText.audit(amount, strings: strings), id: "investment-entry-review-gross")
         }
         if let price = preview.derivedUnitPrice {
             fact(strings.investment(draft.operation.isTrade ? "entry.unitPrice" : "entry.unitCost"),
-                 MoneyText.unitPrice(price, currency: currency, strings: strings), id: "investment-entry-review-cost")
+                 amount(price, currency: currency), id: "investment-entry-review-cost")
         }
     }
 
@@ -669,7 +686,7 @@ struct InvestmentEntryEditor: View {
     }
 
     private func amount(_ value: String, currency: String?) -> String {
-        currency.map { MoneyText.format(value, currency: $0, strings: strings) }
+        currency.map { MoneyText.audit(Money(amount: value, currency: $0), strings: strings) }
             ?? MoneyText.quantity(value, unit: quantityUnit, strings: strings)
     }
 
@@ -704,7 +721,6 @@ struct InvestmentEntryEditor: View {
 
     private func completeSelection() {
         guard correction == nil else { return }
-        if !operations.contains(draft.operation), let operation = operations.first { draft.operation = operation }
         if !sourceAccounts.contains(where: { $0.account.id == draft.accountID }) {
             draft.accountID = sourceAccounts.count == 1 ? sourceAccounts.first?.account.id : nil
         }

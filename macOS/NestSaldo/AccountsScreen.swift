@@ -38,7 +38,7 @@ struct AccountsScreen: View {
     let openLedger: (String, String?) -> Void
     let openReconciliation: (String, String?) -> Void
     let openAnalysis: (String, Bool) -> Void
-    let openInstrument: (String) -> Void
+    let openInstrument: (String, String) -> Void
     let openInvestments: (String) -> Void
     let selectAccount: (String, String) -> Void
     let showAccountList: () -> Void
@@ -72,8 +72,7 @@ struct AccountsScreen: View {
     @State private var cashHistory: [AccountHistoryRow]?
     @State private var cashHistoryHasMore = false
     @State private var cashHistoryFailed = false
-    @State private var positions: [InvestmentRow]?
-    @State private var positionsFailed = false
+    @State private var positionsRead = KeyedRead<String, Int, [InvestmentRow]>()
     @State private var options: AccountFormContext?
     @State private var listRead = KeyedRead<LedgerAccountFilter, Int, LedgerAccountList>()
     @State private var matchedList: LedgerAccountList?
@@ -634,7 +633,7 @@ struct AccountsScreen: View {
             .id("account-cash")
         }
         if InvestmentEntryEditor.isInvestmentAccount(account) {
-            holdingPanel
+            holdingPanel(account.id)
             if let paths, let options {
                 AccountProductsPanel(paths: paths, account: account, options: options, revision: revision,
                                      strings: strings, didChange: refreshAccount)
@@ -824,20 +823,20 @@ struct AccountsScreen: View {
         }
     }
 
-    @ViewBuilder private var holdingPanel: some View {
-        if positionsFailed {
+    @ViewBuilder private func holdingPanel(_ accountID: String) -> some View {
+        if positionsRead.failed(for: accountID, revision: revision) {
             ProductStateView(title: strings.account("positionLoadFailed"), symbol: "exclamationmark.triangle",
                              detail: strings.account("retryDetail")) {
                 Button(strings.text(.retry)) { revision += 1 }
             }
-        } else if let positions, !positions.isEmpty {
+        } else if let positions = positionsRead.value(for: accountID, revision: revision), !positions.isEmpty {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 9) {
                     Text(strings.account("positions")).font(.headline)
                     VStack(spacing: 2) {
                         AlternatingRows(positions, interactive: true) { row in
                             Button {
-                                openInstrument(row.instrumentId)
+                                openInstrument(row.instrumentId, accountID)
                             } label: {
                                 HStack(alignment: .firstTextBaseline) {
                                     VStack(alignment: .leading) {
@@ -920,16 +919,15 @@ struct AccountsScreen: View {
     }
 
     private func readPositions(_ paths: LedgerPaths, query: DetailQuery) async {
-        positions = nil
-        positionsFailed = false
-        guard let id = query.id else { return }
+        guard !Task.isCancelled, marketHoldingsQuery == query, let id = query.id else { return }
+        let ticket = positionsRead.begin(id, revision: query.revision, retainingValue: false)
         do {
             let result = try await InvestmentClient.list(paths, accountID: id)
             guard !Task.isCancelled, marketHoldingsQuery == query else { return }
-            positions = InvestmentSort.value.ordered(result.holdings.filter { $0.managedProductId == nil })
+            positionsRead.finish(ticket, value: InvestmentSort.value.ordered(result.holdings.filter { $0.managedProductId == nil }))
         } catch {
             guard !Task.isCancelled, marketHoldingsQuery == query else { return }
-            positionsFailed = true
+            positionsRead.fail(ticket, error: error)
         }
     }
 
@@ -942,7 +940,7 @@ struct AccountsScreen: View {
             let rows: [AccountHistoryRow]
             let hasMore: Bool
             if account.holdings {
-                let result = try await AccountClient.cashHistory(paths, id: id)
+                let result = try await AccountClient.cashHistory(paths, id: id, limit: Self.cashHistoryLimit + 1)
                 rows = result.prefix(Self.cashHistoryLimit).map { AccountHistoryRow(observation: $0, strings: strings) }
                 hasMore = result.count > Self.cashHistoryLimit
             } else {

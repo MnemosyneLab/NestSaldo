@@ -355,7 +355,7 @@ struct ReturnAnalysisContribution: View {
                 let label = contributionName(row.key, label: row.label, group: selection.groupBy, catalog: catalog, strings: strings)
                 let amount = row.amount?.exactDescription ?? strings.text(.unavailable)
                 if selection.returnType == "total_return" {
-                    return [label, amount, row.rate ?? strings.text(.unavailable)]
+                    return [label, amount, ReturnCalendarValue.exportedRate(row.rate) ?? strings.text(.notAvailableMark)]
                 }
                 return [label, amount]
             }

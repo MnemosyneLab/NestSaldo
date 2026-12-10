@@ -257,6 +257,10 @@ enum InvestmentBridgeChecks {
                     page.activities.count == 6,
                     "fresh process lost holdings, activity links or kept an extra buy")
         try await assertSource(paths, ids, cash: "35.2346", quantity: "1")
+        let history = try await AccountClient.cashHistory(paths, id: ids.source, limit: 2)
+        try require(history.count == 2 && history.map(\.activityKind) == ["cash_dividend", "sell"]
+                    && history.first?.amount == Money(amount: "35.2346", currency: "CNY"),
+                    "recent account cash observations lost their limit, order or event provenance")
         print("Fresh process: linked investment activity, exact cash, aggregated and account-scoped quantities persisted.")
     }
 }

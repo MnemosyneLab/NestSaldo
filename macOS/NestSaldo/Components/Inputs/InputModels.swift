@@ -163,6 +163,15 @@ enum LedgerCalendarQuickRange: String, CaseIterable {
     case lastMonth = "last-month"
     case yearToDate = "ytd"
 
+    var periodWidth: LedgerPeriodWidth? {
+        switch self {
+        case .lastMonth: .months(1)
+        case .lastSeven: .days(7)
+        case .lastThirty: .days(30)
+        case .thisMonth, .yearToDate: nil
+        }
+    }
+
     func range(in dates: LedgerCalendar, through reference: Date) -> LedgerDayRange? {
         let calendar = dates.calendar
         let day = calendar.startOfDay(for: reference)

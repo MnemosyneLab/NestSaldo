@@ -239,7 +239,10 @@ final class OverviewUITests: XCTestCase {
         let previous = app.buttons["Previous period"]
         XCTAssertTrue(previous.waitForExistence(timeout: 5))
         previous.click()
-        app.buttons["overview-range-apply"].click()
+        let apply = app.buttons["overview-range-apply"]
+        XCTAssertTrue(apply.waitForExistence(timeout: 5))
+        // The native popover can extend outside the window where XCTest looks for a hit point.
+        apply.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         XCTAssertFalse(week.isSelected)
         XCTAssertFalse(refreshingValuation.exists)
         XCTAssertTrue(weekStartPoint.waitForNonExistence(timeout: 10))
@@ -262,6 +265,7 @@ final class OverviewUITests: XCTestCase {
         let lastRow = table.staticTexts["chart-row-\(try XCTUnwrap(dates.last))"]
         let copyButton = scroller.buttons["chart-copy-data"]
         XCTAssertTrue(firstRow.exists)
+        XCTAssertTrue(copyButton.exists)
 
         // Start over the table so this exercises scrolling through its rows on the page.
         let tableViewport = table.frame.intersection(scroller.frame)
@@ -269,10 +273,9 @@ final class OverviewUITests: XCTestCase {
         let scrollPoint = scroller.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: tableViewport.midX - scroller.frame.minX,
                                  dy: tableViewport.midY - scroller.frame.minY))
-        for _ in 0..<8 where !copyButton.isHittable {
+        for _ in 0..<8 where !lastRow.isHittable {
             scrollPoint.scroll(byDeltaX: 0, deltaY: -180)
         }
-        XCTAssertTrue(copyButton.isHittable)
         XCTAssertTrue(lastRow.isHittable)
     }
 

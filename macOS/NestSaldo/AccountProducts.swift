@@ -109,7 +109,7 @@ private enum ProductLifecycle: String, CaseIterable, Identifiable {
     var id: Self { self }
 }
 
-private struct ProductDraft {
+struct ProductDraft {
     var kind = "term_deposit"
     var currency: String
     var method = "open"
@@ -130,6 +130,13 @@ private struct ProductDraft {
     var transactionAt: Date?
     var cashExcludesProduct = false
     var policy = ProductPolicy()
+
+    var usesSimpleInterest: Bool { interestMode.hasPrefix("simple_") }
+
+    func interestPaidThroughOn(editingTerms: Bool) -> String? {
+        guard usesSimpleInterest else { return nil }
+        return editingTerms || method == "record_existing" ? (paidThroughOn ?? startOn) : startOn
+    }
 }
 
 struct AccountProductSheet: View {
@@ -315,12 +322,15 @@ struct AccountProductSheet: View {
                 date("maturity", $draft.maturityOn)
                 if draft.kind == "term_deposit" {
                     picker("interest", choice: $draft.interestMode, choices: ["none", "manual_maturity_amount", "simple_act_365", "simple_act_360"])
-                    if draft.interestMode.hasPrefix("simple_") {
+                    if draft.usesSimpleInterest {
                         if let rate = draft.originalRate {
                             LabeledContent(strings.product("currentRate"), value: MoneyText.ratio(rate, strings: strings))
                         }
                         rateField("annualRate", $draft.annualRate)
-                        if action == .terms { date("paidThrough", $draft.paidThroughOn) }
+                        if action == .terms || draft.method == "record_existing" {
+                            date("paidThrough", Binding(get: { draft.interestPaidThroughOn(editingTerms: action == .terms) },
+                                                        set: { draft.paidThroughOn = $0 }), optional: false)
+                        }
                     }
                     if draft.interestMode == "manual_maturity_amount" { moneyField("maturityInterest", $draft.interest) }
                 }
@@ -595,7 +605,7 @@ struct AccountProductSheet: View {
     private func localized(_ exact: String?) -> String { AccountService.decimalCodec(strings: strings).draft(exact) }
 
     private func terms() throws -> ProductTerms {
-        let rate = draft.interestMode.hasPrefix("simple_")
+        let rate = draft.usesSimpleInterest
         let editableRate = rate ? try number(draft.annualRate, maximum: 8) : nil
         let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
         return try ProductTerms(kind: draft.kind, name: name.isEmpty && draft.kind == "term_deposit"
@@ -603,7 +613,7 @@ struct AccountProductSheet: View {
             shortName: draft.shortName, note: draft.note, maturityOn: draft.maturityOn,
             annualRate: rate && editableRate == nil ? draft.originalRate : nil, annualRatePercent: editableRate,
             maturityInterest: draft.interestMode == "manual_maturity_amount" ? number(draft.interest) : nil,
-            interestPaidThroughOn: draft.paidThroughOn)
+            interestPaidThroughOn: draft.interestPaidThroughOn(editingTerms: action == .terms))
     }
 
     private func policy() throws -> ProductPolicy {

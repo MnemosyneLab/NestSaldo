@@ -78,13 +78,17 @@ enum AccountBridgeChecks {
                     Set(created.ownership.map(\.shareBps)) == [7000, 3000] && created.account.iconKey == "wallet" &&
                     created.displayIconKey == "wallet", "exact debt opening, shares and explicit icon")
 
-        let requested = AccountUpdateRequest(name: "QA Edited Debt", accountType: "loan", institutionId: nil,
-                                             groupId: nil, note: nil, institutionIdSet: true, groupIdSet: false,
-                                             noteSet: true, includeInNetWorth: true, ownerIds: nil,
-                                             ownershipPercentages: nil, ownership: nil, iconKeySet: true)
+        let original = created.account
+        let concurrent = AccountUpdateRequest(changesFrom: original, name: "QA Edited Debt", accountType: original.accountType,
+                                              institutionId: bank.id, groupId: nil, note: original.note,
+                                              includeInNetWorth: false, iconKey: original.iconKey)
+        _ = try await AccountClient.update(paths, id: original.id, input: concurrent)
+        let requested = AccountUpdateRequest(changesFrom: original, name: original.name, accountType: original.accountType,
+                                             institutionId: nil, groupId: nil, note: nil,
+                                             includeInNetWorth: original.includeInNetWorth, iconKey: "")
         let updated = try await AccountClient.update(paths, id: created.account.id, input: requested)
         try require(updated.account.id == created.account.id && updated.account.name == "QA Edited Debt" &&
-                    updated.account.institutionId == nil && updated.account.note == nil &&
+                    !updated.account.includeInNetWorth && updated.account.institutionId == nil && updated.account.note == nil &&
                     updated.account.iconKey.isEmpty && updated.displayIconKey == options.defaultIconsByType["loan"] &&
                     updated.latestValue?.amount == created.latestValue?.amount, "metadata edit restored the automatic icon and preserved opening")
         try await AccountClient.archive(paths, id: created.account.id, archived: true)

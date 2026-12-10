@@ -1999,6 +1999,10 @@
 "catalog.tasks.review.currency" = "币种";
 "catalog.tasks.review.cursorExpired" = "报告已变化，已回到第一页。";
 "catalog.tasks.review.dailyConditions" = "每日条件";
+"catalog.tasks.review.useDraft" = "采用我的草稿";
+"catalog.tasks.review.useLedger" = "采用账本值";
+"catalog.tasks.review.chooseVersion" = "选择版本";
+"catalog.tasks.review.continueEditing" = "继续编辑";
 "catalog.tasks.review.dailyEvidence" = "逐日证据";
 "catalog.tasks.review.daysCount" = "%1$@ 天";
 "catalog.tasks.review.editRule" = "编辑";

@@ -1999,6 +1999,10 @@
 "catalog.tasks.review.currency" = "Currency";
 "catalog.tasks.review.cursorExpired" = "The report changed. Returned to the first page.";
 "catalog.tasks.review.dailyConditions" = "Daily conditions";
+"catalog.tasks.review.useDraft" = "Use my draft";
+"catalog.tasks.review.useLedger" = "Use saved value";
+"catalog.tasks.review.chooseVersion" = "Choose a version";
+"catalog.tasks.review.continueEditing" = "Continue editing";
 "catalog.tasks.review.dailyEvidence" = "Daily evidence";
 "catalog.tasks.review.daysCount" = "%1$@ days";
 "catalog.tasks.review.editRule" = "Edit";

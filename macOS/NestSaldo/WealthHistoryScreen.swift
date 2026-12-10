@@ -1035,7 +1035,8 @@ struct WealthHistoryScreen: View {
 
     @ViewBuilder
     private func inspectorActions(_ row: WealthHistoryRow, result: WealthHistoryOverview) -> some View {
-        if let range = activityRange(result) {
+        if let dates = navigation.context?.dates,
+           let range = WealthHistoryRange.activityDays(on: result.left.date, comparedTo: result.right?.date, in: dates) {
             Button(strings.history("openLedger")) {
                 handoff { openLedger(row.accountId, row.instrumentId.isEmpty ? nil : row.instrumentId, range) }
             }
@@ -1047,7 +1048,9 @@ struct WealthHistoryScreen: View {
             Button(strings.history("openInstrument")) { handoff { openInstrument(row.instrumentId) } }
                 .accessibilityIdentifier("history-open-instrument")
         }
-        if let range = activityRange(result), let dates = navigation.context?.dates, !result.left.current {
+        if let dates = navigation.context?.dates,
+           let range = WealthHistoryRange.activityDays(on: result.left.date, comparedTo: result.right?.date,
+                                                       through: result.lastClosedDate, in: dates) {
             Button(strings.asset("openAccountChanges")) {
                 let period = WealthHistoryRange(from: dates.label(range.start), to: dates.label(range.end))
                 handoff { openAssetChanges(period, row.accountId) }
@@ -1147,19 +1150,6 @@ struct WealthHistoryScreen: View {
     private func uniqueGaps(_ entries: [WealthHistoryMissing]) -> [WealthHistoryMissing] {
         var keys: Set<[String]> = []
         return entries.filter { keys.insert([$0.kind, $0.instrumentId, $0.baseCurrency, $0.quoteCurrency]).inserted }
-    }
-
-    private func activityRange(_ result: WealthHistoryOverview) -> LedgerDayRange? {
-        guard let dates = navigation.context?.dates else { return nil }
-        let left = result.left.date
-        let right: String
-        if let comparison = result.right {
-            right = comparison.current ? result.lastClosedDate : comparison.date
-        } else {
-            right = left
-        }
-        guard let start = dates.day(min(left, right)), let end = dates.day(max(left, right)) else { return nil }
-        return dates.range(start: start, end: end)
     }
 
     private func handoff(_ action: @escaping () -> Void) {

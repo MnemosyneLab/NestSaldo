@@ -19,6 +19,11 @@ struct ReviewRuleEditor: View {
     @State private var issue: String?
     @State private var busy = false
     @State private var saveRequest: ReviewClient.RuleSave?
+    @State private var baseRule: ReviewRule?
+    @State private var merge: ReviewClient.RuleMerge?
+    @State private var conflicts: [String] = []
+    @State private var useDraft: [String: Bool] = [:]
+    @State private var archived = false
     @State private var ruleID: String
     @State private var version = 0
 
@@ -27,6 +32,7 @@ struct ReviewRuleEditor: View {
         self.strings = strings
         self.rule = rule
         self.changed = changed
+        _baseRule = State(initialValue: rule)
         _specification = State(initialValue: rule?.spec)
         _name = State(initialValue: rule?.name ?? "")
         _severity = State(initialValue: rule?.severity ?? "p2")
@@ -41,8 +47,24 @@ struct ReviewRuleEditor: View {
             ResponsiveFormRows {
                 VStack(alignment: .leading, spacing: 12) {
                     if let catalog, let spec = Binding($specification) {
+                        if let merge {
+                            ForEach(conflicts, id: \.self) { field in
+                                FormPickerRow(title: strings.review(field), selection: Binding<Bool?>(
+                                    get: { useDraft[field] }, set: { choice in
+                                        useDraft[field] = choice
+                                        show(merge.applying(useDraft).save)
+                                    }), options: [nil, true, false]) {
+                                    switch $0 {
+                                    case true: versionTitle(field, merge: merge, draft: true)
+                                    case false: versionTitle(field, merge: merge, draft: false)
+                                    default: strings.review("chooseVersion")
+                                    }
+                                }
+                            }
+                        }
                         fields(spec, catalog: catalog)
-                        trialPanel(spec, catalog: catalog)
+                            .disabled(merge != nil || archived)
+                        if merge == nil && !archived { trialPanel(spec, catalog: catalog) }
                     } else if issue == nil {
                         ProgressView(strings.text(.ledgerLoading)).controlSize(.small)
                     }
@@ -63,10 +85,14 @@ struct ReviewRuleEditor: View {
                 if busy { ProgressView().controlSize(.small) }
                 if catalog == nil || specification == nil {
                     Button(strings.text(.retry)) { version += 1 }
+                } else if merge != nil {
+                    Button(strings.review("continueEditing")) { merge = nil }
+                        .disabled(useDraft.count != conflicts.count)
+                        .buttonStyle(.borderedProminent)
                 } else {
                     Button(strings.review("saveRule")) { save() }
                         .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(archived || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .accessibilityIdentifier("review-save-rule")
                 }
             }
@@ -193,13 +219,58 @@ struct ReviewRuleEditor: View {
     private func save() {
         guard let specification else { return }
         let command = saveRequest ?? ReviewClient.RuleSave(ruleId: ruleID, name: name, severity: severity,
-            expectedRevision: rule?.rowRevision ?? 0, enabled: enabled, spec: specification)
+            expectedRevision: baseRule?.rowRevision ?? 0, enabled: enabled, spec: specification)
         saveRequest = command
         run {
-            let _: ReviewRule = try await ReviewClient.send(paths, rule == nil ? "create" : "update", command)
+            do {
+                let _: ReviewRule = try await ReviewClient.send(paths, rule == nil ? "create" : "update", command)
+            } catch {
+                guard let original = baseRule, AccountService.code(error) == "conflict" else { throw error }
+                try await reconcile(command, from: original)
+                return
+            }
             changed()
             dismiss()
         }
+    }
+
+    private func reconcile(_ draft: ReviewClient.RuleSave, from original: ReviewRule) async throws {
+        changed()
+        trial = nil
+        guard let latest = try await ReviewClient.latestRule(paths, id: original.id), latest.archivedAt == nil else {
+            archived = true
+            issue = strings.review("archived")
+            return
+        }
+        guard latest.rowRevision != original.rowRevision else { throw LedgerFailure.backend("conflict") }
+        let operation = ReviewClient.RuleMerge(original: original, latest: latest, draft: draft)
+        let result = operation.applying([:])
+        baseRule = latest
+        useDraft = [:]
+        conflicts = result.conflicts
+        merge = conflicts.isEmpty ? nil : operation
+        saveRequest = nil
+        show(result.save)
+    }
+
+    private func show(_ command: ReviewClient.RuleSave) {
+        name = command.name
+        enabled = command.enabled
+        severity = command.severity
+        specification = command.spec
+    }
+
+    private func versionTitle(_ field: String, merge: ReviewClient.RuleMerge, draft: Bool) -> String {
+        let label = strings.review(draft ? "useDraft" : "useLedger")
+        let value: String
+        switch field {
+        case "name": value = draft ? merge.draft.name : merge.latest.name
+        case "severity": value = strings.review("priority." + (draft ? merge.draft.severity : merge.latest.severity))
+        case "enabled": value = strings.review((draft ? merge.draft.enabled : merge.latest.enabled) ? "enabled" : "paused")
+        case "timezone": value = (draft ? merge.draft.spec : merge.latest.spec).schedule.timezone
+        default: return label // Selecting a version previews the complete conditions in the form.
+        }
+        return label + " · " + value
     }
 
     private func run(_ work: @escaping () async throws -> Void) {

@@ -57,6 +57,21 @@ enum WealthHistoryBridgeChecks {
         let comparison = try await WealthHistoryClient.overview(paths, .init(date: from, compareTo: to))
         let graph = try await WealthHistoryClient.series(paths, .init(from: from, to: to))
         let current = try await WealthHistoryClient.overview(paths, .init(date: "current"))
+        guard let dates = context.dates else { throw WealthCheckFailure(description: "Missing ledger calendar") }
+        let closingDay = dates.day(to).map(dates.singleDay)
+        for (left, right) in [(from, to), (to, from)] {
+            try require(WealthHistoryRange.activityDays(on: left, comparedTo: right, in: dates) == closingDay,
+                        "Activity drill-down included the opening snapshot's civil day")
+        }
+        let today = dates.day(context.today).map(dates.singleDay)
+        try require(WealthHistoryRange.activityDays(on: context.lastClosedDate, comparedTo: context.today, in: dates) == today,
+                    "Activity drill-down omitted today's transactions")
+        try require(WealthHistoryRange.activityDays(on: context.lastClosedDate, comparedTo: context.today,
+                                                   through: context.lastClosedDate, in: dates) == nil,
+                    "Closed analysis exposed a day outside the movement interval")
+        try require(WealthHistoryRange.activityDays(on: to, comparedTo: nil, in: dates) == closingDay &&
+                    WealthHistoryRange.activityDays(on: to, comparedTo: to, in: dates) == nil,
+                    "Single-day browsing and equal cutoff comparisons must have distinct intervals")
         try require(comparison.left.date == from && !comparison.left.current && comparison.left.netWorth == "114" &&
                     comparison.right?.date == to && comparison.right?.netWorth == "115" &&
                     comparison.right?.assets == "120" && comparison.right?.liabilities == "5" &&

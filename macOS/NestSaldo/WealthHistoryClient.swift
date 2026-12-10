@@ -26,6 +26,24 @@ struct WealthHistoryContext: Decodable, Sendable {
 
 struct WealthHistoryRange: Codable, Equatable, Sendable {
     let from, to: String
+
+    static func activityDays(on day: String, comparedTo other: String?, through lastDay: String? = nil,
+                             in dates: LedgerCalendar) -> LedgerDayRange? {
+        guard let selected = dates.day(day) else { return nil }
+        var start = selected
+        var end = selected
+        if let other {
+            guard let comparison = dates.day(other),
+                  let afterOpening = dates.calendar.date(byAdding: .day, value: 1, to: min(selected, comparison)) else { return nil }
+            start = afterOpening
+            end = max(selected, comparison)
+        }
+        if let lastDay {
+            guard let limit = dates.day(lastDay) else { return nil }
+            end = min(end, limit)
+        }
+        return dates.range(start: start, end: end)
+    }
 }
 
 enum WealthHistoryMetric: String, CaseIterable, Identifiable {

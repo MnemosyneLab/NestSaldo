@@ -165,15 +165,32 @@ struct AccountCreateRequest: Encodable, Sendable {
 }
 
 struct AccountUpdateRequest: Encodable, Sendable {
-    let name, accountType: String
+    let name, accountType: String?
     let institutionId, groupId, note: String?
     let institutionIdSet, groupIdSet, noteSet: Bool
-    let includeInNetWorth: Bool
+    let includeInNetWorth: Bool?
     let ownerIds: [String]?
     let ownershipPercentages: [String]?
-    let ownership: [AccountOwnership]?
-    var iconKey: String? = nil
-    var iconKeySet: Bool? = nil
+    let iconKey: String?
+    let iconKeySet: Bool
+
+    init(changesFrom original: LedgerAccount, name: String, accountType: String, institutionId: String?,
+         groupId: String?, note: String?, includeInNetWorth: Bool, ownerIds: [String]? = nil,
+         ownershipPercentages: [String]? = nil, iconKey: String) {
+        self.name = name != original.name ? name : nil
+        self.accountType = accountType != original.accountType ? accountType : nil
+        self.includeInNetWorth = includeInNetWorth != original.includeInNetWorth ? includeInNetWorth : nil
+        institutionIdSet = institutionId != original.institutionId
+        self.institutionId = institutionIdSet ? institutionId : nil
+        groupIdSet = groupId != original.groupId
+        self.groupId = groupIdSet ? groupId : nil
+        noteSet = note != original.note
+        self.note = noteSet ? note : nil
+        iconKeySet = iconKey != original.iconKey
+        self.iconKey = iconKeySet && !iconKey.isEmpty ? iconKey : nil
+        self.ownerIds = ownerIds
+        self.ownershipPercentages = ownershipPercentages
+    }
 }
 
 enum AccountClient {
@@ -206,9 +223,11 @@ enum AccountClient {
         }
     }
 
-    static func cashHistory(_ paths: LedgerPaths, id: String) async throws -> [AccountCashObservation] {
+    static func cashHistory(_ paths: LedgerPaths, id: String, limit: Int) async throws -> [AccountCashObservation] {
         try await BridgeClient.withManagementRead(paths: paths) { session in
-            try BridgeClient.withText(id) { key in try BridgeClient.read { nestsaldo_account_cash_history(session, key, $0) } }
+            try BridgeClient.withText(id) { key in
+                try BridgeClient.read { nestsaldo_account_recent_cash_history(session, key, Int32(limit), $0) }
+            }
         }
     }
 

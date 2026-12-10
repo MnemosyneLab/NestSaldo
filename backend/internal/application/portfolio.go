@@ -680,6 +680,13 @@ func (s *Service) ListAccountCashValues(ctx context.Context, accountID domain.Ac
 	return s.repository.ListAccountCashValues(ctx, accountID)
 }
 
+func (s *Service) ListRecentAccountCashValues(ctx context.Context, accountID domain.AccountID, limit int) ([]domain.AccountCashValue, error) {
+	if limit < 1 {
+		return nil, &domain.Error{Code: domain.ErrValidation, Field: "limit", Message: "must be greater than zero"}
+	}
+	return s.repository.ListRecentAccountCashValues(ctx, accountID, limit)
+}
+
 func (s *Service) AppendManualInstrumentQuote(ctx context.Context, instrumentID domain.InstrumentID, unitPrice, quotedAt string, delayed bool) (domain.InstrumentQuote, error) {
 	ctx, unlock, err := s.beginLedgerWrite(ctx)
 	if err != nil {
