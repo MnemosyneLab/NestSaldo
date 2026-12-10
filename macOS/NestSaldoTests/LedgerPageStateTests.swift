@@ -19,6 +19,122 @@ final class LedgerPageStateTests: XCTestCase {
         XCTAssertFalse(read.failed(for: "A", revision: 1))
     }
 
+    @MainActor
+    func testReturnCalendarArrowsUseOnlyCurrentCursorBounds() async throws {
+        let read = CalendarReadProbe<ReturnAnalysisCalendarBounds>()
+        let january = try calendarTask("2025-01")
+        let february = try calendarTask("2025-02")
+        let march = try calendarTask("2025-03")
+        read.current = january
+        await january.load(read.binding, current: { read.current }) {
+            .init(cursor: "2025-01", firstMonth: "2025-01", lastMonth: "2026-02", month: nil, year: nil,
+                  grid: nil, previousMonth: nil, nextMonth: "2025-02", previousYear: nil, nextYear: "2026-01")
+        }
+        XCTAssertNil(january.moveTarget(in: read.value, forward: false))
+        XCTAssertEqual(january.moveTarget(in: read.value, forward: true), february.request.cursor)
+
+        read.current = february
+        let late = CalendarReadGate<ReturnAnalysisCalendarBounds>()
+        let oldRead = Task {
+            await february.load(read.binding, current: { read.current }, operation: late.wait)
+        }
+        await late.waitUntilStarted()
+        XCTAssertNil(february.moveTarget(in: read.value, forward: true))
+        XCTAssertNil(february.moveTarget(in: read.value, forward: false))
+
+        read.current = march
+        await march.load(read.binding, current: { read.current }) {
+            .init(cursor: "2025-03", firstMonth: "2025-01", lastMonth: "2026-02", month: nil, year: nil,
+                  grid: nil, previousMonth: "2025-02", nextMonth: "2025-04", previousYear: nil, nextYear: "2026-02")
+        }
+        late.resolve(.init(cursor: "2025-02", firstMonth: "2025-01", lastMonth: "2026-02", month: nil, year: nil,
+                           grid: nil, previousMonth: "2025-01", nextMonth: "2025-03", previousYear: nil, nextYear: "2026-02"))
+        await oldRead.value
+        XCTAssertEqual(march.moveTarget(in: read.value, forward: false), february.request.cursor)
+        XCTAssertEqual(march.moveTarget(in: read.value, forward: true), "2025-04")
+
+        let year = try calendarTask("2025-03", yearView: true)
+        let lastYear = try calendarTask("2026-02", yearView: true)
+        read.current = year
+        XCTAssertNil(year.moveTarget(in: read.value, forward: true))
+        await year.load(read.binding, current: { read.current }) {
+            .init(cursor: "2025-03", firstMonth: "2025-01", lastMonth: "2026-02", month: nil, year: nil,
+                  grid: nil, previousMonth: "2025-02", nextMonth: "2025-04", previousYear: nil, nextYear: "2026-02")
+        }
+        XCTAssertNil(year.moveTarget(in: read.value, forward: false))
+        XCTAssertEqual(year.moveTarget(in: read.value, forward: true), lastYear.request.cursor)
+        read.current = lastYear
+        await lastYear.load(read.binding, current: { read.current }) {
+            .init(cursor: "2026-02", firstMonth: "2025-01", lastMonth: "2026-02", month: nil, year: nil,
+                  grid: nil, previousMonth: "2026-01", nextMonth: nil, previousYear: "2025-02", nextYear: nil)
+        }
+        XCTAssertNil(lastYear.moveTarget(in: read.value, forward: true))
+        XCTAssertEqual(lastYear.moveTarget(in: read.value, forward: false), "2025-02")
+    }
+
+    @MainActor
+    func testReturnCalendarGridSurvivesDelayedSummaryFailureAndSummaryRetry() async throws {
+        struct Unavailable: Error {}
+        let initial = try calendarTask("2025-03")
+        let grid = CalendarReadProbe<[String]>()
+        let summary = CalendarReadProbe<String>()
+        grid.current = initial
+        summary.current = initial
+        let gate = CalendarReadGate<Void>()
+        let pendingSummary = Task {
+            await initial.load(summary.binding, current: { summary.current }) {
+                await gate.wait()
+                throw Unavailable()
+            }
+        }
+        await gate.waitUntilStarted()
+        await initial.load(grid.binding, current: { grid.current }) { ["2025-03-10"] }
+        XCTAssertEqual(initial.value(in: grid.value), ["2025-03-10"])
+        XCTAssertNil(initial.value(in: summary.value))
+        XCTAssertFalse(initial.failed(in: summary.value))
+
+        gate.resolve(())
+        await pendingSummary.value
+        XCTAssertTrue(initial.failed(in: summary.value))
+        XCTAssertEqual(initial.value(in: grid.value), ["2025-03-10"])
+
+        let retry = try calendarTask("2025-03", retry: 1)
+        summary.current = retry
+        XCTAssertFalse(retry.failed(in: summary.value))
+        await retry.load(summary.binding, current: { summary.current }) { "March" }
+        XCTAssertEqual(retry.value(in: summary.value), "March")
+        XCTAssertEqual(initial.value(in: grid.value), ["2025-03-10"])
+    }
+
+    @MainActor
+    func testReturnCalendarCancelledResultIsDiscardedEvenWithSameKey() async throws {
+        let task = try calendarTask("2025-03")
+        let read = CalendarReadProbe<String>()
+        read.current = task
+        let gate = CalendarReadGate<String>()
+        let cancelled = Task {
+            await task.load(read.binding, current: { read.current }, operation: gate.wait)
+        }
+        await gate.waitUntilStarted()
+        cancelled.cancel()
+        gate.resolve("cancelled")
+        await cancelled.value
+        XCTAssertNil(task.value(in: read.value))
+
+        await task.load(read.binding, current: { read.current }) { "current" }
+        XCTAssertEqual(task.value(in: read.value), "current")
+    }
+
+    private func calendarTask(_ cursor: String, yearView: Bool = false, retry: Int = 0) throws -> ReturnCalendarTask {
+        let paths = try XCTUnwrap(LedgerPaths(environment: [
+            "NESTSALDO_DATABASE_PATH": "/synthetic/ledger.sqlite",
+            "NESTSALDO_SETTINGS_PATH": "/synthetic/preferences.json"
+        ]))
+        return .init(request: .init(paths: paths, query: AssetChangesQuery(from: "", to: ""),
+                                    cursor: cursor, weekStart: "monday", yearView: yearView),
+                     revision: 0, retry: retry)
+    }
+
     func testPlanRetriesOnlyTheOriginalTicketAfterAnUncertainReceipt() {
         var lifecycle = LedgerPlanLifecycle<String>()
         XCTAssertTrue(lifecycle.beginPreview())
@@ -1280,5 +1396,38 @@ final class LedgerPageStateTests: XCTestCase {
             if case let .ready(rows) = state.phase(for: query) { return rows }
             return nil
         }())
+    }
+}
+
+@MainActor
+private final class CalendarReadProbe<Value> {
+    var current: ReturnCalendarTask?
+    var value = ReturnCalendarTask.Read<Value>()
+
+    var binding: Binding<ReturnCalendarTask.Read<Value>> {
+        Binding(get: { self.value }, set: { self.value = $0 })
+    }
+}
+
+@MainActor
+private final class CalendarReadGate<Value> {
+    private let started = AsyncStream<Void>.makeStream()
+    private var continuation: CheckedContinuation<Value, Never>?
+
+    func waitUntilStarted() async {
+        for await _ in started.stream { return }
+    }
+
+    func wait() async -> Value {
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+            started.continuation.yield(())
+            started.continuation.finish()
+        }
+    }
+
+    func resolve(_ value: sending Value) {
+        continuation?.resume(returning: value)
+        continuation = nil
     }
 }

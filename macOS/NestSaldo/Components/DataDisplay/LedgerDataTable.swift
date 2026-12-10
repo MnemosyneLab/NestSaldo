@@ -245,6 +245,20 @@ enum LedgerDataTableLayout {
     }
 }
 
+private extension EnvironmentValues {
+    @Entry var ledgerDataTableScrollProxy: ScrollViewProxy? = nil
+}
+
+struct LedgerDataTableScrollReader<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            content().environment(\.ledgerDataTableScrollProxy, proxy)
+        }
+    }
+}
+
 /// Native tabular presentation shared by financial reports and chart readouts.
 struct LedgerDataTable<Row: Identifiable>: View {
     let rows: [Row]
@@ -261,10 +275,24 @@ struct LedgerDataTable<Row: Identifiable>: View {
     @State private var sortAscending = true
     @State private var hoveredRowID: Row.ID?
     @FocusState private var tableFocused: Bool
+    @Namespace private var tableNamespace
 
     @Environment(\.themePalette) private var palette
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @Environment(\.ledgerDataTableScrollProxy) private var scrollProxy
+
+    private struct ScrollID: Hashable {
+        let table: Namespace.ID
+        let row: Row.ID
+    }
+
+    private struct IndexedRow: Identifiable {
+        let id: ScrollID
+        let index: Int
+        let row: Row
+    }
 
     private var selectedRow: Binding<Row.ID?> { selection ?? $selectedID }
 
@@ -277,7 +305,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
                 LedgerCompactRows(rows: rows, columns: columns, compact: compactColumns, selectedRow: selectedRow,
                                   accessibilityID: accessibilityID, rowIdentifier: rowIdentifier)
             } else {
-                table
+                table(revealKeyboardSelection: isWide)
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
@@ -294,7 +322,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
         return LedgerDataSort.sorted(rows, by: columns[sortColumn], ascending: sortAscending)
     }
 
-    private var table: some View {
+    private func table(revealKeyboardSelection: Bool) -> some View {
         let effectiveWidth = measuredWidth > 0 ? measuredWidth : 680
         let totalHorizontalChrome = DataTableStyle.horizontalPadding * 2
             + DataTableStyle.columnSpacing * CGFloat(max(0, columns.count - 1))
@@ -302,6 +330,8 @@ struct LedgerDataTable<Row: Identifiable>: View {
         let layout = LedgerDataTableLayout.distribute(specs: columnSpecs(), availableWidth: contentWidth)
         let tableContentWidth = layout.widths.reduce(CGFloat.zero, +) + totalHorizontalChrome
         let rowsToRender = displayedRows
+        // Horizontal overflow keeps its own scroll position.
+        let reveal = revealKeyboardSelection && !layout.needsHorizontalScroll
 
         return DataTableCard(focused: tableFocused) {
             if layout.needsHorizontalScroll {
@@ -317,16 +347,16 @@ struct LedgerDataTable<Row: Identifiable>: View {
         .focused($tableFocused)
         .focusEffectDisabled()
         .onKeyPress(.downArrow, phases: .down) { press in
-            handleNavigation(.down, modifiers: press.modifiers, rows: rowsToRender)
+            handleNavigation(.down, modifiers: press.modifiers, rows: rowsToRender, reveal: reveal)
         }
         .onKeyPress(.upArrow, phases: .down) { press in
-            handleNavigation(.up, modifiers: press.modifiers, rows: rowsToRender)
+            handleNavigation(.up, modifiers: press.modifiers, rows: rowsToRender, reveal: reveal)
         }
         .onKeyPress(.home, phases: .down) { press in
-            handleNavigation(.home, modifiers: press.modifiers, rows: rowsToRender)
+            handleNavigation(.home, modifiers: press.modifiers, rows: rowsToRender, reveal: reveal)
         }
         .onKeyPress(.end, phases: .down) { press in
-            handleNavigation(.end, modifiers: press.modifiers, rows: rowsToRender)
+            handleNavigation(.end, modifiers: press.modifiers, rows: rowsToRender, reveal: reveal)
         }
         .onKeyPress(.return, phases: .down) { press in
             guard press.modifiers.isEmpty, let openRow,
@@ -339,17 +369,24 @@ struct LedgerDataTable<Row: Identifiable>: View {
         }
     }
 
-    private func handleNavigation(_ action: LedgerDataKeyboardNavigation.Action, modifiers: EventModifiers, rows: [Row]) -> KeyPress.Result {
+    private func handleNavigation(_ action: LedgerDataKeyboardNavigation.Action, modifiers: EventModifiers,
+                                  rows: [Row], reveal: Bool) -> KeyPress.Result {
         guard modifiers.isEmpty else { return .ignored }
         guard let next = LedgerDataKeyboardNavigation.nextSelection(in: rows.map(\.id), current: selectedRow.wrappedValue, action: action) else {
             return .ignored
         }
         selectedRow.wrappedValue = next
+        if reveal {
+            scrollProxy?.scrollTo(ScrollID(table: tableNamespace, row: next))
+        }
         return .handled
     }
 
     private func tableBody(rows rowsToRender: [Row], widths: [CGFloat]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let indexedRows = rowsToRender.enumerated().map { index, row in
+            IndexedRow(id: ScrollID(table: tableNamespace, row: row.id), index: index, row: row)
+        }
+        return VStack(alignment: .leading, spacing: 0) {
             headerRow(widths: widths)
             Rectangle()
                 .fill(DataTableStyle.headerDivider(scheme: scheme, increasedContrast: palette.increasedContrast))
@@ -357,14 +394,14 @@ struct LedgerDataTable<Row: Identifiable>: View {
                 .accessibilityHidden(true)
             if rowsToRender.count > 80 {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(rowsToRender.enumerated()), id: \.element.id) { index, row in
-                        dataRow(row, index: index, total: rowsToRender.count, widths: widths)
+                    ForEach(indexedRows) { item in
+                        dataRow(item.row, index: item.index, total: indexedRows.count, widths: widths)
                     }
                 }
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(rowsToRender.enumerated()), id: \.element.id) { index, row in
-                        dataRow(row, index: index, total: rowsToRender.count, widths: widths)
+                    ForEach(indexedRows) { item in
+                        dataRow(item.row, index: item.index, total: indexedRows.count, widths: widths)
                     }
                 }
             }

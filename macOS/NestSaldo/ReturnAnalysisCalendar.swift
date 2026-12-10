@@ -7,28 +7,57 @@ struct ReturnCalendarRequest: Equatable {
     let yearView: Bool
 }
 
+struct ReturnCalendarTask: Equatable {
+    struct Version: Equatable {
+        let revision, retry: Int
+    }
+
+    typealias Read<Value> = KeyedRead<ReturnCalendarRequest, Version, Value>
+
+    let request: ReturnCalendarRequest
+    let version: Version
+
+    init(request: ReturnCalendarRequest, revision: Int, retry: Int) {
+        self.request = request
+        version = Version(revision: revision, retry: retry)
+    }
+
+    func value<Value>(in read: Read<Value>) -> Value? {
+        read.value(for: request, revision: version)
+    }
+
+    func failed<Value>(in read: Read<Value>) -> Bool {
+        read.failed(for: request, revision: version)
+    }
+
+    @MainActor
+    func load<Value>(_ read: Binding<Read<Value>>,
+                     current: () -> Self?, operation: () async throws -> Value) async {
+        guard self == current(), !Task.isCancelled else { return }
+        let ticket = read.wrappedValue.begin(request, revision: version, retainingValue: false)
+        do {
+            let value = try await operation()
+            guard !Task.isCancelled, self == current() else { return }
+            read.wrappedValue.finish(ticket, value: value)
+        } catch {
+            guard !Task.isCancelled, self == current() else { return }
+            read.wrappedValue.fail(ticket, error: error)
+        }
+    }
+
+    func moveTarget(in read: Read<ReturnAnalysisCalendarBounds>, forward: Bool) -> String? {
+        guard let bounds = value(in: read), bounds.cursor == request.cursor,
+              !bounds.firstMonth.isEmpty, !bounds.lastMonth.isEmpty else { return nil }
+        if request.yearView { return forward ? bounds.nextYear : bounds.previousYear }
+        return forward ? bounds.nextMonth : bounds.previousMonth
+    }
+}
+
 struct ReturnCalendarPage {
     let request: ReturnCalendarRequest
     let navigation: ReturnAnalysisCalendarBounds
-    let periodRange: WealthHistoryRange?
-    let periodSummary: ReturnAnalysisCalendarResult?
     let gridQuery: AssetChangesQuery?
     let grid: ReturnAnalysisCalendarResult?
-
-    var winLossCounts: (positive: Int, negative: Int) {
-        let items: [any ReturnAnalysisObservation] = request.yearView
-            ? (grid?.months ?? [])
-            : (periodSummary?.cells ?? grid?.cells ?? [])
-        var positive = 0
-        var negative = 0
-        for item in items {
-            guard let amount = item.returnAmount?.amount else { continue }
-            let direction = MoneyText.direction(of: amount)
-            if direction > 0 { positive += 1 }
-            else if direction < 0 { negative += 1 }
-        }
-        return (positive, negative)
-    }
 
     static func periodTitle(cursor: String, yearView: Bool, strings: AppLocalization) -> String {
         guard yearView, let date = ChartCivilDay.date(cursor + "-01") else {
@@ -36,13 +65,6 @@ struct ReturnCalendarPage {
         }
         return date.formatted(Date.FormatStyle(locale: strings.locale, calendar: ChartCivilDay.calendar,
                                                timeZone: ChartCivilDay.timeZone).year())
-    }
-
-    static func moveTarget(yearView: Bool, navigation: ReturnAnalysisCalendarBounds, forward: Bool) -> String? {
-        guard !navigation.firstMonth.isEmpty, !navigation.lastMonth.isEmpty else { return nil }
-        let previous = yearView ? navigation.previousYear : navigation.previousMonth
-        let next = yearView ? navigation.nextYear : navigation.nextMonth
-        return forward ? next : previous
     }
 }
 

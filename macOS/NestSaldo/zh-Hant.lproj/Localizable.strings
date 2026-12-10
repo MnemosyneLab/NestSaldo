@@ -1824,6 +1824,7 @@
 "catalog.returnAnalysis.calendarNext" = "下一期間";
 "catalog.returnAnalysis.calendarOpenDay" = "當天尚未結束";
 "catalog.returnAnalysis.calendarLoadError" = "無法讀取收益日曆";
+"catalog.returnAnalysis.calendarSummaryLoadError" = "無法讀取收益日曆摘要";
 "catalog.returnAnalysis.calendarValuedIn" = "日曆幣別 · %@";
 "catalog.returnAnalysis.calendarNoClosed" = "此日曆範圍內沒有已結束的日期。";
 "catalog.returnAnalysis.calendarNoValues" = "這些日期沒有收益資料。";

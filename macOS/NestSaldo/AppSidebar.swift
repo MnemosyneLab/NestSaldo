@@ -157,7 +157,7 @@ struct AppSidebar: View {
                                     contentLeading: reservedWidth + gutter + MainPageLayout.inset,
                                     windowWidth: windowWidth, sidebar: sidebar,
                                     back: historyButton(backward: true), forward: historyButton(backward: false))
-        return detail
+        return LedgerDataTableScrollReader { detail }
             .environment(\.mainPageHeader, header)
             .keyframeAnimator(initialValue: 1.0, trigger: selection) { content, opacity in
                 content.opacity(opacity)

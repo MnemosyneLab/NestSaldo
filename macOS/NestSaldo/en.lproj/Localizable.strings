@@ -1824,6 +1824,7 @@
 "catalog.returnAnalysis.calendarNext" = "Next period";
 "catalog.returnAnalysis.calendarOpenDay" = "Day still open";
 "catalog.returnAnalysis.calendarLoadError" = "Couldn’t load the calendar";
+"catalog.returnAnalysis.calendarSummaryLoadError" = "Couldn’t load the calendar summary";
 "catalog.returnAnalysis.calendarValuedIn" = "Calendar currency · %@";
 "catalog.returnAnalysis.calendarNoClosed" = "No closed days in this calendar selection.";
 "catalog.returnAnalysis.calendarNoValues" = "No return values for these dates.";

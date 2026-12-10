@@ -214,11 +214,6 @@ struct ReturnAnalysisScreen: View {
         let result: ReturnAnalysisCalendarResult
     }
 
-    private struct CalendarTask: Equatable {
-        let request: ReturnCalendarRequest?
-        let revision, retry: Int
-    }
-
     private struct DayInspection: Identifiable {
         let date: String
         let query: AssetChangesQuery
@@ -230,10 +225,13 @@ struct ReturnAnalysisScreen: View {
     @State private var contextFailed = false
     @State private var summaryRead = KeyedRead<AssetChangesQuery, Int, VersionedSummary>()
     @State private var periodSources: ReturnAnalysisPeriodSources?
-    @State private var calendarPage: ReturnCalendarPage?
-    @State private var calendarBounds: ReturnAnalysisCalendarBounds?
-    @State private var calendarFailure: ReturnCalendarRequest?
-    @State private var calendarRetry = 0
+    @State private var calendarBounds = ReturnCalendarTask.Read<ReturnAnalysisCalendarBounds>()
+    @State private var calendarGrid = ReturnCalendarTask.Read<ReturnCalendarPage>()
+    @State private var calendarSummary = ReturnCalendarTask.Read<ReturnAnalysisCalendarResult>()
+    @State private var gridAttemptedForBounds: ReturnCalendarTask?
+    @State private var boundsRetry = 0
+    @State private var gridRetry = 0
+    @State private var summaryRetry = 0
     @State private var revision = 0
     @State private var summaryRevision = 0
     @State private var loading = false
@@ -259,13 +257,35 @@ struct ReturnAnalysisScreen: View {
                                      yearView: navigation.yearView)
     }
 
-    private var visibleCalendarPage: ReturnCalendarPage? {
-        guard let calendarRequest, let calendarPage, calendarPage.request == calendarRequest else { return nil }
-        return calendarPage
+    private var boundsTask: ReturnCalendarTask? {
+        calendarRequest.map { .init(request: $0, revision: summaryRevision, retry: boundsRetry) }
     }
 
-    private var activeCalendarBounds: ReturnAnalysisCalendarBounds? {
-        visibleCalendarPage?.navigation ?? calendarBounds
+    private var currentCalendarBounds: ReturnAnalysisCalendarBounds? {
+        boundsTask?.value(in: calendarBounds)
+    }
+
+    private var calendarPeriodRange: WealthHistoryRange? {
+        navigation.yearView ? currentCalendarBounds?.year : currentCalendarBounds?.month
+    }
+
+    private var gridTask: ReturnCalendarTask? {
+        guard currentCalendarBounds != nil else { return nil }
+        return calendarRequest.map { .init(request: $0, revision: summaryRevision, retry: gridRetry) }
+    }
+
+    private var calendarSummaryTask: ReturnCalendarTask? {
+        // The bridge serializes reads. Give the first grid attempt the queue
+        // before the summary, and keep the summary running during grid retries.
+        guard !navigation.yearView, calendarPeriodRange != nil, let boundsTask,
+              gridAttemptedForBounds == boundsTask else { return nil }
+        return calendarRequest.map { .init(request: $0, revision: summaryRevision, retry: summaryRetry) }
+    }
+
+    private var visibleCalendarPage: ReturnCalendarPage? { gridTask?.value(in: calendarGrid) }
+
+    private var visibleCalendarSummary: ReturnAnalysisCalendarResult? {
+        navigation.yearView ? visibleCalendarPage?.grid : calendarSummaryTask?.value(in: calendarSummary)
     }
 
     var body: some View {
@@ -276,8 +296,27 @@ struct ReturnAnalysisScreen: View {
                     .task(id: summaryRequest) {
                         await loadSummary(paths, summaryRequest)
                     }
-                    .task(id: CalendarTask(request: calendarRequest, revision: summaryRevision, retry: calendarRetry)) {
-                        await loadCalendar(calendarRequest)
+                    .task(id: boundsTask) { [task = boundsTask] in
+                        guard let task else { return }
+                        await task.load($calendarBounds, current: { boundsTask }) {
+                            let request = task.request
+                            return try await ReturnAnalysisClient.calendarBounds(request.paths, request.query,
+                                                                                cursor: request.cursor, weekStart: request.weekStart)
+                        }
+                    }
+                    .task(id: gridTask) { [task = gridTask] in
+                        guard let task, let boundsTask, let bounds = currentCalendarBounds else { return }
+                        await task.load($calendarGrid, current: { gridTask }) {
+                            try await loadCalendarGrid(task.request, bounds: bounds)
+                        }
+                        guard !Task.isCancelled, task == gridTask else { return }
+                        gridAttemptedForBounds = boundsTask
+                    }
+                    .task(id: calendarSummaryTask) { [task = calendarSummaryTask] in
+                        guard let task, let range = calendarPeriodRange else { return }
+                        await task.load($calendarSummary, current: { calendarSummaryTask }) {
+                            try await readCalendar(task.request, query: calendarQuery(task.request, range: range))
+                        }
                     }
                     .onLedgerInvalidation(paths, scope: .reports) { revision += 1 }
                     .sheet(isPresented: $filtersOpen) {
@@ -391,29 +430,55 @@ struct ReturnAnalysisScreen: View {
     @ViewBuilder
     private func calendarContent(_ context: ReturnAnalysisContext) -> some View {
         if navigation.scopeReady && context.catalog.originDate <= context.catalog.lastClosedDate {
-            if let visible = visibleCalendarPage, let periodSummary = visible.periodSummary {
-                let periodTitle = ReturnCalendarPage.periodTitle(cursor: visible.request.cursor,
-                                                                 yearView: visible.request.yearView, strings: strings)
-                let counts = visible.winLossCounts
-                let winLossText: String? = (counts.positive + counts.negative) > 0
-                    ? strings.performance(visible.request.yearView ? "calendarWinLossMonths" : "calendarWinLoss",
-                                          strings.count(counts.positive), strings.count(counts.negative))
-                    : nil
+            if let periodSummary = visibleCalendarSummary {
+                let periodTitle = ReturnCalendarPage.periodTitle(cursor: currentCalendarCursor,
+                                                                 yearView: navigation.yearView, strings: strings)
                 overview(periodSummary,
                          title: strings.performance("calendarSummaryTitle", periodTitle),
-                         winLoss: winLossText, sources: nil)
+                         winLoss: calendarWinLoss(periodSummary), sources: nil)
+            } else if !navigation.yearView && calendarPeriodRange != nil {
+                SectionPanel {
+                    if calendarSummaryTask?.failed(in: calendarSummary) == true {
+                        ReturnAnalysisRetry(title: strings.performance("calendarSummaryLoadError"), strings: strings) {
+                            summaryRetry += 1
+                        }
+                        .accessibilityIdentifier("return-calendar-summary-error")
+                    } else {
+                        ProgressView(strings.performance("loading"))
+                            .accessibilityIdentifier("return-calendar-summary-loading")
+                    }
+                }
             }
+            let failedBounds = boundsTask?.failed(in: calendarBounds) == true
             ReturnAnalysisCalendar(page: visibleCalendarPage,
-                                   failed: calendarRequest != nil && calendarFailure == calendarRequest,
+                                   failed: failedBounds || gridTask?.failed(in: calendarGrid) == true,
                                    strings: strings, context: context,
                                    selectedDay: $navigation.selectedDay,
                                    showMonth: navigation.showCalendarMonth,
                                    exitYearView: { navigation.yearView = false },
-                                   retry: { calendarRetry += 1 },
+                                   retry: {
+                                       if failedBounds { boundsRetry += 1 }
+                                       else { gridRetry += 1 }
+                                   },
                                    openDay: { date, query in openDay(date, query) })
         } else {
             empty(context.catalog)
         }
+    }
+
+    private func calendarWinLoss(_ summary: ReturnAnalysisCalendarResult) -> String? {
+        let items: [any ReturnAnalysisObservation] = navigation.yearView ? (summary.months ?? []) : (summary.cells ?? [])
+        var positive = 0
+        var negative = 0
+        for item in items {
+            guard let amount = item.returnAmount?.amount else { continue }
+            let direction = MoneyText.direction(of: amount)
+            if direction > 0 { positive += 1 }
+            else if direction < 0 { negative += 1 }
+        }
+        guard positive + negative > 0 else { return nil }
+        return strings.performance(navigation.yearView ? "calendarWinLossMonths" : "calendarWinLoss",
+                                   strings.count(positive), strings.count(negative))
     }
 
     private func topModeBar(_ context: ReturnAnalysisContext) -> some View {
@@ -450,7 +515,7 @@ struct ReturnAnalysisScreen: View {
 
     private func modeSubtitle(_ context: ReturnAnalysisContext) -> String {
         let base = scopeDescription(navigation.query, catalog: context.catalog)
-        if navigation.mode == .calendar, let range = visibleCalendarPage?.periodRange {
+        if navigation.mode == .calendar, let range = calendarPeriodRange {
             return base + " · " + strings.assetPeriod(range)
         }
         return base
@@ -470,7 +535,7 @@ struct ReturnAnalysisScreen: View {
                     .accessibilityIdentifier("return-analysis-to-maintenance")
             }
         } else if navigation.mode == .calendar {
-            let period = visibleCalendarPage?.periodRange
+            let period = calendarPeriodRange
             Button {
                 if let period { navigation.analyzeCalendarPeriod(period) }
             } label: {
@@ -490,7 +555,7 @@ struct ReturnAnalysisScreen: View {
                 }
                 .accessibilityIdentifier("return-analysis-to-asset")
             }
-            if let period, let summary = visibleCalendarPage?.periodSummary,
+            if let period, let summary = visibleCalendarSummary,
                (summary.summary.missingValuationDays ?? 0) > 0 {
                 Button(strings.asset("reviewData")) { openMaintenance(period) }
                     .accessibilityIdentifier("return-analysis-to-maintenance")
@@ -527,12 +592,12 @@ struct ReturnAnalysisScreen: View {
     @ViewBuilder
     private func calendarToolbarControls(_ context: ReturnAnalysisContext, compact: Bool) -> some View {
         let cursor = currentCalendarCursor
-        let previous = activeCalendarBounds.flatMap { ReturnCalendarPage.moveTarget(yearView: navigation.yearView, navigation: $0, forward: false) }
-        let next = activeCalendarBounds.flatMap { ReturnCalendarPage.moveTarget(yearView: navigation.yearView, navigation: $0, forward: true) }
+        let previous = boundsTask?.moveTarget(in: calendarBounds, forward: false)
+        let next = boundsTask?.moveTarget(in: calendarBounds, forward: true)
         let title = ReturnCalendarPage.periodTitle(cursor: cursor, yearView: navigation.yearView, strings: strings)
 
         Button {
-            if let previous { navigation.showCalendarMonth(previous) }
+            if let target = boundsTask?.moveTarget(in: calendarBounds, forward: false) { navigation.showCalendarMonth(target) }
         } label: {
             PageActionLabel(title: strings.performance("calendarPrevious"), symbol: "chevron.left", iconOnly: true)
         }
@@ -547,7 +612,7 @@ struct ReturnAnalysisScreen: View {
             .accessibilityIdentifier("return-calendar-title")
 
         Button {
-            if let next { navigation.showCalendarMonth(next) }
+            if let target = boundsTask?.moveTarget(in: calendarBounds, forward: true) { navigation.showCalendarMonth(target) }
         } label: {
             PageActionLabel(title: strings.performance("calendarNext"), symbol: "chevron.right", iconOnly: true)
         }
@@ -879,48 +944,23 @@ struct ReturnAnalysisScreen: View {
         }
     }
 
-    private func loadCalendar(_ request: ReturnCalendarRequest?) async {
-        guard let request else { return }
-        calendarFailure = nil
-        do {
-            let bounds = try await ReturnAnalysisClient.calendarBounds(request.paths, request.query,
-                                                                       cursor: request.cursor, weekStart: request.weekStart)
-            try Task.checkCancellation()
-            guard request == calendarRequest else { return }
-            calendarBounds = bounds
-            let periodRange = request.yearView ? bounds.year : bounds.month
-            let gridRange = request.yearView ? bounds.year : bounds.grid
-            let gridQuery = gridRange.map { range -> AssetChangesQuery in
-                var value = request.query
-                value.from = range.from
-                value.to = range.to
-                return value
-            }
-            let grid: ReturnAnalysisCalendarResult? = if let gridQuery {
-                try await ReturnAnalysisClient.calendar(request.paths, gridQuery, cursor: "",
-                                                        granularity: request.yearView ? "month" : "day")
-            } else { nil }
-            let periodSummary: ReturnAnalysisCalendarResult?
-            if let periodRange {
-                if periodRange == gridRange {
-                    periodSummary = grid
-                } else {
-                    var periodQuery = request.query
-                    periodQuery.from = periodRange.from
-                    periodQuery.to = periodRange.to
-                    periodSummary = try await ReturnAnalysisClient.calendar(request.paths, periodQuery, cursor: "",
-                                                                            granularity: request.yearView ? "month" : "day")
-                }
-            } else {
-                periodSummary = nil
-            }
-            try Task.checkCancellation()
-            guard request == calendarRequest else { return }
-            calendarPage = ReturnCalendarPage(request: request, navigation: bounds, periodRange: periodRange,
-                                              periodSummary: periodSummary, gridQuery: gridQuery, grid: grid)
-        } catch {
-            if !Task.isCancelled && request == calendarRequest { calendarFailure = request }
-        }
+    private func loadCalendarGrid(_ request: ReturnCalendarRequest,
+                                  bounds: ReturnAnalysisCalendarBounds) async throws -> ReturnCalendarPage {
+        let query = (request.yearView ? bounds.year : bounds.grid).map { calendarQuery(request, range: $0) }
+        let grid: ReturnAnalysisCalendarResult? = if let query { try await readCalendar(request, query: query) } else { nil }
+        return ReturnCalendarPage(request: request, navigation: bounds, gridQuery: query, grid: grid)
+    }
+
+    private func calendarQuery(_ request: ReturnCalendarRequest, range: WealthHistoryRange) -> AssetChangesQuery {
+        var query = request.query
+        query.from = range.from
+        query.to = range.to
+        return query
+    }
+
+    private func readCalendar(_ request: ReturnCalendarRequest, query: AssetChangesQuery) async throws -> ReturnAnalysisCalendarResult {
+        try await ReturnAnalysisClient.calendar(request.paths, query, cursor: "",
+                                                granularity: request.yearView ? "month" : "day")
     }
 }
 
