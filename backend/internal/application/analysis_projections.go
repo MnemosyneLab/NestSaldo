@@ -1253,6 +1253,9 @@ func assetLevelBoundary(result domain.PeriodAnalysisResult, metric AssetTrendMet
 		var value decimal.Decimal
 		var unit domain.CurrencyCode
 		liability := day.DisplayLiability
+		if opening && day.DisplayBeginningRole != "" {
+			liability = day.DisplayBeginningRole.IsLiability()
+		}
 		if useDisplayValuations && display != nil {
 			if display.KnownSubtotal == nil {
 				continue

@@ -39,11 +39,11 @@ func historicalCategoryComparisons(result HistoricalOverviewResult) []Historical
 		for _, dimension := range []string{"byClass", "byCurrency"} {
 			keys := map[string]bool{}
 			for _, row := range result.Rows {
-				if row.Kind == "account" || row.Role != role {
+				if row.Kind == "account" {
 					continue
 				}
 				for _, cell := range []*HistoricalOverviewCell{row.Left, row.Right} {
-					if cell != nil {
+					if cell != nil && historicalCellRole(row, cell) == role {
 						keys[historicalCategoryKey(cell, dimension)] = true
 					}
 				}
@@ -66,12 +66,12 @@ func historicalCategoryComparisons(result HistoricalOverviewResult) []Historical
 					item.AmountReasons = appendHistoricalReason(item.AmountReasons, "currency_mismatch")
 				}
 				for _, row := range result.Rows {
-					if row.Kind == "account" || row.Role != role {
+					if row.Kind == "account" {
 						continue
 					}
 					a, b := row.Left, row.Right
 					matches := func(cell *HistoricalOverviewCell) bool {
-						return cell != nil && historicalCategoryKey(cell, dimension) == key
+						return cell != nil && historicalCellRole(row, cell) == role && historicalCategoryKey(cell, dimension) == key
 					}
 					if !matches(a) && !matches(b) {
 						continue
@@ -116,14 +116,14 @@ func historicalCategorySide(result HistoricalOverviewResult, role, dimension, ke
 	roleComplete, nonnegative := true, true
 	found, hasKnownAmount := false, false
 	for _, row := range result.Rows {
-		if row.Kind == "account" || row.Role != role {
+		if row.Kind == "account" {
 			continue
 		}
 		value := row.Left
 		if right {
 			value = row.Right
 		}
-		if value == nil {
+		if value == nil || historicalCellRole(row, value) != role {
 			continue
 		}
 		matches := historicalCategoryKey(value, dimension) == key
@@ -149,6 +149,7 @@ func historicalCategorySide(result HistoricalOverviewResult, role, dimension, ke
 				}
 				continue
 			}
+			amount = historicalCellMagnitude(row, value, amount)
 			nonnegative = nonnegative && !amount.IsNegative()
 			total = total.Add(amount)
 			if matches {

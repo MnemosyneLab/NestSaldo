@@ -133,6 +133,7 @@ struct WealthHistoryRow: Decodable, Identifiable, Sendable {
 
 struct WealthHistoryCell: Decodable, Sendable {
     let status, currency, assetClass, valueSourceAt: String
+    let valuationRole: String?
     let included, complete, manual: Bool
     let nativeAmount, baseAmount, quantity: String?
     let displayValuation: Valuation?

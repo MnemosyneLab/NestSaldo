@@ -149,7 +149,7 @@ func (s *Service) reconciliationSessionTools(server *toolSet, mode string) {
 		return project(page)
 	})
 	readTool(server, "get_reconciliation_session_page", "Page a reconciliation session's accounts, items, changes, links or attempts. changes are those since the prior successful check, including backdated entries, with recorded and effective times. Needs sessionId and section; filter by accountId and item status; attempts also needs accountId and itemId. Item rows omit full detail: get_reconciliation_item returns single-point evidence. Links keep the exact reviewed-before and committed-after evidence. Cursors are bound to the session revision; stale_cursor means restart that traversal.", s.reconciliationSessionPage)
-	readTool(server, "get_reconciliation_item", "Read one complete saved/working check point including product terms, exact values, source precision and reviewed financial revision. Liability balances and their references use amount owed. Attempts are separate pageable evidence with attemptCount, never silently truncated.", func(ctx context.Context, in ReconciliationReadInput) (any, error) {
+	readTool(server, "get_reconciliation_item", "Read one complete saved/working check point including product terms, exact values, source precision and reviewed financial revision. Liability values and references use debt basis: negative card debt is an overpayment. Attempts are separate pageable evidence with attemptCount, never silently truncated.", func(ctx context.Context, in ReconciliationReadInput) (any, error) {
 		v, e := s.app.GetReconciliationSession(ctx, in.SessionID)
 		if e != nil {
 			return nil, e

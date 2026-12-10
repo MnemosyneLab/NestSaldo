@@ -113,6 +113,10 @@ func (r HistoricalReplay) Snapshot(ctx context.Context, origin *domain.HistoryOr
 			values[baseline.AccountID] = baseline.Amount
 		}
 	}
+	accountTypes := make(map[domain.AccountID]domain.AccountType, len(snapshot.Accounts))
+	for _, record := range snapshot.Accounts {
+		accountTypes[record.Account.ID] = record.Account.AccountType
+	}
 	for _, activity := range activities {
 		if err := ctx.Err(); err != nil {
 			return domain.PortfolioSnapshot{}, err
@@ -122,7 +126,7 @@ func (r HistoricalReplay) Snapshot(ctx context.Context, origin *domain.HistoryOr
 				return domain.PortfolioSnapshot{}, err
 			}
 			if effect.Money != nil && effect.AccountID != nil {
-				if err := applyHistoricalMoney(values, cash, effect, activity); err != nil {
+				if err := applyHistoricalMoney(values, cash, accountTypes[*effect.AccountID], effect, activity); err != nil {
 					return domain.PortfolioSnapshot{}, err
 				}
 			}
@@ -617,11 +621,23 @@ type replayCashBalance struct {
 	known       bool
 }
 
-func applyHistoricalMoney(values map[domain.AccountID]domain.Money, cash map[domain.AccountID]map[domain.CurrencyCode]replayCashBalance, effect domain.ActivityEffect, activity domain.Activity) error {
+func applyHistoricalMoney(values map[domain.AccountID]domain.Money, cash map[domain.AccountID]map[domain.CurrencyCode]replayCashBalance, accountType domain.AccountType, effect domain.ActivityEffect, activity domain.Activity) error {
 	amount := *effect.Money
 	if effect.Target == domain.EffectTargetAccountValue {
 		current := values[*effect.AccountID]
-		return updateHistoricalMoney(values, *effect.AccountID, current, amount, effect.Direction)
+		value := current.Amount().Sub(amount.Amount())
+		if effect.Direction == domain.EffectAdded {
+			value = current.Amount().Add(amount.Amount())
+		}
+		if value.IsNegative() && accountType != domain.TypeCreditCard {
+			return &domain.Error{Code: domain.ErrHistoryUpdateFailed, Field: "amount", Message: "historical replay reached a negative balance"}
+		}
+		updated, err := domain.NewAccountAmount(value, amount.Currency(), accountType)
+		if err != nil {
+			return err
+		}
+		values[*effect.AccountID] = updated
+		return nil
 	}
 	if cash[*effect.AccountID] == nil {
 		cash[*effect.AccountID] = make(map[domain.CurrencyCode]replayCashBalance)
@@ -668,24 +684,6 @@ func stepReplayCash(current replayCashBalance, amount domain.Money, direction do
 		return replayCashBalance{}, err
 	}
 	return replayCashBalance{money: updated, currency: amount.Currency(), known: true}, nil
-}
-
-func updateHistoricalMoney[T comparable](values map[T]domain.Money, key T, current, amount domain.Money, direction domain.EffectDirection) error {
-	value := current.Amount()
-	if direction == domain.EffectAdded {
-		value = value.Add(amount.Amount())
-	} else {
-		value = value.Sub(amount.Amount())
-		if value.IsNegative() {
-			return &domain.Error{Code: domain.ErrHistoryUpdateFailed, Field: "amount", Message: "historical replay reached a negative balance"}
-		}
-	}
-	updated, err := domain.NewMoney(value, amount.Currency())
-	if err != nil {
-		return err
-	}
-	values[key] = updated
-	return nil
 }
 
 func accountRecordByID(records []domain.AccountRecord, id domain.AccountID) (domain.AccountRecord, bool) {

@@ -12,8 +12,10 @@ import (
 // An account target is a balance in an explicit currency; a holding target is
 // a quantity. UnitCost is required only when a holding's quantity increases.
 type ReconciliationTarget struct {
-	AccountID       *domain.AccountID
-	HoldingID       *domain.HoldingID
+	AccountID *domain.AccountID
+	HoldingID *domain.HoldingID
+	// TargetBalance follows the account storage basis: for a credit card,
+	// positive means owed and negative means overpaid.
 	TargetBalance   *domain.Money
 	TargetQuantity  *domain.Quantity
 	TargetTotalCost *domain.Money
@@ -96,7 +98,7 @@ func (s *Service) reconciliationBalanceCommand(snapshot domain.PortfolioSnapshot
 	if _, err := domain.ParseSupportedCurrency(requested.Currency().String()); err != nil {
 		return nil, "", err
 	}
-	if _, err := domain.ParseMoney(requested.CanonicalAmount(), requested.Currency()); err != nil {
+	if _, err := domain.ParseAccountAmount(requested.CanonicalAmount(), requested.Currency(), account.AccountType); err != nil {
 		return nil, "", err
 	}
 	key := "account:" + accountID.String() + ":" + requested.Currency().String()

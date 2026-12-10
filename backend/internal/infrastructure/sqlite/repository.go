@@ -355,11 +355,27 @@ func (r *Repository) CreateAccountWithHistory(ctx context.Context, account domai
 func (r *Repository) UpdateAccountWithObservation(ctx context.Context, account domain.Account, ownership domain.Ownership, observation domain.AccountStateObservation) error {
 	return r.database.WithTx(ctx, func(tx *sql.Tx) error {
 		var currentInstitution, currentGroup sql.NullString
-		if err := tx.QueryRowContext(ctx, `SELECT institution_id, group_id FROM accounts WHERE id = ? AND household_id = ?`, account.ID.String(), account.HouseholdID.String()).Scan(&currentInstitution, &currentGroup); err != nil {
+		var currentType domain.AccountType
+		if err := tx.QueryRowContext(ctx, `SELECT institution_id, group_id, account_type FROM accounts WHERE id = ? AND household_id = ?`, account.ID.String(), account.HouseholdID.String()).Scan(&currentInstitution, &currentGroup, &currentType); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return &domain.Error{Code: domain.ErrNotFound, Message: "account was not found"}
 			}
 			return err
+		}
+		if currentType == domain.TypeCreditCard && account.AccountType != currentType {
+			var hasOverpaymentHistory bool
+			id := account.ID.String()
+			err := tx.QueryRowContext(ctx, `SELECT
+				EXISTS (SELECT 1 FROM account_values WHERE account_id = ? AND substr(amount, 1, 1) = '-')
+				OR EXISTS (SELECT 1 FROM history_origin_components WHERE account_id = ? AND component_kind = 'account_value' AND substr(amount, 1, 1) = '-')
+				OR EXISTS (SELECT 1 FROM activity_effects WHERE account_id = ? AND role = 'debt' AND classification = 'internal_transfer')
+				OR EXISTS (SELECT 1 FROM daily_valuation_snapshot_items WHERE account_id = ? AND (substr(native_amount, 1, 1) = '-' OR substr(base_amount, 1, 1) = '-'))`, id, id, id, id).Scan(&hasOverpaymentHistory)
+			if err != nil {
+				return err
+			}
+			if hasOverpaymentHistory {
+				return &domain.Error{Code: domain.ErrValidation, Field: "accountType", Message: "credit cards with overpayment history must retain their account type"}
+			}
 		}
 		if err := validateAccountReferences(ctx, tx, account, nullableStringValue(currentInstitution), nullableStringValue(currentGroup)); err != nil {
 			return err
@@ -568,7 +584,7 @@ func scanOwnershipRows(rows *sql.Rows, err error) (map[domain.AccountID][]domain
 // Start from accounts so each indexed lookup seeks its latest timestamp group
 // instead of checking every historical value for a newer sibling. Preserve insertion
 // order for timestamp ties: the index's id ordering is not the tie-breaker.
-const latestAccountValuesQuery = `SELECT av.id, av.account_id, av.value_kind, av.amount, av.currency, av.effective_at, av.created_at
+const latestAccountValuesQuery = `SELECT av.id, av.account_id, av.value_kind, av.amount, av.currency, av.effective_at, av.created_at, a.account_type
 	FROM accounts a JOIN account_values av ON av.rowid = (
 		SELECT latest.rowid FROM account_values latest WHERE latest.account_id = a.id
 		ORDER BY latest.effective_at DESC, latest.created_at DESC, latest.rowid DESC LIMIT 1
@@ -585,8 +601,8 @@ func scanLatestValuesRows(rows *sql.Rows, err error) (map[domain.AccountID]*doma
 	defer rows.Close()
 	result := make(map[domain.AccountID]*domain.AccountValue)
 	for rows.Next() {
-		var id, accountID, valueKind, amount, currency, effectiveAt, createdAt string
-		if err := rows.Scan(&id, &accountID, &valueKind, &amount, &currency, &effectiveAt, &createdAt); err != nil {
+		var id, accountID, valueKind, amount, currency, effectiveAt, createdAt, accountType string
+		if err := rows.Scan(&id, &accountID, &valueKind, &amount, &currency, &effectiveAt, &createdAt, &accountType); err != nil {
 			return nil, err
 		}
 		parsedID, err := domain.ParseAccountValueID(id)
@@ -605,7 +621,7 @@ func scanLatestValuesRows(rows *sql.Rows, err error) (map[domain.AccountID]*doma
 		if err != nil {
 			return nil, err
 		}
-		money, err := domain.ParseMoney(amount, parsedCurrency)
+		money, err := domain.ParseAccountAmount(amount, parsedCurrency, domain.AccountType(accountType))
 		if err != nil {
 			return nil, err
 		}
@@ -719,6 +735,9 @@ func replaceOwnership(ctx context.Context, tx *sql.Tx, accountID domain.AccountI
 }
 
 func insertAccountValue(ctx context.Context, tx *sql.Tx, value domain.AccountValue) error {
+	if err := verifyAccountProjectionAmount(ctx, tx, value.AccountID, value.Amount.CanonicalAmount(), value.Amount.Currency()); err != nil {
+		return err
+	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO account_values(id, account_id, value_kind, amount, currency, effective_at, created_at, activity_effect_id, projection_kind) VALUES(?, ?, ?, ?, ?, ?, ?, NULL, 'baseline')`, value.ID.String(), value.AccountID.String(), string(value.ValueKind), value.Amount.CanonicalAmount(), value.Amount.Currency().String(), formatTimestamp(value.EffectiveAt), formatTimestamp(value.CreatedAt))
 	return err
 }

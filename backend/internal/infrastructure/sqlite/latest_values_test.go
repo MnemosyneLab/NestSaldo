@@ -14,7 +14,7 @@ import (
 
 // Keep the previous query as an independent selection oracle and benchmark
 // baseline. Both paths use the production scanner and exact decimal parsing.
-const legacyLatestValuesQuery = `SELECT av.id, av.account_id, av.value_kind, av.amount, av.currency, av.effective_at, av.created_at FROM account_values av JOIN accounts a ON a.id = av.account_id WHERE a.household_id = ? AND NOT EXISTS (SELECT 1 FROM account_values newer WHERE newer.account_id = av.account_id AND (newer.effective_at > av.effective_at OR (newer.effective_at = av.effective_at AND newer.created_at > av.created_at) OR (newer.effective_at = av.effective_at AND newer.created_at = av.created_at AND newer.rowid > av.rowid)))`
+const legacyLatestValuesQuery = `SELECT av.id, av.account_id, av.value_kind, av.amount, av.currency, av.effective_at, av.created_at, a.account_type FROM account_values av JOIN accounts a ON a.id = av.account_id WHERE a.household_id = ? AND NOT EXISTS (SELECT 1 FROM account_values newer WHERE newer.account_id = av.account_id AND (newer.effective_at > av.effective_at OR (newer.effective_at = av.effective_at AND newer.created_at > av.created_at) OR (newer.effective_at = av.effective_at AND newer.created_at = av.created_at AND newer.rowid > av.rowid)))`
 
 type legacyLatestValuesQueryer struct{ queryer }
 

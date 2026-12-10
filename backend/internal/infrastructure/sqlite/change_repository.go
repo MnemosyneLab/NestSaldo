@@ -183,6 +183,9 @@ func commitActivityTx(ctx context.Context, tx *sql.Tx, commit domain.ActivityCom
 			if err := tx.QueryRowContext(ctx, `SELECT tracking_mode FROM accounts WHERE id = ? AND household_id = ?`, effect.AccountID.String(), activity.HouseholdID.String()).Scan(&valueKind); err != nil {
 				return err
 			}
+			if err := verifyAccountProjectionAmount(ctx, tx, *effect.AccountID, view.Amount, view.Currency); err != nil {
+				return err
+			}
 			if _, err := tx.ExecContext(ctx, `INSERT INTO account_values(id, account_id, value_kind, amount, currency, effective_at, created_at, activity_effect_id, projection_kind) VALUES(?, ?, ?, ?, ?, ?, ?, ?, 'event')`, domain.NewAccountValueID().String(), effect.AccountID.String(), valueKind, view.Amount, view.Currency.String(), formatTimestamp(activity.EffectiveAt), formatTimestamp(activity.CreatedAt), effect.ID.String()); err != nil {
 				return err
 			}

@@ -42,6 +42,7 @@ enum LedgerActivityBridgeChecks {
             try checkInstrumentNames()
             try await mutate(paths)
         case "reopen": try await reopen(paths)
+        case "overpayment-errors": try await overpaymentErrors(paths)
         case "accounts-empty":
             let page = try await LedgerClient.page(paths, filter: LedgerFilter())
             let options = try await LedgerClient.options(paths)
@@ -107,6 +108,69 @@ enum LedgerActivityBridgeChecks {
             return
         }
         throw ActivityCheckFailure(description: "invalid action succeeded")
+    }
+
+    private static func overpaymentErrors(_ paths: LedgerPaths) async throws {
+        let options = try await AccountClient.options(paths)
+        guard let owner = options.members.first?.id else {
+            throw ActivityCheckFailure(description: "missing synthetic household member")
+        }
+
+        func create(_ name: String, _ kind: String, _ role: String, _ amount: String) async throws -> LedgerAccountRecord {
+            try await AccountClient.create(paths, input: AccountCreateRequest(
+                name: name, accountType: kind, balanceSheetRole: role, trackingMode: "balance", defaultCurrency: "USD",
+                institutionId: nil, groupId: nil, note: nil, openedOn: options.historyStartDate, initialAmount: amount,
+                includeInNetWorth: true, includeInPortfolio: false, includeInLiquidAssets: false,
+                ownerIds: [owner], ownershipPercentages: nil))
+        }
+
+        let bank = try await create("QA return bank", "bank_account", "asset", "1038")
+        let card = try await create("QA overpaid card", "credit_card", "liability", "-100")
+        var transfer = LedgerChangeRequest(kind: "card_overpayment_return")
+        transfer.debtAccountId = card.id
+        transfer.cashAccountId = bank.id
+        transfer.principalCurrency = "USD"
+        transfer.effectiveAt = Date().ISO8601Format()
+
+        func reject(_ command: LedgerChangeRequest, code: String, field: String, issue: LedgerFundingIssue) async throws {
+            do {
+                _ = try await LedgerClient.preview(paths, operation: "record", command: command)
+            } catch let error as LedgerFieldFailure {
+                try require(error.code == code && error.field == field,
+                            "expected bridge error \(code) at \(field), got \(error)")
+                try require(LedgerFundingIssue(error) == issue,
+                            "decoded bridge error routed to the wrong funding issue")
+                return
+            }
+            throw ActivityCheckFailure(description: "expected rejected preview for \(code) at \(field)")
+        }
+
+        transfer.principal = "20"
+        transfer.fee = "1059"
+        transfer.feeCurrency = "USD"
+        try await reject(transfer, code: "insufficient_balance", field: "fee", issue: .fee)
+        transfer.principal = "101"
+        transfer.fee = nil
+        transfer.feeCurrency = nil
+        try await reject(transfer, code: "card_overpayment_exceeded", field: "principal", issue: .overpaymentLimit)
+
+        var payment = transfer
+        payment.kind = "debt_payment"
+        payment.principal = "1039"
+        try await reject(payment, code: "insufficient_balance", field: "amount", issue: .amount)
+        payment.principal = "1038"
+        payment.interestOrFee = "1"
+        payment.interestOrFeeCurrency = "USD"
+        try await reject(payment, code: "insufficient_balance", field: "interestOrFee", issue: .fee)
+
+        payment.principalCurrency = "CNY"
+        do {
+            _ = try await LedgerClient.preview(paths, operation: "record", command: payment)
+            throw ActivityCheckFailure(description: "mismatched currency unexpectedly previewed")
+        } catch LedgerFailure.backend("transfer_mismatch") {
+            // The focused allowlist retains the existing representation for this failure.
+        }
+        print("Ledger preview: overpayment limit, payment cash and both fee fields survived C ABI decoding and routed to distinct funding issues.")
     }
 
     private static func fixture(_ paths: LedgerPaths, prepareCash: Bool = false) async throws -> Fixture {

@@ -66,7 +66,7 @@ func (p *adjustmentPlan) UnmarshalJSON(raw []byte) error {
 			if e != nil {
 				return e
 			}
-			m, e := domain.ParseMoney(c.Amount, currency)
+			m, e := domain.ParseBalanceTarget(c.Amount, currency)
 			if e != nil {
 				return e
 			}

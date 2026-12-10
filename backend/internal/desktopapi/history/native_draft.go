@@ -100,10 +100,13 @@ func nativeChangeDraft(activity domain.Activity) *ChangeCommandRequest {
 		request.Kind = ChangeDebtDraw
 		if activity.Kind == domain.ActivityDebtPayment {
 			request.Kind = ChangeDebtPayment
+			_, request.InterestOrFee, request.InterestOrFeeCurrency = cashEffect(effect(domain.EffectRoleFee))
+		} else if effect(domain.EffectRoleDebt).Classification == domain.ClassificationInternalTransfer {
+			request.Kind = ChangeCardOverpaymentReturn
+			_, request.Fee, request.FeeCurrency = cashEffect(effect(domain.EffectRoleFee))
 		}
 		request.DebtAccountID, request.Principal, request.PrincipalCurrency = cashEffect(effect(domain.EffectRoleDebt))
 		request.CashAccountID, _, _ = cashEffect(effect(domain.EffectRolePrincipal))
-		_, request.InterestOrFee, request.InterestOrFeeCurrency = cashEffect(effect(domain.EffectRoleFee))
 	default:
 		return nil
 	}

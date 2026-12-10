@@ -21,7 +21,7 @@ Read only the reference for the request.
 | Choose an icon for an entity | `list_icon_choices` | [Accounts and instruments](references/accounts-and-instruments.md#choosing-icons) |
 | Add or edit accounts, members, institutions, groups, instruments | `list_*` first, then create/update | [Accounts and instruments](references/accounts-and-instruments.md) |
 | Record buys, sells, dividends, existing holdings, transfers, statement batches | `preview_batch` | [Positions and trades](references/positions-and-trades.md) |
-| Income, spending, card purchases/refunds, transfers, FX, borrowing | `preview_batch` | [Cash and debt](references/cash-and-debt.md) |
+| Income, spending, card purchases/refunds, card payments and overpayment returns, transfers, FX, borrowing | `preview_batch` | [Cash and debt](references/cash-and-debt.md) |
 | Read managed deposits and history | `get_products`, `list_product_operations` | [Products](references/products.md) |
 | Record a completed managed-product fact | `preview_product_operation` | [Product lifecycle](references/product-lifecycle.md) |
 | Edit managed terms or a locked-product value | `preview_product_terms`, `preview_product_valuation` | [Terms](references/product-terms.md), [value](references/product-valuation.md) |

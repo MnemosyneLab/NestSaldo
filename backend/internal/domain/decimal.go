@@ -4,6 +4,7 @@ import (
 	"math"
 	"math/big"
 	"regexp"
+	"strings"
 
 	"github.com/shopspring/decimal"
 )
@@ -132,6 +133,28 @@ func ParseBaseAmountExact(value string) (string, error) {
 		return "", err
 	}
 	return canonicalDecimal(parsed), nil
+}
+
+// ParseAccountNativeAmount and ParseAccountBaseAmount preserve the debt
+// basis of credit cards in snapshot values. Existing non-negative values
+// use the same format, range and scale as before.
+func ParseAccountNativeAmount(value string, accountType AccountType) (string, error) {
+	return parseAccountValuationAmount(value, accountType, ParseNativeAmount)
+}
+
+func ParseAccountBaseAmount(value string, accountType AccountType) (string, error) {
+	return parseAccountValuationAmount(value, accountType, ParseBaseAmountExact)
+}
+
+func parseAccountValuationAmount(value string, accountType AccountType, parse func(string) (string, error)) (string, error) {
+	if accountType != TypeCreditCard || !strings.HasPrefix(value, "-") {
+		return parse(value)
+	}
+	amount, err := parse(value[1:])
+	if err != nil || amount == "0" {
+		return amount, err
+	}
+	return "-" + amount, nil
 }
 
 // FxRate is a strictly positive exact rate with up to 8 integer and 12

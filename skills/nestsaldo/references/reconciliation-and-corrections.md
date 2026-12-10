@@ -1,12 +1,5 @@
 # Reconciliation, cost correction and historical mistakes
 
-<!-- shared-recipes:start -->
-<!-- Generated from internal/agentguidance/recipes.json; update that source. -->
-### Shared recipe: reconciliation
-
-Reconcile to an evidenced target balance, quantity or cost; do not disguise a correction as income or a trade. Preserve effective and recorded dates and explain replay effects. Session-linked changes require the disclosed session/item revisions; a correction alone does not confirm a completeness check. Read current evidence before preview, inspect normalized effects, commit the returned plan and verify current state.
-<!-- shared-recipes:end -->
-
 Read current state or `get_activity` first and choose by intent:
 
 | Intent | Tools | Time/effect |
@@ -22,15 +15,21 @@ Read current state or `get_activity` first and choose by intent:
 An account target is a simple balance/manual value or a holdings account's cash
 in the specified currency. Submit the **target**, not a self-calculated delta.
 Historical statement dates are not accepted by this current-state tool.
-Liability balance targets and reconciliation evidence use the ledger's amount
-owed. Use a positive amount for debt and zero for a settled balance. A statement
-credit from overpayment can be recorded as a negative reference with an explicit
-explanation or handled as an unresolved discrepancy. A negative target owed
-amount will be rejected.
+Liability targets and evidence use debt basis. Enter a positive number for
+debt, zero for a settled balance, or a negative number for a credit card
+overpayment. For example, a 125.25 USD statement credit is `-125.25` in either
+`targetBalance` or a comparable `referenceValue`. The corresponding signed
+account balance is +125.25 USD. A matching reference can be confirmed as-is.
+A mismatch still requires a correction, an unresolved check, or an explanation.
 
 <!-- example: balance-target -->
 ```json
 {"targets":[{"accountId":"${accountId}","targetBalance":"1250","currency":"USD"}]}
+```
+
+<!-- example: card-overpayment-target -->
+```json
+{"targets":[{"accountId":"${accountId}","targetBalance":"-125.25","currency":"USD"}]}
 ```
 
 A holding quantity increase needs the original unit cost of the added units;

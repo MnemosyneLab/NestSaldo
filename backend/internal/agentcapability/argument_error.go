@@ -2,6 +2,7 @@ package agentcapability
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -180,17 +181,15 @@ func explainArgument(root, s *jsonschema.Schema, value any, path string, depth i
 				}
 			}
 		}
-		// Only diagnose a discriminator when every union branch requires it
-		// and declares string enum values. Partial unions retain one_of.
+		// A discriminator may be required by the object or by every
+		// branch. All branches must still declare string enum values.
 		for _, key := range []string{"kind", "action"} {
 			expected := []string{}
 			complete, matched := len(s.OneOf) > 0, false
+			requiredByObject := slices.Contains(s.Required, key)
 			for _, branch := range s.OneOf {
 				p := branch.Properties[key]
-				required := false
-				for _, name := range branch.Required {
-					required = required || name == key
-				}
+				required := requiredByObject || slices.Contains(branch.Required, key)
 				if !required || p == nil || len(p.Enum) == 0 {
 					complete = false
 					break

@@ -30,8 +30,9 @@ final class WealthHistoryNavigation: ObservableObject {
         let role, key: String
 
         func matches(_ row: WealthHistoryRow) -> Bool {
-            row.role == role && [row.left, row.right].compactMap { $0 }.contains {
-                (dimension == .byClass ? $0.assetClass : $0.currency) == key
+            [row.left, row.right].compactMap { $0 }.contains {
+                ($0.valuationRole ?? row.role) == role &&
+                    (dimension == .byClass ? $0.assetClass : $0.currency) == key
             }
         }
     }

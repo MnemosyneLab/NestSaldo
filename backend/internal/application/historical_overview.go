@@ -105,6 +105,7 @@ type HistoricalOverviewCell struct {
 	BaseAmount       *string                     `json:"baseAmount"`
 	Quantity         *string                     `json:"quantity"`
 	AssetClass       string                      `json:"assetClass"`
+	ValuationRole    domain.BalanceSheetRole     `json:"valuationRole,omitempty"`
 	Manual           bool                        `json:"manual"`
 	ValueSourceAt    string                      `json:"valueSourceAt"`
 	ValueSourceID    string                      `json:"valueSourceId"`
@@ -386,6 +387,8 @@ func (s *Service) historicalOverviewPortfolioWithSelections(ctx context.Context,
 			if classErr != nil {
 				return HistoricalOverviewState{}, nil, classErr
 			}
+			role, projected := projectComponentSide(a, component)
+			cell.ValuationRole = role
 			cell.AssetClass = class.Bucket
 			// Keep the originating component's missing inputs. Account-level FX
 			// summaries are deduplicated and cannot be assigned back by currency:
@@ -403,7 +406,7 @@ func (s *Service) historicalOverviewPortfolioWithSelections(ctx context.Context,
 			if err := displayLeaf.add(component, valuedAccount.componentMissing[componentIndex], targetDate, current); err != nil {
 				return HistoricalOverviewState{}, nil, err
 			}
-			cell.DisplayValuation, err = displayLeaf.amount(portfolio.Household.BaseCurrency, false)
+			cell.DisplayValuation, err = displayLeaf.amount(portfolio.Household.BaseCurrency, a.AccountType == domain.TypeCreditCard)
 			if err != nil {
 				return HistoricalOverviewState{}, nil, err
 			}
@@ -413,10 +416,10 @@ func (s *Service) historicalOverviewPortfolioWithSelections(ctx context.Context,
 				}
 				if included {
 					target := &displayAssets
-					if a.IsLiability() {
+					if role.IsLiability() {
 						target = &displayDebts
 					}
-					if err := target.add(component, valuedAccount.componentMissing[componentIndex], targetDate, current); err != nil {
+					if err := target.add(projected, valuedAccount.componentMissing[componentIndex], targetDate, current); err != nil {
 						return HistoricalOverviewState{}, nil, err
 					}
 				}
@@ -462,22 +465,24 @@ func (s *Service) historicalOverviewPortfolioWithSelections(ctx context.Context,
 					}
 					accountSum = accountSum.Add(amount)
 					if included {
-						if a.IsLiability() {
-							debts = debts.Add(amount)
+						projection := a.ProjectBalance(amount)
+						if role.IsLiability() {
+							debts = debts.Add(projection.Magnitude)
 						} else if !cell.Complete || !amount.IsZero() {
-							assets = assets.Add(amount)
-							classes[cell.AssetClass] = classes[cell.AssetClass].Add(amount)
-							currencies[cell.Currency] = currencies[cell.Currency].Add(amount)
+							assets = assets.Add(projection.Magnitude)
+							classes[cell.AssetClass] = classes[cell.AssetClass].Add(projection.Magnitude)
+							currencies[cell.Currency] = currencies[cell.Currency].Add(projection.Magnitude)
 						}
 					}
 				}
 			}
 			if kind == "balance" {
 				parent.NativeAmount, parent.Currency, parent.Manual = cell.NativeAmount, cell.Currency, cell.Manual
+				parent.ValuationRole = role
 				parent.ValueSourceAt, parent.ValueSourceID = cell.ValueSourceAt, cell.ValueSourceID
 			}
 		}
-		parent.DisplayValuation, err = displayAccount.amount(portfolio.Household.BaseCurrency, false)
+		parent.DisplayValuation, err = displayAccount.amount(portfolio.Household.BaseCurrency, a.AccountType == domain.TypeCreditCard)
 		if err != nil {
 			return HistoricalOverviewState{}, nil, err
 		}
@@ -492,7 +497,11 @@ func (s *Service) historicalOverviewPortfolioWithSelections(ctx context.Context,
 		}
 		rows[parentIndex].Left = &parent
 		if included && !parent.Complete {
-			if a.IsLiability() {
+			role := parent.ValuationRole
+			if role == "" {
+				role = a.BalanceSheetRole
+			}
+			if role.IsLiability() {
 				debtComplete = false
 			} else {
 				assetComplete = false
@@ -764,6 +773,22 @@ func visibleHistoricalOverviewRows(rows []HistoricalOverviewRow, reconciliation 
 		}
 	}
 	return result
+}
+
+// Roles used to be only on the row. Per-day roles keep comparison rows
+// aligned on one account while a card balance moves between asset and debt.
+func historicalCellRole(row HistoricalOverviewRow, cell *HistoricalOverviewCell) string {
+	if cell.ValuationRole != "" {
+		return string(cell.ValuationRole)
+	}
+	return row.Role
+}
+
+func historicalCellMagnitude(row HistoricalOverviewRow, cell *HistoricalOverviewCell, stored decimal.Decimal) decimal.Decimal {
+	if row.Role != historicalCellRole(row, cell) {
+		return stored.Neg()
+	}
+	return stored
 }
 
 func historicalCellHasKnownZero(cell *HistoricalOverviewCell) bool {

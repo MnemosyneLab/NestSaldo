@@ -1107,6 +1107,7 @@
 "catalog.ledger.entry.reviewInterestFee" = "利息・手数料";
 "catalog.ledger.entry.targetCashBalance" = "照合後の現金残高";
 "catalog.ledger.entry.insufficientFunds" = "選択した口座の残高が不足しています。";
+"catalog.ledger.entry.cardOverpaymentExceeded" = "返金額が利用可能な過払い金を超えています。";
 
 "catalog.investment.missingCount" = "評価額の欠落：%@ 件";
 "catalog.investment.other" = "その他";
@@ -2353,3 +2354,18 @@
 "catalog.assetChanges.structure.includeCash" = "配分に現金を含める";
 "catalog.account.composition.other" = "その他の資産";
 "catalog.account.composition.otherHint" = "評価額が大きい上位7項目を個別に表示しています。この表示の全項目はデータ表で確認できます。";
+"catalog.ledger.action.card_overpayment_return" = "カードの過払い金を戻す";
+"catalog.ledger.action.card_payment" = "クレジットカードの支払い";
+"catalog.ledger.entry.cardPaymentAmount" = "支払額";
+"catalog.ledger.entry.cardDebtBasis" = "カード債務額（過払いは負の値）";
+"catalog.ledger.card.paidOff" = "債務を完済";
+"catalog.ledger.card.owed" = "支払残高";
+"catalog.ledger.card.settled" = "精算済み";
+"catalog.ledger.card.overpayment" = "過払い金";
+"catalog.ledger.sentence.returnedCardOverpayment" = "%@ の過払い金を %@ から %@ に戻しました";
+"catalog.ledger.sentence.paidCard" = "%@ を %@ からカード %@ に支払いました";
+"catalog.account.reconcile.ledgerCardDebt" = "帳簿上のカード債務額";
+"catalog.account.reconcile.referenceCardDebt" = "明細上のカード債務額（任意）";
+"catalog.account.reconcile.targetCardDebt" = "調整後のカード債務額";
+"catalog.account.reconcile.cardDebtHelp" = "債務は正の値、精算済みはゼロ、過払いは負の値を入力します。";
+"catalog.ledger.sentence.reversalCardBalance" = "カード %@ の残高を %@ 変更しました";

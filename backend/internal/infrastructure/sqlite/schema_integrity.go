@@ -41,7 +41,10 @@ func verifyCanonicalNumericText(ctx context.Context, query schemaQuery) error {
 	if err := verifyParsedTextColumn(ctx, query, `SELECT transaction_fx_rate FROM activities WHERE transaction_fx_rate IS NOT NULL AND transaction_fx_rate != ''`, "fxRate", parseStoredFxRate); err != nil {
 		return err
 	}
-	if err := verifyMoneyPairs(ctx, query, `SELECT amount, currency FROM account_values`, "amount", false); err != nil {
+	if err := verifyMoneyPairs(ctx, query, `SELECT av.amount, av.currency FROM account_values av JOIN accounts a ON a.id = av.account_id WHERE a.account_type != 'credit_card'`, "amount", false); err != nil {
+		return err
+	}
+	if err := verifyMoneyPairs(ctx, query, `SELECT av.amount, av.currency FROM account_values av JOIN accounts a ON a.id = av.account_id WHERE a.account_type = 'credit_card'`, "amount", true); err != nil {
 		return err
 	}
 	if err := verifyMoneyPairs(ctx, query, `SELECT amount, currency FROM account_cash_values`, "amount", false); err != nil {
@@ -59,7 +62,10 @@ func verifyCanonicalNumericText(ctx context.Context, query schemaQuery) error {
 	if err := verifyMoneyPairs(ctx, query, `SELECT amount, currency FROM activity_dividend_details`, "amount", false); err != nil {
 		return err
 	}
-	if err := verifyMoneyPairs(ctx, query, `SELECT amount, currency FROM history_origin_components WHERE amount IS NOT NULL AND amount != ''`, "amount", false); err != nil {
+	if err := verifyMoneyPairs(ctx, query, `SELECT c.amount, c.currency FROM history_origin_components c LEFT JOIN accounts a ON a.id = c.account_id AND c.component_kind = 'account_value' WHERE c.amount IS NOT NULL AND c.amount != '' AND COALESCE(a.account_type, '') != 'credit_card'`, "amount", false); err != nil {
+		return err
+	}
+	if err := verifyMoneyPairs(ctx, query, `SELECT c.amount, c.currency FROM history_origin_components c JOIN accounts a ON a.id = c.account_id WHERE c.component_kind = 'account_value' AND a.account_type = 'credit_card'`, "amount", true); err != nil {
 		return err
 	}
 	if err := verifyMoneyPairs(ctx, query, `SELECT assets_amount, currency FROM daily_valuation_snapshots WHERE assets_amount IS NOT NULL AND assets_amount != ''`, "amount", false); err != nil {
@@ -71,10 +77,22 @@ func verifyCanonicalNumericText(ctx context.Context, query schemaQuery) error {
 	if err := verifyMoneyPairs(ctx, query, `SELECT net_worth_amount, currency FROM daily_valuation_snapshots WHERE net_worth_amount IS NOT NULL AND net_worth_amount != ''`, "amount", true); err != nil {
 		return err
 	}
-	if err := verifyParsedTextColumn(ctx, query, `SELECT native_amount FROM daily_valuation_snapshot_items WHERE native_amount IS NOT NULL AND native_amount != ''`, "nativeAmount", parseStoredNativeAmount); err != nil {
+	if err := verifyParsedTextColumn(ctx, query, `SELECT i.native_amount FROM daily_valuation_snapshot_items i JOIN accounts a ON a.id = i.account_id WHERE i.native_amount IS NOT NULL AND i.native_amount != '' AND a.account_type != 'credit_card'`, "nativeAmount", parseStoredNativeAmount); err != nil {
 		return err
 	}
-	if err := verifyParsedTextColumn(ctx, query, `SELECT base_amount FROM daily_valuation_snapshot_items WHERE base_amount IS NOT NULL AND base_amount != ''`, "baseAmount", parseStoredBaseAmountExact); err != nil {
+	if err := verifyParsedTextColumn(ctx, query, `SELECT i.base_amount FROM daily_valuation_snapshot_items i JOIN accounts a ON a.id = i.account_id WHERE i.base_amount IS NOT NULL AND i.base_amount != '' AND a.account_type != 'credit_card'`, "baseAmount", parseStoredBaseAmountExact); err != nil {
+		return err
+	}
+	if err := verifyParsedTextColumn(ctx, query, `SELECT i.native_amount FROM daily_valuation_snapshot_items i JOIN accounts a ON a.id = i.account_id WHERE i.native_amount IS NOT NULL AND i.native_amount != '' AND a.account_type = 'credit_card'`, "nativeAmount", func(value string) error {
+		_, err := domain.ParseAccountNativeAmount(value, domain.TypeCreditCard)
+		return err
+	}); err != nil {
+		return err
+	}
+	if err := verifyParsedTextColumn(ctx, query, `SELECT i.base_amount FROM daily_valuation_snapshot_items i JOIN accounts a ON a.id = i.account_id WHERE i.base_amount IS NOT NULL AND i.base_amount != '' AND a.account_type = 'credit_card'`, "baseAmount", func(value string) error {
+		_, err := domain.ParseAccountBaseAmount(value, domain.TypeCreditCard)
+		return err
+	}); err != nil {
 		return err
 	}
 	if err := verifyMoneyPairs(ctx, query, `SELECT principal, currency FROM product_contracts`, "amount", false); err != nil {
