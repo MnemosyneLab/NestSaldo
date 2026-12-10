@@ -47,12 +47,12 @@ case "$kind" in
         cases=("${scenarios[@]}") ;;
     asset-changes)
         source=AssetChangesBridgeChecks
-        clients=("$app/AssetChangesClient.swift" "$app/WealthHistoryClient.swift" "$app/MaintenanceClient.swift")
+        clients=("$app/AssetChangesClient.swift" "$app/AssetStructureData.swift" "$app/AssetTreemapLayout.swift" "$app/WealthHistoryClient.swift" "$app/MaintenanceClient.swift")
         scenarios=(asset-changes asset-changes-balanced partial accounts-empty)
         cases=("${scenarios[@]}") ;;
     return-analysis)
         source=ReturnAnalysisBridgeChecks
-        clients=("$app/ReturnAnalysisClient.swift" "$app/AssetChangesClient.swift" "$app/WealthHistoryClient.swift" "$app/MaintenanceClient.swift")
+        clients=("$app/ReturnAnalysisClient.swift" "$app/AssetChangesClient.swift" "$app/AssetStructureData.swift" "$app/AssetTreemapLayout.swift" "$app/WealthHistoryClient.swift" "$app/MaintenanceClient.swift")
         scenarios=(asset-changes-balanced partial wealth-boundary accounts-empty)
         cases=("${scenarios[@]}") ;;
     directory)
