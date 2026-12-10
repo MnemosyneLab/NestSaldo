@@ -86,31 +86,31 @@ struct LedgerCalendarMonthPicker: View {
                             .frame(maxWidth: .infinity)
                             .accessibilityHidden(true)
                             .onHover { inside in
-                                if inside { clearHover() }
+                                if inside { clearHover(in: month) }
                             }
                     }
                     ForEach(month.days.indices, id: \.self) { index in
                         if let day = month.days[index] {
-                            dayButton(day, index: index, spokenDate: dayFormatter.string(from: day), cursor: cursor)
+                            dayButton(day, index: index, month: month, spokenDate: dayFormatter.string(from: day), cursor: cursor)
                         } else {
                             Color.clear
                                 .frame(height: 26)
                                 .accessibilityHidden(true)
                                 .onHover { inside in
-                                    if inside { clearHover() }
+                                    if inside { clearHover(in: month) }
                                 }
                         }
                     }
                 }
                 .background(alignment: .topLeading) {
-                    hoverGlassPill(for: month)
+                    activeGlassPill(for: month)
                 }
                 .coordinateSpace(.named(gridSpace))
                 .onHover { inside in
-                    if !inside { clearHover() }
+                    if !inside { clearHover(in: month) }
                 }
                 .onChange(of: month.start) { _, _ in
-                    clearHover()
+                    clearHover(in: month)
                 }
             }
             .defaultFocus($focusedDay, firstFocus)
@@ -153,7 +153,7 @@ struct LedgerCalendarMonthPicker: View {
     }
 
     @ViewBuilder
-    private func dayButton(_ day: Date, index: Int, spokenDate: String, cursor: Date) -> some View {
+    private func dayButton(_ day: Date, index: Int, month: LedgerCalendarMonth, spokenDate: String, cursor: Date) -> some View {
         let preview = rangeNavigation?.preview
         let displayRange = preview ?? selection
         let isEndpoint = displayRange.map { day == $0.start || day == $0.end } ?? false
@@ -167,6 +167,10 @@ struct LedgerCalendarMonthPicker: View {
         let focused = nativeFocus.map { $0 && cursor == day } ?? (focusedDay == day)
         let isHovered = hoveredIndex == index
         let filledEndpoint = isEndpoint && enabled && (preview == nil || !isHovered)
+        let glassIndex = activeGlassIndex(in: month)
+        let isGlassHost = glassIndex == index
+        let isSingleDaySelection = displayRange.map { $0.start == $0.end } ?? false
+        let glassMovedAwayFromSelected = filledEndpoint && !isGlassHost && isSingleDaySelection
         let button = Button {
             if let popover {
                 browse(day)
@@ -176,14 +180,16 @@ struct LedgerCalendarMonthPicker: View {
         } label: {
             Text(dates.calendar.component(.day, from: day), format: .number.locale(locale))
                 .font(.callout.monospacedDigit().weight(isEndpoint || isReferenceDay ? .semibold : .regular))
-                .foregroundStyle(dayTextColor(endpoint: filledEndpoint, enabled: enabled))
+                .foregroundStyle(dayTextColor(endpoint: filledEndpoint,
+                                              glassMovedAway: glassMovedAwayFromSelected,
+                                              enabled: enabled))
                 .frame(maxWidth: .infinity, minHeight: 26)
-                .background(dayBackground(filledEndpoint: filledEndpoint, isHighlighted: isHighlighted, isHovered: isHovered),
+                .background(dayBackground(filledEndpoint: filledEndpoint,
+                                          isGlassHost: isGlassHost,
+                                          glassMovedAway: glassMovedAwayFromSelected,
+                                          isHighlighted: isHighlighted,
+                                          isHovered: isHovered),
                             in: shape)
-                .glassEffect(filledEndpoint && !reduceTransparency
-                    ? .regular.tint(palette.primaryFill).interactive() : .identity, in: shape)
-                .scaleEffect(filledEndpoint && isHovered && !reduceMotion ? 1.08 : 1)
-                .animation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.22), value: isHovered)
                 .overlay {
                     if (isReferenceDay && !isEndpoint && enabled) || focused {
                         shape.strokeBorder(palette.selectionOutline, lineWidth: focused ? 2 : 1)
@@ -204,11 +210,11 @@ struct LedgerCalendarMonthPicker: View {
         .onHover { inside in
             if enabled {
                 if inside {
-                    setHoveredIndex(index)
+                    setHoveredIndex(index, in: month)
                     rangeNavigation?.onPreview(day)
                 }
             } else if inside {
-                clearHover()
+                clearHover(in: month)
             }
         }
         if nativeFocus != nil {
@@ -237,37 +243,69 @@ struct LedgerCalendarMonthPicker: View {
         }
     }
 
-    private func dayTextColor(endpoint: Bool, enabled: Bool) -> Color {
+    private func dayTextColor(endpoint: Bool, glassMovedAway: Bool, enabled: Bool) -> Color {
         if !enabled { return Color(nsColor: .disabledControlTextColor) }
+        if glassMovedAway { return palette.accent }
         return endpoint ? palette.primaryText : .primary
     }
 
-    @ViewBuilder
-    private func hoverGlassPill(for month: LedgerCalendarMonth) -> some View {
+    private func singleSelectedIndex(in month: LedgerCalendarMonth) -> Int? {
+        guard rangeNavigation?.preview == nil, let selection else { return nil }
+        var match: Int?
+        for (index, day) in month.days.enumerated() {
+            guard let day else { continue }
+            let enabled = isEnabled && (bounds?.contains(day) ?? true)
+            guard enabled, day == selection.start || day == selection.end else { continue }
+            if match != nil { return nil }
+            match = index
+        }
+        return match
+    }
+
+    private func activeGlassIndex(in month: LedgerCalendarMonth) -> Int? {
         if let hoveredIndex,
            month.days.indices.contains(hoveredIndex),
-           let hoveredDay = month.days[hoveredIndex],
-           let frame = cellFrames[hoveredIndex] {
+           month.days[hoveredIndex] != nil,
+           cellFrames[hoveredIndex] != nil {
+            return hoveredIndex
+        }
+        if let selectedIndex = singleSelectedIndex(in: month),
+           cellFrames[selectedIndex] != nil {
+            return selectedIndex
+        }
+        return nil
+    }
+
+    @ViewBuilder
+    private func activeGlassPill(for month: LedgerCalendarMonth) -> some View {
+        if let activeIndex = activeGlassIndex(in: month),
+           let day = month.days[activeIndex],
+           let frame = cellFrames[activeIndex] {
             let isSelectedEndpoint = rangeNavigation?.preview == nil
-                && (selection.map { hoveredDay == $0.start || hoveredDay == $0.end } ?? false)
+                && (selection.map { day == $0.start || day == $0.end } ?? false)
+            let isHovered = hoveredIndex == activeIndex
             Capsule()
-                .fill(reduceTransparency ? Color.primary.opacity(0.08) : .clear)
-                .glassEffect(reduceTransparency ? .identity : .regular.interactive(), in: .capsule)
-                .shadow(color: reduceTransparency ? .clear : .black.opacity(0.08), radius: 3, y: 1)
+                .fill(reduceTransparency
+                    ? (isSelectedEndpoint ? palette.primaryFill : Color.primary.opacity(0.08))
+                    : .clear)
+                .glassEffect(reduceTransparency
+                    ? .identity
+                    : (isSelectedEndpoint ? .regular.tint(palette.primaryFill).interactive() : .regular.interactive()),
+                    in: .capsule)
+                .shadow(color: reduceTransparency || !isHovered ? .clear : .black.opacity(0.08), radius: 3, y: 1)
                 .frame(width: frame.width, height: frame.height)
-                .scaleEffect(reduceMotion ? 1 : 1.08)
+                .scaleEffect(isHovered && !reduceMotion ? 1.08 : 1)
                 .offset(x: frame.minX, y: frame.minY)
-                .opacity(isSelectedEndpoint ? 0 : 1)
-                .animation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.22), value: frame)
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isSelectedEndpoint)
+                .animation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.22), value: activeIndex)
+                .animation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.22), value: isHovered)
                 .transition(.opacity.combined(with: .scale(scale: 0.88)))
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
     }
 
-    private func setHoveredIndex(_ index: Int) {
-        if hoveredIndex == nil {
+    private func setHoveredIndex(_ index: Int, in month: LedgerCalendarMonth) {
+        if hoveredIndex == nil && singleSelectedIndex(in: month) == nil {
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
                 hoveredIndex = index
             }
@@ -276,17 +314,23 @@ struct LedgerCalendarMonthPicker: View {
         }
     }
 
-    private func clearHover() {
+    private func clearHover(in month: LedgerCalendarMonth) {
         rangeNavigation?.onPreview(nil)
         guard hoveredIndex != nil else { return }
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
+        if singleSelectedIndex(in: month) == nil {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
+                hoveredIndex = nil
+            }
+        } else {
             hoveredIndex = nil
         }
     }
 
-    private func dayBackground(filledEndpoint: Bool, isHighlighted: Bool, isHovered: Bool) -> Color {
+    private func dayBackground(filledEndpoint: Bool, isGlassHost: Bool, glassMovedAway: Bool,
+                               isHighlighted: Bool, isHovered: Bool) -> Color {
         if filledEndpoint {
-            return reduceTransparency ? palette.primaryFill : .clear
+            if isGlassHost { return .clear }
+            return glassMovedAway ? palette.selectionFill : palette.primaryFill
         }
         if isHovered {
             return .clear

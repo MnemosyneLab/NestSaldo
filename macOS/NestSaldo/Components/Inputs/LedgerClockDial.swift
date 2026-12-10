@@ -115,6 +115,7 @@ struct LedgerClockDialEditor: View {
         let value = draft.time.displayValue(for: part, usesTwelveHourClock: isTwelveHour)
         let number = String(format: part == .hour && isTwelveHour ? "%d" : "%02d", value)
         let selected = draft.mode == part
+        let glassOnSelected = (hoveredPart ?? draft.mode) == draft.mode
         let space = headingSpace
         return Button {
             draft.mode = part
@@ -125,8 +126,9 @@ struct LedgerClockDialEditor: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.borderless)
-        .foregroundStyle(selected ? palette.primaryText : .primary)
+        .foregroundStyle(selected ? (glassOnSelected ? palette.primaryText : palette.accent) : .primary)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: draft.mode)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: glassOnSelected)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: { frame in
             headingFrames[part] = frame
         }
@@ -143,46 +145,35 @@ struct LedgerClockDialEditor: View {
 
     @ViewBuilder
     private var headingGlassHighlights: some View {
-        if let hoveredPart, hoveredPart != draft.mode, let frame = headingFrames[hoveredPart] {
+        let activePart = hoveredPart ?? draft.mode
+        if let frame = headingFrames[activePart] {
+            let isSelected = activePart == draft.mode
+            let isHovered = hoveredPart == activePart
             Capsule()
-                .fill(reduceTransparency ? Color.primary.opacity(0.08) : .clear)
-                .glassEffect(reduceTransparency ? .identity : .regular.interactive(), in: .capsule)
-                .shadow(color: reduceTransparency ? .clear : .black.opacity(0.08), radius: 3, y: 1)
+                .fill(reduceTransparency ? (isSelected ? palette.primaryFill : Color.primary.opacity(0.08)) : .clear)
+                .glassEffect(reduceTransparency
+                    ? .identity
+                    : (isSelected ? .regular.tint(palette.primaryFill).interactive() : .regular.interactive()),
+                    in: .capsule)
+                .shadow(color: reduceTransparency || !isHovered ? .clear : .black.opacity(0.08), radius: 3, y: 1)
                 .frame(width: frame.width, height: frame.height)
-                .scaleEffect(reduceMotion ? 1 : 1.05)
+                .scaleEffect(isHovered && !reduceMotion ? 1.05 : 1)
                 .offset(x: frame.minX, y: frame.minY)
-                .animation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.2), value: frame)
-                .transition(.opacity.combined(with: .scale(scale: 0.9)))
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
-        if let frame = headingFrames[draft.mode] {
-            Capsule()
-                .fill(reduceTransparency ? palette.primaryFill : .clear)
-                .glassEffect(reduceTransparency ? .identity : .regular.tint(palette.primaryFill).interactive(), in: .capsule)
-                .frame(width: frame.width, height: frame.height)
-                .scaleEffect(hoveredPart == draft.mode && !reduceMotion ? 1.05 : 1)
-                .offset(x: frame.minX, y: frame.minY)
-                .animation(reduceMotion ? nil : .spring(duration: 0.26, bounce: 0.2), value: frame)
-                .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.2), value: hoveredPart == draft.mode)
+                .animation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.20), value: activePart)
+                .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.20), value: isHovered)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
     }
 
     private func setHoveredPart(_ part: LedgerClockPart) {
-        if hoveredPart == nil {
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
-                hoveredPart = part
-            }
-        } else if hoveredPart != part {
+        if hoveredPart != part {
             hoveredPart = part
         }
     }
 
     private func clearHoveredPart() {
-        guard hoveredPart != nil else { return }
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
+        if hoveredPart != nil {
             hoveredPart = nil
         }
     }
@@ -302,35 +293,70 @@ private struct LedgerClockDial: View {
         let ringDiameter = indicatorSize + (isInnerSelection ? -2 : 0)
         let activeHover = pointerValue == nil ? hoveredValue : nil
         let isHoveringSelection = activeHover == selection
+        let handColor = palette.theme == .system && !palette.increasedContrast ? palette.primaryFill : palette.accent
+        let dx = tip.x - center.x
+        let dy = tip.y - center.y
+        let distance = hypot(dx, dy)
+        let trim = selectsUnlabeledTick ? 0 : (ringDiameter / 2 - 1)
+        let handEnd = distance > trim
+            ? CGPoint(x: center.x + dx * (distance - trim) / distance,
+                      y: center.y + dy * (distance - trim) / distance)
+            : center
         return ZStack {
             Circle()
-                .fill(reduceTransparency ? Color(nsColor: .controlBackgroundColor) : palette.insetSurface.opacity(0.6))
+                .fill(reduceTransparency ? Color(nsColor: .controlBackgroundColor) : palette.insetSurface.opacity(0.45))
                 .glassEffect(reduceTransparency ? .identity : .regular, in: .circle)
-                .shadow(color: palette.panelShadow.opacity(0.5), radius: 6, x: 0, y: 2)
+                .shadow(color: palette.panelShadow.opacity(0.6), radius: 8, x: 0, y: 3)
             Circle()
-                .strokeBorder(focus.wrappedValue ? palette.accent : palette.panelBorder,
-                              lineWidth: focus.wrappedValue ? 1.75 : (palette.increasedContrast ? 1 : 0.75))
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.primary.opacity(palette.increasedContrast ? 0.36 : 0.12),
+                            Color.primary.opacity(palette.increasedContrast ? 0.22 : 0.05)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: palette.increasedContrast ? 1.25 : 0.75
+                )
+            Circle()
+                .strokeBorder(Color.primary.opacity(palette.increasedContrast ? 0.12 : 0.035), lineWidth: 0.5)
+                .padding(2.5)
+            if focus.wrappedValue {
+                Circle()
+                    .strokeBorder(
+                        palette.increasedContrast ? palette.selectionOutline : palette.selectionOutline.opacity(0.24),
+                        lineWidth: palette.increasedContrast ? 1.5 : 0.85
+                    )
+                    .shadow(color: palette.increasedContrast ? .clear : handColor.opacity(0.14), radius: 4)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             if draft.mode == .hour && !draft.usesTwelveHourClock {
                 Circle()
-                    .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.75)
-                    .frame(width: diameter * 0.678, height: diameter * 0.678)
+                    .fill(Color.primary.opacity(reduceTransparency ? 0.035 : 0.026))
+                    .overlay {
+                        Circle()
+                            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.6)
+                    }
+                    .frame(width: diameter * 0.665, height: diameter * 0.665)
             } else if isSecond {
                 Circle()
-                    .strokeBorder(Color.secondary.opacity(0.18), style: StrokeStyle(lineWidth: 0.75, dash: [2, 3]))
+                    .strokeBorder(Color.secondary.opacity(0.16), style: StrokeStyle(lineWidth: 0.75, dash: [2, 3]))
                     .frame(width: diameter * 0.70, height: diameter * 0.70)
             }
             bezelTicks(center: center, diameter: diameter)
             if draft.mode != .hour {
                 Text(label)
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(isSecond ? palette.accent : Color.secondary)
+                    .foregroundStyle(isSecond ? handColor : Color.secondary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 2.5)
                     .background(reduceTransparency ? palette.panelSurface.opacity(0.92) : .clear, in: Capsule())
                     .glassEffect(reduceTransparency ? .identity : .regular, in: .capsule)
                     .overlay {
                         Capsule()
-                            .strokeBorder(isSecond ? palette.accent.opacity(0.3) : palette.panelBorder, lineWidth: 0.5)
+                            .strokeBorder(isSecond ? handColor.opacity(0.28) : palette.panelBorder, lineWidth: 0.5)
                     }
                     .position(x: center.x, y: center.y + diameter * 0.16)
                     .allowsHitTesting(false)
@@ -359,12 +385,13 @@ private struct LedgerClockDial: View {
             }
             Path { path in
                 path.move(to: center)
-                path.addLine(to: tip)
+                path.addLine(to: handEnd)
             }
-            .stroke(palette.accent, style: StrokeStyle(lineWidth: isSecond ? 1.4 : 2.1, lineCap: .round))
+            .stroke(handColor, style: StrokeStyle(lineWidth: isSecond ? 1.35 : 1.9, lineCap: .round))
+            .shadow(color: handColor.opacity(0.18), radius: 2, y: 1)
             if selectsUnlabeledTick {
                 Circle()
-                    .fill(palette.accent.opacity(0.20))
+                    .fill(handColor.opacity(0.20))
                     .frame(width: 17, height: 17)
                     .position(tip)
             }
@@ -374,14 +401,15 @@ private struct LedgerClockDial: View {
                 .frame(width: ringDiameter, height: ringDiameter)
                 .scaleEffect((pointerValue != nil || isHoveringSelection) && !reduceMotion ? 1.1 : 1)
                 .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.22), value: pointerValue != nil || isHoveringSelection)
-                .shadow(color: palette.accent.opacity(0.28), radius: 4, x: 0, y: 1)
+                .shadow(color: handColor.opacity(0.24), radius: 4, x: 0, y: 1)
                 .position(tip)
             Circle()
-                .fill(palette.accent)
-                .frame(width: 9, height: 9)
+                .fill(handColor)
+                .frame(width: 8.5, height: 8.5)
+                .shadow(color: handColor.opacity(0.22), radius: 2, y: 1)
                 .position(center)
             Circle()
-                .fill(palette.panelSurface)
+                .fill(reduceTransparency ? Color(nsColor: .controlBackgroundColor) : palette.panelSurface)
                 .frame(width: 3.5, height: 3.5)
                 .position(center)
             ForEach(scale.labels, id: \.self) { value in
@@ -399,12 +427,25 @@ private struct LedgerClockDial: View {
 
     private func bezelTicks(center: CGPoint, diameter: CGFloat) -> some View {
         let count = draft.mode == .hour ? 12 : 60
-        let outer = diameter * 0.486
-        let majorInner = diameter * 0.464
-        let minorInner = diameter * 0.474
+        let cardinalStep = draft.mode == .hour ? 3 : 15
+        let majorStep = draft.mode == .hour ? 1 : 5
+        let outer = diameter * 0.478
+        let cardinalInner = diameter * 0.448
+        let majorInner = diameter * 0.458
+        let minorInner = diameter * 0.467
         return ZStack {
             Path { path in
-                for index in 0..<count where draft.mode == .hour || index % 5 == 0 {
+                for index in 0..<count where index % cardinalStep == 0 {
+                    let angle = CGFloat(index) * 2 * .pi / CGFloat(count)
+                    let sinA = sin(angle)
+                    let cosA = cos(angle)
+                    path.move(to: CGPoint(x: center.x + cardinalInner * sinA, y: center.y - cardinalInner * cosA))
+                    path.addLine(to: CGPoint(x: center.x + outer * sinA, y: center.y - outer * cosA))
+                }
+            }
+            .stroke(Color.primary.opacity(0.36), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+            Path { path in
+                for index in 0..<count where index % majorStep == 0 && index % cardinalStep != 0 {
                     let angle = CGFloat(index) * 2 * .pi / CGFloat(count)
                     let sinA = sin(angle)
                     let cosA = cos(angle)
@@ -412,10 +453,10 @@ private struct LedgerClockDial: View {
                     path.addLine(to: CGPoint(x: center.x + outer * sinA, y: center.y - outer * cosA))
                 }
             }
-            .stroke(Color.secondary.opacity(0.45), style: StrokeStyle(lineWidth: 1.25, lineCap: .round))
+            .stroke(Color.secondary.opacity(0.35), style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
             if draft.mode != .hour {
                 Path { path in
-                    for index in 0..<count where index % 5 != 0 {
+                    for index in 0..<count where index % majorStep != 0 {
                         let angle = CGFloat(index) * 2 * .pi / CGFloat(count)
                         let sinA = sin(angle)
                         let cosA = cos(angle)
@@ -423,7 +464,7 @@ private struct LedgerClockDial: View {
                         path.addLine(to: CGPoint(x: center.x + outer * sinA, y: center.y - outer * cosA))
                     }
                 }
-                .stroke(Color.secondary.opacity(0.22), style: StrokeStyle(lineWidth: 0.9, lineCap: .round))
+                .stroke(Color.secondary.opacity(0.18), style: StrokeStyle(lineWidth: 0.85, lineCap: .round))
             }
         }
     }
