@@ -69,7 +69,7 @@ struct ChecksUpcoming: View {
         if force || !rows.isEmpty {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 8) {
-                    groupHeading(group, count: count(group, report: report))
+                    groupHeading(group, count: rows.count)
                     if rows.isEmpty { Text(strings.checks("upcomingEmptyFilter")).foregroundStyle(.secondary) }
                     VStack(spacing: 2) {
                         AlternatingRows(rows.prefix(navigation.upcomingLimit)) { item in
@@ -86,7 +86,7 @@ struct ChecksUpcoming: View {
         if force || !report.dataChecks.isEmpty {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 8) {
-                    groupHeading(.checks, count: report.counts.dataChecks)
+                    groupHeading(.checks, count: report.dataChecks.count)
                     if report.dataChecks.isEmpty { Text(strings.checks("upcomingEmptyFilter")).foregroundStyle(.secondary) }
                     VStack(spacing: 2) {
                         AlternatingRows(report.dataChecks.prefix(navigation.upcomingLimit)) { check in
@@ -184,15 +184,6 @@ struct ChecksUpcoming: View {
     private func groupHeading(_ group: UpcomingFilter, count: Int) -> some View {
         Text(strings.checks("withCount", strings.checks("group." + group.rawValue), strings.count(count)))
             .font(.headline).accessibilityAddTraits(.isHeader)
-    }
-
-    private func count(_ group: UpcomingFilter, report: UpcomingItems) -> Int {
-        switch group {
-        case .attention: report.counts.attention
-        case .scheduled: report.counts.scheduled
-        case .eligible: report.counts.eligible
-        case .all, .checks: report.counts.dataChecks
-        }
     }
 
     private var more: some View {

@@ -30,5 +30,13 @@ enum ReturnCalendarChecks {
         let tiny = ReturnCalendarValue(amount: nil, amountStatus: .unavailable,
                                        ratio: "-0.00000000000000000000000000000000000000000001", ratedDays: 1, totalDays: 1)
         precondition(tiny.percentage == "-0.000000000000000000000000000000000000000001")
+        precondition(ReturnCalendarValue.exportedRate(tiny.ratio) == "-0.000000000000000000000000000000000000000001%")
+        precondition(ReturnCalendarValue.exportedRate("0.10") == "10%")
+        precondition(ReturnCalendarValue.exportedRate("0") == "0%")
+        precondition(ReturnCalendarValue.exportedRate(nil) == nil)
+        let estimated = ReturnCalendarValue(amount: nil, amountStatus: .unavailable,
+                                            ratio: "0.0012", ratedDays: 0, totalDays: 1, isEstimatedRate: true)
+        precondition(ReturnCalendarValue.exportedRate(estimated.ratio) == "0.12%")
+        precondition(estimated.row(id: "estimated", metric: .rate).state == .provisional)
     }
 }

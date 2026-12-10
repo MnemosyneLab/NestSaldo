@@ -55,11 +55,31 @@ struct OnboardingScreen: View {
         var name = ""
     }
 
+    @MainActor
+    private final class TimezoneOptions {
+        private var locale: Locale?
+        private var initialZone: String?
+        private var options: [EntitySearchOption] = []
+
+        func values(locale: Locale, initialZone: String) -> [EntitySearchOption] {
+            if self.locale == locale && self.initialZone == initialZone { return options }
+            let identifiers = Set(TimeZone.knownTimeZoneIdentifiers + [initialZone, "UTC"])
+            options = identifiers.sorted().compactMap { id in
+                guard let zone = TimeZone(identifier: id) else { return nil }
+                return EntitySearchOption(id: id, title: id, detail: zone.localizedName(for: .generic, locale: locale) ?? id)
+            }
+            self.locale = locale
+            self.initialZone = initialZone
+            return options
+        }
+    }
+
     @State private var step = Step.welcome
     @State private var household = ""
     @State private var members = [Member()]
     @State private var currency: String?
     @State private var timezone: String
+    @State private var timezoneOptions = TimezoneOptions()
     @State private var selectedDay: String?
     @State private var busy = false
     @State private var issue: String?
@@ -311,11 +331,7 @@ struct OnboardingScreen: View {
 
     private var timezoneField: some View {
         let title = strings.preference("timezone")
-        let identifiers = Set(TimeZone.knownTimeZoneIdentifiers + [setup.timezone, "UTC"])
-        let options = identifiers.sorted().compactMap { id -> EntitySearchOption? in
-            guard let zone = TimeZone(identifier: id) else { return nil }
-            return EntitySearchOption(id: id, title: id, detail: zone.localizedName(for: .generic, locale: strings.locale) ?? id)
-        }
+        let options = timezoneOptions.values(locale: strings.locale, initialZone: setup.timezone)
         return LabeledContent(title) {
             VStack(alignment: .leading, spacing: 5) {
                 EntitySearchPicker(title: title, options: options, selection: Binding(

@@ -98,6 +98,19 @@ func nestsaldo_account_cash_history(handle C.uint64_t, id C.nestsaldo_text, out 
 	})
 }
 
+//export nestsaldo_account_recent_cash_history
+func nestsaldo_account_recent_cash_history(handle C.uint64_t, id C.nestsaldo_text, limit C.int32_t, out *C.nestsaldo_buffer) C.int32_t {
+	return respond(out, func() (any, error) {
+		return withManagement(handle, func(s *managementSession) (any, error) {
+			rawID, err := readText(id, 128, "accountId")
+			if err != nil {
+				return nil, err
+			}
+			return holding.NewService(s.app).ListRecentAccountCashValues(context.Background(), rawID, int(limit))
+		})
+	})
+}
+
 //export nestsaldo_account_options
 func nestsaldo_account_options(handle C.uint64_t, out *C.nestsaldo_buffer) C.int32_t {
 	return respond(out, func() (any, error) {

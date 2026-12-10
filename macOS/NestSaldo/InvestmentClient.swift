@@ -68,7 +68,7 @@ struct InvestmentRow: Decodable, Identifiable, Sendable {
     var displayName: String { compactInstrumentName(shortName: shortName, name: name, symbol: symbol) ?? name }
     var sortQuantity: InvestmentSortAmount { InvestmentSortAmount(amounts.quantity) }
     var sortCost: InvestmentSortAmount { InvestmentSortAmount(amounts.totalCost?.amount) }
-    var sortValue: InvestmentSortAmount { InvestmentSortAmount(amounts.currentValue?.amount) }
+    var sortValue: InvestmentSortAmount { InvestmentSortAmount(baseValue?.amount) }
     var sortGain: InvestmentSortAmount { InvestmentSortAmount(amounts.unrealizedGain?.amount) }
     var sortWeight: Int { weightBps ?? Int.min }
 }
@@ -92,24 +92,22 @@ enum InvestmentSort: String, CaseIterable {
     case value, name, weight
 
     func ordered(_ rows: [InvestmentRow]) -> [InvestmentRow] {
-        rows.sorted { first, second in
-            let a = sortValue(first)
-            let b = sortValue(second)
-            if a != b {
-                if let a, let b { return a > b }
-                return a != nil
-            }
-            let order = first.name.localizedStandardCompare(second.name)
-            return order == .orderedSame ? first.id < second.id : order == .orderedAscending
-        }
+        rows.sorted(by: precedes)
     }
 
-    private func sortValue(_ row: InvestmentRow) -> Decimal? {
+    func precedes(_ first: InvestmentRow, _ second: InvestmentRow) -> Bool {
         switch self {
-        case .name: nil
-        case .value: row.baseValue.flatMap { Decimal(string: $0.amount, locale: Locale(identifier: "en_US_POSIX")) }
-        case .weight: row.weightBps.map { Decimal($0) }
+        case .value:
+            let a = first.sortValue
+            let b = second.sortValue
+            if a != b { return a > b }
+        case .weight:
+            if first.sortWeight != second.sortWeight { return first.sortWeight > second.sortWeight }
+        case .name:
+            break
         }
+        let order = first.name.localizedStandardCompare(second.name)
+        return order == .orderedSame ? first.id < second.id : order == .orderedAscending
     }
 }
 
@@ -292,6 +290,10 @@ struct InvestmentPortfolioTrend: Decodable, Sendable {
 }
 
 enum InvestmentClient {
+    enum DetailSection: String, Encodable, Sendable {
+        case instrument, position, prices
+    }
+
     private struct Filter: Encodable, Sendable {
         let accountId: String?
         let includeClosed: Bool
@@ -300,6 +302,7 @@ enum InvestmentClient {
     private struct DetailRequest: Encodable, Sendable {
         let instrumentId: String
         let range: String
+        let section: DetailSection?
     }
 
     static func list(_ paths: LedgerPaths, accountID: String? = nil, includeClosed: Bool = false) async throws -> InvestmentPage {
@@ -311,8 +314,9 @@ enum InvestmentClient {
         }
     }
 
-    static func detail(_ paths: LedgerPaths, instrumentID: String, range: String = "1y") async throws -> InvestmentDetail {
-        let payload = try json(DetailRequest(instrumentId: instrumentID, range: range))
+    static func detail(_ paths: LedgerPaths, instrumentID: String, range: String = "1y",
+                       section: DetailSection? = nil) async throws -> InvestmentDetail {
+        let payload = try json(DetailRequest(instrumentId: instrumentID, range: range, section: section))
         return try await BridgeClient.withManagementRead(paths: paths) { session in
             try BridgeClient.withText(payload) { request in
                 try BridgeClient.read { nestsaldo_investment_detail(session, request, $0) }

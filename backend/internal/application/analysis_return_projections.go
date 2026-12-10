@@ -213,8 +213,12 @@ type ContributionResult struct {
 }
 
 func (s *Service) ReturnCalendar(ctx context.Context, query domain.AnalysisQuery, cursor, granularity string) (ReturnCalendarResult, error) {
-	if value := strings.TrimSpace(granularity); value != "" && value != "day" {
+	granularity = strings.TrimSpace(granularity)
+	if granularity != "" && granularity != "day" && granularity != "month" {
 		return ReturnCalendarResult{}, &domain.Error{Code: domain.ErrValidation, Field: "granularity", Message: "return calendar granularity is invalid"}
+	}
+	if granularity == "month" && strings.TrimSpace(cursor) != "" {
+		return ReturnCalendarResult{}, &domain.Error{Code: domain.ErrValidation, Field: "cursor", Message: "a visible month cursor requires daily granularity"}
 	}
 	if _, err := returnCalendarMonth(cursor); err != nil {
 		return ReturnCalendarResult{}, err
@@ -222,6 +226,9 @@ func (s *Service) ReturnCalendar(ctx context.Context, query domain.AnalysisQuery
 	result, forced, err := s.analyzeReturnProjection(ctx, query)
 	if err != nil {
 		return ReturnCalendarResult{}, err
+	}
+	if granularity == "month" {
+		return projectReturnCalendarMonthOnly(result, forced)
 	}
 	return projectReturnCalendar(result, forced, cursor)
 }
@@ -284,15 +291,19 @@ func (s *Service) ContributionCapture(ctx context.Context, query domain.Analysis
 		return ContributionResult{}, nil, err
 	}
 	var rows ContributionResult
-	var detail func(string) (ContributionItemResult, error)
+	var items []ContributionItemResult
 	if returnType == ContributionRealized || returnType == ContributionUnrealized {
 		var err error
 		rows, err = s.contribution(ctx, query, returnType, groupBy, ordering)
 		if err != nil {
 			return ContributionResult{}, nil, err
 		}
-		detail = func(key string) (ContributionItemResult, error) {
-			return realizedContributionItem(rows, query, groupBy, key)
+		items = make([]ContributionItemResult, 0, len(rows.Rows))
+		for _, row := range rows.Rows {
+			if err := ctx.Err(); err != nil {
+				return ContributionResult{}, nil, err
+			}
+			items = append(items, realizedContributionRow(rows.AnalysisAvailability, query, groupBy, row))
 		}
 	} else {
 		result, forced, err := s.analyzeReturnProjection(ctx, query)
@@ -303,20 +314,25 @@ func (s *Service) ContributionCapture(ctx context.Context, query domain.Analysis
 		if err != nil {
 			return ContributionResult{}, nil, err
 		}
-		detail = func(key string) (ContributionItemResult, error) {
-			return projectContributionItem(result, forced, query, returnType, groupBy, key)
+		groupDays := make(map[string][]int, len(rows.Rows))
+		for i := range result.Days {
+			if err := ctx.Err(); err != nil {
+				return ContributionResult{}, nil, err
+			}
+			day := &result.Days[i]
+			if returnEligibleComponent(day.Component, query.IncludeCash) {
+				key := returnGroupKey(day.Component, analysisGroupBy(groupBy))
+				groupDays[key] = append(groupDays[key], i)
+			}
 		}
-	}
-	items := make([]ContributionItemResult, 0, len(rows.Rows))
-	for _, row := range rows.Rows {
-		if err := ctx.Err(); err != nil {
-			return ContributionResult{}, nil, err
+		currency := resultCurrency(result)
+		items = make([]ContributionItemResult, 0, len(rows.Rows))
+		for _, row := range rows.Rows {
+			if err := ctx.Err(); err != nil {
+				return ContributionResult{}, nil, err
+			}
+			items = append(items, contributionItemFromDays(result, groupDays[row.Key], query, returnType, currency, rows.AnalysisAvailability, row))
 		}
-		item, err := detail(row.Key)
-		if err != nil {
-			return ContributionResult{}, nil, err
-		}
-		items = append(items, item)
 	}
 	return withContributionSummary(rows), items, nil
 }
@@ -409,10 +425,16 @@ func projectContribution(result domain.PeriodAnalysisResult, forced string, quer
 	}
 	rows := make([]ContributionRow, 0, len(groups))
 	currency := resultCurrency(result)
+	groupsWithFundingGap := make(map[string]bool)
+	for _, day := range result.Days {
+		if day.MissingReason == fundingCashAfterProductStart {
+			groupsWithFundingGap[returnGroupKey(day.Component, analysisGroupBy(groupBy))] = true
+		}
+	}
 	for _, group := range groups {
 		availability := groupAvailability(group.Status, group.Coverage, forced)
-		if reason := fundingGapReasonForGroup(result, group.Key, groupBy); reason != "" && availability.Status != domain.CompletenessOK {
-			availability.MissingReason = reason
+		if availability.Status != domain.CompletenessOK && groupsWithFundingGap[group.Key] {
+			availability.MissingReason = fundingCashAfterProductStart
 		}
 		rows = append(rows, ContributionRow{Key: group.Key, Label: group.Key, Amount: knownGroupAmount(group, currency), Rate: group.ReturnRate, Coverage: group.Coverage, AnalysisAvailability: availability})
 	}
@@ -453,21 +475,20 @@ func realizedContributionItem(contribution ContributionResult, query domain.Anal
 	if _, supported := realizedSelector(query); !supported {
 		return item, nil
 	}
-	var matched *ContributionRow
 	for _, row := range contribution.Rows {
 		if row.Key == groupKey {
-			rowCopy := row
-			matched = &rowCopy
-			break
+			return realizedContributionRow(contribution.AnalysisAvailability, query, groupBy, row), nil
 		}
 	}
-	if matched == nil {
-		return ContributionItemResult{}, contributionGroupNotFound(groupKey)
-	}
-	item.Label, item.Amount, item.Rate, item.Coverage = matched.Label, matched.Amount, matched.Rate, matched.Coverage
-	component := ContributionComponent{Key: groupKey, Amount: matched.Amount}
-	if matched.Amount != nil {
-		component.Currency = matched.Amount.Currency().String()
+	return ContributionItemResult{}, contributionGroupNotFound(groupKey)
+}
+
+func realizedContributionRow(availability AnalysisAvailability, query domain.AnalysisQuery, groupBy ContributionGroupBy, row ContributionRow) ContributionItemResult {
+	groupKey := row.Key
+	item := ContributionItemResult{Key: groupKey, Label: row.Label, Amount: row.Amount, Rate: row.Rate, Coverage: row.Coverage, AnalysisAvailability: availability, HistoryHint: realizedContributionHistoryHint(query, groupBy, groupKey)}
+	component := ContributionComponent{Key: groupKey, Amount: row.Amount}
+	if row.Amount != nil {
+		component.Currency = row.Amount.Currency().String()
 	}
 	if groupBy == ContributionGroupInstrument {
 		component.InstrumentID = groupKey
@@ -476,26 +497,42 @@ func realizedContributionItem(contribution ContributionResult, query domain.Anal
 		component.AccountID = groupKey
 		item.ByAccount = []ContributionComponent{component}
 	}
-	return item, nil
+	return item
 }
 
 func projectContributionItem(result domain.PeriodAnalysisResult, forced string, query domain.AnalysisQuery, returnType ContributionReturnType, groupBy ContributionGroupBy, groupKey string) (ContributionItemResult, error) {
-	item := ContributionItemResult{Key: groupKey, Label: groupKey, AnalysisAvailability: returnAvailability(result, forced), HistoryHint: ContributionHistoryHint{From: query.From, To: query.To}}
+	rows, err := projectContribution(result, forced, query, returnType, groupBy, ContributionSortNameAsc)
+	if err != nil {
+		return ContributionItemResult{}, err
+	}
+	for _, row := range rows.Rows {
+		if row.Key != groupKey {
+			continue
+		}
+		var indices []int
+		for i := range result.Days {
+			day := &result.Days[i]
+			if returnEligibleComponent(day.Component, query.IncludeCash) && returnGroupKey(day.Component, analysisGroupBy(groupBy)) == groupKey {
+				indices = append(indices, i)
+			}
+		}
+		return contributionItemFromDays(result, indices, query, returnType, resultCurrency(result), rows.AnalysisAvailability, row), nil
+	}
+	return ContributionItemResult{}, contributionGroupNotFound(groupKey)
+}
+
+func contributionItemFromDays(result domain.PeriodAnalysisResult, indices []int, query domain.AnalysisQuery, returnType ContributionReturnType, currency domain.CurrencyCode, availability AnalysisAvailability, row ContributionRow) ContributionItemResult {
+	item := ContributionItemResult{Key: row.Key, Label: row.Label, Amount: row.Amount, AnalysisAvailability: availability, HistoryHint: ContributionHistoryHint{From: query.From, To: query.To}}
 	componentAmounts := make(map[domain.ReturnComponent]decimal.Decimal)
 	accountAmounts := make(map[string]decimal.Decimal)
 	accountCurrency := make(map[string]string)
 	hintAccounts := make(map[string]struct{})
 	hintInstruments := make(map[string]struct{})
 	allHaveInstrument := true
-	itemAmount := decimal.Zero
-	foundGroup := false
-	for _, day := range result.Days {
-		if !returnEligibleComponent(day.Component, query.IncludeCash) || returnGroupKey(day.Component, analysisGroupBy(groupBy)) != groupKey {
-			continue
-		}
+	for _, i := range indices {
+		day := &result.Days[i]
 		amount := decimal.Zero
 		if returnType == ContributionTotalReturn {
-			foundGroup = true
 			for component, value := range day.ReturnComponents {
 				if value.Currency() == "" {
 					continue
@@ -508,11 +545,9 @@ func projectContributionItem(result domain.PeriodAnalysisResult, forced string, 
 			if !ok || value.Currency() == "" {
 				continue
 			}
-			foundGroup = true
 			amount = value.Amount()
 			componentAmounts[domain.ReturnDividendInterest] = componentAmounts[domain.ReturnDividendInterest].Add(amount)
 		}
-		itemAmount = itemAmount.Add(amount)
 		accountKey := day.Component.AccountID.String()
 		if !amount.IsZero() {
 			accountAmounts[accountKey] = accountAmounts[accountKey].Add(amount)
@@ -542,35 +577,15 @@ func projectContributionItem(result domain.PeriodAnalysisResult, forced string, 
 	// (price_change, fx_impact, ...) to History as if they were activity kinds.
 	// The date/account/instrument filters still take the user to the relevant
 	// history slice without silently filtering every record out.
-	item.Components = contributionComposition(componentAmounts, resultCurrency(result))
-	item.ByAccount = contributionByAccount(accountAmounts, accountCurrency, resultCurrency(result))
+	item.Components = contributionComposition(componentAmounts, currency)
+	item.ByAccount = contributionByAccount(accountAmounts, accountCurrency, currency)
 	if returnType == ContributionTotalReturn {
-		groups, err := FoldReturnGroups(result, analysisGroupBy(groupBy))
-		if err != nil {
-			return ContributionItemResult{}, err
+		item.Rate, item.Coverage = row.Rate, row.Coverage
+		if row.Status == domain.CompletenessUnavailable {
+			item.AnalysisAvailability = row.AnalysisAvailability
 		}
-		for _, group := range groups {
-			if group.Key == groupKey {
-				foundGroup = true
-				item.Amount = knownGroupAmount(group, resultCurrency(result))
-				item.Rate = group.ReturnRate
-				item.Coverage = group.Coverage
-				if group.Status == domain.CompletenessUnavailable {
-					item.AnalysisAvailability = groupAvailability(group.Status, group.Coverage, forced)
-					if reason := fundingGapReasonForGroup(result, group.Key, groupBy); reason != "" {
-						item.MissingReason = reason
-					}
-				}
-				break
-			}
-		}
-	} else {
-		item.Amount = signedPointer(itemAmount, resultCurrency(result))
 	}
-	if !foundGroup {
-		return ContributionItemResult{}, contributionGroupNotFound(groupKey)
-	}
-	return item, nil
+	return item
 }
 
 func projectReturnCalendar(result domain.PeriodAnalysisResult, forced, cursor string) (ReturnCalendarResult, error) {
@@ -608,8 +623,21 @@ func projectReturnCalendar(result domain.PeriodAnalysisResult, forced, cursor st
 	for _, day := range allDays {
 		calendar.Issues = append(calendar.Issues, day.Issues...)
 	}
-	amountStatus := returnAmountStatus(result)
-	calendar.Summary = ReturnCalendarSummary{BeginningInvestedValue: result.InvestedCapital, ReturnAmount: result.ReturnAmount, AmountStatus: amountStatus, ReturnRate: result.ReturnRate, Coverage: result.Coverage, ReturnDayCoverage: returnDayCoverage(result.DailyReturns)}
+	calendar.Summary = projectReturnCalendarSummary(result)
+	return calendar, nil
+}
+
+func projectReturnCalendarMonthOnly(result domain.PeriodAnalysisResult, forced string) (ReturnCalendarResult, error) {
+	months, err := projectReturnCalendarMonths(result.DailyReturns)
+	if err != nil {
+		return ReturnCalendarResult{}, err
+	}
+	return ReturnCalendarResult{Valuation: result.Query.Valuation, Currency: resultCurrency(result),
+		AnalysisAvailability: returnAvailability(result, forced), Months: months, Summary: projectReturnCalendarSummary(result)}, nil
+}
+
+func projectReturnCalendarSummary(result domain.PeriodAnalysisResult) ReturnCalendarSummary {
+	summary := ReturnCalendarSummary{BeginningInvestedValue: result.InvestedCapital, ReturnAmount: result.ReturnAmount, AmountStatus: returnAmountStatus(result), ReturnRate: result.ReturnRate, Coverage: result.Coverage, ReturnDayCoverage: returnDayCoverage(result.DailyReturns)}
 	if len(result.DailyReturns) > 0 {
 		var opening, closing returnInvestmentValue
 		lastDate := result.DailyReturns[len(result.DailyReturns)-1].Date
@@ -625,15 +653,15 @@ func projectReturnCalendar(result domain.PeriodAnalysisResult, forced, cursor st
 			}
 		}
 		if !opening.incomplete && opening.currency != "" {
-			calendar.Summary.BeginningInvestedValue = opening.money()
+			summary.BeginningInvestedValue = opening.money()
 		}
 		if closing.incomplete {
-			calendar.Summary.EstimatedEndingInvestedValue = closing.money()
+			summary.EstimatedEndingInvestedValue = closing.money()
 		} else {
-			calendar.Summary.EndingInvestedValue = closing.money()
+			summary.EndingInvestedValue = closing.money()
 		}
 	}
-	return calendar, nil
+	return summary
 }
 
 func projectReturnCalendarMonths(dailyReturns []domain.DailyReturn) ([]ReturnCalendarMonthResult, error) {
@@ -996,11 +1024,12 @@ func projectDividendContribution(result domain.PeriodAnalysisResult, forced stri
 	}
 	rows := make([]ContributionRow, 0, len(amounts))
 	currency := resultCurrency(result)
+	availability := returnAvailability(result, forced)
 	for key, amount := range amounts {
-		rows = append(rows, ContributionRow{Key: key, Label: key, Amount: signedPointer(amount, currency), AnalysisAvailability: returnAvailability(result, forced)})
+		rows = append(rows, ContributionRow{Key: key, Label: key, Amount: signedPointer(amount, currency), AnalysisAvailability: availability})
 	}
 	sortContributionRows(rows, ordering, false)
-	return ContributionResult{AnalysisAvailability: returnAvailability(result, forced), ReturnType: ContributionDividendInterest, GroupBy: groupBy, Rows: rows, Coverage: result.Coverage}, nil
+	return ContributionResult{AnalysisAvailability: availability, ReturnType: ContributionDividendInterest, GroupBy: groupBy, Rows: rows, Coverage: result.Coverage}, nil
 }
 
 func (s *Service) projectRealizedContribution(ctx context.Context, query domain.AnalysisQuery, forced string, groupBy ContributionGroupBy, ordering ContributionSort) (ContributionResult, error) {

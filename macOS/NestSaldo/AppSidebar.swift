@@ -3,6 +3,9 @@ import SwiftUI
 
 struct AppSidebar: View {
     @EnvironmentObject private var windowPreferences: WindowPreferences
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.calendar) private var ledgerCalendar
+    @State private var clockRevision = 0
     @Environment(\.themePalette) private var palette
     @Binding var language: AppLanguage
     @Binding var appearance: AppAppearance
@@ -52,7 +55,18 @@ struct AppSidebar: View {
             .onChange(of: narrow) { dismissOverlay() }
         }
         .modifier(ExternalMCPChanges(paths: paths, observing: selection.observesLedger, center: router.invalidation))
-        .task(id: paths) { checksNavigation.activate(paths) }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in
+            clockRevision += 1
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange)) { _ in
+            clockRevision += 1
+        }
+        .task(id: DayObservation(paths: paths, timeZone: ledgerCalendar.timeZone,
+                                 active: scenePhase == .active, clockRevision: clockRevision)) {
+            checksNavigation.activate(paths)
+            guard paths != nil, scenePhase == .active else { return }
+            await checksNavigation.monitorUpcomingDay(in: ledgerCalendar)
+        }
         .onLedgerInvalidation(paths, scope: .checks) { checksNavigation.refreshAll() }
         .onReceive(NotificationCenter.default.publisher(for: .taskChecksChanged)) { _ in
             checksNavigation.refreshAll()
@@ -65,6 +79,13 @@ struct AppSidebar: View {
         }
         .navigationTitle(strings.text(selection.title))
         .toolbar(removing: .title)
+    }
+
+    private struct DayObservation: Equatable {
+        let paths: LedgerPaths?
+        let timeZone: TimeZone
+        let active: Bool
+        let clockRevision: Int
     }
 
     private var sidebarAnimation: Animation? {
@@ -312,7 +333,7 @@ struct AppSidebar: View {
         case .accounts:
             AccountsScreen(paths: paths, strings: strings, navigation: accountsNavigation, openLedger: openAccountLedger,
                            openReconciliation: openAccountReconciliation,
-                           openAnalysis: openAccountAnalysis, openInstrument: openInstrument,
+                           openAnalysis: openAccountAnalysis, openInstrument: openAccountInstrument,
                            openInvestments: openInvestments, selectAccount: selectAccount, showAccountList: showAccountList)
         case .transactions:
             LedgerScreen(paths: paths, strings: strings, navigation: ledgerNavigation, openAccount: openAccount,
@@ -478,12 +499,17 @@ struct AppSidebar: View {
     }
 
     private func selectInstrument(_ id: String) {
-        guard selection != .investments || investmentNavigation.selectedID != id else { return }
+        openInstrument(id, accountID: investmentNavigation.accountID)
+    }
+
+    private func openInstrument(_ id: String, accountID: String?, fromAccount: Bool = false) {
+        guard selection != .investments || investmentNavigation.selectedID != id ||
+                investmentNavigation.accountID != accountID else { return }
         navigate(.investments) {
             investmentNavigation.detailTab = .holdings
             investmentNavigation.range = "1y"
             investmentNavigation.performancePeriod = .month
-            investmentNavigation.open(instrumentID: id)
+            investmentNavigation.open(instrumentID: id, accountID: accountID, fromAccount: fromAccount)
         }
     }
 
@@ -539,7 +565,11 @@ struct AppSidebar: View {
     }
 
     private func openInstrument(_ id: String) {
-        selectInstrument(id)
+        openInstrument(id, accountID: nil)
+    }
+
+    private func openAccountInstrument(_ instrumentID: String, _ accountID: String) {
+        openInstrument(instrumentID, accountID: accountID, fromAccount: true)
     }
 
     private func openInstrumentLedger(_ id: String, activityID: String?) {

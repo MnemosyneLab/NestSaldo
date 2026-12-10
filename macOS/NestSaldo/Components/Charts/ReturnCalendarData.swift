@@ -17,6 +17,10 @@ struct ReturnCalendarValue {
     // as text so even very small rates and long exact digits survive.
     var percentage: String? { Self.percentage(ratio) }
 
+    static func exportedRate(_ ratio: String?) -> String? {
+        percentage(ratio).map { $0 + "%" }
+    }
+
     static func percentage(_ ratio: String?) -> String? {
         guard let ratio else { return nil }
         let negative = ratio.hasPrefix("-")

@@ -480,17 +480,27 @@ func (r *Repository) SetHoldingArchive(ctx context.Context, householdID domain.H
 }
 
 func (r *Repository) ListAccountCashValues(ctx context.Context, accountID domain.AccountID) ([]domain.AccountCashValue, error) {
+	return r.ListRecentAccountCashValues(ctx, accountID, -1)
+}
+
+func (r *Repository) ListRecentAccountCashValues(ctx context.Context, accountID domain.AccountID, limit int) ([]domain.AccountCashValue, error) {
 	rows, err := r.database.SQL.QueryContext(ctx, `
+		WITH recent AS (
+			SELECT id, account_id, amount, currency, effective_at, created_at, projection_kind, activity_effect_id
+			FROM account_cash_values
+			WHERE account_id = ? AND projection_kind IN ('baseline', 'event')
+			ORDER BY effective_at DESC, created_at DESC, currency ASC, id DESC
+			LIMIT ?
+		)
 		SELECT c.id, c.account_id, c.amount, c.currency, c.effective_at, c.created_at, c.projection_kind,
 		       e.activity_id, a.kind, a.reason, a.note, e.id, e.direction, e.amount, e.currency,
 		       link.operation_id, link.product_id, link.purpose, product.holding_id, product.instrument_id, product.kind
-		FROM account_cash_values c
+		FROM recent c
 		LEFT JOIN activity_effects e ON e.id = c.activity_effect_id
 		LEFT JOIN activities a ON a.id = e.activity_id
 		LEFT JOIN product_operation_activities link ON link.activity_id = a.id
 		LEFT JOIN product_contracts product ON product.id = link.product_id
-		WHERE c.account_id = ? AND c.projection_kind IN ('baseline', 'event')
-		ORDER BY c.effective_at DESC, c.created_at DESC, c.currency ASC, c.id DESC`, accountID.String())
+		ORDER BY c.effective_at DESC, c.created_at DESC, c.currency ASC, c.id DESC`, accountID.String(), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -867,17 +877,15 @@ func listCashValuesQuery(ctx context.Context, query queryer, householdID domain.
 }
 
 func listInstrumentQuotesQuery(ctx context.Context, query queryer, householdID domain.HouseholdID) ([]domain.InstrumentQuote, error) {
-	columns := "q.id, q.instrument_id, q.unit_price, q.currency, q.source_kind, q.source_key, q.quoted_at, q.created_at, q.delayed"
-	columns += ", q.observation_kind, q.effective_date, q.provider_timestamp, q.fetched_at, q.value_effective_at, q.binding_revision, q.source_policy_version, q.price_basis, q.timestamp_basis, q.revision, q.supersedes_quote_id, q.split_factor, q.dividend_cash, q.conversion_json"
 	statement := `WITH candidates AS (
- SELECT q.*, ` + currentQuoteCandidateColumns("instrument") + `
+ SELECT q.id, q.instrument_id, q.source_kind, q.currency, q.created_at, ` + currentQuoteCandidateColumns("instrument") + `
  FROM instrument_quotes q JOIN instruments i ON i.id = q.instrument_id
  WHERE i.household_id = ? AND NOT EXISTS (SELECT 1 FROM agent_quote_records withdrawn WHERE withdrawn.target_type = 'instrument' AND withdrawn.target_quote_id = q.id)
- ) SELECT ` + columns + ` FROM candidates q
- WHERE NOT EXISTS (SELECT 1 FROM candidates newer
- WHERE newer.instrument_id = q.instrument_id AND newer.source_kind = q.source_kind AND newer.currency = q.currency
- AND newer.selection_kind = q.selection_kind AND newer.selection_group = q.selection_group
- AND (` + currentQuoteCandidateLaterSQL + `))
+ ), ranked AS (
+ SELECT id, ROW_NUMBER() OVER (PARTITION BY instrument_id, source_kind, currency, selection_kind, selection_group
+ ORDER BY ` + currentQuoteCandidateOrder + `) AS position FROM candidates
+ ) SELECT ` + marketInstrumentQuoteColumns + ` FROM ranked JOIN instrument_quotes q ON q.id = ranked.id
+ WHERE ranked.position = 1
  ORDER BY q.instrument_id, q.source_kind, q.currency, q.quoted_at DESC, q.created_at DESC, q.id DESC`
 	rows, err := checkedReadQuery(ctx, query, statement, "512+length(CAST(source_key AS BLOB))+COALESCE(length(CAST(conversion_json AS BLOB)),0)", householdID.String())
 	if err != nil {
@@ -899,20 +907,18 @@ func listAllInstrumentQuotesQuery(ctx context.Context, query queryer, householdI
 }
 
 func listLatestFXQuotesQuery(ctx context.Context, query queryer, householdID domain.HouseholdID) ([]domain.FXQuote, error) {
-	columns := "q.id, q.household_id, q.base_currency, q.quote_currency, q.rate, q.source_kind, q.source_key, q.quoted_at, q.created_at, q.delayed"
-	columns += ", q.observation_kind, q.effective_date, q.fetched_at, q.value_effective_at, q.source_policy_version, q.timestamp_basis, q.revision, q.supersedes_quote_id"
 	statement := `WITH candidates AS (
- SELECT q.*, ` + currentQuoteCandidateColumns("fx") + `,
+ SELECT q.id, q.source_kind, q.created_at, ` + currentQuoteCandidateColumns("fx") + `,
  CASE WHEN q.base_currency < q.quote_currency THEN q.base_currency ELSE q.quote_currency END AS currency_a,
  CASE WHEN q.base_currency < q.quote_currency THEN q.quote_currency ELSE q.base_currency END AS currency_b
  FROM fx_quotes q WHERE q.household_id = ?
  AND NOT EXISTS (SELECT 1 FROM agent_quote_records withdrawn WHERE withdrawn.target_type = 'fx' AND withdrawn.target_quote_id = q.id)
- ) SELECT ` + columns + ` FROM candidates q
- WHERE NOT EXISTS (SELECT 1 FROM candidates newer
- WHERE newer.currency_a = q.currency_a AND newer.currency_b = q.currency_b AND newer.source_kind = q.source_kind
- AND newer.selection_kind = q.selection_kind AND newer.selection_group = q.selection_group
- AND (` + currentQuoteCandidateLaterSQL + `))
- ORDER BY q.currency_a, q.currency_b, q.source_kind, q.quoted_at DESC, q.created_at DESC, q.id DESC`
+ ), ranked AS (
+ SELECT id, currency_a, currency_b, ROW_NUMBER() OVER (PARTITION BY currency_a, currency_b, source_kind, selection_kind, selection_group
+ ORDER BY ` + currentQuoteCandidateOrder + `) AS position FROM candidates
+ ) SELECT ` + marketFXQuoteColumns + ` FROM ranked JOIN fx_quotes q ON q.id = ranked.id
+ WHERE ranked.position = 1
+ ORDER BY ranked.currency_a, ranked.currency_b, q.source_kind, q.quoted_at DESC, q.created_at DESC, q.id DESC`
 	rows, err := checkedReadQuery(ctx, query, statement, "512+length(CAST(source_key AS BLOB))", householdID.String())
 	if err != nil {
 		return nil, err

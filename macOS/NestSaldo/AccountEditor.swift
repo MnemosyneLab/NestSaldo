@@ -668,15 +668,11 @@ struct AccountEditor: View {
             !Self.hasCustomShares(record.ownership)
         }
         let ownersChanged = draft.ownerIDs != originalIDs || !sameShares
-        let iconChanged = draft.iconKey != account.iconKey
         return AccountUpdateRequest(
-            name: name, accountType: draft.accountType, institutionId: draft.institutionID, groupId: draft.groupID, note: note,
-            institutionIdSet: draft.institutionID != account.institutionId,
-            groupIdSet: draft.groupID != account.groupId, noteSet: note != account.note,
+            changesFrom: account, name: name, accountType: draft.accountType,
+            institutionId: draft.institutionID, groupId: draft.groupID, note: note,
             includeInNetWorth: draft.includeInNetWorth, ownerIds: ownersChanged ? draft.ownerIDs : nil,
-            ownershipPercentages: ownersChanged ? percentages : nil, ownership: nil,
-            iconKey: iconChanged && !draft.iconKey.isEmpty ? draft.iconKey : nil,
-            iconKeySet: iconChanged ? true : nil
+            ownershipPercentages: ownersChanged ? percentages : nil, iconKey: draft.iconKey
         )
     }
 

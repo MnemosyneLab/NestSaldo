@@ -552,6 +552,71 @@ extension InputModelTests {
         ]))
     }
 
+    @MainActor
+    func testExpiredSnapshotRequiresAnotherReview() async throws {
+        let paths = try maintenanceTestPaths()
+        let chunk = SnapshotChunk(startDate: "2026-01-01", endDate: "2026-01-01", dayCount: 1)
+        let plan = SnapshotReview(planId: "expired", startDate: chunk.startDate, endDate: chunk.endDate,
+                                  dayCount: 1, chunks: [chunk])
+        var requests = 0
+        let controller = SnapshotRunController { _, _, _ in
+            requests += 1
+            throw LedgerFieldFailure(code: "stale_preview", field: "planId", maxLength: nil)
+        }
+        var finished = false
+        controller.start(paths, plan: plan) { finished = true }
+        await waitForMaintenance { finished }
+        XCTAssertEqual(controller.run?.needsFreshReview, true)
+        XCTAssertFalse(controller.canRetry)
+        controller.retry(paths) { XCTFail("The stale plan should not be submitted again") }
+        XCTAssertEqual(requests, 1)
+    }
+
+    @MainActor
+    func testUpcomingReadUsesLedgerMidnightAndCatchesUpAfterSleep() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Singapore"))
+        let lastRead = try Date("2026-12-10T15:58:00Z", strategy: .iso8601)
+        let beforeMidnight = try Date("2026-12-10T15:59:00Z", strategy: .iso8601)
+        let midnight = try Date("2026-12-10T16:00:00Z", strategy: .iso8601)
+        let wake = try Date("2026-12-12T03:00:00Z", strategy: .iso8601)
+        XCTAssertEqual(ChecksNavigation.nextUpcomingRead(after: lastRead, now: beforeMidnight, calendar: calendar), midnight)
+        XCTAssertEqual(ChecksNavigation.nextUpcomingRead(after: lastRead, now: midnight, calendar: calendar), midnight)
+        XCTAssertEqual(ChecksNavigation.nextUpcomingRead(after: lastRead, now: wake, calendar: calendar), wake)
+        let nextMidnight = try Date("2026-12-12T16:00:00Z", strategy: .iso8601)
+        XCTAssertEqual(ChecksNavigation.nextUpcomingRead(after: wake, now: wake, calendar: calendar), nextMidnight)
+    }
+
+    func testReviewRuleConflictRetainsIndependentEditsAndResolvesOverlappingFields() {
+        let spec = ReviewRuleSpec(specVersion: 1, metricPolicyVersion: "v1", evaluator: "daily",
+                                  target: .init(kind: "all_current"), predicate: .init(all: [.init(leaf: .make("cost", currency: "USD"))]),
+                                  schedule: .init(period: "daily", timezone: "UTC", cutoffVersion: "v1"),
+                                  triggerPolicy: .init(), dataPolicy: .init(missing: "unknown", calendar: "all_civil_days",
+                                     quoteCarry: "forbid_for_daily_signal", baselineMaxGapDays: 7,
+                                     fxReferenceMaxAgeDays: 7, fxTimestampMaxAgeHours: 12))
+        let original = ReviewRule(id: "rule", name: "Original", severity: "p2", rowRevision: 3,
+                                  enabled: true, archivedAt: nil, spec: spec)
+        var savedSpec = spec
+        savedSpec.schedule.timezone = "Asia/Singapore"
+        let latest = ReviewRule(id: original.id, name: "Remote", severity: "p2", rowRevision: 4,
+                                enabled: false, archivedAt: nil, spec: savedSpec)
+        let draft = ReviewClient.RuleSave(ruleId: original.id, name: "Local", severity: "p0",
+                                          expectedRevision: 3, enabled: true, spec: spec)
+        let merge = ReviewClient.RuleMerge(original: original, latest: latest, draft: draft)
+        let local = merge.applying(["name": true])
+        let saved = merge.applying(["name": false])
+        XCTAssertEqual(local.conflicts, ["name"])
+        XCTAssertEqual(local.save.name, "Local")
+        XCTAssertEqual(saved.save.name, "Remote")
+        for command in [local.save, saved.save] {
+            XCTAssertEqual(command.severity, "p0")
+            XCTAssertFalse(command.enabled)
+            XCTAssertEqual(command.spec.schedule.timezone, "Asia/Singapore")
+            XCTAssertEqual(command.expectedRevision, 4)
+            XCTAssertNotEqual(command.mutationId, draft.mutationId)
+        }
+    }
+
     private func marketJob(sequence: Int, outcome: String) throws -> MarketJob {
         try JSONDecoder().decode(MarketJob.self, from: Data("""
             {"jobId":"market","phase":"done","outcome":"\(outcome)","sequence":\(sequence),

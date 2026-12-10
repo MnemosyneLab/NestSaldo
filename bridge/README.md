@@ -64,6 +64,11 @@ handle. Portfolio reads accept either handle. Close both with `nestsaldo_close`.
 See the public headers included by `NestSaldoBridge.h` for arguments and
 response ownership. Keep credential-bearing return buffers out of diagnostic logs.
 
+Closing a management session drains accepted external MCP requests before
+closing SQLite. `nestsaldo_account_recent_cash_history` accepts a positive row
+limit and returns the newest observations in the same order as
+`nestsaldo_account_cash_history`, including activity and product references.
+
 Go validates directory changes inside the existing application transactions.
 Preference saves patch only editable fields and Go validates the merged result.
 CoinGecko key calls return configuration status. External MCP connection details

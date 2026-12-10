@@ -166,19 +166,9 @@ struct LedgerScreen: View {
                 if rows.activities.isEmpty {
                     recordsMessage(failed: false)
                 } else {
+                    if rows.previous != nil { pagingButton(paths, rows: rows, newer: true) }
                     activityTable(rows.activities, width: contentWidth, compact: width < Self.regularRecordsWidth)
-                    if rows.next != nil {
-                        HStack {
-                            if rows.appendFailed { Text(strings.ledger("failed")).foregroundStyle(.secondary) }
-                            Spacer()
-                            if rows.appending {
-                                ProgressView().controlSize(.small)
-                            } else {
-                                Button(strings.ledger(rows.appendFailed ? "retry" : "loadOlder")) { appendPage(paths) }
-                                    .accessibilityIdentifier("ledger-load-older")
-                            }
-                        }
-                    }
+                    if rows.next != nil { pagingButton(paths, rows: rows, newer: false) }
                 }
             }
         }
@@ -187,6 +177,22 @@ struct LedgerScreen: View {
 #if DEBUG
         .task { await QAWindowCapture.captureIfRequested(suffix: "ledger") }
 #endif
+    }
+
+    private func pagingButton(_ paths: LedgerPaths, rows: LedgerPageState.Rows, newer: Bool) -> some View {
+        let failed = newer ? rows.newerFailed : rows.appendFailed
+        return HStack {
+            if failed { Text(strings.ledger("failed")).foregroundStyle(.secondary) }
+            Spacer()
+            if rows.appending {
+                ProgressView().controlSize(.small)
+            } else {
+                Button(strings.ledger(failed ? "retry" : newer ? "loadNewer" : "loadOlder")) {
+                    appendPage(paths, newer: newer)
+                }
+                .accessibilityIdentifier(newer ? "ledger-load-newer" : "ledger-load-older")
+            }
+        }
     }
 
     private func recordsMessage(failed: Bool) -> some View {
@@ -775,14 +781,17 @@ struct LedgerScreen: View {
         }
     }
 
-    private func appendPage(_ paths: LedgerPaths) {
-        guard let (request, readFilter) = pages.beginAppend(query) else { return }
+    private func appendPage(_ paths: LedgerPaths, newer: Bool) {
+        guard let (request, readFilter) = pages.beginAppend(query, newer: newer) else { return }
         Task {
             let page = try? await LedgerClient.page(paths, filter: readFilter)
             guard !Task.isCancelled, query == request.query else { return }
             pages.finishAppend(request, page: page)
             if case let .ready(rows) = pages.phase(for: query) {
                 navigation.loadedActivityPage = (query.filter, rows.activities.count)
+                if newer, let id = page?.activities.last?.id {
+                    navigation.requestScroll(to: id, filter: query.filter)
+                }
             }
         }
     }

@@ -198,7 +198,8 @@ struct ReturnAnalysisCalendar: View {
     private func dataTable(_ values: [String: ReturnCalendarValue], yearView: Bool) -> some View {
         let rows = values.sorted { $0.key < $1.key }.map { id, value in
             CalendarDataRow(id: id, date: yearView ? ReturnCalendarGrid.monthLabel(id, strings: strings) : strings.civilDate(id),
-                            amount: value.row(id: id, metric: .amount), rate: value.row(id: id, metric: .rate))
+                            amount: value.row(id: id, metric: .amount), rate: value.row(id: id, metric: .rate),
+                            exportedRate: ReturnCalendarValue.exportedRate(value.ratio))
         }
         let dateHeading = strings.text(.chartDate)
         let amountHeading = strings.catalog("catalog.calendar.amount")
@@ -212,9 +213,12 @@ struct ReturnAnalysisCalendar: View {
         ], accessibilityID: "chart-data-table", rowIdentifier: { "chart-row-" + $0.id })
         .chartDataCopy(strings) {
             [[dateHeading, amountHeading, rateHeading, qualityHeading]] + rows.map { row in
-                let rate = row.rate.percentage.map { (row.rate.state == .provisional ? "≈ " : "") + $0 }
+                var quality = strings.text(row.amount.state.label)
+                if row.rate.state == .provisional {
+                    quality += " · " + strings.catalog("catalog.calendar.estimatedRate")
+                }
                 return [row.date, row.amount.amount?.exactDescription ?? row.amount.hoverValue(strings),
-                        rate ?? row.rate.hoverValue(strings), strings.text(row.amount.state.label)]
+                        row.exportedRate ?? strings.text(.notAvailableMark), quality]
             }
         }
     }
@@ -222,6 +226,7 @@ struct ReturnAnalysisCalendar: View {
     private struct CalendarDataRow: Identifiable {
         let id, date: String
         let amount, rate: FinancialChartRow
+        let exportedRate: String?
     }
 
     private func dataValue(_ row: FinancialChartRow) -> LedgerDataCell {
@@ -282,7 +287,8 @@ struct ReturnAnalysisCalendar: View {
                 return value
             }
             let grid: ReturnAnalysisCalendarResult? = if let gridQuery {
-                try await ReturnAnalysisClient.calendar(request.paths, gridQuery, cursor: "")
+                try await ReturnAnalysisClient.calendar(request.paths, gridQuery, cursor: "",
+                                                        granularity: request.yearView ? "month" : "day")
             } else { nil }
             try Task.checkCancellation()
             guard request == self.request else { return }

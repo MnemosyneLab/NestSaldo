@@ -32,8 +32,5 @@ func metalRawQuoteKeySQL(alias string) string {
 	return `CASE WHEN json_valid(` + alias + `.conversion_json) THEN CASE WHEN json_extract(` + alias + `.conversion_json, '$.policy') = '` + domain.MetalConversionPolicy + `' THEN COALESCE(json_extract(` + alias + `.conversion_json, '$.rawQuotedAt'), '') ELSE '' END ELSE '' END`
 }
 
-const currentQuoteCandidateLaterSQL = `newer.selection_at > q.selection_at
-	OR (newer.selection_at = q.selection_at AND newer.selection_tie_at > q.selection_tie_at)
-	OR (newer.selection_at = q.selection_at AND newer.selection_tie_at = q.selection_tie_at AND newer.selection_revision > q.selection_revision)
-	OR (newer.selection_at = q.selection_at AND newer.selection_tie_at = q.selection_tie_at AND newer.selection_revision = q.selection_revision AND newer.created_at > q.created_at)
-	OR (newer.selection_at = q.selection_at AND newer.selection_tie_at = q.selection_tie_at AND newer.selection_revision = q.selection_revision AND newer.created_at = q.created_at AND newer.id > q.id)`
+// Rank only the eligible candidate keys. Fetch the full payload after choosing each winner.
+const currentQuoteCandidateOrder = `selection_at DESC, selection_tie_at DESC, selection_revision DESC, created_at DESC, id DESC`

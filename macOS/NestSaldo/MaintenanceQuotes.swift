@@ -430,6 +430,10 @@ struct MarketQuoteInspector: View {
         .interactiveDismissDisabled(working)
         .onExitCommand(perform: fxDoneIsPrimary ? { closeInspector() } : nil)
         .onChange(of: historyDestination) { _, next in onHistoryChange?(next) }
+        .onLedgerInvalidation(paths, scope: .maintenance) {
+            sourceOverride = nil
+            revision += 1
+        }
         .task(id: query) { await load(query) }
         .task(id: surface) {
             if surface == .manual { amountFocused = true }

@@ -96,6 +96,7 @@ type PortfolioRepository interface {
 	ListHoldingsByAccounts(context.Context, []domain.AccountID) ([]domain.Holding, error)
 	SetHoldingArchive(context.Context, domain.HouseholdID, domain.HoldingID, bool, time.Time) error
 	ListAccountCashValues(context.Context, domain.AccountID) ([]domain.AccountCashValue, error)
+	ListRecentAccountCashValues(context.Context, domain.AccountID, int) ([]domain.AccountCashValue, error)
 	AppendInstrumentQuote(context.Context, domain.InstrumentQuote) error
 	AppendProviderInstrumentQuoteIfChanged(context.Context, domain.InstrumentQuote) (bool, error)
 	AppendInstrumentQuoteAndSelectManual(context.Context, domain.InstrumentQuote) error

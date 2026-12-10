@@ -393,7 +393,7 @@ private struct LedgerDateRangeEditor: View {
             case .lastMonth: strings.catalog("catalog.inputLastMonth")
             case .yearToDate: strings.catalog("catalog.inputYearToDate")
             }
-            return .init(id: preset.rawValue, title: title, range: range, width: nil)
+            return .init(id: preset.rawValue, title: title, range: range, width: preset.periodWidth)
         }
         return (common + supplied.filter { LedgerCalendarQuickRange(rawValue: $0.id) == nil }).compactMap { shortcut in
             dates.availableRange(shortcut.range, within: bounds, maximumDays: maximumDays).map {
@@ -491,7 +491,7 @@ private struct LedgerDateRangeEditor: View {
 
     private func shiftedRange(forward: Bool) -> LedgerDayRange? {
         guard let range = try? draft.validated(dates: dates, bounds: bounds).get() else { return nil }
-        let width = shortcuts?.first(where: { $0.id == draft.shortcut })?.width
+        let width = availableShortcuts.first(where: { $0.id == draft.shortcut })?.width
         return dates.adjacent(to: range, forward: forward, width: width).flatMap {
             dates.availableRange($0, within: bounds, maximumDays: maximumDays)
         }

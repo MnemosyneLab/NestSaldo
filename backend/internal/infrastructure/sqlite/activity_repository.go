@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,12 +15,12 @@ type rowScanner interface {
 	Scan(...any) error
 }
 
-type reviewOrderedActivityScanner struct {
+type orderedActivityScanner struct {
 	rows  *sql.Rows
 	order *string
 }
 
-func (s reviewOrderedActivityScanner) Scan(values ...any) error {
+func (s orderedActivityScanner) Scan(values ...any) error {
 	return s.rows.Scan(append(values, s.order)...)
 }
 
@@ -270,24 +270,51 @@ func (r *Repository) ListActivityPage(ctx context.Context, householdID domain.Ho
 	return listActivityPageQuery(ctx, r.database.SQL, householdID, query)
 }
 
+// A small account can find all its activity IDs through the account and holding
+// indexes. For busy accounts, scanning the ordered timeline can stop as soon as
+// the page is full. Bound the probe independently of the size of either account.
+const accountActivityEffects = `SELECT e.activity_id FROM activity_effects e WHERE e.account_id = ?`
+const holdingActivityEffects = `SELECT e.activity_id FROM holdings h JOIN activity_effects e ON e.holding_id = h.id WHERE h.account_id = ?`
+
+func hasSmallActivityHistory(ctx context.Context, db queryer, id domain.AccountID) (bool, error) {
+	const probe = `SELECT NOT EXISTS (SELECT 1 FROM (` + accountActivityEffects + ` UNION ALL ` + holdingActivityEffects + `) LIMIT 1 OFFSET 256)`
+	var small bool
+	err := db.QueryRowContext(ctx, probe, id.String(), id.String()).Scan(&small)
+	return small, err
+}
+
 func listActivityPageQuery(ctx context.Context, db queryer, householdID domain.HouseholdID, query domain.ActivityQuery) (domain.ActivityPage, error) {
 	limit := query.Limit
 	if limit <= 0 || limit > 100 {
 		limit = 100
 	}
-	statement := `SELECT id, household_id, kind, reason, effective_at, effective_local_date, created_at, note, reverses_activity_id, correction_group_id, transaction_fx_rate FROM activities WHERE household_id = ?`
+	var prefix string
+	source := "activities"
 	if query.ExcludeReversed {
-		statement = correctedActivityCTE + strings.Replace(statement, "FROM activities", "FROM economic_activities AS activities", 1)
+		prefix, source = correctedActivityCTE, "economic_activities AS activities"
 	}
+	timeline := source
 	args := []any{householdID.String()}
+	var accountFilter string
 	if query.AccountID != nil {
-		statement += ` AND EXISTS (
-			SELECT 1 FROM activity_effects filter_effect
-			LEFT JOIN holdings filter_holding ON filter_holding.id = filter_effect.holding_id
-			WHERE filter_effect.activity_id = activities.id AND (filter_effect.account_id = ? OR filter_holding.account_id = ?)
-		)`
-		args = append(args, query.AccountID.String(), query.AccountID.String())
+		small, err := hasSmallActivityHistory(ctx, db, *query.AccountID)
+		if err != nil {
+			return domain.ActivityPage{}, err
+		}
+		id := query.AccountID.String()
+		if small {
+			source = "(" + accountActivityEffects + " UNION " + holdingActivityEffects + ") matched CROSS JOIN " + source + " ON activities.id = matched.activity_id"
+			args = []any{id, id, householdID.String()}
+		} else {
+			accountFilter = ` AND EXISTS (
+				SELECT 1 FROM activity_effects filter_effect
+				LEFT JOIN holdings filter_holding ON filter_holding.id = filter_effect.holding_id
+				WHERE filter_effect.activity_id = activities.id AND (filter_effect.account_id = ? OR filter_holding.account_id = ?)
+			)`
+			args = append(args, id, id)
+		}
 	}
+	statement := prefix + `SELECT id, household_id, kind, reason, effective_at, effective_local_date, created_at, note, reverses_activity_id, correction_group_id, transaction_fx_rate FROM ` + source + ` WHERE household_id = ?` + accountFilter
 	if query.InstrumentID != nil {
 		statement += ` AND (EXISTS (SELECT 1 FROM activity_effects filter_effect WHERE filter_effect.activity_id = activities.id AND filter_effect.instrument_id = ?) OR EXISTS (SELECT 1 FROM activity_trade_details filter_trade WHERE filter_trade.activity_id = activities.id AND filter_trade.instrument_id = ?) OR EXISTS (SELECT 1 FROM activity_dividend_details filter_dividend WHERE filter_dividend.activity_id = activities.id AND filter_dividend.instrument_id = ?))`
 		args = append(args, query.InstrumentID.String(), query.InstrumentID.String(), query.InstrumentID.String())
@@ -319,13 +346,25 @@ func listActivityPageQuery(ctx context.Context, db queryer, householdID domain.H
 		statement += ` AND effective_local_date <= ?`
 		args = append(args, query.ToLocalDate)
 	}
-	if query.After != nil {
-		statement += ` AND (effective_at < ? OR (effective_at = ? AND (created_at < ? OR (created_at = ? AND id < ?))))`
-		formattedEffective := formatTimestamp(query.After.EffectiveAt)
-		formattedCreated := formatTimestamp(query.After.CreatedAt)
-		args = append(args, formattedEffective, formattedEffective, formattedCreated, formattedCreated, query.After.ID.String())
+	if query.AnchorID != nil {
+		statement += ` AND (effective_at, created_at, id) <= (
+			SELECT effective_at, created_at, id FROM ` + timeline + ` WHERE household_id = ? AND id = ?
+		)`
+		args = append(args, householdID.String(), query.AnchorID.String())
 	}
-	statement += ` ORDER BY effective_at DESC, created_at DESC, id DESC LIMIT ?`
+	if query.After != nil {
+		if query.Newer {
+			statement += ` AND (effective_at, created_at, id) > (?, ?, ?)`
+		} else {
+			statement += ` AND (effective_at, created_at, id) < (?, ?, ?)`
+		}
+		args = append(args, formatTimestamp(query.After.EffectiveAt), formatTimestamp(query.After.CreatedAt), query.After.ID.String())
+	}
+	if query.Newer {
+		statement += ` ORDER BY effective_at ASC, created_at ASC, id ASC LIMIT ?`
+	} else {
+		statement += ` ORDER BY effective_at DESC, created_at DESC, id DESC LIMIT ?`
+	}
 	args = append(args, limit+1)
 	rows, err := db.QueryContext(ctx, statement, args...)
 	if err != nil {
@@ -346,6 +385,9 @@ func listActivityPageQuery(ctx context.Context, db queryer, householdID domain.H
 	if err := rows.Close(); err != nil {
 		return domain.ActivityPage{}, err
 	}
+	if query.AnchorID != nil && (len(activities) == 0 || activities[0].ID != *query.AnchorID) {
+		return domain.ActivityPage{}, nil
+	}
 	hasMore := len(activities) > limit
 	if hasMore {
 		activities = activities[:limit]
@@ -357,6 +399,9 @@ func listActivityPageQuery(ctx context.Context, db queryer, householdID domain.H
 	if hasMore && len(activities) > 0 {
 		last := activities[len(activities)-1]
 		page.Next = &domain.ActivityCursor{EffectiveAt: last.EffectiveAt, CreatedAt: last.CreatedAt, ID: last.ID}
+	}
+	if query.Newer {
+		slices.Reverse(page.Activities)
 	}
 	return page, nil
 }
@@ -393,15 +438,15 @@ func listReviewActivitiesUntilQuery(ctx context.Context, query queryer, househol
 }
 
 func listActivitiesUntilQueryMode(ctx context.Context, query queryer, householdID domain.HouseholdID, cutoff time.Time, reviewRead bool) ([]domain.Activity, error) {
-	statement := correctedActivityCTE + `SELECT id, household_id, kind, reason, effective_at, effective_local_date, created_at, note, reverses_activity_id, correction_group_id, transaction_fx_rate FROM economic_activities WHERE household_id = ? AND effective_at <= ?`
-	args := []any{householdID.String(), formatTimestamp(cutoff)}
+	prefix := correctedActivityCTE
+	var args []any
 	if reviewRead {
-		statement = reviewFactActivityCTE + `SELECT id, household_id, kind, reason, effective_at, effective_local_date, created_at, note, reverses_activity_id, correction_group_id, transaction_fx_rate, ordering_id FROM economic_activities WHERE household_id = ?`
-		args = []any{householdID.String(), householdID.String()}
-		// Compare parsed instants below. RFC3339Nano's optional fractional
-		// digits are not lexicographically ordered with legacy whole-second
-		// timestamps, and formatTimestamp intentionally stores milliseconds.
-		// The review scope is still restricted to quantity correction chains.
+		prefix = reviewFactActivityCTE
+		args = append(args, householdID.String())
+	}
+	statement := prefix + `SELECT id, household_id, kind, reason, effective_at, effective_local_date, created_at, note, reverses_activity_id, correction_group_id, transaction_fx_rate, ordering_id FROM economic_activities WHERE household_id = ?`
+	args = append(args, householdID.String())
+	if reviewRead {
 		// Review replay projects holding quantities only. Cost basis is read
 		// separately; money effects cannot be replayed from this sparse slice.
 		statement += ` AND EXISTS(SELECT 1 FROM activity_effects review_effect WHERE review_effect.activity_id=economic_activities.id AND review_effect.target='holding_quantity')`
@@ -413,29 +458,22 @@ func listActivitiesUntilQueryMode(ctx context.Context, query queryer, householdI
 	}
 	defer rows.Close()
 	var activities []domain.Activity
-	var ordering map[domain.ActivityID]string
-	if reviewRead {
-		ordering = make(map[domain.ActivityID]string)
-	}
+	ordering := make(map[domain.ActivityID]string)
 	for rows.Next() {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		var scanner rowScanner = rows
 		var order string
-		if reviewRead {
-			scanner = reviewOrderedActivityScanner{rows, &order}
-		}
-		activity, scanErr := activityFromScanner(scanner)
+		activity, scanErr := activityFromScanner(orderedActivityScanner{rows, &order})
 		if scanErr != nil {
 			return nil, scanErr
 		}
-		if reviewRead && activity.EffectiveAt.After(cutoff) {
+		// Imported RFC3339 timestamps can use other UTC offsets and precision.
+		// Apply the cutoff to the parsed instant before loading any effects.
+		if activity.EffectiveAt.After(cutoff) {
 			continue
 		}
-		if reviewRead {
-			ordering[activity.ID] = order
-		}
+		ordering[activity.ID] = order
 		activities = append(activities, activity)
 	}
 	if err := rows.Err(); err != nil {
@@ -444,22 +482,21 @@ func listActivitiesUntilQueryMode(ctx context.Context, query queryer, householdI
 	if err := rows.Close(); err != nil {
 		return nil, err
 	}
-	if reviewRead {
-		// Preserve the correction chain's original tie key while comparing
-		// actual instants, including mixed precision and UTC offsets.
-		sort.SliceStable(activities, func(i, j int) bool {
-			left, right := activities[i], activities[j]
-			if !left.EffectiveAt.Equal(right.EffectiveAt) {
-				return left.EffectiveAt.Before(right.EffectiveAt)
-			}
-			if !left.CreatedAt.Equal(right.CreatedAt) {
-				return left.CreatedAt.Before(right.CreatedAt)
-			}
-			return ordering[left.ID] < ordering[right.ID]
-		})
-		if err := ctx.Err(); err != nil {
-			return nil, err
+	// Keep the original activity ID as the tie key for a correction chain.
+	compare := func(left, right domain.Activity) int {
+		if order := left.EffectiveAt.Compare(right.EffectiveAt); order != 0 {
+			return order
 		}
+		if order := left.CreatedAt.Compare(right.CreatedAt); order != 0 {
+			return order
+		}
+		return strings.Compare(ordering[left.ID], ordering[right.ID])
+	}
+	if !slices.IsSortedFunc(activities, compare) {
+		slices.SortStableFunc(activities, compare)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	hydrate := hydrateHistoricalActivities
 	if reviewRead {

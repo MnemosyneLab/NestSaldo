@@ -4,8 +4,18 @@ import SwiftUI
 
 struct ChartDataColumn {
     let title: String
-    let values: [String: String]
-    var financial: Bool = false
+    let value: (String) -> String?
+    let financial: Bool
+
+    init(title: String, values: [String: String], financial: Bool = false) {
+        self.init(title: title, financial: financial) { values[$0] }
+    }
+
+    init(title: String, financial: Bool, value: @escaping (String) -> String?) {
+        self.title = title
+        self.financial = financial
+        self.value = value
+    }
 }
 
 struct ChartColumnDescriptor<Row> {
@@ -48,13 +58,14 @@ struct ChartHeader<Controls: View>: View {
     }
 }
 
-struct ChartPanel<Plot: View>: View {
+struct ChartPanel<Rows: RandomAccessCollection, Plot: View>: View where Rows.Element == FinancialChartRow {
     let title: String
     var subtitle: String? = nil
-    let rows: [FinancialChartRow]
+    let rows: Rows
     let strings: AppLocalization
     var suppliedSelection: Binding<String?>? = nil
     var suppliedDisclosure: Binding<Bool>? = nil
+    var rowLabel: (FinancialChartRow) -> String = { $0.label }
     var itemHeading: String? = nil
     var amountHeading: String? = nil
     var dataColumns: [ChartDataColumn] = []
@@ -85,10 +96,11 @@ struct ChartPanel<Plot: View>: View {
                 if !rows.isEmpty {
                     Divider().opacity(0.6)
                     DisclosureGroup(strings.catalog("catalog.charts.data"), isExpanded: suppliedDisclosure ?? $showsData) {
-                        FinancialChartDataTable(rows: rows, strings: strings, suppliedSelection: selection,
-                                                itemHeading: itemHeading, amountHeading: amountHeading,
-                                                dataColumns: dataColumns,
-                                                canCopyData: canCopyData)
+                        if (suppliedDisclosure ?? $showsData).wrappedValue {
+                            FinancialChartDataTable(rows: Array(rows), strings: strings, suppliedSelection: selection,
+                                                    rowLabel: rowLabel, itemHeading: itemHeading, amountHeading: amountHeading,
+                                                    dataColumns: dataColumns, canCopyData: canCopyData)
+                        }
                     }
                     .disclosureIdentifier("chart-data-toggle")
                 }
@@ -107,6 +119,7 @@ struct FinancialChartDataTable: View {
     let rows: [FinancialChartRow]
     let strings: AppLocalization
     var suppliedSelection: Binding<String?>? = nil
+    var rowLabel: (FinancialChartRow) -> String = { $0.label }
     var itemHeading: String? = nil
     var amountHeading: String? = nil
     var dataColumns: [ChartDataColumn] = []
@@ -121,7 +134,7 @@ struct FinancialChartDataTable: View {
         let item = itemHeading ?? strings.catalog("catalog.charts.item")
         let value = amountHeading ?? strings.catalog("catalog.charts.value")
         let quality = strings.catalog("catalog.charts.quality")
-        let label = ChartColumnDescriptor<FinancialChartRow>(.init(item, text: { $0.label }))
+        let label = ChartColumnDescriptor<FinancialChartRow>(.init(item, text: rowLabel))
         let measure = ChartColumnDescriptor<FinancialChartRow>(
             .init(value, numeric: true, financial: true, identifierPrefix: "chart-value-", cell: { row in
                 .init(row.hoverValue(strings, style: amountStyle(row)), help: row.exactDisplayValue,
@@ -130,8 +143,8 @@ struct FinancialChartDataTable: View {
         let showsQuality = rows.contains { $0.state != .verified }
         let columns = [label, measure] + dataColumns.map { column in
             .init(.init(column.title, numeric: true, financial: column.financial, wideOnly: true, text: {
-                column.values[$0.id] ?? strings.text(.notAvailableMark)
-            }), export: { column.values[$0.id] ?? "" })
+                column.value($0.id) ?? strings.text(.notAvailableMark)
+            }), export: { column.value($0.id) ?? "" })
         } + (showsQuality ? [.init(.init(quality, text: { $0.qualityText(strings) }))] : [])
 
         LedgerDataTable(rows: rows, columns: columns.map(\.tableColumn), selection: selection,

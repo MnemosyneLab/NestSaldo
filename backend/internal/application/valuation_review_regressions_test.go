@@ -103,7 +103,7 @@ func (r *trendEvidenceSpy) ReadSnapshotQuoteEvidence(ctx context.Context, h doma
 	r.quotes = len(p.InstrumentQuotes) + len(p.FXQuotes)
 	return p, err
 }
-func (r *trendEvidenceSpy) LoadHistoricalOverviewSeriesBatch(ctx context.Context, now time.Time, limits domain.HistoricalSeriesLimits, validate func(domain.HistoryOrigin) error) (domain.HistoricalSnapshotBatch, domain.HistoricalSeriesWork, error) {
+func (r *trendEvidenceSpy) LoadHistoricalOverviewSeriesBatch(ctx context.Context, now time.Time, limits domain.HistoricalSeriesLimits, validate func(domain.HistoryOrigin) (time.Time, error)) (domain.HistoricalSnapshotBatch, domain.HistoricalSeriesWork, error) {
 	r.wholeReads++
 	return r.Repository.LoadHistoricalOverviewSeriesBatch(ctx, now, limits, validate)
 }

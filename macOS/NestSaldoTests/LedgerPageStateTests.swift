@@ -883,32 +883,56 @@ final class LedgerPageStateTests: XCTestCase {
     @MainActor
     func testDeepAnchorRestoresOnReturnAndRefreshAndFallsBackWhenUnavailable() async throws {
         let filter = LedgerFilter(accountId: "synthetic")
-        let records = (1...240).map { String($0) }
+        var records = (1...4000).map { String($0) }
         var requests: [LedgerFilter] = []
         let read: (LedgerFilter) async throws -> LedgerPage = { request in
             requests.append(request)
-            let offset = request.afterId.flatMap(Int.init) ?? 0
-            let end = min(records.count, offset + request.limit)
-            return self.page(Array(records[offset..<end]), next: end < records.count ? String(end) : nil)
+            if request.newer == true, let id = request.afterId, let edge = records.firstIndex(of: id) {
+                let start = max(0, edge - request.limit)
+                return self.page(Array(records[start..<edge]), next: start > 0 ? records[start] : nil)
+            }
+            let start: Int
+            if let anchor = request.anchorId {
+                guard let index = records.firstIndex(of: anchor) else { return self.page([], next: nil) }
+                start = index
+            } else {
+                start = request.afterId.flatMap { records.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
+            }
+            let end = min(records.count, start + request.limit)
+            return self.page(Array(records[start..<end]), next: end < records.count ? records[end - 1] : nil)
         }
         let navigation = LedgerNavigation()
-        navigation.requestScroll(to: "225", filter: filter)
-        // Returning builds a new page state. A refresh uses that same state.
+        navigation.requestScroll(to: "3500", filter: filter)
         var state = LedgerPageState()
         for revision in 0...1 {
+            if revision == 1 { records.insert("new-entry", at: 0) }
             let query = LedgerPageState.Query(filter: filter, revision: revision)
-            let (request, firstFilter) = state.begin(query, restoringCount: revision == 0 ? 240 : 0)
+            let (request, firstFilter) = state.begin(query, restoringCount: 3600)
+            requests.removeAll()
             let restored = try await LedgerClient.pageRestoring(firstFilter, anchor: navigation.anchor(for: filter), read: read)
             state.finish(request, page: restored)
             let restoredRows = try rows(state, query)
-            XCTAssertEqual(restoredRows.activities.dropFirst(224).first?.id, "225")
-            XCTAssertNil(restoredRows.next)
+            XCTAssertEqual(restoredRows.activities.first?.id, "3500")
+            XCTAssertEqual(restoredRows.activities.count, 100)
+            XCTAssertEqual(restoredRows.next?.id, "3599")
+            XCTAssertEqual(requests.map(\.anchorId), [nil, "3500"])
+            XCTAssertTrue(requests.allSatisfy { $0.accountId == filter.accountId })
+            let (olderRequest, olderFilter) = try XCTUnwrap(state.beginAppend(query))
+            state.finishAppend(olderRequest, page: try await read(olderFilter))
+            let (newerRequest, newerFilter) = try XCTUnwrap(state.beginAppend(query, newer: true))
+            XCTAssertEqual(newerFilter.afterId, "3500")
+            state.finishAppend(newerRequest, page: try await read(newerFilter))
+            let combined = try rows(state, query)
+            XCTAssertEqual(combined.activities.map(\.id), (3440...3659).map { String($0) })
+            XCTAssertEqual(combined.previous?.id, "3440")
+            XCTAssertEqual(combined.next?.id, "3659")
         }
-        XCTAssertEqual(requests.map(\.afterId), [nil, "100", "200", nil, "100", "200"])
-        XCTAssertTrue(requests.allSatisfy { $0.accountId == filter.accountId })
+        requests.removeAll()
         let fallback = try await LedgerClient.pageRestoring(filter, anchor: "missing", read: read)
+        XCTAssertEqual(requests.map(\.anchorId), [nil, "missing"])
         XCTAssertEqual(fallback.activities.count, 60)
-        XCTAssertEqual(fallback.next?.id, "60")
+        XCTAssertEqual(fallback.activities.first?.id, "new-entry")
+        XCTAssertNil(fallback.previous)
         requests.removeAll()
         let changedFilter = LedgerFilter(accountId: "other")
         XCTAssertNil(navigation.anchor(for: changedFilter))
@@ -1016,6 +1040,65 @@ final class LedgerPageStateTests: XCTestCase {
         XCTAssertEqual(InvestmentSortAmount("1.00"), InvestmentSortAmount("1"))
     }
 
+    func testInvestmentMarketValueSortUsesBaseCurrencyAndKeepsUnknownDistinctFromZero() throws {
+        func row(_ id: String, native: Money, base: String?) throws -> InvestmentRow {
+            var data: [String: Any] = [
+                "instrumentId": id, "name": id, "type": "stock", "symbol": id, "quoteCurrency": native.currency,
+                "quantityUnit": "share", "archived": false, "holdings": [],
+                "amounts": ["quantity": "1", "currentValue": ["amount": native.amount, "currency": native.currency]],
+            ]
+            if let base { data["baseValue"] = ["amount": base, "currency": "CNY"] }
+            return try JSONDecoder().decode(InvestmentRow.self, from: JSONSerialization.data(withJSONObject: data))
+        }
+        let yen = try row("JPY", native: Money(amount: "10000", currency: "JPY"), base: "450")
+        let dollars = try row("USD", native: Money(amount: "100", currency: "USD"), base: "700")
+        let same = try row("CAD", native: Money(amount: "140", currency: "CAD"), base: "700.0")
+        let unknown = try row("EUR", native: Money(amount: "900", currency: "EUR"), base: nil)
+        let zero = try row("Zero", native: Money(amount: "0", currency: "USD"), base: "0")
+        XCTAssertEqual(InvestmentSort.value.ordered([unknown, yen, dollars, same, zero]).map(\.id),
+                       ["CAD", "USD", "JPY", "Zero", "EUR"])
+        XCTAssertGreaterThan(dollars.sortValue, yen.sortValue)
+        XCTAssertEqual(dollars.sortValue, same.sortValue)
+        XCTAssertGreaterThan(zero.sortValue, unknown.sortValue)
+    }
+
+    @MainActor
+    func testInstrumentNavigationUsesTheRequestedAccountScope() {
+        let navigation = InvestmentNavigation()
+        navigation.open(accountID: "A")
+        navigation.open(instrumentID: "shared", accountID: navigation.accountID)
+        XCTAssertEqual(navigation.accountID, "A")
+
+        navigation.viewTab = .instruments
+        navigation.open(instrumentID: "shared", accountID: "B", fromAccount: true)
+        XCTAssertEqual(navigation.selectedID, "shared")
+        XCTAssertEqual(navigation.accountID, "B")
+        XCTAssertEqual(navigation.viewTab, .holdings)
+
+        navigation.open(instrumentID: "shared", accountID: nil)
+        XCTAssertNil(navigation.accountID)
+    }
+
+    @MainActor
+    func testExplicitInvestmentOperationDoesNotFallBackWhenIneligible() throws {
+        let source = postingAccount("source", type: "brokerage", mode: "holdings")
+        let destination = postingAccount("destination", type: "brokerage", mode: "holdings")
+        let holding = ["id": "holding", "accountId": "source", "instrumentId": "stock", "quantity": "3"]
+        let zero = holding.merging(["quantity": "0"]) { _, new in new }
+        let single = try postingOptions([source], holdings: [holding])
+        let two = try postingOptions([source, destination], holdings: [holding])
+        let empty = try postingOptions([source, destination], holdings: [zero])
+        func actions(_ options: LedgerFormContext) -> [InvestmentEntryOperation] {
+            InvestmentEntryEditor.availableOperations(options, accountID: "source", instrumentID: "stock", holdingID: "holding")
+        }
+        XCTAssertFalse(actions(single).contains(.transfer))
+        XCTAssertTrue(actions(two).contains(.transfer))
+        XCTAssertFalse(actions(empty).contains(.sell))
+        XCTAssertFalse(actions(empty).contains(.transfer))
+        XCTAssertEqual(InvestmentEntryEditor.initialOperation(.transfer, options: single, accountID: "source",
+                                                              instrumentID: "stock", holdingID: "holding"), .transfer)
+    }
+
     func testBridgeDiagnosticShowsSchemaFieldsAndRedactsDynamicKeys() {
         struct Row: Decodable { let amount: String }
         struct Report: Decodable { let rows: [String: [Row]] }
@@ -1068,6 +1151,44 @@ final class LedgerPageStateTests: XCTestCase {
             } catch {
                 XCTAssertTrue(error is CancellationError)
             }
+        }
+    }
+
+    @MainActor
+    func testLoanRepeatKeepsTheSourceActionForEachDirection() throws {
+        let options = try postingOptions([postingAccount("loan", type: "loan", role: "liability")], holdings: [])
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let paths = try XCTUnwrap(LedgerPaths(environment: ["NESTSALDO_DATABASE_PATH": folder.appendingPathComponent("ledger.sqlite").path,
+                                                            "NESTSALDO_SETTINGS_PATH": folder.appendingPathComponent("settings.json").path]))
+        for kind in [LedgerEntryEditor.Kind.liabilityIncrease, .liabilityDecrease] {
+            let adding = kind == .liabilityIncrease
+            let original = try activity("loan-change", date: "2026-12-03", kind: adding ? "cash_in" : "cash_out",
+                                        reason: adding ? "interest" : "other", effects: "[]")
+            var source = LedgerChangeRequest(kind: kind.command)
+            source.accountId = "loan"
+            source.reason = original.reason
+            source.amount = "12.3456"
+            source.currency = "USD"
+            let editor = LedgerEntryEditor(paths: paths, options: options, accountID: source.accountId,
+                                          intent: .repeatEntry(original: original, draft: source),
+                                          strings: AppLocalization(.english)) { _ in }
+            XCTAssertEqual(editor.allowedKinds, [kind])
+        }
+    }
+
+    func testDepositPaidThroughDateFollowsEntryMethodAndInterestMode() {
+        var draft = ProductDraft(currency: "USD", startOn: "2026-01-01")
+        draft.method = "record_existing"
+        draft.interestMode = "simple_act_365"
+        XCTAssertEqual(draft.interestPaidThroughOn(editingTerms: false), "2026-01-01")
+        draft.paidThroughOn = "2026-04-01"
+        XCTAssertEqual(draft.interestPaidThroughOn(editingTerms: false), "2026-04-01")
+        draft.method = "open"
+        XCTAssertEqual(draft.interestPaidThroughOn(editingTerms: false), "2026-01-01")
+        XCTAssertEqual(draft.interestPaidThroughOn(editingTerms: true), "2026-04-01")
+        for mode in ["none", "manual_maturity_amount"] {
+            draft.interestMode = mode
+            XCTAssertNil(draft.interestPaidThroughOn(editingTerms: true))
         }
     }
 

@@ -54,6 +54,7 @@ struct LedgerPage: Decodable, Sendable {
     let activities: [LedgerActivity]
     let next: LedgerCursor?
     let hasMore: Bool
+    var previous: LedgerCursor? = nil
 }
 
 struct LedgerFilter: Encodable, Equatable, Sendable {
@@ -66,10 +67,14 @@ struct LedgerFilter: Encodable, Equatable, Sendable {
     var fromLocalDate: String? = nil
     var toLocalDate: String? = nil
     var afterEffectiveAt, afterCreatedAt, afterId: String?
+    var anchorId: String?
+    var newer: Bool? = nil
     var limit = 60
 
-    func continuing(from cursor: LedgerCursor) -> Self {
+    func continuing(from cursor: LedgerCursor, newer: Bool = false) -> Self {
         var query = self
+        query.anchorId = nil
+        query.newer = newer ? true : nil
         query.afterEffectiveAt = cursor.effectiveAt
         query.afterCreatedAt = cursor.createdAt
         query.afterId = cursor.id
@@ -85,14 +90,17 @@ struct LedgerPageState {
 
     struct Request: Equatable {
         let query: Query
+        var newer = false
         let id = UUID()
     }
 
     struct Rows {
         var activities: [LedgerActivity]
         var next: LedgerCursor?
+        var previous: LedgerCursor?
         fileprivate var appendRequest: Request?
         fileprivate(set) var appendFailed = false
+        fileprivate(set) var newerFailed = false
 
         var appending: Bool { appendRequest != nil }
     }
@@ -128,19 +136,20 @@ struct LedgerPageState {
     mutating func finish(_ request: Request, page: LedgerPage?) {
         guard firstRequest == request else { return }
         if let page {
-            phase = .ready(Rows(activities: page.activities, next: page.hasMore ? page.next : nil))
+            phase = .ready(Rows(activities: page.activities, next: page.hasMore ? page.next : nil, previous: page.previous))
         } else {
             phase = .failed
         }
     }
 
-    mutating func beginAppend(_ query: Query) -> (Request, LedgerFilter)? {
-        guard case var .ready(rows) = phase(for: query), let cursor = rows.next, !rows.appending else { return nil }
-        let request = Request(query: query)
+    mutating func beginAppend(_ query: Query, newer: Bool = false) -> (Request, LedgerFilter)? {
+        guard case var .ready(rows) = phase(for: query), !rows.appending,
+              let cursor = newer ? rows.previous : rows.next else { return nil }
+        let request = Request(query: query, newer: newer)
         rows.appendRequest = request
-        rows.appendFailed = false
+        if newer { rows.newerFailed = false } else { rows.appendFailed = false }
         phase = .ready(rows)
-        return (request, query.filter.continuing(from: cursor))
+        return (request, query.filter.continuing(from: cursor, newer: newer))
     }
 
     mutating func finishAppend(_ request: Request, page: LedgerPage?) {
@@ -148,8 +157,16 @@ struct LedgerPageState {
         rows.appendRequest = nil
         if let page {
             var existing = Set(rows.activities.map(\.id))
-            rows.activities.append(contentsOf: page.activities.filter { existing.insert($0.id).inserted })
-            rows.next = page.hasMore ? page.next : nil
+            let additional = page.activities.filter { existing.insert($0.id).inserted }
+            if request.newer {
+                rows.activities.insert(contentsOf: additional, at: 0)
+                rows.previous = page.hasMore ? page.next : nil
+            } else {
+                rows.activities.append(contentsOf: additional)
+                rows.next = page.hasMore ? page.next : nil
+            }
+        } else if request.newer {
+            rows.newerFailed = true
         } else {
             rows.appendFailed = true
         }
@@ -287,23 +304,14 @@ enum LedgerClient {
     static func pageRestoring(_ filter: LedgerFilter, anchor: String?,
                               read: (LedgerFilter) async throws -> LedgerPage) async throws -> LedgerPage {
         let first = try await read(filter)
-        guard let anchor, !first.activities.contains(where: { $0.id == anchor }) else { return first }
-        var rows = first.activities
-        var ids = Set(rows.map(\.id))
-        var page = first
-        var continuation = filter
-        continuation.limit = LedgerFilter.maximumPageSize
-        for _ in 0..<32 {
-            try Task.checkCancellation()
-            guard page.hasMore, let cursor = page.next else { break }
-            page = try await read(continuation.continuing(from: cursor))
-            rows.append(contentsOf: page.activities.filter { ids.insert($0.id).inserted })
-            if ids.contains(anchor) {
-                return LedgerPage(activities: rows, next: page.next, hasMore: page.hasMore)
-            }
-            if page.next == cursor { break }
-        }
-        return first
+        guard let anchor, first.hasMore, !first.activities.contains(where: { $0.id == anchor }) else { return first }
+        try Task.checkCancellation()
+        var anchored = filter
+        anchored.anchorId = anchor
+        var page = try await read(anchored)
+        guard let head = page.activities.first, head.id == anchor else { return first }
+        page.previous = LedgerCursor(effectiveAt: head.effectiveAt, createdAt: head.createdAt, id: head.id)
+        return page
     }
 
     static func detail(_ paths: LedgerPaths, id: String) async throws -> LedgerActivityDetail {

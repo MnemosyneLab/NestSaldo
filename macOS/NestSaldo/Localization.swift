@@ -107,6 +107,8 @@ struct AppLocalization {
     private(set) var decimalSeparator = "."
     private(set) var groupingSeparator = ","
     private var dateFormat = "iso"
+    private static let civilDayParser = civilFormatter(locale: Locale(identifier: "en_US_POSIX"), pattern: "yyyy-MM-dd")
+    private var civilDayDisplay: DateFormatter?
     private var timeFormat = "24h"
     private var timeZone = TimeZone.gmt
 
@@ -114,7 +116,10 @@ struct AppLocalization {
         var result = self
         result.decimalSeparator = decimal
         result.groupingSeparator = grouping == "space" ? " " : grouping == "none" ? "" : grouping
-        result.dateFormat = date
+        if date != result.dateFormat {
+            result.dateFormat = date
+            result.civilDayDisplay = date == "iso" ? nil : Self.civilFormatter(locale: locale, pattern: result.datePattern)
+        }
         result.timeFormat = time
         return result
     }
@@ -129,18 +134,19 @@ struct AppLocalization {
     }
 
     func civilDate(_ iso: String) -> String {
-        guard dateFormat != "iso" else { return iso }
-        // A civil day has no time zone. Parse and render in the same Gregorian calendar.
+        guard let civilDayDisplay, let day = Self.civilDayParser.date(from: iso) else { return iso }
+        return civilDayDisplay.string(from: day)
+    }
+
+    // Civil labels are independent of the ledger time zone. Configure each formatter
+    // once and never mutate it while other views can be using the same instance.
+    private static func civilFormatter(locale: Locale, pattern: String) -> DateFormatter {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = "yyyy-MM-dd"
-        guard let day = formatter.date(from: iso) else { return iso }
         formatter.locale = locale
         formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.dateFormat = datePattern
-        return formatter.string(from: day)
+        formatter.timeZone = .gmt
+        formatter.dateFormat = pattern
+        return formatter
     }
 
     func civilDateInputLabel(_ input: String) -> String? {

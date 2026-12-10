@@ -2,15 +2,31 @@ package application
 
 import (
 	"context"
-	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 	"time"
+
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
+
+type recordedChangeTailRepository interface {
+	CanAppendRecordedChange(context.Context, domain.HouseholdID, time.Time) (bool, error)
+}
 
 // prepareRecordedChange validates an insertion against the state at its date,
 // then replays subsequent events before publishing any new facts.
-func (s *Service) prepareRecordedChange(ctx context.Context, state domain.ChangeState, command any, includeReview bool) (domain.ChangePreview, domain.ActivityCommit, error) {
+func (s *Service) prepareRecordedChange(ctx context.Context, state domain.ChangeState, command any, includeReview, guarded bool) (domain.ChangePreview, domain.ActivityCommit, error) {
 	at := commandEffectiveTime(command)
-	if at.IsZero() || !at.Before(state.Now) {
+	appendAtTail := at.IsZero() || !at.Before(state.Now)
+	effectiveAt := normalizeNow(at)
+	if !appendAtTail && guarded && !effectiveAt.Before(normalizeNow(state.OriginAt)) {
+		if repository, ok := s.repository.(recordedChangeTailRepository); ok {
+			var err error
+			appendAtTail, err = repository.CanAppendRecordedChange(ctx, state.HouseholdID, effectiveAt)
+			if err != nil {
+				return domain.ChangePreview{}, domain.ActivityCommit{}, err
+			}
+		}
+	}
+	if appendAtTail {
 		preview, err := domain.PreviewChange(state, command)
 		if err == nil && includeReview {
 			preview.Review = state.ReviewEndpoints(preview.Resulting)
@@ -32,7 +48,7 @@ func (s *Service) prepareRecordedChange(ctx context.Context, state domain.Change
 	state = correctionOriginState(state, components)
 	index := len(activities)
 	for i, a := range activities {
-		if a.EffectiveAt.After(at) {
+		if a.EffectiveAt.After(effectiveAt) {
 			index = i
 			break
 		}

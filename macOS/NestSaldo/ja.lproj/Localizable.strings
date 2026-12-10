@@ -995,6 +995,7 @@
 "catalog.ledger.choose" = "記録を選択";
 "catalog.ledger.choose.detail" = "行を選ぶと、変動の内訳と関連する記録を表示します。";
 "catalog.ledger.retry" = "過去の記録の読み込みを再試行";
+"catalog.ledger.loadNewer" = "新しい記録を読み込む";
 "catalog.ledger.loadOlder" = "過去の記録を読み込む";
 "catalog.ledger.actions" = "記録の操作";
 "catalog.ledger.original" = "元の記録を表示";
@@ -1996,6 +1997,10 @@
 "catalog.tasks.review.currency" = "通貨";
 "catalog.tasks.review.cursorExpired" = "レポートが変更されたため、最初のページに戻りました。";
 "catalog.tasks.review.dailyConditions" = "日次条件";
+"catalog.tasks.review.useDraft" = "自分の下書きを使う";
+"catalog.tasks.review.useLedger" = "保存済みの値を使う";
+"catalog.tasks.review.chooseVersion" = "使用する値を選択";
+"catalog.tasks.review.continueEditing" = "編集を続ける";
 "catalog.tasks.review.dailyEvidence" = "日次データ";
 "catalog.tasks.review.daysCount" = "%1$@ 日";
 "catalog.tasks.review.editRule" = "編集";

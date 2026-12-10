@@ -42,6 +42,7 @@ final class ChecksNavigation: ObservableObject {
 
     private var paths: LedgerPaths?
     private var reads: [ChecksSection: Task<Void, Never>] = [:]
+    private var upcomingReadAt: Date?
 
     var openCount: Int? {
         sessions.value?.filter { $0.status == "in_progress" || $0.status == "paused" }.count
@@ -72,6 +73,7 @@ final class ChecksNavigation: ObservableObject {
         reads.values.forEach { $0.cancel() }
         reads = [:]
         self.paths = paths
+        upcomingReadAt = nil
         route = .init()
         sessionFilter = .all
         sessionPage = 0
@@ -101,8 +103,28 @@ final class ChecksNavigation: ObservableObject {
         case .review:
             read(section, \.reviews) { try await ChecksClient.reviewAlerts(paths) }
             reviewRevision += 1
-        case .upcoming: read(section, \.upcoming) { try await ChecksClient.upcoming(paths) }
+        case .upcoming:
+            upcomingReadAt = .now
+            read(section, \.upcoming) { try await ChecksClient.upcoming(paths) }
         }
+    }
+
+    func monitorUpcomingDay(in calendar: Calendar) async {
+        while paths != nil && !Task.isCancelled {
+            let now = Date.now
+            guard let deadline = Self.nextUpcomingRead(after: upcomingReadAt, now: now, calendar: calendar) else { return }
+            if deadline == now {
+                refresh(.upcoming)
+                continue
+            }
+            do { try await Task.sleep(for: .seconds(deadline.timeIntervalSince(now))) }
+            catch { return }
+        }
+    }
+
+    static func nextUpcomingRead(after lastRead: Date?, now: Date, calendar: Calendar) -> Date? {
+        guard let lastRead, calendar.isDate(lastRead, inSameDayAs: now) else { return now }
+        return calendar.dateInterval(of: .day, for: now)?.end
     }
 
     func evaluateReviews(strings: AppLocalization) {

@@ -129,6 +129,15 @@ func fromQuoteSeriesPoints(values []domain.QuoteSeriesPoint) []QuoteSeriesPointD
 }
 
 func (s *Service) InstrumentQuoteSeries(ctx context.Context, instrumentID, trendRange, sourceFilter string) (QuoteSeriesDTO, error) {
+	return s.instrumentQuoteSeries(ctx, instrumentID, trendRange, sourceFilter, true)
+}
+
+// InstrumentQuoteChart returns only the chart points from the selected series.
+func (s *Service) InstrumentQuoteChart(ctx context.Context, instrumentID, trendRange string) (QuoteSeriesDTO, error) {
+	return s.instrumentQuoteSeries(ctx, instrumentID, trendRange, "", false)
+}
+
+func (s *Service) instrumentQuoteSeries(ctx context.Context, instrumentID, trendRange, sourceFilter string, includeObservations bool) (QuoteSeriesDTO, error) {
 	id, err := domain.ParseInstrumentID(instrumentID)
 	if err != nil {
 		return QuoteSeriesDTO{}, apierror.Wrap(err)
@@ -147,6 +156,9 @@ func (s *Service) InstrumentQuoteSeries(ctx context.Context, instrumentID, trend
 	}
 	if err != nil {
 		return QuoteSeriesDTO{}, apierror.Wrap(err)
+	}
+	if !includeObservations {
+		result.Observations = nil
 	}
 	return fromQuoteSeries(result), nil
 }

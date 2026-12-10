@@ -207,6 +207,43 @@ enum ReviewClient {
         var mutationId = UUID().uuidString.lowercased()
     }
 
+    struct RuleMerge {
+        let original: ReviewRule
+        let latest: ReviewRule
+        let draft: RuleSave
+
+        /// A choice is needed only when both writers changed the same field differently.
+        func applying(_ useDraft: [String: Bool]) -> (save: RuleSave, conflicts: [String]) {
+            var conflicts: [String] = []
+            func merge<T: Equatable>(_ field: String, _ old: T, _ edited: T, _ saved: T) -> T {
+                if edited == old { return saved }
+                if saved == old || saved == edited { return edited }
+                conflicts.append(field)
+                return useDraft[field] == false ? saved : edited
+            }
+            let name = merge("name", original.name, draft.name, latest.name)
+            let severity = merge("severity", original.severity, draft.severity, latest.severity)
+            let enabled = merge("enabled", original.enabled, draft.enabled, latest.enabled)
+            var spec = latest.spec
+            spec.target = merge("target", original.spec.target, draft.spec.target, latest.spec.target)
+            spec.schedule = merge("timezone", original.spec.schedule, draft.spec.schedule, latest.spec.schedule)
+            spec.triggerPolicy = merge("trigger", original.spec.triggerPolicy, draft.spec.triggerPolicy, latest.spec.triggerPolicy)
+            spec.predicate = merge("dailyConditions", original.spec.predicate, draft.spec.predicate, latest.spec.predicate)
+            return (RuleSave(ruleId: latest.id, name: name, severity: severity,
+                             expectedRevision: latest.rowRevision, enabled: enabled, spec: spec), conflicts)
+        }
+    }
+
+    static func latestRule(_ paths: LedgerPaths, id: String) async throws -> ReviewRule? {
+        var page = Page()
+        while true {
+            let rules: [ReviewRule] = try await send(paths, "rules", page)
+            if let match = rules.first(where: { $0.id == id }) { return match }
+            guard rules.count == page.pageSize, let last = rules.last, last.id < id else { return nil }
+            page.cursor = last.id
+        }
+    }
+
     struct Trial: Encodable, Sendable {
         let spec: ReviewRuleSpec
         let instrumentId: String

@@ -92,3 +92,15 @@ func (s *Service) ListAccountCashValues(ctx context.Context, accountID string) (
 	}
 	return wire.FromAccountCashValues(values), nil
 }
+
+func (s *Service) ListRecentAccountCashValues(ctx context.Context, accountID string, limit int) ([]wire.AccountCashValueDTO, error) {
+	parsedAccountID, err := domain.ParseAccountID(accountID)
+	if err != nil {
+		return nil, apierror.Wrap(err)
+	}
+	values, err := s.app.ListRecentAccountCashValues(ctx, parsedAccountID, limit)
+	if err != nil {
+		return nil, apierror.Wrap(err)
+	}
+	return wire.FromAccountCashValues(values), nil
+}

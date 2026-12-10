@@ -409,6 +409,41 @@ func TestListAccountCashValuesOrdersByEffectiveTimeDescending(t *testing.T) {
 	}
 }
 
+func TestRecentAccountCashValuesMatchesFullHistoryPrefix(t *testing.T) {
+	database, repository, _, account, _ := seedPortfolioRepository(t)
+	defer database.Close()
+	ctx := context.Background()
+	const previewLimit = 11
+	if _, err := database.SQL.ExecContext(ctx, `
+		WITH RECURSIVE facts(n) AS (
+			SELECT 1 UNION ALL SELECT n + 1 FROM facts WHERE n < 10050
+		)
+		INSERT INTO account_cash_values(id, account_id, amount, currency, effective_at, created_at, projection_kind)
+		SELECT printf('00000000-0000-4000-8000-%012d', n), ?, printf('%d', n),
+			CASE WHEN n % 2 = 0 THEN 'CNY' ELSE 'USD' END,
+			strftime('%Y-%m-%dT%H:%M:%SZ', '2026-08-23 12:00:00', printf('+%d seconds', n / 3)),
+			'2026-08-24T12:00:00Z', 'baseline' FROM facts
+	`, account.ID.String()); err != nil {
+		t.Fatalf("seed cash observations: %v", err)
+	}
+	recent, err := repository.ListRecentAccountCashValues(ctx, account.ID, previewLimit)
+	if err != nil {
+		t.Fatalf("read preview: %v", err)
+	}
+	all, err := repository.ListAccountCashValues(ctx, account.ID)
+	if err != nil {
+		t.Fatalf("read full history: %v", err)
+	}
+	if len(recent) != previewLimit || len(all) != 10050 {
+		t.Fatalf("cash history lengths = %d and %d", len(recent), len(all))
+	}
+	for i, row := range recent {
+		if row.ID != all[i].ID {
+			t.Fatalf("row %d = %s, want %s", i, row.ID, all[i].ID)
+		}
+	}
+}
+
 func TestPortfolioRepositoriesRejectHoldingsOnNonHoldingsAccount(t *testing.T) {
 	database, repository, household, _, _ := seedPortfolioRepository(t)
 	ctx := context.Background()

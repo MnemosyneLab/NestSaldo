@@ -995,6 +995,7 @@
 "catalog.ledger.choose" = "選擇一筆帳務紀錄";
 "catalog.ledger.choose.detail" = "選擇一列，查看資金變動及相關紀錄。";
 "catalog.ledger.retry" = "重新載入較早紀錄";
+"catalog.ledger.loadNewer" = "載入較新紀錄";
 "catalog.ledger.loadOlder" = "載入較早紀錄";
 "catalog.ledger.actions" = "紀錄操作";
 "catalog.ledger.original" = "查看原紀錄";
@@ -1999,6 +2000,10 @@
 "catalog.tasks.review.currency" = "幣別";
 "catalog.tasks.review.cursorExpired" = "報告已變更，已回到第一頁。";
 "catalog.tasks.review.dailyConditions" = "每日條件";
+"catalog.tasks.review.useDraft" = "採用我的草稿";
+"catalog.tasks.review.useLedger" = "採用帳本值";
+"catalog.tasks.review.chooseVersion" = "選擇版本";
+"catalog.tasks.review.continueEditing" = "繼續編輯";
 "catalog.tasks.review.dailyEvidence" = "逐日證據";
 "catalog.tasks.review.daysCount" = "%1$@ 天";
 "catalog.tasks.review.editRule" = "編輯";

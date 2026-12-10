@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
+	"slices"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
@@ -12,7 +12,7 @@ import (
 
 // This optional port is specific to the trend. P1 and snapshot loaders keep
 // their existing behavior. All preflight and hydration use the same read tx.
-func (r *Repository) LoadHistoricalOverviewSeriesBatch(ctx context.Context, cutoff time.Time, limits domain.HistoricalSeriesLimits, validateOrigin func(domain.HistoryOrigin) error) (domain.HistoricalSnapshotBatch, domain.HistoricalSeriesWork, error) {
+func (r *Repository) LoadHistoricalOverviewSeriesBatch(ctx context.Context, cutoff time.Time, limits domain.HistoricalSeriesLimits, endAt func(domain.HistoryOrigin) (time.Time, error)) (domain.HistoricalSnapshotBatch, domain.HistoricalSeriesWork, error) {
 	var work domain.HistoricalSeriesWork
 	tx, err := r.database.SQL.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -25,67 +25,26 @@ func (r *Repository) LoadHistoricalOverviewSeriesBatch(ctx context.Context, cuto
 	}
 	// Authoritative date validation reads only origin metadata, in this same
 	// transaction, before budget scans or financial hydration can mask bad dates.
-	if validateOrigin != nil {
-		var origin domain.HistoryOrigin
-		if _, err := scanHistoryOrigin(q.QueryRowContext(ctx, `SELECT id,household_id,timezone,started_at,created_at FROM history_origins WHERE household_id=(SELECT id FROM households WHERE singleton_key=1)`), &origin); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return domain.HistoricalSnapshotBatch{}, work, &domain.Error{Code: domain.ErrMissingHistoryOrigin, Message: "history origin was not found"}
-			}
-			return domain.HistoricalSnapshotBatch{}, work, err
-		}
-		if err := validateOrigin(origin); err != nil {
+	origin, err := scanHistoryOrigin(q.QueryRowContext(ctx, `SELECT id,household_id,timezone,started_at,created_at FROM history_origins WHERE household_id=(SELECT id FROM households WHERE singleton_key=1)`))
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.HistoricalSnapshotBatch{}, work, &domain.Error{Code: domain.ErrMissingHistoryOrigin, Message: "history origin was not found"}
+	}
+	if err != nil {
+		return domain.HistoricalSnapshotBatch{}, work, err
+	}
+	if endAt != nil {
+		cutoff, err = endAt(origin)
+		if err != nil {
 			return domain.HistoricalSnapshotBatch{}, work, err
 		}
 	}
-	// Fixed schema tables only; never interpolate a user supplied identifier.
-	// Snapshots and app configuration are neither counted nor read.
-	tables := []string{"households", "members", "institutions", "account_groups", "accounts", "account_ownership", "account_values", "instruments", "holdings", "account_cash_values", "instrument_quotes", "fx_quotes", "fx_preferences", "history_origins", "history_origin_components", "history_origin_account_states", "history_origin_ownership", "history_origin_instrument_preferences", "history_origin_fx_preferences", "activities", "activity_effects", "activity_trade_details", "activity_dividend_details", "activity_correction_groups", "holding_quantity_values", "account_state_observations", "account_state_ownership", "instrument_preference_observations", "fx_preference_observations", "history_snapshot_state", "instrument_state_observations", "holding_state_observations", "instrument_provider_bindings", "instrument_provider_binding_revisions", "instrument_observation_slots", "fx_observation_slots", "market_data_day_status", "product_operations", "product_contracts", "product_access_terms", "product_operation_products", "product_operation_activities", "agent_quote_batches", "agent_quote_records", "agent_instrument_closures"}
-	for _, table := range tables {
-		if err := ctx.Err(); err != nil {
-			return domain.HistoricalSnapshotBatch{}, work, err
-		}
-		info, err := q.QueryContext(ctx, "PRAGMA table_info("+table+")")
-		if err != nil {
-			return domain.HistoricalSnapshotBatch{}, work, err
-		}
-		var columns []string
-		for info.Next() {
-			var cid, notnull, pk int
-			var name, kind string
-			var def sql.NullString
-			if err := info.Scan(&cid, &name, &kind, &notnull, &def, &pk); err != nil {
-				info.Close()
-				return domain.HistoricalSnapshotBatch{}, work, err
-			}
-			columns = append(columns, `COALESCE(length(CAST("`+strings.ReplaceAll(name, `"`, `""`)+`" AS BLOB)),0)`)
-		}
-		err = info.Err()
-		info.Close()
-		if err != nil {
-			return domain.HistoricalSnapshotBatch{}, work, err
-		}
-		rows, err := q.QueryContext(ctx, "SELECT "+strings.Join(columns, "+")+" FROM "+table+" LIMIT ?", limits.MaxFacts-work.CandidateFacts+1)
-		if err != nil {
-			return domain.HistoricalSnapshotBatch{}, work, err
-		}
-		for rows.Next() {
-			var bytes int64
-			if err := rows.Scan(&bytes); err != nil {
-				rows.Close()
-				return domain.HistoricalSnapshotBatch{}, work, err
-			}
-			work.CandidateFacts++
-			work.CandidateBytes += bytes
-			if work.CandidateFacts > limits.MaxFacts || work.CandidateBytes > limits.MaxBytes {
-				rows.Close()
-				return domain.HistoricalSnapshotBatch{}, work, &domain.Error{Code: domain.ErrHistoricalSeriesBudget, Message: "retained facts exceed the initial local trend input budget"}
-			}
-		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
-			return domain.HistoricalSnapshotBatch{}, work, err
-		}
+	location, err := time.LoadLocation(origin.Timezone)
+	if err != nil {
+		return domain.HistoricalSnapshotBatch{}, work, err
+	}
+	marketDate := cutoff.In(location).Format(time.DateOnly)
+	if err := checkHistoricalSeriesFacts(ctx, q, origin.HouseholdID, cutoff, marketDate, limits); err != nil {
+		return domain.HistoricalSnapshotBatch{}, work, err
 	}
 	leaves, err := q.QueryContext(ctx, `SELECT 1 FROM (
  SELECT id FROM holdings UNION ALL SELECT id FROM accounts WHERE tracking_mode != 'holdings'
@@ -104,11 +63,7 @@ func (r *Repository) LoadHistoricalOverviewSeriesBatch(ctx context.Context, cuto
 	if work.Leaves > limits.MaxLeaves {
 		return domain.HistoricalSnapshotBatch{}, work, &domain.Error{Code: domain.ErrHistoricalSeriesBudget, Message: "retained component count exceeds the initial local trend input budget"}
 	}
-	var householdID string
-	if err := q.QueryRowContext(ctx, `SELECT id FROM households WHERE singleton_key=1`).Scan(&householdID); err != nil {
-		return domain.HistoricalSnapshotBatch{}, work, err
-	}
-	batch, err := loadHistoricalSeriesBatchQuery(ctx, q, domain.HouseholdID(householdID), cutoff)
+	batch, err := loadHistoricalSeriesBatchQuery(ctx, q, origin, cutoff, marketDate)
 	if err != nil {
 		return domain.HistoricalSnapshotBatch{}, work, err
 	}
@@ -160,7 +115,7 @@ func readHistoricalSeriesPortfolio(ctx context.Context, q queryer, id domain.Hou
 	if err != nil {
 		return p, err
 	}
-	p.Accounts, err = listAccountRecords(ctx, q, id, domain.AccountFilter{IncludeArchived: true})
+	p.Accounts, err = listAccountRecordsWithValues(ctx, q, id, domain.AccountFilter{IncludeArchived: true}, false)
 	if err != nil {
 		return p, err
 	}
@@ -172,26 +127,12 @@ func readHistoricalSeriesPortfolio(ctx context.Context, q queryer, id domain.Hou
 	if err != nil {
 		return p, err
 	}
-	p.CashValues, err = listCashValuesQuery(ctx, q, id)
-	if err != nil {
-		return p, err
-	}
-	p.FXPreferences, err = listFXPreferencesQuery(ctx, q, id)
-	if err != nil {
-		return p, err
-	}
 	p.InstrumentClosures, err = listAgentClosuresQuery(ctx, q, id)
 	return p, err
 }
 
-func loadHistoricalSeriesBatchQuery(ctx context.Context, query queryer, householdID domain.HouseholdID, cutoff time.Time) (domain.HistoricalSnapshotBatch, error) {
-	var origin domain.HistoryOrigin
-	if _, err := scanHistoryOrigin(query.QueryRowContext(ctx, `SELECT id, household_id, timezone, started_at, created_at FROM history_origins WHERE household_id = ?`, householdID.String()), &origin); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return domain.HistoricalSnapshotBatch{}, &domain.Error{Code: domain.ErrMissingHistoryOrigin, Message: "history origin was not found"}
-		}
-		return domain.HistoricalSnapshotBatch{}, err
-	}
+func loadHistoricalSeriesBatchQuery(ctx context.Context, query queryer, origin domain.HistoryOrigin, cutoff time.Time, marketDate string) (domain.HistoricalSnapshotBatch, error) {
+	householdID := origin.HouseholdID
 	if cutoff.IsZero() {
 		return domain.HistoricalSnapshotBatch{}, &domain.Error{Code: domain.ErrValidation, Field: "cutoff", Message: "historical batch cutoff is required"}
 	}
@@ -235,15 +176,15 @@ func loadHistoricalSeriesBatchQuery(ctx context.Context, query queryer, househol
 	if err != nil {
 		return domain.HistoricalSnapshotBatch{}, err
 	}
-	activities, err := listHistoricalSeriesActivities(ctx, query, householdID, cutoff)
+	activities, err := listHistoricalSeriesActivities(ctx, query, householdID, cutoff, originData.Components)
 	if err != nil {
 		return domain.HistoricalSnapshotBatch{}, err
 	}
-	instrumentQuotes, err := listAllInstrumentQuotesQuery(ctx, query, householdID, cutoff)
+	instrumentQuotes, err := seriesInstrumentQuotes(ctx, query, householdID, cutoff, marketDate)
 	if err != nil {
 		return domain.HistoricalSnapshotBatch{}, err
 	}
-	fxQuotes, err := listAllFXQuotesQuery(ctx, query, householdID, cutoff)
+	fxQuotes, err := seriesFXQuotes(ctx, query, householdID, cutoff, marketDate)
 	if err != nil {
 		return domain.HistoricalSnapshotBatch{}, err
 	}
@@ -286,8 +227,21 @@ func loadHistoricalSeriesBatchQuery(ctx context.Context, query queryer, househol
 
 // Bound SQLite variables without partitioning economic replay. Hydrate source
 // rows in small batches, then apply absolute observations over the full order.
-func listHistoricalSeriesActivities(ctx context.Context, q queryer, id domain.HouseholdID, cutoff time.Time) ([]domain.Activity, error) {
-	rows, err := q.QueryContext(ctx, correctedActivityCTE+`SELECT id,household_id,kind,reason,effective_at,effective_local_date,created_at,note,reverses_activity_id,correction_group_id,transaction_fx_rate FROM economic_activities WHERE household_id=? AND effective_at<=? ORDER BY effective_at ASC,created_at ASC,ordering_id ASC`, id.String(), formatTimestamp(cutoff))
+func listHistoricalSeriesActivities(ctx context.Context, q queryer, id domain.HouseholdID, cutoff time.Time, components []domain.HistoryOriginComponent) ([]domain.Activity, error) {
+	const columns = "id,household_id,kind,reason,effective_at,effective_local_date,created_at,note,reverses_activity_id,correction_group_id,transaction_fx_rate"
+	var hasCorrections bool
+	if err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM activity_correction_groups)`).Scan(&hasCorrections); err != nil {
+		return nil, err
+	}
+	var rows *sql.Rows
+	var err error
+	if hasCorrections {
+		rows, err = q.QueryContext(ctx, scopedCorrectedActivityCTE+"SELECT "+columns+" FROM economic_activities ORDER BY effective_at,created_at,ordering_id", id.String(), formatTimestamp(cutoff))
+	} else {
+		rows, err = q.QueryContext(ctx, "SELECT "+columns+` FROM activities WHERE household_id=? AND effective_at < ?
+ AND julianday(effective_at)<=julianday(?) ORDER BY effective_at,created_at,id`, id.String(), cutoff.UTC().AddDate(0, 0, 2).Format(time.DateOnly), formatTimestamp(cutoff))
+	}
+
 	if err != nil {
 		return nil, err
 	}
@@ -302,22 +256,22 @@ func listHistoricalSeriesActivities(ctx context.Context, q queryer, id domain.Ho
 			rows.Close()
 			return nil, err
 		}
-		activities = append(activities, a)
+		if !a.EffectiveAt.After(cutoff) {
+			activities = append(activities, a)
+		}
 	}
 	err = rows.Err()
 	rows.Close()
 	if err != nil {
 		return nil, err
 	}
+	// Legacy RFC3339 records may mix offsets and fractional precision. Keep
+	// the correction ordering for ties while ordering the cursor by instant.
+	byTime := func(a, b domain.Activity) int { return a.EffectiveAt.Compare(b.EffectiveAt) }
+	if !slices.IsSortedFunc(activities, byTime) {
+		slices.SortStableFunc(activities, byTime)
+	}
 	if err := hydrateHistoricalActivities(ctx, q, activities); err != nil {
-		return nil, err
-	}
-	var originID string
-	if err := q.QueryRowContext(ctx, `SELECT id FROM history_origins WHERE household_id=?`, id.String()).Scan(&originID); err != nil {
-		return nil, err
-	}
-	components, err := listHistoryOriginComponentsQuery(ctx, q, domain.HistoryOriginID(originID))
-	if err != nil {
 		return nil, err
 	}
 	return domain.ReplayMoneyEffectsContext(ctx, activities, components)

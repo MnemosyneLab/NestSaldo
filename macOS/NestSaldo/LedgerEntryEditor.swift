@@ -278,7 +278,8 @@ struct LedgerEntryEditor: View {
         let sourceKind = intent.draft.flatMap { Kind.from(command: $0.kind, reason: $0.reason, account: sourceAccount) }
         let context = options.accounts.first { $0.id == accountID }?.account
         let explicitKind = accountAction.flatMap { Kind.from(command: $0.rawValue, reason: nil, account: context) }
-        self.accountAction = explicitKind ?? (sourceKind?.cardReason != nil || sourceKind == .overpaymentReturn ? sourceKind : nil)
+        let locksSourceKind = intent.isRepeat || sourceKind?.cardReason != nil || sourceKind == .overpaymentReturn
+        self.accountAction = explicitKind ?? (locksSourceKind ? sourceKind : nil)
         self.strings = strings
         self.didSave = didSave
         self.reconciliation = reconciliation
@@ -338,11 +339,11 @@ struct LedgerEntryEditor: View {
                                  effectiveLocalTime: draft.exactTime == nil ? draft.time.wireValue : nil)
     }
 
-    private var allowedKinds: [Kind] {
-        if let accountAction { return [accountAction] }
+    var allowedKinds: [Kind] {
+        if let accountAction { return options.commandKinds.contains(accountAction.command) ? [accountAction] : [] }
+        if intent.isRepeat { return [] }
         return Kind.allCases.filter { kind in
             guard options.commandKinds.contains(kind.command) else { return false }
-            if intent.isRepeat { return kind.rawValue == intent.draft?.kind }
             if intent.isFix { return kind != .cashBalance && kind.cardReason == nil }
             if let context { return kind.isAvailable(for: context, in: options) }
             return options.accounts.contains { kind.isAvailable(for: $0.account, in: options) }

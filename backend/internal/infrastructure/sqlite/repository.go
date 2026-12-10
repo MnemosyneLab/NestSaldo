@@ -459,6 +459,10 @@ func (r *Repository) AccountRecord(ctx context.Context, householdID domain.House
 }
 
 func listAccountRecords(ctx context.Context, query queryer, householdID domain.HouseholdID, filter domain.AccountFilter) ([]domain.AccountRecord, error) {
+	return listAccountRecordsWithValues(ctx, query, householdID, filter, true)
+}
+
+func listAccountRecordsWithValues(ctx context.Context, query queryer, householdID domain.HouseholdID, filter domain.AccountFilter, currentValues bool) ([]domain.AccountRecord, error) {
 	where := []string{"a.household_id = ?"}
 	args := []any{householdID.String()}
 	if len(filter.AccountIDs) > 0 {
@@ -537,6 +541,9 @@ func listAccountRecords(ctx context.Context, query queryer, householdID domain.H
 			}
 			accounts[index].Ownership = parsed
 		}
+	}
+	if !currentValues {
+		return accounts, nil
 	}
 	values, err := loadLatestValues(ctx, query, householdID, ids)
 	if err != nil {

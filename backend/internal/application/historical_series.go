@@ -21,7 +21,7 @@ const (
 var historicalSeriesLimits = domain.HistoricalSeriesLimits{MaxLeaves: 1000, MaxFacts: 100000, MaxBytes: 32 << 20}
 
 type historicalSeriesRepository interface {
-	LoadHistoricalOverviewSeriesBatch(context.Context, time.Time, domain.HistoricalSeriesLimits, func(domain.HistoryOrigin) error) (domain.HistoricalSnapshotBatch, domain.HistoricalSeriesWork, error)
+	LoadHistoricalOverviewSeriesBatch(context.Context, time.Time, domain.HistoricalSeriesLimits, func(domain.HistoryOrigin) (time.Time, error)) (domain.HistoricalSnapshotBatch, domain.HistoricalSeriesWork, error)
 }
 
 type HistoricalSeriesCoverage struct {
@@ -155,9 +155,12 @@ func (s *Service) HistoricalOverviewSeries(ctx context.Context, from, to string)
 	}
 	now := s.clock()
 	provider, ttl := s.FXProviderKey(), s.QuoteCacheTTL()
-	batch, work, err := reader.LoadHistoricalOverviewSeriesBatch(ctx, now, historicalSeriesLimits, func(origin domain.HistoryOrigin) error {
-		_, err := historicalSeriesDateWindow(origin, now, a, b)
-		return err
+	batch, work, err := reader.LoadHistoricalOverviewSeriesBatch(ctx, now, historicalSeriesLimits, func(origin domain.HistoryOrigin) (time.Time, error) {
+		location, err := historicalSeriesDateWindow(origin, now, a, b)
+		if err != nil {
+			return time.Time{}, err
+		}
+		return historicalOverviewDayCutoff(b, location)
 	})
 	if err != nil {
 		return out, err
@@ -180,6 +183,12 @@ func (s *Service) HistoricalOverviewSeries(ctx context.Context, from, to string)
 	var previous seriesContinuity
 	previousAvailable := false
 	evidenceMemory := seriesEvidenceMemory{}
+	replay := HistoricalReplay{batch: &batch, quotes: index.quotes, omitQuoteProjection: true}
+	balances, err := newHistoricalBalances(ctx, &batch)
+	if err != nil {
+		return HistoricalOverviewSeriesResult{}, err
+	}
+	nextActivity := 0 // The repository returns corrected activities in economic order.
 	for day := a; !day.After(b); day = day.AddDate(0, 0, 1) {
 		if err := ctx.Err(); err != nil {
 			return HistoricalOverviewSeriesResult{}, err
@@ -196,7 +205,19 @@ func (s *Service) HistoricalOverviewSeries(ctx context.Context, from, to string)
 			}
 			return HistoricalOverviewSeriesResult{}, cutoffErr
 		}
-		portfolio, err := (HistoricalReplay{repository: s.repository, batch: &batch, quotes: index.quotes}).Snapshot(ctx, &batch.Origin, cutoff)
+		if err := balances.includeZeroBaselines(ctx, &batch, cutoff); err != nil {
+			return HistoricalOverviewSeriesResult{}, err
+		}
+		for nextActivity < len(batch.Activities) && !batch.Activities[nextActivity].EffectiveAt.After(cutoff) {
+			if err := ctx.Err(); err != nil {
+				return HistoricalOverviewSeriesResult{}, err
+			}
+			if err := balances.apply(ctx, batch.Activities[nextActivity]); err != nil {
+				return HistoricalOverviewSeriesResult{}, err
+			}
+			nextActivity++
+		}
+		portfolio, err := replay.snapshotFromBalances(ctx, &batch.Origin, cutoff, &batch, balances)
 		if err != nil {
 			return HistoricalOverviewSeriesResult{}, err
 		}

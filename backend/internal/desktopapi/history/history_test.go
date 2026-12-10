@@ -533,6 +533,20 @@ func TestListActivityPageInstrumentFilter(t *testing.T) {
 	if len(page.Activities) != 2 || !((page.Activities[0].Kind == "cash_dividend" && page.Activities[1].Kind == "buy") || (page.Activities[0].Kind == "buy" && page.Activities[1].Kind == "cash_dividend")) {
 		t.Fatalf("instrument-filtered page = %+v, want dividend and buy activities", page.Activities)
 	}
+	oldest := page.Activities[1]
+	anchored, err := fx.service.ListActivityPage(ctx, history.ActivityQueryRequest{
+		InstrumentID: &fx.instrumentID, AnchorID: oldest.ID, Limit: 1,
+	})
+	if err != nil || len(anchored.Activities) != 1 || anchored.Activities[0].ID != oldest.ID || anchored.HasMore {
+		t.Fatalf("instrument anchor page = %+v, err %v", anchored, err)
+	}
+	newer, err := fx.service.ListActivityPage(ctx, history.ActivityQueryRequest{
+		InstrumentID: &fx.instrumentID, AfterID: oldest.ID, AfterEffectiveAt: oldest.EffectiveAt, AfterCreatedAt: oldest.CreatedAt,
+		Newer: true, Limit: 1,
+	})
+	if err != nil || len(newer.Activities) != 1 || newer.Activities[0].ID != page.Activities[0].ID || newer.HasMore {
+		t.Fatalf("newer instrument page = %+v, err %v", newer, err)
+	}
 }
 
 func TestDailySnapshotStateAndRebuild(t *testing.T) {

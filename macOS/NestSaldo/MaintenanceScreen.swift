@@ -641,7 +641,7 @@ struct MaintenanceScreen: View {
                             .accessibilityIdentifier("maintenance-stop-snapshot")
                     } else if ["cancelled", "failed", "partial"].contains(snapshot.outcome) {
                         Button(strings.text(.retry)) {
-                            if ["conflict", "not_found", "expired_market_data_review", "stale_market_data_review"].contains(snapshot.error ?? "") {
+                            if snapshot.needsFreshReview {
                                 openReview(.snapshot(snapshot.plan.startDate, snapshot.plan.endDate))
                             } else {
                                 operations.retrySnapshot(paths)

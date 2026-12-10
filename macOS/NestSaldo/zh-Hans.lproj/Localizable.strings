@@ -995,6 +995,7 @@
 "catalog.ledger.choose" = "选择一笔账务记录";
 "catalog.ledger.choose.detail" = "选择一行，查看资金变化和相关记录。";
 "catalog.ledger.retry" = "重新加载更早记录";
+"catalog.ledger.loadNewer" = "加载更新记录";
 "catalog.ledger.loadOlder" = "加载更早记录";
 "catalog.ledger.actions" = "记录操作";
 "catalog.ledger.original" = "查看原记录";
@@ -1999,6 +2000,10 @@
 "catalog.tasks.review.currency" = "币种";
 "catalog.tasks.review.cursorExpired" = "报告已变化，已回到第一页。";
 "catalog.tasks.review.dailyConditions" = "每日条件";
+"catalog.tasks.review.useDraft" = "采用我的草稿";
+"catalog.tasks.review.useLedger" = "采用账本值";
+"catalog.tasks.review.chooseVersion" = "选择版本";
+"catalog.tasks.review.continueEditing" = "继续编辑";
 "catalog.tasks.review.dailyEvidence" = "逐日证据";
 "catalog.tasks.review.daysCount" = "%1$@ 天";
 "catalog.tasks.review.editRule" = "编辑";

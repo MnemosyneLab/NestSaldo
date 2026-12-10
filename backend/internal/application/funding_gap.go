@@ -83,18 +83,6 @@ func fundingGapReasonOnDate(days []domain.ComponentDay, date domain.LocalDate) s
 	return ""
 }
 
-func fundingGapReasonForGroup(result domain.PeriodAnalysisResult, groupKey string, groupBy ContributionGroupBy) string {
-	for _, day := range result.Days {
-		if day.MissingReason != fundingCashAfterProductStart {
-			continue
-		}
-		if returnGroupKey(day.Component, analysisGroupBy(groupBy)) == groupKey {
-			return fundingCashAfterProductStart
-		}
-	}
-	return ""
-}
-
 // snapshotFundingGapAnnotated reports a closed snapshot whose only incompleteness
 // is a funding gap, so a known holding can still open from its activity.
 func snapshotFundingGapAnnotated(snapshot domain.DailyValuationSnapshot) bool {

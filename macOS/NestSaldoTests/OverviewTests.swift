@@ -215,8 +215,8 @@ final class OverviewTests: XCTestCase {
         let end = "2026-12-03"
         let range = WealthHistoryRange(from: start, to: end)
         XCTAssertEqual(result.trend.change?.amount, change, file: file, line: line)
-        XCTAssertEqual(result.trend.chartPoints.map(\.id), [start, end], file: file, line: line)
-        XCTAssertEqual(result.rows(AppLocalization(.english)).map(\.id), [start, end], file: file, line: line)
+        XCTAssertEqual(result.points.map(\.id), [start, end], file: file, line: line)
+        XCTAssertEqual(result.records.keys.sorted(), [start, end], file: file, line: line)
         XCTAssertEqual(result.range, range, file: file, line: line)
         XCTAssertEqual(result.historyDay(selection: nil), end, file: file, line: line)
         XCTAssertEqual(result.historyDay(selection: start), start, file: file, line: line)

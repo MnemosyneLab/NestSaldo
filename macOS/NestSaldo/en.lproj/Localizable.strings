@@ -995,6 +995,7 @@
 "catalog.ledger.choose" = "Select an activity";
 "catalog.ledger.choose.detail" = "Select a row to see its effects and related records.";
 "catalog.ledger.retry" = "Retry loading older activities";
+"catalog.ledger.loadNewer" = "Load Newer Activities";
 "catalog.ledger.loadOlder" = "Load Older Activities";
 "catalog.ledger.actions" = "Activity Actions";
 "catalog.ledger.original" = "View original activity";
@@ -1999,6 +2000,10 @@
 "catalog.tasks.review.currency" = "Currency";
 "catalog.tasks.review.cursorExpired" = "The report changed. Returned to the first page.";
 "catalog.tasks.review.dailyConditions" = "Daily conditions";
+"catalog.tasks.review.useDraft" = "Use my draft";
+"catalog.tasks.review.useLedger" = "Use saved value";
+"catalog.tasks.review.chooseVersion" = "Choose a version";
+"catalog.tasks.review.continueEditing" = "Continue editing";
 "catalog.tasks.review.dailyEvidence" = "Daily evidence";
 "catalog.tasks.review.daysCount" = "%1$@ days";
 "catalog.tasks.review.editRule" = "Edit";

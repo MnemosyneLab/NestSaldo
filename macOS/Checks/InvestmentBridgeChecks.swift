@@ -70,6 +70,14 @@ enum InvestmentBridgeChecks {
                     prices.quoteSeries.points.count == 12 && prices.quoteSeries.points.last?.value == "20" &&
                     scoped.holdings.map(\.instrumentId) == snapshot.holdings.map(\.instrumentId),
                     "instrument links, quote provenance, price history or ID scope")
+        let metadata = try await InvestmentClient.detail(paths, instrumentID: first.id, section: .instrument)
+        let position = try await InvestmentClient.detail(paths, instrumentID: first.id, section: .position)
+        let chart = try await InvestmentClient.detail(paths, instrumentID: first.id, range: "30d", section: .prices)
+        try require(metadata.instrument.id == first.id && metadata.position == nil && metadata.latestQuote == nil &&
+                    metadata.quoteSeries.points.isEmpty && position.position?.amounts.totalCost == first.amounts.totalCost &&
+                    position.latestQuote == nil && chart.position == nil && chart.latestQuote?.unitPrice == prices.latestQuote?.unitPrice &&
+                    chart.quoteSeries.points.map(\.quotedAt) == prices.quoteSeries.points.map(\.quotedAt),
+                    "investment detail should load only the selected section")
         if incomplete {
             guard let missing = snapshot.holdings.first(where: { $0.name == "Synthetic equity without a quote" }) else {
                 throw InvestmentCheckFailure(description: "missing the deliberately unpriced holding")
@@ -257,6 +265,10 @@ enum InvestmentBridgeChecks {
                     page.activities.count == 6,
                     "fresh process lost holdings, activity links or kept an extra buy")
         try await assertSource(paths, ids, cash: "35.2346", quantity: "1")
+        let history = try await AccountClient.cashHistory(paths, id: ids.source, limit: 2)
+        try require(history.count == 2 && history.map(\.activityKind) == ["cash_dividend", "sell"]
+                    && history.first?.amount == Money(amount: "35.2346", currency: "CNY"),
+                    "recent account cash observations lost their limit, order or event provenance")
         print("Fresh process: linked investment activity, exact cash, aggregated and account-scoped quantities persisted.")
     }
 }

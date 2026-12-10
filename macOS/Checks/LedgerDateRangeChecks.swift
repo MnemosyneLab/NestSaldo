@@ -78,6 +78,15 @@ enum LedgerDateRangeChecks {
         let previousMonth = LedgerCalendarQuickRange.lastMonth.range(in: calendar, through: day("2024-03-05"))!
         precondition(previousMonth.start == day("2024-02-01") && previousMonth.end == day("2024-02-29"))
         precondition(calendar.dayCount(in: previousMonth) == 29)
+        for (reference, previousStart, previousEnd) in [
+            ("2024-03-05", "2024-01-01", "2024-01-31"), ("2026-12-10", "2026-10-01", "2026-10-31")
+        ] {
+            let shortcut = LedgerCalendarQuickRange.lastMonth
+            let selected = shortcut.range(in: calendar, through: day(reference))!
+            let prior = calendar.adjacent(to: selected, forward: false, width: shortcut.periodWidth)!
+            precondition(prior.start == day(previousStart) && prior.end == day(previousEnd))
+            precondition(calendar.adjacent(to: prior, forward: true, width: shortcut.periodWidth) == selected)
+        }
         let previousYear = LedgerCalendarQuickRange.lastMonth.range(in: calendar, through: day("2025-01-04"))!
         precondition(previousYear.start == day("2024-12-01") && previousYear.end == day("2024-12-31"))
         let closed = day("2024-03-08")
