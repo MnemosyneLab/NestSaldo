@@ -93,6 +93,7 @@ ui_test() {
         testLedgerCatalogRetainsFiltersAndSelectionAtBothSampleSizes) fixture=ledger ;;
         testDateTimePopoversPresentContentOnFirstOpen|testClockDialConfirmsMinutesAndKeepsSecondsOptional|testCombinedClockDialPreservesCivilDayAndValidatesBeforeCommit|testDateRangeCalendarsBrowseAndEditIndependently|testDateRangeCalendarsRememberPagesInNarrowWindow|testDatePopoverKeyboardFocusCannotReachBackgroundClock|testSimplifiedChineseTimeEditorsUseTwelveHourDial) fixture=dateTime ;;
         testTrendHover) fixture=trend ;;
+        testLongChartTableKeepsItsHeaderVisible) fixture=longChartTable ;;
         testBarsHover) fixture=bars ;;
         testDonutHoverClearsAtCenter) fixture=donut ;;
         testWaterfallChartSelection) fixture=waterfall ;;
@@ -252,6 +253,10 @@ if [[ "$scope" == all || "$scope" == charts || "$scope" == hover ]] &&
     ui_test testBarsHover complete light normal hover-bars en en
     ui_test testDonutHoverClearsAtCenter complete light normal hover-donut en en
     ui_test testBusinessHoverKeepsHistoryDay complete light normal hover-business-history en en
+fi
+if [[ "$scope" == all || "$scope" == charts ]] &&
+   [[ "$chart_locale" == all || "$chart_locale" == en ]]; then
+    ui_test testLongChartTableKeepsItsHeaderVisible complete light normal "" en en
 fi
 chart_tests en en light normal
 chart_tests zh-CN zh-Hans dark narrow

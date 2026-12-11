@@ -2480,6 +2480,29 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testLongChartTableKeepsItsHeaderVisible() throws {
+        try chartExample { app, localized, _ in
+            let table = app.descendants(matching: .any)["chart-data-table"].firstMatch
+            XCTAssertTrue(table.waitForExistence(timeout: 8))
+            let scroller = table.scrollViews["chart-data-table-scroll"]
+            XCTAssertTrue(scroller.exists)
+            let title = localized.localizedString(forKey: "catalog.charts.item", value: nil, table: nil)
+            let header = scroller.buttons[title]
+            XCTAssertTrue(header.isHittable)
+            let headerTop = header.frame.minY
+            XCTAssertTrue(scroller.descendants(matching: .any)["chart-row-1"].firstMatch.isHittable)
+            let last = scroller.descendants(matching: .any)["chart-row-60"].firstMatch
+            XCTAssertFalse(last.isHittable)
+            let body = scroller.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            for _ in 0..<16 where !last.isHittable { body.scroll(byDeltaX: 0, deltaY: -175) }
+            XCTAssertTrue(last.isHittable)
+            XCTAssertTrue(header.isHittable)
+            XCTAssertEqual(header.frame.minY, headerTop, accuracy: 2)
+            XCTAssertTrue(table.staticTexts["60 rows"].exists)
+        }
+    }
+
+    @MainActor
     func testBarsHover() throws {
         try chartExample { app, localized, locale in
             let bars = app.descendants(matching: .any).matching(identifier: "catalog-category-bar-chart").firstMatch
