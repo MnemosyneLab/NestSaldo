@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
-	"github.com/shopspring/decimal"
 )
 
 // SaveDailyValuationSnapshotAndMarkCompleted persists the snapshot and
@@ -251,6 +250,107 @@ func (r *Repository) ListDailyValuationSnapshots(ctx context.Context, householdI
 	return listDailyValuationSnapshotsQuery(ctx, r.database.SQL, householdID, since, until)
 }
 
+// ListDailyValuationSnapshotCoverage reads only the latest-revision header
+// metadata needed for coverage planning. Snapshot items are never loaded; at
+// most one targeted existence check runs for incomplete snapshots whose hash
+// could still reflect a legacy funding-gap annotation.
+func (r *Repository) ListDailyValuationSnapshotCoverage(ctx context.Context, householdID domain.HouseholdID, since, until time.Time, hashPrefix, fundingGapHashPrefix, fundingGapReason string) ([]domain.DailySnapshotCoverage, error) {
+	tx, err := r.database.SQL.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	query := `SELECT id, local_date, revision, content_hash, input_generation, resolver_policy_version, complete FROM daily_valuation_snapshots WHERE household_id = ? AND revision = (SELECT MAX(latest.revision) FROM daily_valuation_snapshots latest WHERE latest.household_id = daily_valuation_snapshots.household_id AND latest.local_date = daily_valuation_snapshots.local_date)`
+	args := []any{householdID.String()}
+	if !since.IsZero() {
+		query += ` AND local_date >= ?`
+		args = append(args, since.Format("2006-01-02"))
+	}
+	if !until.IsZero() {
+		query += ` AND local_date <= ?`
+		args = append(args, until.Format("2006-01-02"))
+	}
+	query += ` ORDER BY local_date ASC`
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	var result []domain.DailySnapshotCoverage
+	var candidateIDs []string
+	indexByID := make(map[string]int)
+	for rows.Next() {
+		var id, localDate, contentHash string
+		var revision, complete int
+		var inputGeneration sql.NullInt64
+		var resolverPolicy sql.NullString
+		if err := rows.Scan(&id, &localDate, &revision, &contentHash, &inputGeneration, &resolverPolicy, &complete); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		entry := domain.DailySnapshotCoverage{
+			LocalDate:             localDate,
+			Revision:              revision,
+			ContentHash:           contentHash,
+			InputGeneration:       int(inputGeneration.Int64),
+			ResolverPolicyVersion: resolverPolicy.String,
+			Complete:              complete != 0,
+		}
+		idx := len(result)
+		result = append(result, entry)
+		// Only incomplete snapshots on the current base hash version without the
+		// v2 funding-gap prefix can carry a legacy funding-gap item annotation.
+		if !entry.Complete && fundingGapReason != "" &&
+			(hashPrefix == "" || strings.HasPrefix(contentHash, hashPrefix)) &&
+			(fundingGapHashPrefix == "" || !strings.HasPrefix(contentHash, fundingGapHashPrefix)) {
+			candidateIDs = append(candidateIDs, id)
+			indexByID[id] = idx
+		}
+	}
+	readErr := rows.Err()
+	closeErr := rows.Close()
+	if readErr != nil {
+		return nil, readErr
+	}
+	if closeErr != nil {
+		return nil, closeErr
+	}
+	const batchSize = 900
+	for start := 0; start < len(candidateIDs); start += batchSize {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		chunk := candidateIDs[start:min(start+batchSize, len(candidateIDs))]
+		clause, inArgs := sqlInArgs(chunk)
+		inArgs = append(inArgs, fundingGapReason)
+		gapRows, err := tx.QueryContext(ctx, `SELECT DISTINCT snapshot_id FROM daily_valuation_snapshot_items WHERE snapshot_id IN (`+clause+`) AND missing_reason = ?`, inArgs...)
+		if err != nil {
+			return nil, err
+		}
+		for gapRows.Next() {
+			var snapshotID string
+			if err := gapRows.Scan(&snapshotID); err != nil {
+				gapRows.Close()
+				return nil, err
+			}
+			if idx, ok := indexByID[snapshotID]; ok {
+				result[idx].HasFundingGapItem = true
+			}
+		}
+		gapReadErr := gapRows.Err()
+		gapCloseErr := gapRows.Close()
+		if gapReadErr != nil {
+			return nil, gapReadErr
+		}
+		if gapCloseErr != nil {
+			return nil, gapCloseErr
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
 func (r *Repository) LatestCompleteValuationDate(ctx context.Context, householdID domain.HouseholdID, from, to, hashPrefix string) (string, error) {
 	// Filter for completeness after identifying each day's newest revision.
 	// A dirty range can contain current-generation rows rebuilt independently.
@@ -392,7 +492,11 @@ func attachDailyValuationSnapshotItemsForAccount(ctx context.Context, query quer
 		ids[index] = id
 		indexByID[id] = index
 		currencies[id] = snapshots[index].Currency
-		snapshots[index].Items = nil
+		if accountID == "" && snapshots[index].ComponentCount > 0 {
+			snapshots[index].Items = make([]domain.DailyValuationSnapshotItem, 0, snapshots[index].ComponentCount)
+		} else {
+			snapshots[index].Items = nil
+		}
 	}
 	clause, args := sqlInArgs(ids)
 	// Inspect raw historical IDs before filtering. A current account filter is
@@ -431,22 +535,19 @@ func attachDailyValuationSnapshotItemsForAccount(ctx context.Context, query quer
 		return err
 	}
 	defer rows.Close()
+	cache := newSnapshotItemScanCache()
 	for rows.Next() {
-		var snapshotID, id, accountID, trackingMode, accountType string
+		var snapshotID, id, rowAccountID, trackingMode, accountType string
 		var holdingID, instrumentID, nativeAmount, nativeCurrency, baseAmount, rowBaseCurrency, quoteID, fxQuoteID, stateObservationID, preferenceObservationID, missingReason, fxPreferenceObservationID sql.NullString
 		var complete int
-		if err := rows.Scan(&snapshotID, &id, &accountID, &holdingID, &instrumentID, &nativeAmount, &nativeCurrency, &baseAmount, &rowBaseCurrency, &quoteID, &fxQuoteID, &stateObservationID, &preferenceObservationID, &complete, &missingReason, &fxPreferenceObservationID, &trackingMode, &accountType); err != nil {
+		if err := rows.Scan(&snapshotID, &id, &rowAccountID, &holdingID, &instrumentID, &nativeAmount, &nativeCurrency, &baseAmount, &rowBaseCurrency, &quoteID, &fxQuoteID, &stateObservationID, &preferenceObservationID, &complete, &missingReason, &fxPreferenceObservationID, &trackingMode, &accountType); err != nil {
 			return err
 		}
 		index, ok := indexByID[snapshotID]
 		if !ok {
 			continue
 		}
-		parsedSnapshot, err := domain.ParseDailyValuationSnapshotID(snapshotID)
-		if err != nil {
-			return err
-		}
-		item, err := scanDailyValuationSnapshotItem(id, parsedSnapshot, accountID, holdingID, instrumentID, nativeAmount, nativeCurrency, baseAmount, rowBaseCurrency, quoteID, fxQuoteID, stateObservationID, preferenceObservationID, complete, missingReason, fxPreferenceObservationID, trackingMode, domain.AccountType(accountType), currencies[snapshotID])
+		item, err := cache.scanItem(id, snapshots[index].ID, rowAccountID, holdingID, instrumentID, nativeAmount, nativeCurrency, baseAmount, rowBaseCurrency, quoteID, fxQuoteID, stateObservationID, preferenceObservationID, complete, missingReason, fxPreferenceObservationID, trackingMode, domain.AccountType(accountType), currencies[snapshotID])
 		if err != nil {
 			return err
 		}
@@ -455,32 +556,103 @@ func attachDailyValuationSnapshotItemsForAccount(ctx context.Context, query quer
 	return rows.Err()
 }
 
-func scanDailyValuationSnapshotItem(id string, snapshotID domain.DailyValuationSnapshotID, accountID string, holdingID, instrumentID, nativeAmount, nativeCurrency, baseAmount, rowBaseCurrency, quoteID, fxQuoteID, stateObservationID, preferenceObservationID sql.NullString, complete int, missingReason, fxPreferenceObservationID sql.NullString, trackingMode string, accountType domain.AccountType, baseCurrency domain.CurrencyCode) (domain.DailyValuationSnapshotItem, error) {
+type snapshotNativeAmountKey struct {
+	raw         string
+	accountType domain.AccountType
+}
+
+type snapshotBaseAmountKey struct {
+	raw         string
+	currency    domain.CurrencyCode
+	accountType domain.AccountType
+}
+
+type snapshotParsedBaseAmount struct {
+	exact string
+	money domain.Money
+}
+
+// snapshotItemScanCache deduplicates repeated immutable ID, currency, and
+// canonical amount validations within a single snapshot-items query. Every
+// distinct stored string still passes the full domain validator.
+type snapshotItemScanCache struct {
+	accounts         map[string]domain.AccountID
+	holdings         map[string]domain.HoldingID
+	instruments      map[string]domain.InstrumentID
+	stateObs         map[string]domain.AccountStateObservationID
+	prefObs          map[string]domain.InstrumentPreferenceObservationID
+	fxPrefObs        map[string]domain.FXPreferenceObservationID
+	currencies       map[string]domain.CurrencyCode
+	validatedNatives map[snapshotNativeAmountKey]struct{}
+	parsedBases      map[snapshotBaseAmountKey]snapshotParsedBaseAmount
+}
+
+func newSnapshotItemScanCache() *snapshotItemScanCache {
+	return &snapshotItemScanCache{
+		accounts:         make(map[string]domain.AccountID, 16),
+		holdings:         make(map[string]domain.HoldingID, 64),
+		instruments:      make(map[string]domain.InstrumentID, 32),
+		stateObs:         make(map[string]domain.AccountStateObservationID, 32),
+		prefObs:          make(map[string]domain.InstrumentPreferenceObservationID, 32),
+		fxPrefObs:        make(map[string]domain.FXPreferenceObservationID, 16),
+		currencies:       make(map[string]domain.CurrencyCode, 8),
+		validatedNatives: make(map[snapshotNativeAmountKey]struct{}, 128),
+		parsedBases:      make(map[snapshotBaseAmountKey]snapshotParsedBaseAmount, 128),
+	}
+}
+
+func (c *snapshotItemScanCache) parseCurrency(raw string) (domain.CurrencyCode, error) {
+	if code, ok := c.currencies[raw]; ok {
+		return code, nil
+	}
+	code, err := domain.ParseCurrency(raw)
+	if err != nil {
+		return "", err
+	}
+	c.currencies[raw] = code
+	return code, nil
+}
+
+func (c *snapshotItemScanCache) scanItem(id string, snapshotID domain.DailyValuationSnapshotID, accountID string, holdingID, instrumentID, nativeAmount, nativeCurrency, baseAmount, rowBaseCurrency, quoteID, fxQuoteID, stateObservationID, preferenceObservationID sql.NullString, complete int, missingReason, fxPreferenceObservationID sql.NullString, trackingMode string, accountType domain.AccountType, baseCurrency domain.CurrencyCode) (domain.DailyValuationSnapshotItem, error) {
 	parsedID, err := domain.ParseDailyValuationSnapshotItemID(id)
 	if err != nil {
 		return domain.DailyValuationSnapshotItem{}, err
 	}
-	parsedAccount, err := domain.ParseAccountID(accountID)
-	if err != nil {
-		return domain.DailyValuationSnapshotItem{}, err
+	parsedAccount, ok := c.accounts[accountID]
+	if !ok {
+		parsedAccount, err = domain.ParseAccountID(accountID)
+		if err != nil {
+			return domain.DailyValuationSnapshotItem{}, err
+		}
+		c.accounts[accountID] = parsedAccount
 	}
 	item := domain.DailyValuationSnapshotItem{ID: parsedID, SnapshotID: snapshotID, AccountID: parsedAccount, Complete: complete != 0}
 	if holdingID.Valid && holdingID.String != "" {
-		value, parseErr := domain.ParseHoldingID(holdingID.String)
-		if parseErr != nil {
-			return domain.DailyValuationSnapshotItem{}, parseErr
+		value, ok := c.holdings[holdingID.String]
+		if !ok {
+			value, err = domain.ParseHoldingID(holdingID.String)
+			if err != nil {
+				return domain.DailyValuationSnapshotItem{}, err
+			}
+			c.holdings[holdingID.String] = value
 		}
-		item.HoldingID = &value
+		copied := value
+		item.HoldingID = &copied
 	}
 	if instrumentID.Valid && instrumentID.String != "" {
-		value, parseErr := domain.ParseInstrumentID(instrumentID.String)
-		if parseErr != nil {
-			return domain.DailyValuationSnapshotItem{}, parseErr
+		value, ok := c.instruments[instrumentID.String]
+		if !ok {
+			value, err = domain.ParseInstrumentID(instrumentID.String)
+			if err != nil {
+				return domain.DailyValuationSnapshotItem{}, err
+			}
+			c.instruments[instrumentID.String] = value
 		}
-		item.InstrumentID = &value
+		copied := value
+		item.InstrumentID = &copied
 	}
 	if nativeCurrency.Valid && nativeCurrency.String != "" {
-		currency, parseErr := domain.ParseCurrency(nativeCurrency.String)
+		currency, parseErr := c.parseCurrency(nativeCurrency.String)
 		if parseErr != nil {
 			return domain.DailyValuationSnapshotItem{}, parseErr
 		}
@@ -488,31 +660,34 @@ func scanDailyValuationSnapshotItem(id string, snapshotID domain.DailyValuationS
 	}
 	if nativeAmount.Valid && nativeAmount.String != "" {
 		item.NativeAmount = nativeAmount.String
-		if parseErr := item.ValidateNativeAccountAmount(accountType); parseErr != nil {
-			return domain.DailyValuationSnapshotItem{}, parseErr
+		key := snapshotNativeAmountKey{raw: nativeAmount.String, accountType: accountType}
+		if _, ok := c.validatedNatives[key]; !ok {
+			if parseErr := item.ValidateNativeAccountAmount(accountType); parseErr != nil {
+				return domain.DailyValuationSnapshotItem{}, parseErr
+			}
+			c.validatedNatives[key] = struct{}{}
 		}
 	}
 	if baseAmount.Valid && baseAmount.String != "" {
 		currency := baseCurrency
 		if rowBaseCurrency.Valid && rowBaseCurrency.String != "" {
-			currency, err = domain.ParseCurrency(rowBaseCurrency.String)
+			currency, err = c.parseCurrency(rowBaseCurrency.String)
 			if err != nil {
 				return domain.DailyValuationSnapshotItem{}, err
 			}
 		}
-		exact, parseErr := domain.ParseAccountBaseAmount(baseAmount.String, accountType)
-		if parseErr != nil {
-			return domain.DailyValuationSnapshotItem{}, parseErr
+		key := snapshotBaseAmountKey{raw: baseAmount.String, currency: currency, accountType: accountType}
+		parsed, ok := c.parsedBases[key]
+		if !ok {
+			exact, rounded, parseErr := domain.ParseAccountBaseMoney(baseAmount.String, currency, accountType)
+			if parseErr != nil {
+				return domain.DailyValuationSnapshotItem{}, parseErr
+			}
+			parsed = snapshotParsedBaseAmount{exact: exact, money: rounded}
+			c.parsedBases[key] = parsed
 		}
-		item.BaseAmountExact = exact
-		parsed, parsedErr := decimal.NewFromString(exact)
-		if parsedErr != nil {
-			return domain.DailyValuationSnapshotItem{}, &domain.Error{Code: domain.ErrIntegrity, Message: "stored snapshot base amount is invalid"}
-		}
-		rounded, roundErr := domain.NewAccountAmount(parsed, currency, accountType)
-		if roundErr != nil {
-			return domain.DailyValuationSnapshotItem{}, roundErr
-		}
+		item.BaseAmountExact = parsed.exact
+		rounded := parsed.money
 		item.BaseAmount = &rounded
 	}
 	if quoteID.Valid && quoteID.String != "" {
@@ -522,25 +697,40 @@ func scanDailyValuationSnapshotItem(id string, snapshotID domain.DailyValuationS
 		item.FXQuoteID = &fxQuoteID.String
 	}
 	if stateObservationID.Valid && stateObservationID.String != "" {
-		value, parseErr := domain.ParseAccountStateObservationID(stateObservationID.String)
-		if parseErr != nil {
-			return domain.DailyValuationSnapshotItem{}, parseErr
+		value, ok := c.stateObs[stateObservationID.String]
+		if !ok {
+			value, err = domain.ParseAccountStateObservationID(stateObservationID.String)
+			if err != nil {
+				return domain.DailyValuationSnapshotItem{}, err
+			}
+			c.stateObs[stateObservationID.String] = value
 		}
-		item.StateObservationID = &value
+		copied := value
+		item.StateObservationID = &copied
 	}
 	if preferenceObservationID.Valid && preferenceObservationID.String != "" {
-		value, parseErr := domain.ParseInstrumentPreferenceObservationID(preferenceObservationID.String)
-		if parseErr != nil {
-			return domain.DailyValuationSnapshotItem{}, parseErr
+		value, ok := c.prefObs[preferenceObservationID.String]
+		if !ok {
+			value, err = domain.ParseInstrumentPreferenceObservationID(preferenceObservationID.String)
+			if err != nil {
+				return domain.DailyValuationSnapshotItem{}, err
+			}
+			c.prefObs[preferenceObservationID.String] = value
 		}
-		item.PreferenceObservationID = &value
+		copied := value
+		item.PreferenceObservationID = &copied
 	}
 	if fxPreferenceObservationID.Valid && fxPreferenceObservationID.String != "" {
-		value, parseErr := domain.ParseFXPreferenceObservationID(fxPreferenceObservationID.String)
-		if parseErr != nil {
-			return domain.DailyValuationSnapshotItem{}, parseErr
+		value, ok := c.fxPrefObs[fxPreferenceObservationID.String]
+		if !ok {
+			value, err = domain.ParseFXPreferenceObservationID(fxPreferenceObservationID.String)
+			if err != nil {
+				return domain.DailyValuationSnapshotItem{}, err
+			}
+			c.fxPrefObs[fxPreferenceObservationID.String] = value
 		}
-		item.FXPreferenceObservationID = &value
+		copied := value
+		item.FXPreferenceObservationID = &copied
 	}
 	if missingReason.Valid && missingReason.String != "" {
 		item.MissingReason = &missingReason.String

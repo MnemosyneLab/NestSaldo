@@ -91,6 +91,7 @@ type DB struct {
 	reviewClock          reviewTemporalClock
 	reviewCertificateKey reviewCertificateKey
 	reviewPrefixMemo     reviewPrefixMemoState
+	readVersionIdentity  readVersionConnectionIdentity
 	// Process-private genesis evidence. Existing files never get it;
 	// publication/handling/import consumes it before exposing review history.
 	reviewInitialPublicationAllowed atomic.Bool

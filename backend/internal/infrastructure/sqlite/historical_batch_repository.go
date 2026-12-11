@@ -69,15 +69,38 @@ func hydrateReviewHistoricalActivities(ctx context.Context, query queryer, activ
 	return ctx.Err()
 }
 
+// LoadAnalysisOpeningBatch loads the immutable Starting-point replay inputs for
+// analysis without current latest-quote projections, cash values, or
+// post-origin activities. When includeQuotes is false, the caller supplies full
+// historical instrument and FX quotes already loaded for the analysis run.
+func (r *Repository) LoadAnalysisOpeningBatch(ctx context.Context, householdID domain.HouseholdID, cutoff time.Time, includeQuotes bool) (domain.HistoricalSnapshotBatch, error) {
+	tx, err := r.database.SQL.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return domain.HistoricalSnapshotBatch{}, err
+	}
+	defer tx.Rollback()
+	batch, err := loadHistoricalSnapshotBatchQueryOptions(ctx, tx, householdID, cutoff, false, false, false, includeQuotes, false)
+	if cancelErr := ctx.Err(); cancelErr != nil {
+		return domain.HistoricalSnapshotBatch{}, cancelErr
+	}
+	if err != nil {
+		return domain.HistoricalSnapshotBatch{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return domain.HistoricalSnapshotBatch{}, err
+	}
+	return batch, nil
+}
+
 func loadHistoricalSnapshotBatchQuery(ctx context.Context, query queryer, householdID domain.HouseholdID, cutoff time.Time) (domain.HistoricalSnapshotBatch, error) {
-	return loadHistoricalSnapshotBatchQueryMode(ctx, query, householdID, cutoff, false)
+	return loadHistoricalSnapshotBatchQueryOptions(ctx, query, householdID, cutoff, false, true, true, true, true)
 }
 
 func loadReviewHistoricalSnapshotBatchQuery(ctx context.Context, query queryer, householdID domain.HouseholdID, cutoff time.Time) (domain.HistoricalSnapshotBatch, error) {
-	return loadHistoricalSnapshotBatchQueryMode(ctx, query, householdID, cutoff, true)
+	return loadHistoricalSnapshotBatchQueryOptions(ctx, query, householdID, cutoff, true, true, true, true, true)
 }
 
-func loadHistoricalSnapshotBatchQueryMode(ctx context.Context, query queryer, householdID domain.HouseholdID, cutoff time.Time, reviewRead bool) (domain.HistoricalSnapshotBatch, error) {
+func loadHistoricalSnapshotBatchQueryOptions(ctx context.Context, query queryer, householdID domain.HouseholdID, cutoff time.Time, reviewRead, includePortfolioCurrentQuotes, includeActivities, includeInstrumentQuotes, includeFXQuotes bool) (domain.HistoricalSnapshotBatch, error) {
 	var origin domain.HistoryOrigin
 	if _, err := scanHistoryOrigin(query.QueryRowContext(ctx, `SELECT id, household_id, timezone, started_at, created_at FROM history_origins WHERE household_id = ?`, householdID.String()), &origin); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -88,11 +111,16 @@ func loadHistoricalSnapshotBatchQueryMode(ctx context.Context, query queryer, ho
 	if cutoff.IsZero() {
 		return domain.HistoricalSnapshotBatch{}, &domain.Error{Code: domain.ErrValidation, Field: "cutoff", Message: "historical batch cutoff is required"}
 	}
-	loadPortfolio := readPortfolioSnapshotQuery
-	if reviewRead {
-		loadPortfolio = readPortfolioReviewSnapshotQuery
+	var portfolio domain.PortfolioSnapshot
+	var err error
+	switch {
+	case !includePortfolioCurrentQuotes:
+		portfolio, _, err = readPortfolioSnapshotQueryOptions(ctx, query, domain.AccountFilter{IncludeArchived: true}, false, false, false, false)
+	case reviewRead:
+		portfolio, err = readPortfolioReviewSnapshotQuery(ctx, query, domain.AccountFilter{IncludeArchived: true})
+	default:
+		portfolio, err = readPortfolioSnapshotQuery(ctx, query, domain.AccountFilter{IncludeArchived: true})
 	}
-	portfolio, err := loadPortfolio(ctx, query, domain.AccountFilter{IncludeArchived: true})
 	if err != nil {
 		return domain.HistoricalSnapshotBatch{}, err
 	}
@@ -132,21 +160,30 @@ func loadHistoricalSnapshotBatchQueryMode(ctx context.Context, query queryer, ho
 	if err != nil {
 		return domain.HistoricalSnapshotBatch{}, err
 	}
-	loadActivities := listActivitiesUntilQuery
-	if reviewRead {
-		loadActivities = listReviewActivitiesUntilQuery
+	var activities []domain.Activity
+	if includeActivities {
+		loadActivities := listActivitiesUntilQuery
+		if reviewRead {
+			loadActivities = listReviewActivitiesUntilQuery
+		}
+		activities, err = loadActivities(ctx, query, householdID, cutoff)
+		if err != nil {
+			return domain.HistoricalSnapshotBatch{}, err
+		}
 	}
-	activities, err := loadActivities(ctx, query, householdID, cutoff)
-	if err != nil {
-		return domain.HistoricalSnapshotBatch{}, err
+	var instrumentQuotes []domain.InstrumentQuote
+	if includeInstrumentQuotes {
+		instrumentQuotes, err = listAllInstrumentQuotesQuery(ctx, query, householdID, cutoff)
+		if err != nil {
+			return domain.HistoricalSnapshotBatch{}, err
+		}
 	}
-	instrumentQuotes, err := listAllInstrumentQuotesQuery(ctx, query, householdID, cutoff)
-	if err != nil {
-		return domain.HistoricalSnapshotBatch{}, err
-	}
-	fxQuotes, err := listAllFXQuotesQuery(ctx, query, householdID, cutoff)
-	if err != nil {
-		return domain.HistoricalSnapshotBatch{}, err
+	var fxQuotes []domain.FXQuote
+	if includeFXQuotes {
+		fxQuotes, err = listAllFXQuotesQuery(ctx, query, householdID, cutoff)
+		if err != nil {
+			return domain.HistoricalSnapshotBatch{}, err
+		}
 	}
 	instrumentCoverage, err := listHistoricalInstrumentHistoryCoverageQuery(ctx, query, householdID)
 	if err != nil {

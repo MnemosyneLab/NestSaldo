@@ -36,6 +36,13 @@ func (r *coverageRepository) ListDailyValuationSnapshots(ctx context.Context, id
 	}
 	return rows, err
 }
+func (r *coverageRepository) ListDailyValuationSnapshotCoverage(ctx context.Context, id domain.HouseholdID, from, to time.Time, hashPrefix, fundingGapHashPrefix, fundingGapReason string) ([]domain.DailySnapshotCoverage, error) {
+	rows, err := r.Repository.ListDailyValuationSnapshotCoverage(ctx, id, from, to, hashPrefix, fundingGapHashPrefix, fundingGapReason)
+	if r.hook != nil {
+		r.hook("coverage")
+	}
+	return rows, err
+}
 func (r *coverageRepository) SaveDailyValuationSnapshotAndMarkCompletedAtGeneration(ctx context.Context, snapshot domain.DailyValuationSnapshot, at time.Time, generation int) (bool, error) {
 	r.saves++
 	changed, err := r.generation.SaveDailyValuationSnapshotAndMarkCompletedAtGeneration(ctx, snapshot, at, generation)

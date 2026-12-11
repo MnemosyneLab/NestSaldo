@@ -120,6 +120,12 @@ func (c *WriteCoordinator) previewTokenOffset(next uint64) string {
 	return c.nonce + ":" + strconv.FormatUint(c.revision+next, 10)
 }
 
+func (c *WriteCoordinator) currentRevision() uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.revision
+}
+
 func (c *WriteCoordinator) acquireExclusive(epoch *atomic.Uint64) error {
 	c.mu.Lock()
 	if c.exclusive || c.shuttingDown {
