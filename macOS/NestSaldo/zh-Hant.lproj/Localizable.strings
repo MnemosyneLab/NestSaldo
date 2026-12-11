@@ -600,6 +600,9 @@
 "catalog.preferences.time.24h" = "24 小時制";
 "catalog.preferences.timeFormat" = "時間格式";
 "catalog.preferences.timezone" = "帳本時區";
+"catalog.preferences.group.languageCalendar" = "語言與行事曆";
+"catalog.preferences.group.numberFormat" = "數字格式";
+"catalog.preferences.group.marketSources" = "行情來源";
 "catalog.preferences.ttl.12h" = "12 小時";
 "catalog.preferences.ttl.1h" = "1 小時";
 "catalog.preferences.ttl.24h" = "24 小時";
@@ -960,6 +963,7 @@
 "catalog.account.edit.owners" = "持有人";
 "catalog.account.edit.customShares" = "設定持有比例";
 "catalog.account.edit.shareFor" = "%1$@ 的持有比例";
+"catalog.account.edit.shareTotal" = "持有比例合計";
 "catalog.account.edit.options" = "更多選項";
 "catalog.account.edit.include" = "計入淨值";
 "catalog.account.edit.note" = "備註";
@@ -1907,6 +1911,12 @@
 
 "onboarding.group.members" = "成員";
 "onboarding.group.ledger" = "帳本設定";
+"onboarding.feature.private" = "帳本儲存在這部 Mac 上";
+"onboarding.feature.multiCurrency" = "管理多種貨幣的帳戶";
+"onboarding.feature.exact" = "精確記錄每筆交易";
+"onboarding.step.create" = "帳本設定";
+"onboarding.placeholder.household" = "例如：家庭帳本";
+"onboarding.placeholder.member" = "例如：小林";
 "onboarding.group.household" = "家庭";
 
 "catalog.charts.noValues" = "尚無可繪製的數值";
@@ -2103,6 +2113,10 @@
 "catalog.tasks.review.resumeOn" = "恢復日期";
 "catalog.tasks.review.rolling" = "一段時間內命中";
 "catalog.tasks.review.rules" = "規則";
+"catalog.tasks.review.rule.group.basics" = "基本資訊";
+"catalog.tasks.review.rule.group.scope" = "適用範圍";
+"catalog.tasks.review.rule.group.condition" = "觸發條件";
+"catalog.tasks.review.triggeredCount" = "觸發規則 · %@";
 "catalog.tasks.review.saveRule" = "儲存規則";
 "catalog.tasks.review.search" = "搜尋標的";
 "catalog.tasks.review.selectDay" = "評估日期";

@@ -47,6 +47,7 @@ struct OnboardingScreen: View {
     @Binding var language: AppLanguage
     let reopen: () async -> Void
     private let clock: () -> Date
+    @Environment(\.themePalette) private var palette
 
     private enum Step { case welcome, create }
     private enum Field: Hashable { case household, member(UUID), currency, timezone, history }
@@ -112,15 +113,29 @@ struct OnboardingScreen: View {
                         TimelineView(.periodic(from: .now, by: 30)) { _ in form(dates(now: clock())) }
                     }
                 }
-                .frame(maxWidth: step == .create ? 535 : 450)
-                .frame(minHeight: max(0, geometry.size.height - 56))
+                .frame(maxWidth: step == .create ? 535 : 472)
+                .frame(minHeight: step == .welcome ? max(0, geometry.size.height - 56) : nil)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 28)
                 .padding(.vertical, 28)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .scrollEdgeEffectStyle(.hard, for: .top)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if step == .create {
+                    TimelineView(.periodic(from: .now, by: 30)) { _ in
+                        formActions(dates(now: clock()))
+                    }
+                }
+            }
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background {
+            palette.pageSurface
+            if step == .welcome {
+                RadialGradient(colors: [palette.series.opacity(0.10), .clear],
+                               center: .top, startRadius: 0, endRadius: 420)
+            }
+        }
         .safeAreaInset(edge: .top, spacing: 0) {
             LanguageMenu(language: $language, strings: strings, accessibilityID: "onboarding-language")
             .fixedSize()
@@ -128,7 +143,7 @@ struct OnboardingScreen: View {
             .padding(.horizontal, 28)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(palette.pageSurface)
         }
         .onChange(of: language) { clearIssue() }
         .sheet(item: Binding(get: { preview }, set: { _ in })) { candidate in
@@ -154,55 +169,89 @@ struct OnboardingScreen: View {
     }
 
     private var welcome: some View {
-        VStack(spacing: 16) {
-            Image(.brandMark)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 76, height: 76)
-                .accessibilityHidden(true)
-            Text(strings.text(.onboardingWelcome))
-                .font(.largeTitle.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("onboarding-welcome")
-            Text(strings.text(.onboardingWelcomeDetail))
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            VStack(spacing: 10) {
-                Button(strings.text(.onboardingCreate)) {
-                    clearIssue()
-                    step = .create
+        SectionPanel(style: .prominent) {
+            VStack(spacing: 16) {
+                Image(.brandMark)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 76, height: 76)
+                    .accessibilityHidden(true)
+                Text(strings.text(.onboardingWelcome))
+                    .font(.system(.largeTitle, design: .rounded, weight: .semibold))
+                    .foregroundStyle(palette.brandWordmark)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("onboarding-welcome")
+                Text(strings.text(.onboardingWelcomeDetail))
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 8) {
+                    welcomeFeature("private", symbol: "lock.shield")
+                    welcomeFeature("multiCurrency", symbol: "arrow.left.arrow.right")
+                    welcomeFeature("exact", symbol: "checkmark.seal")
                 }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-                .accessibilityIdentifier("onboarding-create")
+                .font(.callout)
+                .padding(.vertical, 4)
+                VStack(spacing: 10) {
+                    Button {
+                        clearIssue()
+                        step = .create
+                    } label: {
+                        Text(strings.text(.onboardingCreate)).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("onboarding-create")
 
-                Button(strings.text(.onboardingRestore), action: chooseBackup)
+                    Button(action: chooseBackup) {
+                        Text(strings.text(.onboardingRestore)).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
                     .accessibilityIdentifier("onboarding-restore")
+                }
+                .frame(maxWidth: 260)
+                .controlSize(.large)
+                .padding(.top, 8)
+                .disabled(busy || preview != nil)
+                if busy && preview == nil {
+                    ProgressView(strings.localData("working")).controlSize(.small)
+                }
+                inlineIssue(at: nil)
             }
-            .controlSize(.large)
-            .padding(.top, 8)
-            .disabled(busy || preview != nil)
-            if busy && preview == nil {
-                ProgressView(strings.localData("working")).controlSize(.small)
-            }
-            inlineIssue(at: nil)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
         }
-        .multilineTextAlignment(.center)
 #if DEBUG
         .task { await QAWindowCapture.captureIfRequested() }
 #endif
     }
 
+    private func welcomeFeature(_ key: String, symbol: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .foregroundStyle(palette.accent)
+                .frame(width: 19)
+                .accessibilityHidden(true)
+            Text(strings.catalog("onboarding.feature." + key))
+                .multilineTextAlignment(.leading)
+        }
+    }
+
     private func form(_ dates: OnboardingDates) -> some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text(strings.text(.onboardingCreate))
-                .font(.largeTitle.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-            Text(strings.text(.onboardingCreateDetail))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 5) {
+                Label(strings.catalog("onboarding.step.create"), systemImage: "list.bullet")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.accent)
+                Text(strings.text(.onboardingCreate))
+                    .font(.largeTitle.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Text(strings.text(.onboardingCreateDetail))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             VStack(alignment: .leading, spacing: 14) {
                 formSection(strings.catalog("onboarding.group.household")) {
@@ -219,14 +268,18 @@ struct OnboardingScreen: View {
                     ForEach(Array(members.dropFirst().enumerated()), id: \.element.id) { offset, member in
                         additionalMember(member.id, at: offset + 1)
                     }
-                    Button {
-                        let member = Member()
-                        members.append(member)
-                        focus = .member(member.id)
+                    LabeledContent {
+                        Button {
+                            let member = Member()
+                            members.append(member)
+                            focus = .member(member.id)
+                        } label: {
+                            Label(strings.text(.onboardingAddMember), systemImage: "plus")
+                        }
+                        .accessibilityIdentifier("onboarding-add-member")
                     } label: {
-                        Label(strings.text(.onboardingAddMember), systemImage: "plus")
+                        EmptyView()
                     }
-                    .accessibilityIdentifier("onboarding-add-member")
                 }
                 formSection(strings.catalog("onboarding.group.ledger")) {
                     LabeledContent(strings.text(.onboardingCurrency)) {
@@ -247,22 +300,6 @@ struct OnboardingScreen: View {
             .allowsHitTesting(!busy)
 
             inlineIssue(at: nil)
-            HStack {
-                Button(strings.text(.onboardingBack)) {
-                    clearIssue()
-                    step = .welcome
-                }
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("onboarding-back")
-                Spacer()
-                if busy { ProgressView().controlSize(.small).accessibilityLabel(strings.text(.onboardingCreating)) }
-                Button(strings.text(.onboardingCreate), action: create)
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("onboarding-submit")
-                    .disabled(dates.isFuture)
-            }
-            .controlSize(.large)
-            .disabled(busy)
         }
         .onSubmit(create)
         .task {
@@ -274,6 +311,31 @@ struct OnboardingScreen: View {
 #if DEBUG
         .task { await QAWindowCapture.captureIfRequested(suffix: "create") }
 #endif
+    }
+
+    private func formActions(_ dates: OnboardingDates) -> some View {
+        HStack {
+            Button(strings.text(.onboardingBack)) {
+                clearIssue()
+                step = .welcome
+            }
+            .keyboardShortcut(.cancelAction)
+            .accessibilityIdentifier("onboarding-back")
+            Spacer()
+            if busy { ProgressView().controlSize(.small).accessibilityLabel(strings.text(.onboardingCreating)) }
+            Button(strings.text(.onboardingCreate), action: create)
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("onboarding-submit")
+                .disabled(dates.isFuture)
+        }
+        .controlSize(.large)
+        .disabled(busy)
+        .frame(maxWidth: 535)
+        .padding(.horizontal, 28)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .background(palette.pageSurface)
+        .overlay(alignment: .top) { Divider() }
     }
 
     private func formSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -290,7 +352,9 @@ struct OnboardingScreen: View {
 
     private func nameInput(_ title: String, text: Binding<String>, field: Field, identifier: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            TextField("", text: text)
+            TextField(title, text: text, prompt: Text(strings.catalog(
+                field == .household ? "onboarding.placeholder.household" : "onboarding.placeholder.member")))
+                .labelsHidden()
                 .accessibilityLabel(title)
                 .accessibilityIdentifier(identifier)
                 .textFieldStyle(.roundedBorder)
@@ -315,8 +379,10 @@ struct OnboardingScreen: View {
                     clearIssue(at: .member(memberID))
                     members.removeAll { $0.id == memberID }
                 } label: {
-                    Image(systemName: "minus.circle")
+                    Image(systemName: "xmark.circle")
+                        .foregroundStyle(.secondary)
                 }
+                .buttonStyle(.borderless)
                 .accessibilityLabel(strings.text(.onboardingRemoveMember, title))
                 .accessibilityIdentifier("onboarding-remove-member-\(index)")
             }
@@ -356,9 +422,7 @@ struct OnboardingScreen: View {
             .focused($focus, equals: .history)
         }
         if dates.isFuture {
-            Text(strings.text(.onboardingHistoryFuture, strings.civilDate(dates.startDay)))
-                .foregroundStyle(.red)
-                .fixedSize(horizontal: false, vertical: true)
+            InlineErrorBanner(message: strings.text(.onboardingHistoryFuture, strings.civilDate(dates.startDay)))
                 .accessibilityIdentifier("onboarding-history-future")
         }
         if selectedDay != nil {

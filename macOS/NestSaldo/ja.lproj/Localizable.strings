@@ -600,6 +600,9 @@
 "catalog.preferences.time.24h" = "24時間制";
 "catalog.preferences.timeFormat" = "時刻の表示形式";
 "catalog.preferences.timezone" = "帳簿のタイムゾーン";
+"catalog.preferences.group.languageCalendar" = "言語とカレンダー";
+"catalog.preferences.group.numberFormat" = "数値の形式";
+"catalog.preferences.group.marketSources" = "市場データの取得元";
 "catalog.preferences.ttl.12h" = "12 時間";
 "catalog.preferences.ttl.1h" = "1 時間";
 "catalog.preferences.ttl.24h" = "24 時間";
@@ -960,6 +963,7 @@
 "catalog.account.edit.owners" = "所有者";
 "catalog.account.edit.customShares" = "所有割合を指定";
 "catalog.account.edit.shareFor" = "%1$@ の所有割合";
+"catalog.account.edit.shareTotal" = "所有割合の合計";
 "catalog.account.edit.options" = "詳細オプション";
 "catalog.account.edit.include" = "純資産に含める";
 "catalog.account.edit.note" = "メモ";
@@ -1904,6 +1908,12 @@
 
 "onboarding.group.members" = "メンバー";
 "onboarding.group.ledger" = "帳簿設定";
+"onboarding.feature.private" = "台帳はこの Mac に保存";
+"onboarding.feature.multiCurrency" = "複数の通貨で口座を管理";
+"onboarding.feature.exact" = "取引金額を正確に記録";
+"onboarding.step.create" = "台帳の設定";
+"onboarding.placeholder.household" = "例：家計簿";
+"onboarding.placeholder.member" = "例：佐藤";
 "onboarding.group.household" = "世帯";
 
 "catalog.charts.noValues" = "表示できる値がありません";
@@ -2100,6 +2110,10 @@
 "catalog.tasks.review.resumeOn" = "再開日";
 "catalog.tasks.review.rolling" = "期間内の一致回数";
 "catalog.tasks.review.rules" = "ルール";
+"catalog.tasks.review.rule.group.basics" = "基本情報";
+"catalog.tasks.review.rule.group.scope" = "対象範囲";
+"catalog.tasks.review.rule.group.condition" = "発動条件";
+"catalog.tasks.review.triggeredCount" = "発動したルール · %@";
 "catalog.tasks.review.saveRule" = "ルールを保存";
 "catalog.tasks.review.search" = "投資を検索する";
 "catalog.tasks.review.selectDay" = "判定日";

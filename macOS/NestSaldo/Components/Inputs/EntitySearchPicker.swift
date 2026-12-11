@@ -28,6 +28,7 @@ struct EntitySearchPicker: View {
     private let selection: Selection
 
     @Environment(\.fillsFormControlColumn) private var fillsColumn
+    @Environment(\.themePalette) private var palette
     @State private var localPresentation = false
     @State private var query = ""
     @State private var highlightedID: String?
@@ -272,8 +273,13 @@ struct EntitySearchPicker: View {
             .accessibilityLabel(resultsLabel ?? title)
             .accessibilityIdentifier(accessibilityID + "-list")
         }
-        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 5))
-        .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.quaternary).allowsHitTesting(false) }
+        .background(palette.panelSurface, in: .rect(cornerRadius: 6))
+        .overlay {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(palette.panelBorder, lineWidth: palette.increasedContrast ? 1 : 0.5)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 
     private func resultButton(_ option: EntitySearchOption) -> some View {
@@ -306,7 +312,7 @@ struct EntitySearchPicker: View {
         HStack {
             if multiple {
                 Image(systemName: selected ? "checkmark.square.fill" : "square")
-                    .foregroundStyle(selected ? Color.accentColor : .secondary)
+                    .foregroundStyle(selected ? palette.accent : .secondary)
                     .accessibilityHidden(true)
             }
             badge(for: option, size: 24)
@@ -324,12 +330,13 @@ struct EntitySearchPicker: View {
             }
             Spacer()
             if selected && !multiple {
-                Image(systemName: "checkmark").accessibilityHidden(true)
+                Image(systemName: "checkmark").foregroundStyle(palette.accent).accessibilityHidden(true)
             }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .interactiveRow(cornerRadius: 4, enabled: option.disabledReason == nil)
         .themedSelection(highlighted, cornerRadius: 4)
         .contentShape(Rectangle())
     }

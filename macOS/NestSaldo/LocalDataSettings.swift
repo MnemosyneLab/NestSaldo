@@ -115,9 +115,8 @@ struct SettingsLocalDataView: View {
 
     @ViewBuilder private var lastBackup: some View {
         if loadingFailed {
-            HStack {
-                Text(strings.localData("statusError"))
-                Button(strings.text(.retry)) { Task { await loadStatus() } }
+            InlineErrorBanner(message: strings.localData("statusError"), retryTitle: strings.text(.retry)) {
+                Task { await loadStatus() }
             }
         } else if let last = state?.last {
             VStack(alignment: .leading, spacing: 3) {
@@ -125,9 +124,14 @@ struct SettingsLocalDataView: View {
                 if last.available, let name = last.backupFileName {
                     Text(verbatim: name).textSelection(.enabled)
                     let date = last.createdAt.map(strings.backupDate) ?? "—"
-                    let verification = strings.localData(last.verificationResult == "ok" ? "verified" : "unverified")
-                    Text(date + " · " + verification)
-                        .font(.caption).foregroundStyle(.secondary)
+                    let verified = last.verificationResult == "ok"
+                    HStack(spacing: 8) {
+                        Text(date).foregroundStyle(.secondary)
+                        StatusBadge(label: strings.localData(verified ? "verified" : "unverified"),
+                                    symbol: verified ? "checkmark.shield" : "exclamationmark.shield",
+                                    tone: verified ? .success : .warning)
+                    }
+                    .font(.caption)
                 } else {
                     Text(strings.localData("none")).foregroundStyle(.secondary)
                 }
@@ -151,6 +155,7 @@ struct SettingsLocalDataView: View {
             guard panel.runModal() == .OK, let url = panel.url else { return }
             createBackup(url, replace: false)
         }
+        .buttonStyle(.borderedProminent)
         .accessibilityIdentifier("settings-data-backup")
     }
 
@@ -320,9 +325,8 @@ struct RestoreReview: View {
                             Toggle(strings.localData("chrome"), isOn: $chrome)
                             Toggle(strings.localData("format"), isOn: $format)
                         }
-                        Text(firstRun ? strings.text(.onboardingRestoreConsequence) : strings.localData("consequence"))
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        SemanticBanner(message: firstRun ? strings.text(.onboardingRestoreConsequence) : strings.localData("consequence"),
+                                       tone: firstRun ? .warning : .loss, symbol: "exclamationmark.triangle")
                         Toggle(firstRun ? strings.text(.onboardingRestoreAck) : strings.localData("ack"), isOn: $acknowledged)
                             .accessibilityIdentifier("settings-restore-ack")
                         LabeledContent(strings.localData("type")) {

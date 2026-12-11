@@ -294,6 +294,7 @@ struct LedgerDateTimeField: View {
         @State var draft: Draft
         let close: () -> Void
         @State var dialOpen = false
+        @Environment(\.themePalette) private var palette
 
         private var result: (instant: Date?, error: String?) {
             switch dates.resolve(day: draft.day, time: draft.time, preserving: draft.original,
@@ -345,8 +346,9 @@ struct LedgerDateTimeField: View {
                                      onSecondEdit: { draft.editedSecond = true },
                                      embeddedDialOpen: $dialOpen)
                 if let error = result.error {
-                    Text(error)
+                    Label(error, systemImage: "exclamationmark.circle")
                         .font(.caption)
+                        .foregroundStyle(palette.textTone(.loss))
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier(accessibilityID + "-error")
                 }

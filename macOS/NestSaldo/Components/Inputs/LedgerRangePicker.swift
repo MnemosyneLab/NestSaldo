@@ -151,9 +151,9 @@ private struct LedgerDateRangeEditor: View {
                 if let selectedRange { summary(selectedRange) }
             }
             if let issue {
-                Text(issueMessage(issue))
+                Label(issueMessage(issue), systemImage: "exclamationmark.circle")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.textTone(.loss))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier(accessibilityID + "-error")
             } else if let rangeHint {

@@ -644,12 +644,15 @@ struct AppSidebar: View {
                 } label: {
                     Label {
                         HStack(spacing: 6) {
-                            Text(title).foregroundStyle(selected ? palette.accent : Color.primary)
+                            Text(title)
+                                .lineLimit(1)
+                                .foregroundStyle(selected ? palette.accent : Color.primary)
                             if count > 0 {
                                 Spacer(minLength: 2)
                                 Text(count > 99 ? "99+" : strings.count(count))
                                     .font(.caption2.weight(.semibold).monospacedDigit())
                                     .foregroundStyle(palette.accent)
+                                    .fixedSize()
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 1.5)
                                     .background(palette.accentPillBackground, in: .capsule)
@@ -662,13 +665,17 @@ struct AppSidebar: View {
                                 if count > 0 {
                                     Text(count > 99 ? "99+" : strings.count(count))
                                         .font(.caption2.monospacedDigit().weight(.semibold))
-                                        .foregroundStyle(.primary)
+                                        .foregroundStyle(palette.primaryText)
                                         .padding(.horizontal, 3)
-                                        .background(.regularMaterial, in: .capsule)
+                                        .background(palette.primaryFill, in: .capsule)
                                         .fixedSize()
                                         .offset(x: 12, y: -6)
                                         .opacity(badgeOpacity)
                                         .accessibilityHidden(true)
+                                }
+                                if page == .maintenance {
+                                    SidebarMaintenanceIndicator(operations: router.maintenanceOperations)
+                                        .offset(x: 5, y: -3)
                                 }
                             }
                     }
@@ -719,8 +726,10 @@ struct AppSidebar: View {
             } label: {
                 Image(systemName: appearance.symbol)
                     .frame(width: 26, height: 28)
+                    .interactiveRow(cornerRadius: 14)
+                    .contentShape(.capsule)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.plain)
             .help(strings.text(appearance.menuKey))
             .accessibilityLabel(strings.text(.appearanceToggle))
             .accessibilityValue(strings.text(appearance.menuKey))
@@ -730,6 +739,25 @@ struct AppSidebar: View {
         .padding(.horizontal, collapsed ? 0 : 14)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
+        .overlay(alignment: .top) {
+            Rectangle().fill(palette.panelBorder).frame(height: palette.increasedContrast ? 1 : 0.5)
+                .padding(.horizontal, collapsed ? 10 : 14)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+private struct SidebarMaintenanceIndicator: View {
+    @ObservedObject var operations: MaintenanceOperations
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        if operations.health.report?.healthy == false {
+            Circle()
+                .fill(palette.textTone(.warning))
+                .frame(width: 6, height: 6)
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -806,17 +834,17 @@ private struct SidebarLabelStyle: LabelStyle {
     let opacity: Double
 
     func makeBody(configuration: Configuration) -> some View {
-        // The icon column has the same origin in both modes. Keep the title
-        // from affecting the row's size as the sidebar reveals it.
-        configuration.icon.frame(width: 18)
-            .overlay(alignment: .leading) {
+        // Keep the icon in a fixed column and allow long titles to truncate
+        // before the badge so the expanded label stays inside the sidebar.
+        HStack(spacing: 8) {
+            configuration.icon.frame(width: 18)
+            if opacity > 0 {
                 configuration.title
                     .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .offset(x: 26)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .opacity(opacity)
-                    .accessibilityHidden(opacity == 0)
             }
+        }
     }
 }
 

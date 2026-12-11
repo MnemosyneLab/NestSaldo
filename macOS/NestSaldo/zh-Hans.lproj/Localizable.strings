@@ -600,6 +600,9 @@
 "catalog.preferences.time.24h" = "24 小时制";
 "catalog.preferences.timeFormat" = "时间格式";
 "catalog.preferences.timezone" = "账本时区";
+"catalog.preferences.group.languageCalendar" = "语言与日历";
+"catalog.preferences.group.numberFormat" = "数字格式";
+"catalog.preferences.group.marketSources" = "行情来源";
 "catalog.preferences.ttl.12h" = "12 小时";
 "catalog.preferences.ttl.1h" = "1 小时";
 "catalog.preferences.ttl.24h" = "24 小时";
@@ -960,6 +963,7 @@
 "catalog.account.edit.owners" = "持有人";
 "catalog.account.edit.customShares" = "设置持有比例";
 "catalog.account.edit.shareFor" = "%1$@ 的持有比例";
+"catalog.account.edit.shareTotal" = "持有比例合计";
 "catalog.account.edit.options" = "更多选项";
 "catalog.account.edit.include" = "计入净值";
 "catalog.account.edit.note" = "备注";
@@ -1907,6 +1911,12 @@
 
 "onboarding.group.members" = "成员";
 "onboarding.group.ledger" = "账本设置";
+"onboarding.feature.private" = "账本保存在这台 Mac 上";
+"onboarding.feature.multiCurrency" = "管理多种币种的账户";
+"onboarding.feature.exact" = "精确记录每笔交易";
+"onboarding.step.create" = "账本设置";
+"onboarding.placeholder.household" = "例如：家庭账本";
+"onboarding.placeholder.member" = "例如：小林";
 "onboarding.group.household" = "家庭";
 
 "catalog.charts.noValues" = "暂无可绘制的数值";
@@ -2103,6 +2113,10 @@
 "catalog.tasks.review.resumeOn" = "恢复日期";
 "catalog.tasks.review.rolling" = "一段时间内命中";
 "catalog.tasks.review.rules" = "规则";
+"catalog.tasks.review.rule.group.basics" = "基本信息";
+"catalog.tasks.review.rule.group.scope" = "适用范围";
+"catalog.tasks.review.rule.group.condition" = "触发条件";
+"catalog.tasks.review.triggeredCount" = "触发规则 · %@";
 "catalog.tasks.review.saveRule" = "保存规则";
 "catalog.tasks.review.search" = "搜索标的";
 "catalog.tasks.review.selectDay" = "评估日期";
