@@ -114,6 +114,9 @@ final class DirectoryUITests: XCTestCase {
         replace(field, with: name + " revised")
         chooseIcon(icon, in: app)
         app.buttons["directory-save"].click()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["directory-detail-edit"].waitForExistence(timeout: 8))
+        closeDetail(in: app)
         select(name + " revised", in: app)
     }
 

@@ -116,7 +116,10 @@ final class OnboardingUITests: XCTestCase {
         member.click()
         app.typeKey(.tab, modifierFlags: [.shift])
         app.typeKey("a", modifierFlags: [.command])
-        app.typeText("  Synthetic Onboarding QA  ")
+        app.typeText("  Synthetic Onboarding QA ")
+        // Insert the second space without triggering macOS's double-space substitution.
+        app.typeKey(.leftArrow, modifierFlags: [])
+        app.typeKey(.space, modifierFlags: [])
         XCTAssertEqual(household.value as? String, "  Synthetic Onboarding QA  ")
         app.typeKey(.tab, modifierFlags: [])
         app.typeKey("a", modifierFlags: [.command])
