@@ -337,24 +337,32 @@ struct LedgerScreen: View {
     private func activityTable(_ activities: [LedgerActivity], width: CGFloat, compact: Bool) -> some View {
         let names = LedgerActivityNames(options)
         let days = LedgerActivity.days(activities)
-        return DataTableCard(clipsContent: false) {
-            VStack(alignment: .leading, spacing: 0) {
-                if !compact {
-                    activityColumns.frame(width: max(0, width - activityScrollerInset))
-                        .background(DataTableStyle.headerBackground(scheme: scheme))
-                    Rectangle()
-                        .fill(DataTableStyle.headerDivider(scheme: scheme, increasedContrast: palette.increasedContrast))
-                        .frame(height: palette.increasedContrast ? 1 : 0.5)
-                        .accessibilityHidden(true)
-                }
-                ScrollViewReader { reader in
-                    activityRows(days, names: names, width: width, compact: compact)
-                        .onAppear { restoreActivityPosition(reader, to: navigation.anchor(for: filter)) }
-                        .onChange(of: navigation.scrollRequest) { _, request in
-                            restoreActivityPosition(reader, to: request.anchor ?? activities.first?.id)
-                        }
-                }
+        let shape = RoundedRectangle(cornerRadius: DataTableStyle.cornerRadius, style: .continuous)
+        return VStack(alignment: .leading, spacing: 0) {
+            if !compact {
+                activityColumns.frame(width: max(0, width - activityScrollerInset))
+                    .background(DataTableStyle.headerBackground(scheme: scheme))
+                    .overlay(alignment: .bottom) {
+                        DataTableStyle.headerDivider(scheme: scheme, increasedContrast: palette.increasedContrast)
+                            .frame(height: palette.increasedContrast ? 1 : 0.5)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
             }
+            ScrollViewReader { reader in
+                activityRows(days, names: names, width: width, compact: compact)
+                    .onAppear { restoreActivityPosition(reader, to: navigation.anchor(for: filter)) }
+                    .onChange(of: navigation.scrollRequest) { _, request in
+                        restoreActivityPosition(reader, to: request.anchor ?? activities.first?.id)
+                    }
+            }
+        }
+        .background(palette.panelSurface, in: shape)
+        .overlay {
+            shape.strokeBorder(DataTableStyle.borderColor(scheme: scheme, increasedContrast: palette.increasedContrast),
+                               lineWidth: palette.increasedContrast ? 1 : 0.75)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
     }
 
@@ -368,20 +376,12 @@ struct LedgerScreen: View {
     private func activityRows(_ days: [(date: String, activities: [LedgerActivity])], names: LedgerActivityNames, width: CGFloat, compact: Bool) -> some View {
         let displayedFilter = filter
         return ScrollView(.vertical) {
-            LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
+            LazyVStack(spacing: 2, pinnedViews: .sectionHeaders) {
                 ForEach(days, id: \.date) { day in
                     Section {
                         ForEach(day.activities.enumerated(), id: \.element.id) { index, activity in
                             activityRow(activity, names: names, compact: compact)
-                                .background(index.isMultiple(of: 2) ? .clear :
-                                    DataTableStyle.zebraFill(scheme: scheme, increasedContrast: palette.increasedContrast))
-                                .overlay(alignment: .bottom) {
-                                    Rectangle()
-                                        .fill(DataTableStyle.rowDivider(scheme: scheme, increasedContrast: palette.increasedContrast))
-                                        .frame(height: 0.5)
-                                        .allowsHitTesting(false)
-                                        .accessibilityHidden(true)
-                                }
+                                .alternatingDataRow(index, showsDivider: index < day.activities.count - 1)
                                 .id(activity.id)
                         }
                     } header: {
@@ -405,6 +405,8 @@ struct LedgerScreen: View {
                         }
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("ledger-day-" + day.date)
+                    } footer: {
+                        Color.clear.frame(height: 8).accessibilityHidden(true)
                     }
                 }
             }
@@ -414,7 +416,6 @@ struct LedgerScreen: View {
             // The pane sets the width so the header cannot widen the scroll view.
             .onGeometryChange(for: CGFloat.self) { max(0, width - $0.size.width) } action: { activityScrollerInset = $0 }
         }
-        .scrollEdgeEffectStyle(.hard, for: .top)
         // Save an anchor for return navigation without a live row-ID binding.
         // That binding lets the pinned stack reanchor on unrelated view updates.
         .onScrollTargetVisibilityChange(idType: String.self) { ids in
@@ -496,10 +497,9 @@ struct LedgerScreen: View {
                         .accessibilityHidden(true)
                 }
             }
-            .contentShape(Rectangle())
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .contentShape(Rectangle())
         .focused($focusedActivity, equals: activity.id)
         .accessibilityLabel(label)
         .accessibilityIdentifier("ledger-row-" + activity.id)
