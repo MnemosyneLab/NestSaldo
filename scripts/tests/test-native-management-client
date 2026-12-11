@@ -44,7 +44,7 @@ case "$kind" in
         cases=(maintenance-manual reopen maintenance-blocked maintenance-snapshot) ;;
     wealth-history)
         source=WealthHistoryBridgeChecks
-        clients=("$app/WealthHistoryClient.swift" "$app/MaintenanceClient.swift")
+        clients=("$app/WealthHistoryClient.swift" "$app/MaintenanceClient.swift" "$app/AccountClient.swift" "$app/DirectoryClient.swift")
         scenarios=(complete partial accounts-empty wealth-boundary maintenance-snapshot)
         cases=("${scenarios[@]}") ;;
     asset-changes)

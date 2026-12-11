@@ -411,17 +411,17 @@ struct AssetChangesScreen: View {
                 }
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: 10) {
-                        metric(strings.asset("beginning"), change.beginningValue, subtitle: basis, id: "beginning")
-                        metric(strings.asset("ending"), change.endingValue, subtitle: strings.civilDate(ending), id: "ending")
-                        metric(strings.asset("change"), change.change, showsChange: true, prominent: true, id: "change") {
+                        metric(strings.asset("beginning"), report.displayedBeginningValue, subtitle: basis, id: "beginning")
+                        metric(strings.asset("ending"), report.displayedEndingValue, subtitle: strings.civilDate(ending), id: "ending")
+                        metric(strings.asset("change"), report.displayedChange, showsChange: true, prominent: true, id: "change") {
                             changeRateSubtitle(change)
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     VStack(alignment: .leading, spacing: 9) {
-                        compactMetric(strings.asset("beginning"), change.beginningValue, subtitle: basis, id: "beginning")
-                        compactMetric(strings.asset("ending"), change.endingValue, subtitle: strings.civilDate(ending), id: "ending")
-                        compactMetric(strings.asset("change"), change.change, showsChange: true, id: "change") {
+                        compactMetric(strings.asset("beginning"), report.displayedBeginningValue, subtitle: basis, id: "beginning")
+                        compactMetric(strings.asset("ending"), report.displayedEndingValue, subtitle: strings.civilDate(ending), id: "ending")
+                        compactMetric(strings.asset("change"), report.displayedChange, showsChange: true, id: "change") {
                             changeRateSubtitle(change)
                         }
                     }
@@ -611,7 +611,7 @@ struct AssetChangesScreen: View {
                 } else {
                     contributionRows(groups, rows: rows, query: query)
                 }
-                if let attributed = report.attributedTotal {
+                if report.status == "ok", let attributed = report.attributedTotal {
                     Divider().opacity(0.6)
                     driverTotal(strings.asset("attributedTotal"), amount: attributed, id: "asset-changes-attributed-total")
                 }

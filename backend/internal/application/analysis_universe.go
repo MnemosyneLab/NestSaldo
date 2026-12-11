@@ -100,6 +100,7 @@ func resolveAnalysisUniverse(input AnalysisInputs, query domain.AnalysisQuery) (
 		}
 	}
 	components := make(domain.Components, 0, len(componentsByKey))
+	var observedZeroCash domain.Components
 	_, _, days, err := analysisDateRange(query.From, query.To)
 	if err != nil {
 		return analysisUniverse{}, err
@@ -118,6 +119,14 @@ func resolveAnalysisUniverse(input AnalysisInputs, query domain.AnalysisQuery) (
 				}
 			}
 			if knownCloses == len(input.Snapshots) && !componentHasActivityInRange(component, input.Activities, query.From, query.To) {
+				// Keep direct zero observations for a selected balance account's
+				// return, without adding empty currencies to other queries.
+				accountSelected := query.Scope.Kind == domain.ScopeAccount || query.Filters.AccountID != nil
+				account := accounts[component.AccountID]
+				if accountSelected && query.IncludeCash && component.Cash && account.TrackingMode == domain.TrackingBalance &&
+					!account.IsLiability() && evidence.zeroCloses == len(input.Snapshots) {
+					observedZeroCash = append(observedZeroCash, component)
+				}
 				continue
 			}
 		}
@@ -160,6 +169,9 @@ func resolveAnalysisUniverse(input AnalysisInputs, query domain.AnalysisQuery) (
 		Universe:            domain.AnalysisUniverse{Accounts: accountsIn, Instruments: instrumentsIn, Currencies: currenciesIn, AssetClasses: assetClassesIn, Components: components},
 		InvestmentUniverse:  domain.InvestmentUniverse{Components: investmentComponents(components, query.IncludeCash, accounts)},
 		AnalysisDayTimezone: input.Origin.Timezone,
+	}
+	if len(context.InvestmentUniverse.Components) == 0 && len(observedZeroCash) == 1 {
+		context.InvestmentUniverse.Components = observedZeroCash
 	}
 	componentKeys := make(map[string]struct{}, len(components))
 	for _, component := range components {

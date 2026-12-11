@@ -562,12 +562,16 @@ totals.
 
 The last stored day in Partial has CNY 115 known net worth and two missing
 inputs. The Equity without a quote and EUR 20 without FX must retain their
-separate reasons. Zero balance has an actual zero. Check the net-worth line
-gap and the unchanged known liability series.
+separate reasons. The unchanged Zero balance row is hidden in Wealth History.
+Open it in Accounts to verify the recorded zero. Compare the earlier and
+later partial-fixture dates and check that Foreign cash has no earlier
+observation. Check the net-worth line gap and the uninterrupted liability
+series.
 
 Wealth Boundary places CNY cash additions either side of a midnight in
 Pacific/Kiritimati while both timestamps share the same UTC date. Its four
-closed-day totals are CNY 0, 12.3456, 12.3457 and 12.3457. The separate live
+closed-day totals are CNY 0, 12.3456, 12.3457 and 12.3457. Compare the first
+two closes to see the recorded zero on the opening cash row. The separate live
 total is CNY 17.3458. Check the closed-day comparison, comparison with Current,
 and narrow date selection on the same ledger.
 
@@ -657,6 +661,19 @@ Exercise a complete range, missing and true-zero values, and a mixed-currency
 scope. Follow a contribution to the filtered ledger and return to the same
 analysis. Treat materialized closed-day snapshots separately from source
 activity and quote facts when comparing the ledger before and after a read.
+
+On Partial, select its last two closed days in Asset Changes. The opening
+card shows CNY 112. The closing and net change cards use the existing empty
+amount style. The closing chart point and driver details retain their known
+amounts, with a CNY 115 closing subtotal. The waterfall has no reconciliation
+gap. On the balanced asset-change ledger, the complete flat day shows an
+actual CNY 0 change.
+
+On the same partial range, Return Analysis reports CNY 3 of supported
+return with one rated day out of two. The later day has a rate gap. On
+the balanced ledger's flat day, select the USD cash account in original
+currency and check USD 0 return with an unavailable rate. Select the funded
+USD brokerage with cash excluded and verify its USD 0 return and 0% rate.
 The previous porting notes and acceptance examples remain available in the
 [pre-consolidation documentation](https://github.com/MnemosyneLab/NestSaldo/tree/3f0d0d565916ed628dcf6a08222213cf440256f85cbf2a4c30b8192fb887c06a/docs/native).
 
