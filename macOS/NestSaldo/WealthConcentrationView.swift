@@ -129,6 +129,7 @@ struct WealthConcentrationView: View {
                 ForEach(layout.tiles) { tile in
                     if let row = entries[tile.id] {
                         rectangle(tile, row: row, classKey: classes[tile.id] ?? "")
+                            .transition(.opacity)
                     }
                 }
                 Color.clear.contentShape(Rectangle())
@@ -149,6 +150,7 @@ struct WealthConcentrationView: View {
                         }
                     })
             }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: rows.map(\.id))
             .chartHoverCard(hover)
         }
         .frame(height: 250)
