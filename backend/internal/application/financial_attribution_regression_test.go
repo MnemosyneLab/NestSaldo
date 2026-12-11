@@ -471,3 +471,59 @@ func TestFinancialAttributionPrecisionRejectsCancellingComponentCorruption(t *te
 		t.Fatal("component corruption called precision", status, reasons, link, err)
 	}
 }
+
+func TestFinancialAttributionCrossCurrencyTransferWithCarryCorrectionAndUndo(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, _, owner, now := overviewFixture(t)
+	from := overviewAccount(t, s, owner, "Synthetic CNY cash", "bank_account", "asset", "balance", "CNY", "100")
+	to := overviewAccount(t, s, owner, "Synthetic USD cash", "bank_account", "asset", "balance", "USD", "10")
+	if _, err := s.fixtureSetFXPreference(ctx, "CNY", "USD", "manual"); err != nil {
+		t.Fatal(err)
+	}
+	for _, quote := range []struct{ rate, at string }{{"6", "2026-05-01T01:00:00-07:00"}, {"7", "2026-07-15T13:30:00+08:00"}} {
+		if _, err := s.AppendManualFXQuote(ctx, "USD", "CNY", quote.rate, quote.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.CaptureSyntheticOrigin(ctx, "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.AddDate(0, 0, 1)
+	transfer := domain.CashTransferInput{HouseholdID: from.Account.HouseholdID, FromAccountID: from.Account.ID, ToAccountID: to.Account.ID, Sent: mustMoney(t, "70", "CNY"), Received: mustMoney(t, "10", "USD"), EffectiveAt: *now}
+	first, err := s.RecordChange(ctx, transfer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	*now = now.AddDate(0, 0, 1)
+	hold := attributionFor(t, s, "2026-08-01", "2026-08-02")
+	wantAttributionStatus(t, hold, "compatible", "")
+	wantOverviewAmount(t, hold.Content.Change.NetWorth.Value, "0")
+	wantOverviewAmount(t, hold.Content.Attribution.BeginningValue.Value, "170")
+	wantOverviewAmount(t, attributionDriver(hold.Content.Attribution, "external_flow"), "0")
+	old := attributionFor(t, s, "2026-08-01", "2026-08-02", to.Account.ID)
+	wantAttributionStatus(t, old, "compatible", "")
+	wantOverviewAmount(t, old.Content.Change.NetWorth.Value, "70")
+
+	transfer.Sent, transfer.Received = mustMoney(t, "35", "CNY"), mustMoney(t, "5", "USD")
+	fixed, err := s.FixChange(ctx, first.Activity.ID, transfer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	corrected := attributionFor(t, s, "2026-08-01", "2026-08-02", to.Account.ID)
+	wantAttributionStatus(t, corrected, "compatible", "")
+	wantOverviewAmount(t, corrected.Content.Change.NetWorth.Value, "35")
+	if _, err := s.UndoChange(ctx, fixed.Activity.ID); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.AddDate(0, 0, 2)
+	if _, err := s.AppendManualFXQuote(ctx, "USD", "CNY", "9", "2026-08-04T12:00:00Z"); err != nil {
+		t.Fatal(err)
+	}
+	undone := attributionFor(t, s, "2026-08-01", "2026-08-03", to.Account.ID)
+	wantAttributionStatus(t, undone, "compatible", "")
+	wantOverviewAmount(t, undone.Content.Change.NetWorth.Value, "0")
+	wantOverviewAmount(t, undone.Content.Attribution.BeginningValue.Value, "70")
+	wantOverviewAmount(t, undone.Content.Attribution.EndingValue.Value, "70")
+	assertAttributionPrecisionIdentity(t, undone)
+}
