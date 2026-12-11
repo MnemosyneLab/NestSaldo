@@ -53,7 +53,8 @@ const analysisActivityDependenciesSQL = correctionRoots + ` AND a.household_id =
   UNION
   SELECT original.id FROM dependencies d JOIN timeline t ON t.id = d.id JOIN timeline original ON original.id = t.reverses_activity_id
  )
- ` + analysisActivityColumns + ` AND id IN (SELECT id FROM dependencies)`
+ ` + analysisActivityColumns + ` AND id IN (SELECT id FROM dependencies)
+ AND (?5 OR nestsaldo_instant_key(effective_at) < ?2)`
 
 func (r *Repository) LoadAnalysisActivities(ctx context.Context, household domain.HouseholdID, from, through time.Time, existence []domain.AccountID) ([]domain.Activity, error) {
 	tx, err := r.database.SQL.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
@@ -80,11 +81,14 @@ func (r *Repository) LoadAnalysisActivities(ctx context.Context, household domai
 		if err != nil {
 			return nil, err
 		}
-		activities, err = readOrderedActivities(ctx, tx, analysisActivityDependenciesSQL,
-			[]any{household.String(), instantKey(from), instantKey(through), string(accounts)}, through)
+		dependencies, err := readOrderedActivities(ctx, tx, analysisActivityDependenciesSQL,
+			[]any{household.String(), instantKey(from), instantKey(through), string(accounts), len(existence) != 0}, through)
 		if err != nil {
 			return nil, err
 		}
+		// With an existing window read, every dependency precedes it. Each
+		// half is already sorted by instant and original correction tie key.
+		activities = append(dependencies, activities...)
 	}
 	if len(activities) > 0 {
 		const batchSize = 900
@@ -93,7 +97,15 @@ func (r *Repository) LoadAnalysisActivities(ctx context.Context, household domai
 				return nil, err
 			}
 		}
-		activities, err = replayActivitiesFromOrigin(ctx, tx, household, activities)
+		hasObservation := false
+		for _, activity := range activities {
+			hasObservation = hasObservation || activity.Kind == domain.ActivityValueUpdate
+		}
+		if hasObservation {
+			activities, err = replayActivitiesFromOrigin(ctx, tx, household, activities)
+		} else {
+			activities, err = domain.ReplayMoneyEffectsContext(ctx, activities, nil)
+		}
 		if err != nil {
 			return nil, err
 		}
