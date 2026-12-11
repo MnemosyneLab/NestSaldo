@@ -44,6 +44,11 @@ final class DirectoryNavigation: ObservableObject {
         selection[kind] = entry?.id
     }
 
+    func keepRestoredDetail(_ restored: DirectoryEntry, replacing archived: DirectoryEntry, kind: DirectoryKind) {
+        guard details[kind]?.matches(archived) == true else { return }
+        details[kind] = Detail(id: restored.id, archived: restored.archived)
+    }
+
     func validateDetail(kind: DirectoryKind, entries: [DirectoryEntry]) {
         guard let detail = details[kind], !entries.contains(where: detail.matches) else { return }
         details[kind] = nil
@@ -348,14 +353,24 @@ struct DirectoryScreen: View {
 
     private func changeArchive(_ entry: DirectoryEntry, paths: LedgerPaths) {
         guard !mutating else { return }
+        let kind = navigation.kind
         mutating = true
         notice = nil
         actionError = nil
         Task { @MainActor in
             defer { mutating = false }
             do {
-                _ = try await DirectoryClient.setArchived(paths: paths, kind: navigation.kind, id: entry.id, archived: !entry.archived)
-                updated(entry.archived ? "restoredNotice" : "archivedNotice", name: entry.name)
+                let saved = try await DirectoryClient.setArchived(paths: paths, kind: kind, id: entry.id, archived: !entry.archived)
+                let restoredPage = entry.archived && scope.kind == kind ? currentData?.replacingEntry(saved) : nil
+                if entry.archived {
+                    navigation.keepRestoredDetail(saved, replacing: entry, kind: kind)
+                }
+                updated(entry.archived ? "restoredNotice" : "archivedNotice", name: saved.name)
+                if let restoredPage {
+                    // Keep the detail on screen with the committed entry while the list reloads.
+                    let ticket = read.begin(scope.scope, revision: revision, retainingValue: false)
+                    read.finish(ticket, value: restoredPage)
+                }
             } catch {
                 actionError = error
             }
@@ -372,7 +387,8 @@ struct DirectoryScreen: View {
 
     private func load(paths: LedgerPaths, scope request: DirectoryQuery) async {
         guard !Task.isCancelled, scope == request else { return }
-        let ticket = read.begin(request.scope, revision: request.revision, retainingValue: false)
+        let hasCurrentValue = read.hasValue(for: request.scope, revision: request.revision)
+        let ticket = read.begin(request.scope, revision: request.revision, retainingValue: hasCurrentValue)
         do {
             let result = try await DirectoryClient.list(paths: paths, kind: request.kind, includeArchived: request.includeArchived)
             guard !Task.isCancelled, scope == request else { return }

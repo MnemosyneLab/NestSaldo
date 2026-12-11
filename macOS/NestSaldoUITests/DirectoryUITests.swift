@@ -129,6 +129,86 @@ final class DirectoryUITests: XCTestCase {
         confirmation.click()
     }
 
+    @MainActor private func detail(in app: XCUIApplication) -> XCUIElement {
+        let identifiers = ["directory-detail-pane", "directory-detail-overlay"]
+        return app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN %@", identifiers)).firstMatch
+    }
+
+    @MainActor private func archiveAction(_ state: String, in detail: XCUIElement) throws -> XCUIElement {
+        detail.buttons.matching(NSPredicate(format: "identifier == %@ AND label IN %@",
+                                           "directory-detail-archive-restore", try labels(state))).firstMatch
+    }
+
+    @MainActor private func archivedBadge(in detail: XCUIElement) throws -> XCUIElement {
+        detail.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", try labels("archived"))).firstMatch
+    }
+
+    @MainActor func testDirectoryRestoresMemberInCurrentDetail() throws {
+        let app = try openDirectory()
+        defer { app.terminate() }
+        let member = try caseName() + " restore member"
+
+        let add = app.buttons["directory-add"]
+        XCTAssertTrue(add.waitForExistence(timeout: 6))
+        add.click()
+        replace(app.textFields["directory-name"], with: member)
+        app.buttons["directory-save"].click()
+        select(member, in: app)
+        confirmArchive(in: app)
+        let showArchived = app.checkBoxes["directory-show-archived"]
+        XCTAssertTrue(showArchived.waitForExistence(timeout: 6))
+        XCTAssertTrue(row(member, in: app).waitForNonExistence(timeout: 6))
+        showArchived.click()
+        select(member, in: app)
+
+        let currentDetail = detail(in: app)
+        let name = currentDetail.staticTexts[member]
+        let badge = try archivedBadge(in: currentDetail)
+        let restore = try archiveAction("restore", in: currentDetail)
+        XCTAssertTrue(name.exists)
+        XCTAssertTrue(badge.exists)
+        XCTAssertTrue(restore.exists)
+        try capture(app, as: "directory-before-restore")
+        restore.click()
+
+        let archive = try archiveAction("archive", in: currentDetail)
+        XCTAssertTrue(archive.waitForExistence(timeout: 8), "The same detail must show Archive after restoring \(member)")
+        XCTAssertTrue(name.exists)
+        XCTAssertFalse(badge.exists)
+        XCTAssertFalse(restore.exists)
+        try capture(app, as: "directory-after-restore")
+        archive.click()
+        let confirm = app.buttons["directory-confirm-archive"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
+
+        if app.descendants(matching: .any)["directory-detail-overlay"].firstMatch.exists {
+            closeDetail(in: app)
+        }
+        XCTAssertTrue(showArchived.waitForExistence(timeout: 6))
+        showArchived.click()
+        select(member, in: app)
+        XCTAssertTrue(archive.waitForExistence(timeout: 6))
+        XCTAssertFalse(badge.exists)
+    }
+
+    @MainActor func testDirectoryReopensRestoredMember() throws {
+        let app = try openDirectory()
+        defer { app.terminate() }
+        let member = try caseName() + " restore member"
+        let showArchived = app.checkBoxes["directory-show-archived"]
+        XCTAssertTrue(showArchived.waitForExistence(timeout: 6))
+        let filterValue = showArchived.value
+        XCTAssertEqual((filterValue as? NSNumber)?.intValue ?? Int(filterValue as? String ?? ""), 0)
+        select(member, in: app)
+        let currentDetail = detail(in: app)
+        XCTAssertTrue(currentDetail.staticTexts[member].exists)
+        XCTAssertTrue(try archiveAction("archive", in: currentDetail).exists)
+        XCTAssertFalse(try archivedBadge(in: currentDetail).exists)
+        try capture(app, as: "directory-reopened-restored-member")
+    }
+
     @MainActor func testDirectoryEditsAndArchive() throws {
         let app = try openDirectory()
         defer { app.terminate() }
@@ -163,9 +243,11 @@ final class DirectoryUITests: XCTestCase {
         app.checkBoxes["directory-show-archived"].click()
         select(member, in: app)
         app.buttons["directory-detail-archive-restore"].click()
-        let restored = app.buttons["directory-detail-archive-restore"]
-        let matcher = NSPredicate(format: "exists == true AND label IN %@", try labels("archive"))
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: matcher, object: restored)], timeout: 6), .completed)
+        let restored = try archiveAction("archive", in: detail(in: app))
+        XCTAssertTrue(restored.waitForExistence(timeout: 8))
+        if app.descendants(matching: .any)["directory-detail-overlay"].firstMatch.exists {
+            closeDetail(in: app)
+        }
         app.checkBoxes["directory-show-archived"].click()
         select(member, in: app)
         let search = app.textFields["directory-search"]
