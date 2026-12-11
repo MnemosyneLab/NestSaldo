@@ -96,27 +96,27 @@ func TestNativeAssetChangesWaterfallUsesKnownPublishedAmounts(t *testing.T) {
 			{Bucket: domain.BucketFXImpact, Amount: money(34)}, {Bucket: domain.BucketFee, Amount: money(-1)},
 		},
 	}
-	total, gap, reconciled := assetWaterfallTotals(result)
+	total, gap, reconciled := assetWaterfallTotals(result, true)
 	if total == nil || total.CanonicalAmount() != "73" || gap == nil || gap.CanonicalAmount() != "-3" || reconciled {
 		t.Fatalf("mismatch must remain visible: total=%v gap=%v reconciled=%v", total, gap, reconciled)
 	}
 	result.Waterfall = append(result.Waterfall, AssetChangeRow{Bucket: domain.BucketResidual, Amount: money(-3)})
-	total, gap, reconciled = assetWaterfallTotals(result)
+	total, gap, reconciled = assetWaterfallTotals(result, true)
 	if total == nil || total.CanonicalAmount() != "70" || gap == nil || !gap.Amount().IsZero() || !reconciled {
 		t.Fatalf("explicit residual participates in reconciliation: total=%v gap=%v reconciled=%v", total, gap, reconciled)
 	}
 	result.Waterfall = append(result.Waterfall, AssetChangeRow{Bucket: domain.BucketIncome})
-	if _, _, reconciled := assetWaterfallTotals(result); reconciled {
+	if _, _, reconciled := assetWaterfallTotals(result, true); reconciled {
 		t.Fatal("an unknown component amount prevents reconciliation")
 	}
 	result.Summary.Change = money(0)
 	result.Waterfall = nil
-	total, gap, reconciled = assetWaterfallTotals(result)
+	total, gap, reconciled = assetWaterfallTotals(result, true)
 	if total == nil || !total.Amount().IsZero() || gap == nil || !gap.Amount().IsZero() || !reconciled {
 		t.Fatalf("zero period should be proven: total=%v gap=%v reconciled=%v", total, gap, reconciled)
 	}
 	result.Status = domain.CompletenessPartial
-	total, gap, reconciled = assetWaterfallTotals(result)
+	total, gap, reconciled = assetWaterfallTotals(result, true)
 	if total != nil || gap != nil || reconciled {
 		t.Fatalf("partial period must not infer zero: total=%v gap=%v reconciled=%v", total, gap, reconciled)
 	}

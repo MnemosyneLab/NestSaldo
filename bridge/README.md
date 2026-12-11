@@ -76,6 +76,23 @@ require a separate request. The recovery preview token is bound to the staged
 archive. A terminal recovery result requires closing the session and restarting
 before any further management or portfolio operation on that handle.
 
+### Closed valuation reports
+
+`nestsaldo_asset_changes_summary` includes a `summaryCoverage` object with
+`beginningValue`, `endingValue` and `change` fields. Each uses `ok` for a
+complete amount, `partial` for a known subtotal, and `unavailable` when the
+amount is absent. A partial change compares the components valued at both
+ends. Period status describes attribution coverage. The bridge omits
+`attributionGap` when either coverage or change is incomplete. A zero gap
+is meaningful when `waterfallReconciles` is true.
+
+Return Analysis reports a recorded zero amount with `nonpositive_capital`
+when the selected cash balance is known to be zero at both closes and has
+no capital flows. A day with a positive capital base and no return has a
+zero rate. When there is no supported return amount, the amount is absent
+and the cumulative trend has a gap. Periods can retain a linked rate on
+the eligible days when the existing rate-coverage threshold is met.
+
 ### Backup destination and platform support
 
 A new backup requires an unused filename. To replace an existing backup, the

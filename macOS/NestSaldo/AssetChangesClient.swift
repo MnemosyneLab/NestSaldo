@@ -127,6 +127,10 @@ struct AssetChangeSnapshot: Decodable, Sendable {
     let beginningValue, endingValue, change: Money?
 }
 
+struct AssetChangeSummaryCoverage: Decodable, Sendable {
+    let beginningValue, endingValue, change: String
+}
+
 struct AssetChangeDriver: Decodable, Identifiable, Sendable {
     let key, label, bucket: String
     let amount: Money?
@@ -148,11 +152,16 @@ struct AssetChangesSummary: Decodable, Sendable {
     let status: String
     let missingReason, valuationForced: String?
     let summary: AssetChangeSnapshot
+    let summaryCoverage: AssetChangeSummaryCoverage
     let waterfall: [AssetChangeDriver]?
     let groups: [AssetChangeGroup]?
     let residualIssueCount: Int
     let attributedTotal, attributionGap: Money?
     let waterfallReconciles: Bool
+
+    var displayedBeginningValue: Money? { summaryCoverage.beginningValue == "ok" ? summary.beginningValue : nil }
+    var displayedEndingValue: Money? { summaryCoverage.endingValue == "ok" ? summary.endingValue : nil }
+    var displayedChange: Money? { summaryCoverage.change == "ok" ? summary.change : nil }
 }
 
 struct AssetChangeDimension: Decodable, Identifiable, Sendable {

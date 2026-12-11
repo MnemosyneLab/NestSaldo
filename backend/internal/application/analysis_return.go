@@ -67,7 +67,7 @@ func finalizeAnalysisReturns(ctx context.Context, result *domain.PeriodAnalysisR
 	periodReturn := decimal.Zero
 	periodBeginning := decimal.Zero
 	hasPeriodBeginning := false
-	hasPeriodCurrency := false
+	hasPeriodAmount := false
 	for dayIndex := 0; dayIndex < totalDays; dayIndex++ {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -100,7 +100,7 @@ func finalizeAnalysisReturns(ctx context.Context, result *domain.PeriodAnalysisR
 			if componentDay.ReturnAmount != nil {
 				amount = amount.Add(componentDay.ReturnAmount.Amount())
 				hasKnownAmount = true
-				hasPeriodCurrency = true
+				hasPeriodAmount = true
 			}
 			knownBeginning := componentDay.BeginningValue.Currency() != ""
 			covered := componentDay.Status == domain.CompletenessOK && knownBeginning && componentDay.ReturnAmount != nil
@@ -115,7 +115,6 @@ func finalizeAnalysisReturns(ctx context.Context, result *domain.PeriodAnalysisR
 					periodBeginning = periodBeginning.Add(beginning)
 					hasPeriodBeginning = true
 				}
-				hasPeriodCurrency = true
 			}
 			for _, flow := range componentDay.DietzCapitalFlows {
 				capital.addFlow(flow, dayStart, dayEnd)
@@ -166,19 +165,19 @@ func finalizeAnalysisReturns(ctx context.Context, result *domain.PeriodAnalysisR
 		result.DailyReturns = append(result.DailyReturns, daily)
 	}
 
-	if hasPeriodCurrency {
+	if hasPeriodAmount {
 		returnMoney, moneyErr := newSigned(periodReturn, valuationCurrency)
 		if moneyErr != nil {
 			return moneyErr
 		}
 		result.ReturnAmount = &returnMoney
-		if hasPeriodBeginning {
-			beginningMoney, moneyErr := newSigned(periodBeginning, valuationCurrency)
-			if moneyErr != nil {
-				return moneyErr
-			}
-			result.InvestedCapital = &beginningMoney
+	}
+	if hasPeriodBeginning {
+		beginningMoney, moneyErr := newSigned(periodBeginning, valuationCurrency)
+		if moneyErr != nil {
+			return moneyErr
 		}
+		result.InvestedCapital = &beginningMoney
 	}
 	// An undefined rate (zero/negative capital) does not make known amounts
 	// incomplete. Keep rate coverage separate from data completeness.

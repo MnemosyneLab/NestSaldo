@@ -202,10 +202,24 @@ enum ReturnAnalysisBridgeChecks {
         usd.scopeId = identity.usdAccountId
         usd.valuation = "native"
         let emptyCash = try await ReturnAnalysisClient.day(paths, usd, date: identity.zeroDate)
-        try require(emptyCash.returnAmount == Money(amount: "0", currency: "USD") && emptyCash.returnRate == nil &&
+        let usdZero = Money(amount: "0", currency: "USD")
+        try require(emptyCash.returnAmount == usdZero && emptyCash.returnRate == nil && emptyCash.amountStatus == "complete" &&
+                    emptyCash.beginningInvestedValue == usdZero && emptyCash.endingInvestedValue == usdZero &&
                     emptyCash.rateMissingReason == "nonpositive_capital" && emptyCash.ratedDays == 0 &&
                     emptyCash.totalDays == 1 && emptyCash.issues?.isEmpty == true,
                     "zero invested capital should retain USD zero amount and an explicit unavailable rate")
+        let emptyCalendar = try await ReturnAnalysisClient.calendar(paths, usd, cursor: "", granularity: "month")
+        let emptyTrend = try await ReturnAnalysisClient.trend(paths, usd, display: "cumulative_amount")
+        try require(emptyCalendar.summary.returnAmount == usdZero && emptyCalendar.summary.returnRate == nil &&
+                    emptyCalendar.summary.amountWithoutRateDays == 1 && emptyCalendar.months?.first?.returnAmount == usdZero &&
+                    emptyTrend.points?.first?.value == usdZero && emptyTrend.points?.first?.rateMissingReason == "nonpositive_capital",
+                    "known USD zero disappeared from the monthly rollup or trend")
+        var funded = usd
+        funded.scopeId = identity.brokerageId
+        funded.includeCash = false
+        let fundedDay = try await ReturnAnalysisClient.day(paths, funded, date: identity.zeroDate)
+        try require(fundedDay.returnAmount == usdZero && fundedDay.returnRate == "0" && fundedDay.ratedDays == 1 &&
+                    fundedDay.rateMissingReason == nil, "funded USD exposure should have a real zero rate")
         var native = query
         native.valuation = "native"
         let fallback = try await ReturnAnalysisClient.calendar(paths, native, cursor: "")
@@ -224,15 +238,44 @@ enum ReturnAnalysisBridgeChecks {
         let calendar = try await ReturnAnalysisClient.calendar(paths, query, cursor: "")
         let value = calendar.summary
         try require(calendar.status == "partial" && value.amountStatus == "partial" &&
-                    value.returnAmount == cny("3") && value.returnRate == nil && value.endingInvestedValue == nil &&
-                    value.ratedDays == 0 && value.totalDays == 2 && value.missingValuationDays == 1,
-                    "missing price and FX should retain the known amount with no linked rate or complete endpoint")
+                    value.returnAmount == cny("3") && value.returnRate == "0.0170940170940171" &&
+                    value.endingInvestedValue == nil && value.estimatedEndingInvestedValue == cny("120") &&
+                    value.ratedDays == 1 && value.totalDays == 2 && value.missingValuationDays == 1 &&
+                    calendar.cells?.last?.rateMissingReason == "valuation_missing",
+                    "partial calendar should retain the supported day's linked rate and distinguish the incomplete close")
         let trend = try await ReturnAnalysisClient.trend(paths, query, display: "linked_rate")
         let final = trend.points?.last
-        try require(trend.rate == nil && trend.amount == cny("3") && trend.rateMissingReason == "valuation_missing" &&
-                    final?.valuationMissing == true && final?.date == query.to && final?.rate == nil,
-                    "missing valuation incorrectly filled the gap or lost its reason")
-        print("Missing price and FX: supported CNY 3, nil ending investment and linked rate, no rated days.")
+        try require(trend.rate == value.returnRate && trend.amount == cny("3") && trend.ratedDays == 1 &&
+                    final?.valuationMissing == true && final?.date == query.to && final?.rate == nil &&
+                    final?.rateMissingReason == "valuation_missing",
+                    "linked trend filled the missing valuation day or lost the supported day's rate")
+
+        guard let instrument = context.catalog.instruments.first(where: { $0.fullName == "Synthetic equity without a quote" }),
+              let account = context.catalog.accounts.first(where: { $0.name == "Foreign cash" }) else {
+            throw ReturnCheckFailure(description: "Partial seed is missing an unpriced position or foreign account.")
+        }
+        var unpriced = AssetChangesQuery(from: query.to, to: query.to)
+        unpriced.scopeKind = "instrument"
+        unpriced.scopeId = instrument.id
+        unpriced.valuation = "native"
+        var noFX = AssetChangesQuery(from: query.to, to: query.to)
+        noFX.scopeKind = "account"
+        noFX.scopeId = account.id
+        for scoped in [unpriced, noFX] {
+            let unavailable = try await ReturnAnalysisClient.day(paths, scoped, date: query.to)
+            let gap = try await ReturnAnalysisClient.trend(paths, scoped, display: "cumulative_amount")
+            try require(unavailable.returnAmount == nil && unavailable.returnRate == nil &&
+                        unavailable.rateMissingReason == "valuation_missing" && gap.amount == nil &&
+                        gap.points?.first?.value == nil,
+                        "an endpoint without any supported return must keep both amount and rate unavailable")
+        }
+        noFX.from = query.from
+        noFX.to = query.from
+        noFX.valuation = "native"
+        let absent = try await ReturnAnalysisClient.day(paths, noFX, date: query.from)
+        try require(absent.returnAmount == nil && absent.returnRate == nil && absent.rateMissingReason == "no_return_data",
+                    "account did not exist before that close and must not be inferred as a recorded zero")
+        print("Partial return: CNY 3 known, one of two days rated, missing price and FX keep scoped gaps, pre-creation remains unavailable.")
     }
 
     private static func midnight(_ paths: LedgerPaths, _ context: ReturnAnalysisContext) async throws {

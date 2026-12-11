@@ -99,7 +99,6 @@ enum WealthHistoryBridgeChecks {
         let graph = try await WealthHistoryClient.series(paths, .init(from: from, to: to))
         let price = day.rows?.first { $0.name == "Synthetic equity without a quote" }
         let fx = day.rows?.first { $0.name == "Foreign cash" && $0.left?.nativeAmount == "20" }
-        let zero = day.rows?.first { $0.name == "Zero balance" && $0.left?.baseAmount == "0" }
         try require(!day.left.complete && day.left.netWorth == nil &&
                     day.left.displayValuation.netWorth.knownSubtotal == Money(amount: "115", currency: "CNY") &&
                     day.leftSnapshot?.complete == false && day.leftSnapshot?.missingCount == 2,
@@ -107,14 +106,24 @@ enum WealthHistoryBridgeChecks {
         try require(price?.left?.quantity == "1" && price?.left?.price == nil &&
                     price?.left?.baseAmount == nil && price?.left?.missingDetails?.contains { $0.kind == "instrument_price" } == true &&
                     fx?.left?.currency == "EUR" && fx?.left?.baseAmount == nil &&
-                    fx?.left?.missingDetails?.contains { $0.kind == "fx_rate" } == true &&
-                    zero?.left?.complete == true,
+                    fx?.left?.missingDetails?.contains { $0.kind == "fx_rate" } == true,
                     "missing price/FX confused with exact zero or missing provenance targets")
+        let accounts = try await AccountClient.list(paths, filter: .init())
+        guard let zero = accounts.first(where: { $0.account.name == "Zero balance" }) else {
+            throw WealthCheckFailure(description: "Fixture is missing its recorded zero-balance account.")
+        }
+        let accountValue = try await AccountClient.detail(paths, id: zero.id).record.latestValue
+        let comparison = try await WealthHistoryClient.overview(paths, .init(date: to, compareTo: from))
+        let foreign = comparison.rows?.first { $0.name == "Foreign cash" && $0.left?.nativeAmount == "20" }
+        try require(accountValue?.amount == Money(amount: "0", currency: "CNY") &&
+                    day.rows?.contains { $0.accountId == zero.id } == false &&
+                    foreign?.left != nil && foreign?.right == nil,
+                    "unchanged zero should be hidden, with its actual record retained and no earlier value for a new account")
         let final = graph.points.last
         try require(final?.date == to && final?.available == true && final?.netWorth == nil &&
                     final?.connectNetWorth == false && final?.liabilities == "5" && final?.connectLiabilities == true,
                     "metric-specific gap incorrectly connected net worth or disconnected known liabilities")
-        print("Partial day: nil net worth and line gap, known CNY 115, distinct price/FX missing targets, real zero, uninterrupted liabilities.")
+        print("Partial day: nil net worth and line gap, known CNY 115, distinct price/FX missing targets, recorded zero hidden, uninterrupted liabilities.")
     }
 
     private static func empty(_ paths: LedgerPaths, _ context: WealthHistoryContext) async throws {
@@ -132,6 +141,11 @@ enum WealthHistoryBridgeChecks {
     private static func boundary(_ paths: LedgerPaths, _ context: WealthHistoryContext) async throws {
         let dates = try (0...3).map { try label(context, offset: $0) }
         let graph = try await WealthHistoryClient.series(paths, .init(from: dates[0], to: dates[3]))
+        let zeroComparison = try await WealthHistoryClient.overview(paths, .init(date: dates[0], compareTo: dates[1]))
+        let funded = zeroComparison.rows?.first { $0.name == "Synthetic boundary cash" && $0.kind == "balance" }
+        try require(funded?.left?.nativeAmount == "0" && funded?.left?.baseAmount == "0" && funded?.left?.complete == true &&
+                    funded?.right?.baseAmount == "12.3456",
+                    "a funded comparison must show the recorded opening zero")
         let comparison = try await WealthHistoryClient.overview(paths, .init(date: dates[1], compareTo: dates[2]))
         let live = try await WealthHistoryClient.overview(paths, .init(date: dates[3], compareTo: "current"))
         try require(context.timezone == "Pacific/Kiritimati" && graph.points.map(\.date) == dates &&

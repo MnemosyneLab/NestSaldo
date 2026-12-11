@@ -95,6 +95,8 @@ enum AssetChangesBridgeChecks {
         let result = try await AssetChangesClient.summary(paths, query)
         try require(result.available && result.status == "ok" && result.from == from && result.to == to &&
                     result.openingBasis == "closed_day" && result.openingDate == zeroDate &&
+                    result.summaryCoverage.beginningValue == "ok" && result.summaryCoverage.endingValue == "ok" &&
+                    result.summaryCoverage.change == "ok" &&
                     result.summary.beginningValue == cny("200") && result.summary.endingValue == cny("270") &&
                     result.summary.change == cny("70") && result.summary.changeRate == "0.35",
                     "Go did not return the expected closed boundaries and exact CNY 70 change")
@@ -114,7 +116,7 @@ enum AssetChangesBridgeChecks {
                     "origin day used an artificial prior close")
         let flat = try await AssetChangesClient.summary(paths, .init(from: zeroDate, to: zeroDate))
         try require(flat.available && flat.summary.beginningValue == cny("200") && flat.summary.endingValue == cny("200") &&
-                    flat.summary.change == cny("0") && flat.summary.changeRate == "0" &&
+                    flat.summaryCoverage.change == "ok" && flat.displayedChange == cny("0") && flat.summary.changeRate == "0" &&
                     flat.waterfall?.isEmpty != false && flat.attributedTotal == cny("0") &&
                     flat.attributionGap == cny("0") && flat.waterfallReconciles,
                     "observed no-change period was treated as missing or displayed nonzero drivers")
@@ -190,14 +192,19 @@ enum AssetChangesBridgeChecks {
         let pointValues = trend.points?.map {
             "\($0.period) \($0.status) exact \($0.value?.amount ?? "nil") known \($0.displayValuation?.knownSubtotal?.amount ?? "nil")"
         } ?? []
-        try require(summary.status == "partial" && summary.summary.endingValue == nil &&
-                    summary.summary.change == nil && summary.attributionGap == nil && !summary.waterfallReconciles,
-                    "missing instrument price and FX were treated as a reconciled exact change")
+        try require(summary.status == "partial" && summary.summaryCoverage.beginningValue == "ok" &&
+                    summary.summary.beginningValue == cny("112") && summary.summaryCoverage.endingValue == "partial" &&
+                    summary.summary.endingValue == cny("115") && summary.summaryCoverage.change == "partial" &&
+                    summary.summary.change == cny("3") && summary.summary.changeRate == nil &&
+                    summary.displayedBeginningValue == cny("112") && summary.displayedEndingValue == nil &&
+                    summary.displayedChange == nil &&
+                    summary.attributedTotal == cny("3") && summary.attributionGap == nil && !summary.waterfallReconciles,
+                    "missing instrument price and FX lost the known amounts or treated them as a reconciled exact change")
         let first = trend.points?.first
         try require((first?.value ?? first?.displayValuation?.amount) == cny("114") &&
                     final?.period == query.to && final?.value == nil &&
                     final?.displayValuation?.knownSubtotal == cny("115"),
                     "unexpected partial chart points: \(pointValues)")
-        print("Missing instrument price and FX: ending value and change unavailable, partial chart with CNY 115 known subtotal.")
+        print("Missing instrument price and FX: verified CNY 112 opening, CNY 115 closing subtotal and CNY 3 known change, no reconciliation.")
     }
 }
