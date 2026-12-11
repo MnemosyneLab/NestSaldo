@@ -105,23 +105,23 @@ struct OnboardingScreen: View {
 
     var body: some View {
         GeometryReader { geometry in
-            ScrollView {
-                Group {
-                    switch step {
-                    case .welcome: welcome
-                    case .create:
-                        TimelineView(.periodic(from: .now, by: 30)) { _ in form(dates(now: clock())) }
+            VStack(spacing: 0) {
+                ScrollView {
+                    Group {
+                        switch step {
+                        case .welcome: welcome
+                        case .create:
+                            TimelineView(.periodic(from: .now, by: 30)) { _ in form(dates(now: clock())) }
+                        }
                     }
+                    .frame(maxWidth: step == .create ? 535 : 472)
+                    .frame(minHeight: step == .welcome ? max(0, geometry.size.height - 56) : nil)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 28)
                 }
-                .frame(maxWidth: step == .create ? 535 : 472)
-                .frame(minHeight: step == .welcome ? max(0, geometry.size.height - 56) : nil)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 28)
-                .padding(.vertical, 28)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollEdgeEffectStyle(.hard, for: .top)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollEdgeEffectStyle(.hard, for: .top)
                 if step == .create {
                     TimelineView(.periodic(from: .now, by: 30)) { _ in
                         formActions(dates(now: clock()))
