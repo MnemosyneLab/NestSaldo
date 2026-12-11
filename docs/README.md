@@ -19,9 +19,9 @@
 - [C bridge contract](../bridge/README.md)
 - [Continuous integration](../.github/CI.md)
 
-## Prepare a release
+## Releases
 
+- [Download the NestSaldo 2.0.1 preview](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.0.1)
+- [NestSaldo 2.0.1 preview notes](release-notes.md)
 - [NestSaldo brand and repository cutover](brand-cutover.md)
-
-- [First native macOS release checklist](release.md)
-- [Draft first-release notes](release-notes.md)
+- [macOS release runbook](release.md)
