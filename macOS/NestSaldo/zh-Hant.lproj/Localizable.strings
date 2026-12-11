@@ -1911,12 +1911,12 @@
 
 "onboarding.group.members" = "成員";
 "onboarding.group.ledger" = "帳本設定";
-"onboarding.feature.private" = "帳本儲存在這部 Mac 上";
-"onboarding.feature.multiCurrency" = "管理多種貨幣的帳戶";
-"onboarding.feature.exact" = "精確記錄每筆交易";
-"onboarding.step.create" = "帳本設定";
-"onboarding.placeholder.household" = "例如：家庭帳本";
-"onboarding.placeholder.member" = "例如：小林";
+"onboardingFeaturePrivate" = "帳本儲存在這部 Mac 上";
+"onboardingFeatureMultiCurrency" = "管理多種貨幣的帳戶";
+"onboardingFeatureExact" = "精確記錄每筆交易";
+"onboardingSetup" = "帳本設定";
+"onboardingHouseholdExample" = "例如：家庭帳本";
+"onboardingMemberExample" = "例如：小林";
 "onboarding.group.household" = "家庭";
 
 "catalog.charts.noValues" = "尚無可繪製的數值";

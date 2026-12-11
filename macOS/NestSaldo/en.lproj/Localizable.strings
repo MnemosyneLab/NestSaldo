@@ -1911,12 +1911,12 @@
 
 "onboarding.group.members" = "Members";
 "onboarding.group.ledger" = "Ledger settings";
-"onboarding.feature.private" = "Your ledger stays on this Mac";
-"onboarding.feature.multiCurrency" = "Track accounts in multiple currencies";
-"onboarding.feature.exact" = "Keep exact transaction records";
-"onboarding.step.create" = "Ledger setup";
-"onboarding.placeholder.household" = "e.g. Household";
-"onboarding.placeholder.member" = "e.g. Alex";
+"onboardingFeaturePrivate" = "Your ledger stays on this Mac";
+"onboardingFeatureMultiCurrency" = "Track accounts in multiple currencies";
+"onboardingFeatureExact" = "Keep exact transaction records";
+"onboardingSetup" = "Ledger setup";
+"onboardingHouseholdExample" = "e.g. Household";
+"onboardingMemberExample" = "e.g. Alex";
 "onboarding.group.household" = "Household";
 
 "catalog.charts.noValues" = "No values to plot";

@@ -267,6 +267,8 @@ enum AppText: String, CaseIterable {
     case onboardingNameTooLong, onboardingInvalidDate, onboardingCreateError
     case onboardingRestoreConsequence, onboardingRestoreAck, onboardingInstallBackup
     case onboardingReopenTitle, onboardingReopen
+    case onboardingFeaturePrivate, onboardingFeatureMultiCurrency, onboardingFeatureExact
+    case onboardingSetup, onboardingHouseholdExample, onboardingMemberExample
     case preferencesError, preferencesErrorDetail, abiError, abiErrorDetail
     case overviewError, overviewErrorDetail, retry, netWorth
     case assets, liabilities, knownAmount, unavailable

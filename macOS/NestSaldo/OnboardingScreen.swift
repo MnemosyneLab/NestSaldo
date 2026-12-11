@@ -187,9 +187,9 @@ struct OnboardingScreen: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: 8) {
-                    welcomeFeature("private", symbol: "lock.shield")
-                    welcomeFeature("multiCurrency", symbol: "arrow.left.arrow.right")
-                    welcomeFeature("exact", symbol: "checkmark.seal")
+                    welcomeFeature(.onboardingFeaturePrivate, symbol: "lock.shield")
+                    welcomeFeature(.onboardingFeatureMultiCurrency, symbol: "arrow.left.arrow.right")
+                    welcomeFeature(.onboardingFeatureExact, symbol: "checkmark.seal")
                 }
                 .font(.callout)
                 .padding(.vertical, 4)
@@ -228,13 +228,13 @@ struct OnboardingScreen: View {
 #endif
     }
 
-    private func welcomeFeature(_ key: String, symbol: String) -> some View {
+    private func welcomeFeature(_ key: AppText, symbol: String) -> some View {
         HStack(spacing: 8) {
             Image(systemName: symbol)
                 .foregroundStyle(palette.accent)
                 .frame(width: 19)
                 .accessibilityHidden(true)
-            Text(strings.catalog("onboarding.feature." + key))
+            Text(strings.text(key))
                 .multilineTextAlignment(.leading)
         }
     }
@@ -242,7 +242,7 @@ struct OnboardingScreen: View {
     private func form(_ dates: OnboardingDates) -> some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 5) {
-                Label(strings.catalog("onboarding.step.create"), systemImage: "list.bullet")
+                Label(strings.text(.onboardingSetup), systemImage: "list.bullet")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(palette.accent)
                 Text(strings.text(.onboardingCreate))
@@ -352,8 +352,8 @@ struct OnboardingScreen: View {
 
     private func nameInput(_ title: String, text: Binding<String>, field: Field, identifier: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            TextField(title, text: text, prompt: Text(strings.catalog(
-                field == .household ? "onboarding.placeholder.household" : "onboarding.placeholder.member")))
+            TextField(title, text: text, prompt: Text(strings.text(
+                field == .household ? .onboardingHouseholdExample : .onboardingMemberExample)))
                 .labelsHidden()
                 .accessibilityLabel(title)
                 .accessibilityIdentifier(identifier)

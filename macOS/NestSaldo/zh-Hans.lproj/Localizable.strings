@@ -1911,12 +1911,12 @@
 
 "onboarding.group.members" = "成员";
 "onboarding.group.ledger" = "账本设置";
-"onboarding.feature.private" = "账本保存在这台 Mac 上";
-"onboarding.feature.multiCurrency" = "管理多种币种的账户";
-"onboarding.feature.exact" = "精确记录每笔交易";
-"onboarding.step.create" = "账本设置";
-"onboarding.placeholder.household" = "例如：家庭账本";
-"onboarding.placeholder.member" = "例如：小林";
+"onboardingFeaturePrivate" = "账本保存在这台 Mac 上";
+"onboardingFeatureMultiCurrency" = "管理多种币种的账户";
+"onboardingFeatureExact" = "精确记录每笔交易";
+"onboardingSetup" = "账本设置";
+"onboardingHouseholdExample" = "例如：家庭账本";
+"onboardingMemberExample" = "例如：小林";
 "onboarding.group.household" = "家庭";
 
 "catalog.charts.noValues" = "暂无可绘制的数值";
