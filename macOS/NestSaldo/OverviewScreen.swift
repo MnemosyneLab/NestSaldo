@@ -961,6 +961,7 @@ struct OverviewScreen: View {
                         VStack(spacing: 2) {
                             AlternatingRows(day.activities, interactive: true) { item in
                                 let presentation = LedgerActivityPresentation(activity: item, names: names, strings: strings)
+                                let time = timeStrings.accountTime(item.effectiveAt)
                                 Button {
                                     openLedger(item.id, item.effectiveLocalDate, overview.valuationTimezone)
                                 } label: {
@@ -990,7 +991,7 @@ struct OverviewScreen: View {
                                                 if let fee = presentation.listFee {
                                                     Text(fee).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                                 }
-                                                Text(timeStrings.accountTime(item.effectiveAt))
+                                                Text(time)
                                                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                             }
                                             .frame(maxWidth: 116, alignment: .trailing)
@@ -1001,7 +1002,8 @@ struct OverviewScreen: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel(presentation.sentence)
+                                .accessibilityLabel([presentation.sentence, presentation.reason ?? "", time]
+                                    .filter { !$0.isEmpty }.joined(separator: ", "))
                                 .accessibilityIdentifier("overview-recent-activity-" + item.id)
                             }
                         }
