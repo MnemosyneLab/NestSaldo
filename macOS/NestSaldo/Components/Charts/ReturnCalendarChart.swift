@@ -146,7 +146,7 @@ struct ReturnCalendarGrid: View {
         .onChange(of: period) { hover = nil }
     }
 
-    static func monthLabel(_ id: String, strings: AppLocalization, includeYear: Bool = true) -> String {
+    nonisolated static func monthLabel(_ id: String, strings: AppLocalization, includeYear: Bool = true) -> String {
         guard let date = ChartCivilDay.date(id + "-01") else { return id }
         var style = Date.FormatStyle().month(.wide).locale(strings.locale)
         style.timeZone = ChartCivilDay.timeZone

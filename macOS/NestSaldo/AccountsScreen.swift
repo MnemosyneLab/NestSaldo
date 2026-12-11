@@ -293,6 +293,7 @@ struct AccountsScreen: View {
                     }
                     .scrollTargetLayout()
                 }
+                .scrollEdgeEffectStyle(.hard, for: .top)
                 .scrollPosition(id: $navigation.firstVisibleID)
                 .accessibilityIdentifier("accounts-list")
             }
@@ -516,6 +517,7 @@ struct AccountsScreen: View {
                     .scrollTargetLayout()
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { detailWidth = $0 }
                 }
+                .scrollEdgeEffectStyle(.hard, for: .top)
                 .scrollPosition(id: $navigation.detailScrollID)
                 .accessibilityIdentifier("account-detail")
 #if DEBUG

@@ -445,29 +445,40 @@ struct LedgerEntryEditor: View {
         ResponsiveFormRows {
             VStack(alignment: .leading, spacing: 12) {
                 if allowedKinds.isEmpty {
-                    Text(strings.ledger("entry.noEligibleAccounts")).foregroundStyle(.secondary)
+                    PanelEmptyState(title: strings.ledger("entry.noEligibleAccounts"), symbol: "tray")
                 } else {
-                    kindField
-                    accountFields
-                    amountFields
-                    if draft.kind.hasReason {
-                        if reconciliation != nil || draft.kind.cardReason != nil {
-                            let reason = reconciliation != nil ? "reconciliation" : selectedReason
-                            fact("entry.reason", strings.ledger("reason." + reason), identifier: "ledger-entry-reason")
-                        } else {
-                            reasonField
+                    SectionPanel(style: .inset) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            kindField
+                            accountFields
                         }
                     }
-                    Divider()
-                    if draft.kind != .cashBalance { dateFields }
-                    row(.note) {
-                        LabeledContent(strings.ledger("entry.note")) {
-                            TextField(strings.ledger("entry.note"), text: $draft.note, axis: .vertical)
-                                .labelsHidden()
-                                .lineLimit(1...3)
-                                .focused($focused, equals: .note)
-                                .accessibilityLabel(strings.ledger("entry.note"))
-                                .accessibilityIdentifier("ledger-entry-note")
+                    SectionPanel(style: .inset) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            amountFields
+                            if draft.kind.hasReason {
+                                if reconciliation != nil || draft.kind.cardReason != nil {
+                                    let reason = reconciliation != nil ? "reconciliation" : selectedReason
+                                    fact("entry.reason", strings.ledger("reason." + reason), identifier: "ledger-entry-reason")
+                                } else {
+                                    reasonField
+                                }
+                            }
+                        }
+                    }
+                    SectionPanel(style: .inset) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            if draft.kind != .cashBalance { dateFields }
+                            row(.note) {
+                                LabeledContent(strings.ledger("entry.note")) {
+                                    TextField(strings.ledger("entry.note"), text: $draft.note, axis: .vertical)
+                                        .labelsHidden()
+                                        .lineLimit(1...3)
+                                        .focused($focused, equals: .note)
+                                        .accessibilityLabel(strings.ledger("entry.note"))
+                                        .accessibilityIdentifier("ledger-entry-note")
+                                }
+                            }
                         }
                     }
                 }
@@ -702,14 +713,23 @@ struct LedgerEntryEditor: View {
 
     private func review(_ preview: LedgerPreview) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(kindLabel(draft.kind)).font(.headline)
-            if let calendar = options.calendar {
-                Text(timestamp(preview.activity.effectiveAt, calendar: calendar))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("ledger-entry-review-time")
+            SectionPanel(style: .inset) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        EntityIcon(artwork: DirectoryIcons.activityKindArtwork(draft.kind.artworkKind), size: 28)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(kindLabel(draft.kind)).font(.headline)
+                            if let calendar = options.calendar {
+                                Text(timestamp(preview.activity.effectiveAt, calendar: calendar))
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityIdentifier("ledger-entry-review-time")
+                            }
+                        }
+                    }
+                    reviewFacts(preview)
+                }
             }
-            reviewFacts(preview)
             ForEach(Array((preview.review ?? []).enumerated()), id: \.offset) { _, endpoint in
                 SectionPanel(style: .inset) {
                     VStack(alignment: .leading, spacing: 5) {
@@ -783,7 +803,7 @@ struct LedgerEntryEditor: View {
     private func fact(_ key: String, _ value: String, identifier: String? = nil, tone: ProductTone? = nil) -> some View {
         LabeledContent(strings.ledger(key)) {
             Text(value)
-                .font(.financialAmount(.callout))
+                .font(key == "entry.reason" ? .callout : .financialAmount(.callout))
                 .financialValueTone(tone)
                 .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)

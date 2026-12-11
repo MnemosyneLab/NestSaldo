@@ -575,6 +575,7 @@ struct InvestmentsScreen: View {
                 .width(min: widths[5], ideal: widths[5])
         }
         .scrollContentBackground(.hidden)
+        .scrollEdgeEffectStyle(.hard, for: .top)
         .accessibilityIdentifier("investments-table")
     }
 
@@ -587,6 +588,7 @@ struct InvestmentsScreen: View {
                 .padding(6)
                 .scrollTargetLayout()
             }
+            .scrollEdgeEffectStyle(.hard, for: .top)
             .scrollPosition(id: $navigation.scrollID)
             .accessibilityIdentifier("investments-compact-list")
         }
@@ -689,6 +691,7 @@ struct InvestmentsScreen: View {
                 .padding(MainPageLayout.inset)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollEdgeEffectStyle(.hard, for: .top)
             .accessibilityIdentifier("investment-detail")
 #if DEBUG
             .task(id: selection.instrument.id) { await QAWindowCapture.captureIfRequested(suffix: "investment-detail") }

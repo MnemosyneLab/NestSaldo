@@ -414,6 +414,7 @@ struct LedgerScreen: View {
             // The pane sets the width so the header cannot widen the scroll view.
             .onGeometryChange(for: CGFloat.self) { max(0, width - $0.size.width) } action: { activityScrollerInset = $0 }
         }
+        .scrollEdgeEffectStyle(.hard, for: .top)
         // Save an anchor for return navigation without a live row-ID binding.
         // That binding lets the pinned stack reanchor on unrelated view updates.
         .onScrollTargetVisibilityChange(idType: String.self) { ids in
@@ -550,6 +551,7 @@ struct LedgerScreen: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(compact ? MainPageLayout.inset : 16)
                 }
+                .scrollEdgeEffectStyle(.hard, for: .top)
                 .accessibilityIdentifier("ledger-detail")
 #if DEBUG
                 .task(id: selection.activity.id) { await QAWindowCapture.captureIfRequested(suffix: "ledger-detail") }

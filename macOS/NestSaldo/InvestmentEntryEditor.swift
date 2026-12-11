@@ -349,35 +349,42 @@ struct InvestmentEntryEditor: View {
         ResponsiveFormRows {
             VStack(alignment: .leading, spacing: 12) {
                 if !canPreview {
-                    Text(strings.ledger("entry.noEligibleAccounts")).foregroundStyle(.secondary)
+                    PanelEmptyState(title: strings.ledger("entry.noEligibleAccounts"), symbol: "tray")
                 } else {
-                    row(.operation) {
-                        if operations.count > 1 {
-                            FormPickerRow(title: strings.ledger("entry.kind"),
-                                          selection: Binding(get: { draft.operation }, set: changeOperation),
-                                          options: operations, accessibilityID: "investment-entry-operation",
-                                          optionImage: { DirectoryIcons.activityKindMenuImage($0.artworkKind, appearance: $1) }) {
-                                $0.label(strings)
+                    SectionPanel(style: .inset) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            row(.operation) {
+                                if operations.count > 1 {
+                                    FormPickerRow(title: strings.ledger("entry.kind"),
+                                                  selection: Binding(get: { draft.operation }, set: changeOperation),
+                                                  options: operations, accessibilityID: "investment-entry-operation",
+                                                  optionImage: { DirectoryIcons.activityKindMenuImage($0.artworkKind, appearance: $1) }) {
+                                        $0.label(strings)
+                                    }
+                                    .focused($focus, equals: .operation)
+                                } else {
+                                    LabeledContent(strings.ledger("entry.kind"), value: draft.operation.label(strings))
+                                        .accessibilityIdentifier("investment-entry-operation")
+                                }
                             }
-                                .focused($focus, equals: .operation)
-                        } else {
-                            LabeledContent(strings.ledger("entry.kind"), value: draft.operation.label(strings))
-                                .accessibilityIdentifier("investment-entry-operation")
+                            selectionFields
                         }
                     }
-                    selectionFields
-                    financialFields
-                    Divider()
-                    dateFields
-                    row(.note) {
-                        let label = strings.ledger("entry.note")
-                        LabeledContent(label) {
-                            TextField(label, text: $draft.note, axis: .vertical)
-                                .labelsHidden()
-                                .lineLimit(1...3)
-                                .focused($focus, equals: .note)
-                                .accessibilityLabel(label)
-                                .accessibilityIdentifier("investment-entry-note")
+                    SectionPanel(style: .inset) { financialFields }
+                    SectionPanel(style: .inset) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            dateFields
+                            row(.note) {
+                                let label = strings.ledger("entry.note")
+                                LabeledContent(label) {
+                                    TextField(label, text: $draft.note, axis: .vertical)
+                                        .labelsHidden()
+                                        .lineLimit(1...3)
+                                        .focused($focus, equals: .note)
+                                        .accessibilityLabel(label)
+                                        .accessibilityIdentifier("investment-entry-note")
+                                }
+                            }
                         }
                     }
                 }
@@ -651,15 +658,26 @@ struct InvestmentEntryEditor: View {
 
     private func review(_ preview: LedgerPreview) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(draft.operation.label(strings)).font(.headline)
-            if let name = instrument?.displayName { Text(name).font(.subheadline.weight(.semibold)) }
-            if let calendar = options.calendar, let date = Self.instant(preview.activity.effectiveAt) {
-                Text(timeLabel(date, calendar: calendar))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("investment-entry-review-time")
+            SectionPanel(style: .inset) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        EntityIcon(artwork: DirectoryIcons.activityKindArtwork(draft.operation.artworkKind), size: 28)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(draft.operation.label(strings)).font(.headline)
+                            if let name = instrument?.displayName {
+                                Text(name).font(.subheadline.weight(.semibold))
+                            }
+                            if let calendar = options.calendar, let date = Self.instant(preview.activity.effectiveAt) {
+                                Text(timeLabel(date, calendar: calendar))
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityIdentifier("investment-entry-review-time")
+                            }
+                        }
+                    }
+                    reviewFacts(preview)
+                }
             }
-            reviewFacts(preview)
             ForEach(Array((preview.review ?? []).enumerated()), id: \.offset) { _, endpoint in
                 let account = options.disambiguatedAccount(endpoint.accountId, fallback: endpoint.accountName)
                 let endpointLabel = endpoint.target == "account_cash"

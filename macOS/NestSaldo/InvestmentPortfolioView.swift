@@ -30,9 +30,8 @@ struct InvestmentPortfolioView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
                         if pageFailed {
-                            HStack {
-                                Text(strings.investment("portfolio.failed")).foregroundStyle(.secondary)
-                                Button(strings.text(.retry)) { refresh += 1 }
+                            InlineErrorBanner(message: strings.investment("portfolio.failed"), retryTitle: strings.text(.retry)) {
+                                refresh += 1
                             }
                         }
                         summary(page).id("summary")
@@ -43,6 +42,7 @@ struct InvestmentPortfolioView: View {
                     .scrollTargetLayout()
                     .padding(.bottom, MainPageLayout.inset)
                 }
+                .scrollEdgeEffectStyle(.hard, for: .top)
                 .scrollPosition(id: $navigation.portfolioScrollID)
                 .accessibilityIdentifier("investment-portfolio")
             } else if pageFailed {
@@ -153,8 +153,7 @@ struct InvestmentPortfolioView: View {
                                         }
                                     }.multilineTextAlignment(.leading)
                                     Spacer(minLength: 5)
-                                    Text(row.baseValue?.display(strings) ?? strings.text(.unavailable))
-                                        .font(.financialAmount(.callout))
+                                    FinancialValueText(row.baseValue, strings: strings, unavailable: strings.text(.unavailable))
                                         .fixedSize(horizontal: true, vertical: false)
                                     Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
                                 }
@@ -174,12 +173,13 @@ struct InvestmentPortfolioView: View {
             VStack(alignment: .leading, spacing: 10) {
                 ChartHeader(title: strings.investment("portfolio.trend")) { rangeControl(calendar) }
                 if trendFailed {
-                    Text(strings.investment("portfolio.failed")).foregroundStyle(.secondary)
-                    Button(strings.text(.retry)) { retryTrend += 1 }
+                    InlineErrorBanner(message: strings.investment("portfolio.failed"), retryTitle: strings.text(.retry)) {
+                        retryTrend += 1
+                    }
                 } else if let trend, trend.range == query {
                     trendResults(trend)
                 } else {
-                    ProgressView(strings.investment("loading"))
+                    PanelLoadingState(title: strings.investment("loading"))
                 }
             }
         }
@@ -231,8 +231,7 @@ struct InvestmentPortfolioView: View {
         let row = point.chartRow
         return DetailFactRow(label: strings.civilDate(point.id)) {
             VStack(alignment: .trailing, spacing: 3) {
-                Text(row.amount?.display(strings) ?? strings.text(.notAvailableMark))
-                    .font(.financialAmount(.callout))
+                FinancialValueText(row.amount, strings: strings)
                 if row.state != .verified {
                     Text(strings.text(row.state.label)).font(.caption).foregroundStyle(.secondary)
                 }

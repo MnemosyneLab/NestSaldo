@@ -404,6 +404,7 @@ struct ReturnAnalysisScreen: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(MainPageLayout.inset)
         }
+        .scrollEdgeEffectStyle(.hard, for: .top)
         .scrollPosition(id: $navigation.scrollID, anchor: .top)
         .accessibilityIdentifier("return-analysis-page")
     }

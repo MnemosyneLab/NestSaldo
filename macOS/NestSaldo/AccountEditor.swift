@@ -42,6 +42,7 @@ struct AccountEditor: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focus: Field?
     @FocusState private var amountFocused: Bool
+    @FocusState private var confirmFocused: Bool
     @AccessibilityFocusState private var errorFocused: Bool
     @State private var draft: Draft
     @State private var detailsExpanded = false
@@ -144,13 +145,11 @@ struct AccountEditor: View {
             ResponsiveFormRows(fillsControls: createReview == nil) {
                 VStack(alignment: .leading, spacing: 15) {
                     if let createReview {
-                        reviewFields(createReview)
+                        SectionPanel(style: .inset) { reviewFields(createReview) }
                     } else {
-                        basics
-                        Divider()
-                        owners
-                        Divider()
-                        extraOptions
+                        SectionPanel(style: .inset) { basics }
+                        SectionPanel(style: .inset) { owners }
+                        SectionPanel(style: .inset) { extraOptions }
                     }
                 }
                 .padding(.vertical, 3)
@@ -159,30 +158,36 @@ struct AccountEditor: View {
         } banner: {
             issueLabel(at: nil, identifier: "account-editor-error")
         } footer: {
-            HStack {
-                Button(strings.directory("cancel")) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("account-editor-cancel")
-                if createReview != nil && !createOutcomeUnknown {
-                    Button(strings.reconciliation("back")) { createReview = nil }
+            if isCreating && !createOutcomeUnknown {
+                ReviewFooter(strings: strings, id: "account-editor", reviewing: createReview != nil,
+                             busy: busy, uncertain: false, canPreview: true, confirmationFocus: $confirmFocused,
+                             cancel: { dismiss() }, edit: { createReview = nil }, preview: save,
+                             confirm: { if let createReview { confirmCreate(createReview) } },
+                             previewTitle: strings.ledger("entry.preview"), previewID: "account-editor-save",
+                             confirmTitle: strings.account("edit.create"), confirmID: "account-editor-confirm-create")
+            } else {
+                HStack {
+                    Button(strings.directory("cancel")) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("account-editor-cancel")
+                    Spacer()
+                    if busy { ProgressView().controlSize(.small) }
+                    if isCreating {
+                        Button(strings.account("edit.create")) {}
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("account-editor-confirm-create")
+                            .disabled(true)
+                    } else {
+                        Button(strings.directory("save"), action: save)
+                            .buttonStyle(.borderedProminent)
+                            .keyboardShortcut(.defaultAction)
+                            .accessibilityIdentifier("account-editor-save")
+                    }
                 }
-                Spacer()
-                if busy { ProgressView().controlSize(.small) }
-                if let createReview {
-                    Button(strings.account("edit.create")) { confirmCreate(createReview) }
-                        .buttonStyle(.borderedProminent)
-                        .keyboardShortcut(.defaultAction)
-                        .accessibilityIdentifier("account-editor-confirm-create")
-                        .disabled(createOutcomeUnknown)
-                } else {
-                    Button(isCreating ? strings.ledger("entry.preview") : strings.directory("save"), action: save)
-                        .buttonStyle(.borderedProminent)
-                        .keyboardShortcut(.defaultAction)
-                        .accessibilityIdentifier("account-editor-save")
-                }
+                .disabled(busy)
             }
-            .disabled(busy)
         }
+        .onChange(of: createReview != nil) { _, reviewing in confirmFocused = reviewing }
         .onChange(of: draft) { _, _ in issue = nil }
         .defaultFocus($focus, .name)
     }
@@ -324,7 +329,9 @@ struct AccountEditor: View {
 
     private func reviewFields(_ value: AccountCreateRequest) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(strings.account("edit.review")).font(.headline).accessibilityIdentifier("account-editor-create-review")
+            Label(strings.account("edit.review"), systemImage: "checkmark.circle")
+                .font(.headline)
+                .accessibilityIdentifier("account-editor-create-review")
             LabeledContent(nameLabel, value: value.name)
             LabeledContent(strings.account("edit.type")) {
                 HStack(spacing: 6) {
@@ -381,11 +388,28 @@ struct AccountEditor: View {
                         LabeledContent(name) { shareInput(member, name: name) }
                             .id(Field.share(member.id))
                     }
+                    if let total = enteredShareTotal {
+                        LabeledContent(strings.account("edit.shareTotal")) {
+                            Text(MoneyText.percentage(NSDecimalNumber(decimal: total).stringValue, strings: strings))
+                                .monospacedDigit()
+                                .financialValueTone(total == 100 ? .success : .warning)
+                        }
+                    }
                 }
             }
             issueLabel(at: .owners, identifier: "account-editor-owners-error")
         }
         .id(Field.owners)
+    }
+
+    private var enteredShareTotal: Decimal? {
+        var total: Decimal = 0
+        for id in draft.ownerIDs {
+            guard case .success(let raw) = Self.shareRules.parse(draft.shares[id] ?? "", locale: strings.locale),
+                  let share = Decimal(string: raw, locale: Locale(identifier: "en_US_POSIX")) else { return nil }
+            total += share
+        }
+        return total
     }
 
     private func shareInput(_ member: DirectoryEntry, name: String) -> some View {
