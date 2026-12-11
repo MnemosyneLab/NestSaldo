@@ -53,6 +53,10 @@ struct NativeSettingsScreen: View {
                 VStack(alignment: .leading, spacing: 12) {
                     sectionPicker
                         .disabled(busy || childBusy)
+                        .frame(maxWidth: 740, alignment: .leading)
+                        .padding(.horizontal, MainPageLayout.inset)
+                        .padding(.top, MainPageLayout.inset)
+                        .frame(maxWidth: .infinity, alignment: .center)
                     if loading {
                         ProgressView(strings.text(.ledgerLoading)).frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if failed || snapshot == nil {
@@ -72,8 +76,11 @@ struct NativeSettingsScreen: View {
                                 case .about: about
                                 }
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 1)
+                            .frame(maxWidth: 740, alignment: .leading)
+                            .padding(.horizontal, MainPageLayout.inset)
+                            .padding(.vertical, 2)
+                            .padding(.bottom, MainPageLayout.inset)
+                            .frame(maxWidth: .infinity, alignment: .center)
                         }
                         .scrollEdgeEffectStyle(.hard, for: .top)
                         .accessibilityIdentifier("settings-scroll")
@@ -89,11 +96,13 @@ struct NativeSettingsScreen: View {
                                     actions(paths)
                                 }
                             }
+                            .frame(maxWidth: 740, alignment: .leading)
+                            .padding(.horizontal, MainPageLayout.inset)
+                            .padding(.bottom, MainPageLayout.inset)
+                            .frame(maxWidth: .infinity, alignment: .center)
                         }
                     }
                 }
-                .frame(maxWidth: 740)
-                .padding(MainPageLayout.inset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .environment(\.settingsInteractionBusy, $childBusy)
                 .task(id: paths) { await load(paths) }
@@ -236,7 +245,7 @@ struct NativeSettingsScreen: View {
             }
             SectionPanel {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(strings.preference("key")).font(.headline)
+                    Text(strings.preference("key")).font(.headline).accessibilityAddTraits(.isHeader)
                     StatusBadge(label: strings.preference(configured ? "keyPresent" : "keyMissing"),
                                 symbol: configured ? "checkmark.circle" : "minus.circle", tone: configured ? .success : .neutral)
                         .accessibilityIdentifier("settings-key-status")
@@ -281,11 +290,15 @@ struct NativeSettingsScreen: View {
                         picker("logLevel", \.logLevel, ["off", "error", "warn", "info", "debug"]) { strings.preference("log." + $0) }
                         if let path = snapshot?.preferences.logFilePath, !path.isEmpty {
                             LabeledContent(strings.preference("logPath")) { Text(path).font(.caption).textSelection(.enabled) }
-                            Button(strings.preference(copied ? "copied" : "copyPath")) {
-                                let board = NSPasteboard.general
-                                board.clearContents()
-                                copied = board.setString(path, forType: .string)
-                            }.accessibilityIdentifier("settings-copy-log-path")
+                            LabeledContent {
+                                Button(strings.preference(copied ? "copied" : "copyPath")) {
+                                    let board = NSPasteboard.general
+                                    board.clearContents()
+                                    copied = board.setString(path, forType: .string)
+                                }.accessibilityIdentifier("settings-copy-log-path")
+                            } label: {
+                                EmptyView()
+                            }
                         }
                     }
                 }

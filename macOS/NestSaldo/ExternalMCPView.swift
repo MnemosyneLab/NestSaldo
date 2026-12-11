@@ -228,13 +228,15 @@ struct SettingsMCPView: View {
             VStack(alignment: .leading, spacing: 9) {
                 Text(t("recent")).font(.headline)
                 if operationsFailed {
-                    Text(t("operationsFailed")).foregroundStyle(.secondary)
-                    Button(strings.text(.retry)) { generation += 1 }
+                    InlineErrorBanner(message: t("operationsFailed"), retryTitle: strings.text(.retry)) {
+                        generation += 1
+                    }
                 } else if let operations {
                     if operations.isEmpty {
-                        Text(t("noOperations")).foregroundStyle(.secondary).accessibilityIdentifier("mcp-no-operations")
+                        PanelEmptyState(title: t("noOperations"), symbol: "terminal", minHeight: 68)
+                            .accessibilityIdentifier("mcp-no-operations")
                     } else {
-                        VStack(spacing: 2) {
+                        VStack(spacing: 0) {
                             AlternatingRows(operations) { operation in
                                 let statusKey = knownOperationStatus(operation.status)
                                 let tone: ProductTone = switch statusKey {

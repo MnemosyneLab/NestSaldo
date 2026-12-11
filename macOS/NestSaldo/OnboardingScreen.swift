@@ -143,7 +143,7 @@ struct OnboardingScreen: View {
             .padding(.horizontal, 28)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .background(palette.pageSurface)
+            .background(step == .welcome ? Color.clear : palette.pageSurface)
         }
         .onChange(of: language) { clearIssue() }
         .sheet(item: Binding(get: { preview }, set: { _ in })) { candidate in
@@ -324,6 +324,7 @@ struct OnboardingScreen: View {
             Spacer()
             if busy { ProgressView().controlSize(.small).accessibilityLabel(strings.text(.onboardingCreating)) }
             Button(strings.text(.onboardingCreate), action: create)
+                .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("onboarding-submit")
                 .disabled(dates.isFuture)
@@ -373,7 +374,7 @@ struct OnboardingScreen: View {
             }
         )
         return LabeledContent(title) {
-            HStack(alignment: .top, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
                 nameInput(title, text: name, field: .member(memberID), identifier: "onboarding-member-\(index)")
                 Button {
                     clearIssue(at: .member(memberID))
@@ -426,17 +427,25 @@ struct OnboardingScreen: View {
                 .accessibilityIdentifier("onboarding-history-future")
         }
         if selectedDay != nil {
-            Button(strings.text(.onboardingUseToday)) {
-                selectedDay = nil
-                clearIssue(at: .history)
+            LabeledContent {
+                Button(strings.text(.onboardingUseToday)) {
+                    selectedDay = nil
+                    clearIssue(at: .history)
+                }
+                .buttonStyle(.link)
+                .accessibilityIdentifier("onboarding-use-today")
+            } label: {
+                EmptyView()
             }
-            .buttonStyle(.link)
-            .accessibilityIdentifier("onboarding-use-today")
         }
-        Text(strings.text(.onboardingHistoryHelp))
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        LabeledContent {
+            Text(strings.text(.onboardingHistoryHelp))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        } label: {
+            EmptyView()
+        }
         inlineIssue(at: .history)
     }
 

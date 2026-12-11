@@ -325,65 +325,67 @@ private struct ReviewPredicateEditor: View {
     @Environment(\.themePalette) private var palette
 
     var body: some View {
-        SectionPanel(style: .inset) {
-            ResponsiveFormRows {
-                VStack(alignment: .leading, spacing: 10) {
-                    if let leaf = Binding($node.leaf) {
-                        ReviewLeafEditor(strings: strings, catalog: catalog, leaf: leaf)
-                    } else {
-                        FormPickerRow(title: strings.review("matchMode"), selection: Binding(
-                            get: { node.group }, set: { node = node.replacing(node.children, mode: $0) }
-                        ), options: ["all", "any"]) {
-                            strings.review($0 == "all" ? "allConditions" : "anyCondition")
-                        }
-                        ForEach(Array(node.children.indices), id: \.self) { index in
-                            let child = Binding<ReviewPredicate>(
-                                get: { node.children.indices.contains(index) ? node.children[index] : .init() },
-                                set: { updated in
-                                    var children = node.children
-                                    guard children.indices.contains(index) else { return }
-                                    children[index] = updated
-                                    node = node.replacing(children)
-                                }
-                            )
-                            HStack(alignment: .top, spacing: 8) {
-                                ReviewPredicateEditor(strings: strings, catalog: catalog, node: child, depth: depth + 1)
-                                Button {
-                                    var children = node.children
-                                    guard children.indices.contains(index) else { return }
-                                    children.remove(at: index)
-                                    node = node.replacing(children)
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .foregroundStyle(.secondary)
-                                        .padding(6)
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(node.children.count < 2)
-                                .help(strings.review("remove"))
-                                .accessibilityLabel(strings.review("remove"))
+        let isGroup = node.leaf == nil
+        let isNested = depth > 0
+        SectionPanel(style: isNested ? .standard : .inset) {
+            VStack(alignment: .leading, spacing: 10) {
+                if let leaf = Binding($node.leaf) {
+                    ReviewLeafEditor(strings: strings, catalog: catalog, leaf: leaf)
+                } else {
+                    FormPickerRow(title: strings.review("matchMode"), selection: Binding(
+                        get: { node.group }, set: { node = node.replacing(node.children, mode: $0) }
+                    ), options: ["all", "any"]) {
+                        strings.review($0 == "all" ? "allConditions" : "anyCondition")
+                    }
+                    ForEach(Array(node.children.indices), id: \.self) { index in
+                        let child = Binding<ReviewPredicate>(
+                            get: { node.children.indices.contains(index) ? node.children[index] : .init() },
+                            set: { updated in
+                                var children = node.children
+                                guard children.indices.contains(index) else { return }
+                                children[index] = updated
+                                node = node.replacing(children)
                             }
+                        )
+                        HStack(alignment: .top, spacing: 8) {
+                            ReviewPredicateEditor(strings: strings, catalog: catalog, node: child, depth: depth + 1)
+                            Button {
+                                var children = node.children
+                                guard children.indices.contains(index) else { return }
+                                children.remove(at: index)
+                                node = node.replacing(children)
+                            } label: {
+                                Image(systemName: "trash")
+                                    .foregroundStyle(.secondary)
+                                    .padding(6)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(node.children.count < 2)
+                            .help(strings.review("remove"))
+                            .accessibilityLabel(strings.review("remove"))
                         }
-                        HStack(spacing: 10) {
-                            Button(strings.review("addCondition"), systemImage: "plus") {
-                                node = node.replacing(node.children + [defaultLeaf])
+                    }
+                    HStack(spacing: 10) {
+                        Button(strings.review("addCondition"), systemImage: "plus") {
+                            node = node.replacing(node.children + [defaultLeaf])
+                        }.disabled(node.children.count >= 20)
+                        if depth == 0 {
+                            Button(strings.review("addConditionGroup"), systemImage: "square.stack") {
+                                node = node.replacing(node.children + [.init(all: [defaultLeaf])])
                             }.disabled(node.children.count >= 20)
-                            if depth == 0 {
-                                Button(strings.review("addConditionGroup"), systemImage: "square.stack") {
-                                    node = node.replacing(node.children + [.init(all: [defaultLeaf])])
-                                }.disabled(node.children.count >= 20)
-                            }
                         }
                     }
                 }
             }
+            .padding(.leading, isGroup ? 6 : 0)
         }
         .overlay(alignment: .leading) {
-            if node.leaf == nil {
+            if isGroup {
                 Capsule()
                     .fill(node.group == "any" ? palette.textTone(.warning) : palette.accent)
-                    .frame(width: 2)
-                    .padding(.vertical, 9)
+                    .frame(width: 2.5)
+                    .padding(.vertical, 10)
+                    .padding(.leading, 5)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }

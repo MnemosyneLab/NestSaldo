@@ -133,7 +133,7 @@ struct MaintenanceQuotes<Intro: View>: View {
                         ForEach(group.items.enumerated(), id: \.element.id) { index, instrument in
                             instrumentRow(instrument, timezone: catalog.timezone)
                                 .interactiveRow(cornerRadius: 6)
-                                .alternatingDataRow(index)
+                                .alternatingDataRow(index, showsDivider: index < group.items.count - 1)
                                 .id(MarketTarget.instrument(instrument.id).id)
                         }
                     }
@@ -154,7 +154,7 @@ struct MaintenanceQuotes<Intro: View>: View {
                         detail: nil, quote: pair.currentQuote, source: pair.sourceKind,
                         timezone: catalog.timezone, state: nil)
                     .interactiveRow(cornerRadius: 6)
-                    .alternatingDataRow(index)
+                    .alternatingDataRow(index, showsDivider: index < pairs.count - 1)
                     .id(pair.id)
                 }
             }
@@ -423,7 +423,8 @@ struct MarketQuoteInspector: View {
             }
             Divider()
             ScrollView(.vertical) { inspectorContent }
-            .frame(minHeight: 180, maxHeight: onCloseHistory == nil ? 480 : CGFloat.infinity)
+                .scrollEdgeEffectStyle(.hard, for: .top)
+                .frame(minHeight: 180, maxHeight: onCloseHistory == nil ? 480 : CGFloat.infinity)
             Divider()
             footer
         }

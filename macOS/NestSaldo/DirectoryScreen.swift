@@ -224,9 +224,9 @@ struct DirectoryScreen: View {
                 .frame(maxHeight: .infinity)
             } else {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, entry in
-                            directoryRow(entry, index: index, paths: paths)
+                            directoryRow(entry, index: index, total: rows.count, paths: paths)
                         }
                     }
                     .padding(.vertical, 2)
@@ -237,7 +237,7 @@ struct DirectoryScreen: View {
         }
     }
 
-    private func directoryRow(_ entry: DirectoryEntry, index: Int, paths: LedgerPaths) -> some View {
+    private func directoryRow(_ entry: DirectoryEntry, index: Int, total: Int, paths: LedgerPaths) -> some View {
         let isSelected = navigation.details[navigation.kind]?.matches(entry) == true
         return Button {
             visitDetail(entry)
@@ -260,7 +260,7 @@ struct DirectoryScreen: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .interactiveRow(cornerRadius: 6)
             .themedSelection(isSelected, cornerRadius: 6)
-            .alternatingDataRow(index)
+            .alternatingDataRow(index, showsDivider: index < total - 1)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -291,7 +291,6 @@ struct DirectoryScreen: View {
         Button { form = DirectoryForm(existing: nil) } label: {
             PageActionLabel(title: strings.directory("add." + navigation.kind.rawValue), symbol: "plus")
         }
-        .buttonStyle(.borderedProminent)
         .help(strings.directory("add." + navigation.kind.rawValue))
         .accessibilityIdentifier("directory-add")
     }
@@ -418,7 +417,7 @@ private struct DirectoryInstitutionAccounts: View {
                     if accounts.isEmpty {
                         Text(strings.directory("noAccounts")).foregroundStyle(.secondary)
                     } else {
-                        VStack(spacing: 2) {
+                        VStack(spacing: 0) {
                             AlternatingRows(accounts, interactive: true) { account in
                                 Button {
                                     openAccount(account.id)

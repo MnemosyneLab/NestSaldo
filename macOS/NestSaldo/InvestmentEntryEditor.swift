@@ -697,7 +697,14 @@ struct InvestmentEntryEditor: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("investment-entry-review-" + endpoint.target)
             }
-            if let note = preview.activity.note { LabeledContent(strings.ledger("entry.note"), value: note) }
+            if let note = preview.activity.note, !note.isEmpty {
+                SectionPanel(style: .inset) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(strings.ledger("entry.note")).font(.caption).foregroundStyle(.secondary)
+                        Text(note).textSelection(.enabled)
+                    }
+                }
+            }
         }
         .accessibilityIdentifier("investment-entry-review")
     }

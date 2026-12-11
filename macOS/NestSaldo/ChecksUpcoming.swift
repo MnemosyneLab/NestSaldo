@@ -90,8 +90,8 @@ struct ChecksUpcoming: View {
                 groupHeading(group, count: rows.count)
             } content: {
                 VStack(alignment: .leading, spacing: 8) {
-                    if rows.isEmpty { Text(strings.checks("upcomingEmptyFilter")).foregroundStyle(.secondary) }
-                    VStack(spacing: 2) {
+                    if rows.isEmpty { PanelEmptyState(title: strings.checks("upcomingEmptyFilter"), symbol: "calendar", minHeight: 56) }
+                    VStack(spacing: 0) {
                         AlternatingRows(rows.prefix(navigation.upcomingLimit)) { item in
                             actionRow(item, observedOn: report.localDate)
                         }
@@ -108,13 +108,19 @@ struct ChecksUpcoming: View {
                 groupHeading(.checks, count: report.dataChecks.count)
             } content: {
                 VStack(alignment: .leading, spacing: 8) {
-                    if report.dataChecks.isEmpty { Text(strings.checks("upcomingEmptyFilter")).foregroundStyle(.secondary) }
-                    VStack(spacing: 2) {
+                    if report.dataChecks.isEmpty { PanelEmptyState(title: strings.checks("upcomingEmptyFilter"), symbol: "checklist", minHeight: 56) }
+                    VStack(spacing: 0) {
                         AlternatingRows(report.dataChecks.prefix(navigation.upcomingLimit)) { check in
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(check.displayName).font(.subheadline.weight(.semibold))
-                                if let day = check.anchorOn { Text(strings.civilDate(day)).font(.caption) }
-                                ForEach(check.reasonCodes, id: \.self) { code in Text(reason(code)).font(.callout) }
+                                if let day = check.anchorOn {
+                                    Text(strings.civilDate(day))
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
+                                ForEach(check.reasonCodes, id: \.self) { code in
+                                    Text(reason(code)).font(.callout).foregroundStyle(.secondary)
+                                }
                                 if check.productId != nil || check.category == "data_issue" || ([check.target] + check.targets).contains(where: { $0.kind == "data_health" }) {
                                     HStack(spacing: 8) {
                                         if let id = check.productId {

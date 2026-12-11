@@ -37,8 +37,16 @@ struct ChecksReconciliation: View {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 10) {
                     heading(strings.checks("continueHeading"))
-                    if active.isEmpty { Text(strings.checks("noOpenSessions")).foregroundStyle(.secondary) }
-                    ForEach(active) { row($0) }
+                    if active.isEmpty {
+                        PanelEmptyState(title: strings.checks("noOpenSessions"), symbol: "checkmark.circle", minHeight: 56)
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(Array(active.enumerated()), id: \.element.id) { index, session in
+                                row(session)
+                                    .alternatingDataRow(index, showsDivider: index < active.count - 1)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -56,9 +64,16 @@ struct ChecksReconciliation: View {
                         }
                         let page = min(navigation.sessionPage, max(0, (filtered.count - 1) / 20))
                         if filtered.isEmpty {
-                            Text(strings.reconciliation("empty")).foregroundStyle(.secondary)
+                            PanelEmptyState(title: strings.reconciliation("empty"), symbol: "clock.arrow.circlepath", minHeight: 56)
+                        } else {
+                            let pageRows = Array(filtered.dropFirst(page * 20).prefix(20))
+                            VStack(spacing: 0) {
+                                ForEach(Array(pageRows.enumerated()), id: \.element.id) { index, session in
+                                    row(session, historicalList: true)
+                                        .alternatingDataRow(index, showsDivider: index < pageRows.count - 1)
+                                }
+                            }
                         }
-                        ForEach(filtered.dropFirst(page * 20).prefix(20)) { row($0, historicalList: true) }
                         if filtered.count > 20 {
                             ChecksPager(strings: strings, previous: page > 0, next: (page + 1) * 20 < filtered.count,
                                         pageNumber: page + 1,
@@ -109,8 +124,8 @@ struct ChecksReconciliation: View {
             }
             .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .interactiveRow(cornerRadius: 7)
-            .themedSelection(selected)
+            .interactiveRow(cornerRadius: 6)
+            .themedSelection(selected, cornerRadius: 6)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -159,12 +174,11 @@ private struct ChecksSessionDetail: View {
                     revision += 1
                 }
             } else if optionsFailed {
-                VStack(alignment: .leading) {
-                    Label(strings.checks("loadFailed"), systemImage: "exclamationmark.circle")
+                ProductStateView(title: strings.checks("loadFailed"), symbol: "exclamationmark.triangle", detail: "") {
                     Button(strings.text(.retry)) { revision += 1 }
                 }
             } else {
-                ProgressView(strings.text(.ledgerLoading)).controlSize(.small)
+                PanelLoadingState(title: strings.text(.ledgerLoading))
             }
         }
         .task(id: revision) { await loadHistory() }
@@ -173,8 +187,9 @@ private struct ChecksSessionDetail: View {
     @ViewBuilder private func history(_ account: ReconciliationSession.CheckedAccount) -> some View {
         relatedChanges(account)
         if historyFailed {
-            Label(strings.checks("historyUnavailable"), systemImage: "exclamationmark.circle")
-            Button(strings.text(.retry)) { revision += 1 }
+            InlineErrorBanner(message: strings.checks("historyUnavailable"), retryTitle: strings.text(.retry)) {
+                revision += 1
+            }
         }
     }
 
@@ -195,7 +210,7 @@ private struct ChecksSessionDetail: View {
                     if !linked.isEmpty {
                         Text(strings.checks("evidenceLinks")).font(.subheadline.weight(.semibold))
                             .accessibilityAddTraits(.isHeader)
-                        VStack(spacing: 2) {
+                        VStack(spacing: 0) {
                             AlternatingRows(linked.sorted {
                                 ($0.evidence?.committed?.effectiveAt ?? "", $0.id) >
                                 ($1.evidence?.committed?.effectiveAt ?? "", $1.id)
@@ -248,7 +263,7 @@ private struct ChecksSessionDetail: View {
             let rows = groups.values.compactMap { group in
                 (group.first { $0.evidence?.productName != nil } ?? group.first).map { ChangeGroupRow(change: $0, count: group.count) }
             }.sorted { ($0.change.effectiveAt, $0.change.id) > ($1.change.effectiveAt, $1.change.id) }
-            VStack(spacing: 2) {
+            VStack(spacing: 0) {
                 AlternatingRows(rows, isInteractive: { changeActivityID($0.change) != nil }) { row in
                     let change = row.change
                     let evidence = change.evidence

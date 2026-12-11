@@ -57,7 +57,9 @@ struct ChecksReview: View {
         VStack(alignment: .leading, spacing: 10) {
             if navigation.reviewing { ProgressView(strings.review("refresh")).controlSize(.small) }
             if let problem = navigation.reviewIssue ?? notice {
-                Label(problem, systemImage: "info.circle").font(.callout).accessibilityIdentifier("review-feedback")
+                SemanticBanner(message: problem, tone: navigation.reviewIssue != nil ? .loss : .warning,
+                               symbol: "exclamationmark.circle")
+                    .accessibilityIdentifier("review-feedback")
             }
 
             ListDetailView(layout: .workspace, accessibilityID: "review-detail") { _ in
@@ -85,24 +87,27 @@ struct ChecksReview: View {
         ChecksReadPanel(read: read, strings: strings, retry: retry) { page in
             let (quality, on) = page.publication
             if quality != "complete" {
-                Label(strings.review("projectionStatus", strings.review("projection." + quality)), systemImage: "exclamationmark.circle")
-                    .font(.callout)
+                SemanticBanner(message: strings.review("projectionStatus", strings.review("projection." + quality)),
+                               tone: .warning, symbol: "exclamationmark.circle")
             }
             if let on, !on.isEmpty { Text(strings.review("publishedOn", strings.civilDate(on))).font(.caption).foregroundStyle(.secondary) }
             switch page {
             case .alerts(let report):
                 if (report.items ?? []).isEmpty {
-                    Text(strings.review(query.filter == .init() ? "noAlerts" : "noFilterResults")).foregroundStyle(.secondary)
+                    PanelEmptyState(title: strings.review(query.filter == .init() ? "noAlerts" : "noFilterResults"),
+                                    symbol: "checkmark.seal")
                 }
-                VStack(spacing: 2) {
+                VStack(spacing: 0) {
                     AlternatingRows(report.items ?? [], isSelected: { navigation.reviewSelection == $0.id }, interactive: true) { item in
                         row(item.id, title: item.displayName, type: item.instrumentType, status: item.status,
                             rules: item.rules ?? [])
                     }
                 }
             case .coverage(let report):
-                if (report.items ?? []).isEmpty { Text(strings.review("noCoverage")).foregroundStyle(.secondary) }
-                VStack(spacing: 2) {
+                if (report.items ?? []).isEmpty {
+                    PanelEmptyState(title: strings.review("noCoverage"), symbol: "list.clipboard")
+                }
+                VStack(spacing: 0) {
                     AlternatingRows(report.items ?? [], isSelected: { navigation.reviewSelection == $0.id }, interactive: true) { item in
                         row(item.id, title: item.displayName, type: item.instrumentType, status: item.status)
                     }
@@ -272,11 +277,19 @@ struct ChecksReview: View {
             ForEach(item.rules ?? []) { rule in
                 SectionPanel {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(rule.name).font(.headline)
-                        Text(strings.review("status." + rule.state))
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(rule.name).font(.headline)
+                            Spacer(minLength: 4)
+                            StatusBadge(label: strings.review("status." + rule.state),
+                                        symbol: rule.state == "covered" ? "checkmark.circle" : "exclamationmark.circle",
+                                        tone: rule.state == "covered" ? .success : .warning)
+                                .font(.caption)
+                        }
                         ReviewWindowDetails(value: rule.window, strings: strings)
                         ForEach(rule.missing ?? [], id: \.self) { reason in
-                            Label(strings.reviewReason(reason), systemImage: "exclamationmark.circle").font(.caption)
+                            Label(strings.reviewReason(reason), systemImage: "exclamationmark.circle")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -422,6 +435,7 @@ private struct ReviewConditionSummary: View {
                     ReviewConditionSummary(node: child, strings: strings)
                 }
             }
+            .disclosureGroupStyle(FullWidthDisclosureStyle())
         }
     }
 }

@@ -72,7 +72,7 @@ struct SettingsLocalDataView: View {
                 ProgressView(strings.localData("working"))
             }
             if let issue {
-                StatusBadge(label: strings.localData(issue), symbol: "exclamationmark.circle", tone: .loss)
+                InlineErrorBanner(message: strings.localData(issue))
                     .accessibilityIdentifier("settings-data-error")
             }
         }
@@ -126,7 +126,7 @@ struct SettingsLocalDataView: View {
                     let date = last.createdAt.map(strings.backupDate) ?? "—"
                     let verified = last.verificationResult == "ok"
                     HStack(spacing: 8) {
-                        Text(date).foregroundStyle(.secondary)
+                        Text(date).monospacedDigit().foregroundStyle(.secondary)
                         StatusBadge(label: strings.localData(verified ? "verified" : "unverified"),
                                     symbol: verified ? "checkmark.shield" : "exclamationmark.shield",
                                     tone: verified ? .success : .warning)
@@ -318,17 +318,17 @@ struct RestoreReview: View {
                     HStack(alignment: .top, spacing: 10) { comparisonCards }
                     VStack(alignment: .leading, spacing: 10) { comparisonCards }
                 }
-                ResponsiveFormRows {
-                    VStack(alignment: .leading, spacing: 9) {
-                        if preview.settingsReadable {
-                            Text(strings.localData("include")).font(.headline)
-                            Toggle(strings.localData("chrome"), isOn: $chrome)
-                            Toggle(strings.localData("format"), isOn: $format)
-                        }
-                        SemanticBanner(message: firstRun ? strings.text(.onboardingRestoreConsequence) : strings.localData("consequence"),
-                                       tone: firstRun ? .warning : .loss, symbol: "exclamationmark.triangle")
-                        Toggle(firstRun ? strings.text(.onboardingRestoreAck) : strings.localData("ack"), isOn: $acknowledged)
-                            .accessibilityIdentifier("settings-restore-ack")
+                VStack(alignment: .leading, spacing: 10) {
+                    if preview.settingsReadable {
+                        Text(strings.localData("include")).font(.headline)
+                        Toggle(strings.localData("chrome"), isOn: $chrome)
+                        Toggle(strings.localData("format"), isOn: $format)
+                    }
+                    SemanticBanner(message: firstRun ? strings.text(.onboardingRestoreConsequence) : strings.localData("consequence"),
+                                   tone: firstRun ? .warning : .loss, symbol: "exclamationmark.triangle")
+                    Toggle(firstRun ? strings.text(.onboardingRestoreAck) : strings.localData("ack"), isOn: $acknowledged)
+                        .accessibilityIdentifier("settings-restore-ack")
+                    ResponsiveFormRows {
                         LabeledContent(strings.localData("type")) {
                             TextField(strings.localData("type"), text: $word)
                                 .labelsHidden().accessibilityIdentifier("settings-restore-word")

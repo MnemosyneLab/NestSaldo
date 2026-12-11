@@ -379,9 +379,13 @@ struct AccountEditor: View {
                 .focused($focus, equals: .owners)
             }
             if draft.ownerIDs.count > 1 {
-                Toggle(strings.account("edit.customShares"), isOn: $draft.customShares)
-                    .toggleStyle(.checkbox)
-                    .accessibilityIdentifier("account-editor-custom-shares")
+                LabeledContent {
+                    Toggle(strings.account("edit.customShares"), isOn: $draft.customShares)
+                        .toggleStyle(.checkbox)
+                        .accessibilityIdentifier("account-editor-custom-shares")
+                } label: {
+                    EmptyView()
+                }
                 if draft.customShares {
                     ForEach(choices.filter { draft.ownerIDs.contains($0.id) }) { member in
                         let name = directoryName(member)
@@ -390,9 +394,9 @@ struct AccountEditor: View {
                     }
                     if let total = enteredShareTotal {
                         LabeledContent(strings.account("edit.shareTotal")) {
-                            Text(MoneyText.percentage(NSDecimalNumber(decimal: total).stringValue, strings: strings))
+                            Text(MoneyText.percentage(NSDecimalNumber(decimal: total.sum).stringValue, strings: strings))
                                 .monospacedDigit()
-                                .financialValueTone(total == 100 ? .success : .warning)
+                                .financialValueTone(total.complete && total.sum == 100 ? .success : .warning)
                         }
                     }
                 }
@@ -402,14 +406,18 @@ struct AccountEditor: View {
         .id(Field.owners)
     }
 
-    private var enteredShareTotal: Decimal? {
+    private var enteredShareTotal: (sum: Decimal, complete: Bool)? {
         var total: Decimal = 0
+        var parsedCount = 0
         for id in draft.ownerIDs {
-            guard case .success(let raw) = Self.shareRules.parse(draft.shares[id] ?? "", locale: strings.locale),
-                  let share = Decimal(string: raw, locale: Locale(identifier: "en_US_POSIX")) else { return nil }
-            total += share
+            if case .success(let raw) = Self.shareRules.parse(draft.shares[id] ?? "", locale: strings.locale),
+               let share = Decimal(string: raw, locale: Locale(identifier: "en_US_POSIX")) {
+                total += share
+                parsedCount += 1
+            }
         }
-        return total
+        guard parsedCount > 0 else { return nil }
+        return (total, parsedCount == draft.ownerIDs.count)
     }
 
     private func shareInput(_ member: DirectoryEntry, name: String) -> some View {
@@ -466,9 +474,13 @@ struct AccountEditor: View {
                 }
                 .id(Field.note)
                 issueLabel(at: .note, identifier: "account-editor-note-error")
-                Toggle(strings.account("edit.include"), isOn: $draft.includeInNetWorth)
-                    .toggleStyle(.checkbox)
-                    .accessibilityIdentifier("account-editor-net-worth")
+                LabeledContent {
+                    Toggle(strings.account("edit.include"), isOn: $draft.includeInNetWorth)
+                        .toggleStyle(.checkbox)
+                        .accessibilityIdentifier("account-editor-net-worth")
+                } label: {
+                    EmptyView()
+                }
             }
             .padding(.vertical, 8)
         }

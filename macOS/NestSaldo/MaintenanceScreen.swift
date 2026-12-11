@@ -335,17 +335,23 @@ struct MaintenanceScreen: View {
             } else {
                 ForEach(sections, id: \.severity) { section in
                     GroupedSectionCard {
-                        Label(strings.maintenance("severity." + section.severity),
-                              systemImage: severitySymbol(section.severity))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(palette.textTone(severityTone(section.severity)))
-                            .accessibilityAddTraits(.isHeader)
+                        HStack(spacing: 8) {
+                            Label(strings.maintenance("severity." + section.severity),
+                                  systemImage: severitySymbol(section.severity))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(palette.textTone(severityTone(section.severity)))
+                            Spacer(minLength: 8)
+                            Text(strings.count(section.issues.count))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        .accessibilityAddTraits(.isHeader)
                     } content: {
-                        LazyVStack(alignment: .leading, spacing: 2) {
+                        LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(section.issues.enumerated(), id: \.element.id) { index, issue in
                                 issueRow(issue)
                                     .interactiveRow(cornerRadius: 6)
-                                    .alternatingDataRow(index)
+                                    .alternatingDataRow(index, showsDivider: index < section.issues.count - 1)
                                     .padding(.vertical, 1)
                                     .id(issue.id)
                             }
@@ -705,7 +711,7 @@ struct MaintenanceScreen: View {
                 if operations.market.progressUnavailable { progressReadError(paths) }
                 if operations.market.cancelFailed {
                     Label(strings.maintenance("cancelFailed"), systemImage: "exclamationmark.circle")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(palette.textTone(.loss))
                 }
                 if let first = job.firstBlockerReason ?? job.blockers?.first?.reason ?? job.prerequisites?.first?.reason {
                     Text(reason(first)).font(.caption).foregroundStyle(.secondary)
@@ -738,10 +744,20 @@ struct MaintenanceScreen: View {
     }
 
     private func jobBadge(_ outcome: String, title: String) -> some View {
-        let tone: ProductTone = outcome == "succeeded" ? .success : (outcome == "running" ? .neutral : .warning)
+        let tone: ProductTone = switch outcome {
+        case "succeeded": .success
+        case "failed": .loss
+        case "running": .neutral
+        default: .warning
+        }
+        let symbol = switch outcome {
+        case "succeeded": "checkmark.circle"
+        case "failed": "xmark.circle"
+        default: "clock.arrow.circlepath"
+        }
         let name = strings.maintenanceLabel("outcome", outcome, fallback: "unspecified")
         return StatusBadge(label: strings.maintenance(title) + " · " + name,
-                           symbol: outcome == "succeeded" ? "checkmark.circle" : "clock.arrow.circlepath", tone: tone)
+                           symbol: symbol, tone: tone)
             .font(.callout.weight(.semibold))
     }
 }

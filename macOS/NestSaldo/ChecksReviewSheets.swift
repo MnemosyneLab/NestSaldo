@@ -3,6 +3,7 @@ import SwiftUI
 struct ReviewConfirmationSheet: View {
     let strings: AppLocalization
     let title, message: String
+    var destructive = false
     var refreshAfterConflict: (() -> Void)? = nil
     let apply: () async throws -> Void
 
@@ -24,7 +25,8 @@ struct ReviewConfirmationSheet: View {
                 Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
                 if working { ProgressView().controlSize(.small) }
-                Button(title) { submit() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                Button(title, role: destructive ? .destructive : nil) { submit() }
+                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                     .disabled(needsRefresh)
                     .accessibilityIdentifier("review-confirm-command")
             }
@@ -290,7 +292,8 @@ struct ReviewManagementSheet: View {
     }
 
     var body: some View {
-        EditorSheet(title: strings.review(route.rawValue), issueField: Optional<String>.none, busy: false, dismissLocked: false,
+        EditorSheet(title: strings.review(route.rawValue), issueField: Optional<String>.none,
+                    busy: actionBusyID != nil, dismissLocked: actionBusyID != nil,
                     preferredWidth: 540, scrollHeight: 470, maxWidth: 620, titleID: "review-management-title") {
             Group {
                 switch route {
@@ -318,6 +321,7 @@ struct ReviewManagementSheet: View {
         }
         .sheet(item: $confirm) { command in
             ReviewConfirmationSheet(strings: strings, title: command.title, message: command.message,
+                                    destructive: command.operation == "archive",
                                     refreshAfterConflict: refresh) {
                 if let save = command.save {
                     let _: ReviewRule = try await ReviewClient.send(paths, "update", save)
@@ -341,13 +345,22 @@ struct ReviewManagementSheet: View {
                 if rows.isEmpty {
                     ProductStateView(title: strings.review("noRules"), symbol: "list.bullet.rectangle", detail: "") {}
                 }
-                VStack(spacing: 2) {
+                VStack(spacing: 0) {
                     AlternatingRows(rows) { rule in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(rule.name).font(.headline)
-                            let state = rule.archivedAt != nil ? "archived" : (rule.enabled ? "enabled" : "paused")
-                            Text([strings.review("priority." + rule.severity), strings.review(state),
-                                  rule.spec.schedule.timezone].joined(separator: " · ")).font(.caption)
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(alignment: .center, spacing: 6) {
+                                Text(rule.name).font(.headline)
+                                Spacer(minLength: 4)
+                                let state = rule.archivedAt != nil ? "archived" : (rule.enabled ? "enabled" : "paused")
+                                let severityTone: ProductTone = rule.severity == "P0" ? .loss : (rule.severity == "P1" ? .warning : .neutral)
+                                StatusBadge(label: strings.review("priority." + rule.severity),
+                                            symbol: rule.severity == "P0" ? "exclamationmark.triangle" : "flag",
+                                            tone: severityTone).font(.caption)
+                                StatusBadge(label: strings.review(state),
+                                            symbol: rule.archivedAt != nil ? "archivebox" : (rule.enabled ? "checkmark.circle" : "pause.circle"),
+                                            tone: rule.archivedAt != nil ? .neutral : (rule.enabled ? .success : .warning)).font(.caption)
+                            }
+                            Text(rule.spec.schedule.timezone).font(.caption).foregroundStyle(.secondary)
                             if rule.archivedAt == nil { ruleActions(rule) }
                         }.padding(.vertical, 5)
                     }
@@ -359,15 +372,15 @@ struct ReviewManagementSheet: View {
 
     private func ruleActions(_ rule: ReviewRule) -> some View {
         HStack {
-            Button(strings.review("editRule")) { editing = .init(rule: rule) }
-            Button(strings.review(rule.enabled ? "pause" : "enable")) {
+            Button(strings.review("editRule"), systemImage: "pencil") { editing = .init(rule: rule) }
+            Button(strings.review(rule.enabled ? "pause" : "enable"), systemImage: rule.enabled ? "pause.circle" : "play.circle") {
                 let save = ReviewClient.RuleSave(ruleId: rule.id, name: rule.name, severity: rule.severity,
                                                  expectedRevision: rule.rowRevision, enabled: !rule.enabled, spec: rule.spec)
                 performDirectAction(id: rule.id) {
                     let _: ReviewRule = try await ReviewClient.send(paths, "update", save)
                 }
             }
-            Button(strings.review("archive")) {
+            Button(strings.review("archive"), systemImage: "archivebox", role: .destructive) {
                 confirm = .init(request: .init(ruleId: rule.id, expectedRevision: rule.rowRevision),
                                 title: strings.review("archive"), message: strings.review("archiveConfirm", rule.name),
                                 operation: "archive")
@@ -382,7 +395,7 @@ struct ReviewManagementSheet: View {
             if rows.isEmpty {
                 ProductStateView(title: strings.review("noSuppressions"), symbol: "bell.slash", detail: "") {}
             }
-            VStack(spacing: 2) {
+            VStack(spacing: 0) {
                 AlternatingRows(rows) { item in
                     let name = instrumentName(item.instrumentID)
                     VStack(alignment: .leading, spacing: 5) {
@@ -454,18 +467,29 @@ struct ReviewManagementSheet: View {
                     if rows.isEmpty {
                         ProductStateView(title: strings.review("historyEmptyPage"), symbol: "clock.arrow.circlepath", detail: "") {}
                     }
-                    VStack(spacing: 2) {
+                    VStack(spacing: 0) {
                         AlternatingRows(rows, interactive: true) { item in
                             Button {
                                 seen = item
                             } label: {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(item.instrumentDisplayName).fontWeight(.semibold)
-                                    Text(strings.civilDate(item.triggeredOn) + " · " + strings.review("status." + item.status))
-                                        .font(.caption).foregroundStyle(.secondary)
-                                    if let reason = item.resolvedReason, !reason.isEmpty {
-                                        Text(strings.review("historyReason." + reason)).font(.caption)
+                                HStack(alignment: .center, spacing: 8) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(item.instrumentDisplayName).fontWeight(.semibold)
+                                        Text(strings.civilDate(item.triggeredOn))
+                                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                        if let reason = item.resolvedReason, !reason.isEmpty {
+                                            Text(strings.review("historyReason." + reason))
+                                                .font(.caption).foregroundStyle(.secondary)
+                                        }
                                     }
+                                    Spacer(minLength: 4)
+                                    StatusBadge(label: strings.review("status." + item.status),
+                                                symbol: item.status == "resolved" ? "checkmark.circle" : "bell",
+                                                tone: item.status == "resolved" ? .success : .warning)
+                                        .font(.caption)
+                                    Image(systemName: "chevron.forward")
+                                        .font(.caption2).foregroundStyle(.secondary)
+                                        .accessibilityHidden(true)
                                 }
                                 .padding(.vertical, 4)
                                 .frame(maxWidth: .infinity, alignment: .leading)

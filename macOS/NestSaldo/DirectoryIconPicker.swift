@@ -90,6 +90,7 @@ private struct DirectoryIconChoices: View {
     let choose: (String) -> Void
     @State private var query = ""
     @FocusState private var searchFocused: Bool
+    @Environment(\.themePalette) private var palette
 
     private struct ChoiceSection: Identifiable {
         let id: String
@@ -206,7 +207,8 @@ private struct DirectoryIconChoices: View {
     }
 
     private func choice(_ id: String) -> some View {
-        Button {
+        let selected = id == selectedKey
+        return Button {
             choose(id)
         } label: {
             VStack(spacing: 4) {
@@ -219,11 +221,19 @@ private struct DirectoryIconChoices: View {
             }
             .frame(maxWidth: .infinity, minHeight: 58)
             .interactiveRow(cornerRadius: 7)
-            .themedSelection(id == selectedKey, cornerRadius: 7)
+            .themedSelection(selected, cornerRadius: 7)
+            .overlay {
+                if selected {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(palette.selectionOutline, lineWidth: palette.increasedContrast ? 1.5 : 1)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(id == selectedKey ? .isSelected : [])
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("directory-icon-" + id)
     }
 }
