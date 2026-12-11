@@ -87,6 +87,34 @@ func TestAnalysisNarrowPortfolioAndOpeningBatchMatchFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Imported observations may have been recorded well after their effective
+	// instant. Exercise both sides of the immutable origin's cutoff.
+	origin, err := s.HistoryOrigin(ctx)
+	if err != nil || origin == nil {
+		t.Fatalf("history origin missing: %v", err)
+	}
+	for _, price := range []struct {
+		value string
+		at    time.Time
+	}{{"12", origin.StartedAt}, {"999", origin.StartedAt.Add(time.Nanosecond)}} {
+		quoted := origin.StartedAt.AddDate(0, 0, 3).Format(time.RFC3339Nano)
+		if _, err := db.SQL.ExecContext(ctx, `INSERT INTO instrument_quotes(id,instrument_id,unit_price,currency,source_kind,source_key,
+ quoted_at,created_at,observation_kind,value_effective_at) VALUES(?,?,?,'USD','manual','manual',?,?,'manual',?)`,
+			domain.NewInstrumentQuoteID().String(), etf.ID.String(), price.value, quoted, quoted, price.at.In(time.FixedZone("import", 8*60*60)).Format(time.RFC3339Nano)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Exercise both unstamped legacy lookups and an invalid non-nil stamp.
+	if _, err := db.SQL.ExecContext(ctx, `UPDATE daily_valuation_snapshot_items SET quote_id=NULL, fx_quote_id=NULL
+ WHERE instrument_id=? AND snapshot_id IN (SELECT id FROM daily_valuation_snapshots WHERE local_date='2026-08-02')`, etf.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.SQL.ExecContext(ctx, `UPDATE daily_valuation_snapshot_items SET quote_id=?
+ WHERE instrument_id=? AND snapshot_id IN (SELECT id FROM daily_valuation_snapshots WHERE local_date='2026-08-03')`,
+		domain.NewInstrumentQuoteID().String(), etf.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+
 	metrics := enableReviewSQLMetrics(t, reviewFullPipelineFixture{db: db, dbPath: db.Path})
 	sqliteRepo := sqlite.NewRepository(db)
 	narrowSvc := NewService(sqliteRepo)
@@ -100,6 +128,13 @@ func TestAnalysisNarrowPortfolioAndOpeningBatchMatchFallback(t *testing.T) {
 		{Scope: domain.AnalysisScope{Kind: domain.ScopeAccount, ID: broker.Account.ID.String()}, From: "2026-08-01", To: "2026-08-04", Valuation: domain.ValuationBase, Basis: domain.ReturnBasisInvestment, IncludeCash: true},
 		{Scope: domain.AnalysisScope{Kind: domain.ScopeAccount, ID: broker.Account.ID.String()}, From: "2026-08-02", To: "2026-08-04", Valuation: domain.ValuationBase, Basis: domain.ReturnBasisInvestment, IncludeCash: true},
 	}
+	accountFilter := queries[1]
+	accountFilter.Filters.AccountID = &broker.Account.ID
+	instrumentFilter := queries[0]
+	instrumentFilter.Filters.InstrumentID = &etf.ID
+	currencyScope := queries[2]
+	currencyScope.Scope = domain.AnalysisScope{Kind: domain.ScopeCurrency, ID: "USD"}
+	queries = append(queries, accountFilter, instrumentFilter, currencyScope)
 
 	for _, q := range queries {
 		narrowSvc.invalidateAnalysis()
