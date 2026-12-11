@@ -84,10 +84,7 @@ struct FormIssueBanner: View {
     let focus: AccessibilityFocusState<Bool>.Binding
 
     var body: some View {
-        Label(message, systemImage: "exclamationmark.circle")
-            .font(.callout)
-            .foregroundStyle(.red)
-            .fixedSize(horizontal: false, vertical: true)
+        InlineErrorBanner(message: message)
             .accessibilityIdentifier(id)
             .accessibilityFocused(focus)
     }

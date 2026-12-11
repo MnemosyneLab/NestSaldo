@@ -58,7 +58,7 @@ struct ChartHeader<Controls: View>: View {
 
     private var heading: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
             if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
         }
     }
@@ -92,7 +92,7 @@ struct ChartPanel<Rows: RandomAccessCollection, Plot: View>: View where Rows.Ele
                     ChartHeader(title: title, subtitle: subtitle) { headerControls }
                 } else {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                        Text(title).font(.headline).accessibilityAddTraits(.isHeader)
                         if let subtitle {
                             Text(subtitle).font(.caption).foregroundStyle(.secondary)
                         }
@@ -356,9 +356,64 @@ struct ChartCopyButton: View {
 }
 
 struct ChartHoverDetail: Equatable {
+    struct Value: Equatable {
+        let text: String
+        let tone: ProductTone?
+
+        init(_ text: String, tone: ProductTone? = nil) {
+            self.text = text
+            self.tone = tone
+        }
+    }
+
+    struct Row: Equatable {
+        let label: String
+        let value: Value
+
+        init(_ label: String, _ value: String, tone: ProductTone? = nil) {
+            self.label = label
+            self.value = Value(value, tone: tone)
+        }
+    }
+
+    struct Status: Equatable {
+        let text: String
+        let tone: ProductTone
+
+        init(_ text: String, tone: ProductTone = .warning) {
+            self.text = text
+            self.tone = tone
+        }
+    }
+
     let id: String
     let title: String
-    let lines: [String]
+    var primary: Value? = nil
+    var rows: [Row] = []
+    var status: Status? = nil
+
+    init(id: String, title: String, primary: Value? = nil, rows: [Row] = [], status: Status? = nil) {
+        self.id = id
+        self.title = title
+        self.primary = primary
+        self.rows = rows
+        self.status = status
+    }
+
+    init(id: String, title: String, lines: [String]) {
+        self.init(id: id, title: title, primary: lines.first.map { Value($0) },
+                  rows: lines.dropFirst().map { Row("", $0) })
+    }
+
+#if DEBUG
+    var evidence: [String] {
+        var lines = [id, title]
+        if let primary { lines.append(primary.text) }
+        lines += rows.map { $0.label.isEmpty ? $0.value.text : $0.label + ": " + $0.value.text }
+        if let status { lines.append(status.text) }
+        return lines
+    }
+#endif
 }
 
 struct ChartHover: Equatable {
@@ -373,8 +428,10 @@ extension FinancialChartRow {
     }
 
     func hoverDetail(_ strings: AppLocalization) -> ChartHoverDetail {
-        let lines = state == .verified ? [hoverValue(strings)] : [hoverValue(strings), qualityText(strings)]
-        return .init(id: id, title: label, lines: lines)
+        let primary = ChartHoverDetail.Value(hoverValue(strings))
+        let status: ChartHoverDetail.Status? = state == .verified ? nil
+            : .init(qualityText(strings), tone: state == .missing ? .neutral : .warning)
+        return .init(id: id, title: label, primary: primary, status: status)
     }
 }
 
@@ -448,6 +505,7 @@ private struct ChartHoverCard: ViewModifier {
     let hover: ChartHover?
     @State private var cardSize = CGSize.zero
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.themePalette) private var palette
 
 #if DEBUG
@@ -486,15 +544,31 @@ private struct ChartHoverCard: ViewModifier {
                     } else {
                         max(4, above)
                     }
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 5) {
                         Text(verbatim: hover.detail.title)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
-                        ForEach(Array(hover.detail.lines.enumerated()), id: \.offset) { index, line in
-                            Text(verbatim: line)
-                                .font(index == 0 ? .financialAmount(size: 14, weight: .semibold) : .caption)
-                                .foregroundStyle(index == 0 ? .primary : .secondary)
-                                .monospacedDigit()
+                        if let primary = hover.detail.primary {
+                            Text(verbatim: primary.text)
+                                .font(.financialAmount(size: 14))
+                                .financialValueTone(primary.tone)
+                        }
+                        ForEach(Array(hover.detail.rows.enumerated()), id: \.offset) { _, row in
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                if !row.label.isEmpty {
+                                    Text(verbatim: row.label).foregroundStyle(.secondary)
+                                    Spacer(minLength: 2)
+                                }
+                                Text(verbatim: row.value.text).monospacedDigit()
+                                    .financialValueTone(row.value.tone)
+                            }
+                            .font(.caption)
+                        }
+                        if let status = hover.detail.status {
+                            StatusBadge(label: status.text,
+                                        symbol: status.tone == .warning ? "exclamationmark.circle" : "info.circle",
+                                        tone: status.tone)
+                                .font(.caption)
                         }
                     }
                     .lineLimit(2)
@@ -514,13 +588,14 @@ private struct ChartHoverCard: ViewModifier {
                     .transition(.opacity)
                 }
             }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hover != nil)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
 #if DEBUG
         .onChange(of: hover?.detail) { _, detail in
             guard let path = evidencePath else { return }
-            let lines = detail.map { [$0.id, $0.title] + $0.lines } ?? []
+            let lines = detail?.evidence ?? []
             try? Data(lines.joined(separator: "\n").utf8).write(to: URL(filePath: path + ".hover.txt"), options: .atomic)
         }
         .task(id: hover?.detail.id) {

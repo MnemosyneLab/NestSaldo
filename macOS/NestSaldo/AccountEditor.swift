@@ -478,12 +478,7 @@ struct AccountEditor: View {
     @ViewBuilder
     private func issueLabel(at field: Field?, identifier: String) -> some View {
         if let issue, issue.field == field {
-            Label(issue.message, systemImage: "exclamationmark.circle")
-                .font(.callout)
-                .foregroundStyle(.red)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier(identifier)
-                .accessibilityFocused($errorFocused)
+            FormIssueBanner(message: issue.message, id: identifier, focus: $errorFocused)
         }
     }
 

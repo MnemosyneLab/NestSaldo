@@ -105,13 +105,11 @@ enum DataTableStyle {
     }
 
     static func rowDivider(scheme: ColorScheme, increasedContrast: Bool) -> Color {
-        if increasedContrast { return Color.primary.opacity(0.24) }
-        return Color.primary.opacity(scheme == .dark ? 0.06 : 0.045)
+        ThemePalette.rowDivider(scheme: scheme, increasedContrast: increasedContrast)
     }
 
     static func zebraFill(scheme: ColorScheme, increasedContrast: Bool) -> Color {
-        if increasedContrast { return Color.primary.opacity(scheme == .dark ? 0.06 : 0.04) }
-        return Color.primary.opacity(scheme == .dark ? 0.032 : 0.022)
+        ThemePalette.zebraFill(scheme: scheme, increasedContrast: increasedContrast)
     }
 }
 

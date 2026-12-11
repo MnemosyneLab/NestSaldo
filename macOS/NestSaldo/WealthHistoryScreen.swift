@@ -268,7 +268,7 @@ struct WealthHistoryScreen: View {
                         accounts(visibleOverview)
                     }
                 } else if contextError == nil {
-                    ProgressView(strings.history("loading")).frame(maxWidth: .infinity, minHeight: 160)
+                    PanelLoadingState(title: strings.history("loading"), minHeight: 160)
                 }
             }
             .scrollTargetLayout()
@@ -429,7 +429,7 @@ struct WealthHistoryScreen: View {
         } else if let overviewError {
             failure(overviewError, title: "dayError") { detailRevision += 1 }
         } else {
-            ProgressView(strings.history("readingDay")).frame(maxWidth: .infinity, minHeight: 122)
+            PanelLoadingState(title: strings.history("readingDay"), minHeight: 122)
         }
     }
 
@@ -450,6 +450,7 @@ struct WealthHistoryScreen: View {
                 HStack(alignment: .top, spacing: 10) {
                     summaryMetrics(day, large: true)
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: 8) {
                     summaryMetrics(day, large: false)
                 }
@@ -469,7 +470,8 @@ struct WealthHistoryScreen: View {
     private func summaryMetrics(_ day: WealthHistoryDay, large: Bool) -> some View {
         ForEach(WealthHistoryMetric.allCases) { metric in
             let value = metric.coverage(in: day.displayValuation)
-            let amount = historyAmount(metric.amount(in: day.totals), valuation: value, currency: day.currency)
+            let money = historyMoney(metric.amount(in: day.totals), valuation: value, currency: day.currency)
+            let amount = money?.display(strings) ?? strings.text(.notAvailableMark)
             let tone: ProductTone? = metric == .liabilities && value.amount != nil ? .loss : nil
             if large {
                 SectionPanel(style: .inset, fillHeight: true) {
@@ -485,6 +487,7 @@ struct WealthHistoryScreen: View {
                             tone: tone
                         )
                         .fixedSize(horizontal: true, vertical: false)
+                        .exactAmountHelp(money)
                         if let qualifier = qualifier(value, metric: metric) {
                             Text(qualifier).font(.caption).foregroundStyle(.secondary)
                         }
@@ -496,7 +499,7 @@ struct WealthHistoryScreen: View {
             } else {
                 LabeledContent(strings.history(metric.titleKey)) {
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(amount).font(.financialAmount(.headline)).financialValueTone(tone)
+                        FinancialValueText(money, strings: strings, role: .headline, tone: tone)
                         if let qualifier = qualifier(value, metric: metric) {
                             Text(qualifier).font(.caption).foregroundStyle(.secondary)
                         }
@@ -548,20 +551,17 @@ struct WealthHistoryScreen: View {
                     ForEach(WealthHistoryMetric.allCases) { metric in
                         let leftVal = metric.coverage(in: left.displayValuation)
                         let rightVal = metric.coverage(in: right.displayValuation)
-                        let leftText = historyAmount(metric.amount(in: left.totals), valuation: leftVal, currency: left.currency, style: .full)
-                        let rightText = historyAmount(metric.amount(in: right.totals), valuation: rightVal, currency: right.currency, style: .full)
+                        let leftMoney = historyMoney(metric.amount(in: left.totals), valuation: leftVal, currency: left.currency)
+                        let rightMoney = historyMoney(metric.amount(in: right.totals), valuation: rightVal, currency: right.currency)
+                        let role: FinancialAmountRole = metric == .netWorth ? .headline : .row
                         let tone: ProductTone? = metric == .liabilities ? .loss : nil
                         GridRow {
                             Text(strings.history(metric.titleKey))
                                 .font(.callout.weight(metric == .netWorth ? .semibold : .medium))
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                            Text(leftText)
-                                .font(.financialAmount(metric == .netWorth ? .headline : .callout))
-                                .financialValueTone(tone)
+                            FinancialValueText(leftMoney, strings: strings, role: role, tone: leftMoney == nil ? nil : tone)
                                 .accessibilityIdentifier("history-total-" + metric.rawValue)
-                            Text(rightText)
-                                .font(.financialAmount(metric == .netWorth ? .headline : .callout))
-                                .financialValueTone(tone)
+                            FinancialValueText(rightMoney, strings: strings, role: role, tone: rightMoney == nil ? nil : tone)
                             if let change {
                                 comparisonDeltaCell(metric, change: change, estimated: estimated, left: left)
                             } else {
@@ -583,14 +583,9 @@ struct WealthHistoryScreen: View {
         if let amount = strictAmount ?? estimate {
             let money = Money(amount: amount, currency: left.currency)
             if metric == .liabilities {
-                Text(formatted(amount, currency: left.currency, style: .compact, signed: true))
-                    .font(.financialAmount(.callout))
-                    .financialValueTone(MoneyText.changeTone(for: amount))
-                    .exactAmountHelp(money)
+                FinancialValueText(money, strings: strings, style: .compact, signed: true, colorBySign: true)
             } else {
                 ChangeText(value: money, strings: strings, style: .compact)
-                    .font(.financialAmount(.callout))
-                    .exactAmountHelp(money)
             }
         } else {
             Text(strings.text(.notAvailableMark)).foregroundStyle(.secondary)
@@ -1060,8 +1055,13 @@ struct WealthHistoryScreen: View {
     }
 
     private func historyAmount(_ strict: String?, valuation: Valuation, currency: String, liability: Bool = false, style: MoneyText.Style = .full) -> String {
+        historyMoney(strict, valuation: valuation, currency: currency)?
+            .signedAccountValue(liability: liability).display(strings, style: style) ?? strings.text(.notAvailableMark)
+    }
+
+    private func historyMoney(_ strict: String?, valuation: Valuation, currency: String) -> Money? {
         let amount = valuation.total.map { strict ?? $0.amount } ?? valuation.knownSubtotal?.amount
-        return formatted(amount, currency: currency, liability: liability, style: style)
+        return amount.map { Money(amount: $0, currency: currency) }
     }
 
     private func qualifier(_ value: Valuation, metric: WealthHistoryMetric) -> String? {
@@ -1190,19 +1190,12 @@ struct WealthHistoryScreen: View {
         let code: String?
         if case let LedgerFailure.backend(problem) = error { code = problem }
         else { code = (error as? LedgerFieldFailure)?.code }
-        return HStack(alignment: .firstTextBaseline, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Label(strings.history(title), systemImage: "exclamationmark.circle").font(.callout.weight(.semibold))
-                if code == "invalid_change_time" || code == "historical_series_budget" {
-                    Text(strings.history(code == "invalid_change_time" ? "rangeRule" : "rangeBudget"))
-                        .foregroundStyle(.secondary).font(.caption)
-                }
-            }
-            Spacer()
-            Button(strings.text(.retry), action: retry)
-        }
-        .padding(10)
-        .accessibilityIdentifier("history-" + title)
+        let detail = if code == "invalid_change_time" { strings.history("rangeRule") }
+            else if code == "historical_series_budget" { strings.history("rangeBudget") }
+            else { nil as String? }
+        return InlineErrorBanner(message: strings.history(title), detail: detail,
+                                 retryTitle: strings.text(.retry), retry: retry)
+            .accessibilityIdentifier("history-" + title)
     }
 
     private func loadContext(_ paths: LedgerPaths) async {

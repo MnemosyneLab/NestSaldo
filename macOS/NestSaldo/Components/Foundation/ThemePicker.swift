@@ -154,8 +154,7 @@ struct ThemePicker: View {
                     .overlay {
                         if selected {
                             Image(systemName: "checkmark").font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(theme.isLegacy || theme == .system ? palette.primaryText :
-                                    theme == .purple ? .white : .black)
+                                .foregroundStyle(palette.swatchCheckmark)
                         }
                     }
                     .accessibilityHidden(true)

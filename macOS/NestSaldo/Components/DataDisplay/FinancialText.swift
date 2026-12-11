@@ -435,7 +435,7 @@ struct ChangeText: View {
         let symbol = direction > 0 ? "arrow.up.right" : direction < 0 ? "arrow.down.right" : "minus"
         let description = strings.catalog(direction > 0 ? "catalog.change.up" : direction < 0 ? "catalog.change.down" : "catalog.change.flat")
         let label = Label {
-            FinancialValueText(value, strings: strings, style: style, role: role, tone: tone)
+            FinancialValueText(value, strings: strings, style: style, signed: true, role: role, tone: tone)
         } icon: {
             Image(systemName: symbol)
                 .foregroundStyle(palette.textTone(tone))
@@ -458,6 +458,6 @@ struct ChangeText: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(strings.text(.labeledValue, description, value.display(strings)))
+        .accessibilityLabel(strings.text(.labeledValue, description, value.display(strings, style: style, signed: true)))
     }
 }

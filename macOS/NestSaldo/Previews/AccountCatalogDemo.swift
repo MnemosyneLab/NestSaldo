@@ -123,7 +123,7 @@ struct AccountCatalogDemo: View {
     private func fieldError(id: String) -> some View {
         Label(strings.catalog("catalog.inputRequired"), systemImage: "exclamationmark.circle")
             .font(.caption)
-            .foregroundStyle(.red)
+            .financialValueTone(.loss)
             .accessibilityIdentifier(id)
     }
 
@@ -166,7 +166,7 @@ struct AccountCatalogDemo: View {
             }
             if submission == .failed {
                 Label(strings.catalog("catalog.accountFailed"), systemImage: "exclamationmark.circle")
-                    .foregroundStyle(.red)
+                    .financialValueTone(.loss)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(strings.catalog("catalog.accountFailed"))
                     .accessibilityIdentifier("catalog-account-failed")
