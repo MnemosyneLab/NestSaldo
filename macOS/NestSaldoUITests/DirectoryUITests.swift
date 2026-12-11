@@ -126,8 +126,7 @@ final class DirectoryUITests: XCTestCase {
     @MainActor func testDirectoryEditsAndArchive() throws {
         let app = try openDirectory()
         defer { app.terminate() }
-        let base = "QA " + String(UUID().uuidString.prefix(8))
-        try base.write(to: runDirectory().appending(path: "directory-case.txt"), atomically: true, encoding: .utf8)
+        let base = try caseName()
         try edit("member", base: base, icon: "home", in: app)
         select("Synthetic owner", in: app)
         app.buttons["directory-detail-archive-restore"].click()
@@ -186,7 +185,7 @@ final class DirectoryUITests: XCTestCase {
     @MainActor func testDirectoryReopensSavedEntries() throws {
         let app = try openDirectory()
         defer { app.terminate() }
-        let base = try String(contentsOf: runDirectory().appending(path: "directory-case.txt"), encoding: .utf8)
+        let base = try caseName()
         for (kind, icon) in [("member", "home"), ("institution", "bank"), ("group", "gem")] {
             try pickKind(kind, in: app)
             let name = "\(base) \(kind) revised"
@@ -201,5 +200,9 @@ final class DirectoryUITests: XCTestCase {
             app.typeKey(.escape, modifierFlags: [])
             XCTAssertTrue(field.waitForNonExistence(timeout: 5))
         }
+    }
+
+    private func caseName() throws -> String {
+        "QA " + (try runDirectory().lastPathComponent.suffix(8))
     }
 }
