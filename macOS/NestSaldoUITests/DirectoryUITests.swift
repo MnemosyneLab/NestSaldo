@@ -72,6 +72,7 @@ final class DirectoryUITests: XCTestCase {
         app.buttons["directory-icon"].click()
         let search = app.textFields["directory-icon-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.click()
         search.typeText(icon)
         let choice = app.buttons["directory-icon-" + icon]
         XCTAssertTrue(choice.waitForExistence(timeout: 5))
