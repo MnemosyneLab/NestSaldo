@@ -2536,12 +2536,12 @@ final class OverviewUITests: XCTestCase {
         defer { app.terminate() }
         let overview = app.descendants(matching: .any)["net-worth-chart"].firstMatch
         XCTAssertTrue(overview.waitForExistence(timeout: 8))
-        let link = app.buttons["overview-open-wealth-history"]
+        let history = app.buttons["sidebar-assetHistory"]
         overview.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.42)).hover()
         try expectHoverReadout(["2026-"])
         overview.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.54)).hover()
-        XCTAssertTrue(link.exists)
-        link.click()
+        XCTAssertTrue(history.exists)
+        history.click()
 
         let selected = app.buttons["history-selected-day"]
         XCTAssertTrue(selected.waitForExistence(timeout: 8))
