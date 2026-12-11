@@ -50,6 +50,9 @@ final class DirectoryUITests: XCTestCase {
     }
 
     @MainActor private func select(_ name: String, in app: XCUIApplication) {
+        if app.descendants(matching: .any)["directory-detail-overlay"].firstMatch.exists {
+            closeDetail(in: app)
+        }
         let item = row(name, in: app)
         XCTAssertTrue(item.waitForExistence(timeout: 6), "Missing directory row \(name)")
         item.click()
@@ -116,7 +119,6 @@ final class DirectoryUITests: XCTestCase {
         app.buttons["directory-save"].click()
         XCTAssertTrue(field.waitForNonExistence(timeout: 8))
         XCTAssertTrue(app.buttons["directory-detail-edit"].waitForExistence(timeout: 8))
-        closeDetail(in: app)
         select(name + " revised", in: app)
     }
 
