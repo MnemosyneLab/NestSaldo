@@ -32,9 +32,11 @@ func TestAnalysisQuoteEvidencePreciseFallbacks(t *testing.T) {
 	realtime := insertPrice("manual", "manual", "", before, created, "", 1)
 	insertPrice("agent", "manual", "", after, created, "", 1)
 	insertPrice("provider", "close", "2026-08-01", before, created, "", 5)
-	insertPrice("provider", "close", date, before, created, "", 6)
+	providerClose := insertPrice("provider", "close", date, "2026-08-02T19:20:00+08:00", created, "", 6)
 	daily := insertPrice("agent", "close", date, "2026-08-02T11:40:00Z", created, "", 1)
 	withdrawn := insertPrice("agent", "close", date, before, created, "", 2)
+	earlyMetal := insertPrice("provider", "realtime", "", "2026-08-02T08:00:00Z", created,
+		`{"policy":"metal_usd_troy_ounce_v1","rawQuotedAt":"2026-08-01T17:59:00+08:00"}`, 9)
 	insertPrice("provider", "realtime", "", "2026-08-02T10:00:00Z", created,
 		`{"policy":"metal_usd_troy_ounce_v1","rawQuotedAt":"2026-08-02T10:00:00.000000001Z"}`, 9)
 	insertPrice("provider", "realtime", "", "2026-08-02T10:10:00Z", created,
@@ -61,19 +63,54 @@ func TestAnalysisQuoteEvidencePreciseFallbacks(t *testing.T) {
 		return id
 	}
 	fxStamp := insertRate("EUR", "USD", "manual", "manual", "", "2023-08-02T10:00:00Z")
+	earlyFX := insertRate("USD", "CNY", "manual", "manual", "", "2026-08-02T09:00:00Z")
 	fxRealtime := insertRate("USD", "CNY", "manual", "manual", "", before)
 	fxDaily := insertRate("CNY", "USD", "agent", "daily_reference", date, "2026-08-02T11:40:00Z")
-	insertRate("USD", "CNY", "provider", "daily_reference", date, before)
+	fxProvider := insertRate("USD", "CNY", "provider", "daily_reference", date, "2026-08-02T19:32:00+08:00")
 	insertRate("CNY", "USD", "agent", "daily_reference", date, after)
+	withdrawnFX := insertRate("CNY", "USD", "agent", "manual", "", before)
+	if _, err := db.SQL.ExecContext(ctx, `INSERT INTO agent_quote_records(id,request_key,household_id,target_type,operation,target_quote_id,source_title,source_url,created_at)
+ VALUES(?,'synthetic',?,'fx','retract',?,'synthetic','',?)`, domain.NewActivityID().String(), household.ID.String(), withdrawnFX, created); err != nil {
+		t.Fatal(err)
+	}
 	prices, rates, err := repo.LoadAnalysisQuoteEvidence(ctx, household.ID, domain.AnalysisQuoteRead{
 		InstrumentQuoteIDs: []string{stamp, withdrawn},
-		FXQuoteIDs:         []string{fxStamp, domain.NewFXQuoteID().String()},
+		FXQuoteIDs:         []string{fxStamp, withdrawnFX, domain.NewFXQuoteID().String()},
 		InstrumentFallback: []domain.AnalysisInstrumentQuoteRequest{{InstrumentID: instrument.ID, Cutoff: cutoff}},
 		FXFallback:         []domain.AnalysisFXQuoteRequest{{Native: "USD", Base: "CNY", Preference: domain.QuoteSourceManual, Cutoff: cutoff}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	assertAnalysisQuoteIDs(t, prices, rates, []string{stamp, realtime, daily, converted}, []string{fxStamp, fxRealtime, fxDaily})
+
+	// On a batch, keep earlier winners as well as the final one. Multiple
+	// cutoffs before and at the first observation are ordered by instant.
+	var priceRequests []domain.AnalysisInstrumentQuoteRequest
+	var fxRequests []domain.AnalysisFXQuoteRequest
+	for _, local := range []string{"2022-08-02T20:00:00+08:00", "2026-08-02T16:00:00+08:00", "2026-08-02T19:20:00+08:00",
+		"2026-08-02T19:40:00+08:00", "2026-08-02T20:00:00+08:00"} {
+		at, err := time.Parse(time.RFC3339Nano, local)
+		if err != nil {
+			t.Fatal(err)
+		}
+		priceRequests = append(priceRequests, domain.AnalysisInstrumentQuoteRequest{InstrumentID: instrument.ID, Cutoff: at})
+		fxRequests = append(fxRequests, domain.AnalysisFXQuoteRequest{Native: "USD", Base: "CNY", Preference: domain.QuoteSourceManual, Cutoff: at})
+	}
+	fxRequests = append(fxRequests, domain.AnalysisFXQuoteRequest{Native: "USD", Base: "CNY", Preference: domain.QuoteSourceProvider,
+		Cutoff: time.Date(2026, 8, 2, 11, 35, 0, 0, time.UTC)})
+	prices, rates, err = repo.LoadAnalysisQuoteEvidence(ctx, household.ID, domain.AnalysisQuoteRead{
+		InstrumentFallback: priceRequests, FXFallback: fxRequests,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertAnalysisQuoteIDs(t, prices, rates, []string{stamp, realtime, providerClose, daily, earlyMetal, converted},
+		[]string{earlyFX, fxRealtime, fxDaily, fxProvider})
+}
+
+func assertAnalysisQuoteIDs(t *testing.T, prices []domain.InstrumentQuote, rates []domain.FXQuote, wantPrices, wantRates []string) {
+	t.Helper()
 	var gotPrices, gotRates []string
 	for _, quote := range prices {
 		gotPrices = append(gotPrices, quote.ID.String())
@@ -81,7 +118,6 @@ func TestAnalysisQuoteEvidencePreciseFallbacks(t *testing.T) {
 	for _, quote := range rates {
 		gotRates = append(gotRates, quote.ID.String())
 	}
-	wantPrices, wantRates := []string{stamp, realtime, daily, converted}, []string{fxStamp, fxRealtime, fxDaily}
 	slices.Sort(gotPrices)
 	slices.Sort(gotRates)
 	slices.Sort(wantPrices)
@@ -94,13 +130,14 @@ func TestAnalysisQuoteEvidencePreciseFallbacks(t *testing.T) {
 func TestAnalysisReadQueryPlans(t *testing.T) {
 	db, _, household, _, instrument := seedPortfolioRepository(t)
 	const cutoff = "2026-08-02T12:00:00.000000000Z"
+	const later = "2026-08-03T12:00:00.000000000Z"
 	for _, probe := range []struct {
 		name, sql string
 		args      []any
 		search    string
 	}{
-		{"instrument as-of", analysisInstrumentFallbackSQL("(?,?)"), []any{instrument.ID.String(), cutoff, household.ID.String()}, "idx_instrument_quotes_latest"},
-		{"FX as-of", analysisFXFallbackSQL("(?,?,?,?)"), []any{"USD", "CNY", "manual", cutoff, household.ID.String()}, "idx_fx_quotes_latest (household_id=? AND base_currency=? AND quote_currency=?)"},
+		{"instrument as-of", analysisInstrumentFallbackSQL("(?,?),(?,?)"), []any{instrument.ID.String(), cutoff, instrument.ID.String(), later, household.ID.String()}, "idx_instrument_quotes_latest"},
+		{"FX as-of", analysisFXFallbackSQL("(?,?,?,?),(?,?,?,?)"), []any{"USD", "CNY", "manual", cutoff, "USD", "CNY", "manual", later, household.ID.String()}, "idx_fx_quotes_latest (household_id=? AND base_currency=? AND quote_currency=?)"},
 		{"in-window activity", analysisActivityWindowSQL, []any{household.ID.String(), "2026-08-01", "2026-08-05", cutoff, cutoff}, "idx_activities_timeline"},
 		{"price stamp", `SELECT q.id FROM instrument_quotes q JOIN instruments i ON i.id=q.instrument_id WHERE i.household_id=? AND q.id IN (?) AND ` + analysisInstrumentVisible,
 			[]any{household.ID.String(), domain.NewInstrumentQuoteID().String()}, "sqlite_autoindex_instrument_quotes_1"},
@@ -117,6 +154,11 @@ func TestAnalysisReadQueryPlans(t *testing.T) {
 				return strings.Contains(row, "idx_activities_local_date (household_id=?)")
 			}) {
 				t.Error("correction join searches the entire household")
+			}
+			if strings.Contains(probe.name, "as-of") && slices.ContainsFunc(plan, func(row string) bool {
+				return row == "SCAN q" || strings.HasPrefix(row, "SCAN q USING")
+			}) {
+				t.Error("quote payload join scans the quote table")
 			}
 			if !slices.ContainsFunc(plan, func(row string) bool {
 				return strings.Contains(row, "SEARCH") && strings.Contains(row, probe.search)
