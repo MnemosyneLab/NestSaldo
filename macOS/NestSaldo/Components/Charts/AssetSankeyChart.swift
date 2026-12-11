@@ -152,7 +152,7 @@ struct AssetSankeyChart: View {
     private func totalShareText(for row: FinancialChartRow) -> String? {
         guard let rootAmount = data.nodes.first(where: { $0.level == .total })?.amount.flatMap(Double.init),
               rootAmount > 0, let value = row.coordinate, value > 0, value < rootAmount else { return nil }
-        let pct = String(format: "%.2f", (value / rootAmount) * 100)
+        let pct = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), (value / rootAmount) * 100)
         return MoneyText.percentage(pct, strings: strings)
     }
 

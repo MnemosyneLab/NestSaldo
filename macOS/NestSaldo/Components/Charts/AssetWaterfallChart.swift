@@ -89,7 +89,7 @@ struct AssetWaterfallChart: View {
         if bar.step.showsChange {
             let formattedAmount = strings.assetAmount(row.amount, signed: true, style: changeAmountStyle)
             let cumulative = bar.end.map {
-                let canonical = String(format: "%.2f", $0)
+                let canonical = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), $0)
                 return strings.text(.labeledValue, strings.asset("ending"),
                                     MoneyText.format(canonical, currency: plot.currency, strings: strings))
             }

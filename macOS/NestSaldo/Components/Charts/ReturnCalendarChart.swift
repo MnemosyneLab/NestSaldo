@@ -231,7 +231,7 @@ struct ReturnCalendarGrid: View {
             }
             .font(.caption)
             Spacer(minLength: 0)
-            metricText(amount, font: .callout.weight(.semibold))
+            metricText(amount, font: .financialAmount(.callout))
             if value != nil {
                 metricText(rate, font: .caption.weight(.medium))
             }
@@ -274,9 +274,8 @@ struct ReturnCalendarGrid: View {
         } else {
             strings.text(.notAvailableMark)
         }
-        let isAmount = row?.percentage == nil && row?.amount != nil
         return Text(verbatim: shown)
-            .font(isAmount ? .financialAmount(.caption2, weight: .semibold) : font).monospacedDigit()
+            .font(font).monospacedDigit()
             .lineLimit(1).minimumScaleFactor(0.65)
             .foregroundStyle(tone.map { palette.textTone($0) } ?? palette.chartNeutral)
     }
