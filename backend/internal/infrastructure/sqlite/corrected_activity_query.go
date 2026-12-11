@@ -14,14 +14,18 @@ const correctedActivityCTE = correctionRoots + correctionTimeline
 // Corrections inherit the root's economic time, including replacements recorded after the endpoint.
 const scopedCorrectedActivityCTE = correctionRoots + ` AND a.household_id = ? AND julianday(a.effective_at) <= julianday(?)` + correctionTimeline
 
-const correctionTimeline = `
+const correctionTimeline = correctionTimelineProjection + "activities a JOIN correction_times t ON t.id = a.id" + economicActivityConstraints
+
+const correctionTimelineProjection = `
  UNION ALL
  SELECT g.replacement_activity_id, t.effective_at, t.effective_local_date, t.created_at, t.ordering_id
  FROM correction_times t JOIN activity_correction_groups g ON g.original_activity_id = t.id
 ), economic_activities AS (
  SELECT a.id, a.household_id, a.kind, a.reason, t.effective_at, t.effective_local_date,
         t.created_at, a.note, a.reverses_activity_id, a.correction_group_id, a.transaction_fx_rate, t.ordering_id
- FROM activities a JOIN correction_times t ON t.id = a.id
+ FROM `
+
+const economicActivityConstraints = `
  WHERE NOT (a.correction_group_id IS NOT NULL AND a.reverses_activity_id IS NOT NULL)
  AND NOT EXISTS (SELECT 1 FROM activity_correction_groups g WHERE g.original_activity_id = a.id)
 ) `

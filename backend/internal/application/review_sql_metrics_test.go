@@ -18,7 +18,12 @@ const reviewPerfDriverName = "nestsaldo-review-perf-metrics"
 var reviewPerfStats = &reviewSQLStats{byStatement: make(map[string]*reviewSQLStatement)}
 
 func init() {
-	sql.Register(reviewPerfDriverName, &reviewSQLDriver{base: &modernsqlite.Driver{}, stats: reviewPerfStats})
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		panic(err)
+	}
+	defer db.Close()
+	sql.Register(reviewPerfDriverName, &reviewSQLDriver{base: db.Driver(), stats: reviewPerfStats})
 }
 
 // enableReviewSQLMetrics swaps only the synthetic benchmark's already-created
