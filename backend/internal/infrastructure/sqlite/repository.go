@@ -21,6 +21,20 @@ func NewRepository(database *DB) *Repository {
 	return &Repository{database: database}
 }
 
+// DatabaseReadVersion returns SQLite's connection-level mutation counters in a
+// single read-only query. data_version advances on external commits,
+// total_changes() advances on this connection's DML, and schema_version
+// advances on DDL.
+func (r *Repository) DatabaseReadVersion(ctx context.Context) (domain.DatabaseReadVersion, error) {
+	var version domain.DatabaseReadVersion
+	err := r.database.SQL.QueryRowContext(ctx, `SELECT (SELECT data_version FROM pragma_data_version), total_changes(), (SELECT schema_version FROM pragma_schema_version)`).Scan(
+		&version.DataVersion,
+		&version.TotalChanges,
+		&version.SchemaVersion,
+	)
+	return version, err
+}
+
 type queryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 	QueryRowContext(context.Context, string, ...any) *sql.Row
@@ -757,6 +771,23 @@ func scanHousehold(row interface{ Scan(...any) error }) (*domain.Household, erro
 		}
 		return nil, err
 	}
+	return parseHouseholdColumns(id, name, currency, createdAt, updatedAt)
+}
+
+func scanHouseholdWithVersion(row interface{ Scan(...any) error }) (*domain.Household, domain.DatabaseReadVersion, error) {
+	var id, name, currency, createdAt, updatedAt string
+	var version domain.DatabaseReadVersion
+	if err := row.Scan(&id, &name, &currency, &createdAt, &updatedAt, &version.DataVersion, &version.TotalChanges, &version.SchemaVersion); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, domain.DatabaseReadVersion{}, nil
+		}
+		return nil, domain.DatabaseReadVersion{}, err
+	}
+	household, err := parseHouseholdColumns(id, name, currency, createdAt, updatedAt)
+	return household, version, err
+}
+
+func parseHouseholdColumns(id, name, currency, createdAt, updatedAt string) (*domain.Household, error) {
 	householdID, err := domain.ParseHouseholdID(id)
 	if err != nil {
 		return nil, err

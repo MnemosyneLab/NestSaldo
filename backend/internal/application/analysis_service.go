@@ -28,15 +28,25 @@ type AnalysisService struct {
 	memoMu                 sync.Mutex
 	analysisDataGeneration uint64
 	memo                   []analysisMemoEntry
+	structureMemo          []assetStructureMemoEntry
 }
 
 const analysisMemoCapacity = 2
+const assetStructureMemoCapacity = 4
 
 type analysisMemoEntry struct {
 	key             string
 	generation      uint64
 	result          domain.PeriodAnalysisResult
 	valuationForced string
+}
+
+type assetStructureMemoEntry struct {
+	key      string
+	stamp    readCacheStamp
+	todayKey string
+	location *time.Location
+	result   AssetStructureResult
 }
 
 // ComputeAnalysis exposes the pure analysis kernel for deterministic tests
@@ -229,6 +239,7 @@ func (s *AnalysisService) Invalidate() {
 	s.memoMu.Lock()
 	s.analysisDataGeneration++
 	s.memo = nil
+	s.structureMemo = nil
 	s.memoMu.Unlock()
 }
 
@@ -307,7 +318,13 @@ func (s *AnalysisService) loadInputs(ctx context.Context, query domain.AnalysisQ
 	if _, _, _, err := analysisDateRange(query.From, query.To); err != nil {
 		return AnalysisInputs{}, err
 	}
-	portfolio, err := s.repository.ReadPortfolioSnapshot(ctx, domain.AccountFilter{IncludeArchived: true})
+	var portfolio domain.PortfolioSnapshot
+	var err error
+	if portfolioReader, ok := s.repository.(AnalysisPortfolioRepository); ok {
+		portfolio, err = portfolioReader.ReadAnalysisPortfolioSnapshot(ctx, domain.AccountFilter{IncludeArchived: true})
+	} else {
+		portfolio, err = s.repository.ReadPortfolioSnapshot(ctx, domain.AccountFilter{IncludeArchived: true})
+	}
 	if err != nil {
 		return AnalysisInputs{}, err
 	}
@@ -393,11 +410,48 @@ func (s *AnalysisService) loadInputs(ctx context.Context, query domain.AnalysisQ
 	if err != nil {
 		return AnalysisInputs{}, err
 	}
+	loadQuotes := func(quoteIDs []domain.InstrumentID) ([]domain.InstrumentQuote, error) {
+		if batchReader, ok := s.repository.(AnalysisQuoteBatchRepository); ok {
+			return batchReader.LoadAnalysisQuoteBatch(ctx, portfolio.Household.ID, quoteIDs)
+		}
+		quotes := make([]domain.InstrumentQuote, 0)
+		for _, id := range quoteIDs {
+			loaded, quoteErr := s.repository.ListInstrumentQuotes(ctx, id)
+			if quoteErr != nil {
+				return nil, quoteErr
+			}
+			quotes = append(quotes, loaded...)
+		}
+		return quotes, nil
+	}
+	var instrumentQuotes []domain.InstrumentQuote
+	quotesLoaded := false
 	if query.From == domain.LocalDate(originDate) {
 		// Value the immutable Starting point before applying any activities.
 		// Its prior-date label is an in-memory opening basis, never a stored
 		// close or a claim that we tracked the day before history began.
-		batch, loadErr := s.repository.LoadHistoricalSnapshotBatch(ctx, origin.HouseholdID, origin.StartedAt)
+		var batch domain.HistoricalSnapshotBatch
+		var loadErr error
+		if openingReader, ok := s.repository.(AnalysisOpeningBatchRepository); ok {
+			reuseFullQuotes := query.Scope.Kind != domain.ScopeAccount || query.Scope.ID == ""
+			if reuseFullQuotes {
+				fullQuoteIDs := planAnalysisQuoteDependencies(AnalysisInputs{Portfolio: portfolio, Snapshots: snapshots, Activities: activities}, query)
+				instrumentQuotes, err = loadQuotes(fullQuoteIDs)
+				if err != nil {
+					return AnalysisInputs{}, err
+				}
+				quotesLoaded = true
+			}
+			batch, loadErr = openingReader.LoadAnalysisOpeningBatch(ctx, origin.HouseholdID, origin.StartedAt, !reuseFullQuotes)
+			if loadErr == nil {
+				batch.FXQuoteFacts = fxQuotes
+				if reuseFullQuotes {
+					batch.InstrumentQuoteFacts = instrumentQuotes
+				}
+			}
+		} else {
+			batch, loadErr = s.repository.LoadHistoricalSnapshotBatch(ctx, origin.HouseholdID, origin.StartedAt)
+		}
 		if loadErr != nil {
 			return AnalysisInputs{}, loadErr
 		}
@@ -410,20 +464,11 @@ func (s *AnalysisService) loadInputs(ctx context.Context, query domain.AnalysisQ
 		}
 		snapshots = append(snapshots, opening)
 	}
-	quoteIDs := planAnalysisQuoteDependencies(AnalysisInputs{Portfolio: portfolio, Snapshots: snapshots, Activities: activities}, query)
-	instrumentQuotes := make([]domain.InstrumentQuote, 0)
-	if batchReader, ok := s.repository.(AnalysisQuoteBatchRepository); ok {
-		instrumentQuotes, err = batchReader.LoadAnalysisQuoteBatch(ctx, portfolio.Household.ID, quoteIDs)
+	if !quotesLoaded {
+		quoteIDs := planAnalysisQuoteDependencies(AnalysisInputs{Portfolio: portfolio, Snapshots: snapshots, Activities: activities}, query)
+		instrumentQuotes, err = loadQuotes(quoteIDs)
 		if err != nil {
 			return AnalysisInputs{}, err
-		}
-	} else {
-		for _, id := range quoteIDs {
-			quotes, quoteErr := s.repository.ListInstrumentQuotes(ctx, id)
-			if quoteErr != nil {
-				return AnalysisInputs{}, quoteErr
-			}
-			instrumentQuotes = append(instrumentQuotes, quotes...)
 		}
 	}
 	if reader, ok := s.repository.(snapshotQuoteEvidenceRepository); ok {
@@ -466,7 +511,11 @@ func (s *Service) newAnalysisService() *AnalysisService {
 // side effects. Callers invoke it only after a mutation has been persisted so
 // a failed or preview operation cannot invalidate a valid memo.
 func (s *Service) invalidateAnalysis() {
-	if s != nil && s.analysis != nil {
+	if s == nil {
+		return
+	}
+	if s.analysis != nil {
 		s.analysis.Invalidate()
 	}
+	s.clearLiveNetWorthCache()
 }

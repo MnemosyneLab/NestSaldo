@@ -302,6 +302,26 @@ type DailySnapshotState struct {
 	ResolverPolicyVersion string
 }
 
+// DailySnapshotCoverage carries only the latest-revision header metadata needed
+// to verify closed-day coverage without hydrating snapshot items or amounts.
+type DailySnapshotCoverage struct {
+	LocalDate             string
+	Revision              int
+	ContentHash           string
+	InputGeneration       int
+	ResolverPolicyVersion string
+	Complete              bool
+	HasFundingGapItem     bool
+}
+
+// DatabaseReadVersion captures lightweight storage mutation counters used to
+// validate in-process read memos against both in-connection and external writes.
+type DatabaseReadVersion struct {
+	DataVersion   int64
+	TotalChanges  int64
+	SchemaVersion int64
+}
+
 type InstrumentHistoryCoverage struct {
 	ClosedDates            []string
 	InstrumentID           InstrumentID

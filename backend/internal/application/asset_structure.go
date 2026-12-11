@@ -40,22 +40,39 @@ type AssetStructureValue struct {
 }
 
 // AssetStructure batches the same historical snapshots used for Asset Changes,
-// while requiring only the closing values relevant to allocation. Snapshot
-// admission and the capture of metadata and quote evidence share the read gate.
+// while loading only the metadata, snapshots, and snapshot-referenced quote
+// evidence required to project closing allocations.
 func (s *Service) AssetStructure(ctx context.Context, query domain.AnalysisQuery, granularity AssetTrendGranularity) (AssetStructureResult, error) {
+	if err := ctx.Err(); err != nil {
+		return AssetStructureResult{}, err
+	}
 	if err := validateAssetTrendOptions(granularity, TrendAssets); err != nil {
 		return AssetStructureResult{}, err
 	}
 	if err := query.Validate(); err != nil {
 		return AssetStructureResult{}, err
 	}
+	if _, _, _, err := analysisDateRange(query.From, query.To); err != nil {
+		return AssetStructureResult{}, err
+	}
 	query.Valuation = domain.ValuationBase
+	key := assetStructureMemoKey(query, granularity)
+	now := s.clock()
+	if stamp, ok := s.readCacheStamp(ctx); ok {
+		if cached, hit := s.analysisService().structureMemoResult(key, stamp, now); hit {
+			return cached, nil
+		}
+	}
+
 	var input AnalysisInputs
 	var ownership structureOwnership
-	var result AssetStructureResult
+	var location *time.Location
+	var todayKey string
+	var readStamp readCacheStamp
+	var haveStamp bool
 	err := s.WithRead(ctx, func(ctx context.Context) error {
 		var err error
-		input, err = s.analysisService().loadInputs(ctx, query)
+		input, location, todayKey, err = s.loadAssetStructureInputs(ctx, query)
 		if err != nil {
 			return err
 		}
@@ -70,12 +87,263 @@ func (s *Service) AssetStructure(ctx context.Context, query domain.AnalysisQuery
 			}
 			ownership = captureStructureOwnership(origin, states)
 		}
+		readStamp, haveStamp = s.readCacheStamp(ctx)
 		return nil
 	})
-	if err == nil {
-		result, err = projectAssetStructure(ctx, input, ownership, query, granularity)
+	if err != nil {
+		return AssetStructureResult{}, err
 	}
-	return result, err
+	result, err := projectAssetStructure(ctx, input, ownership, query, granularity)
+	if err != nil {
+		return AssetStructureResult{}, err
+	}
+	if haveStamp {
+		if currentStamp, ok := s.readCacheStamp(ctx); ok && currentStamp == readStamp {
+			s.analysisService().memoizeStructure(assetStructureMemoEntry{
+				key:      key,
+				stamp:    readStamp,
+				todayKey: todayKey,
+				location: location,
+				result:   cloneAssetStructureResult(result),
+			})
+		}
+	}
+	return result, nil
+}
+
+type readCacheStamp struct {
+	analysisGeneration uint64
+	writeRevision      uint64
+	hasDBVersion       bool
+	dbVersion          domain.DatabaseReadVersion
+}
+
+func (s *Service) readCacheStamp(ctx context.Context) (readCacheStamp, bool) {
+	if s == nil || s.repository == nil {
+		return readCacheStamp{}, false
+	}
+	stamp := readCacheStamp{
+		analysisGeneration: s.analysisService().AnalysisDataGeneration(),
+		writeRevision:      s.writes.currentRevision(),
+	}
+	if reader, ok := s.repository.(DatabaseVersionReader); ok {
+		version, err := reader.DatabaseReadVersion(ctx)
+		if err != nil {
+			return readCacheStamp{}, false
+		}
+		stamp.hasDBVersion = true
+		stamp.dbVersion = version
+	}
+	return stamp, true
+}
+
+func assetStructureMemoKey(query domain.AnalysisQuery, granularity AssetTrendGranularity) string {
+	return analysisQueryHash(query) + "|structure|" + string(granularity)
+}
+
+func (s *AnalysisService) structureMemoResult(key string, stamp readCacheStamp, now time.Time) (AssetStructureResult, bool) {
+	s.memoMu.Lock()
+	defer s.memoMu.Unlock()
+	for index := range s.structureMemo {
+		entry := s.structureMemo[index]
+		if entry.key != key || entry.stamp != stamp || entry.location == nil {
+			continue
+		}
+		if now.In(entry.location).Format(time.DateOnly) != entry.todayKey {
+			continue
+		}
+		if index > 0 {
+			copy(s.structureMemo[1:index+1], s.structureMemo[0:index])
+			s.structureMemo[0] = entry
+		}
+		return cloneAssetStructureResult(entry.result), true
+	}
+	return AssetStructureResult{}, false
+}
+
+func (s *AnalysisService) memoizeStructure(entry assetStructureMemoEntry) {
+	s.memoMu.Lock()
+	defer s.memoMu.Unlock()
+	if entry.stamp.analysisGeneration != s.analysisDataGeneration {
+		return
+	}
+	for index := range s.structureMemo {
+		if s.structureMemo[index].key == entry.key {
+			s.structureMemo = append(s.structureMemo[:index], s.structureMemo[index+1:]...)
+			break
+		}
+	}
+	s.structureMemo = append([]assetStructureMemoEntry{entry}, s.structureMemo...)
+	if len(s.structureMemo) > assetStructureMemoCapacity {
+		s.structureMemo = s.structureMemo[:assetStructureMemoCapacity]
+	}
+}
+
+func cloneAssetStructureResult(src AssetStructureResult) AssetStructureResult {
+	out := src
+	if src.Points != nil {
+		out.Points = make([]AssetStructurePoint, len(src.Points))
+		for i, point := range src.Points {
+			if point.BucketGaps != nil {
+				copied := make([]string, len(point.BucketGaps))
+				copy(copied, point.BucketGaps)
+				point.BucketGaps = copied
+			}
+			if point.Assets != nil {
+				copied := make([]AssetStructureValue, len(point.Assets))
+				copy(copied, point.Assets)
+				point.Assets = copied
+			}
+			out.Points[i] = point
+		}
+	}
+	return out
+}
+
+// loadAssetStructureInputs loads only the household/origin metadata, accounts,
+// instruments, closed-day snapshots, and quote evidence referenced by those
+// snapshots. Unlike AnalysisService.loadInputs, it omits activities, full quote
+// histories, current latest-quote scans, and synthetic origin opening replays.
+func (s *Service) loadAssetStructureInputs(ctx context.Context, query domain.AnalysisQuery) (AnalysisInputs, *time.Location, string, error) {
+	if err := ctx.Err(); err != nil {
+		return AnalysisInputs{}, nil, "", err
+	}
+	if s == nil || s.repository == nil {
+		return AnalysisInputs{}, nil, "", &domain.Error{Code: domain.ErrUnavailable, Message: "analysis repository is not configured"}
+	}
+	household, err := s.repository.Household(ctx)
+	if err != nil {
+		return AnalysisInputs{}, nil, "", err
+	}
+	if household == nil {
+		return AnalysisInputs{}, nil, "", &domain.Error{Code: domain.ErrNotFound, Message: "household was not found"}
+	}
+	origin, err := s.repository.HistoryOrigin(ctx, household.ID)
+	if err != nil {
+		return AnalysisInputs{}, nil, "", err
+	}
+	if origin == nil {
+		return AnalysisInputs{}, nil, "", &domain.Error{Code: domain.ErrMissingHistoryOrigin, Message: "ledger history origin is missing"}
+	}
+	location, err := time.LoadLocation(origin.Timezone)
+	if err != nil {
+		return AnalysisInputs{}, nil, "", &domain.Error{Code: domain.ErrHistoryTimezoneRequired, Message: "stored Household timezone is invalid"}
+	}
+	today := s.clock().In(location).Format(time.DateOnly)
+	originDate := origin.StartedAt.In(location).Format(time.DateOnly)
+	if query.From < domain.LocalDate(originDate) {
+		return AnalysisInputs{}, nil, "", &domain.Error{Code: domain.ErrInvalidChangeTime, Field: "from", Message: "analysis range precedes the Starting point"}
+	}
+	if query.To >= domain.LocalDate(today) {
+		return AnalysisInputs{}, nil, "", &domain.Error{Code: domain.ErrInvalidChangeTime, Field: "to", Message: "analysis range must end on a closed day"}
+	}
+	snapshotFrom := string(query.From)
+	if query.From > domain.LocalDate(originDate) {
+		fromDate, parseErr := time.Parse(time.DateOnly, string(query.From))
+		if parseErr != nil {
+			return AnalysisInputs{}, nil, "", &domain.Error{Code: domain.ErrValidation, Field: "from", Message: "date must use YYYY-MM-DD"}
+		}
+		previousDate, previousErr := analysisPreviousExistingCivilDateLabel(fromDate, location)
+		if previousErr != nil {
+			return AnalysisInputs{}, nil, "", previousErr
+		}
+		candidate := previousDate.Format(time.DateOnly)
+		if candidate > originDate {
+			snapshotFrom = candidate
+		} else {
+			snapshotFrom = originDate
+		}
+	}
+	if err := s.ensureClosedDaySnapshots(ctx, snapshotFrom, string(query.To)); err != nil {
+		return AnalysisInputs{}, nil, "", err
+	}
+	sinceAt, err := time.Parse(time.DateOnly, snapshotFrom)
+	if err != nil {
+		return AnalysisInputs{}, nil, "", &domain.Error{Code: domain.ErrValidation, Field: "from", Message: "date must use YYYY-MM-DD"}
+	}
+	untilAt, err := time.Parse(time.DateOnly, string(query.To))
+	if err != nil {
+		return AnalysisInputs{}, nil, "", &domain.Error{Code: domain.ErrValidation, Field: "to", Message: "date must use YYYY-MM-DD"}
+	}
+	accounts, err := s.repository.ListAccountRecords(ctx, household.ID, domain.AccountFilter{IncludeArchived: true})
+	if err != nil {
+		return AnalysisInputs{}, nil, "", err
+	}
+	instruments, err := s.repository.ListInstruments(ctx, household.ID, true)
+	if err != nil {
+		return AnalysisInputs{}, nil, "", err
+	}
+	var snapshots []domain.DailyValuationSnapshot
+	if reader, ok := s.repository.(AnalysisSnapshotRepository); ok && query.Scope.Kind == domain.ScopeAccount && query.Scope.ID != "" {
+		known := make([]domain.AccountID, 0, len(accounts))
+		for _, record := range accounts {
+			known = append(known, record.Account.ID)
+		}
+		snapshots, err = reader.LoadAnalysisAccountSnapshots(ctx, household.ID, sinceAt, untilAt, domain.AccountID(query.Scope.ID), known)
+	} else {
+		snapshots, err = s.repository.ListDailyValuationSnapshots(ctx, household.ID, sinceAt, untilAt)
+	}
+	if err != nil {
+		return AnalysisInputs{}, nil, "", err
+	}
+	for index := range snapshots {
+		normalizeSnapshotZeroCash(&snapshots[index])
+	}
+	portfolio := domain.PortfolioSnapshot{
+		Household:   household,
+		Origin:      origin,
+		Accounts:    accounts,
+		Instruments: instruments,
+	}
+	var instrumentQuotes []domain.InstrumentQuote
+	var fxQuotes []domain.FXQuote
+	if reader, ok := s.repository.(snapshotQuoteEvidenceRepository); ok {
+		evidence, readErr := reader.ReadSnapshotQuoteEvidence(ctx, household.ID, snapshots)
+		if readErr != nil {
+			return AnalysisInputs{}, nil, "", readErr
+		}
+		instrumentQuotes = evidence.InstrumentQuotes
+		fxQuotes = evidence.FXQuotes
+		portfolio.InstrumentClosures = evidence.InstrumentClosures
+		portfolio.OriginInstrumentSources = evidence.OriginInstrumentSources
+		portfolio.InstrumentPreferenceSources = evidence.InstrumentPreferenceSources
+	} else {
+		fxQuotes, err = s.repository.ListFXQuotes(ctx, household.ID)
+		if err != nil {
+			return AnalysisInputs{}, nil, "", err
+		}
+		seen := make(map[domain.InstrumentID]bool)
+		var quoteInstrumentIDs []domain.InstrumentID
+		for _, snapshot := range snapshots {
+			for _, item := range snapshot.Items {
+				if item.InstrumentID != nil && !seen[*item.InstrumentID] {
+					seen[*item.InstrumentID] = true
+					quoteInstrumentIDs = append(quoteInstrumentIDs, *item.InstrumentID)
+				}
+			}
+		}
+		if batchReader, ok := s.repository.(AnalysisQuoteBatchRepository); ok {
+			instrumentQuotes, err = batchReader.LoadAnalysisQuoteBatch(ctx, household.ID, quoteInstrumentIDs)
+			if err != nil {
+				return AnalysisInputs{}, nil, "", err
+			}
+		} else {
+			for _, id := range quoteInstrumentIDs {
+				quotes, quoteErr := s.repository.ListInstrumentQuotes(ctx, id)
+				if quoteErr != nil {
+					return AnalysisInputs{}, nil, "", quoteErr
+				}
+				instrumentQuotes = append(instrumentQuotes, quotes...)
+			}
+		}
+	}
+	return AnalysisInputs{
+		Origin:           *origin,
+		Portfolio:        portfolio,
+		Snapshots:        snapshots,
+		InstrumentQuotes: instrumentQuotes,
+		FXQuotes:         fxQuotes,
+	}, location, today, nil
 }
 
 type structureOwnership struct {
