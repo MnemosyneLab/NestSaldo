@@ -29,6 +29,7 @@ final class OnboardingUITests: XCTestCase {
     }
 
     @MainActor private func capture(_ app: XCUIApplication, _ name: String) throws {
+        if ProcessInfo.processInfo.environment["NATIVE_OVERVIEW_QA_SKIP_SCREENSHOTS"] == "1" { return }
         let output = URL(filePath: try environment("NATIVE_OVERVIEW_QA_RUN"))
             .appending(path: "screenshots").appending(path: name + ".png")
         try app.windows.firstMatch.screenshot().pngRepresentation.write(to: output, options: .atomic)

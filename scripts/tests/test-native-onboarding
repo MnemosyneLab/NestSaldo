@@ -55,6 +55,7 @@ fi
 export TEST_RUNNER_NESTSALDO_QA_RUN_OWNER="$NESTSALDO_QA_RUN_OWNER"
 export TEST_RUNNER_NATIVE_OVERVIEW_QA_RUN="$run"
 export TEST_RUNNER_NATIVE_OVERVIEW_QA_APP="$app"
+export TEST_RUNNER_NATIVE_OVERVIEW_QA_SKIP_SCREENSHOTS="${NESTSALDO_QA_SKIP_SCREENSHOTS:-0}"
 export TEST_RUNNER_NATIVE_ONBOARDING_QA_ARCHIVE="$archive"
 runner_pid=""
 finish() {
@@ -90,6 +91,7 @@ ui_test() {
                 --env "NESTSALDO_SETTINGS_PATH=$target/preferences.json" \
                 --env "NESTSALDO_QA_LANGUAGE=$language" \
                 --env "NESTSALDO_QA_APPEARANCE=$appearance" \
+                --env "NESTSALDO_QA_CAPTURE_PATH=$run/screenshots/qa-$name.png" \
                 --env "NESTSALDO_QA_WINDOW=$window" | tee -a "$run/results/process.log"
             launched=1
             break

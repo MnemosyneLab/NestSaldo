@@ -79,6 +79,7 @@ final class DirectoryUITests: XCTestCase {
     }
 
     @MainActor private func capture(_ app: XCUIApplication, as name: String) throws {
+        if ProcessInfo.processInfo.environment["NATIVE_OVERVIEW_QA_SKIP_SCREENSHOTS"] == "1" { return }
         let output = try runDirectory().appending(path: "screenshots").appending(path: name + ".png")
         try app.windows.firstMatch.screenshot().pngRepresentation.write(to: output, options: .atomic)
     }
