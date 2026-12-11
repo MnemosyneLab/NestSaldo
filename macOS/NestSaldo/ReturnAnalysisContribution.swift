@@ -146,9 +146,9 @@ struct ReturnAnalysisContribution: View {
             }
             .pickerStyle(.inline)
         } label: {
-            Label(selected, systemImage: symbol).lineLimit(1)
+            Label(selected, systemImage: symbol).insightMenuLabel()
         }
-        .menuIndicator(.visible)
+        .menuIndicator(.hidden)
         .menuStyle(.borderlessButton)
         .help(title)
         .accessibilityLabel(title)

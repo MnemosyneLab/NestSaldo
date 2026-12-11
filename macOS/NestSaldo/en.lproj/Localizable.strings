@@ -245,6 +245,7 @@
 "catalog.charts.market" = "Market movements and foreign exchange";
 "catalog.charts.dividends" = "Dividends";
 "catalog.charts.adjustments" = "Adjustments";
+"catalog.charts.largestSlice" = "Largest slice";
 "catalog.charts.donutTitle" = "Balance Composition";
 "catalog.charts.assetsSubtitle" = "Positive balances in CNY";
 "catalog.charts.liabilitiesSubtitle" = "Sector sizes show absolute balances. Details retain the liability sign.";

@@ -245,6 +245,7 @@
 "catalog.charts.market" = "市场与汇率变动";
 "catalog.charts.dividends" = "分红";
 "catalog.charts.adjustments" = "调整";
+"catalog.charts.largestSlice" = "最大占比";
 "catalog.charts.donutTitle" = "余额构成";
 "catalog.charts.assetsSubtitle" = "CNY 正余额";
 "catalog.charts.liabilitiesSubtitle" = "环形面积使用余额绝对值，明细保留负债符号。";

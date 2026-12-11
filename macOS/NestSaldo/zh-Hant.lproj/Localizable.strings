@@ -245,6 +245,7 @@
 "catalog.charts.market" = "市場與匯率變動";
 "catalog.charts.dividends" = "股息";
 "catalog.charts.adjustments" = "調整";
+"catalog.charts.largestSlice" = "最大占比";
 "catalog.charts.donutTitle" = "餘額組成";
 "catalog.charts.assetsSubtitle" = "CNY 正餘額";
 "catalog.charts.liabilitiesSubtitle" = "環形面積使用餘額絕對值，明細保留負債符號。";

@@ -388,9 +388,9 @@ struct ChartHoverDetail: Equatable {
 
     let id: String
     let title: String
-    var primary: Value? = nil
-    var rows: [Row] = []
-    var status: Status? = nil
+    let primary: Value?
+    let rows: [Row]
+    let status: Status?
 
     init(id: String, title: String, primary: Value? = nil, rows: [Row] = [], status: Status? = nil) {
         self.id = id
@@ -498,6 +498,15 @@ extension View {
 
     func chartHoverCard(_ hover: ChartHover?) -> some View {
         modifier(ChartHoverCard(hover: hover))
+            .chartHoverEvidence(hover?.detail)
+    }
+
+    func chartHoverEvidence(_ detail: ChartHoverDetail?) -> some View {
+#if DEBUG
+        modifier(ChartHoverEvidence(detail: detail))
+#else
+        self
+#endif
     }
 }
 
@@ -507,17 +516,6 @@ private struct ChartHoverCard: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.themePalette) private var palette
-
-#if DEBUG
-    private var evidencePath: String? {
-        let environment = ProcessInfo.processInfo.environment
-        guard Bundle.main.bundleIdentifier == "com.mnemosynelab.nestsaldo.qa",
-              let path = environment["NESTSALDO_QA_CAPTURE_PATH"], path.hasPrefix("/"), path.hasSuffix(".png"),
-              environment["NESTSALDO_DATABASE_PATH"]?.isEmpty == false,
-              environment["NESTSALDO_SETTINGS_PATH"]?.isEmpty == false else { return nil }
-        return path
-    }
-#endif
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .topLeading) {
@@ -592,18 +590,35 @@ private struct ChartHoverCard: ViewModifier {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
-#if DEBUG
-        .onChange(of: hover?.detail) { _, detail in
-            guard let path = evidencePath else { return }
-            let lines = detail?.evidence ?? []
-            try? Data(lines.joined(separator: "\n").utf8).write(to: URL(filePath: path + ".hover.txt"), options: .atomic)
-        }
-        .task(id: hover?.detail.id) {
-            if evidencePath != nil, let id = hover?.detail.id {
-                let file = id.replacingOccurrences(of: "[^a-zA-Z0-9_-]", with: "-", options: .regularExpression)
-                await QAWindowCapture.captureIfRequested(suffix: "hover-" + file)
-            }
-        }
-#endif
     }
 }
+
+#if DEBUG
+private struct ChartHoverEvidence: ViewModifier {
+    let detail: ChartHoverDetail?
+
+    private var capturePath: String? {
+        let environment = ProcessInfo.processInfo.environment
+        guard Bundle.main.bundleIdentifier == "com.mnemosynelab.nestsaldo.qa",
+              let path = environment["NESTSALDO_QA_CAPTURE_PATH"], path.hasPrefix("/"), path.hasSuffix(".png"),
+              environment["NESTSALDO_DATABASE_PATH"]?.isEmpty == false,
+              environment["NESTSALDO_SETTINGS_PATH"]?.isEmpty == false else { return nil }
+        return path
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: detail) { _, detail in
+                guard let path = capturePath else { return }
+                let lines = detail?.evidence ?? []
+                try? Data(lines.joined(separator: "\n").utf8).write(to: URL(filePath: path + ".hover.txt"), options: .atomic)
+            }
+            .task(id: detail?.id) {
+                if capturePath != nil, let id = detail?.id {
+                    let file = id.replacingOccurrences(of: "[^a-zA-Z0-9_-]", with: "-", options: .regularExpression)
+                    await QAWindowCapture.captureIfRequested(suffix: "hover-" + file)
+                }
+            }
+    }
+}
+#endif

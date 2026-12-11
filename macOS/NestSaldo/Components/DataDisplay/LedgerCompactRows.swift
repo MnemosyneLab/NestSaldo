@@ -7,6 +7,8 @@ struct LedgerCompactRows<Row: Identifiable>: View {
     let selectedRow: Binding<Row.ID?>
     let accessibilityID: String
     let rowIdentifier: ((Row) -> String)?
+    let openRow: ((Row) -> Void)?
+    let keyboardOpenRow: ((Row) -> Void)?
 
     @State private var detailID: Row.ID?
     @State private var hoveredRowID: Row.ID?
@@ -25,10 +27,10 @@ struct LedgerCompactRows<Row: Identifiable>: View {
                     let isHovered = hoveredRowID == row.id
                     VStack(spacing: 0) {
                         HStack(alignment: .top, spacing: 8) {
-                            columnDetails(row, title: compact.detailsTitle, item: item.value)
                             Button {
                                 selectedRow.wrappedValue = row.id
                                 focusedRow = row.id
+                                openRow?(row)
                             } label: {
                                 DetailFactRow(label: item.value) {
                                     Group {
@@ -52,13 +54,15 @@ struct LedgerCompactRows<Row: Identifiable>: View {
                             .onKeyPress(.return, phases: .down) { press in
                                 guard press.modifiers.isEmpty else { return .ignored }
                                 selectedRow.wrappedValue = row.id
-                                detailID = row.id
+                                if let action = keyboardOpenRow ?? openRow { action(row) }
+                                else { detailID = row.id }
                                 return .handled
                             }
                             .accessibilityLabel(item.value)
                             .accessibilityValue(amount.value)
                             .accessibilityAddTraits(isSelected ? .isSelected : [])
                             .accessibilityIdentifier(rowIdentifier?(row) ?? "")
+                            columnDetails(row, title: compact.detailsTitle, item: item.value)
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7.5)
@@ -133,6 +137,8 @@ struct LedgerCompactRows<Row: Identifiable>: View {
             if !shown && detailID == row.id { detailID = nil }
         })) {
             VStack(alignment: .leading, spacing: 9) {
+                Text(item).font(.headline).accessibilityAddTraits(.isHeader)
+                Divider()
                 ForEach(Array(values.enumerated()), id: \.offset) { _, value in
                     LabeledContent(value.title) {
                         Group {

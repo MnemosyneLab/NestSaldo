@@ -98,9 +98,10 @@ struct AssetChangesTrendView: View {
                 }
             }
         } label: {
-            Label(metricName(metric), systemImage: "line.3.horizontal.decrease")
+            Label(metricName(metric), systemImage: "chart.xyaxis.line").insightMenuLabel()
         }
         .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel(strings.asset("trendMetric"))
         .accessibilityIdentifier("asset-trend-metric")
@@ -126,7 +127,8 @@ struct AssetChangesTrendView: View {
                             accessibilityTitle: title, strings: strings,
                             selection: $selectedPeriod, accessibilityID: "asset-trend-chart",
                             percentageAxis: metric == "return_rate", groupedDates: granularity != "day",
-                            connections: timeline.connections, amountStyle: amountStyle)
+                            connections: timeline.connections,
+                            observationTitle: { periodLabel(id: $0.id, date: $0.date) }, amountStyle: amountStyle)
         } else {
             Label(strings.asset("trendNoValues"), systemImage: "chart.xyaxis.line")
                 .foregroundStyle(.secondary)
@@ -182,15 +184,19 @@ struct AssetChangesTrendView: View {
     }
 
     private func periodLabel(_ entry: Timeline.Entry) -> String {
+        periodLabel(id: entry.id, date: entry.date)
+    }
+
+    private func periodLabel(id: String, date: Date) -> String {
         if granularity == "week" {
-            return strings.asset("trendPointDay", strings.civilDate(entry.id))
+            return strings.asset("trendPointDay", strings.civilDate(id))
         }
         if granularity == "month" {
             let format = Date.FormatStyle(locale: strings.locale, calendar: ChartCivilDay.calendar,
                                           timeZone: ChartCivilDay.timeZone).month(.abbreviated).year()
-            return entry.date.formatted(format)
+            return date.formatted(format)
         }
-        return strings.civilDate(entry.id)
+        return strings.civilDate(id)
     }
 
     private func metricName(_ name: String) -> String {
@@ -350,9 +356,11 @@ struct AssetChangesCategoriesView: View {
                     }
                 }
             } label: {
-                Text(strings.assetLabel("category", categoryType, fallback: strings.asset("categoryType")))
+                Label(strings.assetLabel("category", categoryType, fallback: strings.asset("categoryType")),
+                      systemImage: "square.grid.2x2").insightMenuLabel()
             }
             .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel(strings.asset("categoryType"))
             .accessibilityIdentifier("asset-category-type")
@@ -439,17 +447,77 @@ struct AssetChangesCategoriesView: View {
 
 }
 
+struct InsightModeBar<Mode: View, Actions: View>: View {
+    let scope: String
+    let scopeID: String
+    @ViewBuilder let mode: () -> Mode
+    @ViewBuilder let actions: () -> Actions
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                mode().fixedSize()
+                scopeLabel.lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 8)
+                actionRow
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    mode().fixedSize()
+                    Spacer(minLength: 4)
+                    actionRow
+                }
+                scopeLabel
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                mode()
+                scopeLabel
+                VStack(alignment: .leading, spacing: 5) { actions() }
+                    .controlSize(.small)
+            }
+        }
+    }
+
+    private var scopeLabel: some View {
+        Text(scope).font(.callout).foregroundStyle(.secondary).accessibilityIdentifier(scopeID)
+    }
+
+    private var actionRow: some View {
+        HStack(spacing: 6) { actions() }
+            .controlSize(.small)
+            .fixedSize(horizontal: true, vertical: false)
+    }
+}
+
+private struct InsightMenuLabel: ViewModifier {
+    @Environment(\.themePalette) private var palette
+    @State private var hovering = false
+
+    func body(content: Content) -> some View {
+        HStack(spacing: 6) {
+            content.lineLimit(1)
+            Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).accessibilityHidden(true)
+        }
+        .font(.callout)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(hovering ? palette.rowHover : palette.insetSurface, in: .capsule)
+        .overlay { Capsule().strokeBorder(palette.panelBorder, lineWidth: palette.increasedContrast ? 1 : 0.5) }
+        .contentShape(.capsule)
+        .onHover { hovering = $0 }
+    }
+}
+
+extension View {
+    func insightMenuLabel() -> some View { modifier(InsightMenuLabel()) }
+}
+
 private struct AssetSecondaryRetry: View {
     let strings: AppLocalization
     let retry: () -> Void
 
     var body: some View {
-        HStack {
-            Label(strings.asset("loadError"), systemImage: "exclamationmark.circle")
-            Spacer()
-            Button(strings.text(.retry), action: retry)
-        }
-        .font(.callout)
+        InlineErrorBanner(message: strings.asset("loadError"), retryTitle: strings.text(.retry), retry: retry)
     }
 }
 

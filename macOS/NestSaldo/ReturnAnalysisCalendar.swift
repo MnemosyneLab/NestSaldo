@@ -80,6 +80,7 @@ struct ReturnAnalysisCalendar: View {
     let openDay: (String, AssetChangesQuery) -> Void
 
     @State private var showsData = false
+    @State private var selectedMonth: String?
 
     var body: some View {
         SectionPanel {
@@ -88,13 +89,9 @@ struct ReturnAnalysisCalendar: View {
                     calendar(page)
                 }
                 if failed {
-                    HStack {
-                        Label(strings.performance("calendarLoadError"), systemImage: "exclamationmark.circle")
-                        Spacer(minLength: 4)
-                        Button(strings.text(.retry), action: retry)
-                    }
-                    .font(.callout)
-                    .accessibilityIdentifier("return-calendar-error")
+                    InlineErrorBanner(message: strings.performance("calendarLoadError"),
+                                      retryTitle: strings.text(.retry), retry: retry)
+                        .accessibilityIdentifier("return-calendar-error")
                 } else if page == nil {
                     ProgressView(strings.performance("loading"))
                         .frame(maxWidth: .infinity, minHeight: 160)
@@ -112,26 +109,32 @@ struct ReturnAnalysisCalendar: View {
             : observations(page.grid?.cells ?? [], estimatedRates: page.grid?.partialDailyRates ?? [:])
         let year = Int(request.cursor.prefix(4)) ?? 0
         let period: ReturnCalendarGrid.Period = request.yearView ? .year(year) : .month(request.cursor)
+        let selection = request.yearView ? Binding<String?>(
+            get: { selectedMonth ?? request.cursor }, set: { selectedMonth = $0 }
+        ) : $selectedDay
+        let canOpen: (String) -> Bool = { id in
+            if request.yearView {
+                return !page.navigation.firstMonth.isEmpty && id >= page.navigation.firstMonth && id <= page.navigation.lastMonth
+            }
+            guard let query = page.gridQuery else { return false }
+            return values[id] != nil && id >= query.from && id <= query.to && id < context.catalog.today
+        }
+        let activate: (String) -> Void = { id in
+            guard canOpen(id) else { return }
+            if request.yearView {
+                showMonth(id)
+                exitYearView()
+            } else if let query = page.gridQuery {
+                selectedDay = id
+                openDay(id, query)
+            }
+        }
         return VStack(alignment: .leading, spacing: 9) {
             ReturnCalendarGrid(period: period, values: values, strings: strings,
-                               selected: request.yearView ? request.cursor : selectedDay,
+                               selected: selection.wrappedValue,
                                weekStart: request.weekStart, ledgerToday: context.catalog.today,
                                openDayTitle: strings.performance("calendarOpenDay"), includesAdjacentDays: true,
-                               range: nil, amountStyle: .compact, canOpen: { id in
-                if request.yearView {
-                    return !page.navigation.firstMonth.isEmpty && id >= page.navigation.firstMonth && id <= page.navigation.lastMonth
-                }
-                guard let query = page.gridQuery else { return false }
-                return values[id] != nil && id >= query.from && id <= query.to && id < context.catalog.today
-            }, onSelect: { id in
-                if request.yearView {
-                    showMonth(id)
-                    exitYearView()
-                } else if let query = page.gridQuery {
-                    selectedDay = id
-                    openDay(id, query)
-                }
-            })
+                               range: nil, amountStyle: .compact, canOpen: canOpen, onSelect: activate)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("return-calendar-grid")
 
@@ -166,10 +169,11 @@ struct ReturnAnalysisCalendar: View {
                         }
                     }
                 } content: {
-                    dataTable(tableRows)
+                    dataTable(tableRows, selection: selection, activate: activate)
                 }
             }
         }
+        .onChange(of: request) { selectedMonth = nil }
     }
 
     private func calendarDataRows(_ values: [String: ReturnCalendarValue], yearView: Bool) -> [CalendarDataRow] {
@@ -181,7 +185,8 @@ struct ReturnAnalysisCalendar: View {
         }
     }
 
-    private func dataTable(_ rows: [CalendarDataRow]) -> some View {
+    private func dataTable(_ rows: [CalendarDataRow], selection: Binding<String?>,
+                           activate: @escaping (String) -> Void) -> some View {
         let dateHeading = strings.text(.chartDate)
         let amountHeading = strings.catalog("catalog.calendar.amount")
         let rateHeading = strings.catalog("catalog.calendar.rate")
@@ -195,7 +200,8 @@ struct ReturnAnalysisCalendar: View {
                 dataValue($0.rate, rawSortValue: .decimal($0.rawRatio))
             }),
             .init(qualityHeading, text: { strings.text($0.amount.state.label) })
-        ], accessibilityID: "chart-data-table", rowIdentifier: { "chart-row-" + $0.id })
+        ], selection: selection, accessibilityID: "chart-data-table",
+           rowIdentifier: { "chart-row-" + $0.id }, openRow: { activate($0.id) })
     }
 
     private struct CalendarDataRow: Identifiable {

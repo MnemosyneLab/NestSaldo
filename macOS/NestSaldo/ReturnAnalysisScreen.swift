@@ -492,33 +492,10 @@ struct ReturnAnalysisScreen: View {
     }
 
     private func topModeBar(_ context: ReturnAnalysisContext) -> some View {
-        let subtitle = modeSubtitle(context)
-        return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 12) {
-                modePicker.fixedSize()
-                Text(subtitle)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .accessibilityIdentifier("return-analysis-scope")
-                Spacer(minLength: 8)
-                HStack(spacing: 6) { contextualActions(context) }
-                    .controlSize(.small)
-                    .fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .center, spacing: 8) {
-                    modePicker.fixedSize()
-                    Spacer(minLength: 4)
-                    HStack(spacing: 6) { contextualActions(context) }
-                        .controlSize(.small)
-                }
-                Text(subtitle)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("return-analysis-scope")
-            }
+        InsightModeBar(scope: modeSubtitle(context), scopeID: "return-analysis-scope") {
+            modePicker
+        } actions: {
+            contextualActions(context)
         }
         .id("return-heading")
     }
@@ -985,11 +962,6 @@ struct ReturnAnalysisRetry: View {
     let retry: () -> Void
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Label(title, systemImage: "exclamationmark.circle").font(.callout.weight(.semibold))
-            Spacer(minLength: 6)
-            Button(strings.text(.retry), action: retry)
-        }
-        .padding(9)
+        InlineErrorBanner(message: title, retryTitle: strings.text(.retry), retry: retry)
     }
 }

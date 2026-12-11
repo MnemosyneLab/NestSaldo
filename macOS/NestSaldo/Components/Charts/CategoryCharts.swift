@@ -138,6 +138,7 @@ struct CategoryDonutChart: View {
     var sideBySideAtWidth: CGFloat? = nil
     var categoryArtwork: ((String) -> EntityIcon.Artwork)? = nil
     @Environment(\.themePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hoveredSliceID: String?
     @State private var hoveredLegendID: String?
     @State private var containerWidth: CGFloat = 0
@@ -182,11 +183,30 @@ struct CategoryDonutChart: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { containerWidth = $0 }
+#if DEBUG
+        .chartHoverEvidence(hoverEvidence(plot.slices))
+#endif
+        .onDisappear {
+            hoveredSliceID = nil
+            hoveredLegendID = nil
+        }
     }
+
+#if DEBUG
+    private func hoverEvidence(_ slices: [Slice]) -> ChartHoverDetail? {
+        guard let id = activeHoverID, let slice = slices.first(where: { $0.id == id }) else { return nil }
+        var detail = slice.row.hoverDetail(strings)
+        if let share = slice.row.shareText(strings) {
+            detail.rows.append(.init(strings.catalog("catalog.overview.composition.share"), share))
+        }
+        return detail
+    }
+#endif
 
     private func sectors(_ slices: [Slice], size: CGFloat = 204) -> some View {
         let total = slices.reduce(0) { $0 + $1.sectorSize }
         let focused = focusedSlice(in: slices)
+        let active = focused?.id == (activeHoverID ?? selection)
         return Chart(Array(slices.enumerated()), id: \.element.id) { index, slice in
             let inset = sectorInset(slice, total: total, count: slices.count)
             SectorMark(angle: .value(strings.text(.composition), slice.sectorSize),
@@ -206,6 +226,12 @@ struct CategoryDonutChart: View {
                     let bounds = geometry[plot]
                     let innerWidth = min(124, max(72, min(bounds.width, bounds.height) * 0.50))
                     VStack(spacing: 2) {
+                        if !active {
+                            Text(strings.catalog("catalog.charts.largestSlice"))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
                         Text(focused.row.label)
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
@@ -216,7 +242,7 @@ struct CategoryDonutChart: View {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
                         }
-                        if activeHoverID != nil || selection != nil {
+                        if active {
                             Text(focused.row.hoverValue(strings, style: .compact))
                                 .font(.caption2.monospacedDigit())
                                 .foregroundStyle(.secondary)
@@ -224,6 +250,9 @@ struct CategoryDonutChart: View {
                         }
                     }
                     .frame(maxWidth: innerWidth)
+                    .contentTransition(.opacity)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: focused.id)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: active)
                     .position(x: bounds.midX, y: bounds.midY)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -257,7 +286,6 @@ struct CategoryDonutChart: View {
                     .accessibilityHidden(true)
             }
         }
-        .onDisappear { hoveredSliceID = nil }
         .accessibilityIdentifier("catalog-category-donut-chart")
     }
 
@@ -310,16 +338,7 @@ struct CategoryDonutChart: View {
                                 .font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
                         }
                     }
-                    GeometryReader { geometry in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(.quaternary.opacity(0.6))
-                            Capsule()
-                                .fill(palette.donutSeries(index).opacity(0.85))
-                                .frame(width: geometry.size.width * ratio)
-                        }
-                    }
-                    .frame(height: 3.5)
-                    .accessibilityHidden(true)
+                    legendProgress(ratio, color: palette.donutSeries(index))
                 }
                 .padding(.horizontal, 9)
                 .padding(.vertical, 6.5)
@@ -341,7 +360,9 @@ struct CategoryDonutChart: View {
     }
 
     private func legend(_ slices: [Slice]) -> some View {
-        ForEach(Array(slices.enumerated()), id: \.element.id) { index, slice in
+        let total = slices.reduce(0) { $0 + $1.sectorSize }
+        return ForEach(Array(slices.enumerated()), id: \.element.id) { index, slice in
+            let ratio = total > 0 ? max(0, min(1, slice.sectorSize / total)) : 0
             Button {
                 selection = selection == slice.id ? nil : slice.id
             } label: {
@@ -374,6 +395,7 @@ struct CategoryDonutChart: View {
                                 .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                                 .fixedSize(horizontal: false, vertical: true)
                         }
+                        legendProgress(ratio, color: palette.donutSeries(index))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     if slice.row.state == .partial || (showsProvisionalQuality && slice.row.state == .provisional) {
@@ -398,6 +420,17 @@ struct CategoryDonutChart: View {
             .accessibilityAddTraits(selection == slice.id ? .isSelected : [])
             .accessibilityIdentifier("catalog-chart-legend-\(slice.id)")
         }
+    }
+
+    private func legendProgress(_ ratio: Double, color: Color) -> some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Capsule().fill(.quaternary.opacity(0.6))
+                Capsule().fill(color.opacity(0.85)).frame(width: geometry.size.width * ratio)
+            }
+        }
+        .frame(height: 3.5)
+        .accessibilityHidden(true)
     }
 
     private func legendDetail(_ row: FinancialChartRow) -> String {

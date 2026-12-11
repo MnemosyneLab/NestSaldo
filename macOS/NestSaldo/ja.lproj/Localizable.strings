@@ -245,6 +245,7 @@
 "catalog.charts.market" = "市場・為替の変動";
 "catalog.charts.dividends" = "配当";
 "catalog.charts.adjustments" = "調整";
+"catalog.charts.largestSlice" = "最大の項目";
 "catalog.charts.donutTitle" = "残高の内訳";
 "catalog.charts.assetsSubtitle" = "CNY の正の残高";
 "catalog.charts.liabilitiesSubtitle" = "扇形の大きさは残高の絶対値で、詳細には負債の符号を表示します。";
