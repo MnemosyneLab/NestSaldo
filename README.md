@@ -21,7 +21,7 @@
   <img src="docs/assets/screenshots/overview.webp" width="100%" alt="NestSaldo Overview showing the household balance sheet and net worth trend">
 </p>
 <p align="center">
-  <sub>Overview in the native macOS app, using a synthetic household ledger.</sub>
+  <sub>NestSaldo 2.0.1 on macOS, using a synthetic household ledger.</sub>
 </p>
 
 ## What you can do
@@ -44,7 +44,7 @@
   sources and optionally connect a local MCP client.
 
 <p align="center">
-  <img src="docs/assets/screenshots/asset-flow.webp" width="100%" alt="Overview asset flow diagram tracing cash and stocks through institutions to individual accounts">
+  <img src="docs/assets/screenshots/asset-flow.webp" width="100%" alt="Overview asset flow diagram tracing asset categories through institutions to individual accounts">
 </p>
 
 ## Install

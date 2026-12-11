@@ -70,10 +70,14 @@ from the source view.
 
 **Return Analysis** offers a calendar, trend and contribution views for
 investment return. The calendar shows the full month or year as you browse,
-while the top date range drives period performance. Use the calendar's
-analysis action when you want to change the top range to the displayed period.
+while the Period Analysis tab keeps its own date range. Choose
+**Analyze this month** or **Analyze this year** to analyze the displayed period.
 Rate coverage and return amounts are shown separately. Contribution views link
 back to available ledger activity and keep the analysis selection on return.
+
+![Return Calendar showing the monthly summary and daily gains and losses](../assets/screenshots/return-analysis.webp)
+
+*The Return Calendar in NestSaldo 2.0.1, using a synthetic ledger.*
 
 Both pages can scope analysis to the household, an account or an instrument,
 with additional filters. New trend ranges use up to 30 closed ledger days
