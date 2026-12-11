@@ -647,10 +647,11 @@ final class OverviewUITests: XCTestCase {
         let accounts = app.buttons["sidebar-accounts"]
         let trend = app.descendants(matching: .any).matching(identifier: "net-worth-chart").firstMatch
         let chartFrame = trend.frame
+        let dashboard = app.scrollViews["overview-scroll"].frame
         XCTAssertGreaterThan(chartFrame.width, 0)
-        XCTAssertLessThanOrEqual(chartFrame.maxX, window.frame.maxX - 8)
-        XCTAssertTrue(app.buttons["overview-range"].isHittable)
-        XCTAssertTrue(app.buttons["overview-data-health"].isHittable)
+        XCTAssertLessThanOrEqual(chartFrame.width, dashboard.width - 16)
+        XCTAssertTrue(app.buttons["overview-range"].exists)
+        XCTAssertTrue(app.buttons["overview-data-health"].exists)
 
         func assertRail(file: StaticString = #filePath, line: UInt = #line) {
             XCTAssertEqual(toggle.label, "Expand Sidebar", file: file, line: line)

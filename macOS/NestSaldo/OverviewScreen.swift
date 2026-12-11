@@ -295,28 +295,32 @@ enum OverviewBreakdownDimension: String, CaseIterable {
 private struct OverviewDashboardScroll<Content: View>: View {
     @Binding private var offset: CGFloat
     @State private var position: ScrollPosition
-    let content: Content
+    let content: (CGFloat) -> Content
 
-    init(offset: Binding<CGFloat>, @ViewBuilder content: () -> Content) {
+    init(offset: Binding<CGFloat>, @ViewBuilder content: @escaping (CGFloat) -> Content) {
         _offset = offset
         _position = State(initialValue: ScrollPosition(y: offset.wrappedValue))
-        self.content = content()
+        self.content = content
     }
 
     var body: some View {
-        ScrollView { content }
+        GeometryReader { viewport in
+            ScrollView {
+                content(viewport.size.width)
+                    .frame(width: viewport.size.width, alignment: .leading)
+            }
             .scrollPosition($position)
             .onPixelScroll($position) { observation in
                 if case .user(let value) = observation { offset = value }
             }
             .scrollEdgeEffectStyle(.hard, for: .top)
             .accessibilityIdentifier("overview-scroll")
+        }
     }
 }
 
 struct OverviewScreen: View {
     @Environment(\.themePalette) private var palette
-    @State private var dashboardWidth: CGFloat = 0
     let paths: LedgerPaths?
     let strings: AppLocalization
     @ObservedObject var navigation: OverviewNavigation
@@ -385,7 +389,7 @@ struct OverviewScreen: View {
         let status = navigation.trendStatus(for: paths)
         let result = navigation.visibleTrend(for: paths)
         let hasLowerRight = navigation.operating != nil || navigation.operatingFailed || !(overview.recentActivities ?? []).isEmpty
-        return OverviewDashboardScroll(offset: $navigation.scrollOffset) {
+        return OverviewDashboardScroll(offset: $navigation.scrollOffset) { dashboardWidth in
             // Keep the seven dashboard sections measured as a disclosure changes height.
             VStack(alignment: .leading, spacing: 16) {
                 summary(overview, trend: result?.trend)
@@ -410,8 +414,6 @@ struct OverviewScreen: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(MainPageLayout.inset)
-            .containerRelativeFrame(.horizontal, alignment: .leading)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { dashboardWidth = $0 }
         }
         .task { if let paths { navigation.loadOperating(paths) } }
     }
