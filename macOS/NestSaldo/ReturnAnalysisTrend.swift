@@ -4,7 +4,6 @@ struct ReturnAnalysisTrend: View {
     struct Query: Equatable {
         let query: AssetChangesQuery
         let display: String
-        let revision, retry: Int
     }
 
     let paths: LedgerPaths
@@ -13,31 +12,28 @@ struct ReturnAnalysisTrend: View {
     let revision: Int
     @Binding var display: String
     @Binding var selectedDay: String?
+    @Binding var read: KeyedRead<Query, Int, ReturnAnalysisTrendResult>
     let openDay: (String) -> Void
     var onSources: ((AssetChangesQuery, Int, [ReturnAnalysisSource]) -> Void)? = nil
 
-    @State private var last: Query?
-    @State private var result: ReturnAnalysisTrendResult?
-    @State private var failure: Query?
     @State private var retry = 0
     @State private var table = false
 
     private let displays = ["cumulative_amount", "linked_rate", "period_return_amount"]
 
-    private var request: Query { .init(query: query, display: display, revision: revision, retry: retry) }
-
     var body: some View {
-        let request = request
+        let request = Query(query: query, display: display)
+        let task = ReportReadTask(scope: request, revision: revision, retry: retry)
+        let result = read.retainedValue(for: request)
         SectionPanel {
             VStack(alignment: .leading, spacing: 11) {
                 ChartHeader(title: strings.performance("trendTitle")) {
                     modePicker.fixedSize()
                 }
-                if last == request, let result {
-                    content(result)
-                } else if failure == request {
+                if let result { content(result) }
+                if read.failed(for: request, revision: revision) {
                     ReturnAnalysisRetry(title: strings.performance("trendError"), strings: strings) { retry += 1 }
-                } else {
+                } else if result == nil {
                     ProgressView(strings.performance("loading"))
                         .frame(maxWidth: .infinity, minHeight: 125)
                 }
@@ -45,7 +41,14 @@ struct ReturnAnalysisTrend: View {
         }
         .id("return-trend")
         .accessibilityIdentifier("return-trend-view")
-        .task(id: request) { await load(request) }
+        .task(id: task) {
+            await task.load($read) {
+                let result = try await ReturnAnalysisClient.trend(paths, request.query, display: request.display)
+                try Task.checkCancellation()
+                onSources?(request.query, task.revision, result.sources ?? [])
+                return result
+            }
+        }
     }
 
     private var modePicker: some View {
@@ -149,17 +152,4 @@ struct ReturnAnalysisTrend: View {
         return first...(first == last ? last.addingTimeInterval(86_400) : last)
     }
 
-    private func load(_ request: Query) async {
-        failure = nil
-        do {
-            let result = try await ReturnAnalysisClient.trend(paths, query, display: request.display)
-            try Task.checkCancellation()
-            guard request == self.request else { return }
-            self.result = result
-            last = request
-            onSources?(request.query, request.revision, result.sources ?? [])
-        } catch {
-            if !Task.isCancelled, request == self.request { failure = request }
-        }
-    }
 }

@@ -151,6 +151,8 @@ final class OverviewTests: XCTestCase {
         assertTrend(yearResult, startsOn: "2025-12-04", change: "100")
 
         navigation.trendSelection = .preset("1m")
+        XCTAssertEqual(navigation.visibleTrend(for: ledger)?.id, yearResult.id)
+        XCTAssertFalse(navigation.isCurrentTrend(yearResult, for: ledger))
         let staleMonth = await trends.next()
         let staleMonthTask = navigation.trendRead
         navigation.trendSelection = .preset("1y")
@@ -208,6 +210,49 @@ final class OverviewTests: XCTestCase {
             "NESTSALDO_SETTINGS_PATH": "/tmp/other-overview-trend-test.json",
         ]))
         XCTAssertNil(navigation.trendStatus(for: otherLedger).result)
+        XCTAssertNil(navigation.visibleTrend(for: otherLedger))
+    }
+
+    @MainActor
+    func testOverviewTrendReusesEquivalentRangesUntilOverviewRefresh() async throws {
+        let ledger = try XCTUnwrap(LedgerPaths(environment: [
+            "NESTSALDO_DATABASE_PATH": "/tmp/overview-cache-test.sqlite3",
+            "NESTSALDO_SETTINGS_PATH": "/tmp/overview-cache-test.json",
+        ]))
+        let overview = try overviewFixture(presets: """
+        [{"key":"3m","from":"2026-11-04","to":"2026-12-03"},
+         {"key":"6m","from":"2026-11-04","to":"2026-12-03"}]
+        """)
+        let trends = ControlledRead<ClosedRange<String>?, NetWorthTrend>()
+        let navigation = OverviewNavigation(readOverview: { _ in overview },
+                                            readTrend: { _, _, range, _ in try await trends.read(range) })
+        let range = "2026-11-04"..."2026-12-03"
+        let trend = try trendFixture(range.lowerBound, change: "20")
+
+        navigation.trendSelection = .preset("3m")
+        await navigation.load(ledger)?.value
+        let initial = await trends.next()
+        XCTAssertEqual(initial.input, range)
+        initial.result.resume(returning: trend)
+        await navigation.trendRead?.value
+        let first = try XCTUnwrap(navigation.trendStatus(for: ledger).result)
+
+        navigation.trendSelection = .preset("6m")
+        XCTAssertNil(navigation.trendRead)
+        XCTAssertTrue(navigation.isCurrentTrend(first, for: ledger))
+        navigation.trendSelection = .dates(range, shortcut: nil)
+        XCTAssertNil(navigation.trendRead)
+        XCTAssertTrue(navigation.isCurrentTrend(first, for: ledger))
+
+        await navigation.load(ledger)?.value
+        XCTAssertNotNil(navigation.trendRead)
+        XCTAssertEqual(navigation.visibleTrend(for: ledger)?.id, first.id)
+        XCTAssertFalse(navigation.isCurrentTrend(first, for: ledger))
+        let refreshed = await trends.next()
+        XCTAssertEqual(refreshed.input, range)
+        refreshed.result.resume(returning: trend)
+        await navigation.trendRead?.value
+        XCTAssertNotEqual(navigation.trendStatus(for: ledger).result?.id, first.id)
     }
 
     private func assertTrend(_ result: OverviewTrendResult, startsOn start: String, change: String,
@@ -229,11 +274,12 @@ final class OverviewTests: XCTestCase {
         return #"{"assets":\#(value),"liabilities":\#(value),"netWorth":\#(value)}"#
     }
 
-    private func overviewFixture() throws -> Overview {
+    private func overviewFixture(presets: String = "[]") throws -> Overview {
         let json = #"""
         {"accountCount":1,"currency":"CNY","complete":true,"displayValuation":\#(displayValuation),
          "assetComposition":{"positive":"100","negative":"0","missingCount":0,"zeroCount":0,"paths":[]},
-         "missingInputs":[],"assetsByType":[],"liabilitiesByType":[],"byInstitution":[],"byAccountType":[],"byMember":[],"byGroup":[]}
+         "missingInputs":[],"assetsByType":[],"liabilitiesByType":[],"byInstitution":[],"byAccountType":[],"byMember":[],"byGroup":[],
+         "trendPresets":\#(presets)}
         """#
         return try JSONDecoder().decode(Overview.self, from: Data(json.utf8))
     }

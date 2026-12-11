@@ -48,6 +48,8 @@ final class OverviewNavigation: ObservableObject {
     var scrollOffset: CGFloat = 0
 
     @Published private var trendState: (request: TrendRequest, status: TrendStatus)?
+    private var retainedTrend: OverviewTrendResult?
+    private var cachedTrends: [(range: ClosedRange<String>, result: OverviewTrendResult)] = []
     private let readOverview: (LedgerPaths) async throws -> Overview
     private let readTrend: (LedgerPaths, Overview, ClosedRange<String>?, String) async throws -> NetWorthTrend
     private var loadedPaths: LedgerPaths?
@@ -67,13 +69,17 @@ final class OverviewNavigation: ObservableObject {
         read?.cancel()
         overviewRequest = nil
         invalidateTrend()
+        // Each overview refresh starts a new set of range results.
+        cachedTrends.removeAll(keepingCapacity: true)
         guard let paths else {
+            retainedTrend = nil
             loadedPaths = nil
             refreshing = false
             state = .unconfigured
             return nil
         }
         if let loadedPaths, loadedPaths != paths {
+            retainedTrend = nil
             trendSelection = .initial
             selectedDay = nil
             allocationNode = nil
@@ -116,17 +122,31 @@ final class OverviewNavigation: ObservableObject {
         invalidateTrend()
         guard let paths, overviewRequest != nil, !refreshing, case .loaded(let overview) = state else { return }
         let request = TrendRequest(paths: paths, selection: trendSelection)
+        let preset = request.selection.shortcut ?? "1m"
+        let range = request.selection.range ?? overview.trendRange(for: preset)
+        if let range, let cached = cachedTrends.first(where: { $0.range == range }) {
+            retainedTrend = cached.result
+            trendState = (request, .ready(cached.result))
+            return
+        }
         trendState = (request, .loading)
         trendRead = Task {
             let status: TrendStatus
             do {
-                let trend = try await readTrend(paths, overview, request.selection.range, request.selection.shortcut ?? "1m")
+                let trend = try await readTrend(paths, overview, range, preset)
                 status = .ready(OverviewTrendResult(id: request.id, trend: trend))
             } catch {
                 status = .failed
             }
             guard !Task.isCancelled, trendState?.request == request, loadedPaths == paths,
                   trendSelection == request.selection else { return }
+            if let result = status.result {
+                retainedTrend = result
+                if let range {
+                    cachedTrends.append((range, result))
+                    if cachedTrends.count > 12 { cachedTrends.removeFirst() }
+                }
+            }
             trendState = (request, status)
         }
     }
@@ -139,6 +159,10 @@ final class OverviewNavigation: ObservableObject {
 
     func isCurrentTrend(_ result: OverviewTrendResult, for paths: LedgerPaths?) -> Bool {
         trendStatus(for: paths).result?.id == result.id
+    }
+
+    func visibleTrend(for paths: LedgerPaths?) -> OverviewTrendResult? {
+        paths == loadedPaths ? retainedTrend : nil
     }
 
     private func invalidateTrend() {
@@ -176,12 +200,14 @@ struct OverviewTrendResult {
     let id: UUID
     let trend: NetWorthTrend
     let points: [DailyChartPoint]
+    let connections: [DailyChartConnection]
     let records: [String: NetWorthTrend.Point]
 
     init(id: UUID, trend: NetWorthTrend) {
         self.id = id
         self.trend = trend
         points = trend.chartPoints
+        connections = DailyChartConnection.make(daily: points, shown: points)
         records = Dictionary(uniqueKeysWithValues: trend.points.map { ($0.localDate, $0) })
     }
 
@@ -357,12 +383,13 @@ struct OverviewScreen: View {
 
     private func dashboard(_ overview: Overview) -> some View {
         let status = navigation.trendStatus(for: paths)
+        let result = navigation.visibleTrend(for: paths)
         let hasLowerRight = navigation.operating != nil || navigation.operatingFailed || !(overview.recentActivities ?? []).isEmpty
         return OverviewDashboardScroll(offset: $navigation.scrollOffset) {
             // Keep the seven dashboard sections measured as a disclosure changes height.
             VStack(alignment: .leading, spacing: 16) {
-                summary(overview, trend: status.result?.trend)
-                trend(overview, status: status)
+                summary(overview, trend: result?.trend)
+                trend(overview, status: status, result: result)
                 composition(overview)
                 allocation(overview)
                 if dashboardWidth >= 920 && hasLowerRight {
@@ -559,12 +586,12 @@ struct OverviewScreen: View {
         }
     }
 
-    private func trend(_ overview: Overview, status: OverviewNavigation.TrendStatus) -> some View {
-        let result = status.result
+    private func trend(_ overview: Overview, status: OverviewNavigation.TrendStatus, result: OverviewTrendResult?) -> some View {
         let trend = result?.trend
         let points = result?.points ?? []
+        let current = status.result != nil
         return ChartPanel(title: strings.text(.trend), subtitle: coverageLabel(trend), rows: points.lazy.map(\.row), strings: strings,
-                          suppliedSelection: $navigation.selectedDay, suppliedDisclosure: $navigation.trendTable,
+                          suppliedSelection: current ? $navigation.selectedDay : .constant(nil), suppliedDisclosure: $navigation.trendTable,
                           rowLabel: { strings.civilDate($0.id) },
                           itemHeading: strings.text(.chartDate), amountHeading: strings.text(.netWorth),
                           dataColumns: trendColumns(result?.records ?? [:]),
@@ -581,25 +608,34 @@ struct OverviewScreen: View {
                               }
                           ),
                           canCopyData: { result.map { navigation.isCurrentTrend($0, for: paths) } ?? false }) { selection in
-            switch status {
-            case .loading:
-                ProgressView(strings.text(.ledgerLoading))
-                    .frame(maxWidth: .infinity, minHeight: 120)
-                    .accessibilityIdentifier("overview-trend-loading")
-            case .failed:
+            if case .failed = status {
                 HStack {
                     Text(copy("trendError")).font(.callout)
                     Button(strings.text(.retry)) { navigation.loadTrend(paths) }
                         .accessibilityIdentifier("overview-trend-retry")
                 }
                 .accessibilityIdentifier("overview-trend-error")
-            case .ready(let result):
+            } else if case .loading = status {
+                if result == nil {
+                    ProgressView(strings.text(.ledgerLoading))
+                        .frame(maxWidth: .infinity, minHeight: 120)
+                        .accessibilityIdentifier("overview-trend-loading")
+                } else {
+                    Label(copy("updating"), systemImage: "arrow.trianglehead.clockwise")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("overview-trend-updating")
+                }
+            }
+            if let result {
+                if !current, let range = result.range {
+                    Text(dateLabel(range.from, range.to)).font(.caption).foregroundStyle(.secondary)
+                }
                 if let dates = result.trend.dateDomain {
                     if points.contains(where: { $0.row.coordinate != nil }) {
                         DailyTrendChart(points: points, dates: dates, valueTitle: strings.text(.netWorth),
                                         accessibilityTitle: strings.text(.trendCurrency, overview.currency),
                                         strings: strings, selection: selection,
-                                        connections: DailyChartConnection.make(daily: points, shown: points))
+                                        connections: result.connections)
                     } else {
                         Label(strings.text(.trendEmpty), systemImage: "chart.xyaxis.line")
                             .foregroundStyle(.secondary).padding(.vertical, 22)
@@ -608,7 +644,7 @@ struct OverviewScreen: View {
                     let hasGaps = points.contains { $0.row.coordinate == nil } || zip(points, points.dropFirst()).contains {
                         ChartCivilDay.calendar.date(byAdding: .day, value: 1, to: $0.date) != $1.date
                     }
-                    let hasActions = result.dayGap(selection: selection.wrappedValue) != nil || result.periodGaps != nil
+                    let hasActions = current && (result.dayGap(selection: selection.wrappedValue) != nil || result.periodGaps != nil)
                     if hasGaps && hasActions {
                         ViewThatFits(in: .horizontal) {
                             HStack(alignment: .center, spacing: 12) {
@@ -632,7 +668,7 @@ struct OverviewScreen: View {
                     } else if hasActions {
                         trendActions(result, selection: selection)
                     }
-                } else {
+                } else if current {
                     trendActions(result, selection: selection)
                 }
             }

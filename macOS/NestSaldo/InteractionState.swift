@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 struct KeyedRead<Scope: Equatable, Revision: Equatable, Value> {
     struct Request: Equatable {
@@ -9,12 +9,16 @@ struct KeyedRead<Scope: Equatable, Revision: Equatable, Value> {
 
     private var request: Request?
     private var value: Value?
+    private var valueRevision: Revision?
     private var failure: (any Error)?
 
     private struct ReadFailure: Error {}
 
     mutating func begin(_ scope: Scope, revision: Revision, retainingValue: Bool) -> Request {
-        if !retainingValue || request?.scope != scope { value = nil }
+        if !retainingValue || request?.scope != scope {
+            value = nil
+            valueRevision = nil
+        }
         let next = Request(scope: scope, revision: revision)
         request = next
         failure = nil
@@ -23,7 +27,10 @@ struct KeyedRead<Scope: Equatable, Revision: Equatable, Value> {
 
     mutating func finish(_ request: Request, value: Value?) {
         guard request == self.request else { return }
-        if let value { self.value = value }
+        if let value {
+            self.value = value
+            valueRevision = request.revision
+        }
         failure = value == nil ? ReadFailure() : nil
     }
 
@@ -40,6 +47,10 @@ struct KeyedRead<Scope: Equatable, Revision: Equatable, Value> {
         request?.scope == scope ? value : nil
     }
 
+    func hasValue(for scope: Scope, revision: Revision) -> Bool {
+        valueRevision == revision && retainedValue(for: scope) != nil
+    }
+
     func error(for scope: Scope, revision: Revision) -> (any Error)? {
         matches(scope, revision: revision) ? failure : nil
     }
@@ -50,6 +61,25 @@ struct KeyedRead<Scope: Equatable, Revision: Equatable, Value> {
 
     private func matches(_ scope: Scope, revision: Revision) -> Bool {
         request?.scope == scope && request?.revision == revision
+    }
+}
+
+struct ReportReadTask<Scope: Equatable>: Equatable {
+    let scope: Scope
+    let revision: Int
+    let retry: Int
+
+    @MainActor
+    func load<Value>(_ read: Binding<KeyedRead<Scope, Int, Value>>, operation: () async throws -> Value) async {
+        guard !Task.isCancelled, !read.wrappedValue.hasValue(for: scope, revision: revision) else { return }
+        let request = read.wrappedValue.begin(scope, revision: revision, retainingValue: true)
+        do {
+            let value = try await operation()
+            try Task.checkCancellation()
+            read.wrappedValue.finish(request, value: value)
+        } catch {
+            if !Task.isCancelled { read.wrappedValue.fail(request, error: error) }
+        }
     }
 }
 

@@ -404,9 +404,11 @@ struct LedgerDataTable<Row: Identifiable>: View {
                 LedgerCompactRows(rows: rows, columns: columns, compact: compactColumns, selectedRow: selectedRow,
                                   accessibilityID: accessibilityID, rowIdentifier: rowIdentifier)
             } else {
-                table(revealKeyboardSelection: isWide)
+                table()
             }
         }
+        // Take the parent's width even if the table's proposed columns are wider.
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
             if abs(width - measuredWidth) > 0.5 {
                 measuredWidth = width
@@ -421,7 +423,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
         return LedgerDataSort.sorted(rows, by: columns[sortColumn], ascending: sortAscending)
     }
 
-    private func table(revealKeyboardSelection: Bool) -> some View {
+    private func table() -> some View {
         let effectiveWidth = measuredWidth > 0 ? measuredWidth : 680
         let totalHorizontalChrome = DataTableStyle.horizontalPadding * 2
             + DataTableStyle.columnSpacing * CGFloat(max(0, columns.count - 1))
@@ -430,7 +432,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
         let tableContentWidth = layout.widths.reduce(CGFloat.zero, +) + totalHorizontalChrome
         let rowsToRender = displayedRows
         // Horizontal overflow keeps its own scroll position.
-        let reveal = revealKeyboardSelection && !layout.needsHorizontalScroll
+        let reveal = !layout.needsHorizontalScroll
 
         return DataTableCard(focused: tableFocused) {
             if layout.needsHorizontalScroll {

@@ -100,10 +100,9 @@ struct ChartPanel<Rows: RandomAccessCollection, Plot: View>: View where Rows.Ele
                 }
                 plot(selection)
                 if !rows.isEmpty {
-                    let expanded = suppliedDisclosure ?? $showsData
                     let rowArray = Array(rows)
                     Divider().opacity(0.6)
-                    ChartDataDisclosure(isExpanded: expanded, accessibilityID: "chart-data-toggle") {
+                    ChartDataDisclosure(isExpanded: suppliedDisclosure ?? $showsData, accessibilityID: "chart-data-toggle") {
                         Text(strings.catalog("catalog.charts.data"))
                     } accessory: {
                         ChartCopyButton(title: strings.catalog("catalog.charts.copyData")) {
@@ -116,12 +115,11 @@ struct ChartPanel<Rows: RandomAccessCollection, Plot: View>: View where Rows.Ele
                             NSPasteboard.general.setString(tsv, forType: .string)
                             return true
                         }
+                        .disabled(!canCopyData())
                     } content: {
-                        if expanded.wrappedValue {
-                            FinancialChartDataTable(rows: rowArray, strings: strings, suppliedSelection: selection,
-                                                    rowLabel: rowLabel, itemHeading: itemHeading, amountHeading: amountHeading,
-                                                    dataColumns: dataColumns, canCopyData: canCopyData, showsCopyButton: false)
-                        }
+                        FinancialChartDataTable(rows: rowArray, strings: strings, suppliedSelection: selection,
+                                                rowLabel: rowLabel, itemHeading: itemHeading, amountHeading: amountHeading,
+                                                dataColumns: dataColumns, canCopyData: canCopyData, showsCopyButton: false)
                     }
                 }
             }

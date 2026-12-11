@@ -9,20 +9,22 @@ struct AssetChangesTrendView: View {
     @Binding var metric: String
     @Binding var granularity: String
     @Binding var selectedPeriod: String?
+    @Binding var read: KeyedRead<Request, Int, Snapshot>
     let openWealthDay: (String) -> Void
     let openMaintenance: () -> Void
     @Environment(\.themePalette) private var palette
 
-    private struct Request: Equatable {
+    struct Request: Equatable {
         let paths: LedgerPaths
         let query: AssetChangesQuery
         let metric, granularity: String
     }
 
-    @State private var captured: Request?
-    @State private var result: AssetChangesTrendResult?
-    @State private var timeline: Timeline?
-    @State private var failure: Request?
+    struct Snapshot {
+        let result: AssetChangesTrendResult
+        let timeline: Timeline
+    }
+
     @State private var retry = 0
     @State private var showsData = false
 
@@ -41,22 +43,35 @@ struct AssetChangesTrendView: View {
 
     var body: some View {
         let request = request
+        let task = ReportReadTask(scope: request, revision: revision, retry: retry)
+        let snapshot = read.retainedValue(for: request)
         SectionPanel {
             VStack(alignment: .leading, spacing: 12) {
                 ChartHeader(title: strings.asset("mode.trend")) { controls }
-                if captured == request, let result, let timeline {
-                    contents(result, timeline: timeline)
+                if let snapshot {
+                    contents(snapshot.result, timeline: snapshot.timeline)
                 }
-                if failure == request {
+                if read.failed(for: request, revision: revision) {
                     AssetSecondaryRetry(strings: strings) { retry += 1 }
-                } else if captured != request {
+                } else if snapshot == nil {
                     ProgressView(strings.asset("loading"))
                         .frame(maxWidth: .infinity, minHeight: 125)
                         .accessibilityIdentifier("asset-trend-loading")
                 }
             }
         }
-        .task(id: AssetSecondaryTask(request: request, revision: revision, retry: retry)) { await load(request) }
+        .task(id: task) {
+            await task.load($read) {
+                let result = try await AssetChangesClient.trend(request.paths, request.query,
+                                                               granularity: request.granularity, metric: request.metric)
+                try Task.checkCancellation()
+                let timeline = Timeline(result: result, request: request)
+                if let selectedPeriod, !timeline.entries.contains(where: { $0.id == selectedPeriod }) {
+                    self.selectedPeriod = nil
+                }
+                return Snapshot(result: result, timeline: timeline)
+            }
+        }
         .accessibilityIdentifier("asset-trend")
     }
 
@@ -182,25 +197,7 @@ struct AssetChangesTrendView: View {
         strings.assetLabel("metric", name, fallback: strings.asset("trendMetric"))
     }
 
-    private func load(_ request: Request) async {
-        failure = nil
-        do {
-            let next = try await AssetChangesClient.trend(request.paths, request.query,
-                                                         granularity: request.granularity, metric: request.metric)
-            try Task.checkCancellation()
-            let projected = Timeline(result: next, request: request)
-            result = next
-            timeline = projected
-            captured = request
-            if let selectedPeriod, !projected.entries.contains(where: { $0.id == selectedPeriod }) {
-                self.selectedPeriod = nil
-            }
-        } catch {
-            if !Task.isCancelled { failure = request }
-        }
-    }
-
-    private struct Timeline {
+    struct Timeline {
         struct Entry: Identifiable {
             let date: Date
             let row: FinancialChartRow
@@ -289,25 +286,25 @@ struct AssetChangesCategoriesView: View {
     let revision: Int
     @Binding var categoryType: String
     @Binding var selectedCategory: String?
+    @Binding var read: KeyedRead<Request, Int, AssetChangesCategories>
     let openCategory: (AssetChangeDimension) -> Void
     let openMaintenance: () -> Void
     @Environment(\.themePalette) private var palette
 
-    private struct Request: Equatable {
+    struct Request: Equatable {
         let paths: LedgerPaths
         let query: AssetChangesQuery
         let category: String
     }
 
-    @State private var captured: Request?
-    @State private var result: AssetChangesCategories?
-    @State private var failure: Request?
     @State private var retry = 0
 
     private static let categories = ["spending", "income", "fees", "investment_return", "dividend_interest"]
 
     var body: some View {
         let request = Request(paths: paths, query: query, category: categoryType)
+        let task = ReportReadTask(scope: request, revision: revision, retry: retry)
+        let result = read.retainedValue(for: request)
         SectionPanel {
             VStack(alignment: .leading, spacing: 12) {
                 ChartHeader(title: strings.asset("mode.categories")) {
@@ -315,17 +312,26 @@ struct AssetChangesCategoriesView: View {
                 }
                 .onChange(of: categoryType) { selectedCategory = nil }
 
-                if captured == request, let result { contents(result) }
-                if failure == request {
+                if let result { contents(result) }
+                if read.failed(for: request, revision: revision) {
                     AssetSecondaryRetry(strings: strings) { retry += 1 }
-                } else if captured != request {
+                } else if result == nil {
                     ProgressView(strings.asset("loading"))
                         .frame(maxWidth: .infinity, minHeight: 125)
                         .accessibilityIdentifier("asset-category-loading")
                 }
             }
         }
-        .task(id: AssetSecondaryTask(request: request, revision: revision, retry: retry)) { await load(request) }
+        .task(id: task) {
+            await task.load($read) {
+                let result = try await AssetChangesClient.categories(request.paths, request.query, categoryType: request.category)
+                try Task.checkCancellation()
+                if let selectedCategory, (result.rows ?? []).allSatisfy({ $0.id != selectedCategory }) {
+                    self.selectedCategory = nil
+                }
+                return result
+            }
+        }
         .accessibilityIdentifier("asset-categories")
     }
 
@@ -431,25 +437,6 @@ struct AssetChangesCategoriesView: View {
         return row.label
     }
 
-    private func load(_ request: Request) async {
-        failure = nil
-        do {
-            let next = try await AssetChangesClient.categories(request.paths, request.query, categoryType: request.category)
-            try Task.checkCancellation()
-            result = next
-            captured = request
-            if let selectedCategory, (next.rows ?? []).allSatisfy({ $0.id != selectedCategory }) {
-                self.selectedCategory = nil
-            }
-        } catch {
-            if !Task.isCancelled { failure = request }
-        }
-    }
-}
-
-private struct AssetSecondaryTask<Request: Equatable>: Equatable {
-    let request: Request
-    let revision, retry: Int
 }
 
 private struct AssetSecondaryRetry: View {

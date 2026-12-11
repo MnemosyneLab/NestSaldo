@@ -10,6 +10,7 @@ final class LedgerPageStateTests: XCTestCase {
         read.finish(first, value: "original")
         let refresh = read.begin("A", revision: 1, retainingValue: true)
         XCTAssertEqual(read.value(for: "A", revision: 1), "original")
+        XCTAssertFalse(read.hasValue(for: "A", revision: 1))
 
         let switched = read.begin("B", revision: 1, retainingValue: true)
         read.finish(refresh, value: "late")
