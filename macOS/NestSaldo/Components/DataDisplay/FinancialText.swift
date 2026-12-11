@@ -238,9 +238,11 @@ enum MoneyText {
     }
 
     // The caller supplies an already scaled percentage (12.5 means 12.50%).
-    static func percentage(_ exact: String, strings: AppLocalization, signed: Bool = false) -> String {
+    static func percentage(_ exact: String, strings: AppLocalization, signed: Bool = false,
+                           preservesPrecision: Bool = false) -> String {
         guard let digits = Digits(exact) else { return strings.text(.notAvailableMark) }
-        return sign(digits, signed: signed) + magnitude(digits, minimum: 2, maximum: 2, strings: strings) + "%"
+        let maximum = preservesPrecision ? max(2, digits.fraction.count) : 2
+        return sign(digits, signed: signed) + magnitude(digits, minimum: 2, maximum: maximum, strings: strings) + "%"
     }
 
     static func roundedPercentage(_ exact: String, strings: AppLocalization) -> String {

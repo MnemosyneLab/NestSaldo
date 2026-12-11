@@ -2882,14 +2882,20 @@ final class OverviewUITests: XCTestCase {
             XCTAssertTrue(zero.waitForExistence(timeout: 5))
             XCTAssertTrue(zero.label.contains("CN¥\u{00A0}0.00"))
             XCTAssertTrue(missing.label.contains(localized.localizedString(forKey: "unavailable", value: nil, table: nil)))
-            XCTAssertTrue(observed.label.contains("CN¥\u{00A0}12.35"))
-            XCTAssertTrue(observed.label.contains("1.234567891%"))
+            XCTAssertTrue(observed.label.contains("CN¥\u{00A0}12.35"), observed.label)
+            XCTAssertTrue(observed.label.contains("1.234567891%"), observed.label)
             center(observed, in: app).hover()
             try expectHoverReadout(["2026-11-01"])
             try capture(app, "calendar-hover", locale)
             if locale == "en" || locale == "zh-Hant" {
                 let year = localized.localizedString(forKey: "catalog.calendar.year", value: nil, table: nil)
-                app.radioButtons[year].click()
+                let picker = app.popUpButtons["calendar-period"]
+                if picker.exists {
+                    picker.click()
+                    app.menuItems[year].click()
+                } else {
+                    app.buttons["calendar-period-true"].click()
+                }
                 let month = app.buttons["calendar-cell-2026-11"]
                 XCTAssertTrue(month.label.contains("2.540045157427354013718582819755859137%"))
                 center(month, in: app).click()

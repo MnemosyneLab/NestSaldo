@@ -71,7 +71,7 @@ struct ReturnCalendarChart: View {
 
     private func exact(_ value: ReturnCalendarValue, _ metric: ReturnCalendarValue.Metric) -> String {
         let row = value.row(id: "", metric: metric)
-        if let percent = row.percentage { return MoneyText.percentage(percent, strings: strings) }
+        if let percent = row.percentage { return MoneyText.percentage(percent, strings: strings, preservesPrecision: true) }
         if let money = row.amount { return money.display(strings) }
         return strings.text(.unavailable)
     }
@@ -259,14 +259,17 @@ struct ReturnCalendarGrid: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isSelected)
         .contentShape(shape)
+        let description = Text(verbatim: cellDescription(id, value: value))
         return Group {
             if canOpen(id) {
-                Button { onSelect(id) } label: { contents }.buttonStyle(.plain)
+                Button { onSelect(id) } label: { contents }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(description)
             } else {
                 contents.accessibilityElement(children: .ignore)
+                    .accessibilityLabel(description)
             }
         }
-        .accessibilityLabel(cellDescription(id, value: value))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("calendar-cell-" + id)
         .chartItemHover(cellHover(id, value: value), in: hoverSpace, hover: $hover)
@@ -315,7 +318,8 @@ struct ReturnCalendarGrid: View {
         }
         let currency = value.amount.map { amountStyle == .compact ? $0.exactDescription : $0.display(strings) }
             ?? strings.text(.unavailable)
-        let rate = value.percentage.map { MoneyText.percentage($0, strings: strings) } ?? strings.text(.unavailable)
+        let rate = value.percentage.map { MoneyText.percentage($0, strings: strings, preservesPrecision: true) }
+            ?? strings.text(.unavailable)
         let rateLabel = strings.catalog(value.isEstimatedRate ? "catalog.calendar.estimatedRate" : "catalog.calendar.rate")
         return [date, strings.text(.labeledValue, strings.catalog("catalog.calendar.amount"), currency),
                 strings.text(value.row(id: id, metric: .amount).state.label),
