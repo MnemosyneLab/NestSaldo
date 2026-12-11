@@ -97,8 +97,9 @@ hdiutil create -volname NestSaldo -format UDZO -srcFolder "$stage/image" "$dmg"
 hdiutil verify "$dmg"
 ```
 
-For a local rehearsal, test the [Finder installation](install.md#install-a-packaged-app)
-with this image. For distribution, sign the image before submitting it:
+For a local rehearsal, open this image in Finder on the isolated test account.
+Copy **NestSaldo.app** to Applications, eject the image, and launch the copied
+app. For distribution, sign the image before submitting it:
 
 ```sh
 codesign --timestamp --identifier com.mnemosynelab.nestsaldo.dmg --sign "$DEVELOPER_ID_APPLICATION" "$dmg"
