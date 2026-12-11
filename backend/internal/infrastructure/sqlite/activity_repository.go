@@ -452,6 +452,22 @@ func listActivitiesUntilQueryMode(ctx context.Context, query queryer, householdI
 		statement += ` AND EXISTS(SELECT 1 FROM activity_effects review_effect WHERE review_effect.activity_id=economic_activities.id AND review_effect.target='holding_quantity')`
 	}
 	statement += ` ORDER BY effective_at ASC, created_at ASC, ordering_id ASC`
+	activities, err := readOrderedActivities(ctx, query, statement, args, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	hydrate := hydrateHistoricalActivities
+	if reviewRead {
+		hydrate = hydrateReviewHistoricalActivities
+	}
+	if err := hydrate(ctx, query, activities); err != nil {
+		return nil, err
+	}
+	// Use the same adjusted balance deltas for snapshots and analysis.
+	return replayActivitiesFromOrigin(ctx, query, householdID, activities)
+}
+
+func readOrderedActivities(ctx context.Context, query queryer, statement string, args []any, cutoff time.Time) ([]domain.Activity, error) {
 	rows, err := query.QueryContext(ctx, statement, args...)
 	if err != nil {
 		return nil, err
@@ -498,16 +514,12 @@ func listActivitiesUntilQueryMode(ctx context.Context, query queryer, householdI
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	hydrate := hydrateHistoricalActivities
-	if reviewRead {
-		hydrate = hydrateReviewHistoricalActivities
-	}
-	if err := hydrate(ctx, query, activities); err != nil {
-		return nil, err
-	}
-	// Use the same adjusted balance deltas for snapshots and analysis.
+	return activities, nil
+}
+
+func replayActivitiesFromOrigin(ctx context.Context, query queryer, householdID domain.HouseholdID, activities []domain.Activity) ([]domain.Activity, error) {
 	var originID string
-	err = query.QueryRowContext(ctx, `SELECT id FROM history_origins WHERE household_id=?`, householdID.String()).Scan(&originID)
+	err := query.QueryRowContext(ctx, `SELECT id FROM history_origins WHERE household_id=?`, householdID.String()).Scan(&originID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, &domain.Error{Code: domain.ErrMissingHistoryOrigin, Message: "ledger history origin is missing"}
 	}
@@ -522,6 +534,10 @@ func listActivitiesUntilQueryMode(ctx context.Context, query queryer, householdI
 }
 
 func hydrateActivities(ctx context.Context, query queryer, activities []domain.Activity) error {
+	return hydrateActivitiesMode(ctx, query, activities, false)
+}
+
+func hydrateActivitiesMode(ctx context.Context, query queryer, activities []domain.Activity, analysisRead bool) error {
 	if err := attachActivityEffects(ctx, query, activities); err != nil {
 		return err
 	}
@@ -533,6 +549,22 @@ func hydrateActivities(ctx context.Context, query queryer, activities []domain.A
 	}
 	if err := attachProductActivityContexts(ctx, query, activities); err != nil {
 		return err
+	}
+	if analysisRead {
+		var observations []domain.Activity
+		for _, activity := range activities {
+			if activity.Kind == domain.ActivityValueUpdate {
+				observations = append(observations, activity)
+			}
+		}
+		if err := attachActivityResultingMode(ctx, query, observations, true); err != nil {
+			return err
+		}
+		endpoints := activityIndexByID(activities)
+		for _, activity := range observations {
+			activities[endpoints[activity.ID.String()]].Resulting = activity.Resulting
+		}
+		return nil
 	}
 	return attachActivityResulting(ctx, query, activities)
 }
@@ -692,6 +724,10 @@ func attachProductActivityContexts(ctx context.Context, query queryer, activitie
 }
 
 func attachActivityResulting(ctx context.Context, query queryer, activities []domain.Activity) error {
+	return attachActivityResultingMode(ctx, query, activities, false)
+}
+
+func attachActivityResultingMode(ctx context.Context, query queryer, activities []domain.Activity, moneyOnly bool) error {
 	if len(activities) == 0 {
 		return nil
 	}
@@ -699,7 +735,7 @@ func attachActivityResulting(ctx context.Context, query queryer, activities []do
 	// Bind each ID once, shared by all four endpoint arms. Historical callers
 	// can then hydrate 900 IDs without exceeding the traditional 999 variables.
 	requested := `WITH requested_activity(id) AS (VALUES (` + strings.ReplaceAll(clause, ",", "),(") + `)) `
-	rows, err := query.QueryContext(ctx, requested+`SELECT e.activity_id, e.target, e.account_id, e.holding_id, av.amount, av.currency, '', '', e.sequence
+	statement := requested + `SELECT e.activity_id, e.target, e.account_id, e.holding_id, av.amount, av.currency, '', '', e.sequence
 FROM activity_effects e
 JOIN account_values av ON av.activity_effect_id = e.id AND av.projection_kind = 'event'
 WHERE e.activity_id IN (SELECT id FROM requested_activity)
@@ -707,7 +743,9 @@ UNION ALL
 SELECT e.activity_id, e.target, e.account_id, e.holding_id, ac.amount, ac.currency, '', '', e.sequence
 FROM activity_effects e
 JOIN account_cash_values ac ON ac.activity_effect_id = e.id AND ac.projection_kind = 'event'
-WHERE e.activity_id IN (SELECT id FROM requested_activity)
+WHERE e.activity_id IN (SELECT id FROM requested_activity)`
+	if !moneyOnly {
+		statement += `
 UNION ALL
 SELECT e.activity_id, e.target, e.account_id, e.holding_id, '', '', hq.quantity, '', e.sequence
 FROM activity_effects e
@@ -716,7 +754,9 @@ WHERE e.activity_id IN (SELECT id FROM requested_activity)
 UNION ALL
 SELECT e.activity_id, e.target, e.account_id, e.holding_id, '', '', '', e.cost_unit_price, e.sequence
 FROM activity_effects e
-WHERE e.activity_id IN (SELECT id FROM requested_activity) AND e.target = 'holding_cost'`, args...)
+WHERE e.activity_id IN (SELECT id FROM requested_activity) AND e.target = 'holding_cost'`
+	}
+	rows, err := query.QueryContext(ctx, statement, args...)
 	if err != nil {
 		return err
 	}

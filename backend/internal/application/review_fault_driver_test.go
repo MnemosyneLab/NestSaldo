@@ -63,7 +63,12 @@ func openReviewFaultDatabaseAt(t *testing.T, path string) (*sqlite.DB, *reviewDr
 	t.Helper()
 	faults := &reviewDriverFaults{}
 	name := fmt.Sprintf("review-fault-%d", reviewFaultDriverSequence.Add(1))
-	sql.Register(name, &reviewFaultDriver{faults: faults})
+	base, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer base.Close()
+	sql.Register(name, &reviewFaultDriver{base: base.Driver(), faults: faults})
 	db, err := sqlite.OpenReviewPerformanceDatabase(path, name)
 	if err != nil {
 		t.Fatal(err)
@@ -72,10 +77,13 @@ func openReviewFaultDatabaseAt(t *testing.T, path string) (*sqlite.DB, *reviewDr
 	return db, faults
 }
 
-type reviewFaultDriver struct{ faults *reviewDriverFaults }
+type reviewFaultDriver struct {
+	base   driver.Driver
+	faults *reviewDriverFaults
+}
 
 func (d *reviewFaultDriver) Open(name string) (driver.Conn, error) {
-	c, err := (&modernsqlite.Driver{}).Open(name)
+	c, err := d.base.Open(name)
 	if err != nil {
 		return nil, err
 	}

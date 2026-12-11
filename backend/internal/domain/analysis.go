@@ -317,3 +317,24 @@ func ParseReturnBasis(v string) (ReturnBasis, error) {
 	}
 	return ReturnBasisInvestment, nil
 }
+
+// AnalysisQuoteRead identifies stamped evidence and as-of lookups for one
+// closed analysis range. The opening snapshot uses the historical resolver
+// before its resulting stamps are added here.
+type AnalysisQuoteRead struct {
+	InstrumentQuoteIDs []string
+	FXQuoteIDs         []string
+	InstrumentFallback []AnalysisInstrumentQuoteRequest
+	FXFallback         []AnalysisFXQuoteRequest
+}
+
+type AnalysisInstrumentQuoteRequest struct {
+	InstrumentID InstrumentID
+	Cutoff       time.Time
+}
+
+type AnalysisFXQuoteRequest struct {
+	Native, Base CurrencyCode
+	Preference   QuoteSourceKind
+	Cutoff       time.Time
+}
