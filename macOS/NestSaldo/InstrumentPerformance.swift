@@ -7,6 +7,7 @@ struct InstrumentPerformancePanel: View {
     @Binding var period: InstrumentPerformancePeriod
     let strings: AppLocalization
 
+    @Environment(\.themePalette) private var palette
     @State private var result: InstrumentPerformanceSeries?
     @State private var reports: InstrumentPerformanceReturns?
     @State private var showReports = false
@@ -34,10 +35,11 @@ struct InstrumentPerformancePanel: View {
                 if let series {
                     seriesContents(series)
                 } else if failedPeriod == period {
-                    Label(strings.investment("performance.failed"), systemImage: "exclamationmark.triangle")
-                    Button(strings.text(.retry)) { retry += 1 }
+                    InlineErrorBanner(message: strings.investment("performance.failed"), retryTitle: strings.text(.retry)) {
+                        retry += 1
+                    }
                 } else {
-                    ProgressView(strings.investment("loading"))
+                    PanelLoadingState(title: strings.investment("loading"), minHeight: 68)
                 }
                 comparisonsStrip
             }
@@ -123,15 +125,16 @@ struct InstrumentPerformancePanel: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(strings.investment("performance.period." + interval.rawValue))
                                     .font(.caption).foregroundStyle(.secondary)
-                                Text(MoneyText.percentage(item.periodPercent, strings: strings, signed: true))
-                                    .font(.financialAmount(.callout))
-                                    .financialValueTone(MoneyText.changeTone(for: item.periodPercent))
+                                FinancialValueText(MoneyText.percentage(item.periodPercent, strings: strings, signed: true),
+                                                   tone: MoneyText.changeTone(for: item.periodPercent),
+                                                   help: item.periodPercent + "%")
                             }
                             .padding(.horizontal, 8)
                             .padding(.vertical, 6)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .interactiveRow(cornerRadius: 7)
                             .themedSelection(period == interval, cornerRadius: 7)
+                            .background(palette.insetSurface, in: .rect(cornerRadius: 7))
                         }
                         .buttonStyle(.plain)
                         .help(dates(item.baselineOn, item.latestOn))
@@ -139,9 +142,8 @@ struct InstrumentPerformancePanel: View {
                 }
             }
         } else if reportsFailed {
-            HStack {
-                Text(strings.investment("performance.failed")).font(.caption).foregroundStyle(.secondary)
-                Button(strings.text(.retry)) { retryReports += 1 }.controlSize(.small)
+            InlineErrorBanner(message: strings.investment("performance.failed"), retryTitle: strings.text(.retry)) {
+                retryReports += 1
             }
         }
     }

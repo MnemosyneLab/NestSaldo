@@ -36,7 +36,14 @@ struct AccountProductsPanel: View {
                                 .accessibilityIdentifier("account-product-add")
                         }
                     }
-                    if let products {
+                    if failed {
+                        InlineErrorBanner(message: strings.account("tools.error"), retryTitle: strings.text(.retry)) {
+                            refresh += 1
+                        }
+                    }
+                    if let products, products.isEmpty {
+                        PanelEmptyState(title: strings.product("empty"), symbol: "tray")
+                    } else if let products {
                         AlternatingRows(products, interactive: true) { detail in
                             Button {
                                 request = Request(productID: detail.id)
@@ -50,19 +57,16 @@ struct AccountProductsPanel: View {
                                             .font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
-                                    Text(detail.product.currentValue?.display(strings) ?? strings.text(.unavailable))
-                                        .font(.financialAmount(.callout))
+                                    FinancialValueText(detail.product.currentValue, strings: strings,
+                                                       unavailable: strings.text(.unavailable))
                                     Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("account-product-" + detail.id)
                         }
-                    } else if failed {
-                        Button(strings.text(.retry), systemImage: "arrow.clockwise") { refresh += 1 }
-                            .help(strings.account("tools.error"))
-                    } else {
-                        ProgressView().controlSize(.small)
+                    } else if !failed {
+                        PanelLoadingState(title: strings.account("loading"), minHeight: 68)
                     }
                 }
             }
@@ -476,9 +480,7 @@ struct AccountProductSheet: View {
 
     private func money(_ key: String, _ value: Money?) -> some View {
         LabeledContent(strings.product(key)) {
-            Text(value?.display(strings) ?? strings.text(.unavailable))
-                .font(.financialAmount(.body))
-                .help(value?.exactDescription ?? strings.text(.unavailable))
+            FinancialValueText(value, strings: strings, role: .body, unavailable: strings.text(.unavailable))
         }
     }
 
@@ -539,7 +541,7 @@ struct AccountProductSheet: View {
         VStack(alignment: .leading, spacing: 5) {
             Text(strings.product(key)).font(.subheadline.weight(.semibold))
             ForEach(values, id: \.currency) { value in
-                Text(value.display(strings)).font(.financialAmount(.body)).help(value.exactDescription)
+                FinancialValueText(value, strings: strings, role: .body)
             }
         }
     }

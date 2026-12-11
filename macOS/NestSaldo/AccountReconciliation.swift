@@ -16,6 +16,7 @@ struct AccountReconciliationPanel: View {
     let strings: AppLocalization
     let didChange: () -> Void
     let openWorkspace: (String, String?) -> Void
+    var fillHeight = false
 
     @State private var summary: ReconciliationSummary?
     @State private var failed = false
@@ -24,11 +25,12 @@ struct AccountReconciliationPanel: View {
     @State private var selections: [String: String] = [:]
 
     var body: some View {
-        SectionPanel {
+        SectionPanel(style: .prominent, fillHeight: fillHeight) {
             VStack(alignment: .leading, spacing: 10) {
                 Text(strings.reconciliation("title"))
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
                 if let summary {
                     VStack(alignment: .leading, spacing: 6) {
                         let completed = summary.last?.completedAt.map(strings.accountDate)
@@ -67,13 +69,13 @@ struct AccountReconciliationPanel: View {
                         }
                     }
                 } else if failed {
-                    Button(strings.text(.retry), systemImage: "arrow.clockwise") { refresh += 1 }
-                        .help(strings.account("tools.error"))
+                    InlineErrorBanner(message: strings.account("tools.error"), retryTitle: strings.text(.retry)) {
+                        refresh += 1
+                    }
                 } else {
                     ProgressView().controlSize(.small)
                 }
             }
-            .frame(maxHeight: .infinity, alignment: .topLeading)
         }
         .accessibilityIdentifier("account-reconciliation")
         .task(id: [account.id, String(revision), String(refresh)]) { await load() }

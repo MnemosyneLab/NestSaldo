@@ -176,10 +176,7 @@ struct ReconciliationWorkbench: View {
                 }
             }
             if let issue {
-                Label(issue, systemImage: "exclamationmark.circle")
-                    .font(.callout)
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
+                InlineErrorBanner(message: issue)
                     .accessibilityIdentifier("account-reconciliation-error")
             }
             if isSheet || isEditing || busy || stale || issue != nil {
@@ -279,7 +276,7 @@ struct ReconciliationWorkbench: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(account.name).font(.subheadline.weight(.medium))
                             Text(accountDetail(account)).font(.caption).foregroundStyle(.secondary)
-                            Label(statusLabel(account), systemImage: statusSymbol(account)).font(.caption)
+                            accountStatus(account)
                         }
                     }
                     .padding(.vertical, 5)
@@ -331,6 +328,16 @@ struct ReconciliationWorkbench: View {
         case .attention: "exclamationmark.triangle"
         case .recheck: "arrow.clockwise.circle"
         }
+    }
+
+    private func accountStatus(_ account: ReconciliationSession.CheckedAccount) -> some View {
+        let tone: ProductTone = switch account.progress {
+        case .done: .success
+        case .attention, .recheck: .warning
+        case .notStarted, .working: .neutral
+        }
+        return StatusBadge(label: statusLabel(account), symbol: statusSymbol(account), tone: tone, style: .inline)
+            .font(.caption)
     }
 
     private func checklist(ledgerDate: String?) -> some View {
@@ -409,7 +416,11 @@ struct ReconciliationWorkbench: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading) {
-                            Text(strings.reconciliation(value.displayStatusKey))
+                            StatusBadge(label: strings.reconciliation(value.displayStatusKey),
+                                        symbol: value.status == "completed" ? "checkmark.circle" : "clock",
+                                        tone: value.partial || value.status == "paused" ? .warning :
+                                            value.status == "completed" ? .success : .neutral)
+                                .font(.caption)
                             Text(strings.accountDate(value.completedAt ?? value.startedAt))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
@@ -509,8 +520,9 @@ struct ReconciliationWorkbench: View {
     private func completion(_ value: ReconciliationSession, account: ReconciliationSession.CheckedAccount) -> some View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 8) {
-                Label(strings.reconciliation("currentAccountDone"), systemImage: "checkmark.circle.fill")
-                    .font(.headline).accessibilityAddTraits(.isHeader)
+                SemanticBanner(message: strings.reconciliation("currentAccountDone"), tone: .success,
+                               symbol: "checkmark.circle.fill")
+                    .accessibilityAddTraits(.isHeader)
                 if let next = value.nextUnfinished(after: account.accountId) {
                     workflowButton("nextAccount", symbol: "arrow.right", target: .nextAccount) {
                         selectAccount(next)
@@ -566,17 +578,28 @@ struct ReconciliationWorkbench: View {
                 itemAttemptsList(attempts, item: item)
             }
             if active {
+                let canQuickConfirm = ledgerDate.map { session?.canQuickConfirm(item, on: $0) == true } ?? false
                 HStack {
-                    if let ledgerDate, session?.canQuickConfirm(item, on: ledgerDate) == true {
+                    if let ledgerDate, canQuickConfirm {
                         workflowButton("quickConfirm", target: .quick(item.id)) { quickConfirm(item, asOfDate: ledgerDate) }
                             .buttonStyle(.bordered)
                             .accessibilityLabel(strings.reconciliation("quickConfirmFor", itemLabel(item)))
                             .accessibilityHint(strings.reconciliation("quickDate", strings.civilDate(ledgerDate), options.timezone))
                             .accessibilityIdentifier("account-reconciliation-quick-" + item.id)
                     }
-                    workflowButton("checkDetails", target: .details(item.id)) { begin(.item(item.id)) }
-                        .accessibilityLabel(strings.reconciliation("checkDetailsFor", itemLabel(item)))
-                        .accessibilityIdentifier("account-reconciliation-check-" + item.id)
+                    Group {
+                        if canQuickConfirm {
+                            workflowButton("checkDetails", symbol: "list.bullet.rectangle", target: .details(item.id)) {
+                                begin(.item(item.id))
+                            }
+                            .labelStyle(.iconOnly)
+                        } else {
+                            workflowButton("checkDetails", target: .details(item.id)) { begin(.item(item.id)) }
+                        }
+                    }
+                    .help(strings.reconciliation("checkDetails"))
+                    .accessibilityLabel(strings.reconciliation("checkDetailsFor", itemLabel(item)))
+                    .accessibilityIdentifier("account-reconciliation-check-" + item.id)
                     differenceMenu(item)
                 }
                 .controlSize(.small)
@@ -600,8 +623,7 @@ struct ReconciliationWorkbench: View {
                         Text(strings.reconciliation(ledgerValueKey(item)))
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        Text(display(item.value, item: item))
-                            .font(.financialAmount(.callout))
+                        FinancialValueText(display(item.value, item: item), help: item.value)
                     }
                 }
                 itemOutcomeBadge(item)
@@ -619,8 +641,7 @@ struct ReconciliationWorkbench: View {
                         Text(strings.reconciliation(ledgerValueKey(item)))
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        Text(display(item.value, item: item))
-                            .font(.financialAmount(.callout))
+                        FinancialValueText(display(item.value, item: item), help: item.value)
                     }
                 }
             }
@@ -746,7 +767,7 @@ struct ReconciliationWorkbench: View {
     }
 
     private func differenceMenu(_ item: ReconciliationItem) -> some View {
-        Menu(strings.reconciliation("difference")) {
+        Menu {
             if item.canAdjust {
                 Button(strings.reconciliation("directAdjustment")) { begin(.adjust(item.id)) }
                     .accessibilityIdentifier("account-reconciliation-adjust-" + item.id)
@@ -781,7 +802,12 @@ struct ReconciliationWorkbench: View {
                 begin(.item(item.id))
                 outcome = "unresolved"
             }
+        } label: {
+            Label(strings.reconciliation("difference"), systemImage: "ellipsis.circle")
+                .labelStyle(.iconOnly)
         }
+        .menuStyle(.borderlessButton)
+        .help(strings.reconciliation("difference"))
         .accessibilityLabel(strings.reconciliation("differenceFor", itemLabel(item)))
         .accessibilityIdentifier("account-reconciliation-difference-" + item.id)
     }
@@ -921,15 +947,14 @@ struct ReconciliationWorkbench: View {
                                 let current = isOwed ? "ledgerOwed" : (endpoint.target == "holding_quantity" ? "quantity" : "ledgerValue")
                                 let target = isOwed ? "targetOwed" : (endpoint.target == "holding_quantity" ? "targetQuantity" : "adjustmentTarget")
                                 LabeledContent(strings.reconciliation(current)) {
-                                    Text(displayAdjustment(endpoint.before, endpoint, owed: isOwed)).font(.financialAmount(.callout))
+                                    FinancialValueText(displayAdjustment(endpoint.before, endpoint, owed: isOwed), help: endpoint.before)
                                 }
                                 LabeledContent(strings.reconciliation(target)) {
-                                    Text(displayAdjustment(endpoint.after, endpoint, owed: isOwed)).font(.financialAmount(.callout))
+                                    FinancialValueText(displayAdjustment(endpoint.after, endpoint, owed: isOwed), help: endpoint.after)
                                 }
                                 LabeledContent(strings.ledger("entry.delta")) {
-                                    Text(displayAdjustment(endpoint.delta, endpoint, owed: isOwed))
-                                        .font(.financialAmount(.callout))
-                                        .financialValueTone(MoneyText.changeTone(for: endpoint.delta))
+                                    FinancialValueText(displayAdjustment(endpoint.delta, endpoint, owed: isOwed),
+                                                       tone: MoneyText.changeTone(for: endpoint.delta), help: endpoint.delta)
                                 }
                             }
                         }
@@ -937,7 +962,7 @@ struct ReconciliationWorkbench: View {
                             if let money = effect.money {
                                 let sign = effect.direction == "removed" ? "−" : effect.direction == "added" ? "+" : ""
                                 LabeledContent(strings.reconciliation("cost")) {
-                                    Text(sign + MoneyText.audit(money, strings: strings)).font(.financialAmount(.callout))
+                                    FinancialValueText(sign + MoneyText.audit(money, strings: strings), help: money.exactDescription)
                                 }
                             }
                         }
@@ -954,7 +979,7 @@ struct ReconciliationWorkbench: View {
                                                       strings.count(account.counts.total))
                 LabeledContent {
                     VStack(alignment: .trailing, spacing: 2) {
-                        Label(statusLabel(account), systemImage: statusSymbol(account))
+                        accountStatus(account)
                         Text(progress).font(.caption).foregroundStyle(.secondary)
                     }
                 } label: {
