@@ -496,9 +496,10 @@ struct LedgerScreen: View {
                         .accessibilityHidden(true)
                 }
             }
-            .contentShape(.rect)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contentShape(Rectangle())
         .focused($focusedActivity, equals: activity.id)
         .accessibilityLabel(label)
         .accessibilityIdentifier("ledger-row-" + activity.id)
