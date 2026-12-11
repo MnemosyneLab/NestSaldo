@@ -37,9 +37,16 @@ type AssetChangesOpening struct {
 type NativeAssetChangeResult struct {
 	AssetChangeResult
 	AssetChangesOpening
+	SummaryCoverage     AssetChangeSummaryCoverage
 	AttributedTotal     *domain.SignedMoney
 	AttributionGap      *domain.SignedMoney
 	WaterfallReconciles bool
+}
+
+type AssetChangeSummaryCoverage struct {
+	BeginningValue domain.Completeness `json:"beginningValue"`
+	EndingValue    domain.Completeness `json:"endingValue"`
+	Change         domain.Completeness `json:"change"`
 }
 
 func (s *Service) AssetChangesCalendar(ctx context.Context) (AssetChangesCalendar, error) {
@@ -168,16 +175,69 @@ func (s *Service) NativeAssetChange(ctx context.Context, query domain.AnalysisQu
 		return NativeAssetChangeResult{}, err
 	}
 	result := NativeAssetChangeResult{AssetChangeResult: foldAssetChange(period, forced), AssetChangesOpening: opening}
-	result.AttributedTotal, result.AttributionGap, result.WaterfallReconciles = assetWaterfallTotals(result.AssetChangeResult)
+	result.SummaryCoverage = qualifyNativeAssetSummary(period, &result.Summary)
+	result.AttributedTotal, result.AttributionGap, result.WaterfallReconciles =
+		assetWaterfallTotals(result.AssetChangeResult, result.SummaryCoverage.Change == domain.CompletenessOK)
 	return result, nil
+}
+
+// A partial endpoint retains its valued subtotal. A partial change compares
+// only components valued at both endpoints, so a missing leg can't look like
+// a new asset or a loss. The period's attribution coverage is independent.
+func qualifyNativeAssetSummary(period domain.PeriodAnalysisResult, summary *AssetChangeSummary) AssetChangeSummaryCoverage {
+	opening := make(map[string]decimal.Decimal)
+	openVerified, closeVerified := true, true
+	var comparableCurrency domain.CurrencyCode
+	var comparableChange decimal.Decimal
+	for _, day := range period.Days {
+		if day.Date == period.Query.From {
+			openVerified = openVerified && verifiedAssetBoundary(day.DisplayBeginning)
+			if day.DisplayBeginningExact != nil {
+				opening[day.Component.Key()] = *day.DisplayBeginningExact
+			}
+		}
+		if day.Date == period.Query.To {
+			closeVerified = closeVerified && verifiedAssetBoundary(day.DisplayEnding)
+			if start, ok := opening[day.Component.Key()]; ok && day.DisplayEndingExact != nil && day.DisplayEnding != nil {
+				comparableChange = comparableChange.Add(day.DisplayEndingExact.Sub(start))
+				comparableCurrency = day.DisplayEnding.Currency
+			}
+		}
+	}
+	coverage := AssetChangeSummaryCoverage{
+		BeginningValue: assetBoundaryCoverage(summary.BeginningValue, openVerified),
+		EndingValue:    assetBoundaryCoverage(summary.EndingValue, closeVerified),
+	}
+	if coverage.BeginningValue != domain.CompletenessOK || coverage.EndingValue != domain.CompletenessOK {
+		summary.Change = signedPointer(comparableChange, comparableCurrency)
+		if summary.ChangeRate != nil {
+			summary.ChangeRate, summary.ChangeRateMissingReason = nil, "incomplete"
+		}
+	}
+	coverage.Change = assetBoundaryCoverage(summary.Change, openVerified && closeVerified)
+	return coverage
+}
+
+func verifiedAssetBoundary(value *domain.ValuationAmount) bool {
+	return value != nil && value.Total != nil && value.Quality.Coverage == domain.CoverageVerified
+}
+
+func assetBoundaryCoverage(amount *domain.SignedMoney, verified bool) domain.Completeness {
+	if amount == nil {
+		return domain.CompletenessUnavailable
+	}
+	if !verified {
+		return domain.CompletenessPartial
+	}
+	return domain.CompletenessOK
 }
 
 // Compare the exact public signed amounts shown in the waterfall with its
 // period change. The explicit residual bucket stays inside the waterfall.
-func assetWaterfallTotals(result AssetChangeResult) (attributed, gap *domain.SignedMoney, reconciled bool) {
+func assetWaterfallTotals(result AssetChangeResult, changeComplete bool) (attributed, gap *domain.SignedMoney, reconciled bool) {
 	total := decimal.Zero
 	var currency domain.CurrencyCode
-	complete := result.Available && result.Status == domain.CompletenessOK
+	complete := changeComplete && result.Available && result.Status == domain.CompletenessOK
 	for _, row := range result.Waterfall {
 		if row.Amount == nil {
 			complete = false
@@ -197,11 +257,11 @@ func assetWaterfallTotals(result AssetChangeResult) (attributed, gap *domain.Sig
 		return nil, nil, false
 	}
 	attributed = signedPointer(total, currency)
-	if change == nil || change.Currency() != currency {
+	if !complete || change == nil || change.Currency() != currency {
 		return attributed, nil, false
 	}
 	difference := change.Amount().Sub(total)
-	return attributed, signedPointer(difference, currency), complete && difference.IsZero()
+	return attributed, signedPointer(difference, currency), difference.IsZero()
 }
 
 func assetChangesOpening(origin domain.HistoryOrigin, query domain.AnalysisQuery) (AssetChangesOpening, error) {

@@ -856,7 +856,9 @@ func projectReturnTrend(result domain.PeriodAnalysisResult, forced string, displ
 		var value *domain.SignedMoney
 		switch display {
 		case ReturnTrendCumulativeAmount:
-			value = signedPointer(cumulative, currency)
+			if daily.Amount != nil {
+				value = signedPointer(cumulative, currency)
+			}
 		case ReturnTrendPeriodReturnAmount:
 			value = daily.Amount
 		}

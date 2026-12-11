@@ -79,27 +79,103 @@ func TestNativeReturnReference(t *testing.T) {
 		}
 		zero := evidence.AssetChanges.ZeroDate
 		query = analysis.AnalysisQueryRequest{From: zero, To: zero, ScopeKind: "account", ScopeID: evidence.AssetChanges.USDAccountID.String(), Valuation: "native", IncludeCash: true}
-		day, err := service.ReturnDay(t.Context(), query, zero)
+		day, err := service.NativeReturnDay(t.Context(), analysis.NativeReturnDayRequest{Query: query, Date: zero})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if day.Available || day.ReturnAmount != nil || day.ReturnRate != nil || day.RatedDays != 0 || day.TotalDays != 1 || len(day.Contributors) != 0 {
-			t.Fatalf("zero-only account should have no return: %+v", day)
+		if !day.Available || day.AmountStatus != "complete" || !isMoney(day.ReturnAmount, "0", "USD") ||
+			!isMoney(day.BeginningInvestedValue, "0", "USD") || !isMoney(day.EndingInvestedValue, "0", "USD") ||
+			day.ReturnRate != nil || day.RateMissingReason != "nonpositive_capital" ||
+			day.RatedDays != 0 || day.TotalDays != 1 || len(day.Issues) != 0 {
+			t.Fatalf("recorded USD zero must have an amount without a rate: %+v", day)
+		}
+		zeroMonth, err := service.NativeReturnCalendar(t.Context(), analysis.NativeReturnCalendarRequest{Query: query, Granularity: "month"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !isMoney(zeroMonth.Summary.ReturnAmount, "0", "USD") || zeroMonth.Summary.ReturnRate != nil ||
+			zeroMonth.Summary.AmountWithoutRateDays != 1 || len(zeroMonth.Months) != 1 || !isMoney(zeroMonth.Months[0].ReturnAmount, "0", "USD") {
+			t.Fatalf("recorded zero lost in monthly rollup: %+v", zeroMonth)
+		}
+		accountID := query.ScopeID
+		query.AccountID, query.ScopeKind, query.ScopeID = &accountID, "", ""
+		filtered, err := service.NativeReturnTrend(t.Context(), analysis.NativeReturnTrendRequest{Query: query, Display: "cumulative_amount"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(filtered.Points) != 1 || !isMoney(filtered.Points[0].Value, "0", "USD") ||
+			filtered.Points[0].RateMissingReason != "nonpositive_capital" {
+			t.Fatalf("account filter lost native zero in trend: %+v", filtered)
+		}
+		query.AccountID, query.ScopeKind, query.ScopeID = nil, "account", evidence.AssetChanges.BrokerageID.String()
+		query.IncludeCash = false
+		funded, err := service.NativeReturnDay(t.Context(), analysis.NativeReturnDayRequest{Query: query, Date: zero})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !isMoney(funded.ReturnAmount, "0", "USD") || funded.ReturnRate == nil || *funded.ReturnRate != "0" ||
+			funded.RateMissingReason != "" || funded.RatedDays != 1 {
+			t.Fatalf("funded USD position must retain a real zero rate: %+v", funded)
 		}
 	})
 
 	t.Run("missing instrument price and FX", func(t *testing.T) {
 		_, service := open(t, "partial")
 		query := analysis.AnalysisQueryRequest{From: "2026-11-29", To: "2026-11-30", IncludeCash: true}
-		result, err := service.ReturnTrend(t.Context(), query, "linked_rate")
+		calendar, err := service.NativeReturnCalendar(t.Context(), analysis.NativeReturnCalendarRequest{Query: query, Granularity: "day"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if calendar.Status != "partial" || calendar.Summary.AmountStatus != "partial" ||
+			calendar.Summary.EndingInvestedValue != nil || !isMoney(calendar.Summary.EstimatedEndingInvestedValue, "120", "CNY") ||
+			len(calendar.Cells) != 2 || calendar.Cells[1].RateMissingReason != "valuation_missing" {
+			t.Fatalf("partial calendar lost coverage or the known ending subtotal: %+v", calendar)
+		}
+		result, err := service.NativeReturnTrend(t.Context(), analysis.NativeReturnTrendRequest{Query: query, Display: "linked_rate"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if result.Status != "partial" || result.Rate == nil || !isMoney(result.Amount, "3", "CNY") ||
 			result.RatedDays != 1 || result.TotalDays != 2 || result.MissingValuationDays != 1 ||
 			len(result.Points) != 2 || result.Points[0].Rate == nil || *result.Rate != *result.Points[0].Rate ||
-			result.Points[1].Rate != nil || !result.Points[1].ValuationMissing {
+			result.Points[1].Rate != nil || !result.Points[1].ValuationMissing || result.Points[1].RateMissingReason != "valuation_missing" {
 			t.Fatalf("partial return should retain the supported day's rate and the later valuation gap: %+v", result)
+		}
+		catalog, err := service.NativeReturnContext(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var unpricedID, foreignID string
+		for _, instrument := range catalog.Instruments {
+			if instrument.FullName == "Synthetic equity without a quote" {
+				unpricedID = instrument.ID
+			}
+		}
+		for _, account := range catalog.Accounts {
+			if account.Name == "Foreign cash" {
+				foreignID = account.ID
+			}
+		}
+		for _, tc := range []struct{ name, date, kind, id, valuation, reason string }{
+			{"missing price in native currency", query.To, "instrument", unpricedID, "native", "valuation_missing"},
+			{"missing FX in base currency", query.To, "account", foreignID, "base", "valuation_missing"},
+			{"before account creation", query.From, "account", foreignID, "native", "no_return_data"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				q := analysis.AnalysisQueryRequest{From: tc.date, To: tc.date, ScopeKind: tc.kind, ScopeID: tc.id, Valuation: tc.valuation, IncludeCash: true}
+				day, err := service.NativeReturnDay(t.Context(), analysis.NativeReturnDayRequest{Query: q, Date: tc.date})
+				if err != nil {
+					t.Fatal(err)
+				}
+				trend, err := service.NativeReturnTrend(t.Context(), analysis.NativeReturnTrendRequest{Query: q, Display: "cumulative_amount"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if day.ReturnAmount != nil || day.ReturnRate != nil || day.RateMissingReason != tc.reason ||
+					trend.Amount != nil || trend.Rate != nil || len(trend.Points) != 1 || trend.Points[0].Value != nil {
+					t.Fatalf("missing evidence turned into a zero: day=%+v trend=%+v", day, trend)
+				}
+			})
 		}
 	})
 

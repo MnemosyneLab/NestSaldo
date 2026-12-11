@@ -117,9 +117,10 @@ func (s *Service) AssetChangesContext(ctx context.Context) (AssetChangesContextD
 type NativeAssetChangeDTO struct {
 	AssetChangeDTO
 	application.AssetChangesOpening
-	AttributedTotal     *wire.SignedMoneyView `json:"attributedTotal,omitempty"`
-	AttributionGap      *wire.SignedMoneyView `json:"attributionGap,omitempty"`
-	WaterfallReconciles bool                  `json:"waterfallReconciles"`
+	SummaryCoverage     application.AssetChangeSummaryCoverage `json:"summaryCoverage"`
+	AttributedTotal     *wire.SignedMoneyView                  `json:"attributedTotal,omitempty"`
+	AttributionGap      *wire.SignedMoneyView                  `json:"attributionGap,omitempty"`
+	WaterfallReconciles bool                                   `json:"waterfallReconciles"`
 }
 
 func (s *Service) NativeAssetChange(ctx context.Context, request AnalysisQueryRequest) (NativeAssetChangeDTO, error) {
@@ -133,6 +134,7 @@ func (s *Service) NativeAssetChange(ctx context.Context, request AnalysisQueryRe
 	}
 	return NativeAssetChangeDTO{
 		AssetChangeDTO: fromAssetChange(result.AssetChangeResult), AssetChangesOpening: result.AssetChangesOpening,
+		SummaryCoverage: result.SummaryCoverage,
 		AttributedTotal: wire.FromSignedMoneyPtr(result.AttributedTotal), AttributionGap: wire.FromSignedMoneyPtr(result.AttributionGap),
 		WaterfallReconciles: result.WaterfallReconciles,
 	}, nil
