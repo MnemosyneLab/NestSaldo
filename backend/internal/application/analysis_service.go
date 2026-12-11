@@ -29,6 +29,7 @@ type AnalysisService struct {
 	analysisDataGeneration uint64
 	memo                   []analysisMemoEntry
 	structureMemo          []assetStructureMemoEntry
+	periodMemo             *periodAnalysisMemo
 }
 
 const analysisMemoCapacity = 2
@@ -152,28 +153,17 @@ func (s *AnalysisService) computeWithValuationFallback(ctx context.Context, quer
 	if err != nil {
 		return domain.PeriodAnalysisResult{}, "", err
 	}
-	result, err := computeAnalysisForValuationUniverseContext(ctx, input, query, investmentOnly)
-	if err == nil {
-		s.memoize(generation, analysisMemoEntry{key: nativeKey, generation: generation, result: result})
-		return result, "", nil
-	}
-	if !isNativeValuationError(err) {
-		return domain.PeriodAnalysisResult{}, "", err
-	}
-
-	baseQuery := query
-	baseQuery.Valuation = domain.ValuationBase
-	result, err = computeAnalysisForValuationUniverseContext(ctx, input, baseQuery, investmentOnly)
+	result, forced, err := computeCapturedValuation(ctx, input, query, investmentOnly)
 	if err != nil {
 		return domain.PeriodAnalysisResult{}, "", err
 	}
-	baseKey := analysisMemoKey(baseQuery, investmentOnly)
-	s.memoize(
-		generation,
-		analysisMemoEntry{key: nativeKey, generation: generation, result: result, valuationForced: string(domain.ValuationBase)},
-		analysisMemoEntry{key: baseKey, generation: generation, result: result},
-	)
-	return result, string(domain.ValuationBase), nil
+	entries := []analysisMemoEntry{{key: nativeKey, generation: generation, result: result, valuationForced: forced}}
+	if forced != "" {
+		query.Valuation = domain.ValuationBase
+		entries = append(entries, analysisMemoEntry{key: analysisMemoKey(query, investmentOnly), generation: generation, result: result})
+	}
+	s.memoize(generation, entries...)
+	return result, forced, nil
 }
 
 func isNativeValuationError(err error) bool {
@@ -240,6 +230,7 @@ func (s *AnalysisService) Invalidate() {
 	s.analysisDataGeneration++
 	s.memo = nil
 	s.structureMemo = nil
+	s.periodMemo = nil
 	s.memoMu.Unlock()
 }
 
@@ -328,6 +319,10 @@ type analysisSnapshotSourceRepository interface {
 }
 
 func (s *AnalysisService) loadInputs(ctx context.Context, query domain.AnalysisQuery) (AnalysisInputs, error) {
+	return s.loadInputsWithMaintenance(ctx, query, s.ensureSnapshots)
+}
+
+func (s *AnalysisService) loadInputsWithMaintenance(ctx context.Context, query domain.AnalysisQuery, ensure func(context.Context, string, string) error) (AnalysisInputs, error) {
 	if err := ctx.Err(); err != nil {
 		return AnalysisInputs{}, err
 	}
@@ -380,8 +375,8 @@ func (s *AnalysisService) loadInputs(ctx context.Context, query domain.AnalysisQ
 			snapshotFrom = originDate
 		}
 	}
-	if s.ensureSnapshots != nil {
-		if err := s.ensureSnapshots(ctx, snapshotFrom, string(query.To)); err != nil {
+	if ensure != nil {
+		if err := ensure(ctx, snapshotFrom, string(query.To)); err != nil {
 			return AnalysisInputs{}, err
 		}
 	}

@@ -214,6 +214,21 @@ type ReplayFundingGap struct {
 
 // FinancialContextInputs retains one transaction's inputs, never serialized.
 type FinancialContextInputs struct {
-	Portfolio PortfolioSnapshot
-	History   *HistoricalSnapshotBatch
+	Portfolio           PortfolioSnapshot
+	History             *HistoricalSnapshotBatch
+	Snapshots           []DailyValuationSnapshot
+	AnalysisPrices      []InstrumentQuote
+	AnalysisRates       []FXQuote
+	HasAnalysisEvidence bool
+}
+
+// FinancialHistoryRead describes a validated civil window in its ledger zone.
+// Pure comparisons use only the two closes. Attribution also needs the
+// intervening closes and the latest stored snapshot revision for each day.
+type FinancialHistoryRead struct {
+	FirstDate, LastDate                               string
+	FirstClose, LastClose, ActivityThrough            time.Time
+	IncludeCurrent, VerifySnapshots, FullQuoteHistory bool
+	EnforceContextBudget                              bool
+	PlanAnalysisQuotes                                func(FinancialContextInputs) AnalysisQuoteRead
 }

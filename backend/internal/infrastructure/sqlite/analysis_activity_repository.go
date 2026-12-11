@@ -96,11 +96,8 @@ func (r *Repository) LoadAnalysisActivities(ctx context.Context, household domai
 		activities = append(dependencies, activities...)
 	}
 	if len(activities) > 0 {
-		const batchSize = 900
-		for start := 0; start < len(activities); start += batchSize {
-			if err := hydrateActivitiesMode(ctx, tx, activities[start:min(start+batchSize, len(activities))], true); err != nil {
-				return nil, err
-			}
+		if err := hydrateAnalysisActivities(ctx, tx, activities); err != nil {
+			return nil, err
 		}
 		hasObservation := false
 		for _, activity := range activities {
@@ -122,4 +119,16 @@ func (r *Repository) LoadAnalysisActivities(ctx context.Context, household domai
 		return nil, err
 	}
 	return activities, nil
+}
+
+// Both replay and analysis need absolute observations for value updates;
+// other Resulting rows are user-facing projection evidence.
+func hydrateAnalysisActivities(ctx context.Context, query queryer, activities []domain.Activity) error {
+	const batchSize = 900
+	for start := 0; start < len(activities); start += batchSize {
+		if err := hydrateActivitiesMode(ctx, query, activities[start:min(start+batchSize, len(activities))], true); err != nil {
+			return err
+		}
+	}
+	return ctx.Err()
 }

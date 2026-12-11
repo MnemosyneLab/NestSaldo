@@ -147,42 +147,78 @@ func (s *Service) HistoricalOverview(ctx context.Context, date, compareTo string
 	if err := ctx.Err(); err != nil {
 		return HistoricalOverviewResult{}, err
 	}
-	origin, err := s.HistoryOrigin(ctx)
-	if err != nil {
-		return HistoricalOverviewResult{}, err
-	}
-	if origin == nil {
-		return HistoricalOverviewResult{}, &domain.Error{Code: domain.ErrMissingHistoryOrigin, Message: "ledger history origin is missing"}
-	}
 	now := s.clock()
-	batch, err := s.repository.LoadHistoricalSnapshotBatch(ctx, origin.HouseholdID, now)
-	if err != nil {
-		return HistoricalOverviewResult{}, err
-	}
-	if err := ctx.Err(); err != nil {
-		return HistoricalOverviewResult{}, err
-	}
-	location, err := time.LoadLocation(batch.Origin.Timezone)
-	if err != nil {
-		return HistoricalOverviewResult{}, &domain.Error{Code: domain.ErrHistoryTimezoneRequired, Message: "invalid history timezone"}
-	}
-	calendar, err := wealthHistoryCalendarInLocation(batch.Origin, now, location)
-	if err != nil {
-		return HistoricalOverviewResult{}, err
-	}
-	if date == "" {
-		date = calendar.DefaultDate
-	}
-	cutoffFor := func(value string) (time.Time, error) {
-		parsed, parseErr := time.Parse("2006-01-02", value)
-		if parseErr != nil || parsed.Format("2006-01-02") != value || value < calendar.OriginDate || value > calendar.LastClosedDate {
-			return time.Time{}, &domain.Error{Code: domain.ErrInvalidChangeTime, Field: "localDate", Message: "select a closed day on or after the history origin"}
+	var batch domain.HistoricalSnapshotBatch
+	var calendar WealthHistoryCalendar
+	var cutoff time.Time
+	var cutoffFor func(string) (time.Time, error)
+	prepare := func(origin domain.HistoryOrigin) error {
+		location, err := time.LoadLocation(origin.Timezone)
+		if err != nil {
+			return &domain.Error{Code: domain.ErrHistoryTimezoneRequired, Message: "invalid history timezone"}
 		}
-		return historicalOverviewDayCutoff(parsed, location)
+		calendar, err = wealthHistoryCalendarInLocation(origin, now, location)
+		if err != nil {
+			return err
+		}
+		if date == "" {
+			date = calendar.DefaultDate
+		}
+		cutoffFor = func(value string) (time.Time, error) {
+			parsed, parseErr := time.Parse(time.DateOnly, value)
+			if parseErr != nil || parsed.Format(time.DateOnly) != value || value < calendar.OriginDate || value > calendar.LastClosedDate {
+				return time.Time{}, &domain.Error{Code: domain.ErrInvalidChangeTime, Field: "localDate", Message: "select a closed day on or after the history origin"}
+			}
+			return historicalOverviewDayCutoff(parsed, location)
+		}
+		cutoff, err = cutoffFor(date)
+		return err
 	}
-	cutoff, err := cutoffFor(date)
-	if err != nil {
-		return HistoricalOverviewResult{}, err
+	if repository, ok := s.repository.(financialHistoryRepository); ok {
+		inputs, err := repository.ReadFinancialHistoryInputs(ctx, nil, func(origin domain.HistoryOrigin) (domain.FinancialHistoryRead, error) {
+			if err := prepare(origin); err != nil {
+				return domain.FinancialHistoryRead{}, err
+			}
+			read := domain.FinancialHistoryRead{FirstDate: date, LastDate: date, FirstClose: cutoff, LastClose: cutoff, ActivityThrough: cutoff}
+			switch compareTo {
+			case "":
+			case "current":
+				read.IncludeCurrent, read.ActivityThrough = true, now
+			default:
+				right, err := cutoffFor(compareTo)
+				if err != nil {
+					return read, err
+				}
+				if compareTo < date {
+					read.FirstDate, read.FirstClose = compareTo, right
+				} else {
+					read.LastDate, read.LastClose, read.ActivityThrough = compareTo, right, right
+				}
+			}
+			return read, nil
+		})
+		if domainErr, ok := err.(*domain.Error); ok && domainErr.Code == "household_required" {
+			return HistoricalOverviewResult{}, missingHistoryOrigin()
+		}
+		if err != nil {
+			return HistoricalOverviewResult{}, err
+		}
+		batch = *inputs.History
+	} else {
+		origin, err := s.HistoryOrigin(ctx)
+		if err != nil {
+			return HistoricalOverviewResult{}, err
+		}
+		if origin == nil {
+			return HistoricalOverviewResult{}, missingHistoryOrigin()
+		}
+		batch, err = s.repository.LoadHistoricalSnapshotBatch(ctx, origin.HouseholdID, now)
+		if err != nil {
+			return HistoricalOverviewResult{}, err
+		}
+		if err := prepare(batch.Origin); err != nil {
+			return HistoricalOverviewResult{}, err
+		}
 	}
 	result := HistoricalOverviewResult{Timezone: calendar.Timezone, OriginDate: calendar.OriginDate, LastClosedDate: calendar.LastClosedDate, CapturedAt: now.UTC().Format(time.RFC3339Nano), InputGeneration: batch.InputGeneration, ResolverPolicy: domain.MarketDataResolverPolicy}
 	fxProvider, ttl := s.FXProviderKey(), s.QuoteCacheTTL()

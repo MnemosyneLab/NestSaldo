@@ -13,3 +13,10 @@ type FinancialContextRepository interface {
 	ReadFinancialContextInputs(context.Context, bool, []domain.AccountID, time.Time) (FinancialContextInputs, error)
 }
 type FinancialContextInputs = domain.FinancialContextInputs
+
+// The optimized reader validates dates against the origin read in the same
+// transaction. Preflight is also available separately before snapshot writes.
+type financialHistoryRepository interface {
+	ReadFinancialHistoryOrigin(context.Context, []domain.AccountID) (domain.HistoryOrigin, error)
+	ReadFinancialHistoryInputs(context.Context, []domain.AccountID, func(domain.HistoryOrigin) (domain.FinancialHistoryRead, error)) (FinancialContextInputs, error)
+}

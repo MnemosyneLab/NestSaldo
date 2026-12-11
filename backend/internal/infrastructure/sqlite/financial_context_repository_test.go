@@ -139,3 +139,69 @@ func benchmarkContextName(n int) string {
 	}
 	return "10000_instruments"
 }
+
+func TestFinancialHistoryQuoteCaptureKeepsActualCarryAndSameInstantRevision(t *testing.T) {
+	t.Parallel()
+	db, _, household, account, instrument := seedPortfolioRepository(t)
+	portfolio := domain.PortfolioSnapshot{Household: &household, Holdings: []domain.Holding{{AccountID: account.ID, InstrumentID: instrument.ID}}}
+	ctx := t.Context()
+	type fact struct {
+		quoted, effective, created string
+	}
+	facts := []fact{
+		{"2026-08-01T14:00:00Z", "2026-08-01T14:00:00Z", "2026-08-01T14:00:00Z"},
+		// QuotedAt occurs much later than the historical economic instant.
+		{"2026-08-30T14:00:00Z", "2026-08-20T06:00:00-07:00", "2026-08-30T14:00:00Z"},
+		{"2026-08-24T14:00:00Z", "2026-08-24T14:00:00Z", "2026-08-24T14:00:00Z"},
+		// Same effective instant. The normalized CreatedAt order breaks the tie.
+		{"2026-08-24T22:00:00Z", "2026-08-24T22:00:00+08:00", "2026-08-24T16:00:00-07:00"},
+		{"2026-08-25T23:00:00-07:00", "2026-08-25T23:00:00-07:00", "2026-08-26T06:00:00Z"},
+	}
+	var priceIDs []domain.InstrumentQuoteID
+	var rateIDs []domain.FXQuoteID
+	for i, f := range facts {
+		pid, fid := domain.NewInstrumentQuoteID(), domain.NewFXQuoteID()
+		priceIDs, rateIDs = append(priceIDs, pid), append(rateIDs, fid)
+		_, err := db.SQL.ExecContext(ctx, `INSERT INTO instrument_quotes(id,instrument_id,unit_price,currency,source_kind,source_key,quoted_at,created_at,value_effective_at) VALUES(?,?,'12.34567890','USD','manual','manual',?,?,?)`, pid, instrument.ID, f.quoted, f.created, f.effective)
+		if err != nil {
+			t.Fatal(err)
+		}
+		base, native := "USD", "CNY"
+		if i%2 == 0 {
+			base, native = native, base
+		}
+		_, err = db.SQL.ExecContext(ctx, `INSERT INTO fx_quotes(id,household_id,base_currency,quote_currency,rate,source_kind,source_key,quoted_at,created_at,value_effective_at) VALUES(?,?,?,?,'7.234567','manual','manual',?,?,?)`, fid, household.ID, base, native, f.quoted, f.created, f.effective)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := domain.FinancialHistoryRead{FirstDate: "2026-08-23", LastDate: "2026-08-25", FirstClose: time.Date(2026, 8, 23, 23, 59, 59, 999000000, time.UTC), LastClose: time.Date(2026, 8, 25, 23, 59, 59, 999000000, time.UTC)}
+	for _, mode := range []struct {
+		name   string
+		verify bool
+		want   []int
+	}{{"endpoints", false, []int{1, 3}}, {"daily replay", true, []int{1, 2, 3}}} {
+		t.Run(mode.name, func(t *testing.T) {
+			read.VerifySnapshots = mode.verify
+			prices, rates, err := loadFinancialHistoryQuotes(ctx, db.SQL, portfolio, []domain.AccountID{account.ID}, read)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(prices) != len(mode.want) || len(rates) != len(mode.want) {
+				t.Fatalf("wrong number of hydrated candidates: prices=%d rates=%d", len(prices), len(rates))
+			}
+			seenPrices, seenRates := map[domain.InstrumentQuoteID]bool{}, map[domain.FXQuoteID]bool{}
+			for _, quote := range prices {
+				seenPrices[quote.ID] = true
+			}
+			for _, quote := range rates {
+				seenRates[quote.ID] = true
+			}
+			for _, i := range mode.want {
+				if !seenPrices[priceIDs[i]] || !seenRates[rateIDs[i]] {
+					t.Fatalf("missing expected price or FX row at fixture index %d", i)
+				}
+			}
+		})
+	}
+}

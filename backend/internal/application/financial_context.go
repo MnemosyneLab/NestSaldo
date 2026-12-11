@@ -158,7 +158,7 @@ func (s *Service) BuildFinancialContext(ctx context.Context, in FinancialContext
 	if err != nil {
 		return FinancialContextResult{}, err
 	}
-	inputs, now, fxProvider, ttl, err := s.captureFinancialContext(ctx, in.AsOf != "current", ids)
+	inputs, now, fxProvider, ttl, err := s.captureFinancialEndpoints(ctx, ids, nil, in)
 	if err != nil {
 		return FinancialContextResult{}, err
 	}
@@ -223,6 +223,15 @@ func (s *Service) captureFinancialContext(ctx context.Context, historical bool, 
 	if !ok {
 		return FinancialContextInputs{}, time.Time{}, "", 0, &domain.Error{Code: domain.ErrUnavailable, Message: "financial context read is unavailable"}
 	}
+	now, fxProvider, ttl := s.financialContextConfig()
+	inputs, err := repository.ReadFinancialContextInputs(ctx, historical, ids, now)
+	if err != nil {
+		return FinancialContextInputs{}, time.Time{}, "", 0, err
+	}
+	return inputs, now, fxProvider, ttl, nil
+}
+
+func (s *Service) financialContextConfig() (time.Time, string, time.Duration) {
 	// One configuration capture, independent of per-row getters. No provider I/O.
 	s.stateMu.RLock()
 	nowFn, fxProvider, ttl, registry := s.now, s.fxProviderKey, s.quoteCacheTTL, s.marketData
@@ -236,11 +245,61 @@ func (s *Service) captureFinancialContext(ctx context.Context, historical bool, 
 			fxProvider = strings.ToLower(strings.TrimSpace(p.Key()))
 		}
 	}
-	inputs, err := repository.ReadFinancialContextInputs(ctx, historical, ids, now)
-	if err != nil {
-		return FinancialContextInputs{}, time.Time{}, "", 0, err
+	return now, fxProvider, ttl
+}
+
+func (s *Service) captureFinancialEndpoints(ctx context.Context, ids []domain.AccountID, mode func(domain.HistoryOrigin, *domain.FinancialHistoryRead), requests ...FinancialContextRequest) (FinancialContextInputs, time.Time, string, time.Duration, error) {
+	historical := requests[0].AsOf != "current"
+	repository, bounded := s.repository.(financialHistoryRepository)
+	if !historical || !bounded {
+		return s.captureFinancialContext(ctx, historical, ids)
 	}
-	return inputs, now, fxProvider, ttl, nil
+	now, provider, ttl := s.financialContextConfig()
+	inputs, err := repository.ReadFinancialHistoryInputs(ctx, ids, func(origin domain.HistoryOrigin) (domain.FinancialHistoryRead, error) {
+		read, err := planFinancialEndpoints(origin, now, requests)
+		if err == nil && mode != nil {
+			mode(origin, &read)
+		}
+		return read, err
+	})
+	return inputs, now, provider, ttl, err
+}
+
+func planFinancialEndpoints(origin domain.HistoryOrigin, now time.Time, requests []FinancialContextRequest) (domain.FinancialHistoryRead, error) {
+	read := domain.FinancialHistoryRead{EnforceContextBudget: true}
+	for _, request := range requests {
+		if request.AsOf == "current" {
+			read.IncludeCurrent = true
+			continue
+		}
+		cutoff, err := financialContextDayCutoff(origin, now, request.AsOf)
+		if err != nil {
+			return read, err
+		}
+		if read.FirstDate == "" || request.AsOf < read.FirstDate {
+			read.FirstDate, read.FirstClose = request.AsOf, cutoff
+		}
+		if read.LastDate == "" || request.AsOf > read.LastDate {
+			read.LastDate, read.LastClose = request.AsOf, cutoff
+		}
+	}
+	read.ActivityThrough = read.LastClose
+	if read.IncludeCurrent {
+		read.ActivityThrough = now
+	}
+	return read, nil
+}
+
+func financialContextDayCutoff(origin domain.HistoryOrigin, now time.Time, date string) (time.Time, error) {
+	location, err := time.LoadLocation(origin.Timezone)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if date < origin.StartedAt.In(location).Format(time.DateOnly) || date >= now.In(location).Format(time.DateOnly) {
+		return time.Time{}, contextValidation("select a closed day on or after the history origin")
+	}
+	day, _ := time.Parse(time.DateOnly, date)
+	return historicalOverviewDayCutoff(day, location)
 }
 
 type financialContextSide struct {
@@ -267,15 +326,7 @@ func (s *Service) prepareFinancialContextSide(ctx context.Context, in FinancialC
 	asOf.Timezone = &tz
 	if historical {
 		origin := inputs.History.Origin
-		location, loadErr := time.LoadLocation(origin.Timezone)
-		if loadErr != nil {
-			return financialContextSide{}, loadErr
-		}
-		day, _ := time.Parse("2006-01-02", in.AsOf)
-		if in.AsOf < origin.StartedAt.In(location).Format("2006-01-02") || in.AsOf >= now.In(location).Format("2006-01-02") {
-			return financialContextSide{}, contextValidation("select a closed day on or after the history origin")
-		}
-		cutoff, err = historicalOverviewDayCutoff(day, location)
+		cutoff, err = financialContextDayCutoff(origin, now, in.AsOf)
 		if err != nil {
 			return financialContextSide{}, err
 		}

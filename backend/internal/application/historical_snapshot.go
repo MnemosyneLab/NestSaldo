@@ -98,6 +98,10 @@ func (s *Service) valueHistoricalSnapshot(ctx context.Context, origin *domain.Hi
 	if err != nil {
 		return domain.DailyValuationSnapshot{}, err
 	}
+	return s.valueHistoricalPortfolioSnapshot(portfolio, cutoff, localDate)
+}
+
+func (s *Service) valueHistoricalPortfolioSnapshot(portfolio domain.PortfolioSnapshot, cutoff time.Time, localDate string) (domain.DailyValuationSnapshot, error) {
 	// PortfolioSnapshot intentionally reports investment totals only. For a
 	// daily balance-sheet snapshot, value every account and sign liabilities.
 	valuation := NewValuationService(s.repository, func() time.Time { return cutoff })

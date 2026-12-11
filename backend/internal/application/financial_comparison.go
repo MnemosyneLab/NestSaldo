@@ -93,7 +93,7 @@ func (s *Service) BuildFinancialComparison(ctx context.Context, in FinancialComp
 	if err != nil {
 		return empty, err
 	}
-	inputs, now, provider, ttl, err := s.captureFinancialContext(ctx, true, ids)
+	inputs, now, provider, ttl, err := s.captureFinancialEndpoints(ctx, ids, nil, leftRequest, rightRequest)
 	if err != nil {
 		return empty, err
 	}
@@ -106,9 +106,12 @@ func (s *Service) buildFinancialComparison(ctx context.Context, leftRequest, rig
 	if err != nil {
 		return empty, err
 	}
-	right, err := s.prepareFinancialContextSide(ctx, rightRequest, ids, inputs, now, provider, ttl)
-	if err != nil {
-		return empty, err
+	right := left
+	if rightRequest.AsOf != leftRequest.AsOf {
+		right, err = s.prepareFinancialContextSide(ctx, rightRequest, ids, inputs, now, provider, ttl)
+		if err != nil {
+			return empty, err
+		}
 	}
 	aligned := alignHistoricalOverview(left.rows, right.rows, true)
 	aligned = visibleHistoricalOverviewRows(aligned, nil)
