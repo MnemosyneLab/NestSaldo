@@ -35,7 +35,9 @@ struct ChecksUpcoming: View {
                 }
             }
             if filter == .all && report.items.isEmpty && report.dataChecks.isEmpty {
-                ProductStateView(title: strings.checks("upcomingEmpty"), symbol: "calendar.badge.checkmark", detail: "") {}
+                SectionPanel {
+                    PanelEmptyState(title: strings.checks("upcomingEmpty"), symbol: "calendar", minHeight: 56)
+                }
             }
         }
         .sheet(item: $product) { route in

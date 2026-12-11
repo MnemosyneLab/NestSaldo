@@ -240,6 +240,9 @@ if [[ "$scope" == all ]]; then
     ui_test testNarrowDark complete dark narrow 02-overview-narrow-dark
     ui_test testPartialDisplaysKnownAmountsAndTrendGap partial light normal 03-overview-partial-light
     ui_test testEmptyLedger empty light normal
+    if [[ -d "$qa_run/accounts-empty" ]]; then
+        ui_test testUpcomingEmptyStateAlignsWithFilteredEmptyState accounts-empty light normal
+    fi
     ui_test testUnreadableLedgerThenRetryReadsRealFixture retry light normal
     ui_test testSidebarCollapseKeepsNavigationAndLedger complete light normal
     ui_test testUnconfiguredLaunchUsesOverviewRoute unconfigured system normal

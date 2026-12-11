@@ -382,7 +382,7 @@ struct LedgerScreen: View {
 
     private func activityRows(_ days: [(date: String, activities: [LedgerActivity])], names: LedgerActivityNames, width: CGFloat, compact: Bool) -> some View {
         let displayedFilter = filter
-        return ScrollView(.vertical) {
+        return VerticalScrollView {
             LazyVStack(spacing: 2, pinnedViews: .sectionHeaders) {
                 ForEach(days, id: \.date) { day in
                     Section {
@@ -419,8 +419,7 @@ struct LedgerScreen: View {
             }
             .scrollTargetLayout()
             .frame(maxWidth: .infinity)
-            // Only the legacy scroller inset comes from the laid-out content.
-            // The pane sets the width so the header cannot widen the scroll view.
+            // Match the fixed header to the document width in either scroller style.
             .onGeometryChange(for: CGFloat.self) { max(0, width - $0.size.width) } action: { activityScrollerInset = $0 }
         }
         // Save an anchor for return navigation without a live row-ID binding.

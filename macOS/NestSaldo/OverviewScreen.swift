@@ -307,7 +307,7 @@ private struct OverviewDashboardScroll<Content: View>: View {
         GeometryReader { viewport in
             ScrollView {
                 content(viewport.size.width)
-                    .frame(width: viewport.size.width, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollPosition($position)
             .onPixelScroll($position) { observation in

@@ -171,7 +171,7 @@ struct ChecksReview: View {
     }
 
     private var detail: some View {
-        ScrollView {
+        VerticalScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 switch read.value {
                 case .alerts(let page):

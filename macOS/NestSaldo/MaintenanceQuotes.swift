@@ -422,7 +422,7 @@ struct MarketQuoteInspector: View {
                     .accessibilityIdentifier("maintenance-market-title")
             }
             Divider()
-            ScrollView(.vertical) { inspectorContent }
+            VerticalScrollView(trailingPadding: 8) { inspectorContent }
                 .scrollEdgeEffectStyle(.hard, for: .top)
                 .frame(minHeight: 180, maxHeight: onCloseHistory == nil ? 480 : CGFloat.infinity)
             Divider()
@@ -467,7 +467,6 @@ struct MarketQuoteInspector: View {
             }
         }
         .padding(.vertical, 3)
-        .padding(.trailing, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .disabled(working)
     }

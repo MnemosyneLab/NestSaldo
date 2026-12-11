@@ -223,7 +223,7 @@ struct DirectoryScreen: View {
                 }
                 .frame(maxHeight: .infinity)
             } else {
-                ScrollView {
+                VerticalScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, entry in
                             directoryRow(entry, index: index, total: rows.count, paths: paths)
@@ -299,7 +299,7 @@ struct DirectoryScreen: View {
     }
 
     private func detail(entry: DirectoryEntry, paths: LedgerPaths) -> some View {
-        ScrollView {
+        VerticalScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 SectionPanel {
                     VStack(alignment: .leading, spacing: 10) {

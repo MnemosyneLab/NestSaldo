@@ -471,6 +471,25 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testUpcomingEmptyStateAlignsWithFilteredEmptyState() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.buttons["sidebar-reviews"].click()
+        let upcoming = app.buttons["tasks-sections-upcoming"]
+        XCTAssertTrue(upcoming.waitForExistence(timeout: 8))
+        upcoming.click()
+
+        let all = app.staticTexts["There are no upcoming actions in this period."]
+        XCTAssertTrue(all.waitForExistence(timeout: 8))
+        let allCenter = all.frame.midX
+        app.buttons["tasks-upcoming-filter-attention"].click()
+
+        let filtered = app.staticTexts["No items match this filter."]
+        XCTAssertTrue(filtered.waitForExistence(timeout: 5))
+        XCTAssertEqual(allCenter, filtered.frame.midX, accuracy: 2)
+    }
+
+    @MainActor
     func testReviewFiltersUseToolbarAndApplyDraft() throws {
         let app = try runningApp()
         defer { app.terminate() }
@@ -2739,6 +2758,13 @@ final class OverviewUITests: XCTestCase {
             let title = localized.localizedString(forKey: "catalog.charts.item", value: nil, table: nil)
             let header = table.buttons[title]
             XCTAssertTrue(header.isHittable)
+            let valueTitle = localized.localizedString(forKey: "catalog.charts.value", value: nil, table: nil)
+            let valueHeader = table.buttons[valueTitle]
+            let firstValue = scroller.descendants(matching: .any)["chart-value-1"].firstMatch
+            XCTAssertTrue(firstValue.isHittable)
+            XCTAssertEqual(valueHeader.frame.maxX, firstValue.frame.maxX, accuracy: 2)
+            XCTAssertGreaterThanOrEqual(scroller.frame.maxX - firstValue.frame.maxX, 26,
+                                        "The final value needs room for the scroller and cell padding.")
             let headerTop = header.frame.minY
             XCTAssertTrue(scroller.descendants(matching: .any)["chart-row-1"].firstMatch.isHittable)
             let last = scroller.descendants(matching: .any)["chart-row-60"].firstMatch

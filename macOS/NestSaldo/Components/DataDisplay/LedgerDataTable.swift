@@ -408,7 +408,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
                     DataTableCard(focused: tableFocused) {
                         VStack(alignment: .leading, spacing: 0) {
                             ScrollViewReader { proxy in
-                                ScrollView {
+                                VerticalScrollView {
                                     compactTable(compactColumns, rows: rowsToRender, wrappedInCard: false,
                                                  takeKeyboardFocus: keyboardFocus.take)
                                 }
@@ -456,11 +456,17 @@ struct LedgerDataTable<Row: Identifiable>: View {
 
     private func table() -> some View {
         let effectiveWidth = measuredWidth > 0 ? measuredWidth : 680
+        // The header is outside the scroll view. Budget the same document
+        // width for both header and rows, in either system scroller style.
+        let scrollerWidth = scrollsVertically ? max(
+            NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy),
+            NSScroller.scrollerWidth(for: .regular, scrollerStyle: .overlay)
+        ) : 0
         let totalHorizontalChrome = DataTableStyle.horizontalPadding * 2
             + DataTableStyle.columnSpacing * CGFloat(max(0, columns.count - 1)) + rowActionWidth
-        let contentWidth = max(120, effectiveWidth - totalHorizontalChrome)
+        let contentWidth = max(0, effectiveWidth - totalHorizontalChrome - scrollerWidth)
         let layout = LedgerDataTableLayout.distribute(specs: columnSpecs(), availableWidth: contentWidth)
-        let tableContentWidth = layout.widths.reduce(CGFloat.zero, +) + totalHorizontalChrome
+        let tableContentWidth = layout.widths.reduce(CGFloat.zero, +) + totalHorizontalChrome + scrollerWidth
         let rowsToRender = displayedRows
         return DataTableCard(focused: tableFocused) {
             VStack(alignment: .leading, spacing: 0) {

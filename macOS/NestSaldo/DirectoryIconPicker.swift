@@ -181,7 +181,7 @@ private struct DirectoryIconChoices: View {
                     ContentUnavailableView.search(text: query)
                 }
             } else {
-                ScrollView {
+                VerticalScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 90))], alignment: .leading, spacing: 5) {
                         ForEach(visibleSections) { section in
                             Section {

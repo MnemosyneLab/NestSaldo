@@ -251,13 +251,13 @@ struct EntitySearchPicker: View {
 
     private var resultList: some View {
         ScrollViewReader { scroll in
-            ScrollView {
+            VerticalScrollView(trailingPadding: 3) {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(results) { option in
                         resultButton(option).id(option.id)
                     }
                 }
-                .padding(3)
+                .padding([.top, .leading, .bottom], 3)
             }
             .focusable(interactions: .edit)
             .focused($listFocused)

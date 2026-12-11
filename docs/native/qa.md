@@ -52,7 +52,9 @@ scope also compares accessible amounts, coverage and dates with Go, and
 exercises empty and retry states and navigation at both sidebar widths. It
 checks the vertical alignment of the two net-worth amounts and opens Data
 Health using the button beside Data completeness after visiting another
-maintenance tab. The sidebar cases check that the vertical scrollbar stays
+maintenance tab. With an `accounts-empty` fixture, it checks that the
+upcoming-actions empty state is centered like the filtered empty state.
+The sidebar cases check that the vertical scrollbar stays
 hidden when toggling the sidebar and that short windows can still scroll to
 Settings. They also check that the toolbar title follows the sidebar in a
 regular window and stays in place when a narrow window opens the overlay.
@@ -138,7 +140,9 @@ the corresponding detail when the chart supports drill-down.
 
 To check the charts against a newly seeded run, use the fixed QA app path.
 The chart suite checks localization and the three previews in English,
-Simplified Chinese, Traditional Chinese and Japanese:
+Simplified Chinese, Traditional Chinese and Japanese. The English long-table
+fixture also checks that the rightmost values align with the fixed header and
+have room beside the vertical scroller:
 
 ```sh
 scripts/tests/test-native-overview "$qa_run" "$PWD/.build/native-overview" charts

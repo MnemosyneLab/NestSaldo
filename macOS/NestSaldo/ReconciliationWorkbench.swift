@@ -342,7 +342,7 @@ struct ReconciliationWorkbench: View {
 
     private func checklist(ledgerDate: String?) -> some View {
         ScrollViewReader { scroll in
-            ScrollView {
+            VerticalScrollView(trailingPadding: 5) {
                 VStack(alignment: .leading, spacing: 12) {
                     Color.clear.frame(height: 0).id("reconciliation-top")
                     if let review, showsReview {
@@ -358,7 +358,6 @@ struct ReconciliationWorkbench: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.trailing, 5)
             }
             .scrollEdgeEffectStyle(.hard, for: .top)
             .onChange(of: checked?.accountId) { _, _ in

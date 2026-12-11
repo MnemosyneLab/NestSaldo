@@ -193,7 +193,7 @@ struct MarketWorkDetails: View {
             let list = MarketWorkList(strings: strings, catalog: catalog, items: items, blockers: blockers,
                                       measuresAllRows: true)
             if items.count + blockers.count > 4 {
-                ScrollView { list.padding(.trailing, 8) }
+                VerticalScrollView(trailingPadding: 8) { list }
                     .frame(height: 264)
                     .accessibilityIdentifier("maintenance-work-scroll")
             } else {

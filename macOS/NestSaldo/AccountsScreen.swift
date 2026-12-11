@@ -268,7 +268,7 @@ struct AccountsScreen: View {
                     titleID: "accounts-empty"
                 ) {}
             } else {
-                ScrollView {
+                VerticalScrollView {
                     LazyVStack(spacing: 12) {
                         if navigation.groupByInstitution, let displayedList {
                             let byID = Dictionary(uniqueKeysWithValues: displayedList.rows.map { ($0.id, $0) })

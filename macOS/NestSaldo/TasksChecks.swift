@@ -230,10 +230,10 @@ struct ChecksReadPanel<Value, Content: View>: View {
     var body: some View {
         if scrolls {
             if let scrollID {
-                ScrollView { panels }.scrollPosition(id: scrollID, anchor: .top)
+                VerticalScrollView { panels }.scrollPosition(id: scrollID, anchor: .top)
                     .scrollEdgeEffectStyle(.hard, for: .top)
             } else {
-                ScrollView { panels }.scrollEdgeEffectStyle(.hard, for: .top)
+                VerticalScrollView { panels }.scrollEdgeEffectStyle(.hard, for: .top)
             }
         } else {
             panels

@@ -581,11 +581,11 @@ struct InvestmentsScreen: View {
 
     private func compactRows(_ rows: [InvestmentRow]) -> some View {
         DataTableCard {
-            ScrollView {
+            VerticalScrollView(trailingPadding: 6) {
                 LazyVStack(spacing: 2) {
                     ForEach(rows) { row in compactRow(row) }
                 }
-                .padding(6)
+                .padding([.top, .leading, .bottom], 6)
                 .scrollTargetLayout()
             }
             .scrollEdgeEffectStyle(.hard, for: .top)

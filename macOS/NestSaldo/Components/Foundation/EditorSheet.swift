@@ -19,7 +19,7 @@ struct EditorSheet<Field: Hashable, Content: View, Banner: View, Footer: View>: 
                 .accessibilityIdentifier(titleID ?? "", isEnabled: titleID != nil)
             Divider()
             ScrollViewReader { proxy in
-                ScrollView { content() }
+                VerticalScrollView { content() }
                     .frame(maxHeight: scrollHeight)
                     .disabled(busy)
                     .onChange(of: issueField) { _, field in

@@ -27,7 +27,7 @@ struct InvestmentPortfolioView: View {
     var body: some View {
         Group {
             if let page {
-                ScrollView {
+                VerticalScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
                         if pageFailed {
                             InlineErrorBanner(message: strings.investment("portfolio.failed"), retryTitle: strings.text(.retry)) {
