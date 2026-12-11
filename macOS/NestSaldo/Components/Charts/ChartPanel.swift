@@ -50,7 +50,7 @@ struct ChartHeader<Controls: View>: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 heading
-                controls().fixedSize(horizontal: true, vertical: false)
+                controls()
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }

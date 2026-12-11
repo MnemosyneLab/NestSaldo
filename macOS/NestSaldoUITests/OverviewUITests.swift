@@ -648,6 +648,9 @@ final class OverviewUITests: XCTestCase {
         let trend = app.descendants(matching: .any).matching(identifier: "net-worth-chart").firstMatch
         let chartFrame = trend.frame
         XCTAssertGreaterThan(chartFrame.width, 0)
+        XCTAssertLessThanOrEqual(chartFrame.maxX, window.frame.maxX - 8)
+        XCTAssertTrue(app.buttons["overview-range"].isHittable)
+        XCTAssertTrue(app.buttons["overview-data-health"].isHittable)
 
         func assertRail(file: StaticString = #filePath, line: UInt = #line) {
             XCTAssertEqual(toggle.label, "Expand Sidebar", file: file, line: line)

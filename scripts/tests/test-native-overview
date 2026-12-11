@@ -158,7 +158,10 @@ if [[ "$scope" == all || "$scope" == overview-presets ]]; then
     ui_test testOverviewTrendShortcutsKeepDailyPoints complete light normal
     ui_test testAccountAndConcentrationTablesShowRowsOnFirstExpansion complete light normal
     ui_test testReturnTrendTableReceivesMouseAndTabKeyboardFocus complete light normal
-    if [[ "$scope" == overview-presets ]]; then exit 0; fi
+    if [[ "$scope" == overview-presets ]]; then
+        ui_test testNarrowDark complete dark narrow 02-overview-narrow-dark
+        exit 0
+    fi
 fi
 
 if [[ "$scope" == all || "$scope" == review-filters ]]; then

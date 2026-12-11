@@ -316,7 +316,7 @@ private struct OverviewDashboardScroll<Content: View>: View {
 
 struct OverviewScreen: View {
     @Environment(\.themePalette) private var palette
-    @State private var dashboardWidth: CGFloat = MainPageLayout.maximumWidth
+    @State private var dashboardWidth: CGFloat = 0
     let paths: LedgerPaths?
     let strings: AppLocalization
     @ObservedObject var navigation: OverviewNavigation
@@ -410,6 +410,7 @@ struct OverviewScreen: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(MainPageLayout.inset)
+            .containerRelativeFrame(.horizontal, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { dashboardWidth = $0 }
         }
         .task { if let paths { navigation.loadOperating(paths) } }
