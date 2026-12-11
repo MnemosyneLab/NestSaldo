@@ -56,12 +56,7 @@ func TestMeasureAnalysisHTTP(t *testing.T) {
 			db, err := sqlite.OpenExisting(path)
 			checkAnalysisHTTP(t, err)
 			t.Cleanup(func() { _ = db.Close() })
-			driverBase := db.SQL.Driver()
-			checkAnalysisHTTP(t, db.SQL.Close())
-			counter := &analysisHTTPCounts{}
-			counted := sql.OpenDB(analysisHTTPConnector{driverBase, counter, path + "?_txlock=immediate&_pragma=busy_timeout%3d5000&_pragma=foreign_keys%3d1&_pragma=recursive_triggers%3d1"})
-			counted.SetMaxOpenConns(1)
-			db.SQL = counted
+			counter := enableAnalysisHTTPCounts(t, db)
 			repo := sqlite.NewRepository(db)
 			app := application.NewService(repo)
 			app.SetClock(func() time.Time { return end.Add(36 * time.Hour) })
@@ -77,6 +72,10 @@ func TestMeasureAnalysisHTTP(t *testing.T) {
 			left := end.AddDate(0, 0, -days).Format(time.DateOnly)
 			from := end.AddDate(0, 0, 1-days).Format(time.DateOnly)
 			right := end.Format(time.DateOnly)
+			if os.Getenv("NESTSALDO_ANALYSIS_HTTP_WORKFLOW") == "1" {
+				measurePeriodContributionWorkflow(t, client, wire, counter, PeriodAnalysisQuery{From: from, To: right, IncludeCash: true})
+				return
+			}
 			for _, probe := range []struct {
 				name, tool string
 				args       map[string]any
@@ -125,6 +124,35 @@ func TestMeasureAnalysisHTTP(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Profile the common four-tool workflow against the same closed-day seed.
+// NESTSALDO_ANALYSIS_HTTP_WORKFLOW=1 selects this probe in TestMeasureAnalysisHTTP.
+func measurePeriodContributionWorkflow(t *testing.T, client *mcp.ClientSession, wire *payloadRecorder, counter *analysisHTTPCounts, query PeriodAnalysisQuery) {
+	t.Helper()
+	for _, phase := range []string{"cold", "warm1", "warm2", "warm3"} {
+		results := make([]any, 0, 4)
+		queries, rows, bytes := counter.queries.Load(), counter.rows.Load(), wire.total().Bytes
+		start := time.Now()
+		call := func(tool string, args any) map[string]any {
+			beforeQueries, beforeRows, beforeBytes := counter.queries.Load(), counter.rows.Load(), wire.total().Bytes
+			started := time.Now()
+			value := scaleCapture(t, client, tool, args)
+			elapsed := time.Since(started)
+			t.Logf("workflow step phase=%s tool=%s ms=%.3f queries=%d rows=%d wire=%d", phase, tool, float64(elapsed)/float64(time.Millisecond), counter.queries.Load()-beforeQueries, counter.rows.Load()-beforeRows, wire.total().Bytes-beforeBytes)
+			results = append(results, normalizeAnalysisHTTP(value))
+			return value
+		}
+		period := call("analyze_period", AnalyzePeriodInput{Query: query})
+		call("list_contributions", ListContributionsInput{Query: query, ReturnType: "total_return", GroupBy: "instrument", Limit: 5})
+		capture := period["captureId"].(string)
+		call("get_read_item", ReadItemInput{CaptureID: capture, Section: "returnDays", ID: query.To})
+		call("get_read_item", ReadItemInput{CaptureID: capture, Section: "assetDrivers", ID: "fx_impact"})
+		elapsed := time.Since(start)
+		encoded, err := jsoncodec.Marshal(results)
+		checkAnalysisHTTP(t, err)
+		t.Logf("workflow phase=%s ms=%.3f queries=%d rows=%d wire=%d digest=%x", phase, float64(elapsed)/float64(time.Millisecond), counter.queries.Load()-queries, counter.rows.Load()-rows, wire.total().Bytes-bytes, sha256.Sum256(encoded))
 	}
 }
 
@@ -318,6 +346,17 @@ func checkAnalysisHTTP(t *testing.T, err error) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+func enableAnalysisHTTPCounts(t *testing.T, db *sqlite.DB) *analysisHTTPCounts {
+	t.Helper()
+	driverBase := db.SQL.Driver()
+	checkAnalysisHTTP(t, db.SQL.Close())
+	counter := &analysisHTTPCounts{}
+	counted := sql.OpenDB(analysisHTTPConnector{driverBase, counter, db.Path + "?_txlock=immediate&_pragma=busy_timeout%3d5000&_pragma=foreign_keys%3d1&_pragma=recursive_triggers%3d1"})
+	counted.SetMaxOpenConns(1)
+	db.SQL = counted
+	return counter
 }
 
 type analysisHTTPCounts struct{ queries, rows, preflights, preflightNanos atomic.Int64 }

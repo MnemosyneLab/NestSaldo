@@ -21,6 +21,7 @@ type periodAnalysisMemo struct {
 	stamp                       readCacheStamp
 	location                    *time.Location
 	today                       string
+	assetsCaptured              bool
 	assets, returns             domain.PeriodAnalysisResult
 	assetsForced, returnsForced string
 }
@@ -31,7 +32,7 @@ var errPeriodInputsChanged = errors.New("period inputs changed during capture")
 // bounded inputs. Day details use the same fold as the full return calendar.
 func (s *Service) CapturePeriodAnalysis(ctx context.Context, query domain.AnalysisQuery, drivers []string) (out PeriodAnalysisCapture, err error) {
 	err = s.WithWrite(ctx, func(ctx context.Context) error {
-		period, err := s.capturePeriodInputs(ctx, query)
+		period, err := s.capturePeriodInputs(ctx, query, true)
 		if err != nil {
 			return err
 		}
@@ -57,22 +58,25 @@ func (s *Service) CapturePeriodAnalysis(ctx context.Context, query domain.Analys
 	return out, err
 }
 
-func (s *Service) capturePeriodInputs(ctx context.Context, query domain.AnalysisQuery) (*periodAnalysisMemo, error) {
+// capturePeriodInputs serves the report and the contribution capture from the
+// same versioned memo. Contribution-only misses compute just investment returns.
+func (s *Service) capturePeriodInputs(ctx context.Context, query domain.AnalysisQuery, withAssets bool) (*periodAnalysisMemo, error) {
 	if err := query.Validate(); err != nil {
 		return nil, err
 	}
 	analysis := s.analysisService()
+	key := analysisQueryHash(query)
 	for range 3 {
 		stamp, err := s.periodReadStamp(ctx)
 		if err != nil {
 			return nil, err
 		}
-		key := analysisQueryHash(query)
 		analysis.memoMu.Lock()
-		memo := analysis.periodMemo
+		cached := analysis.periodMemo
 		analysis.memoMu.Unlock()
-		if memo != nil && memo.key == key && memo.stamp == stamp && memo.today == s.clock().In(memo.location).Format(time.DateOnly) {
-			return memo, nil
+		if cached != nil && cached.key == key && cached.stamp == stamp &&
+			(!withAssets || cached.assetsCaptured) && cached.today == s.clock().In(cached.location).Format(time.DateOnly) {
+			return cached, nil
 		}
 		input, err := analysis.loadInputsWithMaintenance(ctx, query, func(ctx context.Context, from, to string) error {
 			if analysis.ensureSnapshots != nil {
@@ -100,10 +104,12 @@ func (s *Service) capturePeriodInputs(ctx context.Context, query domain.Analysis
 		if err != nil {
 			return nil, err
 		}
-		memo = &periodAnalysisMemo{key: key, stamp: stamp, location: location, today: s.clock().In(location).Format(time.DateOnly)}
-		memo.assets, memo.assetsForced, err = computeCapturedValuation(ctx, input, query, false)
-		if err != nil {
-			return nil, err
+		memo := &periodAnalysisMemo{key: key, stamp: stamp, location: location, today: s.clock().In(location).Format(time.DateOnly), assetsCaptured: withAssets}
+		if withAssets {
+			memo.assets, memo.assetsForced, err = computeCapturedValuation(ctx, input, query, false)
+			if err != nil {
+				return nil, err
+			}
 		}
 		memo.returns, memo.returnsForced, err = computeCapturedValuation(ctx, input, query, true)
 		if err != nil {

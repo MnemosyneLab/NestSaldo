@@ -306,7 +306,7 @@ func (s *Service) ContributionCapture(ctx context.Context, query domain.Analysis
 			items = append(items, realizedContributionRow(rows.AnalysisAvailability, query, groupBy, row))
 		}
 	} else {
-		result, forced, err := s.analyzeReturnProjection(ctx, query)
+		result, forced, err := s.captureContributionReturns(ctx, query)
 		if err != nil {
 			return ContributionResult{}, nil, err
 		}
@@ -335,6 +335,19 @@ func (s *Service) ContributionCapture(ctx context.Context, query domain.Analysis
 		}
 	}
 	return withContributionSummary(rows), items, nil
+}
+
+func (s *Service) captureContributionReturns(ctx context.Context, query domain.AnalysisQuery) (domain.PeriodAnalysisResult, string, error) {
+	if s != nil {
+		if _, ok := s.repository.(DatabaseVersionReader); ok {
+			period, err := s.capturePeriodInputs(ctx, query, false)
+			if err != nil {
+				return domain.PeriodAnalysisResult{}, "", err
+			}
+			return period.returns, period.returnsForced, nil
+		}
+	}
+	return s.analyzeReturnProjection(ctx, query)
 }
 
 func withContributionSummary(result ContributionResult) ContributionResult {
