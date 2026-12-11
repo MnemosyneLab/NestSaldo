@@ -153,7 +153,7 @@ func analysisFXFallbackSQL(values string) string {
   nestsaldo_instant_key(q.quoted_at) AS quoted_at, nestsaldo_instant_key(q.created_at) AS created_at,
   CASE WHEN q.observation_kind = 'daily_reference' AND COALESCE(q.effective_date, '') <> '' THEN 'daily'
        ELSE 'realtime' END AS kind
- FROM directions r JOIN fx_quotes q ON q.household_id = ?
+ FROM directions r CROSS JOIN fx_quotes q ON q.household_id = ?
   AND q.base_currency = r.from_currency AND q.quote_currency = r.to_currency
  WHERE nestsaldo_instant_key(q.quoted_at) <= r.cutoff
   AND (r.preference = '' OR q.source_kind IN (r.preference, 'agent'))

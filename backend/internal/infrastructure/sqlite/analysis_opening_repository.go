@@ -126,7 +126,7 @@ func (s openingMarketScope) loadQuotes(ctx context.Context, query queryer, house
 	if s.hasFX {
 		rows, err := query.QueryContext(ctx, `WITH currencies AS (SELECT value FROM json_each(?2)),
  pairs(base, quote) AS (SELECT ?3,value FROM currencies UNION ALL SELECT value,?3 FROM currencies)
- SELECT `+marketFXQuoteColumns+` FROM pairs p JOIN fx_quotes q ON q.household_id=?1 AND q.base_currency=p.base AND q.quote_currency=p.quote
+ SELECT `+marketFXQuoteColumns+` FROM pairs p CROSS JOIN fx_quotes q ON q.household_id=?1 AND q.base_currency=p.base AND q.quote_currency=p.quote
  WHERE (q.source_kind='manual' AND COALESCE(q.observation_kind,'') IN ('','manual') AND `+openingManualAt+` <= ?4
  OR q.source_kind IN ('provider','agent') AND q.observation_kind='daily_reference' AND trim(q.effective_date) <= ?5)
  AND `+analysisFXVisible+` ORDER BY q.base_currency,q.quote_currency,q.quoted_at DESC,q.created_at DESC,q.id DESC`,

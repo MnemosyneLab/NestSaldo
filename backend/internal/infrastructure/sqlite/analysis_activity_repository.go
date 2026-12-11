@@ -13,17 +13,22 @@ const analysisActivityColumns = `SELECT id, household_id, kind, reason, effectiv
  reverses_activity_id, correction_group_id, transaction_fx_rate, ordering_id FROM economic_activities
  WHERE household_id = ?1`
 
+// Look up an activity for each admitted correction ID. Letting the planner
+// start at the household index here can scan the entire ledger again.
+const analysisCorrectionTimeline = correctionTimelineProjection +
+	"correction_times t CROSS JOIN activities a ON a.id = t.id" + economicActivityConstraints
+
 // The indexed root probe is a coarse superset even for imported offsets. The
 // final test uses the resolved economic time, at nanosecond precision.
 const analysisActivityWindowSQL = correctionRoots + `
- AND a.household_id = ?1 AND a.effective_at >= ?2 AND a.effective_at < ?3` + correctionTimeline +
+ AND a.household_id = ?1 AND a.effective_at >= ?2 AND a.effective_at < ?3` + analysisCorrectionTimeline +
 	analysisActivityColumns + ` AND nestsaldo_instant_key(effective_at) BETWEEN ?4 AND ?5`
 
 // Start from in-range activities and account-existence evidence. Follow undo
 // links to their economic sources. Only absolute balance observations need
 // the pre-window money history, and only for their exact replay endpoints.
 // Full activity legs are kept for these IDs, including fees and transfers.
-const analysisActivityDependenciesSQL = correctionRoots + ` AND a.household_id = ?1` + correctionTimeline + `,
+const analysisActivityDependenciesSQL = correctionRoots + ` AND a.household_id = ?1` + analysisCorrectionTimeline + `,
  timeline AS MATERIALIZED (
   SELECT id, kind, reverses_activity_id, nestsaldo_instant_key(effective_at) AS instant
   FROM economic_activities WHERE household_id = ?1 AND nestsaldo_instant_key(effective_at) <= ?3
