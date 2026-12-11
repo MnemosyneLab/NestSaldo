@@ -46,7 +46,7 @@ struct TasksChecksScreen: View {
     @FocusState private var reviewSearchFocused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             GlassSegmentedPicker(title: strings.text(.tasks), selection: section,
                                  options: ChecksSection.allCases, accessibilityID: "tasks-sections") { option in
                 let title = strings.checks(option.rawValue)
@@ -224,47 +224,51 @@ struct ChecksReadPanel<Value, Content: View>: View {
     let strings: AppLocalization
     let retry: () -> Void
     var scrollID: Binding<String?>? = nil
+    var scrolls = true
     @ViewBuilder let content: (Value) -> Content
 
     var body: some View {
-        if let scrollID {
-            scroll.scrollPosition(id: scrollID, anchor: .top)
+        if scrolls {
+            if let scrollID {
+                ScrollView { panels }.scrollPosition(id: scrollID, anchor: .top)
+                    .scrollEdgeEffectStyle(.hard, for: .top)
+            } else {
+                ScrollView { panels }.scrollEdgeEffectStyle(.hard, for: .top)
+            }
         } else {
-            scroll
+            panels
         }
     }
 
-    private var scroll: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                switch read {
-                case .failed(let old):
-                    if old == nil {
-                        ProductStateView(title: strings.checks("loadFailed"), symbol: "exclamationmark.triangle", detail: "") {
-                            Button(strings.text(.retry), action: retry)
-                        }
-                    } else {
-                        HStack(spacing: 8) {
-                            StatusBadge(label: strings.checks("stale"), symbol: "exclamationmark.circle", tone: .warning)
-                                .font(.caption)
-                            Button(strings.text(.retry), action: retry)
-                                .controlSize(.small)
-                        }
+    private var panels: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            switch read {
+            case .failed(let old):
+                if old == nil {
+                    ProductStateView(title: strings.checks("loadFailed"), symbol: "exclamationmark.triangle", detail: "") {
+                        Button(strings.text(.retry), action: retry)
                     }
-                case .idle, .loading:
-                    if read.value == nil {
-                        ProgressView(strings.text(.ledgerLoading))
-                            .frame(maxWidth: .infinity, minHeight: 160)
-                    } else {
-                        ProgressView(strings.text(.ledgerLoading)).controlSize(.small)
+                } else {
+                    HStack(spacing: 8) {
+                        StatusBadge(label: strings.checks("stale"), symbol: "exclamationmark.circle", tone: .warning)
+                            .font(.caption)
+                        Button(strings.text(.retry), action: retry)
+                            .controlSize(.small)
                     }
-                case .ready: EmptyView()
                 }
-                if let value = read.value { content(value) }
+            case .idle, .loading:
+                if read.value == nil {
+                    ProgressView(strings.text(.ledgerLoading))
+                        .frame(maxWidth: .infinity, minHeight: 160)
+                } else {
+                    ProgressView(strings.text(.ledgerLoading)).controlSize(.small)
+                }
+            case .ready: EmptyView()
             }
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .padding(.vertical, 2)
-            .scrollTargetLayout(isEnabled: scrollID != nil)
+            if let value = read.value { content(value) }
         }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .padding(.vertical, 2)
+        .scrollTargetLayout(isEnabled: scrollID != nil)
     }
 }

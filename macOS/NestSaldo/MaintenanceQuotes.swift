@@ -90,13 +90,9 @@ struct MaintenanceQuotes<Intro: View>: View {
     }
 
     private var failedState: some View {
-        HStack(spacing: 8) {
-            Label(strings.maintenance("market.failed"), systemImage: "exclamationmark.triangle")
-            Button(strings.text(.retry), action: onRefresh)
-                .accessibilityIdentifier("maintenance-market-retry")
-        }
-        .foregroundStyle(.secondary)
-        .accessibilityIdentifier("maintenance-market-error")
+        InlineErrorBanner(message: strings.maintenance("market.failed"), retryTitle: strings.text(.retry),
+                          retryID: "maintenance-market-retry", retry: onRefresh)
+            .accessibilityIdentifier("maintenance-market-error")
     }
 
     @ViewBuilder private func quoteRows(_ catalog: MaintenanceCatalog) -> some View {
@@ -144,16 +140,22 @@ struct MaintenanceQuotes<Intro: View>: View {
                 }
             }
         } else {
-            SectionPanel {
-                VStack(spacing: 2) {
-                    ForEach(pairs.enumerated(), id: \.element.id) { index, pair in
-                        row(target: pair.target, title: MarketPresentation.pairName(pair.target),
-                            detail: nil, quote: pair.currentQuote, source: pair.sourceKind,
-                            timezone: catalog.timezone, state: nil)
-                        .interactiveRow(cornerRadius: 6)
-                        .alternatingDataRow(index)
-                        .id(pair.id)
-                    }
+            GroupedSectionCard {
+                HStack(spacing: 8) {
+                    Label(strings.maintenance("tab.fx"), systemImage: "arrow.left.arrow.right")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer(minLength: 8)
+                    Text(strings.count(pairs.count)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                .accessibilityAddTraits(.isHeader)
+            } content: {
+                ForEach(pairs.enumerated(), id: \.element.id) { index, pair in
+                    row(target: pair.target, title: MarketPresentation.pairName(pair.target),
+                        detail: nil, quote: pair.currentQuote, source: pair.sourceKind,
+                        timezone: catalog.timezone, state: nil)
+                    .interactiveRow(cornerRadius: 6)
+                    .alternatingDataRow(index)
+                    .id(pair.id)
                 }
             }
         }
@@ -286,6 +288,7 @@ struct MarketQuoteInspector: View {
     @State private var chartHover: ChartHover?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.themePalette) private var palette
     @FocusState private var amountFocused: Bool
     @FocusState private var symbolFocused: Bool
     @State private var target: MarketTarget
@@ -443,10 +446,7 @@ struct MarketQuoteInspector: View {
     private var inspectorContent: some View {
         VStack(alignment: .leading, spacing: 13) {
             if fxFetchFailed && surface == .history {
-                Label(strings.maintenance("market.fxFetchFailed"), systemImage: "exclamationmark.circle")
-                    .font(.callout)
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
+                InlineErrorBanner(message: strings.maintenance("market.fxFetchFailed"))
                     .accessibilityIdentifier("maintenance-market-fetch-error")
             }
             if let receipt {
@@ -461,10 +461,7 @@ struct MarketQuoteInspector: View {
             case .source: sourceEditor
             }
             if let draftError {
-                Label(draftError, systemImage: "exclamationmark.circle")
-                    .font(.callout)
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
+                InlineErrorBanner(message: draftError)
                     .accessibilityIdentifier("maintenance-market-form-error")
             }
         }
@@ -613,10 +610,8 @@ struct MarketQuoteInspector: View {
 
     @ViewBuilder private var historyResults: some View {
         if detailFailed {
-            Label(strings.maintenance("market.failed"), systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.secondary)
+            InlineErrorBanner(message: strings.maintenance("market.failed"), retryTitle: strings.text(.retry)) { revision += 1 }
                 .accessibilityIdentifier("maintenance-market-history-error")
-            Button(strings.text(.retry)) { revision += 1 }
         } else if let detail {
             if detail.series.observations.isEmpty {
                 Text(strings.maintenance(detail.series.outsideRange ? "market.emptyRange" : "market.noHistory"))
@@ -647,59 +642,76 @@ struct MarketQuoteInspector: View {
             else { return nil }
             return PlotPoint(id: index, date: day, value: value, observation: point)
         }
-        if points.count > 1 {
+        if points.count > 1, let baseline = points.map(\.value).min() {
             let calendar = catalog.calendar ?? LedgerCalendar(timeZone: .gmt)
             let days = Dictionary(grouping: points) { point in
                 point.observation.effectiveDate ?? calendar.label(point.date)
             }
             let hoverPoint = points.first { String($0.id) == chartHover?.detail.id }
-            Chart {
-                ForEach(points) { point in
-                    LineMark(x: .value(strings.text(.chartDate), point.date),
-                             y: .value(strings.maintenance("market.value"), point.value))
-                }
-                if let hoverPoint {
-                    RuleMark(x: .value(strings.text(.chartDate), hoverPoint.date))
-                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                        .accessibilityHidden(true)
-                    PointMark(x: .value(strings.text(.chartDate), hoverPoint.date),
-                              y: .value(strings.maintenance("market.value"), hoverPoint.value))
-                        .symbolSize(70)
-                        .accessibilityHidden(true)
-                }
+            ChartPanel(title: strings.maintenance("market.chart"), rows: [FinancialChartRow](), strings: strings) { _ in
+                quotePlot(points, baseline: baseline, hoverPoint: hoverPoint)
+                    .environment(\.timeZone, calendar.calendar.timeZone)
+                    .chartPlotInteractions(hover: $chartHover, detail: { proxy, location in
+                        guard let instant = proxy.value(atX: location.x, as: Date.self),
+                              let nearest = days[calendar.label(instant)]?.min(by: {
+                                  abs($0.date.timeIntervalSince(instant)) < abs($1.date.timeIntervalSince(instant))
+                              }) else { return nil }
+                        let point = nearest.observation
+                        let date = MarketPresentation.displayDate(point.effectiveDate, quotedAt: point.quotedAt,
+                                                                   timezone: catalog.timezone, strings: strings)
+                        let unit = point.currency ?? instrument?.quoteCurrency ?? target.quoteCurrency
+                        return .init(id: String(nearest.id), title: date,
+                                     primary: .init(marketValue(point.value, currency: unit)),
+                                     rows: [.init(strings.maintenance("market.source"),
+                                                  MarketPresentation.source(point.sourceKind, key: point.sourceKey, strings: strings))],
+                                     status: point.delayed ? .init(strings.investment("delayed")) : nil)
+                    })
+                    .onChange(of: points.map(\.date)) { chartHover = nil }
+                    .accessibilityLabel(strings.maintenance("market.chart"))
+                    .accessibilityIdentifier("maintenance-market-chart")
             }
-            .chartYScale(domain: .automatic(includesZero: false))
-            .chartYAxis {
-                AxisMarks { mark in
-                    AxisGridLine()
-                    AxisValueLabel {
-                        if let value = mark.as(Double.self) {
-                            Text(MoneyText.axis(value, strings: strings)).monospacedDigit()
-                        }
+        }
+    }
+
+    private func quotePlot(_ points: [PlotPoint], baseline: Double, hoverPoint: PlotPoint?) -> some View {
+        Chart {
+            ForEach(points) { point in
+                AreaMark(x: .value(strings.text(.chartDate), point.date),
+                         yStart: .value(strings.maintenance("market.value"), baseline),
+                         yEnd: .value(strings.maintenance("market.value"), point.value))
+                    .foregroundStyle(.linearGradient(colors: [palette.series.opacity(0.24), palette.series.opacity(0.03)],
+                                                    startPoint: .top, endPoint: .bottom))
+                    .accessibilityHidden(true)
+            }
+            ForEach(points) { point in
+                LineMark(x: .value(strings.text(.chartDate), point.date),
+                         y: .value(strings.maintenance("market.value"), point.value))
+                    .foregroundStyle(palette.series)
+            }
+            if let hoverPoint {
+                RuleMark(x: .value(strings.text(.chartDate), hoverPoint.date))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    .foregroundStyle(palette.chartGrid)
+                    .accessibilityHidden(true)
+                PointMark(x: .value(strings.text(.chartDate), hoverPoint.date),
+                          y: .value(strings.maintenance("market.value"), hoverPoint.value))
+                    .symbolSize(70)
+                    .foregroundStyle(palette.series)
+                    .accessibilityHidden(true)
+            }
+        }
+        .chartYScale(domain: .automatic(includesZero: false))
+        .chartYAxis {
+            AxisMarks { mark in
+                AxisGridLine().foregroundStyle(palette.chartGridSubtle)
+                AxisValueLabel {
+                    if let value = mark.as(Double.self) {
+                        Text(MoneyText.axis(value, strings: strings)).monospacedDigit()
                     }
                 }
             }
-            .foregroundStyle(Color.accentColor)
-            .frame(height: 135)
-            .environment(\.timeZone, catalog.calendar?.calendar.timeZone ?? .gmt)
-            .chartPlotInteractions(hover: $chartHover, detail: { proxy, location in
-                guard let instant = proxy.value(atX: location.x, as: Date.self),
-                      let nearest = days[calendar.label(instant)]?.min(by: {
-                          abs($0.date.timeIntervalSince(instant)) < abs($1.date.timeIntervalSince(instant))
-                      }) else { return nil }
-                let point = nearest.observation
-                let date = MarketPresentation.displayDate(point.effectiveDate, quotedAt: point.quotedAt,
-                                                           timezone: catalog.timezone, strings: strings)
-                let unit = point.currency ?? instrument?.quoteCurrency ?? target.quoteCurrency
-                return .init(id: String(nearest.id), title: date, lines: [
-                    marketValue(point.value, currency: unit),
-                    MarketPresentation.source(point.sourceKind, key: point.sourceKey, strings: strings)
-                ] + (point.delayed ? [strings.investment("delayed")] : []))
-            })
-            .onChange(of: points.map(\.date)) { chartHover = nil }
-            .accessibilityLabel(strings.maintenance("market.chart"))
-            .accessibilityIdentifier("maintenance-market-chart")
         }
+        .frame(height: 135)
     }
 
     private func marketValue(_ value: String, currency: String?) -> String {
@@ -783,7 +795,7 @@ struct MarketQuoteInspector: View {
                     }
                     widthAwareFact(strings.maintenance("market.direction"), "1 " + manualBase + " = … " + manualQuote)
                     if manualBase == manualQuote {
-                        Text(strings.maintenance("market.distinctCurrencies")).foregroundStyle(.red)
+                        InlineErrorBanner(message: strings.maintenance("market.distinctCurrencies"))
                     }
                 }
                 let currency = target.isFX ? manualQuote : instrument?.quoteCurrency ?? ""

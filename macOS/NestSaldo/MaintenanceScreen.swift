@@ -267,6 +267,10 @@ struct MaintenanceScreen: View {
                             .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
                     }
                 }
+                Text(strings.maintenance(state.next))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let report {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 12) { severityCounts(counted) }
@@ -315,46 +319,39 @@ struct MaintenanceScreen: View {
     @ViewBuilder private func severityCounts(_ counted: [MaintenanceIssue]) -> some View {
         ForEach(Array(MaintenanceNavigation.Severity.allCases.dropFirst()), id: \.self) { severity in
             let count = counted.filter { $0.severity == severity.rawValue }.count
-            Label(strings.maintenance("severityCount." + severity.rawValue, strings.count(count)),
-                  systemImage: severitySymbol(severity.rawValue))
+            StatusBadge(label: strings.maintenance("severityCount." + severity.rawValue, strings.count(count)),
+                        symbol: severitySymbol(severity.rawValue), tone: severityTone(severity.rawValue))
                 .font(.caption).monospacedDigit()
-                .foregroundStyle(.secondary)
         }
     }
 
     private func healthTable(_ paths: LedgerPaths) -> some View {
         let sections = issueSections
-        return MaintenancePageScroll(offset: $navigation.healthScrollOffset, accessibilityID: "maintenance-issues",
-                                     pinnedViews: .sectionHeaders) {
+        return MaintenancePageScroll(offset: $navigation.healthScrollOffset, accessibilityID: "maintenance-issues") {
             healthIntro(paths).padding(.bottom, 12).id(Self.healthIntroID)
             healthFilters.padding(.bottom, 9).id("maintenance-health-filters")
             if sections.isEmpty {
                 emptyIssues(paths)
             } else {
                 ForEach(sections, id: \.severity) { section in
-                    Section {
-                        ForEach(section.issues.enumerated(), id: \.element.id) { index, issue in
-                            issueRow(issue)
-                                .interactiveRow(cornerRadius: 6)
-                                .alternatingDataRow(index)
-                                .padding(.vertical, 1)
-                                .id(issue.id)
-                        }
-                    } header: {
-                        Text(strings.maintenance("severity." + section.severity))
+                    GroupedSectionCard {
+                        Label(strings.maintenance("severity." + section.severity),
+                              systemImage: severitySymbol(section.severity))
                             .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background { palette.pageSurface }
-                            .overlay(alignment: .bottom) {
-                                Rectangle()
-                                    .fill(palette.panelBorder)
-                                    .frame(height: 0.5)
-                                    .accessibilityHidden(true)
-                            }
+                            .foregroundStyle(palette.textTone(severityTone(section.severity)))
                             .accessibilityAddTraits(.isHeader)
+                    } content: {
+                        LazyVStack(alignment: .leading, spacing: 2) {
+                            ForEach(section.issues.enumerated(), id: \.element.id) { index, issue in
+                                issueRow(issue)
+                                    .interactiveRow(cornerRadius: 6)
+                                    .alternatingDataRow(index)
+                                    .padding(.vertical, 1)
+                                    .id(issue.id)
+                            }
+                        }
                     }
+                    .padding(.bottom, 8)
                 }
             }
         }
@@ -408,7 +405,8 @@ struct MaintenanceScreen: View {
         } else {
             let filtered = navigation.severity != .all || !navigation.healthQuery.isEmpty || navigation.healthDateRange != nil
             ProductStateView(title: strings.maintenance(filtered ? "noMatchingIssues" : "noIssues"),
-                             symbol: "magnifyingglass", detail: strings.maintenance(filtered ? "noMatchingIssues.detail" : "noIssues.detail"),
+                             symbol: filtered ? "magnifyingglass" : "checkmark.seal",
+                             detail: strings.maintenance(filtered ? "noMatchingIssues.detail" : "noIssues.detail"),
                              titleID: "maintenance-empty-issues") {}
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -443,7 +441,8 @@ struct MaintenanceScreen: View {
         Button { sheet = .issue(issue) } label: {
             HStack(spacing: 10) {
                 Image(systemName: severitySymbol(issue.severity))
-                    .foregroundStyle(.secondary).frame(width: 16).accessibilityHidden(true)
+                    .foregroundStyle(palette.textTone(severityTone(issue.severity)))
+                    .frame(width: 16).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(issueTitle(issue)).font(.callout.weight(.medium))
                     if issueTitle(issue) != issueKind(issue) {
@@ -485,7 +484,7 @@ struct MaintenanceScreen: View {
                     Text(issueKind(issue)).font(.callout).foregroundStyle(.secondary)
                 }
                 StatusBadge(label: strings.maintenance("severity." + issue.severity),
-                            symbol: severitySymbol(issue.severity), tone: issue.severity == "blocking" ? .warning : .neutral)
+                            symbol: severitySymbol(issue.severity), tone: severityTone(issue.severity))
                 if let range = strings.maintenanceRange(issue.rangeStart, issue.rangeEnd) {
                     LabeledContent(strings.maintenance("affectedDates"), value: range)
                 }
@@ -612,6 +611,14 @@ struct MaintenanceScreen: View {
         case "blocking": "exclamationmark.octagon"
         case "warning": "exclamationmark.triangle"
         default: "info.circle"
+        }
+    }
+
+    private func severityTone(_ severity: String) -> ProductTone {
+        switch severity {
+        case "blocking": .loss
+        case "warning": .warning
+        default: .neutral
         }
     }
 

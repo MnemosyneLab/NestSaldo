@@ -89,16 +89,23 @@ struct ChecksReconciliation: View {
         }
         let date = strings.accountDate(value.completedAt.nonempty ?? value.startedAt)
         let status = strings.reconciliation(value.displayStatusKey)
+        let (tone, symbol): (ProductTone, String) = switch (value.status, value.partial) {
+        case (_, true): (.warning, "exclamationmark.circle")
+        case ("completed", _): (.success, "checkmark.circle")
+        case ("paused", _): (.warning, "pause.circle")
+        default: (.neutral, "clock")
+        }
         let selected = navigation.route.sessionID == value.id
         return Button { select(value.id) } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).fontWeight(.medium).lineLimit(2)
-                HStack {
-                    Text(date).monospacedDigit()
-                    Spacer(minLength: 4)
-                    Text(status)
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).fontWeight(.medium).lineLimit(2)
+                    Text(date).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                StatusBadge(label: status, symbol: symbol, tone: tone).font(.caption)
+                Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
             }
             .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -221,8 +228,7 @@ private struct ChecksSessionDetail: View {
         let amounts = effects.filter { $0.accountId == account.accountId }.compactMap(\.money)
         let evidenceAmount = amounts.count == 1 ? amounts.first.map { MoneyText.audit($0, strings: strings) } : nil
         let amount = presentation == nil ? evidenceAmount : presentation?.accountChangeAmount(account.accountId)
-        let detail = [item.map(itemTitle), amount].compactMap { $0 }.joined(separator: " · ")
-        return eventRow(title: title, date: committed?.effectiveAt, detail: detail.isEmpty ? nil : detail,
+        return eventRow(title: title, date: committed?.effectiveAt, detail: item.map(itemTitle), amount: amount,
                         account: account.accountId, activity: activity,
                         accessibilityID: "tasks-linked-activity-" + link.operationId)
     }
@@ -251,9 +257,8 @@ private struct ChecksSessionDetail: View {
                     let amount = if let presentation { presentation.accountChangeAmount(change.accountId) }
                         else { row.count == 1 ? changeAmount(evidence) : nil }
                     let title = presentation?.title ?? (activity == nil ? changeTitle(change) : strings.text(.ledgerActivity))
-                    let context = [changeInstrumentName(change, activityID: activity), amount].compactMap { $0 }
-                    let detail = context.isEmpty ? nil : context.joined(separator: " · ")
-                    eventRow(title: title, date: change.effectiveAt, detail: detail,
+                    eventRow(title: title, date: change.effectiveAt,
+                             detail: changeInstrumentName(change, activityID: activity), amount: amount,
                              account: change.accountId, activity: activity, accessibilityID: "tasks-change-" + change.factId)
                 }
             }
@@ -311,7 +316,7 @@ private struct ChecksSessionDetail: View {
     }
 
     @ViewBuilder
-    private func eventRow(title: String, date: String?, detail: String?, account: String, activity: String?,
+    private func eventRow(title: String, date: String?, detail: String?, amount: String?, account: String, activity: String?,
                           accessibilityID: String) -> some View {
         let row = HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
@@ -320,6 +325,9 @@ private struct ChecksSessionDetail: View {
                 if !context.isEmpty { Text(context).font(.caption).foregroundStyle(.secondary) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if let amount {
+                Text(amount).font(.financialAmount(.callout)).multilineTextAlignment(.trailing)
+            }
             if activity != nil {
                 Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
             }

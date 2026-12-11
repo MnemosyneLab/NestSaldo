@@ -174,8 +174,11 @@ private struct DirectoryIconChoices: View {
                 .accessibilityIdentifier("directory-icon-automatic")
             }
             if visibleSections.isEmpty {
-                Text(strings.directory("noIcons")).foregroundStyle(.secondary)
-                Spacer()
+                if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    ContentUnavailableView(strings.directory("noIcons"), systemImage: "square.grid.2x2")
+                } else {
+                    ContentUnavailableView.search(text: query)
+                }
             } else {
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 90))], alignment: .leading, spacing: 5) {
@@ -208,17 +211,18 @@ private struct DirectoryIconChoices: View {
         } label: {
             VStack(spacing: 4) {
                 EntityIcon(artwork: DirectoryIcons.artwork(id, kind: kind),
-                           size: DirectoryIcons.institutionLogo(id) == nil ? 26 : 24)
+                           size: DirectoryIcons.institutionLogo(id) != nil || DirectoryIcons.bank(id) != nil ? 30 : 26)
                 Text(DirectoryIcons.name(id, strings))
                     .font(.caption)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
             }
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .background(id == selectedKey ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .frame(maxWidth: .infinity, minHeight: 58)
+            .interactiveRow(cornerRadius: 7)
+            .themedSelection(id == selectedKey, cornerRadius: 7)
             .contentShape(.rect)
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(.plain)
         .accessibilityAddTraits(id == selectedKey ? .isSelected : [])
         .accessibilityIdentifier("directory-icon-" + id)
     }

@@ -96,7 +96,8 @@ struct ChecksReview: View {
                 }
                 VStack(spacing: 2) {
                     AlternatingRows(report.items ?? [], isSelected: { navigation.reviewSelection == $0.id }, interactive: true) { item in
-                        row(item.id, title: item.displayName, type: item.instrumentType, status: item.status)
+                        row(item.id, title: item.displayName, type: item.instrumentType, status: item.status,
+                            rules: item.rules ?? [])
                     }
                 }
             case .coverage(let report):
@@ -118,14 +119,17 @@ struct ChecksReview: View {
         }
     }
 
-    private func row(_ id: String, title: String, type: String, status: String) -> some View {
+    private func row(_ id: String, title: String, type: String, status: String, rules: [ReviewAlertRule] = []) -> some View {
         let selected = navigation.reviewSelection == id
-        let tone: ProductTone = switch status {
-        case "pending", "triggered": .warning
-        case "unknown", "coverage": .loss
-        case "acknowledged", "resolved", "healthy": .success
-        default: .neutral
+        let (tone, symbol): (ProductTone, String) = switch status {
+        case "pending", "triggered": (.warning, "bell.badge")
+        case "unknown", "coverage": (.loss, "exclamationmark.circle")
+        case "acknowledged", "resolved", "healthy": (.success, "checkmark.circle")
+        case "ignored": (.neutral, "bell.slash")
+        case "confirming", "paused": (.neutral, "pause.circle")
+        default: (.neutral, "info.circle")
         }
+        let priority = ["p0", "p1", "p2"].first { severity in rules.contains { $0.severity == severity } }
         return Button {
             navigation.reviewSelection = id
         } label: {
@@ -134,10 +138,23 @@ struct ChecksReview: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).fontWeight(.medium).lineLimit(1)
                     Text(strings.review("types." + type)).font(.caption).foregroundStyle(.secondary)
+                    if !rules.isEmpty {
+                        Text(strings.review("triggeredCount", strings.count(rules.count)))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 Spacer(minLength: 8)
-                StatusBadge(label: strings.review("status." + status), symbol: "circle.fill", tone: tone)
-                    .font(.caption)
+                VStack(alignment: .trailing, spacing: 3) {
+                    if let priority {
+                        StatusBadge(label: priority.uppercased(), symbol: "flag",
+                                    tone: priority == "p0" ? .loss : priority == "p1" ? .warning : .neutral)
+                            .accessibilityLabel(strings.review("priority." + priority))
+                    }
+                    StatusBadge(label: strings.review("status." + status), symbol: symbol, tone: tone,
+                                style: priority == nil ? .pill : .inline)
+                }
+                .font(.caption)
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 6)
@@ -164,6 +181,7 @@ struct ChecksReview: View {
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollEdgeEffectStyle(.hard, for: .top)
     }
 
     private var emptySelection: some View {

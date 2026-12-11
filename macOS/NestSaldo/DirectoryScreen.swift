@@ -126,7 +126,9 @@ struct DirectoryScreen: View {
                                  detail: strings.text(.ledgerUnconfiguredDetail), titleID: "directory-unconfigured") {}
             }
         }
-        .mainPage(strings: strings, back: detailBack) {}
+        .mainPage(strings: strings, back: detailBack) {
+            if currentData != nil { addButton.disabled(mutating) }
+        }
     }
 
     private var detailBack: PageBackAction? {
@@ -176,9 +178,10 @@ struct DirectoryScreen: View {
 
     @ViewBuilder private var feedback: some View {
         if let actionError {
-            Label(directoryFailureText(actionError, strings: strings, fallback: "updateError"),
-                  systemImage: "exclamationmark.circle")
-                .foregroundStyle(.red)
+            let message = directoryFailureText(actionError, strings: strings, fallback: "updateError")
+            InlineErrorBanner(message: message)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(message)
                 .accessibilityIdentifier("directory-action-error")
         } else if let notice {
             StatusBadge(label: strings.directory(notice, noticeName), symbol: "checkmark.circle", tone: .success)
@@ -193,15 +196,16 @@ struct DirectoryScreen: View {
         let rows = data.entries.filter { matcher.matches([$0.name]) }
         return VStack(alignment: .leading, spacing: 10) {
             ViewThatFits(in: .horizontal) {
-                HStack { search.frame(minWidth: 175); archiveFilter; addButton.fixedSize() }
+                HStack { search.frame(minWidth: 175); archiveFilter }
                 VStack(alignment: .leading, spacing: 8) {
                     search
-                    HStack { archiveFilter; Spacer(); addButton }
+                    archiveFilter
                 }
             }
             .disabled(mutating)
             if rows.isEmpty {
-                ProductStateView(title: strings.directory(matcher.terms.isEmpty ? "empty" : "noMatches"), symbol: "person.2",
+                ProductStateView(title: strings.directory(matcher.terms.isEmpty ? "empty" : "noMatches"),
+                                 symbol: matcher.terms.isEmpty ? emptySymbol : "magnifyingglass",
                                  detail: matcher.terms.isEmpty ? strings.directory("empty." + navigation.kind.rawValue) : strings.directory("searchHint")) {
                     if !matcher.terms.isEmpty {
                         Button(strings.directory("clearSearch")) { navigation.queries[navigation.kind] = "" }
@@ -263,15 +267,23 @@ struct DirectoryScreen: View {
         InlineSearchField(placeholder: strings.directory("search"), text: query,
                           clearLabel: strings.catalog("catalog.clear"), accessibilityID: "directory-search")
     }
+    private var emptySymbol: String {
+        switch navigation.kind {
+        case .member: "person.2"
+        case .institution: "building.columns"
+        case .group: "folder"
+        }
+    }
     private var archiveFilter: some View {
         Toggle(strings.directory("showArchived"), isOn: includeArchived)
             .accessibilityIdentifier("directory-show-archived")
     }
     private var addButton: some View {
         Button { form = DirectoryForm(existing: nil) } label: {
-            Label(strings.directory("add." + navigation.kind.rawValue), systemImage: "plus")
+            PageActionLabel(title: strings.directory("add." + navigation.kind.rawValue), symbol: "plus")
         }
         .buttonStyle(.borderedProminent)
+        .help(strings.directory("add." + navigation.kind.rawValue))
         .accessibilityIdentifier("directory-add")
     }
     private var archivedBadge: some View {
@@ -284,7 +296,7 @@ struct DirectoryScreen: View {
                 SectionPanel {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            EntityIcon(artwork: DirectoryIcons.directoryArtwork(entry, kind: navigation.kind))
+                            EntityIcon(artwork: DirectoryIcons.directoryArtwork(entry, kind: navigation.kind), size: 38)
                             Text(entry.name).font(.title3.weight(.semibold))
                         }
                         if let type = entry.institutionType {
@@ -304,16 +316,24 @@ struct DirectoryScreen: View {
                 }
             }
         }
+        .scrollEdgeEffectStyle(.hard, for: .top)
     }
 
     @ViewBuilder private func actions(_ entry: DirectoryEntry, paths: LedgerPaths, showDetails: Bool) -> some View {
         if showDetails {
-            Button(strings.directory("details")) { visitDetail(entry) }
+            Button { visitDetail(entry) } label: {
+                Label(strings.directory("details"), systemImage: "info.circle")
+            }
         }
-        Button(strings.directory("edit")) { form = DirectoryForm(existing: entry) }
-            .accessibilityIdentifier("directory-detail-edit")
-        Button(strings.directory(entry.archived ? "restore" : "archive")) { archiveOrRestore(entry, paths: paths) }
-            .accessibilityIdentifier("directory-detail-archive-restore")
+        Button { form = DirectoryForm(existing: entry) } label: {
+            Label(strings.directory("edit"), systemImage: "pencil")
+        }
+        .accessibilityIdentifier("directory-detail-edit")
+        Button(role: entry.archived ? nil : .destructive) { archiveOrRestore(entry, paths: paths) } label: {
+            Label(strings.directory(entry.archived ? "restore" : "archive"),
+                  systemImage: entry.archived ? "arrow.uturn.backward" : "archivebox")
+        }
+        .accessibilityIdentifier("directory-detail-archive-restore")
     }
 
     private func archiveOrRestore(_ entry: DirectoryEntry, paths: LedgerPaths) {

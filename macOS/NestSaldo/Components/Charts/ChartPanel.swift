@@ -400,16 +400,11 @@ struct ChartHoverDetail: Equatable {
         self.status = status
     }
 
-    init(id: String, title: String, lines: [String]) {
-        self.init(id: id, title: title, primary: lines.first.map { Value($0) },
-                  rows: lines.dropFirst().map { Row("", $0) })
-    }
-
 #if DEBUG
     var evidence: [String] {
         var lines = [id, title]
         if let primary { lines.append(primary.text) }
-        lines += rows.map { $0.label.isEmpty ? $0.value.text : $0.label + ": " + $0.value.text }
+        lines += rows.map { $0.label + ": " + $0.value.text }
         if let status { lines.append(status.text) }
         return lines
     }
@@ -553,10 +548,8 @@ private struct ChartHoverCard: ViewModifier {
                         }
                         ForEach(Array(hover.detail.rows.enumerated()), id: \.offset) { _, row in
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                if !row.label.isEmpty {
-                                    Text(verbatim: row.label).foregroundStyle(.secondary)
-                                    Spacer(minLength: 2)
-                                }
+                                Text(verbatim: row.label).foregroundStyle(.secondary)
+                                Spacer(minLength: 2)
                                 Text(verbatim: row.value.text).monospacedDigit()
                                     .financialValueTone(row.value.tone)
                             }

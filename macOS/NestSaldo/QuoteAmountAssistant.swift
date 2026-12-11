@@ -7,6 +7,7 @@ struct QuoteAmountAssistant: View {
     @Binding var amountB: String
     let strings: AppLocalization
 
+    @Environment(\.themePalette) private var palette
     @State private var loadedRequest: EntryQuoteRequest?
     @State private var result: EntryQuoteResult?
     @State private var loadFailed = false
@@ -44,7 +45,7 @@ struct QuoteAmountAssistant: View {
                         .help(reference.value + " · " + strings.investment(request.kind == .fx ? "fill.fxBeforeFees" : "fill.tradeBeforeFees"))
                         .accessibilityIdentifier("entry-quote-reference")
                 } else if let explanation {
-                    Text(explanation).font(.caption).foregroundStyle(.secondary)
+                    Text(explanation).font(.caption).foregroundStyle(palette.textTone(explanationTone))
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("entry-quote-status")
                 }
@@ -63,7 +64,7 @@ struct QuoteAmountAssistant: View {
                 }
             }
             if current?.quote != nil, let explanation {
-                Text(explanation).font(.caption).foregroundStyle(.secondary)
+                Text(explanation).font(.caption).foregroundStyle(palette.textTone(explanationTone))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("entry-quote-status")
             }
@@ -71,7 +72,13 @@ struct QuoteAmountAssistant: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.25), in: .rect(cornerRadius: 8))
+        .background(palette.insetSurface, in: .rect(cornerRadius: 8))
+        .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(palette.panelBorder, lineWidth: palette.increasedContrast ? 1 : 0.5)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("entry-quote-assistant")
         .task(id: Load(request: request, retry: retry)) { await load() }
@@ -87,6 +94,11 @@ struct QuoteAmountAssistant: View {
             return strings.investment("fill." + current.status)
         }
         return nil
+    }
+
+    private var explanationTone: ProductTone {
+        if loadFailed || message != nil { return .loss }
+        return current?.status == "ready" ? .neutral : .warning
     }
 
     private func referenceLabel(_ reference: EntryQuoteResult.Reference) -> String {

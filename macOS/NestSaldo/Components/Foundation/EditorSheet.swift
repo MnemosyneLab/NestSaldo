@@ -8,6 +8,7 @@ struct EditorSheet<Field: Hashable, Content: View, Banner: View, Footer: View>: 
     let preferredWidth: CGFloat
     let scrollHeight: CGFloat
     var maxWidth: CGFloat = 550
+    var titleID: String? = nil
     @ViewBuilder let content: () -> Content
     @ViewBuilder let banner: () -> Banner
     @ViewBuilder let footer: () -> Footer
@@ -15,6 +16,7 @@ struct EditorSheet<Field: Hashable, Content: View, Banner: View, Footer: View>: 
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
             Text(title).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier(titleID ?? "", isEnabled: titleID != nil)
             Divider()
             ScrollViewReader { proxy in
                 ScrollView { content() }
@@ -46,6 +48,10 @@ struct ReviewFooter: View {
     let edit: () -> Void
     let preview: () -> Void
     let confirm: () -> Void
+    var previewTitle: String? = nil
+    var previewID: String? = nil
+    var confirmTitle: String? = nil
+    var confirmID: String? = nil
 
     var body: some View {
         HStack {
@@ -61,17 +67,17 @@ struct ReviewFooter: View {
             Spacer()
             if busy { ProgressView().controlSize(.small) }
             if reviewing {
-                Button(strings.reviewAction(uncertain ? .retryConfirm : .confirm), action: confirm)
+                Button(confirmTitle ?? strings.reviewAction(uncertain ? .retryConfirm : .confirm), action: confirm)
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
                     .focused(confirmationFocus)
-                    .accessibilityIdentifier(id + "-confirm")
+                    .accessibilityIdentifier(confirmID ?? id + "-confirm")
                     .disabled(busy)
             } else {
-                Button(strings.reviewAction(.preview), action: preview)
+                Button(previewTitle ?? strings.reviewAction(.preview), action: preview)
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier(id + "-preview")
+                    .accessibilityIdentifier(previewID ?? id + "-preview")
                     .disabled(busy || !canPreview)
             }
         }
