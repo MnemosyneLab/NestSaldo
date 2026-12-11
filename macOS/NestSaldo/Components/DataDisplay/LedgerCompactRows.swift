@@ -9,8 +9,9 @@ struct LedgerCompactRows<Row: Identifiable>: View {
     let rowIdentifier: ((Row) -> String)?
     let openRow: ((Row) -> Void)?
     let keyboardOpenRow: ((Row) -> Void)?
+    @Binding var detailID: Row.ID?
+    let takeKeyboardFocus: (() -> Void)?
 
-    @State private var detailID: Row.ID?
     @State private var hoveredRowID: Row.ID?
     @FocusState private var focusedRow: Row.ID?
     @Environment(\.themePalette) private var palette
@@ -29,7 +30,11 @@ struct LedgerCompactRows<Row: Identifiable>: View {
                         HStack(alignment: .top, spacing: 8) {
                             Button {
                                 selectedRow.wrappedValue = row.id
-                                focusedRow = row.id
+                                if let takeKeyboardFocus {
+                                    takeKeyboardFocus()
+                                } else {
+                                    focusedRow = row.id
+                                }
                                 openRow?(row)
                             } label: {
                                 DetailFactRow(label: item.value) {

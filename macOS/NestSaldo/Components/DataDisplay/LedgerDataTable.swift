@@ -372,6 +372,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
     @State private var hoveredRowID: Row.ID?
     @State private var tableFocused = false
     @State private var keyboardFocus = LedgerDataTableKeyboard.Focus()
+    @State private var compactDetailID: Row.ID?
     @Namespace private var tableNamespace
 
     @Environment(\.themePalette) private var palette
@@ -405,10 +406,16 @@ struct LedgerDataTable<Row: Identifiable>: View {
                 if scrollsVertically {
                     VStack(alignment: .leading, spacing: 0) {
                         ScrollViewReader { proxy in
-                            ScrollView { compactTable(compactColumns) }.frame(height: 394)
-                                .onChange(of: selectedRow.wrappedValue, initial: true) { _, id in
-                                    if let id { proxy.scrollTo(id) }
+                            ScrollView {
+                                compactTable(compactColumns, takeKeyboardFocus: keyboardFocus.take)
+                            }
+                            .frame(height: 394)
+                            .accessibilityIdentifier(accessibilityID + "-scroll")
+                            .background(alignment: .topLeading) {
+                                tableKeyboard(rows: rows, openFallback: { compactDetailID = $0.id }) { id in
+                                    proxy.scrollTo(id)
                                 }
+                            }
                         }
                         rowCount
                     }
@@ -435,10 +442,11 @@ struct LedgerDataTable<Row: Identifiable>: View {
         return LedgerDataSort.sorted(rows, by: columns[sortColumn], ascending: sortAscending)
     }
 
-    private func compactTable(_ compact: LedgerCompactColumns<Row>) -> some View {
+    private func compactTable(_ compact: LedgerCompactColumns<Row>, takeKeyboardFocus: (() -> Void)? = nil) -> some View {
         LedgerCompactRows(rows: rows, columns: columns, compact: compact, selectedRow: selectedRow,
                           accessibilityID: accessibilityID, rowIdentifier: rowIdentifier, openRow: openRow,
-                          keyboardOpenRow: keyboardOpenRow)
+                          keyboardOpenRow: keyboardOpenRow, detailID: $compactDetailID,
+                          takeKeyboardFocus: takeKeyboardFocus)
     }
 
     private func table() -> some View {
@@ -469,17 +477,22 @@ struct LedgerDataTable<Row: Identifiable>: View {
     private func tableContent(rows: [Row], widths: [CGFloat], outerProxy: ScrollViewProxy?) -> some View {
         if scrollsVertically {
             ScrollViewReader { proxy in
-                ScrollView {
-                    tableBody(rows: rows, widths: widths, proxy: proxy)
+                VStack(alignment: .leading, spacing: 0) {
+                    tableHeader(rows: rows, widths: widths, proxy: proxy)
+                    // Keep the header outside the scroll viewport so keyboard reveal
+                    // uses the exact same visible area as the row content.
+                    ScrollView {
+                        tableRows(rows: rows, widths: widths)
+                    }
+                    .accessibilityIdentifier(accessibilityID + "-scroll")
                 }
                 .frame(height: 394)
-                .accessibilityIdentifier(accessibilityID + "-scroll")
-                .onChange(of: selectedRow.wrappedValue, initial: true) { _, id in
-                    if let id { proxy.scrollTo(ScrollID(table: tableNamespace, row: id)) }
-                }
             }
         } else {
-            tableBody(rows: rows, widths: widths, proxy: outerProxy)
+            VStack(alignment: .leading, spacing: 0) {
+                tableHeader(rows: rows, widths: widths, proxy: outerProxy)
+                tableRows(rows: rows, widths: widths)
+            }
         }
     }
 
@@ -498,51 +511,56 @@ struct LedgerDataTable<Row: Identifiable>: View {
             }
     }
 
-    private func handleNavigation(_ action: LedgerDataKeyboardNavigation.Action, rows: [Row], proxy: ScrollViewProxy?) -> Bool {
+    private func handleNavigation(_ action: LedgerDataKeyboardNavigation.Action, rows: [Row],
+                                  reveal: (Row.ID) -> Void) -> Bool {
         guard let next = LedgerDataKeyboardNavigation.nextSelection(in: rows.map(\.id),
                                                                     current: selectedRow.wrappedValue, action: action) else {
             return false
         }
         selectedRow.wrappedValue = next
-        if !scrollsVertically {
-            proxy?.scrollTo(ScrollID(table: tableNamespace, row: next))
-        }
+        reveal(next)
         return true
     }
 
-    private func openSelectedRow(in rows: [Row]) -> Bool {
-        guard let action = keyboardOpenRow ?? openRow,
+    private func openSelectedRow(in rows: [Row], fallback: ((Row) -> Void)?) -> Bool {
+        guard let action = keyboardOpenRow ?? openRow ?? fallback,
               let current = selectedRow.wrappedValue,
               let row = rows.first(where: { $0.id == current }) else { return false }
         action(row)
         return true
     }
 
-    private func tableBody(rows rowsToRender: [Row], widths: [CGFloat], proxy: ScrollViewProxy?) -> some View {
+    private func tableKeyboard(rows: [Row], openFallback: ((Row) -> Void)? = nil,
+                               reveal: @escaping (Row.ID) -> Void) -> some View {
+        LedgerDataTableKeyboard(focus: keyboardFocus, hasRows: !rows.isEmpty,
+                                focusChanged: { tableFocused = $0 },
+                                navigate: { handleNavigation($0, rows: rows, reveal: reveal) },
+                                openSelection: { openSelectedRow(in: rows, fallback: openFallback) })
+            .frame(width: 1, height: 1)
+    }
+
+    private func tableHeader(rows: [Row], widths: [CGFloat], proxy: ScrollViewProxy?) -> some View {
+        VStack(spacing: 0) {
+            headerRow(widths: widths)
+            DataTableStyle.headerDivider(scheme: scheme, increasedContrast: palette.increasedContrast)
+                .frame(height: palette.increasedContrast ? 1 : 0.5)
+                .accessibilityHidden(true)
+                .background(alignment: .leading) {
+                    tableKeyboard(rows: rows) { id in
+                        proxy?.scrollTo(ScrollID(table: tableNamespace, row: id))
+                    }
+                }
+        }
+        .background(palette.panelSurface)
+    }
+
+    private func tableRows(rows rowsToRender: [Row], widths: [CGFloat]) -> some View {
         let indexedRows = rowsToRender.enumerated().map { index, row in
             IndexedRow(id: ScrollID(table: tableNamespace, row: row.id), index: index, row: row)
         }
-        return LazyVStack(alignment: .leading, spacing: 0, pinnedViews: scrollsVertically ? [.sectionHeaders] : []) {
-            Section {
-                ForEach(indexedRows) { item in
-                    dataRow(item.row, index: item.index, total: indexedRows.count, widths: widths)
-                }
-            } header: {
-                VStack(spacing: 0) {
-                    headerRow(widths: widths)
-                    DataTableStyle.headerDivider(scheme: scheme, increasedContrast: palette.increasedContrast)
-                        .frame(height: palette.increasedContrast ? 1 : 0.5)
-                        .accessibilityHidden(true)
-                        .background(alignment: .leading) {
-                            LedgerDataTableKeyboard(focus: keyboardFocus, hasRows: !rowsToRender.isEmpty,
-                                                    focusChanged: { tableFocused = $0 },
-                                                    navigate: { handleNavigation($0, rows: rowsToRender, proxy: proxy) },
-                                                    openSelection: { openSelectedRow(in: rowsToRender) })
-                                .frame(width: 1, height: 1)
-                        }
-                }
-                .background(palette.panelSurface)
-                .zIndex(1)
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(indexedRows) { item in
+                dataRow(item.row, index: item.index, total: indexedRows.count, widths: widths)
             }
         }
     }

@@ -61,6 +61,15 @@ isolated file paths and writes enabled case captures to `"$qa_run/screenshots"`.
 
 Keep QA files under `.local/` and generated build output under `.build/`.
 
+Use the following focused scopes with a fixed QA build and a fresh run
+directory on a logged-in Mac. See each case log under `results/`.
+
+| Scope | Seed directories | UI assertions |
+| --- | --- | --- |
+| `ledger-pointer` | `activity-scroll-regular` and `activity-scroll-compact`, both seeded with `-scenario activity-scroll` | At 1050 and 480 points, click the first rows under date headings, close the details, scroll, and switch away and back. Verify the exact record opened each time. |
+| `directory-restore` | `complete` | Restore an archived member in the current detail, turn off Show Archived, then reopen the same isolated ledger in a new process. |
+| `return-trend-scroll` | `return-trend-scroll` | At 1050 and 480 points, select visible rows in a table with more than 30 days, then navigate with arrows and Home/End. Verify both scroll positions, the fixed header, and the day opened by Return. |
+
 For the ledger activity type filter, use the complete fixture. Open Filters,
 choose two types, click Done, then Apply and check both names on the filter
 chip. Reopen the picker and choose All activity types. Cancel the filter

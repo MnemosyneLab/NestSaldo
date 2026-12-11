@@ -1502,6 +1502,158 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testLongReturnTrendTableSeparatesPointerSelectionFromKeyboardRevealWide() throws {
+        try checkLongReturnTrendTable(width: 1050)
+    }
+
+    @MainActor
+    func testLongReturnTrendTableSeparatesPointerSelectionFromKeyboardRevealNarrow() throws {
+        try checkLongReturnTrendTable(width: 480)
+    }
+
+    @MainActor
+    private func checkLongReturnTrendTable(width: CGFloat) throws {
+        let evidence = try reference("return-trend-scroll")
+        let closed = try XCTUnwrap(evidence.overview.historyLastClosedDate)
+        let iso = Date.ISO8601FormatStyle().year().month().day().dateSeparator(.dash)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.activate()
+        XCTAssertEqual(app.windows.firstMatch.frame.width, width, accuracy: 5)
+        let returns = app.buttons["sidebar-returns"]
+        XCTAssertTrue(returns.waitForExistence(timeout: 5))
+        center(returns, in: app).click()
+
+        let prefix = "return-analysis-range"
+        let range = app.buttons[prefix]
+        XCTAssertTrue(range.waitForExistence(timeout: 10))
+        range.click()
+        let start = app.textFields[prefix + "-start-input"]
+        let end = app.textFields[prefix + "-end-input"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        let fullHistory = app.buttons[prefix + "-preset-all"]
+        if fullHistory.isHittable {
+            fullHistory.click()
+        } else {
+            let shortcuts = app.descendants(matching: .any)[prefix + "-shortcuts"].firstMatch
+            XCTAssertTrue(shortcuts.isHittable)
+            shortcuts.click()
+            let allHistory = app.menuItems["All history"].firstMatch
+            XCTAssertTrue(allHistory.waitForExistence(timeout: 5))
+            allHistory.click()
+        }
+        let firstDate = try iso.parse(XCTUnwrap(start.value as? String))
+        XCTAssertEqual(end.value as? String, closed)
+        let lastDate = try iso.parse(closed)
+        let lastIndex = try XCTUnwrap(calendar.dateComponents([.day], from: firstDate, to: lastDate).day)
+        XCTAssertGreaterThan(lastIndex + 1, 30)
+        let apply = app.buttons[prefix + "-apply"]
+        XCTAssertTrue(apply.isEnabled)
+        // The toolbar popover can extend past the window edge on the QA
+        // display, where XCTest cannot resolve an element-based hit point.
+        center(apply, in: app).click()
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
+
+        let page = app.scrollViews["return-analysis-page"]
+        let window = app.windows.firstMatch
+        let gutter = page.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.65))
+            .withOffset(CGVector(dx: 5, dy: 0))
+        let disclosure = app.disclosureTriangles["return-trend-table"]
+        for _ in 0..<10 where !disclosure.isHittable { gutter.scroll(byDeltaX: 0, deltaY: -145) }
+        XCTAssertTrue(disclosure.isHittable)
+        disclosure.click()
+
+        let table = app.descendants(matching: .any)["return-trend-data"].firstMatch
+        let scroller = app.scrollViews["return-trend-data-scroll"]
+        let header = table.buttons["Date"]
+        let count = table.staticTexts["\(lastIndex + 1) rows"]
+        XCTAssertTrue(scroller.waitForExistence(timeout: 8))
+        XCTAssertTrue(count.exists)
+        let viewport = page.frame.intersection(window.frame)
+        XCTAssertGreaterThan(scroller.frame.minX, viewport.minX + 5, "Outer scroll gesture intersects the table")
+        for _ in 0..<14 {
+            let bottomOverflow = scroller.frame.maxY - viewport.maxY + 4
+            let topOverflow = viewport.minY + 4 - header.frame.minY
+            if bottomOverflow > 0 {
+                gutter.scroll(byDeltaX: 0, deltaY: -min(max(bottomOverflow, 28), 140))
+            } else if topOverflow > 0 {
+                gutter.scroll(byDeltaX: 0, deltaY: min(max(topOverflow, 28), 140))
+            } else {
+                break
+            }
+        }
+        let geometry = "Window \(window.frame), page viewport \(viewport), header \(header.frame), inner scroll \(scroller.frame)"
+        NSLog("Return trend viewport at %.0f pt. %@", width, geometry)
+        XCTAssertTrue(header.isHittable, geometry)
+        XCTAssertGreaterThanOrEqual(header.frame.minY, viewport.minY, geometry)
+        XCTAssertLessThanOrEqual(scroller.frame.maxY, viewport.maxY, geometry)
+
+        func row(at index: Int) throws -> XCUIElement {
+            let day = try XCTUnwrap(calendar.date(byAdding: .day, value: index, to: firstDate))
+            return table.descendants(matching: .any)["return-trend-day-" + day.formatted(iso)].firstMatch
+        }
+        func assertFullyVisible(_ row: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            let location = "Row \(row.identifier) \(row.frame), header \(header.frame), inner scroll \(scroller.frame)"
+            XCTAssertTrue(row.isHittable, location, file: file, line: line)
+            XCTAssertGreaterThanOrEqual(row.frame.minY, max(header.frame.maxY, scroller.frame.minY) - 1,
+                                        "The fixed header covers the row. \(location)", file: file, line: line)
+            XCTAssertLessThanOrEqual(row.frame.maxY, scroller.frame.maxY + 1,
+                                     "The viewport clips the row. \(location)", file: file, line: line)
+        }
+
+        let headerY = header.frame.minY
+        let scrollerY = scroller.frame.minY
+        for row in [try row(at: 4), try row(at: 6)] {
+            assertFullyVisible(row)
+            let innerY = row.frame.minY - scrollerY
+            center(row, in: app).click()
+            XCTAssertTrue(row.wait(for: \.isSelected, toEqual: true, timeout: 5))
+            XCTAssertEqual(scroller.frame.minY, scrollerY, accuracy: 1, "Pointer selection moved the page")
+            XCTAssertEqual(row.frame.minY - scroller.frame.minY, innerY, accuracy: 1,
+                           "Pointer selection moved the table's inner scroll")
+        }
+        NSLog("Return trend, %.0f pt, %d rows: pointer selection kept the outer and inner positions.", width, lastIndex + 1)
+
+        let last = try row(at: lastIndex)
+        XCTAssertFalse(last.isHittable)
+        app.typeKey(.end, modifierFlags: [])
+        XCTAssertTrue(last.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        assertFullyVisible(last)
+        let earlier = try row(at: lastIndex - 1)
+        app.typeKey(.upArrow, modifierFlags: [])
+        XCTAssertTrue(earlier.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        assertFullyVisible(earlier)
+        app.typeKey(.downArrow, modifierFlags: [])
+        XCTAssertTrue(last.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        assertFullyVisible(last)
+        XCTAssertEqual(header.frame.minY, headerY, accuracy: 1)
+
+        let first = try row(at: 0)
+        app.typeKey(.home, modifierFlags: [])
+        XCTAssertTrue(first.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        assertFullyVisible(first)
+        XCTAssertEqual(header.frame.minY, headerY, accuracy: 1)
+        let belowInitialViewport = try row(at: 16)
+        XCTAssertFalse(belowInitialViewport.isHittable)
+        for _ in 0..<16 { app.typeKey(.downArrow, modifierFlags: []) }
+        XCTAssertTrue(belowInitialViewport.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        assertFullyVisible(belowInitialViewport)
+        XCTAssertEqual(header.frame.minY, headerY, accuracy: 1)
+        NSLog("Return trend, %.0f pt: Arrow keys and Home/End revealed rows below the fixed header.", width)
+        try capture(app, "return-trend-keyboard-reveal", String(Int(width)))
+
+        let expectedDay = belowInitialViewport.label
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(app.buttons["return-day-close"].waitForExistence(timeout: 5))
+        let inspector = app.descendants(matching: .any)["return-day-inspector"].firstMatch
+        XCTAssertTrue(inspector.staticTexts[expectedDay].exists, "Expected Return to open \(expectedDay)")
+        NSLog("Return trend, %.0f pt: Return opened the selected day %@.", width, expectedDay)
+    }
+
+    @MainActor
     func testReturnAnalysisCanReplaceDisjointRange() throws {
         let evidence = try reference("complete")
         let closed = try XCTUnwrap(evidence.overview.historyLastClosedDate)
@@ -2585,7 +2737,7 @@ final class OverviewUITests: XCTestCase {
             let scroller = table.scrollViews["chart-data-table-scroll"]
             XCTAssertTrue(scroller.exists)
             let title = localized.localizedString(forKey: "catalog.charts.item", value: nil, table: nil)
-            let header = scroller.buttons[title]
+            let header = table.buttons[title]
             XCTAssertTrue(header.isHittable)
             let headerTop = header.frame.minY
             XCTAssertTrue(scroller.descendants(matching: .any)["chart-row-1"].firstMatch.isHittable)
