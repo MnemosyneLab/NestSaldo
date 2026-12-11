@@ -2075,15 +2075,107 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testLedgerPointerOpensCorrectRecordInRegularWindow() throws {
+        try checkLedgerPointerSelection(width: 1050, listID: "ledger-table")
+    }
+
+    @MainActor
+    func testLedgerPointerOpensCorrectRecordInCompactWindow() throws {
+        try checkLedgerPointerSelection(width: 480, listID: "ledger-compact-list")
+    }
+
+    @MainActor
+    private func checkLedgerPointerSelection(width: CGFloat, listID: String) throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.activate()
+        XCTAssertEqual(app.windows.firstMatch.frame.width, width, accuracy: 4)
+        let ledger = app.buttons["sidebar-transactions"]
+        let list = app.scrollViews[listID]
+        let headings = list.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ledger-day-"))
+        let details = app.descendants(matching: .any)["ledger-detail-overlay"].firstMatch
+        let record = details.descendants(matching: .any)["ledger-record-details"].firstMatch
+        let close = app.buttons["ledger-detail-back"]
+        let noteSuffix = " with a transaction note that wraps when the activity list shares the window with a detail pane."
+        let firstNote = "Synthetic scroll deposit 015" + noteSuffix
+        let nextDayNote = "Synthetic scroll deposit 030" + noteSuffix
+
+        func row(_ note: String) -> XCUIElement {
+            list.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                              "ledger-row-", note)).firstMatch
+        }
+
+        func checkAndClose(_ target: XCUIElement, note: String, nearHeading: Bool) {
+            XCTAssertTrue(target.waitForExistence(timeout: 8), note)
+            let frame = target.frame
+            XCTAssertTrue(list.frame.contains(frame), "\(note) at \(frame) must be inside \(list.frame)")
+            if nearHeading {
+                let precedingHeading = headings.allElementsBoundByIndex.contains { heading in
+                    let gap = frame.minY - heading.frame.maxY
+                    return gap >= -1 && gap < 20
+                }
+                XCTAssertTrue(precedingHeading, "\(note) must sit directly beneath its date heading")
+            }
+
+            // Send a physical click to the row rather than using XCTest's button hit point.
+            let window = app.windows.firstMatch
+            let origin = window.frame.origin
+            window.coordinate(withNormalizedOffset: .zero).withOffset(
+                CGVector(dx: frame.midX - origin.x, dy: (nearHeading ? frame.minY + 8 : frame.midY) - origin.y)
+            ).click()
+            XCTAssertTrue(record.staticTexts.matching(NSPredicate(format: "label == %@ OR value == %@", note, note))
+                .firstMatch.waitForExistence(timeout: 8), "The detail must show \(note)")
+            XCTAssertTrue(close.waitForExistence(timeout: 5))
+            close.click()
+            XCTAssertTrue(details.waitForNonExistence(timeout: 8))
+        }
+
+        ledger.click()
+        XCTAssertTrue(list.waitForExistence(timeout: 8))
+        let firstRow = row(firstNote)
+        XCTAssertTrue(firstRow.waitForExistence(timeout: 8))
+        XCTAssertEqual(list.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ledger-row-"))
+            .firstMatch.identifier, firstRow.identifier)
+        checkAndClose(firstRow, note: firstNote, nearHeading: true)
+
+        let nextDayRow = row(nextDayNote)
+        for _ in 0..<10 {
+            if nextDayRow.exists {
+                let viewport = list.frame
+                let target = nextDayRow.frame
+                if !target.isEmpty, viewport.contains(target), target.midY <= viewport.midY { break }
+            }
+            list.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.66))
+                .scroll(byDeltaX: 0, deltaY: -140)
+        }
+        checkAndClose(nextDayRow, note: nextDayNote, nearHeading: true)
+
+        let accounts = app.buttons["sidebar-accounts"]
+        accounts.click()
+        XCTAssertTrue(accounts.wait(for: \.isSelected, toEqual: true, timeout: 8))
+        ledger.click()
+        XCTAssertTrue(list.waitForExistence(timeout: 8))
+        let restoredRow = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            nextDayRow.exists && list.frame.contains(nextDayRow.frame)
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [restoredRow], timeout: 8), .completed)
+        checkAndClose(nextDayRow, note: nextDayNote, nearHeading: false)
+    }
+
+    @MainActor
     func testLedgerRecordDetailsFillOverlayAndSplitPane() throws {
         let app = try runningApp()
         defer { app.terminate() }
         app.activate()
         let window = app.windows.firstMatch
         app.buttons["sidebar-transactions"].click()
-        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ledger-row-")).firstMatch
-        XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 8))
-        row.click()
+        let list = app.scrollViews["ledger-table"]
+        let note = "Synthetic paging deposit 61"
+        let row = list.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                   "ledger-row-", note)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        XCTAssertTrue(list.frame.contains(row.frame))
+        center(row, in: app).click()
 
         let record = app.descendants(matching: .any)["ledger-record-details"].firstMatch
         let overlay = app.descendants(matching: .any)["ledger-detail-overlay"].firstMatch
@@ -2104,6 +2196,8 @@ final class OverviewUITests: XCTestCase {
         }
 
         XCTAssertTrue(overlay.waitForExistence(timeout: 8))
+        XCTAssertTrue(record.staticTexts.matching(NSPredicate(format: "label == %@ OR value == %@", note, note))
+            .firstMatch.waitForExistence(timeout: 8))
         XCTAssertGreaterThan(overlay.frame.width, 660, "Exercise the original capped layout.")
         checkRecordFillsDetail(overlay, inset: 20)
         XCTAssertTrue(result.staticTexts["Account balance"].exists)
