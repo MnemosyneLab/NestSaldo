@@ -144,8 +144,11 @@ final class DirectoryUITests: XCTestCase {
         XCTAssertTrue(error.waitForExistence(timeout: 6))
         let message = [error.label, error.value as? String ?? ""].joined(separator: " ")
         XCTAssertTrue(try labels("ownerConflict").contains { message.contains($0) })
-        XCTAssertTrue(row("Synthetic owner", in: app).exists)
         try capture(app, as: "directory-referenced-owner")
+        if app.descendants(matching: .any)["directory-detail-overlay"].firstMatch.exists {
+            closeDetail(in: app)
+        }
+        XCTAssertTrue(row("Synthetic owner", in: app).exists)
 
         let member = base + " member revised"
         select(member, in: app)

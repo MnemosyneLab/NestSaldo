@@ -166,13 +166,16 @@ struct DirectoryScreen: View {
     }
 
     @ViewBuilder
-    private func detailSurface(paths: LedgerPaths, compact _: Bool) -> some View {
+    private func detailSurface(paths: LedgerPaths, compact: Bool) -> some View {
         if let data = currentData,
            let route = navigation.details[navigation.kind],
            let entry = data.entries.first(where: route.matches) {
-            detail(entry: entry, paths: paths)
-                .padding(MainPageLayout.inset)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            VStack(alignment: .leading, spacing: 12) {
+                if compact { feedback }
+                detail(entry: entry, paths: paths)
+            }
+            .padding(MainPageLayout.inset)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
