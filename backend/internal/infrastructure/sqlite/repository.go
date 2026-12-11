@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
@@ -21,13 +23,54 @@ func NewRepository(database *DB) *Repository {
 	return &Repository{database: database}
 }
 
+type readVersionConnectionIdentity struct {
+	mu   sync.Mutex
+	conn any
+	id   uint64
+}
+
+// SQLite's counters can only be compared on the same physical connection.
+// The single-connection pool keeps it idle between uses, but database/sql can
+// still replace it. Hold the last driver pointer to prevent address reuse.
+func (r *Repository) readVersionConnection(ctx context.Context) (*sql.Conn, uint64, error) {
+	conn, err := r.database.SQL.Conn(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	var id uint64
+	err = conn.Raw(func(raw any) error {
+		if reflect.ValueOf(raw).Kind() != reflect.Pointer {
+			return errors.New("SQLite read version requires a stable connection identity")
+		}
+		identity := &r.database.readVersionIdentity
+		identity.mu.Lock()
+		defer identity.mu.Unlock()
+		if identity.conn != raw {
+			identity.conn = raw
+			identity.id++
+		}
+		id = identity.id
+		return nil
+	})
+	if err != nil {
+		conn.Close()
+		return nil, 0, err
+	}
+	return conn, id, nil
+}
+
 // DatabaseReadVersion returns SQLite's connection-level mutation counters in a
 // single read-only query. data_version advances on external commits,
 // total_changes() advances on this connection's DML, and schema_version
 // advances on DDL.
 func (r *Repository) DatabaseReadVersion(ctx context.Context) (domain.DatabaseReadVersion, error) {
-	var version domain.DatabaseReadVersion
-	err := r.database.SQL.QueryRowContext(ctx, `SELECT (SELECT data_version FROM pragma_data_version), total_changes(), (SELECT schema_version FROM pragma_schema_version)`).Scan(
+	conn, id, err := r.readVersionConnection(ctx)
+	if err != nil {
+		return domain.DatabaseReadVersion{}, err
+	}
+	defer conn.Close()
+	version := domain.DatabaseReadVersion{ConnectionID: id}
+	err = conn.QueryRowContext(ctx, `SELECT (SELECT data_version FROM pragma_data_version), total_changes(), (SELECT schema_version FROM pragma_schema_version)`).Scan(
 		&version.DataVersion,
 		&version.TotalChanges,
 		&version.SchemaVersion,

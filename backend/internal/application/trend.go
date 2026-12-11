@@ -573,8 +573,8 @@ func (s *Service) cachedLiveNetWorth(ctx context.Context, householdID domain.Hou
 	if !entry.nextTransitionAt.IsZero() && !capturedAt.Before(entry.nextTransitionAt) {
 		return nil, false
 	}
-	stamp, ok := s.readCacheStamp(ctx)
-	if !ok || !stamp.hasDBVersion || stamp != entry.stamp {
+	stamp, err := s.readCacheStamp(ctx)
+	if err != nil || !stamp.hasDBVersion || stamp != entry.stamp {
 		return nil, false
 	}
 	copied := *entry

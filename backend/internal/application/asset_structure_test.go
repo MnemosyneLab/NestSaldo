@@ -1,6 +1,8 @@
 package application
 
 import (
+	"context"
+	"database/sql"
 	"reflect"
 	"slices"
 	"strings"
@@ -8,6 +10,7 @@ import (
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
 )
 
 func TestAssetStructureClosesAndBucketCoverage(t *testing.T) {
@@ -282,13 +285,12 @@ func TestAssetStructureNarrowLoaderMatchesFullOracleAndInvalidatesMemo(t *testin
 				t.Fatalf("repeat AssetStructure: %v", err)
 			}
 			repeatSQL := metrics.snapshot(10)
+			t.Logf("cold=%d SQL queries, warm=%d SQL queries", coldSQL.queries, repeatSQL.queries)
 			if !reflect.DeepEqual(repeat, want) {
 				t.Fatalf("repeat AssetStructure mismatch")
 			}
-			for _, stmt := range repeatSQL.statements {
-				if strings.Contains(stmt.query, "daily_valuation_snapshots") || strings.Contains(stmt.query, "instrument_quotes") {
-					t.Fatalf("repeat AssetStructure missed memo and queried %s", stmt.query)
-				}
+			if repeatSQL.queries != 1 || repeatSQL.execs != 0 {
+				t.Fatalf("repeat AssetStructure missed memo: %s", repeatSQL.summary())
 			}
 		})
 	}
@@ -309,12 +311,188 @@ func TestAssetStructureNarrowLoaderMatchesFullOracleAndInvalidatesMemo(t *testin
 	if reflect.DeepEqual(before, after) {
 		t.Fatal("AssetStructure memo did not invalidate after historical quote update")
 	}
+	const correctedClose = 2 // August 4 in the August 2–5 query.
+	if after.Points[correctedClose].Revision <= before.Points[correctedClose].Revision {
+		t.Fatalf("historical quote did not rebuild the August 4 close: before=%+v after=%+v",
+			before.Points[correctedClose], after.Points[correctedClose])
+	}
 	if want := fullOracle(q, TrendDay); !reflect.DeepEqual(after, want) {
 		t.Fatalf("post-write AssetStructure mismatch:\ngot:  %+v\nwant: %+v", after, want)
 	}
 	// Moving the clock back to 2026-08-05 must invalidate the memo and reject an unclosed day.
 	*now = time.Date(2026, 8, 5, 12, 0, 0, 0, time.UTC)
-	if _, err := s.AssetStructure(ctx, q, TrendDay); err == nil {
-		t.Fatal("AssetStructure memo returned stale result when clock moved so To is no longer closed")
+	if _, err := s.AssetStructure(ctx, q, TrendDay); !hasDomainCode(err, domain.ErrInvalidChangeTime) {
+		t.Fatalf("AssetStructure accepted a range with a now-unclosed day: %v", err)
+	}
+}
+
+func TestAssetStructureWarmReadObeysOperationGate(t *testing.T) {
+	s, db, owner, now := overviewFixture(t)
+	ctx := t.Context()
+	overviewAccount(t, s, owner, "Cash", "bank_account", "asset", "balance", "CNY", "100")
+	if _, err := s.CaptureSyntheticOrigin(ctx, "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.AddDate(0, 0, 1)
+	if err := s.ensureClosedDaySnapshots(ctx, "2026-08-01", "2026-08-01"); err != nil {
+		t.Fatal(err)
+	}
+	q := domain.AnalysisQuery{From: "2026-08-01", To: "2026-08-01", Scope: domain.AnalysisScope{Kind: domain.ScopeHousehold},
+		Valuation: domain.ValuationBase, Basis: domain.ReturnBasisInvestment, IncludeCash: true}
+	metrics := enableReviewSQLMetrics(t, reviewFullPipelineFixture{db: db, dbPath: db.Path})
+	assertWarm := func(ctx context.Context, want AssetStructureResult) {
+		t.Helper()
+		metrics.reset()
+		got, err := s.AssetStructure(ctx, q, TrendDay)
+		if stats := metrics.snapshot(0); err != nil || !reflect.DeepEqual(got, want) || stats.queries != 1 || stats.execs != 0 {
+			t.Fatalf("warm read = %+v, err=%v, %s", got, err, stats.summary())
+		}
+	}
+	assertBusy := func(granularity AssetTrendGranularity) {
+		t.Helper()
+		metrics.reset()
+		got, err := s.AssetStructure(ctx, q, granularity)
+		if stats := metrics.snapshot(0); !hasDomainCode(err, domain.ErrBackupRestoreBusy) || len(got.Points) != 0 || stats.queries != 0 || stats.execs != 0 {
+			t.Fatalf("blocked %s read = %+v, err=%v, %s", granularity, got, err, stats.summary())
+		}
+	}
+	for _, kind := range []ExclusiveKind{ExclusiveRestore, ExclusiveBackup} {
+		want, err := s.AssetStructure(ctx, q, TrendDay)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertWarm(ctx, want)
+		if err := s.WithRead(ctx, func(nested context.Context) error {
+			assertWarm(nested, want)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.WithExclusive(ctx, kind, func(exclusive context.Context) error {
+			assertBusy(TrendDay)
+			assertBusy(TrendWeek)
+			assertWarm(exclusive, want)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := s.AssetStructure(ctx, q, TrendDay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertWarm(ctx, want)
+	s.QuiesceWritesForShutdown()
+	assertBusy(TrendDay)
+	assertBusy(TrendWeek)
+}
+
+type assetStructureOwnershipBarrier struct {
+	*sqlite.Repository
+	reached, release chan struct{}
+	captures         int
+}
+
+func (r *assetStructureOwnershipBarrier) ListAccountStateObservations(ctx context.Context, householdID domain.HouseholdID) ([]domain.AccountStateObservation, error) {
+	r.captures++
+	if r.captures == 1 {
+		close(r.reached)
+		select {
+		case <-r.release:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return r.Repository.ListAccountStateObservations(ctx, householdID)
+}
+
+func TestAssetStructureRetriesExternalCommitDuringInputCapture(t *testing.T) {
+	s, db, owner, now := overviewFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	partner, err := s.CreateMember(ctx, "Partner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cash := overviewAccount(t, s, owner, "Cash", "bank_account", "asset", "balance", "CNY", "100")
+	if _, err := s.CaptureSyntheticOrigin(ctx, "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.AddDate(0, 0, 1)
+	if _, err := s.fixtureUpdateAccount(ctx, cash.Account.ID, AccountInput{Name: "Savings"}); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.AddDate(0, 0, 1)
+	if err := s.ensureClosedDaySnapshots(ctx, "2026-08-01", "2026-08-02"); err != nil {
+		t.Fatal(err)
+	}
+	var itemID, observationID string
+	if err := db.SQL.QueryRowContext(ctx, `SELECT i.id, i.state_observation_id
+		FROM daily_valuation_snapshot_items AS i JOIN daily_valuation_snapshots AS s ON s.id = i.snapshot_id
+		WHERE s.local_date = '2026-08-02' AND i.account_id = ? ORDER BY s.revision DESC LIMIT 1`, cash.Account.ID.String()).Scan(&itemID, &observationID); err != nil {
+		t.Fatal(err)
+	}
+	writer, err := sqlite.OpenExisting(db.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	barrier := &assetStructureOwnershipBarrier{
+		Repository: s.repository.(*sqlite.Repository), reached: make(chan struct{}), release: make(chan struct{}),
+	}
+	s.repository = barrier
+	q := domain.AnalysisQuery{From: "2026-08-02", To: "2026-08-02", Scope: domain.AnalysisScope{Kind: domain.ScopeHousehold},
+		Valuation: domain.ValuationBase, Basis: domain.ReturnBasisInvestment, IncludeCash: true,
+		Filters: domain.AnalysisFilters{MemberID: &partner.ID}}
+	type response struct {
+		result AssetStructureResult
+		err    error
+	}
+	done := make(chan response, 1)
+	go func() {
+		result, err := s.AssetStructure(ctx, q, TrendDay)
+		done <- response{result, err}
+	}()
+	select {
+	case <-barrier.reached:
+	case got := <-done:
+		t.Fatalf("read finished before the ownership barrier: %+v, %v", got.result, got.err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+
+	// The reader already has the old amount. Change it and the last ownership
+	// input in one commit; reading the new owner with the old 100 is impossible
+	// in a consistent snapshot.
+	if err := writer.WithTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE daily_valuation_snapshot_items SET native_amount = '250', base_amount = '250' WHERE id = ?`, itemID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE account_state_ownership SET member_id = ? WHERE observation_id = ?`, partner.ID.String(), observationID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	close(barrier.release)
+	var first response
+	select {
+	case first = <-done:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if first.err != nil || len(first.result.Points) != 1 || first.result.Points[0].Positive != "250" || first.result.Points[0].Quality != "verified" || barrier.captures != 2 {
+		t.Fatalf("first read = %+v, err=%v, captures=%d", first.result, first.err, barrier.captures)
+	}
+	warm, err := s.AssetStructure(ctx, q, TrendDay)
+	if err != nil || !reflect.DeepEqual(warm, first.result) || barrier.captures != 2 {
+		t.Fatalf("warm read = %+v, err=%v, captures=%d", warm, err, barrier.captures)
+	}
+
+	// Recycle the idle SQLite connection and check that the read is captured again.
+	db.SQL.SetMaxIdleConns(0)
+	db.SQL.SetMaxIdleConns(1)
+	reopened, err := s.AssetStructure(ctx, q, TrendDay)
+	if err != nil || !reflect.DeepEqual(reopened, first.result) || barrier.captures != 3 {
+		t.Fatalf("read after connection replacement = %+v, err=%v, captures=%d", reopened, err, barrier.captures)
 	}
 }

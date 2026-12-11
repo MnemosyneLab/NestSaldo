@@ -34,7 +34,12 @@ func (r *Repository) ReadPortfolioSnapshot(ctx context.Context, filter domain.Ac
 // the SQLite connection's read-version counters in the same read-only
 // transaction without issuing an extra query.
 func (r *Repository) ReadVersionedPortfolioSnapshot(ctx context.Context, filter domain.AccountFilter) (domain.PortfolioSnapshot, domain.DatabaseReadVersion, error) {
-	tx, err := r.database.SQL.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	conn, id, err := r.readVersionConnection(ctx)
+	if err != nil {
+		return domain.PortfolioSnapshot{}, domain.DatabaseReadVersion{}, err
+	}
+	defer conn.Close()
+	tx, err := conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return domain.PortfolioSnapshot{}, domain.DatabaseReadVersion{}, err
 	}
@@ -46,6 +51,7 @@ func (r *Repository) ReadVersionedPortfolioSnapshot(ctx context.Context, filter 
 	if err := tx.Commit(); err != nil {
 		return domain.PortfolioSnapshot{}, domain.DatabaseReadVersion{}, err
 	}
+	version.ConnectionID = id
 	return snapshot, version, nil
 }
 

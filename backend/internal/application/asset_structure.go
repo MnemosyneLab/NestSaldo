@@ -57,57 +57,72 @@ func (s *Service) AssetStructure(ctx context.Context, query domain.AnalysisQuery
 	}
 	query.Valuation = domain.ValuationBase
 	key := assetStructureMemoKey(query, granularity)
-	now := s.clock()
-	if stamp, ok := s.readCacheStamp(ctx); ok {
-		if cached, hit := s.analysisService().structureMemoResult(key, stamp, now); hit {
-			return cached, nil
-		}
-	}
-
-	var input AnalysisInputs
-	var ownership structureOwnership
-	var location *time.Location
-	var todayKey string
+	var result AssetStructureResult
+	var hit bool
+	var captured assetStructureInputs
 	var readStamp readCacheStamp
-	var haveStamp bool
 	err := s.WithRead(ctx, func(ctx context.Context) error {
-		var err error
-		input, location, todayKey, err = s.loadAssetStructureInputs(ctx, query)
-		if err != nil {
-			return err
-		}
-		if query.Filters.MemberID != nil {
-			origin, err := s.repository.HistoryOriginData(ctx, input.Origin.ID)
+		now := s.clock()
+		for range 2 {
+			beforeMaintenance, err := s.readCacheStamp(ctx)
 			if err != nil {
 				return err
 			}
-			states, err := s.repository.ListAccountStateObservations(ctx, input.Origin.HouseholdID)
+			if result, hit = s.analysisService().structureMemoResult(key, beforeMaintenance, now); hit {
+				return nil
+			}
+
+			window, maintenanceErr := s.loadAssetStructureWindow(ctx, query, now)
+			if maintenanceErr == nil {
+				maintenanceErr = s.ensureSnapshotCoverage(ctx, window.household.ID, window.since.Format(time.DateOnly), string(query.To))
+			}
+			beforeCapture, err := s.readCacheStamp(ctx)
 			if err != nil {
 				return err
 			}
-			ownership = captureStructureOwnership(origin, states)
+			// Maintenance can write on our connection. An external commit or
+			// a new connection invalidates both the coverage plan and the stamp.
+			if !beforeMaintenance.sameDatabaseThroughMaintenance(beforeCapture) {
+				continue
+			}
+			if maintenanceErr != nil {
+				return maintenanceErr
+			}
+
+			inputs, captureErr := s.loadAssetStructureInputs(ctx, query, now)
+			afterCapture, err := s.readCacheStamp(ctx)
+			if err != nil {
+				return err
+			}
+			if beforeCapture != afterCapture {
+				continue
+			}
+			captured, readStamp = inputs, afterCapture
+			return captureErr
 		}
-		readStamp, haveStamp = s.readCacheStamp(ctx)
-		return nil
+		return &domain.Error{Code: domain.ErrConflict, Message: "asset structure inputs changed during capture"}
 	})
+	if err != nil || hit {
+		return result, err
+	}
+	result, err = projectAssetStructure(ctx, captured.input, captured.ownership, query, granularity)
 	if err != nil {
 		return AssetStructureResult{}, err
 	}
-	result, err := projectAssetStructure(ctx, input, ownership, query, granularity)
-	if err != nil {
-		return AssetStructureResult{}, err
-	}
-	if haveStamp {
-		if currentStamp, ok := s.readCacheStamp(ctx); ok && currentStamp == readStamp {
+	// Projection runs outside the gate. Publish only if the captured stamp is
+	// still current, under the same gate used by other cache readers and writers.
+	_ = s.WithRead(ctx, func(ctx context.Context) error {
+		if currentStamp, err := s.readCacheStamp(ctx); err == nil && currentStamp == readStamp {
 			s.analysisService().memoizeStructure(assetStructureMemoEntry{
 				key:      key,
 				stamp:    readStamp,
-				todayKey: todayKey,
-				location: location,
+				todayKey: captured.todayKey,
+				location: captured.location,
 				result:   cloneAssetStructureResult(result),
 			})
 		}
-	}
+		return nil
+	})
 	return result, nil
 }
 
@@ -118,9 +133,19 @@ type readCacheStamp struct {
 	dbVersion          domain.DatabaseReadVersion
 }
 
-func (s *Service) readCacheStamp(ctx context.Context) (readCacheStamp, bool) {
+func (s readCacheStamp) sameDatabaseThroughMaintenance(other readCacheStamp) bool {
+	return s.hasDBVersion == other.hasDBVersion &&
+		s.dbVersion.ConnectionID == other.dbVersion.ConnectionID &&
+		s.dbVersion.DataVersion == other.dbVersion.DataVersion &&
+		s.dbVersion.SchemaVersion == other.dbVersion.SchemaVersion
+}
+
+func (s *Service) readCacheStamp(ctx context.Context) (readCacheStamp, error) {
+	if err := ctx.Err(); err != nil {
+		return readCacheStamp{}, err
+	}
 	if s == nil || s.repository == nil {
-		return readCacheStamp{}, false
+		return readCacheStamp{}, &domain.Error{Code: domain.ErrUnavailable, Message: "analysis repository is not configured"}
 	}
 	stamp := readCacheStamp{
 		analysisGeneration: s.analysisService().AnalysisDataGeneration(),
@@ -129,12 +154,12 @@ func (s *Service) readCacheStamp(ctx context.Context) (readCacheStamp, bool) {
 	if reader, ok := s.repository.(DatabaseVersionReader); ok {
 		version, err := reader.DatabaseReadVersion(ctx)
 		if err != nil {
-			return readCacheStamp{}, false
+			return readCacheStamp{}, err
 		}
 		stamp.hasDBVersion = true
 		stamp.dbVersion = version
 	}
-	return stamp, true
+	return stamp, nil
 }
 
 func assetStructureMemoKey(query domain.AnalysisQuery, granularity AssetTrendGranularity) string {
@@ -200,52 +225,51 @@ func cloneAssetStructureResult(src AssetStructureResult) AssetStructureResult {
 	return out
 }
 
-// loadAssetStructureInputs loads only the household/origin metadata, accounts,
-// instruments, closed-day snapshots, and quote evidence referenced by those
-// snapshots. Unlike AnalysisService.loadInputs, it omits activities, full quote
-// histories, current latest-quote scans, and synthetic origin opening replays.
-func (s *Service) loadAssetStructureInputs(ctx context.Context, query domain.AnalysisQuery) (AnalysisInputs, *time.Location, string, error) {
-	if err := ctx.Err(); err != nil {
-		return AnalysisInputs{}, nil, "", err
-	}
-	if s == nil || s.repository == nil {
-		return AnalysisInputs{}, nil, "", &domain.Error{Code: domain.ErrUnavailable, Message: "analysis repository is not configured"}
-	}
+type assetStructureWindow struct {
+	household *domain.Household
+	origin    *domain.HistoryOrigin
+	location  *time.Location
+	todayKey  string
+	since     time.Time
+	until     time.Time
+}
+
+func (s *Service) loadAssetStructureWindow(ctx context.Context, query domain.AnalysisQuery, now time.Time) (assetStructureWindow, error) {
 	household, err := s.repository.Household(ctx)
 	if err != nil {
-		return AnalysisInputs{}, nil, "", err
+		return assetStructureWindow{}, err
 	}
 	if household == nil {
-		return AnalysisInputs{}, nil, "", &domain.Error{Code: domain.ErrNotFound, Message: "household was not found"}
+		return assetStructureWindow{}, &domain.Error{Code: domain.ErrNotFound, Message: "household was not found"}
 	}
 	origin, err := s.repository.HistoryOrigin(ctx, household.ID)
 	if err != nil {
-		return AnalysisInputs{}, nil, "", err
+		return assetStructureWindow{}, err
 	}
 	if origin == nil {
-		return AnalysisInputs{}, nil, "", &domain.Error{Code: domain.ErrMissingHistoryOrigin, Message: "ledger history origin is missing"}
+		return assetStructureWindow{}, &domain.Error{Code: domain.ErrMissingHistoryOrigin, Message: "ledger history origin is missing"}
 	}
 	location, err := time.LoadLocation(origin.Timezone)
 	if err != nil {
-		return AnalysisInputs{}, nil, "", &domain.Error{Code: domain.ErrHistoryTimezoneRequired, Message: "stored Household timezone is invalid"}
+		return assetStructureWindow{}, &domain.Error{Code: domain.ErrHistoryTimezoneRequired, Message: "stored Household timezone is invalid"}
 	}
-	today := s.clock().In(location).Format(time.DateOnly)
+	today := now.In(location).Format(time.DateOnly)
 	originDate := origin.StartedAt.In(location).Format(time.DateOnly)
 	if query.From < domain.LocalDate(originDate) {
-		return AnalysisInputs{}, nil, "", &domain.Error{Code: domain.ErrInvalidChangeTime, Field: "from", Message: "analysis range precedes the Starting point"}
+		return assetStructureWindow{}, &domain.Error{Code: domain.ErrInvalidChangeTime, Field: "from", Message: "analysis range precedes the Starting point"}
 	}
 	if query.To >= domain.LocalDate(today) {
-		return AnalysisInputs{}, nil, "", &domain.Error{Code: domain.ErrInvalidChangeTime, Field: "to", Message: "analysis range must end on a closed day"}
+		return assetStructureWindow{}, &domain.Error{Code: domain.ErrInvalidChangeTime, Field: "to", Message: "analysis range must end on a closed day"}
 	}
 	snapshotFrom := string(query.From)
 	if query.From > domain.LocalDate(originDate) {
 		fromDate, parseErr := time.Parse(time.DateOnly, string(query.From))
 		if parseErr != nil {
-			return AnalysisInputs{}, nil, "", &domain.Error{Code: domain.ErrValidation, Field: "from", Message: "date must use YYYY-MM-DD"}
+			return assetStructureWindow{}, &domain.Error{Code: domain.ErrValidation, Field: "from", Message: "date must use YYYY-MM-DD"}
 		}
 		previousDate, previousErr := analysisPreviousExistingCivilDateLabel(fromDate, location)
 		if previousErr != nil {
-			return AnalysisInputs{}, nil, "", previousErr
+			return assetStructureWindow{}, previousErr
 		}
 		candidate := previousDate.Format(time.DateOnly)
 		if candidate > originDate {
@@ -254,24 +278,40 @@ func (s *Service) loadAssetStructureInputs(ctx context.Context, query domain.Ana
 			snapshotFrom = originDate
 		}
 	}
-	if err := s.ensureClosedDaySnapshots(ctx, snapshotFrom, string(query.To)); err != nil {
-		return AnalysisInputs{}, nil, "", err
-	}
 	sinceAt, err := time.Parse(time.DateOnly, snapshotFrom)
 	if err != nil {
-		return AnalysisInputs{}, nil, "", &domain.Error{Code: domain.ErrValidation, Field: "from", Message: "date must use YYYY-MM-DD"}
+		return assetStructureWindow{}, &domain.Error{Code: domain.ErrValidation, Field: "from", Message: "date must use YYYY-MM-DD"}
 	}
 	untilAt, err := time.Parse(time.DateOnly, string(query.To))
 	if err != nil {
-		return AnalysisInputs{}, nil, "", &domain.Error{Code: domain.ErrValidation, Field: "to", Message: "date must use YYYY-MM-DD"}
+		return assetStructureWindow{}, &domain.Error{Code: domain.ErrValidation, Field: "to", Message: "date must use YYYY-MM-DD"}
 	}
+	return assetStructureWindow{household: household, origin: origin, location: location, todayKey: today, since: sinceAt, until: untilAt}, nil
+}
+
+type assetStructureInputs struct {
+	input     AnalysisInputs
+	ownership structureOwnership
+	location  *time.Location
+	todayKey  string
+}
+
+// loadAssetStructureInputs captures projection inputs after coverage maintenance.
+// It omits activities, full quote histories, current latest-quote scans, and
+// synthetic origin opening replays.
+func (s *Service) loadAssetStructureInputs(ctx context.Context, query domain.AnalysisQuery, now time.Time) (assetStructureInputs, error) {
+	window, err := s.loadAssetStructureWindow(ctx, query, now)
+	if err != nil {
+		return assetStructureInputs{}, err
+	}
+	household, origin := window.household, window.origin
 	accounts, err := s.repository.ListAccountRecords(ctx, household.ID, domain.AccountFilter{IncludeArchived: true})
 	if err != nil {
-		return AnalysisInputs{}, nil, "", err
+		return assetStructureInputs{}, err
 	}
 	instruments, err := s.repository.ListInstruments(ctx, household.ID, true)
 	if err != nil {
-		return AnalysisInputs{}, nil, "", err
+		return assetStructureInputs{}, err
 	}
 	var snapshots []domain.DailyValuationSnapshot
 	if reader, ok := s.repository.(AnalysisSnapshotRepository); ok && query.Scope.Kind == domain.ScopeAccount && query.Scope.ID != "" {
@@ -279,12 +319,12 @@ func (s *Service) loadAssetStructureInputs(ctx context.Context, query domain.Ana
 		for _, record := range accounts {
 			known = append(known, record.Account.ID)
 		}
-		snapshots, err = reader.LoadAnalysisAccountSnapshots(ctx, household.ID, sinceAt, untilAt, domain.AccountID(query.Scope.ID), known)
+		snapshots, err = reader.LoadAnalysisAccountSnapshots(ctx, household.ID, window.since, window.until, domain.AccountID(query.Scope.ID), known)
 	} else {
-		snapshots, err = s.repository.ListDailyValuationSnapshots(ctx, household.ID, sinceAt, untilAt)
+		snapshots, err = s.repository.ListDailyValuationSnapshots(ctx, household.ID, window.since, window.until)
 	}
 	if err != nil {
-		return AnalysisInputs{}, nil, "", err
+		return assetStructureInputs{}, err
 	}
 	for index := range snapshots {
 		normalizeSnapshotZeroCash(&snapshots[index])
@@ -300,7 +340,7 @@ func (s *Service) loadAssetStructureInputs(ctx context.Context, query domain.Ana
 	if reader, ok := s.repository.(snapshotQuoteEvidenceRepository); ok {
 		evidence, readErr := reader.ReadSnapshotQuoteEvidence(ctx, household.ID, snapshots)
 		if readErr != nil {
-			return AnalysisInputs{}, nil, "", readErr
+			return assetStructureInputs{}, readErr
 		}
 		instrumentQuotes = evidence.InstrumentQuotes
 		fxQuotes = evidence.FXQuotes
@@ -310,7 +350,7 @@ func (s *Service) loadAssetStructureInputs(ctx context.Context, query domain.Ana
 	} else {
 		fxQuotes, err = s.repository.ListFXQuotes(ctx, household.ID)
 		if err != nil {
-			return AnalysisInputs{}, nil, "", err
+			return assetStructureInputs{}, err
 		}
 		seen := make(map[domain.InstrumentID]bool)
 		var quoteInstrumentIDs []domain.InstrumentID
@@ -325,25 +365,38 @@ func (s *Service) loadAssetStructureInputs(ctx context.Context, query domain.Ana
 		if batchReader, ok := s.repository.(AnalysisQuoteBatchRepository); ok {
 			instrumentQuotes, err = batchReader.LoadAnalysisQuoteBatch(ctx, household.ID, quoteInstrumentIDs)
 			if err != nil {
-				return AnalysisInputs{}, nil, "", err
+				return assetStructureInputs{}, err
 			}
 		} else {
 			for _, id := range quoteInstrumentIDs {
 				quotes, quoteErr := s.repository.ListInstrumentQuotes(ctx, id)
 				if quoteErr != nil {
-					return AnalysisInputs{}, nil, "", quoteErr
+					return assetStructureInputs{}, quoteErr
 				}
 				instrumentQuotes = append(instrumentQuotes, quotes...)
 			}
 		}
 	}
-	return AnalysisInputs{
+	var ownership structureOwnership
+	if query.Filters.MemberID != nil {
+		baseline, err := s.repository.HistoryOriginData(ctx, origin.ID)
+		if err != nil {
+			return assetStructureInputs{}, err
+		}
+		states, err := s.repository.ListAccountStateObservations(ctx, origin.HouseholdID)
+		if err != nil {
+			return assetStructureInputs{}, err
+		}
+		ownership = captureStructureOwnership(baseline, states)
+	}
+	input := AnalysisInputs{
 		Origin:           *origin,
 		Portfolio:        portfolio,
 		Snapshots:        snapshots,
 		InstrumentQuotes: instrumentQuotes,
 		FXQuotes:         fxQuotes,
-	}, location, today, nil
+	}
+	return assetStructureInputs{input: input, ownership: ownership, location: window.location, todayKey: window.todayKey}, nil
 }
 
 type structureOwnership struct {

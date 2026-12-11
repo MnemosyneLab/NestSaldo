@@ -317,6 +317,7 @@ type DailySnapshotCoverage struct {
 // DatabaseReadVersion captures lightweight storage mutation counters used to
 // validate in-process read memos against both in-connection and external writes.
 type DatabaseReadVersion struct {
+	ConnectionID  uint64
 	DataVersion   int64
 	TotalChanges  int64
 	SchemaVersion int64
