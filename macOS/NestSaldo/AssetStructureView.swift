@@ -10,22 +10,14 @@ struct AssetStructureView: View {
     @Binding var includeCash: Bool
     let strings: AppLocalization
     let revision: Int
+    @Binding var read: KeyedRead<AssetChangesQuery, Int, AssetStructureData>
 
     @State private var display = Display.amount
     @State private var selected: String?
     @State private var hoveredCategory: String?
-    @State private var result: AssetStructureData?
-    @State private var captured: Request?
-    @State private var failure: Request?
     @State private var retry = 0
     @State private var showsBreakdown = false
     @Environment(\.themePalette) private var palette
-
-    private struct Request: Equatable {
-        let paths: LedgerPaths
-        let query: AssetChangesQuery
-        let revision, retry: Int
-    }
 
     private var structureQuery: AssetChangesQuery {
         var derived = query
@@ -34,29 +26,29 @@ struct AssetStructureView: View {
         return derived
     }
 
-    private var request: Request {
-        Request(paths: paths, query: structureQuery, revision: revision, retry: retry)
-    }
-
     var body: some View {
-        let request = request
+        let request = structureQuery
+        let task = ReportReadTask(scope: request, revision: revision, retry: retry)
+        let result = read.retainedValue(for: request)
         SectionPanel {
             VStack(alignment: .leading, spacing: 12) {
                 ChartHeader(title: copy("title")) { headerControls }
-                if captured == request, let result {
-                    content(result)
-                } else if failure == request {
+                if let result { content(result) }
+                if read.failed(for: request, revision: revision) {
                     HStack {
                         Label(strings.asset("loadError"), systemImage: "exclamationmark.circle")
                         Spacer()
                         Button(strings.text(.retry)) { retry += 1 }
                     }
-                } else {
+                } else if result == nil {
                     ProgressView(strings.asset("loading")).frame(maxWidth: .infinity, minHeight: 125)
                 }
             }
         }
-        .task(id: request) { await load(request) }
+        .onChange(of: request) { selected = nil }
+        .task(id: task) {
+            await task.load($read) { try await AssetChangesClient.structure(paths, request) }
+        }
         .accessibilityIdentifier("asset-structure")
     }
 
@@ -203,18 +195,6 @@ struct AssetStructureView: View {
         return arguments.isEmpty ? template : String(format: template, locale: strings.locale, arguments: arguments)
     }
 
-    private func load(_ request: Request) async {
-        selected = nil
-        do {
-            let value = try await AssetChangesClient.structure(request.paths, request.query)
-            try Task.checkCancellation()
-            guard self.request == request else { return }
-            result = value
-            captured = request
-        } catch {
-            if !Task.isCancelled, self.request == request { failure = request }
-        }
-    }
 }
 
 private struct AssetStructurePlot: View {

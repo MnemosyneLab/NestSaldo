@@ -129,8 +129,7 @@ enum BridgeClient {
 
     private static func readTrend(_ handle: UInt64, overview: Overview, range: ClosedRange<String>?,
                                   preset: String) throws -> NetWorthTrend {
-        let presetRange = overview.trendPresets?.first { $0.key == preset }.map { "\($0.from):\($0.to)" }
-        let query = range.map { "\($0.lowerBound):\($0.upperBound)" } ?? presetRange ?? "30d"
+        let query = (range ?? overview.trendRange(for: preset)).map { "\($0.lowerBound):\($0.upperBound)" } ?? "30d"
         return try withText(query) { request in
             try read { nestsaldo_net_worth_trend(handle, request, $0) }
         }

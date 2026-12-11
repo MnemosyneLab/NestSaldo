@@ -59,6 +59,11 @@ final class AssetChangesNavigation: ObservableObject {
     @Published var scrollID: String?
     @Published var selectedShortcut: String?
     @Published var preservesReturnsRange = false
+    @Published var reportRevision = 0
+    @Published var reportRead = KeyedRead<AssetChangesQuery, Int, AssetChangesSummary>()
+    @Published var categoryRead = KeyedRead<AssetChangesCategoriesView.Request, Int, AssetChangesCategories>()
+    @Published var trendRead = KeyedRead<AssetChangesTrendView.Request, Int, AssetChangesTrendView.Snapshot>()
+    @Published var structureRead = KeyedRead<AssetChangesQuery, Int, AssetStructureData>()
 
     private var paths: LedgerPaths?
     private var pendingAccount: AssetChangesQuery?
@@ -82,6 +87,10 @@ final class AssetChangesNavigation: ObservableObject {
         guard self.paths != paths else { return }
         self.paths = paths
         context = nil
+        reportRead = .init()
+        categoryRead = .init()
+        trendRead = .init()
+        structureRead = .init()
         query = pendingAccount ?? AssetChangesQuery(from: "", to: "")
         mode = .attribution
         selectedDriver = nil
@@ -210,21 +219,21 @@ struct AssetChangesScreen: View {
     }
 
     @State private var contextError: Error?
-    @State private var reportRead = KeyedRead<AssetChangesQuery, Int, AssetChangesSummary>()
     @State private var revision = 0
-    @State private var reportRevision = 0
     @State private var loadingContext = false
     @State private var filtersOpen = false
     @State private var showsWaterfallData = false
     @State private var inspection: Inspection?
     @State private var afterSheet: (() -> Void)?
 
+    private var reportRevision: Int { navigation.reportRevision }
+
     private var visibleReport: AssetChangesSummary? {
-        navigation.readyQuery.flatMap { reportRead.retainedValue(for: $0) }
+        navigation.readyQuery.flatMap { navigation.reportRead.retainedValue(for: $0) }
     }
 
     private var reportError: (any Error)? {
-        navigation.readyQuery.flatMap { reportRead.error(for: $0, revision: reportRevision) }
+        navigation.readyQuery.flatMap { navigation.reportRead.error(for: $0, revision: reportRevision) }
     }
 
     private var reportRequest: Request { .init(query: navigation.readyQuery, revision: reportRevision) }
@@ -287,7 +296,7 @@ struct AssetChangesScreen: View {
                     if let valid = navigation.readyQuery {
                         if let visibleReport { summary(visibleReport, query: valid, context: context) }
                         if let reportError {
-                            failure(reportError, title: "reportError") { reportRevision += 1 }
+                            failure(reportError, title: "reportError") { navigation.reportRevision += 1 }
                         } else if visibleReport == nil {
                             ProgressView(strings.asset("loading")).frame(maxWidth: .infinity, minHeight: 130)
                         }
@@ -547,6 +556,7 @@ struct AssetChangesScreen: View {
             }
             AssetChangesCategoriesView(paths: paths, query: query, strings: strings, context: context, revision: reportRevision,
                                        categoryType: $navigation.categoryType, selectedCategory: $navigation.selectedCategory,
+                                       read: $navigation.categoryRead,
                                        openCategory: { row in
                                            navigation.selectedCategory = row.id
                                            inspection = Inspection(detail: .category(row, navigation.categoryType), query: query)
@@ -554,11 +564,12 @@ struct AssetChangesScreen: View {
         case .evolution:
             AssetChangesTrendView(paths: paths, query: query, strings: strings, context: context, revision: reportRevision,
                                   metric: $navigation.metric, granularity: $navigation.granularity,
-                                  selectedPeriod: $navigation.selectedPeriod,
+                                  selectedPeriod: $navigation.selectedPeriod, read: $navigation.trendRead,
                                   openWealthDay: { openWealthHistory($0, query.range) },
                                   openMaintenance: { openMaintenance(query.range) })
             AssetStructureView(paths: paths, query: query, baseCurrency: context.baseCurrency,
-                               includeCash: $navigation.query.includeCash, strings: strings, revision: reportRevision)
+                               includeCash: $navigation.query.includeCash, strings: strings, revision: reportRevision,
+                               read: $navigation.structureRead)
         }
     }
 
@@ -772,22 +783,16 @@ struct AssetChangesScreen: View {
             let refreshed = try await AssetChangesClient.context(paths)
             try Task.checkCancellation()
             navigation.setContext(refreshed)
-            reportRevision += 1
+            navigation.reportRevision += 1
         } catch {
             if !Task.isCancelled { contextError = error }
         }
     }
 
     private func loadReport(_ paths: LedgerPaths, _ request: Request) async {
-        guard let query = request.query, request == reportRequest, !Task.isCancelled else { return }
-        let ticket = reportRead.begin(query, revision: request.revision, retainingValue: true)
-        do {
-            let result = try await AssetChangesClient.summary(paths, query)
-            guard !Task.isCancelled, request == reportRequest else { return }
-            reportRead.finish(ticket, value: result)
-        } catch {
-            guard !Task.isCancelled, request == reportRequest else { return }
-            reportRead.fail(ticket, error: error)
+        guard let query = request.query, request == reportRequest else { return }
+        await ReportReadTask(scope: query, revision: request.revision, retry: 0).load($navigation.reportRead) {
+            try await AssetChangesClient.summary(paths, query)
         }
     }
 }

@@ -56,6 +56,11 @@ final class ReturnAnalysisNavigation: ObservableObject {
         var returnType: String?
     }
 
+    struct VersionedSummary {
+        let revision: Int
+        let result: ReturnAnalysisCalendarResult
+    }
+
     @Published var context: ReturnAnalysisContext?
     @Published var query = AssetChangesQuery(from: "", to: "")
     @Published var mode = Mode.period
@@ -68,6 +73,11 @@ final class ReturnAnalysisNavigation: ObservableObject {
     @Published var shortcut: String?
     @Published var scrollID: String?
     @Published private(set) var hasAppliedRange = false
+    @Published var summaryRevision = 0
+    @Published var summaryRead = KeyedRead<AssetChangesQuery, Int, VersionedSummary>()
+    @Published var trendRead = KeyedRead<ReturnAnalysisTrend.Query, Int, ReturnAnalysisTrendResult>()
+    @Published var contributionRead = KeyedRead<ReturnAnalysisContribution.Request, Int, ReturnAnalysisContributionResult>()
+    @Published var periodSources: ReturnAnalysisPeriodSources?
 
     private var paths: LedgerPaths?
     private var pendingAccount: AssetChangesQuery?
@@ -88,6 +98,10 @@ final class ReturnAnalysisNavigation: ObservableObject {
         guard self.paths != paths else { return }
         self.paths = paths
         context = nil
+        summaryRead = .init()
+        trendRead = .init()
+        contributionRead = .init()
+        periodSources = nil
         query = pendingAccount ?? AssetChangesQuery(from: "", to: "")
         mode = .period
         trendDisplay = "cumulative_amount"
@@ -209,11 +223,6 @@ struct ReturnAnalysisScreen: View {
         let revision: Int
     }
 
-    private struct VersionedSummary {
-        let revision: Int
-        let result: ReturnAnalysisCalendarResult
-    }
-
     private struct DayInspection: Identifiable {
         let date: String
         let query: AssetChangesQuery
@@ -223,8 +232,6 @@ struct ReturnAnalysisScreen: View {
 
     @Environment(\.themePalette) private var palette
     @State private var contextFailed = false
-    @State private var summaryRead = KeyedRead<AssetChangesQuery, Int, VersionedSummary>()
-    @State private var periodSources: ReturnAnalysisPeriodSources?
     @State private var calendarBounds = ReturnCalendarTask.Read<ReturnAnalysisCalendarBounds>()
     @State private var calendarGrid = ReturnCalendarTask.Read<ReturnCalendarPage>()
     @State private var calendarSummary = ReturnCalendarTask.Read<ReturnAnalysisCalendarResult>()
@@ -233,11 +240,12 @@ struct ReturnAnalysisScreen: View {
     @State private var gridRetry = 0
     @State private var summaryRetry = 0
     @State private var revision = 0
-    @State private var summaryRevision = 0
     @State private var loading = false
     @State private var filtersOpen = false
     @State private var dayInspection: DayInspection?
     @State private var pendingAssetChange: AssetChangesQuery?
+
+    private var summaryRevision: Int { navigation.summaryRevision }
 
     private var summaryRequest: SummaryRequest {
         .init(query: navigation.mode == .period ? navigation.readyQuery : nil, revision: summaryRevision)
@@ -403,24 +411,26 @@ struct ReturnAnalysisScreen: View {
     @ViewBuilder
     private func periodContent(_ paths: LedgerPaths, context: ReturnAnalysisContext) -> some View {
         if let query = navigation.readyQuery {
-            if let loadedSummary = summaryRead.retainedValue(for: query) {
-                let sources = periodSources?.items(for: query, summaryRevision: loadedSummary.revision)
+            if let loadedSummary = navigation.summaryRead.retainedValue(for: query) {
+                let sources = navigation.periodSources?.items(for: query, summaryRevision: loadedSummary.revision)
                 overview(loadedSummary.result, title: strings.performance("periodResult"),
                          winLoss: nil, sources: sources)
-            } else if !summaryRead.failed(for: query, revision: summaryRevision) {
+            } else if !navigation.summaryRead.failed(for: query, revision: summaryRevision) {
                 ProgressView(strings.performance("loading")).frame(maxWidth: .infinity, minHeight: 115)
             }
-            if summaryRead.failed(for: query, revision: summaryRevision) {
-                ReturnAnalysisRetry(title: strings.performance("summaryError"), strings: strings) { summaryRevision += 1 }
+            if navigation.summaryRead.failed(for: query, revision: summaryRevision) {
+                ReturnAnalysisRetry(title: strings.performance("summaryError"), strings: strings) { navigation.summaryRevision += 1 }
             }
             ReturnAnalysisTrend(paths: paths, query: query, strings: strings, revision: summaryRevision,
                                 display: $navigation.trendDisplay, selectedDay: $navigation.trendDay,
+                                read: $navigation.trendRead,
                                 openDay: { openDay($0, query) },
                                 onSources: { loadedQuery, loadedRevision, items in
-                                    periodSources = ReturnAnalysisPeriodSources(query: loadedQuery, revision: loadedRevision, items: items)
+                                    navigation.periodSources = ReturnAnalysisPeriodSources(query: loadedQuery, revision: loadedRevision, items: items)
                                 })
             ReturnAnalysisContribution(paths: paths, query: query, strings: strings, catalog: context.catalog,
                                        revision: summaryRevision, selection: $navigation.contribution,
+                                       read: $navigation.contributionRead,
                                        openLedger: openLedger)
         } else {
             empty(context.catalog)
@@ -530,7 +540,7 @@ struct ReturnAnalysisScreen: View {
                 Label(strings.performance("viewAssetChanges"), systemImage: "arrow.left.arrow.right")
             }
             .accessibilityIdentifier("return-analysis-to-asset")
-            if let summary = summaryRead.retainedValue(for: query), (summary.result.summary.missingValuationDays ?? 0) > 0 {
+            if let summary = navigation.summaryRead.retainedValue(for: query), (summary.result.summary.missingValuationDays ?? 0) > 0 {
                 Button(strings.asset("reviewData")) { openMaintenance(query.range) }
                     .accessibilityIdentifier("return-analysis-to-maintenance")
             }
@@ -925,22 +935,17 @@ struct ReturnAnalysisScreen: View {
             let context = try await ReturnAnalysisClient.context(paths)
             try Task.checkCancellation()
             navigation.update(context)
-            summaryRevision += 1
+            navigation.summaryRevision += 1
         } catch {
             if !Task.isCancelled { contextFailed = true }
         }
     }
 
     private func loadSummary(_ paths: LedgerPaths, _ request: SummaryRequest) async {
-        guard let query = request.query, request == summaryRequest, !Task.isCancelled else { return }
-        let ticket = summaryRead.begin(query, revision: request.revision, retainingValue: true)
-        do {
+        guard let query = request.query, request == summaryRequest else { return }
+        await ReportReadTask(scope: query, revision: request.revision, retry: 0).load($navigation.summaryRead) {
             let result = try await ReturnAnalysisClient.calendar(paths, query, cursor: String(query.to.prefix(7)))
-            guard !Task.isCancelled, request == summaryRequest else { return }
-            summaryRead.finish(ticket, value: VersionedSummary(revision: request.revision, result: result))
-        } catch {
-            guard !Task.isCancelled, request == summaryRequest else { return }
-            summaryRead.fail(ticket, error: error)
+            return ReturnAnalysisNavigation.VersionedSummary(revision: request.revision, result: result)
         }
     }
 

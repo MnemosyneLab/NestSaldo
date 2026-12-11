@@ -155,6 +155,7 @@ fi
 
 if [[ "$scope" == all || "$scope" == overview-presets ]]; then
     ui_test testOverviewTrendShortcutsKeepDailyPoints complete light normal
+    ui_test testAccountAndConcentrationTablesShowRowsOnFirstExpansion complete light normal
     ui_test testReturnTrendTableReceivesMouseAndTabKeyboardFocus complete light normal
     if [[ "$scope" == overview-presets ]]; then exit 0; fi
 fi

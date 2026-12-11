@@ -17,12 +17,12 @@ struct ReturnAnalysisContribution: View {
     let catalog: AssetChangesContext
     let revision: Int
     @Binding var selection: ReturnContributionSelection
+    @Binding var read: KeyedRead<Request, Int, ReturnAnalysisContributionResult>
     let openLedger: (ReturnAnalysisContributionItem.HistoryHint) -> Void
 
-    private struct Request: Equatable {
+    struct Request: Equatable {
         let query: AssetChangesQuery
         let type, group, sort: String
-        let revision, retry: Int
     }
 
     private struct Detail: Identifiable {
@@ -31,10 +31,7 @@ struct ReturnAnalysisContribution: View {
         var id: String { row.key }
     }
 
-    @State private var loaded: Request?
-    @State private var result: ReturnAnalysisContributionResult?
     @State private var showsData = false
-    @State private var failed: Request?
     @State private var retry = 0
     @State private var detail: Detail?
     @State private var pendingLedger: ReturnAnalysisContributionItem.HistoryHint?
@@ -49,12 +46,13 @@ struct ReturnAnalysisContribution: View {
             : ["amount_desc", "amount_asc", "name_asc"]
     }
     private var request: Request {
-        Request(query: query, type: selection.returnType, group: selection.groupBy, sort: selection.ordering,
-                revision: revision, retry: retry)
+        Request(query: query, type: selection.returnType, group: selection.groupBy, sort: selection.ordering)
     }
 
     var body: some View {
         let request = request
+        let task = ReportReadTask(scope: request, revision: revision, retry: retry)
+        let result = read.retainedValue(for: request)
         SectionPanel {
             VStack(alignment: .leading, spacing: 12) {
                 ViewThatFits(in: .horizontal) {
@@ -68,18 +66,22 @@ struct ReturnAnalysisContribution: View {
                         choices
                     }
                 }
-                if loaded == request, let result {
-                    content(result)
-                } else if failed == request {
+                if let result { content(result) }
+                if read.failed(for: request, revision: revision) {
                     ReturnAnalysisRetry(title: strings.performance("contributionError"), strings: strings) { retry += 1 }
-                } else {
+                } else if result == nil {
                     ProgressView(strings.performance("loading")).frame(maxWidth: .infinity, minHeight: 120)
                 }
             }
         }
         .id("return-contribution")
         .accessibilityIdentifier("return-contribution-view")
-        .task(id: request) { await load(request) }
+        .task(id: task) {
+            await task.load($read) {
+                try await ReturnAnalysisClient.contribution(paths, request.query, returnType: request.type,
+                                                            groupBy: request.group, ordering: request.sort)
+            }
+        }
         .sheet(item: $detail, onDismiss: {
             if let pendingLedger {
                 self.pendingLedger = nil
@@ -418,19 +420,6 @@ struct ReturnAnalysisContribution: View {
         detail = Detail(row: row, type: selection.returnType, group: selection.groupBy)
     }
 
-    private func load(_ request: Request) async {
-        failed = nil
-        do {
-            let response = try await ReturnAnalysisClient.contribution(paths, request.query, returnType: request.type,
-                                                                      groupBy: request.group, ordering: request.sort)
-            try Task.checkCancellation()
-            guard self.request == request else { return }
-            result = response
-            loaded = request
-        } catch {
-            if !Task.isCancelled, self.request == request { failed = request }
-        }
-    }
 }
 
 private struct ContributionBar: View {

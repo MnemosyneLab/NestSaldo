@@ -206,6 +206,7 @@ final class OverviewUITests: XCTestCase {
         let evidence = try reference("complete")
         let app = try runningApp()
         defer { app.terminate() }
+        app.activate()
         let month = app.buttons["overview-preset-1m"]
         let week = app.buttons["overview-preset-1w"]
         let quarter = app.buttons["overview-preset-3m"]
@@ -252,7 +253,8 @@ final class OverviewUITests: XCTestCase {
         quarter.click()
         XCTAssertTrue(quarter.isSelected)
         XCTAssertFalse(refreshingValuation.exists)
-        XCTAssertTrue(oldestPoint.waitForExistence(timeout: 10))
+        let quarterReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in points.count == dates.count }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [quarterReady], timeout: 10), .completed)
         assertTrendDays(app, match: evidence.trend)
 
         let scroller = app.scrollViews["overview-scroll"]
@@ -261,10 +263,10 @@ final class OverviewUITests: XCTestCase {
         let table = scroller.descendants(matching: .any)["chart-data-table"].firstMatch
         XCTAssertTrue(table.waitForExistence(timeout: 5))
         assertNoTableVerticalScroller(table, in: scroller)
-        let firstRow = table.staticTexts["chart-row-\(oldest)"]
-        let lastRow = table.staticTexts["chart-row-\(try XCTUnwrap(dates.last))"]
+        let firstRow = table.descendants(matching: .any)["chart-row-\(oldest)"].firstMatch
+        let lastRow = table.descendants(matching: .any)["chart-row-\(try XCTUnwrap(dates.last))"].firstMatch
         let copyButton = scroller.buttons["chart-copy-data"]
-        XCTAssertTrue(firstRow.exists)
+        XCTAssertTrue(firstRow.waitForExistence(timeout: 5), table.debugDescription)
         XCTAssertTrue(copyButton.exists)
 
         // Start over the table so this exercises scrolling through its rows on the page.
@@ -277,6 +279,47 @@ final class OverviewUITests: XCTestCase {
             scrollPoint.scroll(byDeltaX: 0, deltaY: -180)
         }
         XCTAssertTrue(lastRow.isHittable)
+    }
+
+    @MainActor
+    func testAccountAndConcentrationTablesShowRowsOnFirstExpansion() throws {
+        let evidence = try reference("complete")
+        let account = try XCTUnwrap(evidence.overview.assetComposition.paths.first { $0.assetClass == "stock" })
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.activate()
+
+        func expandTable(in panel: XCUIElement, scroller: XCUIElement) -> XCUIElement {
+            let disclosure = panel.disclosureTriangles["chart-data-toggle"]
+            XCTAssertTrue(disclosure.waitForExistence(timeout: 10))
+            for _ in 0..<10 where !disclosure.isHittable {
+                scroller.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.75))
+                    .scroll(byDeltaX: 0, deltaY: -220)
+            }
+            XCTAssertTrue(disclosure.isHittable)
+            disclosure.click()
+            let table = panel.descendants(matching: .any)["chart-data-table"].firstMatch
+            XCTAssertTrue(table.waitForExistence(timeout: 5))
+            let row = table.descendants(matching: .any)
+                .matching(NSPredicate(format: "identifier BEGINSWITH %@", "chart-row-")).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            return table
+        }
+
+        app.buttons["sidebar-accounts"].click()
+        let accountRow = app.buttons["account-row-" + account.accountId]
+        XCTAssertTrue(accountRow.waitForExistence(timeout: 10))
+        accountRow.click()
+        let detail = app.scrollViews["account-detail-pane"]
+        let composition = detail.descendants(matching: .any)["account-composition"].firstMatch
+        let accountTable = expandTable(in: composition, scroller: detail)
+        XCTAssertLessThanOrEqual(accountTable.frame.maxX, detail.frame.maxX)
+        XCTAssertTrue(accountTable.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "chart-row-")).firstMatch.exists)
+
+        app.buttons["sidebar-assetHistory"].click()
+        let history = app.scrollViews["wealth-history-page"]
+        let concentration = history.descendants(matching: .any)["history-concentration"].firstMatch
+        _ = expandTable(in: concentration, scroller: history)
     }
 
     @MainActor
@@ -1399,7 +1442,10 @@ final class OverviewUITests: XCTestCase {
 
         let app = try runningApp()
         defer { app.terminate() }
-        app.buttons["sidebar-returns"].click()
+        app.activate()
+        let returns = app.buttons["sidebar-returns"]
+        XCTAssertTrue(returns.waitForExistence(timeout: 5))
+        center(returns, in: app).click()
 
         let range = app.buttons["return-analysis-range"]
         XCTAssertTrue(range.waitForExistence(timeout: 10))

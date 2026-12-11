@@ -241,6 +241,11 @@ struct Overview: Decodable, Sendable {
     let accountLabels: [Name]?
     let instrumentLabels: [InstrumentName]?
     let holdingLabels: [Holding]?
+
+    func trendRange(for preset: String) -> ClosedRange<String>? {
+        guard let dates = trendPresets?.first(where: { $0.key == preset }), dates.from <= dates.to else { return nil }
+        return dates.from...dates.to
+    }
 }
 
 struct NetWorthTrend: Decodable, Sendable {

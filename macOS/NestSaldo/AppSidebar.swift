@@ -159,12 +159,6 @@ struct AppSidebar: View {
                                     back: historyButton(backward: true), forward: historyButton(backward: false))
         return LedgerDataTableScrollReader { detail }
             .environment(\.mainPageHeader, header)
-            .keyframeAnimator(initialValue: 1.0, trigger: selection) { content, opacity in
-                content.opacity(opacity)
-            } keyframes: { _ in
-                MoveKeyframe(reduceMotion ? 1.0 : 0.45)
-                CubicKeyframe(1.0, duration: reduceMotion ? 0 : 0.16)
-            }
             .frame(maxWidth: MainPageLayout.maximumWidth, maxHeight: .infinity, alignment: .topLeading)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .clipShape(.rect(bottomLeadingRadius: radius))
