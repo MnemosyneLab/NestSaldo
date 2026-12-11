@@ -195,11 +195,12 @@ struct CategoryDonutChart: View {
 #if DEBUG
     private func hoverEvidence(_ slices: [Slice]) -> ChartHoverDetail? {
         guard let id = activeHoverID, let slice = slices.first(where: { $0.id == id }) else { return nil }
-        var detail = slice.row.hoverDetail(strings)
-        if let share = slice.row.shareText(strings) {
-            detail.rows.append(.init(strings.catalog("catalog.overview.composition.share"), share))
+        let detail = slice.row.hoverDetail(strings)
+        let share = slice.row.shareText(strings).map { value in
+            ChartHoverDetail.Row(strings.catalog("catalog.overview.composition.share"), value)
         }
-        return detail
+        return .init(id: detail.id, title: detail.title, primary: detail.primary,
+                     rows: share.map { [$0] } ?? [], status: detail.status)
     }
 #endif
 
